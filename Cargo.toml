@@ -1,0 +1,86 @@
+[workspace]
+resolver = "2"
+members = [
+    # Geyserite crates
+    "crates/geyserite-api",
+    "crates/geyserite-core",
+    "crates/geyserite-standalone",
+    "crates/geyserite-protocol-java",
+    "crates/geyserite-codegen",
+    "tools/protocol-gen",
+    # Bedrock protocol crates (forked from bedrock-rs)
+    "crates/bedrock/addon",
+    "crates/bedrock/core",
+    "crates/bedrock/form",
+    "crates/bedrock/level",
+    "crates/bedrock/macros",
+    "crates/bedrock/nbtx",
+    "crates/bedrock/proto",
+    "crates/bedrock/proto_core",
+    "crates/bedrock/server",
+    "crates/bedrock/shared",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/example/geyserite"
+rust-version = "1.75"
+
+[workspace.dependencies]
+# Async runtime
+tokio = { version = "1.35", features = ["full"] }
+
+# Networking - bedrock-rs uses rak-rs internally
+# We'll add bedrock-rs crates as git dependencies below
+
+# Serialization
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+serde_yaml = "0.9"
+
+# NBT for Minecraft data (valence_nbt works on stable Rust)
+valence_nbt = "0.8"
+
+# Logging
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+
+# CLI
+clap = { version = "4.4", features = ["derive"] }
+
+# Error handling
+thiserror = "1.0"
+anyhow = "1.0"
+
+# Concurrency
+parking_lot = "0.12"
+dashmap = "6.0"
+
+# Collections
+hashbrown = "0.15"
+indexmap = { version = "2.1", features = ["serde"] }
+
+# Utilities
+uuid = { version = "1.6", features = ["v4", "serde"] }
+bytes = "1.5"
+async-trait = "0.1"
+once_cell = "1.19"
+futures = "0.3"
+
+# Internal crates
+geyserite-api = { path = "crates/geyserite-api" }
+geyserite-core = { path = "crates/geyserite-core" }
+geyserite-protocol-java = { path = "crates/geyserite-protocol-java" }
+
+# Bedrock protocol crates (forked from bedrock-rs into monorepo)
+bedrockrs_proto = { path = "crates/bedrock/proto" }
+bedrockrs_shared = { path = "crates/bedrock/shared" }
+bedrockrs_proto_core = { path = "crates/bedrock/proto_core" }
+nbtx = { path = "crates/bedrock/nbtx" }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

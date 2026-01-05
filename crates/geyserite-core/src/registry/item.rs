@@ -1,0 +1,62 @@
+//! Item registries - manages item mappings between Java and Bedrock
+//!
+//! Ported from: org/geysermc/geyser/registry/Registries.java (item-related)
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/Registries.java
+//!
+//! This module contains:
+//! - Java to Bedrock item ID mappings
+//! - Item identifier lookups
+//! - Version-specific item data
+
+use once_cell::sync::Lazy;
+
+use super::{ListRegistry, MappedRegistry, VersionedRegistry};
+use super::types::{ItemMapping, ItemMappings};
+
+/// Item registries holder
+///
+/// Based on item-related registries in Java's Registries class
+pub struct ItemRegistries;
+
+impl ItemRegistries {
+    /// Java items ordered by network ID
+    ///
+    /// Based on JAVA_ITEMS in Java
+    pub fn java_items() -> &'static ListRegistry<ItemMapping> {
+        static REGISTRY: Lazy<ListRegistry<ItemMapping>> = Lazy::new(ListRegistry::new);
+        &REGISTRY
+    }
+
+    /// Java item identifier to item mapping
+    ///
+    /// Based on JAVA_ITEM_IDENTIFIERS in Java
+    pub fn java_item_identifiers() -> &'static MappedRegistry<String, ItemMapping> {
+        static REGISTRY: Lazy<MappedRegistry<String, ItemMapping>> = Lazy::new(MappedRegistry::new);
+        &REGISTRY
+    }
+
+    /// Versioned item mappings (protocol version specific)
+    ///
+    /// Based on ITEMS in Java
+    pub fn items() -> &'static VersionedRegistry<ItemMappings> {
+        static REGISTRY: Lazy<VersionedRegistry<ItemMappings>> = Lazy::new(VersionedRegistry::new);
+        &REGISTRY
+    }
+
+    /// Bedrock item runtime ID to Java item ID
+    pub fn bedrock_to_java() -> &'static VersionedRegistry<MappedRegistry<i32, i32>> {
+        static REGISTRY: Lazy<VersionedRegistry<MappedRegistry<i32, i32>>> =
+            Lazy::new(VersionedRegistry::new);
+        &REGISTRY
+    }
+
+    /// Load all item registries
+    ///
+    /// This should be called during Geyser initialization.
+    /// Data is loaded from the mappings JSON files.
+    pub fn load() {
+        // TODO: Load item mappings from resources/mappings/items.json
+        // For now, registries are empty and will be populated later
+        tracing::debug!("Item registries initialized (awaiting data)");
+    }
+}

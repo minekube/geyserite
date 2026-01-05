@@ -1,0 +1,21 @@
+[package]
+name = "geyserite-protocol-java"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Java Edition protocol implementation for Geyserite"
+
+[dependencies]
+# Async
+tokio.workspace = true
+async-trait.workspace = true
+
+# Serialization
+serde.workspace = true
+bytes.workspace = true
+
+# Error handling
+thiserror.workspace = true
+
+# Utilities
+uuid.workspace = true

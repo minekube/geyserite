@@ -1,0 +1,101 @@
+//! Main registries coordinator
+//!
+//! Ported from: org/geysermc/geyser/registry/Registries.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/Registries.java
+//!
+//! This module provides a central access point for all registries and
+//! coordinates their initialization.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use super::{BlockRegistries, EntityRegistries, ItemRegistries, SoundRegistries};
+
+/// Global flag to track if registries have been loaded
+static LOADED: AtomicBool = AtomicBool::new(false);
+
+/// Central registries coordinator
+///
+/// Provides static access to all registries and handles initialization.
+/// Based on Java's Registries class.
+pub struct Registries;
+
+impl Registries {
+    /// Check if registries have been loaded
+    pub fn is_loaded() -> bool {
+        LOADED.load(Ordering::Acquire)
+    }
+
+    /// Load all registries
+    ///
+    /// This should be called once during Geyser initialization.
+    /// Multiple calls are safe - subsequent calls are no-ops.
+    ///
+    /// # Example
+    /// ```ignore
+    /// Registries::load();
+    /// assert!(Registries::is_loaded());
+    /// ```
+    pub fn load() {
+        // Only load once
+        if LOADED.swap(true, Ordering::AcqRel) {
+            tracing::debug!("Registries already loaded, skipping");
+            return;
+        }
+
+        tracing::info!("Loading registries...");
+
+        // Load all sub-registries
+        BlockRegistries::load();
+        ItemRegistries::load();
+        EntityRegistries::load();
+        SoundRegistries::load();
+
+        tracing::info!("Registries loaded successfully");
+    }
+
+    /// Populate registries with version-specific data
+    ///
+    /// This should be called after load() and after protocol version
+    /// negotiation is complete. Populates version-specific mappings.
+    pub fn populate() {
+        if !Self::is_loaded() {
+            tracing::warn!("Attempted to populate registries before loading");
+            Self::load();
+        }
+
+        tracing::debug!("Populating registries with version-specific data...");
+
+        // TODO: Call version-specific population
+        // - PacketRegistryPopulator::populate()
+        // - ItemRegistryPopulator::populate()
+        // - TagRegistryPopulator::populate()
+
+        tracing::debug!("Registry population complete");
+    }
+
+    // Re-export commonly used registry access methods for convenience
+
+    /// Get the block registries
+    pub fn blocks() -> &'static BlockRegistries {
+        static INSTANCE: BlockRegistries = BlockRegistries;
+        &INSTANCE
+    }
+
+    /// Get the item registries
+    pub fn items() -> &'static ItemRegistries {
+        static INSTANCE: ItemRegistries = ItemRegistries;
+        &INSTANCE
+    }
+
+    /// Get the entity registries
+    pub fn entities() -> &'static EntityRegistries {
+        static INSTANCE: EntityRegistries = EntityRegistries;
+        &INSTANCE
+    }
+
+    /// Get the sound registries
+    pub fn sounds() -> &'static SoundRegistries {
+        static INSTANCE: SoundRegistries = SoundRegistries;
+        &INSTANCE
+    }
+}

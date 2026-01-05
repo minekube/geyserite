@@ -1,0 +1,191 @@
+//! Session manager - tracks all connected sessions
+//!
+//! Ported from: org/geysermc/geyser/session/SessionManager.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/SessionManager.java
+
+use std::net::IpAddr;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use dashmap::DashMap;
+use uuid::Uuid;
+
+use geyserite_api::GeyserConnection;
+
+use super::GeyserSession;
+
+/// Maximum connections per IP address
+const MAX_CONNECTIONS_PER_IP: u32 = 3;
+
+/// Manages all connected sessions
+pub struct SessionManager {
+    /// Sessions that are still authenticating (pending)
+    pending_sessions: DashMap<u64, Arc<GeyserSession>>,
+    /// Sessions that are fully connected (logged into Java server)
+    sessions: DashMap<Uuid, Arc<GeyserSession>>,
+    /// Sessions indexed by XUID for quick lookup
+    sessions_by_xuid: DashMap<String, Arc<GeyserSession>>,
+    /// Track connections per IP for rate limiting
+    connections_per_ip: DashMap<IpAddr, AtomicU32>,
+    /// Next session ID
+    next_session_id: AtomicU32,
+}
+
+impl SessionManager {
+    pub fn new() -> Self {
+        Self {
+            pending_sessions: DashMap::new(),
+            sessions: DashMap::new(),
+            sessions_by_xuid: DashMap::new(),
+            connections_per_ip: DashMap::new(),
+            next_session_id: AtomicU32::new(1),
+        }
+    }
+
+    /// Generate a new unique session ID
+    pub fn next_session_id(&self) -> u32 {
+        self.next_session_id.fetch_add(1, Ordering::Relaxed)
+    }
+
+    /// Check if too many connections from this IP
+    ///
+    /// Based on Java's `reachedMaxConnectionsPerAddress`
+    pub fn reached_max_connections(&self, session: &GeyserSession) -> bool {
+        let ip = session.address().ip();
+        let entry = self.connections_per_ip.entry(ip).or_insert_with(|| AtomicU32::new(0));
+        entry.load(Ordering::Relaxed) >= MAX_CONNECTIONS_PER_IP
+    }
+
+    /// Increment connection count for an IP
+    pub fn increment_connection_count(&self, ip: IpAddr) {
+        self.connections_per_ip
+            .entry(ip)
+            .or_insert_with(|| AtomicU32::new(0))
+            .fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Decrement connection count for an IP
+    pub fn decrement_connection_count(&self, ip: IpAddr) {
+        if let Some(entry) = self.connections_per_ip.get(&ip) {
+            let prev = entry.fetch_sub(1, Ordering::Relaxed);
+            if prev <= 1 {
+                self.connections_per_ip.remove(&ip);
+            }
+        }
+    }
+
+    /// Check if an XUID is already pending or connected
+    ///
+    /// Based on Java's `isXuidAlreadyPending`
+    pub fn is_xuid_pending(&self, xuid: &str) -> bool {
+        // Check pending sessions
+        for session in self.pending_sessions.iter() {
+            if session.value().xuid().as_deref() == Some(xuid) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Get a session by XUID
+    pub fn session_by_xuid(&self, xuid: &str) -> Option<Arc<GeyserSession>> {
+        self.sessions_by_xuid.get(xuid).map(|r| r.clone())
+    }
+
+    /// Add a pending session (still authenticating)
+    pub fn add_pending_session(&self, session: Arc<GeyserSession>) {
+        let ip = session.address().ip();
+        self.increment_connection_count(ip);
+        self.pending_sessions.insert(session.geyser_id(), session);
+    }
+
+    /// Remove a pending session
+    pub fn remove_pending_session(&self, geyser_id: u64) -> Option<Arc<GeyserSession>> {
+        if let Some((_, session)) = self.pending_sessions.remove(&geyser_id) {
+            let ip = session.address().ip();
+            self.decrement_connection_count(ip);
+            Some(session)
+        } else {
+            None
+        }
+    }
+
+    /// Promote a pending session to a full session (after Java login)
+    pub fn add_session(&self, uuid: Uuid, xuid: Option<String>, session: Arc<GeyserSession>) {
+        self.pending_sessions.remove(&session.geyser_id());
+        self.sessions.insert(uuid, session.clone());
+        if let Some(xuid) = xuid {
+            self.sessions_by_xuid.insert(xuid, session);
+        }
+    }
+
+    /// Remove a full session
+    pub fn remove_session(&self, uuid: &Uuid) -> Option<Arc<GeyserSession>> {
+        if let Some((_, session)) = self.sessions.remove(uuid) {
+            let ip = session.address().ip();
+            self.decrement_connection_count(ip);
+            // Also remove from xuid map
+            if let Some(xuid) = session.xuid() {
+                self.sessions_by_xuid.remove(&xuid);
+            }
+            Some(session)
+        } else {
+            None
+        }
+    }
+
+    /// Get a session by UUID
+    pub fn get_session(&self, uuid: &Uuid) -> Option<Arc<GeyserSession>> {
+        self.sessions.get(uuid).map(|r| r.clone())
+    }
+
+    /// Get a pending session by Geyser ID
+    pub fn get_pending_session(&self, geyser_id: u64) -> Option<Arc<GeyserSession>> {
+        self.pending_sessions.get(&geyser_id).map(|r| r.clone())
+    }
+
+    /// Get all active sessions (both pending and connected)
+    pub fn all_sessions(&self) -> Vec<Arc<GeyserSession>> {
+        let mut sessions: Vec<_> = self.sessions.iter().map(|r| r.value().clone()).collect();
+        sessions.extend(self.pending_sessions.iter().map(|r| r.value().clone()));
+        sessions
+    }
+
+    /// Get the number of active sessions (fully connected)
+    pub fn session_count(&self) -> usize {
+        self.sessions.len()
+    }
+
+    /// Get the number of pending sessions
+    pub fn pending_count(&self) -> usize {
+        self.pending_sessions.len()
+    }
+
+    /// Get total connection count
+    pub fn total_count(&self) -> usize {
+        self.sessions.len() + self.pending_sessions.len()
+    }
+
+    /// Disconnect all sessions
+    pub async fn disconnect_all(&self, reason: &str) {
+        // Disconnect all pending sessions
+        for entry in self.pending_sessions.iter() {
+            entry.value().disconnect(reason);
+        }
+        self.pending_sessions.clear();
+
+        // Disconnect all active sessions
+        for entry in self.sessions.iter() {
+            entry.value().disconnect(reason);
+        }
+        self.sessions.clear();
+        self.sessions_by_xuid.clear();
+        self.connections_per_ip.clear();
+    }
+}
+
+impl Default for SessionManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}

@@ -1,0 +1,56 @@
+//! Error types for the Java protocol
+//!
+//! Based on error handling in MCProtocolLib.
+
+use thiserror::Error;
+
+/// Errors that can occur in the Java protocol implementation
+#[derive(Error, Debug)]
+pub enum JavaProtocolError {
+    /// IO error during network operations
+    #[error("IO error: {0}")]
+    Io(#[from] std::io::Error),
+
+    /// Connection was closed unexpectedly
+    #[error("Connection closed")]
+    ConnectionClosed,
+
+    /// Failed to connect to the server
+    #[error("Failed to connect: {0}")]
+    ConnectionFailed(String),
+
+    /// Protocol error (invalid packet, wrong state, etc.)
+    #[error("Protocol error: {0}")]
+    Protocol(String),
+
+    /// Packet encoding error
+    #[error("Encoding error: {0}")]
+    Encoding(String),
+
+    /// Packet decoding error
+    #[error("Decoding error: {0}")]
+    Decoding(String),
+
+    /// Authentication error
+    #[error("Authentication error: {0}")]
+    Authentication(String),
+
+    /// Compression error
+    #[error("Compression error: {0}")]
+    Compression(String),
+
+    /// Encryption error
+    #[error("Encryption error: {0}")]
+    Encryption(String),
+
+    /// Timeout waiting for response
+    #[error("Timeout: {0}")]
+    Timeout(String),
+
+    /// Server disconnected with reason
+    #[error("Disconnected: {0}")]
+    Disconnected(String),
+}
+
+/// Result type for Java protocol operations
+pub type Result<T> = std::result::Result<T, JavaProtocolError>;

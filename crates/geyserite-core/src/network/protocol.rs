@@ -1,0 +1,88 @@
+//! Protocol version handling - manages supported Bedrock protocol versions
+//!
+//! Ported from: org/geysermc/geyser/network/GameProtocol.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/GameProtocol.java
+
+/// Protocol version info for a Bedrock version
+#[derive(Debug, Clone)]
+pub struct BedrockProtocol {
+    /// Protocol version number (e.g., 686)
+    pub protocol: i32,
+    /// Minecraft version string (e.g., "1.21.50")
+    pub minecraft_version: &'static str,
+}
+
+/// All supported Bedrock protocol versions
+/// Based on bedrock-rs available versions: v662, v671, v685, v686, v712, v729, v748, v766, v776, v786
+pub static SUPPORTED_PROTOCOLS: &[BedrockProtocol] = &[
+    BedrockProtocol { protocol: 662, minecraft_version: "1.20.70" },
+    BedrockProtocol { protocol: 671, minecraft_version: "1.20.80" },
+    BedrockProtocol { protocol: 685, minecraft_version: "1.21.0" },
+    BedrockProtocol { protocol: 686, minecraft_version: "1.21.2" },
+    BedrockProtocol { protocol: 712, minecraft_version: "1.21.20" },
+    BedrockProtocol { protocol: 729, minecraft_version: "1.21.30" },
+    BedrockProtocol { protocol: 748, minecraft_version: "1.21.40" },
+    BedrockProtocol { protocol: 766, minecraft_version: "1.21.44" },
+    BedrockProtocol { protocol: 776, minecraft_version: "1.21.50" },
+    BedrockProtocol { protocol: 786, minecraft_version: "1.21.60" },
+];
+
+/// Default (latest) protocol version
+pub const DEFAULT_BEDROCK_PROTOCOL: i32 = 786;
+
+/// Default (latest) Minecraft version string
+pub const DEFAULT_BEDROCK_VERSION: &str = "1.21.60";
+
+/// Minimum supported protocol version
+pub const MIN_BEDROCK_PROTOCOL: i32 = 662;
+
+/// Get protocol info for a given version number
+pub fn get_protocol(version: i32) -> Option<&'static BedrockProtocol> {
+    SUPPORTED_PROTOCOLS.iter().find(|p| p.protocol == version)
+}
+
+/// Check if a protocol version is supported
+pub fn is_supported(version: i32) -> bool {
+    SUPPORTED_PROTOCOLS.iter().any(|p| p.protocol == version)
+}
+
+/// Get a string of all supported Bedrock versions
+///
+/// Based on GameProtocol.getAllSupportedBedrockVersions() in Java
+pub fn all_supported_versions() -> String {
+    SUPPORTED_PROTOCOLS
+        .iter()
+        .map(|p| p.minecraft_version)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Get the Minecraft version string for a protocol version
+pub fn version_string(protocol: i32) -> Option<&'static str> {
+    get_protocol(protocol).map(|p| p.minecraft_version)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_protocol_lookup() {
+        assert!(is_supported(686));
+        assert!(is_supported(786));
+        assert!(!is_supported(999));
+    }
+
+    #[test]
+    fn test_version_string() {
+        assert_eq!(version_string(686), Some("1.21.2"));
+        assert_eq!(version_string(999), None);
+    }
+
+    #[test]
+    fn test_all_versions() {
+        let versions = all_supported_versions();
+        assert!(versions.contains("1.21.60"));
+        assert!(versions.contains("1.20.70"));
+    }
+}

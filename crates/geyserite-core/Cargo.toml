@@ -1,0 +1,48 @@
+[package]
+name = "geyserite-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Core implementation of Geyserite protocol translator"
+
+[dependencies]
+geyserite-api.workspace = true
+
+# Async
+tokio.workspace = true
+async-trait.workspace = true
+futures.workspace = true
+
+# Serialization
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+valence_nbt.workspace = true
+
+# Logging
+tracing.workspace = true
+
+# Error handling
+thiserror.workspace = true
+anyhow.workspace = true
+
+# Concurrency
+parking_lot.workspace = true
+dashmap.workspace = true
+
+# Collections
+hashbrown.workspace = true
+indexmap.workspace = true
+
+# Utilities
+uuid.workspace = true
+bytes.workspace = true
+once_cell.workspace = true
+
+# Bedrock protocol (forked from bedrock-rs into monorepo)
+bedrockrs_proto.workspace = true
+bedrockrs_shared.workspace = true
+bedrockrs_proto_core.workspace = true
+
+# Java protocol
+geyserite-protocol-java.workspace = true

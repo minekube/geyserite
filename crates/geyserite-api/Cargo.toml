@@ -1,0 +1,12 @@
+[package]
+name = "geyserite-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Public API traits and types for Geyserite"
+
+[dependencies]
+async-trait.workspace = true
+uuid.workspace = true
+thiserror.workspace = true
+serde.workspace = true

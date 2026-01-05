@@ -1,0 +1,18 @@
+# Build artifacts
+/target/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Debug
+*.log
+
+# Cargo lock is usually committed for binaries
+# but can be ignored for libraries
+# Cargo.lock

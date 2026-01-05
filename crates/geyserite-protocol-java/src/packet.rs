@@ -1,0 +1,133 @@
+//! Packet types and traits for the Java protocol
+//!
+//! Based on MCProtocolLib's packet system.
+
+use bytes::{Buf, BufMut, Bytes, BytesMut};
+
+use crate::error::Result;
+use crate::state::ProtocolState;
+
+/// Trait for Java protocol packets
+///
+/// Based on MCProtocolLib's Packet interface.
+pub trait Packet: Send + Sync {
+    /// Get the packet ID for this packet type
+    fn packet_id(&self) -> i32;
+
+    /// Get the protocol state this packet belongs to
+    fn state(&self) -> ProtocolState;
+
+    /// Encode the packet to bytes
+    fn encode(&self, buf: &mut BytesMut) -> Result<()>;
+
+    /// Decode the packet from bytes
+    fn decode(buf: &mut Bytes) -> Result<Self>
+    where
+        Self: Sized;
+}
+
+/// Direction of packet flow
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PacketDirection {
+    /// Packet sent from client to server (serverbound)
+    Serverbound,
+    /// Packet sent from server to client (clientbound)
+    Clientbound,
+}
+
+/// Raw packet data before/after encoding
+#[derive(Debug, Clone)]
+pub struct RawPacket {
+    /// Packet ID
+    pub id: i32,
+    /// Raw packet data (after ID)
+    pub data: Bytes,
+}
+
+impl RawPacket {
+    /// Create a new raw packet
+    pub fn new(id: i32, data: Bytes) -> Self {
+        Self { id, data }
+    }
+
+    /// Get the total size of this packet (ID varint + data)
+    pub fn size(&self) -> usize {
+        varint_size(self.id) + self.data.len()
+    }
+}
+
+/// Calculate the size of a VarInt when encoded
+pub fn varint_size(value: i32) -> usize {
+    let value = value as u32;
+    match value {
+        0..=0x7F => 1,
+        0x80..=0x3FFF => 2,
+        0x4000..=0x1FFFFF => 3,
+        0x200000..=0xFFFFFFF => 4,
+        _ => 5,
+    }
+}
+
+/// Read a VarInt from a buffer
+pub fn read_varint(buf: &mut impl Buf) -> Result<i32> {
+    let mut result = 0i32;
+    let mut shift = 0;
+
+    loop {
+        if !buf.has_remaining() {
+            return Err(crate::error::JavaProtocolError::Decoding(
+                "Incomplete VarInt".to_string(),
+            ));
+        }
+
+        let byte = buf.get_u8();
+        result |= ((byte & 0x7F) as i32) << shift;
+
+        if byte & 0x80 == 0 {
+            break;
+        }
+
+        shift += 7;
+        if shift >= 32 {
+            return Err(crate::error::JavaProtocolError::Decoding(
+                "VarInt too large".to_string(),
+            ));
+        }
+    }
+
+    Ok(result)
+}
+
+/// Write a VarInt to a buffer
+pub fn write_varint(buf: &mut impl BufMut, value: i32) {
+    let mut value = value as u32;
+    loop {
+        if value & !0x7F == 0 {
+            buf.put_u8(value as u8);
+            return;
+        }
+        buf.put_u8((value & 0x7F | 0x80) as u8);
+        value >>= 7;
+    }
+}
+
+/// Read a string from a buffer (VarInt length prefix + UTF-8 bytes)
+pub fn read_string(buf: &mut impl Buf) -> Result<String> {
+    let len = read_varint(buf)? as usize;
+    if buf.remaining() < len {
+        return Err(crate::error::JavaProtocolError::Decoding(
+            "Incomplete string".to_string(),
+        ));
+    }
+    let bytes = buf.copy_to_bytes(len);
+    String::from_utf8(bytes.to_vec()).map_err(|e| {
+        crate::error::JavaProtocolError::Decoding(format!("Invalid UTF-8: {}", e))
+    })
+}
+
+/// Write a string to a buffer
+pub fn write_string(buf: &mut impl BufMut, value: &str) {
+    let bytes = value.as_bytes();
+    write_varint(buf, bytes.len() as i32);
+    buf.put_slice(bytes);
+}

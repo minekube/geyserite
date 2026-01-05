@@ -1,0 +1,30 @@
+//! Network layer - handles Bedrock client connections and Java server connections
+//!
+//! Ported from: org/geysermc/geyser/network/
+//! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/network
+//!
+//! This module contains:
+//! - `server`: GeyserServer - the Bedrock listener that accepts connections
+//! - `upstream`: UpstreamSession - wrapper around Bedrock client connections
+//! - `downstream`: DownstreamSession - wrapper around Java server connections
+//! - `protocol`: Protocol version handling and constants
+//! - `handler`: PacketHandler - handles login flow and packet routing
+//! - `connection_handler`: ConnectionHandler - spawns session tasks for new connections
+
+pub mod connection_handler;
+pub mod downstream;
+pub mod handler;
+pub mod protocol;
+pub mod server;
+pub mod upstream;
+
+pub use connection_handler::ConnectionHandler;
+pub use downstream::DownstreamSession;
+pub use handler::{PacketHandler, PacketResult, LoginState};
+pub use protocol::{
+    all_supported_versions, get_protocol, is_supported, version_string,
+    BedrockProtocol, DEFAULT_BEDROCK_PROTOCOL, DEFAULT_BEDROCK_VERSION,
+    MIN_BEDROCK_PROTOCOL, SUPPORTED_PROTOCOLS,
+};
+pub use server::GeyserServer;
+pub use upstream::UpstreamSession;

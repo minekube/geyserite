@@ -1,0 +1,156 @@
+//! Upstream session - wrapper around the Bedrock client connection
+//!
+//! Ported from: org/geysermc/geyser/session/UpstreamSession.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/UpstreamSession.java
+
+use std::collections::VecDeque;
+use std::net::SocketAddr;
+use std::sync::Arc;
+
+use bedrockrs_proto::connection::Connection;
+use tokio::sync::Mutex;
+use tracing::{debug, error};
+
+/// Wrapper around the Bedrock server session (upstream = client → proxy direction)
+///
+/// Based on Java's UpstreamSession which wraps BedrockServerSession.
+/// Handles:
+/// - Sending packets to the Bedrock client
+/// - Queueing packets that must wait until after login
+/// - Connection state management
+pub struct UpstreamSession {
+    /// The underlying connection to the Bedrock client
+    /// Uses tokio::sync::Mutex to allow holding across await points
+    connection: Arc<Mutex<Connection>>,
+
+    /// The client's socket address (stored separately to avoid locking for reads)
+    address: SocketAddr,
+
+    /// Whether the session has been initialized (login complete)
+    initialized: bool,
+
+    /// Queue of packets to send after StartGame packet
+    /// Some packets must be delayed until after the client receives StartGamePacket
+    post_start_game_packets: Option<VecDeque<Vec<u8>>>,
+
+    /// Protocol version negotiated with the client
+    protocol_version: i32,
+}
+
+impl UpstreamSession {
+    /// Create a new UpstreamSession wrapping a connection
+    pub fn new(connection: Connection, protocol_version: i32) -> Self {
+        let address = *connection.get_socket_addr();
+        Self {
+            connection: Arc::new(Mutex::new(connection)),
+            address,
+            initialized: false,
+            post_start_game_packets: Some(VecDeque::new()),
+            protocol_version,
+        }
+    }
+
+    /// Send a packet to the Bedrock client
+    ///
+    /// Based on UpstreamSession.sendPacket() in Java
+    pub async fn send_packet_raw(&self, data: &[u8]) -> anyhow::Result<()> {
+        let mut conn = self.connection.lock().await;
+        if conn.is_closed().await {
+            return Ok(()); // Silently ignore if connection is closed
+        }
+
+        conn.send_raw(data).await?;
+        Ok(())
+    }
+
+    /// Send a packet immediately (bypasses batching)
+    ///
+    /// Based on UpstreamSession.sendPacketImmediately() in Java
+    pub async fn send_packet_immediately_raw(&self, data: &[u8]) -> anyhow::Result<()> {
+        // In bedrock-rs, all sends are immediate
+        self.send_packet_raw(data).await
+    }
+
+    /// Disconnect the client with a reason
+    ///
+    /// Based on UpstreamSession.disconnect() in Java
+    pub async fn disconnect(&self, _reason: &str) {
+        // TODO: Send DisconnectPacket with reason before closing
+        let conn = self.connection.lock().await;
+        conn.close().await;
+    }
+
+    /// Queue a packet that must be delayed until after StartGame
+    ///
+    /// Based on UpstreamSession.queuePostStartGamePacket() in Java
+    pub fn queue_post_start_game_packet(&mut self, packet_data: Vec<u8>) {
+        if let Some(queue) = &mut self.post_start_game_packets {
+            queue.push_back(packet_data);
+        }
+    }
+
+    /// Send all queued post-start-game packets
+    ///
+    /// Based on UpstreamSession.sendPostStartGamePackets() in Java
+    pub async fn send_post_start_game_packets(&mut self) {
+        {
+            let conn = self.connection.lock().await;
+            if conn.is_closed().await {
+                return;
+            }
+        }
+
+        if let Some(mut queue) = self.post_start_game_packets.take() {
+            while let Some(packet_data) = queue.pop_front() {
+                if let Err(e) = self.send_packet_raw(&packet_data).await {
+                    error!("Failed to send post-start-game packet: {}", e);
+                }
+            }
+        }
+    }
+
+    /// Check if the connection is closed
+    ///
+    /// Based on UpstreamSession.isClosed() in Java
+    pub async fn is_closed(&self) -> bool {
+        let conn = self.connection.lock().await;
+        conn.is_closed().await
+    }
+
+    /// Get the client's socket address
+    ///
+    /// Based on UpstreamSession.getAddress() in Java
+    pub fn address(&self) -> SocketAddr {
+        self.address
+    }
+
+    /// Get the protocol version
+    ///
+    /// Based on UpstreamSession.getProtocolVersion() in Java
+    pub fn protocol_version(&self) -> i32 {
+        self.protocol_version
+    }
+
+    /// Check if the session is initialized
+    pub fn is_initialized(&self) -> bool {
+        self.initialized
+    }
+
+    /// Mark the session as initialized
+    pub fn set_initialized(&mut self, initialized: bool) {
+        self.initialized = initialized;
+    }
+
+    /// Forcibly close the connection channel
+    ///
+    /// Based on UpstreamSession.forciblyClose() in Java
+    pub async fn forcibly_close(&self) {
+        let conn = self.connection.lock().await;
+        conn.close().await;
+    }
+
+    /// Get a clone of the connection Arc for async operations
+    pub fn connection(&self) -> Arc<Mutex<Connection>> {
+        Arc::clone(&self.connection)
+    }
+}
