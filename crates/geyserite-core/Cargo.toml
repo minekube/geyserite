@@ -38,11 +38,18 @@ indexmap.workspace = true
 uuid.workspace = true
 bytes.workspace = true
 once_cell.workspace = true
+vek.workspace = true
+flate2.workspace = true
+rand.workspace = true
+bitflags = "2.4"
+base64 = "0.22"
+md-5.workspace = true
 
 # Bedrock protocol (forked from bedrock-rs into monorepo)
 bedrockrs_proto.workspace = true
 bedrockrs_shared.workspace = true
 bedrockrs_proto_core.workspace = true
+nbtx.workspace = true
 
 # Java protocol
 geyserite-protocol-java.workspace = true

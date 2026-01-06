@@ -9,7 +9,7 @@ use varint_rs::{VarintReader, VarintWriter};
 #[derive(Clone, Debug)]
 pub struct ClientBoundMapItemDataPacket {
     pub map_id: ActorUniqueID,
-    pub type_flags: Type,
+    pub type_flags: MapUpdateType,
     pub dimension: i8,
     pub is_locked: bool,
     pub map_origin: BlockPos,
@@ -25,7 +25,7 @@ pub struct PixelsEntry {
 #[enum_repr(u32)]
 #[enum_endianness(var)]
 #[repr(u32)]
-pub enum Type {
+pub enum MapUpdateType {
     Invalid = 0x0,
     TextureUpdate {
         #[endianness(var)]
@@ -58,7 +58,7 @@ pub enum Type {
 impl ProtoCodec for ClientBoundMapItemDataPacket {
     fn proto_serialize(&self, stream: &mut Vec<u8>) -> Result<(), ProtoCodecError> {
         let mut type_flags_stream: Vec<u8> = Vec::new();
-        <Type as ProtoCodec>::proto_serialize(&self.type_flags, &mut type_flags_stream)?;
+        <MapUpdateType as ProtoCodec>::proto_serialize(&self.type_flags, &mut type_flags_stream)?;
         let mut type_flags_cursor = Cursor::new(type_flags_stream.as_slice());
 
         <ActorUniqueID as ProtoCodec>::proto_serialize(&self.map_id, stream)?;
@@ -82,7 +82,7 @@ impl ProtoCodec for ClientBoundMapItemDataPacket {
         stream.read_to_end(&mut type_flags_stream)?;
 
         let mut type_flags_cursor = Cursor::new(type_flags_stream.as_slice());
-        let type_flags = <Type as ProtoCodec>::proto_deserialize(&mut type_flags_cursor)?;
+        let type_flags = <MapUpdateType as ProtoCodec>::proto_deserialize(&mut type_flags_cursor)?;
 
         Ok(Self {
             map_id,

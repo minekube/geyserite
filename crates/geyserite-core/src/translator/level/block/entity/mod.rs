@@ -1,0 +1,349 @@
+//! Block entity translators
+//!
+//! Ported from: org/geysermc/geyser/translator/level/block/entity/
+//! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/translator/level/block/entity
+//!
+//! Block entities are Minecraft's way of storing extra data for blocks that
+//! can't fit in the block state alone (signs, chests, command blocks, etc.).
+
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
+/// Java block entity types
+///
+/// Based on MCProtocolLib's BlockEntityType enum
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum BlockEntityType {
+    Furnace = 0,
+    Chest = 1,
+    TrappedChest = 2,
+    EnderChest = 3,
+    Jukebox = 4,
+    Dispenser = 5,
+    Dropper = 6,
+    Sign = 7,
+    HangingSign = 8,
+    MobSpawner = 9,
+    CreakingHeart = 10,
+    Piston = 11,
+    BrewingStand = 12,
+    EnchantingTable = 13,
+    EndPortal = 14,
+    Beacon = 15,
+    Skull = 16,
+    DaylightDetector = 17,
+    Hopper = 18,
+    Comparator = 19,
+    Banner = 20,
+    StructureBlock = 21,
+    EndGateway = 22,
+    CommandBlock = 23,
+    ShulkerBox = 24,
+    Bed = 25,
+    Conduit = 26,
+    Barrel = 27,
+    Smoker = 28,
+    BlastFurnace = 29,
+    Lectern = 30,
+    Bell = 31,
+    Jigsaw = 32,
+    Campfire = 33,
+    Beehive = 34,
+    SculkSensor = 35,
+    CalibratedSculkSensor = 36,
+    SculkCatalyst = 37,
+    SculkShrieker = 38,
+    ChiseledBookshelf = 39,
+    DecoratedPot = 40,
+    SuspiciousSand = 41,
+    SuspiciousGravel = 42,
+    Crafter = 43,
+    TrialSpawner = 44,
+    Vault = 45,
+    TestBlock = 46,
+}
+
+impl BlockEntityType {
+    /// Convert a numeric ID to a BlockEntityType
+    pub fn from_id(id: u8) -> Option<Self> {
+        match id {
+            0 => Some(Self::Furnace),
+            1 => Some(Self::Chest),
+            2 => Some(Self::TrappedChest),
+            3 => Some(Self::EnderChest),
+            4 => Some(Self::Jukebox),
+            5 => Some(Self::Dispenser),
+            6 => Some(Self::Dropper),
+            7 => Some(Self::Sign),
+            8 => Some(Self::HangingSign),
+            9 => Some(Self::MobSpawner),
+            10 => Some(Self::CreakingHeart),
+            11 => Some(Self::Piston),
+            12 => Some(Self::BrewingStand),
+            13 => Some(Self::EnchantingTable),
+            14 => Some(Self::EndPortal),
+            15 => Some(Self::Beacon),
+            16 => Some(Self::Skull),
+            17 => Some(Self::DaylightDetector),
+            18 => Some(Self::Hopper),
+            19 => Some(Self::Comparator),
+            20 => Some(Self::Banner),
+            21 => Some(Self::StructureBlock),
+            22 => Some(Self::EndGateway),
+            23 => Some(Self::CommandBlock),
+            24 => Some(Self::ShulkerBox),
+            25 => Some(Self::Bed),
+            26 => Some(Self::Conduit),
+            27 => Some(Self::Barrel),
+            28 => Some(Self::Smoker),
+            29 => Some(Self::BlastFurnace),
+            30 => Some(Self::Lectern),
+            31 => Some(Self::Bell),
+            32 => Some(Self::Jigsaw),
+            33 => Some(Self::Campfire),
+            34 => Some(Self::Beehive),
+            35 => Some(Self::SculkSensor),
+            36 => Some(Self::CalibratedSculkSensor),
+            37 => Some(Self::SculkCatalyst),
+            38 => Some(Self::SculkShrieker),
+            39 => Some(Self::ChiseledBookshelf),
+            40 => Some(Self::DecoratedPot),
+            41 => Some(Self::SuspiciousSand),
+            42 => Some(Self::SuspiciousGravel),
+            43 => Some(Self::Crafter),
+            44 => Some(Self::TrialSpawner),
+            45 => Some(Self::Vault),
+            46 => Some(Self::TestBlock),
+            _ => None,
+        }
+    }
+
+    /// Get the Bedrock block entity ID string for this type
+    pub fn bedrock_id(&self) -> &'static str {
+        static TRANSLATIONS: OnceLock<HashMap<BlockEntityType, &'static str>> = OnceLock::new();
+        let translations = TRANSLATIONS.get_or_init(|| {
+            let mut m = HashMap::new();
+            m.insert(BlockEntityType::EnchantingTable, "EnchantTable");
+            m.insert(BlockEntityType::Jigsaw, "JigsawBlock");
+            m.insert(BlockEntityType::Piston, "PistonArm");
+            m.insert(BlockEntityType::TrappedChest, "Chest");
+            m
+        });
+
+        if let Some(id) = translations.get(self) {
+            return id;
+        }
+
+        // Convert snake_case to PascalCase
+        // This is a static match since we know all variants at compile time
+        match self {
+            BlockEntityType::Furnace => "Furnace",
+            BlockEntityType::Chest => "Chest",
+            BlockEntityType::TrappedChest => "Chest",
+            BlockEntityType::EnderChest => "EnderChest",
+            BlockEntityType::Jukebox => "Jukebox",
+            BlockEntityType::Dispenser => "Dispenser",
+            BlockEntityType::Dropper => "Dropper",
+            BlockEntityType::Sign => "Sign",
+            BlockEntityType::HangingSign => "HangingSign",
+            BlockEntityType::MobSpawner => "MobSpawner",
+            BlockEntityType::CreakingHeart => "CreakingHeart",
+            BlockEntityType::Piston => "PistonArm",
+            BlockEntityType::BrewingStand => "BrewingStand",
+            BlockEntityType::EnchantingTable => "EnchantTable",
+            BlockEntityType::EndPortal => "EndPortal",
+            BlockEntityType::Beacon => "Beacon",
+            BlockEntityType::Skull => "Skull",
+            BlockEntityType::DaylightDetector => "DaylightDetector",
+            BlockEntityType::Hopper => "Hopper",
+            BlockEntityType::Comparator => "Comparator",
+            BlockEntityType::Banner => "Banner",
+            BlockEntityType::StructureBlock => "StructureBlock",
+            BlockEntityType::EndGateway => "EndGateway",
+            BlockEntityType::CommandBlock => "CommandBlock",
+            BlockEntityType::ShulkerBox => "ShulkerBox",
+            BlockEntityType::Bed => "Bed",
+            BlockEntityType::Conduit => "Conduit",
+            BlockEntityType::Barrel => "Barrel",
+            BlockEntityType::Smoker => "Smoker",
+            BlockEntityType::BlastFurnace => "BlastFurnace",
+            BlockEntityType::Lectern => "Lectern",
+            BlockEntityType::Bell => "Bell",
+            BlockEntityType::Jigsaw => "JigsawBlock",
+            BlockEntityType::Campfire => "Campfire",
+            BlockEntityType::Beehive => "Beehive",
+            BlockEntityType::SculkSensor => "SculkSensor",
+            BlockEntityType::CalibratedSculkSensor => "CalibratedSculkSensor",
+            BlockEntityType::SculkCatalyst => "SculkCatalyst",
+            BlockEntityType::SculkShrieker => "SculkShrieker",
+            BlockEntityType::ChiseledBookshelf => "ChiseledBookshelf",
+            BlockEntityType::DecoratedPot => "DecoratedPot",
+            BlockEntityType::SuspiciousSand => "SuspiciousSand",
+            BlockEntityType::SuspiciousGravel => "SuspiciousGravel",
+            BlockEntityType::Crafter => "Crafter",
+            BlockEntityType::TrialSpawner => "TrialSpawner",
+            BlockEntityType::Vault => "Vault",
+            BlockEntityType::TestBlock => "TestBlock",
+        }
+    }
+}
+
+/// Trait for translating block entity data from Java to Bedrock
+pub trait BlockEntityTranslator: Send + Sync {
+    /// Translate the Java NBT to Bedrock NBT for this block entity
+    ///
+    /// The bedrockNbt builder already has base fields (id, x, y, z).
+    /// Implementations add type-specific fields.
+    fn translate_tag(
+        &self,
+        java_nbt: Option<&nbtx::Value>,
+        block_state: i32,
+        builder: &mut BlockEntityNbtBuilder,
+    );
+}
+
+/// Builder for block entity NBT data
+///
+/// Provides a simple interface for adding fields to block entity NBT.
+pub struct BlockEntityNbtBuilder {
+    /// The block entity ID (e.g., "Chest", "Sign")
+    pub id: String,
+    /// X coordinate
+    pub x: i32,
+    /// Y coordinate
+    pub y: i32,
+    /// Z coordinate
+    pub z: i32,
+    /// Additional fields
+    pub fields: Vec<(String, NbtValue)>,
+}
+
+/// Simple NBT value representation for block entity data
+#[derive(Debug, Clone)]
+pub enum NbtValue {
+    Byte(i8),
+    Short(i16),
+    Int(i32),
+    Long(i64),
+    Float(f32),
+    Double(f64),
+    String(String),
+    ByteArray(Vec<i8>),
+    IntArray(Vec<i32>),
+    LongArray(Vec<i64>),
+    List(Vec<NbtValue>),
+    Compound(Vec<(String, NbtValue)>),
+}
+
+impl BlockEntityNbtBuilder {
+    /// Create a new builder with the base fields
+    pub fn new(block_entity_type: BlockEntityType, x: i32, y: i32, z: i32) -> Self {
+        Self {
+            id: block_entity_type.bedrock_id().to_string(),
+            x,
+            y,
+            z,
+            fields: Vec::new(),
+        }
+    }
+
+    /// Add a byte field
+    pub fn put_byte(&mut self, name: impl Into<String>, value: i8) {
+        self.fields.push((name.into(), NbtValue::Byte(value)));
+    }
+
+    /// Add a short field
+    pub fn put_short(&mut self, name: impl Into<String>, value: i16) {
+        self.fields.push((name.into(), NbtValue::Short(value)));
+    }
+
+    /// Add an int field
+    pub fn put_int(&mut self, name: impl Into<String>, value: i32) {
+        self.fields.push((name.into(), NbtValue::Int(value)));
+    }
+
+    /// Add a long field
+    pub fn put_long(&mut self, name: impl Into<String>, value: i64) {
+        self.fields.push((name.into(), NbtValue::Long(value)));
+    }
+
+    /// Add a float field
+    pub fn put_float(&mut self, name: impl Into<String>, value: f32) {
+        self.fields.push((name.into(), NbtValue::Float(value)));
+    }
+
+    /// Add a double field
+    pub fn put_double(&mut self, name: impl Into<String>, value: f64) {
+        self.fields.push((name.into(), NbtValue::Double(value)));
+    }
+
+    /// Add a string field
+    pub fn put_string(&mut self, name: impl Into<String>, value: impl Into<String>) {
+        self.fields.push((name.into(), NbtValue::String(value.into())));
+    }
+
+    /// Add a boolean field (stored as byte)
+    pub fn put_bool(&mut self, name: impl Into<String>, value: bool) {
+        self.put_byte(name, if value { 1 } else { 0 });
+    }
+}
+
+/// Empty block entity translator - used for block entities that don't need special translation
+pub struct EmptyBlockEntityTranslator;
+
+impl BlockEntityTranslator for EmptyBlockEntityTranslator {
+    fn translate_tag(
+        &self,
+        _java_nbt: Option<&nbtx::Value>,
+        _block_state: i32,
+        _builder: &mut BlockEntityNbtBuilder,
+    ) {
+        // No additional fields needed
+    }
+}
+
+/// Get the block entity translator for a given type
+///
+/// TODO: Add proper registry with type-specific translators
+pub fn get_block_entity_translator(_block_entity_type: BlockEntityType) -> &'static dyn BlockEntityTranslator {
+    // For now, return the empty translator for all types
+    // TODO: Register and return type-specific translators
+    static EMPTY: EmptyBlockEntityTranslator = EmptyBlockEntityTranslator;
+    &EMPTY
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_block_entity_type_from_id() {
+        assert_eq!(BlockEntityType::from_id(0), Some(BlockEntityType::Furnace));
+        assert_eq!(BlockEntityType::from_id(1), Some(BlockEntityType::Chest));
+        assert_eq!(BlockEntityType::from_id(23), Some(BlockEntityType::CommandBlock));
+        assert_eq!(BlockEntityType::from_id(255), None);
+    }
+
+    #[test]
+    fn test_bedrock_id() {
+        assert_eq!(BlockEntityType::Chest.bedrock_id(), "Chest");
+        assert_eq!(BlockEntityType::EnchantingTable.bedrock_id(), "EnchantTable");
+        assert_eq!(BlockEntityType::Jigsaw.bedrock_id(), "JigsawBlock");
+        assert_eq!(BlockEntityType::Piston.bedrock_id(), "PistonArm");
+        assert_eq!(BlockEntityType::TrappedChest.bedrock_id(), "Chest");
+    }
+
+    #[test]
+    fn test_builder() {
+        let mut builder = BlockEntityNbtBuilder::new(BlockEntityType::Chest, 10, 64, -20);
+        builder.put_string("CustomName", "My Chest");
+        builder.put_bool("Findable", true);
+
+        assert_eq!(builder.id, "Chest");
+        assert_eq!(builder.x, 10);
+        assert_eq!(builder.y, 64);
+        assert_eq!(builder.z, -20);
+        assert_eq!(builder.fields.len(), 2);
+    }
+}

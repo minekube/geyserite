@@ -1,0 +1,550 @@
+//! Session player entity - the player entity for the current session
+//!
+//! Ported from: org/geysermc/geyser/entity/type/player/SessionPlayerEntity.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/entity/type/player/SessionPlayerEntity.java
+//!
+//! This is the player entity that represents the Bedrock client's player
+//! in the Java world. It has additional state for health, attributes, etc.
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicI32, Ordering};
+
+use parking_lot::RwLock;
+
+use super::base::{Entity, EntityBase, Vec3f};
+
+/// Player entity offset - Bedrock player eyes are 1.62 blocks high
+pub const PLAYER_OFFSET: f32 = 1.62;
+
+/// Attribute types that can be synced to Bedrock
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AttributeType {
+    Health,
+    MaxHealth,
+    Hunger,
+    Saturation,
+    MovementSpeed,
+    AttackDamage,
+    Absorption,
+    Luck,
+    Experience,
+    ExperienceLevel,
+    // Java-only attributes (not sent to Bedrock but tracked)
+    BlockInteractionRange,
+    EntityInteractionRange,
+    MiningEfficiency,
+    BlockBreakSpeed,
+    SubmergedMiningSpeed,
+}
+
+impl AttributeType {
+    /// Get the Bedrock attribute name
+    pub fn bedrock_name(&self) -> &'static str {
+        match self {
+            AttributeType::Health => "minecraft:health",
+            AttributeType::MaxHealth => "minecraft:health",
+            AttributeType::Hunger => "minecraft:player.hunger",
+            AttributeType::Saturation => "minecraft:player.saturation",
+            AttributeType::MovementSpeed => "minecraft:movement",
+            AttributeType::AttackDamage => "minecraft:attack_damage",
+            AttributeType::Absorption => "minecraft:absorption",
+            AttributeType::Luck => "minecraft:luck",
+            AttributeType::Experience => "minecraft:player.experience",
+            AttributeType::ExperienceLevel => "minecraft:player.level",
+            // These don't have Bedrock equivalents
+            _ => "",
+        }
+    }
+
+    /// Get the default value
+    pub fn default_value(&self) -> f32 {
+        match self {
+            AttributeType::Health => 20.0,
+            AttributeType::MaxHealth => 20.0,
+            AttributeType::Hunger => 20.0,
+            AttributeType::Saturation => 5.0,
+            AttributeType::MovementSpeed => 0.1,
+            AttributeType::AttackDamage => 1.0,
+            AttributeType::Absorption => 0.0,
+            AttributeType::Luck => 0.0,
+            AttributeType::Experience => 0.0,
+            AttributeType::ExperienceLevel => 0.0,
+            AttributeType::BlockInteractionRange => 4.5,
+            AttributeType::EntityInteractionRange => 3.0,
+            AttributeType::MiningEfficiency => 1.0,
+            AttributeType::BlockBreakSpeed => 1.0,
+            AttributeType::SubmergedMiningSpeed => 0.2,
+        }
+    }
+}
+
+/// Attribute data with current, min, and max values
+#[derive(Debug, Clone, Copy)]
+pub struct AttributeData {
+    pub current: f32,
+    pub min: f32,
+    pub max: f32,
+}
+
+impl AttributeData {
+    pub fn new(current: f32, min: f32, max: f32) -> Self {
+        Self { current, min, max }
+    }
+
+    pub fn default_for(attr_type: AttributeType) -> Self {
+        let default = attr_type.default_value();
+        match attr_type {
+            AttributeType::Health | AttributeType::MaxHealth => Self::new(default, 0.0, 20.0),
+            AttributeType::Hunger => Self::new(default, 0.0, 20.0),
+            AttributeType::Saturation => Self::new(default, 0.0, 20.0),
+            AttributeType::MovementSpeed => Self::new(default, 0.0, 1.0),
+            AttributeType::AttackDamage => Self::new(default, 0.0, 2048.0),
+            AttributeType::Absorption => Self::new(default, 0.0, 16.0),
+            _ => Self::new(default, 0.0, default * 2.0),
+        }
+    }
+}
+
+/// The session player entity - represents the Bedrock client's player
+pub struct SessionPlayerEntity {
+    /// Base entity data
+    base: EntityBase,
+
+    /// Player attributes (health, hunger, etc.)
+    attributes: RwLock<HashMap<AttributeType, AttributeData>>,
+
+    /// Last death position (for compass)
+    last_death_position: RwLock<Option<Vec3f>>,
+
+    /// Current experience level
+    experience_level: AtomicI32,
+
+    /// Current experience progress (0.0 - 1.0)
+    experience_progress: RwLock<f32>,
+
+    /// Total experience points
+    total_experience: AtomicI32,
+
+    /// The vehicle this player is riding (if any)
+    vehicle_geyser_id: RwLock<Option<u64>>,
+}
+
+impl SessionPlayerEntity {
+    /// Create a new session player entity
+    ///
+    /// The geyser_id is typically 1 for the session player
+    pub fn new(geyser_id: u64) -> Self {
+        let mut attributes = HashMap::new();
+        // Initialize default attributes
+        attributes.insert(AttributeType::Health, AttributeData::default_for(AttributeType::Health));
+        attributes.insert(AttributeType::Hunger, AttributeData::default_for(AttributeType::Hunger));
+        attributes.insert(AttributeType::Saturation, AttributeData::default_for(AttributeType::Saturation));
+        attributes.insert(AttributeType::MovementSpeed, AttributeData::default_for(AttributeType::MovementSpeed));
+
+        Self {
+            base: EntityBase::new(geyser_id),
+            attributes: RwLock::new(attributes),
+            last_death_position: RwLock::new(None),
+            experience_level: AtomicI32::new(0),
+            experience_progress: RwLock::new(0.0),
+            total_experience: AtomicI32::new(0),
+            vehicle_geyser_id: RwLock::new(None),
+        }
+    }
+
+    /// Create with default player geyser ID (1)
+    pub fn new_default() -> Self {
+        Self::new(1)
+    }
+
+    /// Get the Geyser entity ID
+    pub fn geyser_id(&self) -> u64 {
+        self.base.geyser_id()
+    }
+
+    /// Get the base entity data
+    pub fn base(&self) -> &EntityBase {
+        &self.base
+    }
+
+    // Health methods
+
+    /// Get current health
+    pub fn health(&self) -> f32 {
+        self.attributes
+            .read()
+            .get(&AttributeType::Health)
+            .map(|a| a.current)
+            .unwrap_or(20.0)
+    }
+
+    /// Set current health
+    pub fn set_health(&self, health: f32) {
+        let mut attrs = self.attributes.write();
+        if let Some(attr) = attrs.get_mut(&AttributeType::Health) {
+            attr.current = health.clamp(attr.min, attr.max);
+        }
+    }
+
+    /// Get max health
+    pub fn max_health(&self) -> f32 {
+        self.attributes
+            .read()
+            .get(&AttributeType::Health)
+            .map(|a| a.max)
+            .unwrap_or(20.0)
+    }
+
+    /// Set max health
+    pub fn set_max_health(&self, max_health: f32) {
+        let mut attrs = self.attributes.write();
+        if let Some(attr) = attrs.get_mut(&AttributeType::Health) {
+            attr.max = max_health;
+            // Clamp current health to new max
+            if attr.current > max_health {
+                attr.current = max_health;
+            }
+        }
+    }
+
+    /// Create health attribute data for sending to Bedrock
+    pub fn create_health_attribute(&self) -> AttributeData {
+        self.attributes
+            .read()
+            .get(&AttributeType::Health)
+            .copied()
+            .unwrap_or(AttributeData::default_for(AttributeType::Health))
+    }
+
+    // Hunger/saturation methods
+
+    /// Get hunger level
+    pub fn hunger(&self) -> f32 {
+        self.attributes
+            .read()
+            .get(&AttributeType::Hunger)
+            .map(|a| a.current)
+            .unwrap_or(20.0)
+    }
+
+    /// Set hunger level
+    pub fn set_hunger(&self, hunger: f32) {
+        let mut attrs = self.attributes.write();
+        if let Some(attr) = attrs.get_mut(&AttributeType::Hunger) {
+            attr.current = hunger.clamp(0.0, 20.0);
+        }
+    }
+
+    /// Get saturation level
+    pub fn saturation(&self) -> f32 {
+        self.attributes
+            .read()
+            .get(&AttributeType::Saturation)
+            .map(|a| a.current)
+            .unwrap_or(5.0)
+    }
+
+    /// Set saturation level
+    pub fn set_saturation(&self, saturation: f32) {
+        let mut attrs = self.attributes.write();
+        if let Some(attr) = attrs.get_mut(&AttributeType::Saturation) {
+            attr.current = saturation.clamp(0.0, 20.0);
+        }
+    }
+
+    // Experience methods
+
+    /// Get experience level
+    pub fn experience_level(&self) -> i32 {
+        self.experience_level.load(Ordering::Acquire)
+    }
+
+    /// Set experience level
+    pub fn set_experience_level(&self, level: i32) {
+        self.experience_level.store(level, Ordering::Release);
+    }
+
+    /// Get experience progress (0.0 - 1.0)
+    pub fn experience_progress(&self) -> f32 {
+        *self.experience_progress.read()
+    }
+
+    /// Set experience progress
+    pub fn set_experience_progress(&self, progress: f32) {
+        *self.experience_progress.write() = progress.clamp(0.0, 1.0);
+    }
+
+    /// Get total experience
+    pub fn total_experience(&self) -> i32 {
+        self.total_experience.load(Ordering::Acquire)
+    }
+
+    /// Set total experience
+    pub fn set_total_experience(&self, total: i32) {
+        self.total_experience.store(total, Ordering::Release);
+    }
+
+    // Death position
+
+    /// Get last death position
+    pub fn last_death_position(&self) -> Option<Vec3f> {
+        *self.last_death_position.read()
+    }
+
+    /// Set last death position
+    pub fn set_last_death_position(&self, position: Option<Vec3f>) {
+        *self.last_death_position.write() = position;
+    }
+
+    // Vehicle
+
+    /// Get the Geyser ID of the vehicle this player is riding
+    pub fn vehicle(&self) -> Option<u64> {
+        *self.vehicle_geyser_id.read()
+    }
+
+    /// Set the vehicle this player is riding
+    pub fn set_vehicle(&self, vehicle_id: Option<u64>) {
+        *self.vehicle_geyser_id.write() = vehicle_id;
+    }
+
+    /// Check if player is in a vehicle
+    pub fn is_in_vehicle(&self) -> bool {
+        self.vehicle_geyser_id.read().is_some()
+    }
+
+    // Attribute management
+
+    /// Get all attributes
+    pub fn attributes(&self) -> HashMap<AttributeType, AttributeData> {
+        self.attributes.read().clone()
+    }
+
+    /// Set an attribute
+    pub fn set_attribute(&self, attr_type: AttributeType, data: AttributeData) {
+        self.attributes.write().insert(attr_type, data);
+    }
+
+    /// Reset all attributes to defaults
+    pub fn reset_attributes(&self) {
+        let mut attrs = self.attributes.write();
+        attrs.clear();
+        attrs.insert(AttributeType::Health, AttributeData::default_for(AttributeType::Health));
+        attrs.insert(AttributeType::Hunger, AttributeData::default_for(AttributeType::Hunger));
+        attrs.insert(AttributeType::Saturation, AttributeData::default_for(AttributeType::Saturation));
+        attrs.insert(AttributeType::MovementSpeed, AttributeData::default_for(AttributeType::MovementSpeed));
+    }
+
+    /// Reset entity metadata
+    pub fn reset_metadata(&self) {
+        // Reset base entity fields
+        self.base.set_nametag(String::new());
+        self.base.set_silent(false);
+        // TODO: Reset entity flags and dirty metadata
+    }
+
+    /// Update own rotation
+    ///
+    /// Sends rotation update packets to Bedrock client
+    pub fn update_own_rotation(&self, yaw: f32, pitch: f32, head_yaw: f32) {
+        self.base.set_rotation(yaw, pitch, head_yaw);
+        // TODO: Send MovePlayerPacket with rotation
+    }
+
+    /// Update Bedrock metadata
+    ///
+    /// Sends entity metadata update to Bedrock client
+    pub fn update_bedrock_metadata(&self) {
+        // TODO: Compile dirty metadata and send SetEntityDataPacket
+    }
+
+    /// Get the vehicle Geyser ID (alias for vehicle())
+    pub fn vehicle_geyser_id(&self) -> Option<u64> {
+        self.vehicle()
+    }
+
+    /// Get all attributes as a list for Bedrock protocol
+    ///
+    /// Returns a Vec of AttributeData tuples suitable for UpdateAttributesPacket
+    pub fn attributes_list(&self) -> Vec<bedrockrs_proto::v786::packets::AttributeData> {
+        use bedrockrs_proto::v786::packets::AttributeData as ProtoAttr;
+
+        let attrs = self.attributes.read();
+        let mut result = Vec::new();
+
+        for (attr_type, data) in attrs.iter() {
+            let name = attr_type.bedrock_name();
+            if name.is_empty() {
+                continue;
+            }
+
+            result.push(ProtoAttr {
+                attribute_name: name.to_string(),
+                min_value: data.min,
+                max_value: data.max,
+                current_value: data.current,
+                default_min: 0.0,
+                default_max: data.max,
+                default_value: attr_type.default_value(),
+                attribute_modifiers: vec![],
+            });
+        }
+
+        // Add experience attributes
+        result.push(ProtoAttr {
+            attribute_name: "minecraft:player.level".to_string(),
+            min_value: 0.0,
+            max_value: 24791.0,
+            current_value: self.experience_level.load(Ordering::Acquire) as f32,
+            default_min: 0.0,
+            default_max: 24791.0,
+            default_value: 0.0,
+            attribute_modifiers: vec![],
+        });
+
+        result.push(ProtoAttr {
+            attribute_name: "minecraft:player.experience".to_string(),
+            min_value: 0.0,
+            max_value: 1.0,
+            current_value: *self.experience_progress.read(),
+            default_min: 0.0,
+            default_max: 1.0,
+            default_value: 0.0,
+            attribute_modifiers: vec![],
+        });
+
+        result
+    }
+
+    /// Update bounding box for Bedrock
+    ///
+    /// Sends bounding box update - required since Bedrock 1.19.40 after respawn
+    pub fn update_bounding_box(&self, _session: &crate::session::GeyserSession) {
+        // In Java Geyser, this sends SetEntityDataPacket with:
+        // - BOUNDING_BOX_WIDTH
+        // - BOUNDING_BOX_HEIGHT
+        // For players, width is 0.6 and height is 1.8 (standing)
+        // TODO: Implement actual packet sending
+        tracing::trace!("Updating player bounding box");
+    }
+}
+
+impl Entity for SessionPlayerEntity {
+    fn base(&self) -> &EntityBase {
+        &self.base
+    }
+
+    fn bedrock_entity_type(&self) -> &'static str {
+        "minecraft:player"
+    }
+}
+
+/// Player entity - represents another player in the world
+///
+/// This is used for players other than the session's own player.
+pub struct PlayerEntity {
+    /// Base entity data
+    base: EntityBase,
+
+    /// Player UUID
+    uuid: uuid::Uuid,
+
+    /// Player username
+    username: RwLock<Option<String>>,
+
+    /// Textures property value (base64 encoded skin data)
+    textures_property: RwLock<Option<String>>,
+
+    /// Whether this player is listed in the tab list
+    listed: RwLock<bool>,
+
+    /// UUID used for the tab list (may differ from entity UUID)
+    tab_list_uuid: uuid::Uuid,
+}
+
+impl PlayerEntity {
+    /// Create a new player entity
+    pub fn new(
+        geyser_id: u64,
+        uuid: uuid::Uuid,
+        username: Option<String>,
+        textures_property: Option<String>,
+    ) -> Self {
+        Self {
+            base: EntityBase::new(geyser_id),
+            uuid,
+            username: RwLock::new(username),
+            textures_property: RwLock::new(textures_property),
+            listed: RwLock::new(false),
+            tab_list_uuid: uuid, // Default to same as entity UUID
+        }
+    }
+
+    /// Create with position
+    pub fn with_position(
+        geyser_id: u64,
+        uuid: uuid::Uuid,
+        position: Vec3f,
+        username: Option<String>,
+        textures_property: Option<String>,
+    ) -> Self {
+        Self {
+            base: EntityBase::with_position(geyser_id, position),
+            uuid,
+            username: RwLock::new(username),
+            textures_property: RwLock::new(textures_property),
+            listed: RwLock::new(false),
+            tab_list_uuid: uuid,
+        }
+    }
+
+    /// Get the player's UUID
+    pub fn uuid(&self) -> uuid::Uuid {
+        self.uuid
+    }
+
+    /// Get the player's username
+    pub fn username(&self) -> Option<String> {
+        self.username.read().clone()
+    }
+
+    /// Set the player's username
+    pub fn set_username(&self, username: Option<String>) {
+        *self.username.write() = username;
+    }
+
+    /// Get the textures property
+    pub fn textures_property(&self) -> Option<String> {
+        self.textures_property.read().clone()
+    }
+
+    /// Set the textures property
+    pub fn set_textures_property(&self, textures: Option<String>) {
+        *self.textures_property.write() = textures;
+    }
+
+    /// Check if this player is listed in the tab list
+    pub fn is_listed(&self) -> bool {
+        *self.listed.read()
+    }
+
+    /// Set whether this player is listed in the tab list
+    pub fn set_listed(&self, listed: bool) {
+        *self.listed.write() = listed;
+    }
+
+    /// Get the UUID used for the tab list
+    pub fn tab_list_uuid(&self) -> uuid::Uuid {
+        self.tab_list_uuid
+    }
+}
+
+impl Entity for PlayerEntity {
+    fn base(&self) -> &EntityBase {
+        &self.base
+    }
+
+    fn bedrock_entity_type(&self) -> &'static str {
+        "minecraft:player"
+    }
+}

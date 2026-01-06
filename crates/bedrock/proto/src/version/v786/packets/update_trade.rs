@@ -1,11 +1,12 @@
-use super::super::enums::{ContainerID, ContainerType};
+use super::super::enums::ContainerType;
 use super::super::types::ActorUniqueID;
 use bedrockrs_macros::{gamepacket, ProtoCodec};
 
 #[gamepacket(id = 80)]
 #[derive(ProtoCodec, Clone, Debug)]
 pub struct UpdateTradePacket {
-    pub container_id: ContainerID,
+    /// Container ID (dynamic value, not the enum)
+    pub container_id: i8,
     pub container_type: ContainerType,
     #[endianness(var)]
     pub size: i32,

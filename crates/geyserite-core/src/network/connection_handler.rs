@@ -72,9 +72,16 @@ impl ConnectionHandler {
         let addr = *connection.get_socket_addr();
         info!("Initializing session for connection from {}", addr);
 
+        // Get the inventory translator registry from Geyser
+        let inventory_registry = Geyser::instance().inventory_translator_registry().clone();
+
         // Create the session with default protocol version
         // The actual version will be negotiated in RequestNetworkSettings
-        let session = Arc::new(GeyserSession::new(connection, DEFAULT_BEDROCK_PROTOCOL));
+        let session = Arc::new(GeyserSession::new(
+            connection,
+            DEFAULT_BEDROCK_PROTOCOL,
+            inventory_registry,
+        ));
 
         // Check rate limiting
         let session_manager = Geyser::instance().session_manager();

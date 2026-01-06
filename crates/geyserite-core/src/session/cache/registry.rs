@@ -1,0 +1,498 @@
+//! Registry cache for storing server registry data
+//!
+//! Ported from: org/geysermc/geyser/session/cache/RegistryCache.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/RegistryCache.java
+//!
+//! Stores registry data received from the Java server during configuration phase.
+//! This includes dimensions, biomes, damage types, chat types, enchantments, etc.
+
+use std::collections::HashMap;
+
+/// A dimension type definition from the server
+#[derive(Debug, Clone)]
+pub struct DimensionType {
+    /// Dimension identifier (e.g., "minecraft:overworld")
+    pub id: String,
+    /// Registry ID (index in list)
+    pub registry_id: i32,
+    /// Whether this is a piglin-safe dimension
+    pub piglin_safe: bool,
+    /// Whether natural spawning occurs
+    pub natural: bool,
+    /// Ambient light level (0.0 to 1.0)
+    pub ambient_light: f32,
+    /// Fixed time (None = normal day/night cycle)
+    pub fixed_time: Option<i64>,
+    /// Whether the dimension has infiniburn
+    pub infiniburn: String,
+    /// Whether this is an ultrawarm dimension (nether)
+    pub ultrawarm: bool,
+    /// Whether the dimension has a ceiling
+    pub has_ceiling: bool,
+    /// Whether the dimension has skylight
+    pub has_skylight: bool,
+    /// Minimum Y coordinate
+    pub min_y: i32,
+    /// Dimension height
+    pub height: i32,
+    /// Logical height (for teleportation)
+    pub logical_height: i32,
+    /// Coordinate scale (nether = 8)
+    pub coordinate_scale: f64,
+    /// Whether beds work
+    pub bed_works: bool,
+    /// Whether respawn anchors work
+    pub respawn_anchor_works: bool,
+    /// Monster spawn light level
+    pub monster_spawn_light_level: i32,
+    /// Monster spawn block light limit
+    pub monster_spawn_block_light_limit: i32,
+}
+
+impl Default for DimensionType {
+    fn default() -> Self {
+        Self {
+            id: "minecraft:overworld".to_string(),
+            registry_id: 0,
+            piglin_safe: false,
+            natural: true,
+            ambient_light: 0.0,
+            fixed_time: None,
+            infiniburn: "#minecraft:infiniburn_overworld".to_string(),
+            ultrawarm: false,
+            has_ceiling: false,
+            has_skylight: true,
+            min_y: -64,
+            height: 384,
+            logical_height: 384,
+            coordinate_scale: 1.0,
+            bed_works: true,
+            respawn_anchor_works: false,
+            monster_spawn_light_level: 0,
+            monster_spawn_block_light_limit: 0,
+        }
+    }
+}
+
+/// A biome definition from the server
+#[derive(Debug, Clone)]
+pub struct BiomeData {
+    /// Biome identifier (e.g., "minecraft:plains")
+    pub id: String,
+    /// Registry ID (index in list)
+    pub registry_id: i32,
+    /// Temperature (affects grass/foliage color)
+    pub temperature: f32,
+    /// Downfall (affects grass/foliage color)
+    pub downfall: f32,
+    /// Whether it snows instead of rains
+    pub has_precipitation: bool,
+    /// Fog color (RGB)
+    pub fog_color: i32,
+    /// Water color (RGB)
+    pub water_color: i32,
+    /// Water fog color (RGB)
+    pub water_fog_color: i32,
+    /// Sky color (RGB)
+    pub sky_color: i32,
+    /// Grass color modifier
+    pub grass_color_modifier: Option<String>,
+    /// Custom foliage color
+    pub foliage_color: Option<i32>,
+    /// Custom grass color
+    pub grass_color: Option<i32>,
+}
+
+impl Default for BiomeData {
+    fn default() -> Self {
+        Self {
+            id: "minecraft:plains".to_string(),
+            registry_id: 0,
+            temperature: 0.8,
+            downfall: 0.4,
+            has_precipitation: true,
+            fog_color: 12638463,
+            water_color: 4159204,
+            water_fog_color: 329011,
+            sky_color: 7907327,
+            grass_color_modifier: None,
+            foliage_color: None,
+            grass_color: None,
+        }
+    }
+}
+
+/// A damage type definition
+#[derive(Debug, Clone)]
+pub struct DamageType {
+    /// Damage type identifier (e.g., "minecraft:fall")
+    pub id: String,
+    /// Registry ID
+    pub registry_id: i32,
+    /// Scaling type (never, when_caused_by_living_non_player, always)
+    pub scaling: String,
+    /// Exhaustion amount
+    pub exhaustion: f32,
+    /// Message ID for death messages
+    pub message_id: String,
+}
+
+/// A chat type definition
+#[derive(Debug, Clone)]
+pub struct ChatType {
+    /// Chat type identifier (e.g., "minecraft:chat")
+    pub id: String,
+    /// Registry ID
+    pub registry_id: i32,
+    /// Chat decoration translation key
+    pub chat_translation_key: String,
+    /// Narration decoration translation key
+    pub narration_translation_key: String,
+}
+
+/// A trim pattern definition
+#[derive(Debug, Clone)]
+pub struct TrimPattern {
+    /// Pattern identifier (e.g., "minecraft:coast")
+    pub id: String,
+    /// Registry ID
+    pub registry_id: i32,
+    /// Asset ID (texture reference)
+    pub asset_id: String,
+    /// Template item
+    pub template_item: String,
+    /// Whether the pattern is decal (applied to only exposed parts)
+    pub decal: bool,
+}
+
+/// A trim material definition
+#[derive(Debug, Clone)]
+pub struct TrimMaterial {
+    /// Material identifier (e.g., "minecraft:amethyst")
+    pub id: String,
+    /// Registry ID
+    pub registry_id: i32,
+    /// Asset name
+    pub asset_name: String,
+    /// Ingredient item
+    pub ingredient: String,
+    /// Item model index
+    pub item_model_index: f32,
+}
+
+/// An enchantment definition
+#[derive(Debug, Clone)]
+pub struct EnchantmentData {
+    /// Enchantment identifier (e.g., "minecraft:sharpness")
+    pub id: String,
+    /// Registry ID
+    pub registry_id: i32,
+    /// Max level
+    pub max_level: i32,
+    /// Description key
+    pub description: String,
+}
+
+/// Registry cache storing server-sent registry data
+#[derive(Debug, Default)]
+pub struct RegistryCache {
+    /// Dimension types by identifier
+    dimensions: HashMap<String, DimensionType>,
+    /// Dimension types by registry ID
+    dimensions_by_id: HashMap<i32, String>,
+
+    /// Biomes by identifier
+    biomes: HashMap<String, BiomeData>,
+    /// Biomes by registry ID
+    biomes_by_id: HashMap<i32, String>,
+
+    /// Damage types by identifier
+    damage_types: HashMap<String, DamageType>,
+    /// Damage types by registry ID
+    damage_types_by_id: HashMap<i32, String>,
+
+    /// Chat types by identifier
+    chat_types: HashMap<String, ChatType>,
+    /// Chat types by registry ID
+    chat_types_by_id: HashMap<i32, String>,
+
+    /// Trim patterns by identifier
+    trim_patterns: HashMap<String, TrimPattern>,
+    /// Trim patterns by registry ID
+    trim_patterns_by_id: HashMap<i32, String>,
+
+    /// Trim materials by identifier
+    trim_materials: HashMap<String, TrimMaterial>,
+    /// Trim materials by registry ID
+    trim_materials_by_id: HashMap<i32, String>,
+
+    /// Enchantments by identifier
+    enchantments: HashMap<String, EnchantmentData>,
+    /// Enchantments by registry ID
+    enchantments_by_id: HashMap<i32, String>,
+}
+
+impl RegistryCache {
+    /// Create a new empty registry cache
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Clear all cached data (for reconnection)
+    pub fn clear(&mut self) {
+        self.dimensions.clear();
+        self.dimensions_by_id.clear();
+        self.biomes.clear();
+        self.biomes_by_id.clear();
+        self.damage_types.clear();
+        self.damage_types_by_id.clear();
+        self.chat_types.clear();
+        self.chat_types_by_id.clear();
+        self.trim_patterns.clear();
+        self.trim_patterns_by_id.clear();
+        self.trim_materials.clear();
+        self.trim_materials_by_id.clear();
+        self.enchantments.clear();
+        self.enchantments_by_id.clear();
+    }
+
+    // ==================== Dimension Types ====================
+
+    /// Load dimension types from registry entries
+    pub fn load_dimensions(&mut self, entries: Vec<(String, i32, DimensionType)>) {
+        self.dimensions.clear();
+        self.dimensions_by_id.clear();
+        for (id, registry_id, mut dim) in entries {
+            dim.id = id.clone();
+            dim.registry_id = registry_id;
+            self.dimensions_by_id.insert(registry_id, id.clone());
+            self.dimensions.insert(id, dim);
+        }
+        tracing::debug!("Loaded {} dimension types", self.dimensions.len());
+    }
+
+    /// Get a dimension type by identifier
+    pub fn dimension(&self, id: &str) -> Option<&DimensionType> {
+        self.dimensions.get(id)
+    }
+
+    /// Get a dimension type by registry ID
+    pub fn dimension_by_id(&self, id: i32) -> Option<&DimensionType> {
+        self.dimensions_by_id
+            .get(&id)
+            .and_then(|name| self.dimensions.get(name))
+    }
+
+    /// Get all dimension types
+    pub fn dimensions(&self) -> &HashMap<String, DimensionType> {
+        &self.dimensions
+    }
+
+    // ==================== Biomes ====================
+
+    /// Load biomes from registry entries
+    pub fn load_biomes(&mut self, entries: Vec<(String, i32, BiomeData)>) {
+        self.biomes.clear();
+        self.biomes_by_id.clear();
+        for (id, registry_id, mut biome) in entries {
+            biome.id = id.clone();
+            biome.registry_id = registry_id;
+            self.biomes_by_id.insert(registry_id, id.clone());
+            self.biomes.insert(id, biome);
+        }
+        tracing::debug!("Loaded {} biomes", self.biomes.len());
+    }
+
+    /// Get a biome by identifier
+    pub fn biome(&self, id: &str) -> Option<&BiomeData> {
+        self.biomes.get(id)
+    }
+
+    /// Get a biome by registry ID
+    pub fn biome_by_id(&self, id: i32) -> Option<&BiomeData> {
+        self.biomes_by_id
+            .get(&id)
+            .and_then(|name| self.biomes.get(name))
+    }
+
+    /// Get all biomes
+    pub fn biomes(&self) -> &HashMap<String, BiomeData> {
+        &self.biomes
+    }
+
+    // ==================== Damage Types ====================
+
+    /// Load damage types from registry entries
+    pub fn load_damage_types(&mut self, entries: Vec<(String, i32, DamageType)>) {
+        self.damage_types.clear();
+        self.damage_types_by_id.clear();
+        for (id, registry_id, mut damage) in entries {
+            damage.id = id.clone();
+            damage.registry_id = registry_id;
+            self.damage_types_by_id.insert(registry_id, id.clone());
+            self.damage_types.insert(id, damage);
+        }
+        tracing::debug!("Loaded {} damage types", self.damage_types.len());
+    }
+
+    /// Get a damage type by identifier
+    pub fn damage_type(&self, id: &str) -> Option<&DamageType> {
+        self.damage_types.get(id)
+    }
+
+    /// Get a damage type by registry ID
+    pub fn damage_type_by_id(&self, id: i32) -> Option<&DamageType> {
+        self.damage_types_by_id
+            .get(&id)
+            .and_then(|name| self.damage_types.get(name))
+    }
+
+    // ==================== Chat Types ====================
+
+    /// Load chat types from registry entries
+    pub fn load_chat_types(&mut self, entries: Vec<(String, i32, ChatType)>) {
+        self.chat_types.clear();
+        self.chat_types_by_id.clear();
+        for (id, registry_id, mut chat) in entries {
+            chat.id = id.clone();
+            chat.registry_id = registry_id;
+            self.chat_types_by_id.insert(registry_id, id.clone());
+            self.chat_types.insert(id, chat);
+        }
+        tracing::debug!("Loaded {} chat types", self.chat_types.len());
+    }
+
+    /// Get a chat type by identifier
+    pub fn chat_type(&self, id: &str) -> Option<&ChatType> {
+        self.chat_types.get(id)
+    }
+
+    /// Get a chat type by registry ID
+    pub fn chat_type_by_id(&self, id: i32) -> Option<&ChatType> {
+        self.chat_types_by_id
+            .get(&id)
+            .and_then(|name| self.chat_types.get(name))
+    }
+
+    // ==================== Trim Patterns ====================
+
+    /// Load trim patterns from registry entries
+    pub fn load_trim_patterns(&mut self, entries: Vec<(String, i32, TrimPattern)>) {
+        self.trim_patterns.clear();
+        self.trim_patterns_by_id.clear();
+        for (id, registry_id, mut pattern) in entries {
+            pattern.id = id.clone();
+            pattern.registry_id = registry_id;
+            self.trim_patterns_by_id.insert(registry_id, id.clone());
+            self.trim_patterns.insert(id, pattern);
+        }
+        tracing::debug!("Loaded {} trim patterns", self.trim_patterns.len());
+    }
+
+    /// Get all trim patterns
+    pub fn trim_patterns(&self) -> &HashMap<String, TrimPattern> {
+        &self.trim_patterns
+    }
+
+    // ==================== Trim Materials ====================
+
+    /// Load trim materials from registry entries
+    pub fn load_trim_materials(&mut self, entries: Vec<(String, i32, TrimMaterial)>) {
+        self.trim_materials.clear();
+        self.trim_materials_by_id.clear();
+        for (id, registry_id, mut material) in entries {
+            material.id = id.clone();
+            material.registry_id = registry_id;
+            self.trim_materials_by_id.insert(registry_id, id.clone());
+            self.trim_materials.insert(id, material);
+        }
+        tracing::debug!("Loaded {} trim materials", self.trim_materials.len());
+    }
+
+    /// Get all trim materials
+    pub fn trim_materials(&self) -> &HashMap<String, TrimMaterial> {
+        &self.trim_materials
+    }
+
+    // ==================== Enchantments ====================
+
+    /// Load enchantments from registry entries
+    pub fn load_enchantments(&mut self, entries: Vec<(String, i32, EnchantmentData)>) {
+        self.enchantments.clear();
+        self.enchantments_by_id.clear();
+        for (id, registry_id, mut enchant) in entries {
+            enchant.id = id.clone();
+            enchant.registry_id = registry_id;
+            self.enchantments_by_id.insert(registry_id, id.clone());
+            self.enchantments.insert(id, enchant);
+        }
+        tracing::debug!("Loaded {} enchantments", self.enchantments.len());
+    }
+
+    /// Get an enchantment by identifier
+    pub fn enchantment(&self, id: &str) -> Option<&EnchantmentData> {
+        self.enchantments.get(id)
+    }
+
+    /// Get an enchantment by registry ID
+    pub fn enchantment_by_id(&self, id: i32) -> Option<&EnchantmentData> {
+        self.enchantments_by_id
+            .get(&id)
+            .and_then(|name| self.enchantments.get(name))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_dimension_loading() {
+        let mut cache = RegistryCache::new();
+
+        let dims = vec![
+            ("minecraft:overworld".to_string(), 0, DimensionType {
+                has_skylight: true,
+                min_y: -64,
+                height: 384,
+                ..Default::default()
+            }),
+            ("minecraft:the_nether".to_string(), 1, DimensionType {
+                has_skylight: false,
+                min_y: 0,
+                height: 256,
+                ultrawarm: true,
+                coordinate_scale: 8.0,
+                ..Default::default()
+            }),
+        ];
+
+        cache.load_dimensions(dims);
+
+        assert_eq!(cache.dimensions().len(), 2);
+        assert!(cache.dimension("minecraft:overworld").is_some());
+        assert!(cache.dimension_by_id(1).is_some());
+        assert!(cache.dimension_by_id(1).unwrap().ultrawarm);
+    }
+
+    #[test]
+    fn test_biome_loading() {
+        let mut cache = RegistryCache::new();
+
+        let biomes = vec![
+            ("minecraft:plains".to_string(), 0, BiomeData::default()),
+            ("minecraft:desert".to_string(), 1, BiomeData {
+                temperature: 2.0,
+                downfall: 0.0,
+                has_precipitation: false,
+                ..Default::default()
+            }),
+        ];
+
+        cache.load_biomes(biomes);
+
+        assert_eq!(cache.biomes().len(), 2);
+        assert!(cache.biome("minecraft:desert").is_some());
+        assert_eq!(cache.biome("minecraft:desert").unwrap().temperature, 2.0);
+    }
+}

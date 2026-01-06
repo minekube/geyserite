@@ -7,6 +7,8 @@
 //! bidirectionally between Bedrock and Java Edition protocols.
 
 pub mod inventory;
+pub mod item;
+pub mod level;
 pub mod protocol;
 pub mod text;
 

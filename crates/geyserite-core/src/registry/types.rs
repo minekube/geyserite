@@ -137,15 +137,46 @@ impl ItemMappings {
     }
 }
 
+/// A Bedrock block definition with runtime ID
+#[derive(Debug, Clone)]
+pub struct BedrockBlock {
+    /// Bedrock runtime ID
+    pub runtime_id: i32,
+    /// Block identifier (e.g., "minecraft:stone")
+    pub identifier: String,
+    /// Whether this block can be waterlogged
+    pub waterlogged: bool,
+}
+
+impl Default for BedrockBlock {
+    fn default() -> Self {
+        Self {
+            runtime_id: 0,
+            identifier: "minecraft:air".to_string(),
+            waterlogged: false,
+        }
+    }
+}
+
 /// Block mappings for a specific protocol version
 ///
-/// Based on Java's block mapping system
+/// Based on Java's BlockMappings class
+/// Contains mappings between Java block states and Bedrock runtime IDs
 #[derive(Debug, Clone, Default)]
 pub struct BlockMappings {
     /// Java state ID to mapping
     pub blocks: HashMap<i32, BlockMapping>,
     /// Bedrock runtime ID to Java state ID
     pub bedrock_to_java: HashMap<i32, i32>,
+    /// Java block state ID -> Bedrock block definition
+    /// Index is Java block state ID
+    pub java_to_bedrock: Vec<BedrockBlock>,
+    /// Bedrock air block
+    pub bedrock_air: BedrockBlock,
+    /// Bedrock water block runtime ID
+    pub bedrock_water_id: i32,
+    /// Total number of Bedrock blocks
+    pub bedrock_block_count: usize,
 }
 
 impl BlockMappings {
@@ -162,5 +193,23 @@ impl BlockMappings {
     /// Get Java state ID by Bedrock runtime ID
     pub fn get_java_id_by_bedrock(&self, bedrock_id: i32) -> Option<i32> {
         self.bedrock_to_java.get(&bedrock_id).copied()
+    }
+
+    /// Get Bedrock runtime ID for a Java block state ID
+    pub fn get_bedrock_block_id(&self, java_id: i32) -> i32 {
+        if java_id >= 0 && (java_id as usize) < self.java_to_bedrock.len() {
+            self.java_to_bedrock[java_id as usize].runtime_id
+        } else {
+            self.bedrock_air.runtime_id
+        }
+    }
+
+    /// Get Bedrock block for a Java block state ID
+    pub fn get_bedrock_block(&self, java_id: i32) -> &BedrockBlock {
+        if java_id >= 0 && (java_id as usize) < self.java_to_bedrock.len() {
+            &self.java_to_bedrock[java_id as usize]
+        } else {
+            &self.bedrock_air
+        }
     }
 }

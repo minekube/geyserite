@@ -8,4 +8,4 @@ mod manager;
 mod session;
 
 pub use manager::SessionManager;
-pub use session::GeyserSession;
+pub use session::{GeyserSession, InventoryHolderRef};

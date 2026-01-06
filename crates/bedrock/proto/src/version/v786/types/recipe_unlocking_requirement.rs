@@ -6,6 +6,29 @@ pub struct RecipeUnlockingRequirement {
     context: UnlockingContext
 }
 
+impl RecipeUnlockingRequirement {
+    /// Create with a specific context
+    pub fn new(context: UnlockingContext) -> Self {
+        Self { context }
+    }
+
+    /// Create an always unlocked requirement
+    pub fn always_unlocked() -> Self {
+        Self {
+            context: UnlockingContext::AlwaysUnlocked,
+        }
+    }
+
+    /// Create with no unlocking requirements (specific ingredients)
+    pub fn with_ingredients(ingredients: Vec<RecipeIngredient>) -> Self {
+        Self {
+            context: UnlockingContext::None {
+                unlocking_ingredients: ingredients,
+            },
+        }
+    }
+}
+
 #[derive(ProtoCodec, Clone, Debug)]
 #[enum_repr(i8)]
 #[repr(i8)]

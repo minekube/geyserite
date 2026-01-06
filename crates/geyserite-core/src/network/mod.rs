@@ -8,12 +8,14 @@
 //! - `upstream`: UpstreamSession - wrapper around Bedrock client connections
 //! - `downstream`: DownstreamSession - wrapper around Java server connections
 //! - `protocol`: Protocol version handling and constants
-//! - `handler`: PacketHandler - handles login flow and packet routing
+//! - `handler`: PacketHandler - handles login flow and packet routing (Bedrock)
+//! - `java_handler`: JavaPacketHandler - handles packets from Java server
 //! - `connection_handler`: ConnectionHandler - spawns session tasks for new connections
 
 pub mod connection_handler;
 pub mod downstream;
 pub mod handler;
+pub mod java_handler;
 pub mod protocol;
 pub mod server;
 pub mod upstream;
@@ -21,6 +23,7 @@ pub mod upstream;
 pub use connection_handler::ConnectionHandler;
 pub use downstream::DownstreamSession;
 pub use handler::{PacketHandler, PacketResult, LoginState};
+pub use java_handler::JavaPacketHandler;
 pub use protocol::{
     all_supported_versions, get_protocol, is_supported, version_string,
     BedrockProtocol, DEFAULT_BEDROCK_PROTOCOL, DEFAULT_BEDROCK_VERSION,

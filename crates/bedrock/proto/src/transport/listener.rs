@@ -1,8 +1,9 @@
 use crate::error::{RakNetError, TransportLayerError};
 use crate::transport::TransportLayerConnection;
 
-pub enum TransportLayerListener {
+pub enum TransportLayerListener { 
     RakNet(rak_rs::Listener),
+    // or checkout if we should use https://github.com/studiograils/ruknet ?
     // TODO NetherNet(...),
     // TODO Quic(s2n_quic::server::Server),
     // TODO Tcp(...),

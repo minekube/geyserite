@@ -11,7 +11,10 @@
 use once_cell::sync::Lazy;
 
 use super::{MappedRegistry, VersionedRegistry};
-use super::types::{BlockMapping, BlockMappings};
+use super::types::{BedrockBlock, BlockMapping, BlockMappings};
+
+/// Default protocol version for block mappings
+pub const DEFAULT_BEDROCK_PROTOCOL: i32 = 786;
 
 /// Block registries holder
 ///
@@ -58,13 +61,47 @@ impl BlockRegistries {
         &REGISTRY
     }
 
+    /// Get block mappings for a specific protocol version
+    pub fn get_mappings(protocol_version: i32) -> Option<BlockMappings> {
+        Self::blocks().get(protocol_version)
+    }
+
+    /// Get block mappings for the default protocol version
+    pub fn get_default_mappings() -> Option<BlockMappings> {
+        Self::get_mappings(DEFAULT_BEDROCK_PROTOCOL)
+    }
+
+    /// Get the Bedrock block for a Java block state ID
+    pub fn get_bedrock_block(java_id: i32, protocol_version: i32) -> Option<BedrockBlock> {
+        Self::get_mappings(protocol_version).map(|mappings| {
+            mappings.get_bedrock_block(java_id).clone()
+        })
+    }
+
     /// Load all block registries
     ///
     /// This should be called during Geyser initialization.
-    /// Data is loaded from the mappings JSON files.
+    /// Data is loaded from the block palette NBT files.
     pub fn load() {
-        // TODO: Load block mappings from resources/mappings/blocks.json
-        // For now, registries are empty and will be populated later
-        tracing::debug!("Block registries initialized (awaiting data)");
+        // Initialize default block mappings with air
+        let default_mappings = BlockMappings {
+            bedrock_air: BedrockBlock::default(),
+            bedrock_water_id: 0,
+            bedrock_block_count: 0,
+            java_to_bedrock: Vec::new(),
+            blocks: Default::default(),
+            bedrock_to_java: Default::default(),
+        };
+
+        Self::blocks().register(DEFAULT_BEDROCK_PROTOCOL, default_mappings);
+
+        tracing::info!("Block registries initialized (skeleton - awaiting full data load)");
+
+        // TODO: Load block mappings from block_palette.*.nbt files
+        // This requires:
+        // 1. Reading NBT data from Geyser's resource files
+        // 2. Parsing block state definitions
+        // 3. Building Java->Bedrock mappings
+        // 4. Building Bedrock->Java mappings
     }
 }

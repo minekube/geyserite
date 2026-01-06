@@ -50,6 +50,10 @@ pub enum JavaProtocolError {
     /// Server disconnected with reason
     #[error("Disconnected: {0}")]
     Disconnected(String),
+
+    /// Unknown packet ID received
+    #[error("Unknown packet ID: 0x{0:02X}")]
+    UnknownPacket(i32),
 }
 
 /// Result type for Java protocol operations

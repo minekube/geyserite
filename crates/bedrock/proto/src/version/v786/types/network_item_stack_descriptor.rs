@@ -71,4 +71,47 @@ impl ProtoCodec for NetworkItemStackDescriptor {
     }
 }
 
-// TODO: impl ProtoCodec
+impl NetworkItemStackDescriptor {
+    /// Create an empty (air) item stack descriptor
+    pub fn air() -> Self {
+        Self {
+            id: 0,
+            stack_size: None,
+            aux_value: None,
+            net_id_variant: None,
+            block_runtime_id: None,
+            user_data_buffer: None,
+        }
+    }
+
+    /// Create from runtime ID with basic fields
+    pub fn from_runtime_id(
+        runtime_id: i32,
+        stack_size: u16,
+        aux_value: u32,
+        net_id: i32,
+        block_runtime_id: i32,
+    ) -> Self {
+        if runtime_id == 0 {
+            return Self::air();
+        }
+        Self {
+            id: runtime_id,
+            stack_size: Some(stack_size),
+            aux_value: Some(aux_value),
+            net_id_variant: Some(Some(net_id)),
+            block_runtime_id: Some(block_runtime_id),
+            user_data_buffer: Some(String::new()),
+        }
+    }
+
+    /// Get the item ID (0 for air)
+    pub fn id(&self) -> i32 {
+        self.id
+    }
+
+    /// Check if this is an empty/air item
+    pub fn is_empty(&self) -> bool {
+        self.id == 0
+    }
+}

@@ -8,6 +8,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use bedrockrs_proto::connection::Connection;
+use bedrockrs_proto::v786::{GamePackets, ProtoHelperV786};
 use tokio::sync::Mutex;
 use tracing::{debug, error};
 
@@ -74,8 +75,32 @@ impl UpstreamSession {
     /// Disconnect the client with a reason
     ///
     /// Based on UpstreamSession.disconnect() in Java
-    pub async fn disconnect(&self, _reason: &str) {
-        // TODO: Send DisconnectPacket with reason before closing
+    pub async fn disconnect(&self, reason: &str) {
+        use bedrockrs_proto::v786::packets::{DisconnectPacket, DisconnectMessage};
+        use bedrockrs_proto::v786::enums::ConnectionFailReason;
+        use bedrockrs_proto_core::ProtoCodec;
+
+        // Send DisconnectPacket with reason before closing
+        let disconnect_packet = DisconnectPacket {
+            reason: ConnectionFailReason::DisconnectPacket,
+            message: Some(DisconnectMessage {
+                kick_message: reason.to_string(),
+                filtered_message: String::new(),
+            }),
+        };
+
+        // Serialize the packet
+        let mut packet_data = Vec::new();
+        if let Ok(()) = disconnect_packet.proto_serialize(&mut packet_data) {
+            // Wrap in game packet frame (packet ID + data)
+            let packet_id: u8 = 5; // DisconnectPacket ID
+            let mut frame = vec![packet_id];
+            frame.extend_from_slice(&packet_data);
+
+            // Send immediately before closing
+            let _ = self.send_packet_immediately_raw(&frame).await;
+        }
+
         let conn = self.connection.lock().await;
         conn.close().await;
     }
@@ -152,5 +177,27 @@ impl UpstreamSession {
     /// Get a clone of the connection Arc for async operations
     pub fn connection(&self) -> Arc<Mutex<Connection>> {
         Arc::clone(&self.connection)
+    }
+
+    /// Send a typed game packet to the Bedrock client
+    ///
+    /// Based on UpstreamSession.sendPacket() in Java.
+    /// Uses the v786 protocol version for encoding.
+    pub async fn send_packet(&self, packet: GamePackets) -> anyhow::Result<()> {
+        let mut conn = self.connection.lock().await;
+        if conn.is_closed().await {
+            return Ok(()); // Silently ignore if connection is closed
+        }
+
+        conn.send::<ProtoHelperV786>(&[packet]).await?;
+        Ok(())
+    }
+
+    /// Send a typed game packet immediately to the Bedrock client
+    ///
+    /// Based on UpstreamSession.sendPacketImmediately() in Java.
+    pub async fn send_packet_immediately(&self, packet: GamePackets) -> anyhow::Result<()> {
+        // In bedrock-rs, all sends are immediate
+        self.send_packet(packet).await
     }
 }

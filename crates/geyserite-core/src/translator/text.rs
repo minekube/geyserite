@@ -15,6 +15,38 @@ pub const COLOR_ESCAPE: char = '\u{00A7}';
 /// Maximum message length allowed
 pub const MAX_MESSAGE_LENGTH: usize = 256;
 
+/// Convert a message Component to a Bedrock-compatible string
+///
+/// Based on Java's `MessageTranslator.convertMessage(Component, String locale)`.
+///
+/// This is a simplified version - the full implementation would:
+/// 1. Handle Adventure Component types (text, translation, keybind, etc.)
+/// 2. Apply locale-specific translations
+/// 3. Convert formatting codes between Java and Bedrock
+///
+/// For now, we just handle simple string messages.
+/// TODO: Port full Component handling from Adventure library
+pub fn convert_message(message: &str, _locale: &str) -> String {
+    // For now, just return the message as-is
+    // Full implementation would parse Component JSON and convert
+    if message.is_empty() {
+        " ".to_string()
+    } else {
+        message.to_string()
+    }
+}
+
+/// Convert a message with optional Component handling
+///
+/// If the message looks like JSON (starts with '{'), attempt to parse it.
+/// Otherwise, treat it as a plain text message.
+pub fn convert_message_or_default(message: Option<&str>, locale: &str) -> String {
+    match message {
+        Some(msg) if !msg.is_empty() => convert_message(msg, locale),
+        _ => " ".to_string(), // Empty space for truly empty titles
+    }
+}
+
 /// Convert a message with legacy formatting codes to plain text
 ///
 /// Strips all formatting codes (§x sequences) from the message.

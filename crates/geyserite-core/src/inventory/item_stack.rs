@@ -1,0 +1,409 @@
+//! Geyser item stack wrapper
+//!
+//! Ported from: org/geysermc/geyser/inventory/GeyserItemStack.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/GeyserItemStack.java
+
+use std::sync::Arc;
+use geyserite_protocol_java::data::{DataComponents, DataComponentType, DataComponentValue};
+
+/// A wrapper around a Java ItemStack with additional metadata for Bedrock translation.
+///
+/// This type tracks:
+/// - Java item ID
+/// - Stack amount
+/// - Network ID for Bedrock protocol
+/// - Item components/NBT data
+#[derive(Debug, Clone)]
+pub struct GeyserItemStack {
+    /// The Java item registry ID
+    java_id: i32,
+    /// Stack amount
+    amount: i32,
+    /// Network ID used by Bedrock for item stack tracking
+    net_id: i32,
+    /// Item components/NBT data (placeholder - will be expanded)
+    components: Option<ItemComponents>,
+}
+
+/// Placeholder for item components/NBT data
+/// TODO: Implement full component system from MCProtocolLib
+#[derive(Debug, Clone, Default)]
+pub struct ItemComponents {
+    /// Custom name component
+    pub custom_name: Option<String>,
+    /// Damage value
+    pub damage: Option<i32>,
+    /// Max stack size override
+    pub max_stack_size: Option<i32>,
+    /// Max damage (durability)
+    pub max_damage: Option<i32>,
+    /// Whether item is unbreakable
+    pub unbreakable: Option<bool>,
+    /// Enchantments
+    pub enchantments: Option<Vec<Enchantment>>,
+    /// Lore lines
+    pub lore: Option<Vec<String>>,
+    /// Other NBT data as raw bytes (for now)
+    pub extra_nbt: Option<Vec<u8>>,
+}
+
+/// Enchantment data
+#[derive(Debug, Clone)]
+pub struct Enchantment {
+    pub id: i32,
+    pub level: i32,
+}
+
+impl ItemComponents {
+    /// Create ItemComponents from the protocol DataComponents
+    pub fn from_data_components(data: &DataComponents) -> Self {
+        let mut components = ItemComponents::default();
+
+        // Custom name
+        if let Some(name) = data.get_text_component(DataComponentType::CustomName) {
+            components.custom_name = Some(name.to_string());
+        }
+
+        // Damage
+        if let Some(damage) = data.get_int(DataComponentType::Damage) {
+            components.damage = Some(damage);
+        }
+
+        // Max stack size
+        if let Some(max) = data.get_int(DataComponentType::MaxStackSize) {
+            components.max_stack_size = Some(max);
+        }
+
+        // Max damage (durability)
+        if let Some(max) = data.get_int(DataComponentType::MaxDamage) {
+            components.max_damage = Some(max);
+        }
+
+        // Unbreakable
+        if data.contains(DataComponentType::Unbreakable) {
+            components.unbreakable = Some(true);
+        }
+
+        // Enchantments
+        if let Some(enchants) = data.get_enchantments() {
+            components.enchantments = Some(
+                enchants.enchantments
+                    .iter()
+                    .map(|e| Enchantment { id: e.id, level: e.level })
+                    .collect()
+            );
+        }
+
+        // Lore
+        if let Some(DataComponentValue::StringList(lore)) = data.get(DataComponentType::Lore) {
+            components.lore = Some(lore.clone());
+        }
+
+        components
+    }
+
+    /// Convert to protocol DataComponents
+    pub fn to_data_components(&self) -> DataComponents {
+        use geyserite_protocol_java::data::{ItemEnchantments, Enchantment as ProtoEnchantment};
+
+        let mut data = DataComponents::new();
+
+        if let Some(ref name) = self.custom_name {
+            data.set_custom_name(name.clone());
+        }
+
+        if let Some(damage) = self.damage {
+            data.set_damage(damage);
+        }
+
+        if let Some(ref enchants) = self.enchantments {
+            data.set_enchantments(ItemEnchantments {
+                enchantments: enchants
+                    .iter()
+                    .map(|e| ProtoEnchantment { id: e.id, level: e.level })
+                    .collect(),
+                show_in_tooltip: true,
+            });
+        }
+
+        data
+    }
+}
+
+impl GeyserItemStack {
+    /// The empty item stack (air)
+    pub const EMPTY: GeyserItemStack = GeyserItemStack {
+        java_id: 0, // Air ID
+        amount: 0,
+        net_id: 0,
+        components: None,
+    };
+
+    /// Air item ID
+    pub const AIR_ID: i32 = 0;
+
+    /// Create a new item stack
+    pub fn new(java_id: i32, amount: i32) -> Self {
+        Self {
+            java_id,
+            amount,
+            net_id: 1,
+            components: None,
+        }
+    }
+
+    /// Create a new item stack with components
+    pub fn with_components(java_id: i32, amount: i32, components: ItemComponents) -> Self {
+        Self {
+            java_id,
+            amount,
+            net_id: 1,
+            components: Some(components),
+        }
+    }
+
+    /// Create from a Java ItemStack (placeholder)
+    /// TODO: Implement when ItemStack type is available from Java protocol
+    pub fn from_item_stack(java_id: i32, amount: i32) -> Self {
+        if amount <= 0 {
+            return Self::EMPTY;
+        }
+        Self::new(java_id, amount)
+    }
+
+    /// Get the Java item ID
+    pub fn java_id(&self) -> i32 {
+        if self.is_empty() {
+            0
+        } else {
+            self.java_id
+        }
+    }
+
+    /// Get the stack amount
+    pub fn amount(&self) -> i32 {
+        if self.is_empty() {
+            0
+        } else {
+            self.amount
+        }
+    }
+
+    /// Set the stack amount
+    pub fn set_amount(&mut self, amount: i32) {
+        self.amount = amount;
+    }
+
+    /// Add to the stack amount
+    pub fn add(&mut self, count: i32) {
+        self.amount += count;
+    }
+
+    /// Subtract from the stack amount
+    pub fn sub(&mut self, count: i32) {
+        self.amount -= count;
+    }
+
+    /// Get the network ID
+    pub fn net_id(&self) -> i32 {
+        if self.is_empty() {
+            0
+        } else {
+            self.net_id
+        }
+    }
+
+    /// Set the network ID
+    pub fn set_net_id(&mut self, net_id: i32) {
+        self.net_id = net_id;
+    }
+
+    /// Check if this is the same item type (ignoring amount)
+    pub fn is_same_item(&self, other: &GeyserItemStack) -> bool {
+        self.java_id == other.java_id
+    }
+
+    /// Check if this is a specific item ID
+    pub fn is(&self, item_id: i32) -> bool {
+        self.java_id == item_id
+    }
+
+    /// Check if the item stack is empty (air or amount <= 0)
+    pub fn is_empty(&self) -> bool {
+        self.amount <= 0 || self.java_id == Self::AIR_ID
+    }
+
+    /// Get the components
+    pub fn components(&self) -> Option<&ItemComponents> {
+        if self.is_empty() {
+            None
+        } else {
+            self.components.as_ref()
+        }
+    }
+
+    /// Get mutable components, creating if needed
+    pub fn components_mut(&mut self) -> &mut ItemComponents {
+        if self.components.is_none() {
+            self.components = Some(ItemComponents::default());
+        }
+        self.components.as_mut().unwrap()
+    }
+
+    /// Check if the item has any non-base components
+    pub fn has_non_base_components(&self) -> bool {
+        self.components.is_some()
+    }
+
+    /// Get the maximum stack size for this item
+    pub fn max_stack_size(&self) -> i32 {
+        if let Some(ref components) = self.components {
+            if let Some(max) = components.max_stack_size {
+                return max;
+            }
+        }
+        // Default max stack size - should query item registry
+        64
+    }
+
+    /// Get the maximum damage (durability) for this item
+    pub fn max_damage(&self) -> i32 {
+        if let Some(ref components) = self.components {
+            if let Some(max) = components.max_damage {
+                return max;
+            }
+        }
+        0
+    }
+
+    /// Get the current damage value
+    pub fn damage(&self) -> i32 {
+        if let Some(ref components) = self.components {
+            if let Some(damage) = components.damage {
+                return damage.max(0).min(self.max_damage());
+            }
+        }
+        0
+    }
+
+    /// Check if the item is damageable
+    pub fn is_damageable(&self) -> bool {
+        if let Some(ref components) = self.components {
+            if components.unbreakable == Some(true) {
+                return false;
+            }
+            return components.max_damage.is_some() && components.damage.is_some();
+        }
+        false
+    }
+
+    /// Check if the item is damaged
+    pub fn is_damaged(&self) -> bool {
+        self.is_damageable() && self.damage() > 0
+    }
+
+    /// Check if the next damage will break the item
+    pub fn next_damage_will_break(&self) -> bool {
+        self.is_damageable() && self.damage() >= self.max_damage() - 1
+    }
+
+    /// Create a copy of this item stack
+    pub fn copy(&self) -> Self {
+        self.copy_with_amount(self.amount)
+    }
+
+    /// Create a copy with a different amount
+    pub fn copy_with_amount(&self, amount: i32) -> Self {
+        if self.is_empty() {
+            return Self::EMPTY;
+        }
+        Self {
+            java_id: self.java_id,
+            amount,
+            net_id: self.net_id,
+            components: self.components.clone(),
+        }
+    }
+}
+
+impl Default for GeyserItemStack {
+    fn default() -> Self {
+        Self::EMPTY
+    }
+}
+
+impl PartialEq for GeyserItemStack {
+    fn eq(&self, other: &Self) -> bool {
+        self.java_id == other.java_id
+            && self.amount == other.amount
+            && self.net_id == other.net_id
+    }
+}
+
+/// Check if two item stacks can be stacked together
+pub fn can_stack(item1: &GeyserItemStack, item2: &GeyserItemStack) -> bool {
+    if item1.is_empty() || item2.is_empty() {
+        return true;
+    }
+    if item1.java_id != item2.java_id {
+        return false;
+    }
+    // TODO: Compare components for full equality
+    // For now, just check IDs match
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_empty_item() {
+        let item = GeyserItemStack::EMPTY;
+        assert!(item.is_empty());
+        assert_eq!(item.java_id(), 0);
+        assert_eq!(item.amount(), 0);
+    }
+
+    #[test]
+    fn test_new_item() {
+        let item = GeyserItemStack::new(1, 64);
+        assert!(!item.is_empty());
+        assert_eq!(item.java_id(), 1);
+        assert_eq!(item.amount(), 64);
+    }
+
+    #[test]
+    fn test_zero_amount_is_empty() {
+        let item = GeyserItemStack::new(1, 0);
+        assert!(item.is_empty());
+    }
+
+    #[test]
+    fn test_copy() {
+        let item = GeyserItemStack::new(1, 32);
+        let copy = item.copy();
+        assert_eq!(item.java_id(), copy.java_id());
+        assert_eq!(item.amount(), copy.amount());
+    }
+
+    #[test]
+    fn test_add_sub() {
+        let mut item = GeyserItemStack::new(1, 32);
+        item.add(10);
+        assert_eq!(item.amount(), 42);
+        item.sub(5);
+        assert_eq!(item.amount(), 37);
+    }
+
+    #[test]
+    fn test_can_stack() {
+        let item1 = GeyserItemStack::new(1, 32);
+        let item2 = GeyserItemStack::new(1, 16);
+        let item3 = GeyserItemStack::new(2, 16);
+
+        assert!(can_stack(&item1, &item2));
+        assert!(!can_stack(&item1, &item3));
+        assert!(can_stack(&item1, &GeyserItemStack::EMPTY));
+    }
+}

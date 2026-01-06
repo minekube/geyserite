@@ -3,6 +3,7 @@
 //! Ported from: org/geysermc/geyser/
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser
 
+pub mod auth;
 pub mod bootstrap;
 pub mod config;
 pub mod entity;
@@ -13,6 +14,7 @@ pub mod level;
 pub mod network;
 pub mod registry;
 pub mod session;
+pub mod skin;
 pub mod translator;
 pub mod util;
 

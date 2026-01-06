@@ -1,0 +1,367 @@
+//! Base inventory implementation
+//!
+//! Ported from: org/geysermc/geyser/inventory/Inventory.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/Inventory.java
+
+use std::collections::HashMap;
+
+use super::item_stack::GeyserItemStack;
+use super::slot::SlotType;
+
+/// Java container types
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ContainerType {
+    // Chest variants
+    Generic9x1,
+    Generic9x2,
+    Generic9x3,
+    Generic9x4,
+    Generic9x5,
+    Generic9x6,
+    Generic3x3,
+
+    // Furnaces
+    Furnace,
+    BlastFurnace,
+    Smoker,
+
+    // Workstations
+    Anvil,
+    Beacon,
+    BrewingStand,
+    Cartography,
+    Crafter3x3,
+    Crafting,
+    Enchantment,
+    Grindstone,
+    Loom,
+    Smithing,
+    Stonecutter,
+
+    // Storage
+    Hopper,
+    ShulkerBox,
+
+    // Entity-based
+    Merchant,
+    Lectern,
+}
+
+impl ContainerType {
+    /// Get the default size for this container type
+    pub fn default_size(&self) -> usize {
+        match self {
+            Self::Generic9x1 => 9,
+            Self::Generic9x2 => 18,
+            Self::Generic9x3 => 27,
+            Self::Generic9x4 => 36,
+            Self::Generic9x5 => 45,
+            Self::Generic9x6 => 54,
+            Self::Generic3x3 => 9,
+            Self::Furnace | Self::BlastFurnace | Self::Smoker => 3,
+            Self::Anvil => 3,
+            Self::Beacon => 1,
+            Self::BrewingStand => 5,
+            Self::Cartography => 3,
+            Self::Crafter3x3 => 9,
+            Self::Crafting => 10, // 9 crafting grid + 1 output
+            Self::Enchantment => 2,
+            Self::Grindstone => 3,
+            Self::Hopper => 5,
+            Self::Loom => 4,
+            Self::Merchant => 3,
+            Self::ShulkerBox => 27,
+            Self::Smithing => 4,
+            Self::Stonecutter => 2,
+            Self::Lectern => 1,
+        }
+    }
+}
+
+/// Base inventory that stores items
+pub struct Inventory {
+    /// Java inventory ID
+    java_id: i32,
+    /// Bedrock inventory ID
+    bedrock_id: i32,
+    /// Inventory state ID for sync
+    state_id: i32,
+    /// Next state ID (used for click plan hack)
+    next_state_id: i32,
+    /// Number of slots
+    size: usize,
+    /// Container type (if applicable)
+    container_type: Option<ContainerType>,
+    /// Inventory title
+    title: String,
+    /// Stored items
+    items: Vec<GeyserItemStack>,
+    /// Container properties (furnace progress, brewing stand fuel, etc.)
+    properties: HashMap<i32, i32>,
+    /// Holder position (for block inventories)
+    holder_position: (i32, i32, i32),
+    /// Holder entity ID (for entity inventories)
+    holder_id: i64,
+    /// Whether this inventory is currently displayed
+    displayed: bool,
+}
+
+impl Inventory {
+    /// Player inventory offset (main inventory starts at slot 9)
+    pub const PLAYER_INVENTORY_OFFSET: usize = 9;
+    /// Player inventory size (main + hotbar)
+    pub const PLAYER_INVENTORY_SIZE: usize = 36;
+
+    /// Create a new inventory
+    pub fn new(java_id: i32, size: usize, container_type: Option<ContainerType>) -> Self {
+        Self::with_title(java_id, size, container_type, "Inventory".to_string())
+    }
+
+    /// Create a new inventory with a title
+    pub fn with_title(
+        java_id: i32,
+        size: usize,
+        container_type: Option<ContainerType>,
+        title: String,
+    ) -> Self {
+        // Bedrock ID should stay in 1-100 range
+        let bedrock_id = if java_id <= 100 {
+            java_id
+        } else {
+            (java_id % 100) + 1
+        };
+
+        let items = vec![GeyserItemStack::EMPTY; size];
+
+        Self {
+            java_id,
+            bedrock_id,
+            state_id: 0,
+            next_state_id: -1,
+            size,
+            container_type,
+            title,
+            items,
+            properties: HashMap::new(),
+            holder_position: (0, 0, 0),
+            holder_id: -1,
+            displayed: false,
+        }
+    }
+
+    /// Get the Java inventory ID
+    pub fn java_id(&self) -> i32 {
+        self.java_id
+    }
+
+    /// Get the Bedrock inventory ID
+    pub fn bedrock_id(&self) -> i32 {
+        self.bedrock_id
+    }
+
+    /// Set the Bedrock inventory ID
+    pub fn set_bedrock_id(&mut self, id: i32) {
+        self.bedrock_id = id;
+    }
+
+    /// Get the state ID
+    pub fn state_id(&self) -> i32 {
+        self.state_id
+    }
+
+    /// Set the state ID
+    pub fn set_state_id(&mut self, state_id: i32) {
+        self.state_id = state_id;
+    }
+
+    /// Increment the state ID for click plan
+    pub fn increment_state_id(&mut self, count: i32) {
+        if self.next_state_id == -1 {
+            self.next_state_id = self.state_id;
+        }
+        self.next_state_id = (self.next_state_id + count) & 0x7FFF;
+    }
+
+    /// Reset the next state ID
+    pub fn reset_next_state_id(&mut self) {
+        self.next_state_id = -1;
+    }
+
+    /// Get the next state ID
+    pub fn next_state_id(&self) -> i32 {
+        self.next_state_id
+    }
+
+    /// Get the inventory size
+    pub fn size(&self) -> usize {
+        self.size
+    }
+
+    /// Get the container type
+    pub fn container_type(&self) -> Option<ContainerType> {
+        self.container_type
+    }
+
+    /// Get the inventory title
+    pub fn title(&self) -> &str {
+        &self.title
+    }
+
+    /// Get an item at a slot
+    pub fn get_item(&self, slot: usize) -> &GeyserItemStack {
+        if slot >= self.size {
+            tracing::debug!("Tried to get item out of bounds: slot {} in size {}", slot, self.size);
+            return &GeyserItemStack::EMPTY;
+        }
+        &self.items[slot]
+    }
+
+    /// Set an item at a slot
+    pub fn set_item(&mut self, slot: usize, item: GeyserItemStack) {
+        if slot >= self.size {
+            tracing::debug!("Tried to set item out of bounds: slot {} in size {}", slot, self.size);
+            return;
+        }
+        self.items[slot] = item;
+    }
+
+    /// Get all items
+    pub fn items(&self) -> &[GeyserItemStack] {
+        &self.items
+    }
+
+    /// Get mutable items
+    pub fn items_mut(&mut self) -> &mut [GeyserItemStack] {
+        &mut self.items
+    }
+
+    /// Get the holder position
+    pub fn holder_position(&self) -> (i32, i32, i32) {
+        self.holder_position
+    }
+
+    /// Set the holder position
+    pub fn set_holder_position(&mut self, pos: (i32, i32, i32)) {
+        self.holder_position = pos;
+    }
+
+    /// Get the holder entity ID
+    pub fn holder_id(&self) -> i64 {
+        self.holder_id
+    }
+
+    /// Set the holder entity ID
+    pub fn set_holder_id(&mut self, id: i64) {
+        self.holder_id = id;
+    }
+
+    /// Check if the inventory is displayed
+    pub fn is_displayed(&self) -> bool {
+        self.displayed
+    }
+
+    /// Set whether the inventory is displayed
+    pub fn set_displayed(&mut self, displayed: bool) {
+        self.displayed = displayed;
+    }
+
+    /// Get the offset for a hotbar slot (0-8) to the actual slot index
+    /// Override in subclasses
+    pub fn offset_for_hotbar(&self, slot: usize) -> usize {
+        // Default: hotbar is at slots 36-44
+        slot + 36
+    }
+
+    /// Whether we should send a container close packet when closing
+    pub fn should_confirm_container_close(&self) -> bool {
+        true
+    }
+
+    /// Set a container property value
+    ///
+    /// Properties are used for things like furnace progress, brewing stand fuel, etc.
+    pub fn set_property(&mut self, property: i32, value: i32) {
+        self.properties.insert(property, value);
+    }
+
+    /// Get a container property value
+    ///
+    /// Returns 0 if the property hasn't been set.
+    pub fn get_property(&self, property: i32) -> i32 {
+        self.properties.get(&property).copied().unwrap_or(0)
+    }
+
+    /// Get all properties
+    pub fn properties(&self) -> &HashMap<i32, i32> {
+        &self.properties
+    }
+
+    /// Clear all properties
+    pub fn clear_properties(&mut self) {
+        self.properties.clear();
+    }
+}
+
+impl std::fmt::Debug for Inventory {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Inventory")
+            .field("java_id", &self.java_id)
+            .field("bedrock_id", &self.bedrock_id)
+            .field("size", &self.size)
+            .field("container_type", &self.container_type)
+            .field("title", &self.title)
+            .field("displayed", &self.displayed)
+            .finish()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_inventory_creation() {
+        let inv = Inventory::new(1, 27, Some(ContainerType::Generic9x3));
+        assert_eq!(inv.java_id(), 1);
+        assert_eq!(inv.size(), 27);
+        assert_eq!(inv.container_type(), Some(ContainerType::Generic9x3));
+    }
+
+    #[test]
+    fn test_item_get_set() {
+        let mut inv = Inventory::new(1, 27, None);
+        assert!(inv.get_item(0).is_empty());
+
+        let item = GeyserItemStack::new(1, 64);
+        inv.set_item(0, item);
+        assert!(!inv.get_item(0).is_empty());
+        assert_eq!(inv.get_item(0).java_id(), 1);
+        assert_eq!(inv.get_item(0).amount(), 64);
+    }
+
+    #[test]
+    fn test_bedrock_id_calculation() {
+        // ID <= 100 stays the same
+        let inv = Inventory::new(50, 27, None);
+        assert_eq!(inv.bedrock_id(), 50);
+
+        // ID > 100 wraps
+        let inv = Inventory::new(150, 27, None);
+        assert_eq!(inv.bedrock_id(), 51);
+    }
+
+    #[test]
+    fn test_state_id_increment() {
+        let mut inv = Inventory::new(1, 27, None);
+        assert_eq!(inv.next_state_id(), -1);
+
+        inv.increment_state_id(1);
+        assert_eq!(inv.next_state_id(), 1);
+
+        inv.increment_state_id(2);
+        assert_eq!(inv.next_state_id(), 3);
+
+        inv.reset_next_state_id();
+        assert_eq!(inv.next_state_id(), -1);
+    }
+}

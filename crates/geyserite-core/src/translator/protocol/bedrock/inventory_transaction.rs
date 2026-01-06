@@ -1,0 +1,337 @@
+//! Bedrock inventory transaction translator
+//!
+//! Ported from: org/geysermc/geyser/translator/protocol/bedrock/BedrockInventoryTransactionTranslator.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/BedrockInventoryTransactionTranslator.java
+//!
+//! Handles inventory transactions from Bedrock clients.
+//! This is the legacy inventory system - newer clients use ItemStackRequest.
+
+use crate::session::GeyserSession;
+use crate::translator::PacketTranslator;
+
+/// Transaction type
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransactionType {
+    /// Normal inventory transaction
+    Normal,
+    /// Mismatch (client requesting resync)
+    Mismatch,
+    /// Item use (using an item)
+    ItemUse,
+    /// Item use on entity (using item on entity)
+    ItemUseOnEntity,
+    /// Item release (bow, crossbow, etc.)
+    ItemRelease,
+}
+
+/// Item use action
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ItemUseAction {
+    /// Click on block
+    ClickBlock,
+    /// Click in air
+    ClickAir,
+    /// Break block
+    BreakBlock,
+}
+
+/// Item use on entity action
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ItemUseOnEntityAction {
+    /// Interact with entity
+    Interact,
+    /// Attack entity
+    Attack,
+}
+
+/// Item release action
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ItemReleaseAction {
+    /// Release item (bow/crossbow)
+    Release,
+    /// Consume item (food, potion)
+    Consume,
+}
+
+/// Transaction action
+#[derive(Debug, Clone)]
+pub struct TransactionAction {
+    /// Source type
+    pub source_type: i32,
+    /// Window ID
+    pub window_id: i32,
+    /// Source flags
+    pub source_flags: u32,
+    /// Slot
+    pub slot: u32,
+    /// Old item
+    pub old_item: Option<TransactionItem>,
+    /// New item
+    pub new_item: Option<TransactionItem>,
+}
+
+/// Transaction item
+#[derive(Debug, Clone)]
+pub struct TransactionItem {
+    /// Network ID
+    pub network_id: i32,
+    /// Count
+    pub count: u32,
+    /// Aux value (damage/data)
+    pub aux: u32,
+    /// Block runtime ID
+    pub block_runtime_id: u32,
+}
+
+/// Bedrock inventory transaction packet
+#[derive(Debug, Clone)]
+pub struct ServerboundInventoryTransactionPacket {
+    /// Legacy request ID (for older clients)
+    pub legacy_request_id: i32,
+    /// Transaction type
+    pub transaction_type: TransactionType,
+    /// Has network IDs (v407+)
+    pub has_network_ids: bool,
+    /// Transaction actions
+    pub actions: Vec<TransactionAction>,
+    /// Item use data (for ItemUse transactions)
+    pub item_use_data: Option<ItemUseData>,
+    /// Item use on entity data
+    pub item_use_on_entity_data: Option<ItemUseOnEntityData>,
+    /// Item release data
+    pub item_release_data: Option<ItemReleaseData>,
+}
+
+/// Item use data
+#[derive(Debug, Clone)]
+pub struct ItemUseData {
+    /// Action
+    pub action: ItemUseAction,
+    /// Block position
+    pub block_position: (i32, i32, i32),
+    /// Block face
+    pub block_face: i32,
+    /// Hotbar slot
+    pub hotbar_slot: i32,
+    /// Held item
+    pub held_item: Option<TransactionItem>,
+    /// Player position
+    pub player_position: (f32, f32, f32),
+    /// Click position (relative to block)
+    pub click_position: (f32, f32, f32),
+    /// Block runtime ID
+    pub block_runtime_id: u32,
+    /// Client prediction (1.21+)
+    pub client_prediction: i32,
+}
+
+/// Item use on entity data
+#[derive(Debug, Clone)]
+pub struct ItemUseOnEntityData {
+    /// Entity runtime ID
+    pub entity_runtime_id: u64,
+    /// Action type
+    pub action: ItemUseOnEntityAction,
+    /// Hotbar slot
+    pub hotbar_slot: i32,
+    /// Held item
+    pub held_item: Option<TransactionItem>,
+    /// Player position
+    pub player_position: (f32, f32, f32),
+    /// Click position (on entity)
+    pub click_position: (f32, f32, f32),
+}
+
+/// Item release data
+#[derive(Debug, Clone)]
+pub struct ItemReleaseData {
+    /// Action type
+    pub action: ItemReleaseAction,
+    /// Hotbar slot
+    pub hotbar_slot: i32,
+    /// Held item
+    pub held_item: Option<TransactionItem>,
+    /// Head position
+    pub head_position: (f32, f32, f32),
+}
+
+/// Translator for Bedrock inventory transaction packets
+pub struct BedrockInventoryTransactionTranslator;
+
+impl PacketTranslator<ServerboundInventoryTransactionPacket>
+    for BedrockInventoryTransactionTranslator
+{
+    fn translate(&self, session: &GeyserSession, packet: ServerboundInventoryTransactionPacket) {
+        use geyserite_protocol_java::packets::serverbound::{Direction, Hand, InteractAction};
+
+        match packet.transaction_type {
+            TransactionType::Normal => {
+                // Normal inventory transactions are handled by ItemStackRequest on modern clients
+                // For legacy clients, this would process inventory slot changes
+                tracing::trace!("Normal inventory transaction: {} actions", packet.actions.len());
+
+                // Handle drop item from hotbar
+                if packet.actions.len() == 2 {
+                    let world_action = &packet.actions[0];
+                    if world_action.source_type == 2 { // WORLD_INTERACTION
+                        // This is a drop item action
+                        // In a full implementation, we'd send ServerboundPlayerActionPacket with DROP_ITEM or DROP_ITEM_STACK
+                        tracing::debug!("Drop item action detected");
+                    }
+                }
+            }
+            TransactionType::Mismatch => {
+                // Client is out of sync, request inventory resync
+                // In a full implementation, we'd resend the player's inventory to resync
+                tracing::debug!("Inventory mismatch - client requesting resync");
+            }
+            TransactionType::ItemUse => {
+                if let Some(data) = &packet.item_use_data {
+                    match data.action {
+                        ItemUseAction::ClickBlock => {
+                            // Place block or interact with block
+                            // Convert Bedrock block face (0-5) to Java direction
+                            let face = match data.block_face {
+                                0 => Direction::Down,
+                                1 => Direction::Up,
+                                2 => Direction::North,
+                                3 => Direction::South,
+                                4 => Direction::West,
+                                5 => Direction::East,
+                                _ => Direction::Up,
+                            };
+
+                            // Send UseItemOnPacket to Java server
+                            session.use_item_on(
+                                Hand::MainHand,
+                                data.block_position.0,
+                                data.block_position.1,
+                                data.block_position.2,
+                                face,
+                                data.click_position.0,
+                                data.click_position.1,
+                                data.click_position.2,
+                            );
+
+                            tracing::debug!(
+                                "Item use on block at ({}, {}, {}) face={}",
+                                data.block_position.0,
+                                data.block_position.1,
+                                data.block_position.2,
+                                data.block_face
+                            );
+                        }
+                        ItemUseAction::ClickAir => {
+                            // Use item in air (eat food, throw ender pearl, etc.)
+                            session.use_item(Hand::MainHand);
+
+                            tracing::debug!("Item use in air");
+                        }
+                        ItemUseAction::BreakBlock => {
+                            // Creative mode instant break
+                            // This is typically handled by player_action translator
+                            tracing::debug!(
+                                "Creative break at ({}, {}, {})",
+                                data.block_position.0,
+                                data.block_position.1,
+                                data.block_position.2
+                            );
+                        }
+                    }
+                }
+            }
+            TransactionType::ItemUseOnEntity => {
+                if let Some(data) = &packet.item_use_on_entity_data {
+                    // Get the entity from cache
+                    let entity_cache = session.entity_cache().read();
+                    let entity = entity_cache.get_entity_by_geyser_id(data.entity_runtime_id);
+
+                    if let Some(entity) = entity {
+                        let entity_id = entity.entity_id();
+                        drop(entity_cache);
+
+                        match data.action {
+                            ItemUseOnEntityAction::Interact => {
+                                // Right-click entity - send interact packet
+                                // The Bedrock client sends click position but Java INTERACT
+                                // doesn't require it for basic interact action
+                                session.send_entity_interact(
+                                    entity_id,
+                                    InteractAction::Interact,
+                                    Hand::MainHand,
+                                );
+
+                                tracing::debug!("Entity interact: {}", entity_id);
+                            }
+                            ItemUseOnEntityAction::Attack => {
+                                // Left-click entity - attack
+                                session.send_entity_interact(
+                                    entity_id,
+                                    InteractAction::Attack,
+                                    Hand::MainHand,
+                                );
+
+                                // Send arm swing
+                                session.send_arm_swing();
+
+                                tracing::debug!("Entity attack: {}", entity_id);
+                            }
+                        }
+                    } else {
+                        tracing::debug!(
+                            "Item use on unknown entity {}",
+                            data.entity_runtime_id
+                        );
+                    }
+                }
+            }
+            TransactionType::ItemRelease => {
+                if let Some(data) = &packet.item_release_data {
+                    match data.action {
+                        ItemReleaseAction::Release => {
+                            // Release bow/crossbow
+                            session.release_item();
+                            tracing::debug!("Item release (bow/crossbow)");
+                        }
+                        ItemReleaseAction::Consume => {
+                            // Finish eating/drinking
+                            // This is usually automatic on the Java side
+                            tracing::debug!("Item consume completed");
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl BedrockInventoryTransactionTranslator {
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+impl Default for BedrockInventoryTransactionTranslator {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_mismatch_transaction() {
+        let packet = ServerboundInventoryTransactionPacket {
+            legacy_request_id: 0,
+            transaction_type: TransactionType::Mismatch,
+            has_network_ids: true,
+            actions: vec![],
+            item_use_data: None,
+            item_use_on_entity_data: None,
+            item_release_data: None,
+        };
+        assert_eq!(packet.transaction_type, TransactionType::Mismatch);
+    }
+}

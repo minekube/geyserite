@@ -45,8 +45,12 @@ export!(add_painting);
 export!(level_event);
 export!(block_event);
 export!(actor_event);
-export!(mob_effect);
-export!(update_attributes);
+// Made public for direct module access (needed for Event type)
+pub mod mob_effect;
+pub use mob_effect::*;
+// Made public for direct module access (needed for AttributeData type)
+pub mod update_attributes;
+pub use update_attributes::*;
 export!(inventory_transaction);
 export!(mob_equipment);
 export!(mob_armor_equipment);
@@ -60,7 +64,9 @@ export!(set_actor_motion);
 export!(set_actor_link);
 export!(set_health);
 export!(set_spawn_position);
-export!(animate);
+// Made public for direct module access (needed due to Action enum name conflict)
+pub mod animate;
+pub use animate::*;
 export!(respawn);
 export!(container_open);
 export!(container_close);
@@ -129,6 +135,7 @@ export!(set_scoreboard_identity);
 export!(set_local_player_as_initialized);
 export!(update_soft_enum);
 export!(network_stack_latency);
+export!(filter_text);
 export!(spawn_particle_effect);
 export!(available_actor_identifiers);
 export!(network_chunk_publisher_update);

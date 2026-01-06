@@ -9,10 +9,19 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 
+use bytes::{Bytes, BytesMut};
 use geyserite_protocol_java::{JavaClient, JavaProtocolError, ProtocolState};
 use geyserite_protocol_java::packet::RawPacket;
+use geyserite_protocol_java::packets::serverbound::{
+    ServerboundKeepAlivePacket, ServerboundPongPacket, ServerboundChatPacket,
+    ServerboundChatCommandPacket, ServerboundClientCommandPacket, ServerboundSwingPacket,
+    ServerboundClientInformationPacket, ClientCommand, Hand,
+    ServerboundCookieResponsePacket, ServerboundAcceptTeleportationPacket,
+    ServerboundMovePlayerPosPacket, ServerboundMovePlayerPosRotPacket,
+    ServerboundMovePlayerRotPacket, ServerboundChunkBatchReceivedPacket,
+};
 use tokio::sync::Mutex;
-use tracing::{debug, error, info};
+use tracing::{debug, info};
 
 /// Wrapper around the Java server connection (downstream = proxy → server direction)
 ///
@@ -117,5 +126,138 @@ impl DownstreamSession {
     /// Get a clone of the client Arc for sharing
     pub fn client(&self) -> Arc<Mutex<JavaClient>> {
         Arc::clone(&self.client)
+    }
+
+    // ==================== Typed Packet Sending ====================
+
+    /// Send a client command (respawn, request stats)
+    ///
+    /// Used by BedrockRespawnTranslator and BedrockShowCreditsTranslator
+    pub async fn send_client_command(&self, command: ClientCommand) -> Result<(), JavaProtocolError> {
+        let packet = ServerboundClientCommandPacket::new(command);
+        let mut buf = BytesMut::new();
+        packet.encode(&mut buf);
+        let raw = RawPacket::new(ServerboundClientCommandPacket::PACKET_ID, buf.freeze());
+        self.send_packet(&raw).await
+    }
+
+    /// Send arm swing animation
+    ///
+    /// Used by BedrockAnimateTranslator
+    pub async fn send_swing(&self, hand: Hand) -> Result<(), JavaProtocolError> {
+        let packet = ServerboundSwingPacket::new(hand);
+        let mut buf = BytesMut::new();
+        packet.encode(&mut buf);
+        let raw = RawPacket::new(ServerboundSwingPacket::PACKET_ID, buf.freeze());
+        self.send_packet(&raw).await
+    }
+
+    /// Send chat message
+    ///
+    /// Used by BedrockTextTranslator
+    pub async fn send_chat(&self, message: String) -> Result<(), JavaProtocolError> {
+        let packet = ServerboundChatPacket::new(message);
+        let mut buf = BytesMut::new();
+        packet.encode(&mut buf);
+        let raw = RawPacket::new(ServerboundChatPacket::PACKET_ID, buf.freeze());
+        self.send_packet(&raw).await
+    }
+
+    /// Send chat command
+    ///
+    /// Used by BedrockCommandRequestTranslator
+    pub async fn send_command(&self, command: String) -> Result<(), JavaProtocolError> {
+        let packet = ServerboundChatCommandPacket::new(command);
+        let mut buf = BytesMut::new();
+        packet.encode(&mut buf);
+        let raw = RawPacket::new(ServerboundChatCommandPacket::PACKET_ID, buf.freeze());
+        self.send_packet(&raw).await
+    }
+
+    /// Send client information (locale, view distance, etc.)
+    ///
+    /// Used by BedrockRequestChunkRadiusTranslator
+    pub async fn send_client_information(&self, locale: String, view_distance: i8) -> Result<(), JavaProtocolError> {
+        let packet = ServerboundClientInformationPacket::new(locale, view_distance);
+        let mut buf = BytesMut::new();
+        packet.encode(&mut buf);
+        let raw = RawPacket::new(ServerboundClientInformationPacket::PACKET_ID, buf.freeze());
+        self.send_packet(&raw).await
+    }
+
+    /// Send keep alive response
+    pub async fn send_keep_alive(&self, id: i64) -> Result<(), JavaProtocolError> {
+        let packet = ServerboundKeepAlivePacket::new(id);
+        let mut buf = BytesMut::new();
+        packet.encode(&mut buf);
+        let raw = RawPacket::new(ServerboundKeepAlivePacket::PACKET_ID, buf.freeze());
+        self.send_packet(&raw).await
+    }
+
+    /// Send pong response
+    pub async fn send_pong(&self, id: i32) -> Result<(), JavaProtocolError> {
+        let packet = ServerboundPongPacket::new(id);
+        let mut buf = BytesMut::new();
+        packet.encode(&mut buf);
+        let raw = RawPacket::new(ServerboundPongPacket::PACKET_ID, buf.freeze());
+        self.send_packet(&raw).await
+    }
+
+    /// Send cookie response
+    ///
+    /// Used by JavaCookieRequestTranslator
+    pub async fn send_cookie_response(&self, key: String, payload: Option<Vec<u8>>) -> Result<(), JavaProtocolError> {
+        let packet = ServerboundCookieResponsePacket::new(key, payload);
+        let mut buf = BytesMut::new();
+        packet.encode(&mut buf);
+        let raw = RawPacket::new(ServerboundCookieResponsePacket::PACKET_ID, buf.freeze());
+        self.send_packet(&raw).await
+    }
+
+    /// Send teleport confirmation
+    ///
+    /// Used by JavaPlayerPositionTranslator
+    pub async fn send_accept_teleportation(&self, teleport_id: i32) -> Result<(), JavaProtocolError> {
+        let packet = ServerboundAcceptTeleportationPacket::new(teleport_id);
+        let mut buf = BytesMut::new();
+        packet.encode(&mut buf);
+        let raw = RawPacket::new(ServerboundAcceptTeleportationPacket::PACKET_ID, buf.freeze());
+        self.send_packet(&raw).await
+    }
+
+    /// Send player position update
+    pub async fn send_player_position(&self, x: f64, y: f64, z: f64, on_ground: bool) -> Result<(), JavaProtocolError> {
+        let packet = ServerboundMovePlayerPosPacket::new(x, y, z, on_ground, false);
+        let mut buf = BytesMut::new();
+        packet.encode(&mut buf);
+        let raw = RawPacket::new(ServerboundMovePlayerPosPacket::PACKET_ID, buf.freeze());
+        self.send_packet(&raw).await
+    }
+
+    /// Send player position and rotation update
+    pub async fn send_player_position_rotation(&self, x: f64, y: f64, z: f64, yaw: f32, pitch: f32, on_ground: bool) -> Result<(), JavaProtocolError> {
+        let packet = ServerboundMovePlayerPosRotPacket::new(x, y, z, yaw, pitch, on_ground, false);
+        let mut buf = BytesMut::new();
+        packet.encode(&mut buf);
+        let raw = RawPacket::new(ServerboundMovePlayerPosRotPacket::PACKET_ID, buf.freeze());
+        self.send_packet(&raw).await
+    }
+
+    /// Send player rotation update
+    pub async fn send_player_rotation(&self, yaw: f32, pitch: f32, on_ground: bool) -> Result<(), JavaProtocolError> {
+        let packet = ServerboundMovePlayerRotPacket::new(yaw, pitch, on_ground, false);
+        let mut buf = BytesMut::new();
+        packet.encode(&mut buf);
+        let raw = RawPacket::new(ServerboundMovePlayerRotPacket::PACKET_ID, buf.freeze());
+        self.send_packet(&raw).await
+    }
+
+    /// Send chunk batch received acknowledgement
+    pub async fn send_chunk_batch_received(&self, chunks_per_tick: f32) -> Result<(), JavaProtocolError> {
+        let packet = ServerboundChunkBatchReceivedPacket::new(chunks_per_tick);
+        let mut buf = BytesMut::new();
+        packet.encode(&mut buf);
+        let raw = RawPacket::new(ServerboundChunkBatchReceivedPacket::PACKET_ID, buf.freeze());
+        self.send_packet(&raw).await
     }
 }

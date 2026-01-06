@@ -6,8 +6,9 @@ members = [
     "crates/geyserite-core",
     "crates/geyserite-standalone",
     "crates/geyserite-protocol-java",
-    "crates/geyserite-codegen",
-    "tools/protocol-gen",
+    # CloudburstMC/Protocol port (version inheritance pattern)
+    "crates/bedrock-protocol-rs",
+    "crates/bedrock-protocol-macros",
     # Bedrock protocol crates (forked from bedrock-rs)
     "crates/bedrock/addon",
     "crates/bedrock/core",
@@ -41,7 +42,7 @@ serde_json = "1.0"
 serde_yaml = "0.9"
 
 # NBT for Minecraft data (valence_nbt works on stable Rust)
-valence_nbt = "0.8"
+valence_nbt = { version = "0.8", features = ["binary"] }
 
 # Logging
 tracing = "0.1"
@@ -68,6 +69,14 @@ bytes = "1.5"
 async-trait = "0.1"
 once_cell = "1.19"
 futures = "0.3"
+vek = "0.17"
+rand = "0.8"
+
+# Compression
+flate2 = "1.0"
+
+# Cryptography
+md-5 = "0.10"
 
 # Internal crates
 geyserite-api = { path = "crates/geyserite-api" }

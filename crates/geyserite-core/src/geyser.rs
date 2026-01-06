@@ -15,7 +15,9 @@ use crate::bootstrap::GeyserBootstrap;
 use crate::config::GeyserConfig;
 use crate::event::GeyserEventBus;
 use crate::network::{ConnectionHandler, GeyserServer};
+use crate::registry::Registries;
 use crate::session::SessionManager;
+use crate::translator::inventory::{InventoryTranslatorRegistry, init_registry};
 
 /// Global Geyser instance
 static GEYSER: OnceCell<Geyser> = OnceCell::new();
@@ -26,6 +28,8 @@ pub struct Geyser {
     event_bus: Arc<GeyserEventBus>,
     /// Session manager for all connected players
     session_manager: Arc<SessionManager>,
+    /// Inventory translator registry (shared across all sessions)
+    inventory_translator_registry: Arc<InventoryTranslatorRegistry>,
     /// Configuration
     config: RwLock<GeyserConfig>,
     /// Whether Geyser has been started
@@ -46,6 +50,7 @@ impl Geyser {
             Self {
                 event_bus: Arc::new(GeyserEventBus::new()),
                 session_manager: Arc::new(SessionManager::new()),
+                inventory_translator_registry: Arc::new(init_registry()),
                 config: RwLock::new(config),
                 started: RwLock::new(false),
                 accept_task: RwLock::new(None),
@@ -83,8 +88,9 @@ impl Geyser {
 
         info!("Starting Geyserite...");
 
-        // TODO: Initialize registries
-        // TODO: Load translators
+        // Initialize registries (block mappings, item mappings, etc.)
+        info!("Loading registries...");
+        Registries::load();
 
         // Get config for server setup
         let config = self.config();
@@ -166,6 +172,11 @@ impl Geyser {
     /// Get the session manager
     pub fn session_manager(&self) -> &Arc<SessionManager> {
         &self.session_manager
+    }
+
+    /// Get the inventory translator registry
+    pub fn inventory_translator_registry(&self) -> &Arc<InventoryTranslatorRegistry> {
+        &self.inventory_translator_registry
     }
 
     /// Get the current configuration

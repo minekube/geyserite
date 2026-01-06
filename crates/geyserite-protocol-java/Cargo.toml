@@ -13,9 +13,14 @@ async-trait.workspace = true
 # Serialization
 serde.workspace = true
 bytes.workspace = true
+nbtx.workspace = true
+
+# Compression
+flate2 = "1.0"
 
 # Error handling
 thiserror.workspace = true
 
 # Utilities
 uuid.workspace = true
+once_cell.workspace = true

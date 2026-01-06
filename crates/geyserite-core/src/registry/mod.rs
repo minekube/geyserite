@@ -20,11 +20,13 @@
 mod block;
 mod entity;
 mod item;
+pub mod populator;
 mod registries;
 mod sound;
 mod types;
 
-pub use block::BlockRegistries;
+pub use block::{BlockRegistries, DEFAULT_BEDROCK_PROTOCOL};
+pub use populator::BlockRegistryPopulator;
 pub use entity::{EntityDefinition, EntityRegistries};
 pub use item::ItemRegistries;
 pub use registries::Registries;
@@ -245,6 +247,11 @@ impl<T> VersionedRegistry<T> {
     /// Insert data for a protocol version
     pub fn insert(&self, version: i32, data: T) -> Option<T> {
         self.versions.write().insert(version, data)
+    }
+
+    /// Register data for a protocol version (alias for insert)
+    pub fn register(&self, version: i32, data: T) {
+        self.versions.write().insert(version, data);
     }
 
     /// Check if a version exists

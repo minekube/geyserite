@@ -4,6 +4,9 @@
 //! Handles packet framing, compression, and encryption.
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
+use flate2::read::{ZlibDecoder, ZlibEncoder};
+use flate2::Compression;
+use std::io::Read;
 
 use crate::error::{JavaProtocolError, Result};
 use crate::packet::{read_varint, write_varint, varint_size, RawPacket};
@@ -118,9 +121,12 @@ impl PacketCodec {
             write_varint(&mut uncompressed, packet.id);
             uncompressed.put_slice(&packet.data);
 
-            // TODO: Actually compress with zlib
-            // For now, just pretend we compressed (this won't work with real servers)
-            let compressed = uncompressed.freeze();
+            // Compress with zlib
+            let mut encoder = ZlibEncoder::new(uncompressed.as_ref(), Compression::default());
+            let mut compressed = Vec::new();
+            encoder.read_to_end(&mut compressed).map_err(|e| {
+                JavaProtocolError::Encoding(format!("Failed to compress packet: {}", e))
+            })?;
 
             let data_length_size = varint_size(uncompressed_size as i32);
             let packet_length = data_length_size + compressed.len();
@@ -225,10 +231,22 @@ impl PacketCodec {
             // Not compressed
             packet_data
         } else {
-            // Compressed - decompress
-            // TODO: Actually decompress with zlib
-            // For now, just return as-is (this won't work with real servers)
-            packet_data
+            // Compressed - decompress with zlib
+            let mut decoder = ZlibDecoder::new(packet_data.as_ref());
+            let mut decompressed = Vec::with_capacity(data_length as usize);
+            decoder.read_to_end(&mut decompressed).map_err(|e| {
+                JavaProtocolError::Decoding(format!("Failed to decompress packet: {}", e))
+            })?;
+
+            if decompressed.len() != data_length as usize {
+                return Err(JavaProtocolError::Decoding(format!(
+                    "Decompressed size mismatch: expected {}, got {}",
+                    data_length,
+                    decompressed.len()
+                )));
+            }
+
+            BytesMut::from(decompressed.as_slice())
         };
 
         // Read packet ID from final data

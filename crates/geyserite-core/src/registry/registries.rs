@@ -8,7 +8,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use super::{BlockRegistries, EntityRegistries, ItemRegistries, SoundRegistries};
+use super::{BlockRegistries, BlockRegistryPopulator, EntityRegistries, ItemRegistries, SoundRegistries};
 
 /// Global flag to track if registries have been loaded
 static LOADED: AtomicBool = AtomicBool::new(false);
@@ -44,8 +44,10 @@ impl Registries {
 
         tracing::info!("Loading registries...");
 
-        // Load all sub-registries
-        BlockRegistries::load();
+        // Load block registries using the populator (loads actual NBT data)
+        BlockRegistryPopulator::load_all();
+
+        // Load other sub-registries (skeletons for now)
         ItemRegistries::load();
         EntityRegistries::load();
         SoundRegistries::load();

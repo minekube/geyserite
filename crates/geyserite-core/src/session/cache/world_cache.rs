@@ -1,0 +1,198 @@
+//! World cache
+//!
+//! Ported from: org/geysermc/geyser/session/cache/WorldCache.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/WorldCache.java
+//!
+//! Caches world-related state including title timing, difficulty, and scoreboard.
+
+use parking_lot::RwLock;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, Ordering};
+
+/// World cache for a session
+///
+/// Stores world-related state that needs to persist across packets.
+pub struct WorldCache {
+    /// Whether title times need to be reset due to cooldown changes
+    title_times_need_reset: AtomicBool,
+
+    /// True title fade in time (in ticks)
+    true_title_fade_in_time: AtomicI32,
+
+    /// True title stay time (in ticks)
+    true_title_stay_time: AtomicI32,
+
+    /// True title fade out time (in ticks)
+    true_title_fade_out_time: AtomicI32,
+
+    /// Current difficulty
+    difficulty: RwLock<Difficulty>,
+
+    /// Whether currently editing the front of a sign
+    editing_sign_on_front: AtomicBool,
+
+    /// Active jukebox records (position -> sound name)
+    /// Used to track playing records so they can be stopped later
+    active_records: RwLock<HashMap<(i32, i32, i32), String>>,
+
+    /// Prediction sequence counter for block placement/interaction
+    /// Used to track which actions the server has acknowledged
+    prediction_sequence: AtomicI64,
+}
+
+/// Minecraft difficulty levels
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Difficulty {
+    Peaceful = 0,
+    #[default]
+    Easy = 1,
+    Normal = 2,
+    Hard = 3,
+}
+
+impl Difficulty {
+    pub fn from_id(id: i32) -> Self {
+        match id {
+            0 => Difficulty::Peaceful,
+            1 => Difficulty::Easy,
+            2 => Difficulty::Normal,
+            3 => Difficulty::Hard,
+            _ => Difficulty::Easy,
+        }
+    }
+
+    pub fn to_id(self) -> i32 {
+        self as i32
+    }
+}
+
+impl WorldCache {
+    /// Create a new world cache with default values
+    pub fn new() -> Self {
+        Self {
+            title_times_need_reset: AtomicBool::new(false),
+            // Default title times from Java Edition 1.18.2
+            true_title_fade_in_time: AtomicI32::new(10),
+            true_title_stay_time: AtomicI32::new(70),
+            true_title_fade_out_time: AtomicI32::new(20),
+            difficulty: RwLock::new(Difficulty::Easy),
+            editing_sign_on_front: AtomicBool::new(false),
+            active_records: RwLock::new(HashMap::new()),
+            prediction_sequence: AtomicI64::new(0),
+        }
+    }
+
+    /// Mark that title times are incorrect and need to be reset
+    pub fn mark_title_times_as_incorrect(&self) {
+        self.title_times_need_reset.store(true, Ordering::Release);
+    }
+
+    /// Check if title times need reset
+    pub fn title_times_need_reset(&self) -> bool {
+        self.title_times_need_reset.load(Ordering::Acquire)
+    }
+
+    /// Clear the title times need reset flag
+    pub fn clear_title_times_need_reset(&self) {
+        self.title_times_need_reset.store(false, Ordering::Release);
+    }
+
+    /// Store the true active title times
+    pub fn set_title_times(&self, fade_in_time: i32, stay_time: i32, fade_out_time: i32) {
+        self.true_title_fade_in_time.store(fade_in_time, Ordering::Release);
+        self.true_title_stay_time.store(stay_time, Ordering::Release);
+        self.true_title_fade_out_time.store(fade_out_time, Ordering::Release);
+        // The translator will sync this for us
+        self.title_times_need_reset.store(false, Ordering::Release);
+    }
+
+    /// Get the true title fade in time
+    pub fn true_title_fade_in_time(&self) -> i32 {
+        self.true_title_fade_in_time.load(Ordering::Acquire)
+    }
+
+    /// Get the true title stay time
+    pub fn true_title_stay_time(&self) -> i32 {
+        self.true_title_stay_time.load(Ordering::Acquire)
+    }
+
+    /// Get the true title fade out time
+    pub fn true_title_fade_out_time(&self) -> i32 {
+        self.true_title_fade_out_time.load(Ordering::Acquire)
+    }
+
+    /// Reset the true active title times to the (Java Edition 1.18.2) defaults
+    ///
+    /// Returns the default times if client sync is needed
+    pub fn reset_title_times(&self) -> (i32, i32, i32) {
+        let fade_in = 10;
+        let stay = 70;
+        let fade_out = 20;
+        self.true_title_fade_in_time.store(fade_in, Ordering::Release);
+        self.true_title_stay_time.store(stay, Ordering::Release);
+        self.true_title_fade_out_time.store(fade_out, Ordering::Release);
+        (fade_in, stay, fade_out)
+    }
+
+    /// Get the current difficulty
+    pub fn difficulty(&self) -> Difficulty {
+        *self.difficulty.read()
+    }
+
+    /// Set the current difficulty
+    pub fn set_difficulty(&self, difficulty: Difficulty) {
+        *self.difficulty.write() = difficulty;
+    }
+
+    /// Whether currently editing the front of a sign
+    pub fn is_editing_sign_on_front(&self) -> bool {
+        self.editing_sign_on_front.load(Ordering::Acquire)
+    }
+
+    /// Set whether editing the front of a sign
+    pub fn set_editing_sign_on_front(&self, value: bool) {
+        self.editing_sign_on_front.store(value, Ordering::Release);
+    }
+
+    /// Add an active jukebox record at a position
+    ///
+    /// Used to track playing records so we can stop them later
+    pub fn add_active_record(&self, x: i32, y: i32, z: i32, sound_name: String) {
+        self.active_records.write().insert((x, y, z), sound_name);
+    }
+
+    /// Remove and return the active record at a position
+    ///
+    /// Returns the sound name if there was an active record, None otherwise
+    pub fn remove_active_record(&self, x: i32, y: i32, z: i32) -> Option<String> {
+        self.active_records.write().remove(&(x, y, z))
+    }
+
+    /// Clear all active records
+    ///
+    /// Called when changing dimensions or disconnecting
+    pub fn clear_active_records(&self) {
+        self.active_records.write().clear();
+    }
+
+    /// Get the next prediction sequence number
+    ///
+    /// Used for block placement and interaction packets.
+    /// Based on Java's WorldCache.nextPredictionSequence().
+    pub fn next_prediction_sequence(&self) -> i32 {
+        self.prediction_sequence.fetch_add(1, Ordering::Relaxed) as i32
+    }
+
+    /// Reset the prediction sequence counter
+    ///
+    /// Called when rejoining or changing dimensions
+    pub fn reset_prediction_sequence(&self) {
+        self.prediction_sequence.store(0, Ordering::Release);
+    }
+}
+
+impl Default for WorldCache {
+    fn default() -> Self {
+        Self::new()
+    }
+}

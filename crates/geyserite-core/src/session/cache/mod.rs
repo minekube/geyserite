@@ -3,14 +3,45 @@
 //! Ported from: org/geysermc/geyser/session/cache/
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/session/cache
 
-mod chunk_cache;
-mod entity_cache;
+pub mod advancements;
+pub mod book_edit;
+pub mod boss_bar;
+pub mod chunk_cache;
+pub mod dialog_manager;
+pub mod entity_cache;
+pub mod preferences;
+pub mod registry;
+pub mod scoreboard;
+pub mod structure_block;
+pub mod tag_cache;
+pub mod waypoint_cache;
+pub mod world_border;
+pub mod world_cache;
 
-pub use chunk_cache::ChunkCache;
+pub use advancements::{
+    AdvancementDisplayData, AdvancementType, AdvancementsCache, GeyserAdvancement,
+};
+pub use book_edit::{BookEditCache, PendingBookEdit};
+pub use boss_bar::{BossBar, BossBarCache};
+pub use chunk_cache::{ChunkCache, ChunkPosition};
+pub use dialog_manager::{Dialog, DialogManager, DialogOption};
 pub use entity_cache::EntityCache;
+pub use scoreboard::{
+    CollisionRule, NameTagVisibility, Objective, ObjectiveRenderType, Score, Scoreboard,
+    ScoreboardPosition, Team,
+};
+pub use structure_block::StructureBlockCache;
+pub use tag_cache::TagCache;
+pub use waypoint_cache::{Waypoint, WaypointCache, WaypointColor, WaypointOperation, WaypointType};
+pub use preferences::{CooldownType, PreferencesCache};
+pub use registry::{
+    BiomeData, ChatType, DamageType, DimensionType, EnchantmentData, RegistryCache, TrimMaterial,
+    TrimPattern,
+};
+pub use world_border::WorldBorder;
+pub use world_cache::{Difficulty, WorldCache};
 
 // TODO: Add remaining caches
 // pub use form_cache::FormCache;
 // pub use inventory_cache::InventoryCache;
-// pub use tag_cache::TagCache;
-// pub use world_cache::WorldCache;
+// pub use skull_cache::SkullCache;

@@ -1,0 +1,782 @@
+//! Entity definitions registry
+//!
+//! Ported from: org/geysermc/geyser/entity/EntityDefinition.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/entity/EntityDefinition.java
+//!
+//! Maps Java EntityType to Bedrock entity identifiers and properties.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use once_cell::sync::Lazy;
+
+use super::base::EntityBase;
+use crate::session::GeyserSession;
+
+/// Java entity types
+///
+/// Based on MCProtocolLib's EntityType enum.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(i32)]
+pub enum JavaEntityType {
+    // Common entities (order matters - matches Java enum ordinal)
+    AreaEffectCloud = 0,
+    ArmorStand = 1,
+    Arrow = 2,
+    Axolotl = 3,
+    Bat = 4,
+    Bee = 5,
+    Blaze = 6,
+    BlockDisplay = 7,
+    Boat = 8,
+    Bogged = 9,
+    Breeze = 10,
+    BreezeWindCharge = 11,
+    Camel = 12,
+    Cat = 13,
+    CaveSpider = 14,
+    ChestBoat = 15,
+    ChestMinecart = 16,
+    Chicken = 17,
+    Cod = 18,
+    CommandBlockMinecart = 19,
+    Cow = 20,
+    Creaking = 21,
+    CreakingTransient = 22,
+    Creeper = 23,
+    Dolphin = 24,
+    Donkey = 25,
+    DragonFireball = 26,
+    Drowned = 27,
+    Egg = 28,
+    ElderGuardian = 29,
+    EndCrystal = 30,
+    EnderDragon = 31,
+    EnderPearl = 32,
+    Enderman = 33,
+    Endermite = 34,
+    Evoker = 35,
+    EvokerFangs = 36,
+    ExperienceBottle = 37,
+    ExperienceOrb = 38,
+    EyeOfEnder = 39,
+    FallingBlock = 40,
+    Fireball = 41,
+    FireworkRocket = 42,
+    FishingBobber = 43,
+    Fox = 44,
+    Frog = 45,
+    FurnaceMinecart = 46,
+    Ghast = 47,
+    Giant = 48,
+    GlowItemFrame = 49,
+    GlowSquid = 50,
+    Goat = 51,
+    Guardian = 52,
+    HappyGhast = 53,
+    Hoglin = 54,
+    HopperMinecart = 55,
+    Horse = 56,
+    Husk = 57,
+    Illusioner = 58,
+    Interaction = 59,
+    IronGolem = 60,
+    Item = 61,
+    ItemDisplay = 62,
+    ItemFrame = 63,
+    LeashKnot = 64,
+    LightningBolt = 65,
+    LingeringPotion = 66,
+    Llama = 67,
+    LlamaSpit = 68,
+    MagmaCube = 69,
+    Marker = 70,
+    Minecart = 71,
+    Mooshroom = 72,
+    Mule = 73,
+    Ocelot = 74,
+    OminousItemSpawner = 75,
+    Painting = 76,
+    Panda = 77,
+    Parrot = 78,
+    Phantom = 79,
+    Pig = 80,
+    Piglin = 81,
+    PiglinBrute = 82,
+    Pillager = 83,
+    Player = 84,
+    PolarBear = 85,
+    Potion = 86,
+    Pufferfish = 87,
+    Rabbit = 88,
+    Ravager = 89,
+    Salmon = 90,
+    Sheep = 91,
+    Shulker = 92,
+    ShulkerBullet = 93,
+    Silverfish = 94,
+    Skeleton = 95,
+    SkeletonHorse = 96,
+    Slime = 97,
+    SmallFireball = 98,
+    Sniffer = 99,
+    SnowGolem = 100,
+    Snowball = 101,
+    SpawnerMinecart = 102,
+    SpectralArrow = 103,
+    Spider = 104,
+    Squid = 105,
+    Stray = 106,
+    Strider = 107,
+    Tadpole = 108,
+    TextDisplay = 109,
+    Tnt = 110,
+    TntMinecart = 111,
+    TraderLlama = 112,
+    Trident = 113,
+    TropicalFish = 114,
+    Turtle = 115,
+    Vex = 116,
+    Villager = 117,
+    Vindicator = 118,
+    WanderingTrader = 119,
+    Warden = 120,
+    WindCharge = 121,
+    Witch = 122,
+    Wither = 123,
+    WitherSkeleton = 124,
+    WitherSkull = 125,
+    Wolf = 126,
+    Zoglin = 127,
+    Zombie = 128,
+    ZombieHorse = 129,
+    ZombieVillager = 130,
+    ZombifiedPiglin = 131,
+    Allay = 132,
+    Armadillo = 133,
+}
+
+impl JavaEntityType {
+    /// Try to create from an integer ID
+    pub fn from_id(id: i32) -> Option<Self> {
+        // This is a simplified version - in production we'd use a HashMap
+        if id >= 0 && id <= 133 {
+            // Safety: we've checked the bounds
+            Some(unsafe { std::mem::transmute(id) })
+        } else {
+            None
+        }
+    }
+}
+
+/// Entity definition - maps Java entity to Bedrock properties
+#[derive(Clone)]
+pub struct EntityDefinition {
+    /// Java entity type
+    pub entity_type: JavaEntityType,
+    /// Bedrock identifier (e.g., "minecraft:creeper")
+    pub identifier: &'static str,
+    /// Entity width (for hitbox)
+    pub width: f32,
+    /// Entity height (for hitbox)
+    pub height: f32,
+    /// Y offset for entity position
+    pub offset: f32,
+}
+
+impl EntityDefinition {
+    /// Create a new entity definition
+    pub const fn new(
+        entity_type: JavaEntityType,
+        identifier: &'static str,
+        width: f32,
+        height: f32,
+        offset: f32,
+    ) -> Self {
+        Self {
+            entity_type,
+            identifier,
+            width,
+            height,
+            offset,
+        }
+    }
+
+    /// Create with same width and height
+    pub const fn new_square(
+        entity_type: JavaEntityType,
+        identifier: &'static str,
+        size: f32,
+        offset: f32,
+    ) -> Self {
+        Self::new(entity_type, identifier, size, size, offset)
+    }
+}
+
+/// Entity definitions registry
+///
+/// Maps Java EntityType to EntityDefinition.
+pub struct EntityDefinitions {
+    definitions: HashMap<JavaEntityType, EntityDefinition>,
+}
+
+impl EntityDefinitions {
+    /// Create a new registry with all entity definitions
+    pub fn new() -> Self {
+        let mut definitions = HashMap::new();
+
+        // Define all entities
+        // Based on Geyser's EntityDefinitions.java
+
+        // Items and objects
+        definitions.insert(
+            JavaEntityType::Item,
+            EntityDefinition::new_square(JavaEntityType::Item, "minecraft:item", 0.25, 0.125),
+        );
+        definitions.insert(
+            JavaEntityType::ExperienceOrb,
+            EntityDefinition::new_square(JavaEntityType::ExperienceOrb, "minecraft:xp_orb", 0.5, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::FallingBlock,
+            EntityDefinition::new_square(JavaEntityType::FallingBlock, "minecraft:falling_block", 0.98, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Tnt,
+            EntityDefinition::new_square(JavaEntityType::Tnt, "minecraft:tnt", 0.98, 0.49),
+        );
+        definitions.insert(
+            JavaEntityType::ArmorStand,
+            EntityDefinition::new(JavaEntityType::ArmorStand, "minecraft:armor_stand", 0.5, 1.975, 0.0),
+        );
+
+        // Projectiles
+        definitions.insert(
+            JavaEntityType::Arrow,
+            EntityDefinition::new_square(JavaEntityType::Arrow, "minecraft:arrow", 0.25, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::SpectralArrow,
+            EntityDefinition::new_square(JavaEntityType::SpectralArrow, "minecraft:arrow", 0.25, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Trident,
+            EntityDefinition::new_square(JavaEntityType::Trident, "minecraft:thrown_trident", 0.25, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Egg,
+            EntityDefinition::new_square(JavaEntityType::Egg, "minecraft:egg", 0.25, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Snowball,
+            EntityDefinition::new_square(JavaEntityType::Snowball, "minecraft:snowball", 0.25, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::EnderPearl,
+            EntityDefinition::new_square(JavaEntityType::EnderPearl, "minecraft:ender_pearl", 0.25, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Fireball,
+            EntityDefinition::new_square(JavaEntityType::Fireball, "minecraft:fireball", 1.0, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::SmallFireball,
+            EntityDefinition::new_square(JavaEntityType::SmallFireball, "minecraft:small_fireball", 0.3125, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::DragonFireball,
+            EntityDefinition::new_square(JavaEntityType::DragonFireball, "minecraft:dragon_fireball", 1.0, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::WitherSkull,
+            EntityDefinition::new_square(JavaEntityType::WitherSkull, "minecraft:wither_skull", 0.3125, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::ShulkerBullet,
+            EntityDefinition::new_square(JavaEntityType::ShulkerBullet, "minecraft:shulker_bullet", 0.3125, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::LlamaSpit,
+            EntityDefinition::new_square(JavaEntityType::LlamaSpit, "minecraft:llama_spit", 0.25, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::FishingBobber,
+            EntityDefinition::new_square(JavaEntityType::FishingBobber, "minecraft:fishing_hook", 0.25, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Potion,
+            EntityDefinition::new_square(JavaEntityType::Potion, "minecraft:splash_potion", 0.25, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::LingeringPotion,
+            EntityDefinition::new_square(JavaEntityType::LingeringPotion, "minecraft:splash_potion", 0.25, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::ExperienceBottle,
+            EntityDefinition::new_square(JavaEntityType::ExperienceBottle, "minecraft:xp_bottle", 0.25, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::FireworkRocket,
+            EntityDefinition::new_square(JavaEntityType::FireworkRocket, "minecraft:fireworks_rocket", 0.25, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::WindCharge,
+            EntityDefinition::new_square(JavaEntityType::WindCharge, "minecraft:wind_charge_projectile", 0.3125, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::BreezeWindCharge,
+            EntityDefinition::new_square(JavaEntityType::BreezeWindCharge, "minecraft:breeze_wind_charge_projectile", 0.3125, 0.0),
+        );
+
+        // Vehicles
+        definitions.insert(
+            JavaEntityType::Boat,
+            EntityDefinition::new(JavaEntityType::Boat, "minecraft:boat", 1.375, 0.5625, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::ChestBoat,
+            EntityDefinition::new(JavaEntityType::ChestBoat, "minecraft:chest_boat", 1.375, 0.5625, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Minecart,
+            EntityDefinition::new(JavaEntityType::Minecart, "minecraft:minecart", 0.98, 0.7, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::ChestMinecart,
+            EntityDefinition::new(JavaEntityType::ChestMinecart, "minecraft:chest_minecart", 0.98, 0.7, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::HopperMinecart,
+            EntityDefinition::new(JavaEntityType::HopperMinecart, "minecraft:hopper_minecart", 0.98, 0.7, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::TntMinecart,
+            EntityDefinition::new(JavaEntityType::TntMinecart, "minecraft:tnt_minecart", 0.98, 0.7, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::FurnaceMinecart,
+            EntityDefinition::new(JavaEntityType::FurnaceMinecart, "minecraft:minecart", 0.98, 0.7, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::SpawnerMinecart,
+            EntityDefinition::new(JavaEntityType::SpawnerMinecart, "minecraft:minecart", 0.98, 0.7, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::CommandBlockMinecart,
+            EntityDefinition::new(JavaEntityType::CommandBlockMinecart, "minecraft:command_block_minecart", 0.98, 0.7, 0.0),
+        );
+
+        // Hostile mobs
+        definitions.insert(
+            JavaEntityType::Zombie,
+            EntityDefinition::new(JavaEntityType::Zombie, "minecraft:zombie", 0.6, 1.95, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::ZombieVillager,
+            EntityDefinition::new(JavaEntityType::ZombieVillager, "minecraft:zombie_villager", 0.6, 1.95, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Husk,
+            EntityDefinition::new(JavaEntityType::Husk, "minecraft:husk", 0.6, 1.95, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Drowned,
+            EntityDefinition::new(JavaEntityType::Drowned, "minecraft:drowned", 0.6, 1.95, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Skeleton,
+            EntityDefinition::new(JavaEntityType::Skeleton, "minecraft:skeleton", 0.6, 1.99, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::WitherSkeleton,
+            EntityDefinition::new(JavaEntityType::WitherSkeleton, "minecraft:wither_skeleton", 0.7, 2.4, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Stray,
+            EntityDefinition::new(JavaEntityType::Stray, "minecraft:stray", 0.6, 1.99, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Bogged,
+            EntityDefinition::new(JavaEntityType::Bogged, "minecraft:bogged", 0.6, 1.99, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Creeper,
+            EntityDefinition::new(JavaEntityType::Creeper, "minecraft:creeper", 0.6, 1.7, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Spider,
+            EntityDefinition::new(JavaEntityType::Spider, "minecraft:spider", 1.4, 0.9, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::CaveSpider,
+            EntityDefinition::new(JavaEntityType::CaveSpider, "minecraft:cave_spider", 0.7, 0.5, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Enderman,
+            EntityDefinition::new(JavaEntityType::Enderman, "minecraft:enderman", 0.6, 2.9, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Endermite,
+            EntityDefinition::new(JavaEntityType::Endermite, "minecraft:endermite", 0.4, 0.3, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Silverfish,
+            EntityDefinition::new(JavaEntityType::Silverfish, "minecraft:silverfish", 0.4, 0.3, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Slime,
+            EntityDefinition::new_square(JavaEntityType::Slime, "minecraft:slime", 2.04, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::MagmaCube,
+            EntityDefinition::new_square(JavaEntityType::MagmaCube, "minecraft:magma_cube", 2.04, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Blaze,
+            EntityDefinition::new(JavaEntityType::Blaze, "minecraft:blaze", 0.6, 1.8, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Ghast,
+            EntityDefinition::new_square(JavaEntityType::Ghast, "minecraft:ghast", 4.0, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Phantom,
+            EntityDefinition::new(JavaEntityType::Phantom, "minecraft:phantom", 0.9, 0.5, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Shulker,
+            EntityDefinition::new_square(JavaEntityType::Shulker, "minecraft:shulker", 1.0, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Guardian,
+            EntityDefinition::new_square(JavaEntityType::Guardian, "minecraft:guardian", 0.85, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::ElderGuardian,
+            EntityDefinition::new_square(JavaEntityType::ElderGuardian, "minecraft:elder_guardian", 1.9975, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Wither,
+            EntityDefinition::new(JavaEntityType::Wither, "minecraft:wither", 0.9, 3.5, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::EnderDragon,
+            EntityDefinition::new(JavaEntityType::EnderDragon, "minecraft:ender_dragon", 16.0, 8.0, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Warden,
+            EntityDefinition::new(JavaEntityType::Warden, "minecraft:warden", 0.9, 2.9, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Breeze,
+            EntityDefinition::new(JavaEntityType::Breeze, "minecraft:breeze", 0.6, 1.77, 0.0),
+        );
+
+        // Illagers
+        definitions.insert(
+            JavaEntityType::Vindicator,
+            EntityDefinition::new(JavaEntityType::Vindicator, "minecraft:vindicator", 0.6, 1.95, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Pillager,
+            EntityDefinition::new(JavaEntityType::Pillager, "minecraft:pillager", 0.6, 1.95, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Evoker,
+            EntityDefinition::new(JavaEntityType::Evoker, "minecraft:evocation_illager", 0.6, 1.95, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Illusioner,
+            EntityDefinition::new(JavaEntityType::Illusioner, "minecraft:evocation_illager", 0.6, 1.95, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Ravager,
+            EntityDefinition::new(JavaEntityType::Ravager, "minecraft:ravager", 1.95, 2.2, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Witch,
+            EntityDefinition::new(JavaEntityType::Witch, "minecraft:witch", 0.6, 1.95, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Vex,
+            EntityDefinition::new(JavaEntityType::Vex, "minecraft:vex", 0.4, 0.8, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::EvokerFangs,
+            EntityDefinition::new(JavaEntityType::EvokerFangs, "minecraft:evocation_fang", 0.5, 0.8, 0.0),
+        );
+
+        // Nether mobs
+        definitions.insert(
+            JavaEntityType::Piglin,
+            EntityDefinition::new(JavaEntityType::Piglin, "minecraft:piglin", 0.6, 1.95, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::PiglinBrute,
+            EntityDefinition::new(JavaEntityType::PiglinBrute, "minecraft:piglin_brute", 0.6, 1.95, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::ZombifiedPiglin,
+            EntityDefinition::new(JavaEntityType::ZombifiedPiglin, "minecraft:zombie_pigman", 0.6, 1.95, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Hoglin,
+            EntityDefinition::new(JavaEntityType::Hoglin, "minecraft:hoglin", 1.3965, 1.4, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Zoglin,
+            EntityDefinition::new(JavaEntityType::Zoglin, "minecraft:zoglin", 1.3965, 1.4, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Strider,
+            EntityDefinition::new(JavaEntityType::Strider, "minecraft:strider", 0.9, 1.7, 0.0),
+        );
+
+        // Passive mobs
+        definitions.insert(
+            JavaEntityType::Pig,
+            EntityDefinition::new(JavaEntityType::Pig, "minecraft:pig", 0.9, 0.9, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Cow,
+            EntityDefinition::new(JavaEntityType::Cow, "minecraft:cow", 0.9, 1.4, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Mooshroom,
+            EntityDefinition::new(JavaEntityType::Mooshroom, "minecraft:mooshroom", 0.9, 1.4, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Sheep,
+            EntityDefinition::new(JavaEntityType::Sheep, "minecraft:sheep", 0.9, 1.3, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Chicken,
+            EntityDefinition::new(JavaEntityType::Chicken, "minecraft:chicken", 0.4, 0.7, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Rabbit,
+            EntityDefinition::new(JavaEntityType::Rabbit, "minecraft:rabbit", 0.4, 0.5, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Horse,
+            EntityDefinition::new(JavaEntityType::Horse, "minecraft:horse", 1.3965, 1.6, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Donkey,
+            EntityDefinition::new(JavaEntityType::Donkey, "minecraft:donkey", 1.3965, 1.5, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Mule,
+            EntityDefinition::new(JavaEntityType::Mule, "minecraft:mule", 1.3965, 1.6, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::SkeletonHorse,
+            EntityDefinition::new(JavaEntityType::SkeletonHorse, "minecraft:skeleton_horse", 1.3965, 1.6, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::ZombieHorse,
+            EntityDefinition::new(JavaEntityType::ZombieHorse, "minecraft:zombie_horse", 1.3965, 1.6, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Llama,
+            EntityDefinition::new(JavaEntityType::Llama, "minecraft:llama", 0.9, 1.87, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::TraderLlama,
+            EntityDefinition::new(JavaEntityType::TraderLlama, "minecraft:llama", 0.9, 1.87, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Camel,
+            EntityDefinition::new(JavaEntityType::Camel, "minecraft:camel", 1.7, 2.375, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Wolf,
+            EntityDefinition::new(JavaEntityType::Wolf, "minecraft:wolf", 0.6, 0.85, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Cat,
+            EntityDefinition::new(JavaEntityType::Cat, "minecraft:cat", 0.6, 0.7, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Ocelot,
+            EntityDefinition::new(JavaEntityType::Ocelot, "minecraft:ocelot", 0.6, 0.7, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Parrot,
+            EntityDefinition::new(JavaEntityType::Parrot, "minecraft:parrot", 0.5, 0.9, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Fox,
+            EntityDefinition::new(JavaEntityType::Fox, "minecraft:fox", 0.6, 0.7, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Panda,
+            EntityDefinition::new(JavaEntityType::Panda, "minecraft:panda", 1.3, 1.25, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::PolarBear,
+            EntityDefinition::new(JavaEntityType::PolarBear, "minecraft:polar_bear", 1.4, 1.4, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Bat,
+            EntityDefinition::new(JavaEntityType::Bat, "minecraft:bat", 0.5, 0.9, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Bee,
+            EntityDefinition::new(JavaEntityType::Bee, "minecraft:bee", 0.7, 0.6, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Goat,
+            EntityDefinition::new(JavaEntityType::Goat, "minecraft:goat", 0.9, 1.3, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Frog,
+            EntityDefinition::new(JavaEntityType::Frog, "minecraft:frog", 0.5, 0.5, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Tadpole,
+            EntityDefinition::new(JavaEntityType::Tadpole, "minecraft:tadpole", 0.4, 0.3, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Allay,
+            EntityDefinition::new(JavaEntityType::Allay, "minecraft:allay", 0.35, 0.6, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Sniffer,
+            EntityDefinition::new(JavaEntityType::Sniffer, "minecraft:sniffer", 1.9, 1.75, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Armadillo,
+            EntityDefinition::new(JavaEntityType::Armadillo, "minecraft:armadillo", 0.7, 0.65, 0.0),
+        );
+
+        // Aquatic mobs
+        definitions.insert(
+            JavaEntityType::Squid,
+            EntityDefinition::new_square(JavaEntityType::Squid, "minecraft:squid", 0.8, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::GlowSquid,
+            EntityDefinition::new_square(JavaEntityType::GlowSquid, "minecraft:glow_squid", 0.8, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Dolphin,
+            EntityDefinition::new(JavaEntityType::Dolphin, "minecraft:dolphin", 0.9, 0.6, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Cod,
+            EntityDefinition::new(JavaEntityType::Cod, "minecraft:cod", 0.5, 0.3, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Salmon,
+            EntityDefinition::new(JavaEntityType::Salmon, "minecraft:salmon", 0.7, 0.4, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Pufferfish,
+            EntityDefinition::new(JavaEntityType::Pufferfish, "minecraft:pufferfish", 0.7, 0.7, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::TropicalFish,
+            EntityDefinition::new(JavaEntityType::TropicalFish, "minecraft:tropicalfish", 0.5, 0.4, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Axolotl,
+            EntityDefinition::new(JavaEntityType::Axolotl, "minecraft:axolotl", 0.75, 0.42, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Turtle,
+            EntityDefinition::new(JavaEntityType::Turtle, "minecraft:turtle", 1.2, 0.4, 0.0),
+        );
+
+        // Villagers
+        definitions.insert(
+            JavaEntityType::Villager,
+            EntityDefinition::new(JavaEntityType::Villager, "minecraft:villager_v2", 0.6, 1.95, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::WanderingTrader,
+            EntityDefinition::new(JavaEntityType::WanderingTrader, "minecraft:wandering_trader", 0.6, 1.95, 0.0),
+        );
+
+        // Golems
+        definitions.insert(
+            JavaEntityType::IronGolem,
+            EntityDefinition::new(JavaEntityType::IronGolem, "minecraft:iron_golem", 1.4, 2.7, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::SnowGolem,
+            EntityDefinition::new(JavaEntityType::SnowGolem, "minecraft:snow_golem", 0.7, 1.9, 0.0),
+        );
+
+        // Other
+        definitions.insert(
+            JavaEntityType::AreaEffectCloud,
+            EntityDefinition::new(JavaEntityType::AreaEffectCloud, "minecraft:area_effect_cloud", 1.0, 0.5, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::EndCrystal,
+            EntityDefinition::new_square(JavaEntityType::EndCrystal, "minecraft:ender_crystal", 2.0, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::LightningBolt,
+            EntityDefinition::new(JavaEntityType::LightningBolt, "minecraft:lightning_bolt", 0.0, 0.0, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::LeashKnot,
+            EntityDefinition::new(JavaEntityType::LeashKnot, "minecraft:leash_knot", 0.375, 0.5, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Painting,
+            EntityDefinition::new(JavaEntityType::Painting, "minecraft:painting", 0.0, 0.0, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::ItemFrame,
+            EntityDefinition::new(JavaEntityType::ItemFrame, "minecraft:frame", 0.0, 0.0, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::GlowItemFrame,
+            EntityDefinition::new(JavaEntityType::GlowItemFrame, "minecraft:glow_frame", 0.0, 0.0, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::EyeOfEnder,
+            EntityDefinition::new_square(JavaEntityType::EyeOfEnder, "minecraft:eye_of_ender_signal", 0.25, 0.0),
+        );
+
+        // Creaking
+        definitions.insert(
+            JavaEntityType::Creaking,
+            EntityDefinition::new(JavaEntityType::Creaking, "minecraft:creaking", 0.9, 2.7, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::CreakingTransient,
+            EntityDefinition::new(JavaEntityType::CreakingTransient, "minecraft:creaking", 0.9, 2.7, 0.0),
+        );
+
+        // Happy Ghast
+        definitions.insert(
+            JavaEntityType::HappyGhast,
+            EntityDefinition::new_square(JavaEntityType::HappyGhast, "minecraft:happy_ghast", 4.0, 0.0),
+        );
+
+        Self { definitions }
+    }
+
+    /// Get entity definition by Java entity type
+    pub fn get(&self, entity_type: JavaEntityType) -> Option<&EntityDefinition> {
+        self.definitions.get(&entity_type)
+    }
+
+    /// Get entity definition by type ID
+    pub fn get_by_id(&self, type_id: i32) -> Option<&EntityDefinition> {
+        JavaEntityType::from_id(type_id).and_then(|t| self.get(t))
+    }
+}
+
+impl Default for EntityDefinitions {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Global entity definitions instance
+pub static ENTITY_DEFINITIONS: Lazy<EntityDefinitions> = Lazy::new(EntityDefinitions::new);

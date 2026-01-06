@@ -11,6 +11,40 @@ pub struct NetworkItemInstanceDescriptor {
     user_data_buffer: Option<String>,
 }
 
+impl NetworkItemInstanceDescriptor {
+    /// Create a new item descriptor for a non-empty item
+    pub fn new(id: i32, stack_size: u16, aux_value: u32, block_runtime_id: i32) -> Self {
+        Self {
+            id,
+            stack_size: Some(stack_size),
+            aux_value: Some(aux_value),
+            block_runtime_id: Some(block_runtime_id),
+            user_data_buffer: Some(String::new()),
+        }
+    }
+
+    /// Create an empty (air) item descriptor
+    pub fn air() -> Self {
+        Self {
+            id: 0,
+            stack_size: None,
+            aux_value: None,
+            block_runtime_id: None,
+            user_data_buffer: None,
+        }
+    }
+
+    /// Get the item ID
+    pub fn id(&self) -> i32 {
+        self.id
+    }
+
+    /// Get the stack size
+    pub fn stack_size(&self) -> Option<u16> {
+        self.stack_size
+    }
+}
+
 impl ProtoCodec for NetworkItemInstanceDescriptor {
     fn proto_serialize(&self, stream: &mut Vec<u8>) -> Result<(), ProtoCodecError> {
         ProtoCodecVAR::proto_serialize(&self.id, stream)?;

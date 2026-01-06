@@ -131,3 +131,46 @@ pub fn write_string(buf: &mut impl BufMut, value: &str) {
     write_varint(buf, bytes.len() as i32);
     buf.put_slice(bytes);
 }
+
+/// Read a VarLong from a buffer
+pub fn read_varlong(buf: &mut impl Buf) -> Result<i64> {
+    let mut result = 0i64;
+    let mut shift = 0;
+
+    loop {
+        if !buf.has_remaining() {
+            return Err(crate::error::JavaProtocolError::Decoding(
+                "Incomplete VarLong".to_string(),
+            ));
+        }
+
+        let byte = buf.get_u8();
+        result |= ((byte & 0x7F) as i64) << shift;
+
+        if byte & 0x80 == 0 {
+            break;
+        }
+
+        shift += 7;
+        if shift >= 64 {
+            return Err(crate::error::JavaProtocolError::Decoding(
+                "VarLong too large".to_string(),
+            ));
+        }
+    }
+
+    Ok(result)
+}
+
+/// Write a VarLong to a buffer
+pub fn write_varlong(buf: &mut impl BufMut, value: i64) {
+    let mut value = value as u64;
+    loop {
+        if value & !0x7F == 0 {
+            buf.put_u8(value as u8);
+            return;
+        }
+        buf.put_u8((value & 0x7F | 0x80) as u8);
+        value >>= 7;
+    }
+}
