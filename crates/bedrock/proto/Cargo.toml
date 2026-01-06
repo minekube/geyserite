@@ -9,6 +9,10 @@ bedrockrs_proto_core = { path = "../proto_core" }
 bedrockrs_macros = { path = "../macros" }
 bedrockrs_addon = { path = "../addon" }
 
+# CloudburstMC/Protocol port (version-aware serialization)
+bedrock-protocol-rs = { path = "../../bedrock-protocol-rs", features = ["proto-codec"] }
+bytes = "1.5"
+
 nbtx = { path = "../nbtx" }
 xuid = "1.0"
 

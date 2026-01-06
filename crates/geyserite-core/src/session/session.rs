@@ -240,6 +240,9 @@ pub struct GeyserSession {
     preferences_cache: RwLock<PreferencesCache>,
     /// Registry cache for server-sent registries (dimensions, biomes, etc.)
     registry_cache: RwLock<RegistryCache>,
+    /// Known commands from the server (Java Brigadier command tree)
+    /// Stored for potential future use (autocomplete, validation, etc.)
+    known_commands: RwLock<Option<(Vec<crate::translator::protocol::java::commands::CommandNode>, i32)>>,
 
     // ==================== Inventory System ====================
     /// Player inventory (always present)
@@ -266,6 +269,11 @@ pub struct GeyserSession {
     last_recipe_net_id: AtomicI32,
     /// Whether using old smithing table (pre-1.20 style, no templates)
     old_smithing_table: AtomicBool,
+
+    // ==================== Experimental Features ====================
+    /// Whether the server is using experimental minecart logic
+    /// Based on Java's minecart_improvements feature flag
+    using_experimental_minecart_logic: AtomicBool,
 
     // ==================== Cookie System ====================
     /// Cookie storage (key -> payload)
@@ -321,6 +329,8 @@ pub struct GeyserSession {
     mouseover_entity: RwLock<Option<u64>>,
     /// Form ID counter for server settings forms
     form_id_counter: AtomicU32,
+    /// Currently open form ID (if any)
+    current_form_id: RwLock<Option<u32>>,
 
     // TODO: Add remaining caches and state
     // form_cache: RwLock<FormCache>,
@@ -383,6 +393,7 @@ impl GeyserSession {
             book_edit_cache: RwLock::new(BookEditCache::new()),
             preferences_cache: RwLock::new(PreferencesCache::new()),
             registry_cache: RwLock::new(RegistryCache::new()),
+            known_commands: RwLock::new(None),
             player_inventory: RwLock::new(PlayerInventory::new()),
             open_inventory: RwLock::new(None),
             inventory_translator_registry,
@@ -392,6 +403,7 @@ impl GeyserSession {
             accepted_code_of_conduct: AtomicBool::new(false),
             last_recipe_net_id: AtomicI32::new(1),
             old_smithing_table: AtomicBool::new(false),
+            using_experimental_minecart_logic: AtomicBool::new(false),
             cookies: RwLock::new(HashMap::new()),
             dialog_manager: RwLock::new(DialogManager::new()),
             keep_alive_cache: RwLock::new(std::collections::VecDeque::new()),
@@ -407,6 +419,7 @@ impl GeyserSession {
             should_send_sneak: AtomicBool::new(false),
             mouseover_entity: RwLock::new(None),
             form_id_counter: AtomicU32::new(1), // Start at 1
+            current_form_id: RwLock::new(None),
         }
     }
 
@@ -536,6 +549,11 @@ impl GeyserSession {
     pub fn accept_code_of_conduct(&self) {
         self.accepted_code_of_conduct.store(true, Ordering::Release);
         // TODO: Send acknowledgement packet to server
+    }
+
+    /// Set code of conduct acceptance state
+    pub fn set_accepted_code_of_conduct(&self, accepted: bool) {
+        self.accepted_code_of_conduct.store(accepted, Ordering::Release);
     }
 
     /// Get the player's locale
@@ -863,9 +881,20 @@ impl GeyserSession {
     /// Based on Java's `closeForm()` method.
     /// Forms are Bedrock's equivalent of popup dialogs.
     pub fn close_form(&self) {
-        // TODO: Send ServerSettingsResponsePacket to close any open forms
-        // For now, this is a no-op
-        tracing::debug!("close_form called (no-op for now)");
+        // Close any server-side dialog
+        self.dialog_manager.write().close();
+
+        // Clear the current form ID tracking
+        let form_id = self.current_form_id();
+        if form_id.is_some() {
+            self.set_current_form_id(None);
+            tracing::debug!("Form closed via close_form() (form_id={:?})", form_id);
+        } else {
+            tracing::debug!("Form closed via close_form() (no tracked form)");
+        }
+
+        // Note: Bedrock doesn't have an explicit "close form" packet.
+        // Forms close automatically when the player interacts with them or presses back.
     }
 
     /// Close the currently open container inventory
@@ -1696,7 +1725,7 @@ impl GeyserSession {
 
     /// Send brand packet to the Java server
     ///
-    /// This sends the client brand identifier ("Geyser") to the server.
+    /// This sends the client brand identifier ("Geyserite") to the server.
     /// Based on Java's serverboundCustomPayloadPacket for brand.
     pub fn send_brand(&self) {
         let downstream = self.downstream.read();
@@ -1709,7 +1738,7 @@ impl GeyserSession {
 
                 let client_guard = client.lock().await;
                 if client_guard.is_connected() {
-                    let packet = ServerboundCustomPayloadPacket::brand("Geyser");
+                    let packet = ServerboundCustomPayloadPacket::brand("Geyserite");
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     // Use configuration packet ID since this is sent during config phase
@@ -3142,6 +3171,40 @@ impl GeyserSession {
         self.send_upstream_packet(packet);
     }
 
+    /// Send a new bedrock-protocol-rs packet to the Bedrock client
+    ///
+    /// This method uses the new packet types from bedrock-protocol-rs crate
+    /// and serializes them directly without going through the legacy GamePackets enum.
+    pub fn send_packet<P: bedrock_protocol_rs::packet::VersionedPacket>(&self, packet: &P) {
+        use bedrock_protocol_rs::types::VarIntWrite;
+        use bytes::BytesMut;
+
+        // Get protocol version from upstream
+        let protocol_version = self.upstream.read().protocol_version() as i32;
+
+        // Serialize: VarInt packet ID + packet data
+        let mut buf = BytesMut::new();
+        buf.write_unsigned_var_int(P::packet_id());
+        if let Err(e) = packet.serialize(&mut buf, protocol_version) {
+            tracing::error!("Failed to serialize packet {}: {}", P::packet_id(), e);
+            return;
+        }
+
+        let data = buf.freeze();
+        let upstream = self.upstream.read();
+        let conn = upstream.connection();
+
+        tokio::spawn(async move {
+            let mut guard = conn.lock().await;
+            if guard.is_closed().await {
+                return;
+            }
+            if let Err(e) = guard.send_raw(&data).await {
+                tracing::error!("Failed to send packet: {}", e);
+            }
+        });
+    }
+
     /// Send a packet immediately to the Bedrock client
     ///
     /// Based on Java's GeyserSession.sendUpstreamPacketImmediately() method.
@@ -3219,6 +3282,61 @@ impl GeyserSession {
     /// Based on Java's `setOldSmithingTable()` method.
     pub fn set_old_smithing_table(&self, value: bool) {
         self.old_smithing_table.store(value, Ordering::Release);
+    }
+
+    // ==================== Experimental Features ====================
+
+    /// Check if using experimental minecart logic
+    ///
+    /// Based on Java's experimental feature tracking.
+    pub fn is_using_experimental_minecart_logic(&self) -> bool {
+        self.using_experimental_minecart_logic.load(Ordering::Acquire)
+    }
+
+    /// Set whether using experimental minecart logic
+    ///
+    /// Based on Java's experimental feature tracking.
+    pub fn set_using_experimental_minecart_logic(&self, using: bool) {
+        self.using_experimental_minecart_logic.store(using, Ordering::Release);
+    }
+
+    // ==================== Commands System ====================
+
+    /// Get the known commands cache
+    ///
+    /// Returns a clone of the cached Java Brigadier command tree (nodes and root index).
+    /// Used for potential autocomplete or validation features.
+    pub fn known_commands(
+        &self,
+    ) -> Option<(Vec<crate::translator::protocol::java::commands::CommandNode>, i32)> {
+        self.known_commands.read().clone()
+    }
+
+    /// Set the known commands cache
+    ///
+    /// Stores the Java Brigadier command tree for potential future use.
+    pub fn set_known_commands(
+        &self,
+        nodes: Vec<crate::translator::protocol::java::commands::CommandNode>,
+        root_index: i32,
+    ) {
+        *self.known_commands.write() = Some((nodes, root_index));
+    }
+
+    // ==================== Form Management ====================
+
+    /// Get the currently open form ID
+    ///
+    /// Returns None if no form is currently open.
+    pub fn current_form_id(&self) -> Option<u32> {
+        *self.current_form_id.read()
+    }
+
+    /// Set the currently open form ID
+    ///
+    /// Should be called when a form is sent to the client.
+    pub fn set_current_form_id(&self, form_id: Option<u32>) {
+        *self.current_form_id.write() = form_id;
     }
 
     // ==================== Cookie System ====================
@@ -3375,17 +3493,68 @@ impl GeyserSession {
     /// Since Bedrock uses a different pack system, we fake responses to avoid timeouts.
     ///
     /// Based on Java's ServerboundResourcePackPacket.
-    pub fn send_resource_pack_response(&self, pack_id: uuid::Uuid, status: crate::translator::protocol::java::resource_pack_push::ResourcePackStatus) {
-        if !self.has_downstream() {
+    pub fn send_resource_pack_response(
+        &self,
+        pack_id: uuid::Uuid,
+        status: crate::translator::protocol::java::resource_pack_push::ResourcePackStatus,
+    ) {
+        use crate::translator::protocol::java::resource_pack_push::ResourcePackStatus;
+
+        let downstream = self.downstream.read();
+        if let Some(ref ds) = *downstream {
+            let client = ds.client();
+            tokio::spawn(async move {
+                use geyserite_protocol_java::packets::serverbound::{
+                    ResourcePackResponseStatus, ServerboundResourcePackResponsePacket,
+                };
+                use geyserite_protocol_java::packet::RawPacket;
+                use bytes::BytesMut;
+
+                let client_guard = client.lock().await;
+                if client_guard.is_connected() {
+                    // Convert our status enum to protocol status
+                    let proto_status = match status {
+                        ResourcePackStatus::SuccessfullyDownloaded => {
+                            ResourcePackResponseStatus::SuccessfullyDownloaded
+                        }
+                        ResourcePackStatus::Declined => ResourcePackResponseStatus::Declined,
+                        ResourcePackStatus::FailedDownload => {
+                            ResourcePackResponseStatus::FailedDownload
+                        }
+                        ResourcePackStatus::Accepted => ResourcePackResponseStatus::Accepted,
+                        ResourcePackStatus::Downloaded => ResourcePackResponseStatus::Downloaded,
+                        ResourcePackStatus::InvalidUrl => ResourcePackResponseStatus::InvalidUrl,
+                        ResourcePackStatus::FailedReload => {
+                            ResourcePackResponseStatus::FailedReload
+                        }
+                        ResourcePackStatus::Discarded => ResourcePackResponseStatus::Discarded,
+                        ResourcePackStatus::SuccessfullyLoaded => {
+                            // Java doesn't have SuccessfullyLoaded, use SuccessfullyDownloaded
+                            ResourcePackResponseStatus::SuccessfullyDownloaded
+                        }
+                    };
+
+                    let packet = ServerboundResourcePackResponsePacket::new(pack_id, proto_status);
+                    let mut buf = BytesMut::new();
+                    packet.encode(&mut buf);
+                    let raw = RawPacket::new(
+                        ServerboundResourcePackResponsePacket::PACKET_ID,
+                        buf.freeze(),
+                    );
+                    if let Err(e) = client_guard.send_raw(&raw).await {
+                        tracing::error!("Failed to send resource pack response: {}", e);
+                    } else {
+                        tracing::debug!(
+                            "Sent resource pack response for {}: {:?}",
+                            pack_id,
+                            status
+                        );
+                    }
+                }
+            });
+        } else {
             tracing::warn!("Cannot send resource pack response - not connected to Java server");
-            return;
         }
-        // TODO: Queue downstream.send_resource_pack_response(pack_id, status) via event loop
-        tracing::debug!(
-            "Queuing resource pack response for {}: {:?}",
-            pack_id,
-            status
-        );
     }
 
     /// Send a command block update to the Java server
@@ -3642,6 +3811,38 @@ impl GeyserSession {
         }
     }
 
+    /// Send a pong response to the Java server
+    ///
+    /// Based on Java's ServerboundPongPacket.
+    /// This is different from keep alive - it's a separate ping/pong mechanism
+    /// used for latency measurement during gameplay.
+    pub fn send_pong(&self, id: i32) {
+        let downstream = self.downstream.read();
+        if let Some(ref ds) = *downstream {
+            let client = ds.client();
+            tokio::spawn(async move {
+                use geyserite_protocol_java::packets::serverbound::ServerboundPongPacket;
+                use geyserite_protocol_java::packet::RawPacket;
+                use bytes::BytesMut;
+
+                let client_guard = client.lock().await;
+                if client_guard.is_connected() {
+                    let packet = ServerboundPongPacket::new(id);
+                    let mut buf = BytesMut::new();
+                    packet.encode(&mut buf);
+                    let raw = RawPacket::new(ServerboundPongPacket::PACKET_ID, buf.freeze());
+                    if let Err(e) = client_guard.send_raw(&raw).await {
+                        tracing::error!("Failed to send pong response: {}", e);
+                    } else {
+                        tracing::trace!("Sent pong response to Java server: id={}", id);
+                    }
+                }
+            });
+        } else {
+            tracing::warn!("Cannot send pong response - not connected to Java server");
+        }
+    }
+
     /// Send a custom query answer to the Java server during login phase
     ///
     /// A vanilla client doesn't know any plugin messages in the login state,
@@ -3673,6 +3874,55 @@ impl GeyserSession {
             });
         } else {
             tracing::warn!("Cannot send custom query answer - not connected to Java server");
+        }
+    }
+
+    /// Send known packs selection to the Java server during configuration phase
+    ///
+    /// This tells the server which data packs we recognize, allowing it to skip
+    /// sending us data for packs we already have cached.
+    ///
+    /// Based on Java's ServerboundSelectKnownPacksPacket.
+    pub fn send_select_known_packs(
+        &self,
+        packs: Vec<crate::translator::protocol::java::select_known_packs::KnownPack>,
+    ) {
+        let downstream = self.downstream.read();
+        if let Some(ref ds) = *downstream {
+            let client = ds.client();
+            tokio::spawn(async move {
+                use geyserite_protocol_java::packets::serverbound::{
+                    KnownPackEntry, ServerboundSelectKnownPacksPacket,
+                };
+                use geyserite_protocol_java::packet::RawPacket;
+                use bytes::BytesMut;
+
+                let client_guard = client.lock().await;
+                if client_guard.is_connected() {
+                    // Convert our KnownPack to the protocol KnownPackEntry
+                    let entries: Vec<KnownPackEntry> = packs
+                        .into_iter()
+                        .map(|p| KnownPackEntry {
+                            namespace: p.namespace,
+                            id: p.id,
+                            version: p.version,
+                        })
+                        .collect();
+
+                    let packet = ServerboundSelectKnownPacksPacket::new(entries);
+                    let mut buf = BytesMut::new();
+                    packet.encode(&mut buf);
+                    let raw =
+                        RawPacket::new(ServerboundSelectKnownPacksPacket::PACKET_ID, buf.freeze());
+                    if let Err(e) = client_guard.send_raw(&raw).await {
+                        tracing::error!("Failed to send select known packs: {}", e);
+                    } else {
+                        tracing::debug!("Sent select known packs to Java server");
+                    }
+                }
+            });
+        } else {
+            tracing::warn!("Cannot send select known packs - not connected to Java server");
         }
     }
 
@@ -3788,6 +4038,44 @@ impl GeyserSession {
         // TODO: Remove from session manager (requires manager reference)
         // TODO: Fire disconnect event
     }
+
+    // ==================== Configuration Accessors ====================
+
+    /// Check if player ping forwarding is enabled
+    ///
+    /// When enabled, keep alive packets are forwarded to the Bedrock client
+    /// as NetworkStackLatencyPacket for accurate latency measurement.
+    ///
+    /// Based on Java's GeyserConfig.getGameplay().getForwardPlayerPing().
+    pub fn forward_player_ping(&self) -> bool {
+        // TODO: Read from config when config system is integrated with sessions
+        // For now, always forward ping (default behavior)
+        true
+    }
+
+    /// Check if command suggestions are enabled
+    ///
+    /// When enabled, Java server commands are forwarded to the Bedrock client
+    /// for autocomplete functionality.
+    ///
+    /// Based on Java's GeyserConfig.getGameplay().getCommandSuggestions().
+    pub fn command_suggestions_enabled(&self) -> bool {
+        // TODO: Read from config when config system is integrated with sessions
+        // For now, always enable command suggestions (default behavior)
+        true
+    }
+
+    /// Check if emotes are enabled
+    ///
+    /// When enabled, Bedrock emotes are broadcast to other players.
+    /// Emotes are Bedrock-only - Java Edition has no equivalent.
+    ///
+    /// Based on Java's GeyserConfig.getGameplay().getEmotesEnabled().
+    pub fn emotes_enabled(&self) -> bool {
+        // TODO: Read from config when config system is integrated with sessions
+        // For now, emotes are enabled by default
+        true
+    }
 }
 
 impl GeyserConnection for GeyserSession {
@@ -3820,15 +4108,17 @@ impl GeyserConnection for GeyserSession {
     }
 
     fn send_message(&self, message: &str) {
-        use bedrockrs_proto::v786::packets::TextPacket;
-        use bedrockrs_proto::v786::enums::TextPacketType;
+        use bedrockrs_proto::v786::packets::{TextPacket, TextType};
         use bedrockrs_proto::v786::GamePackets;
 
         let packet = TextPacket {
-            message_type: TextPacketType::SystemMessage(message.to_string()),
-            localize: false,
-            sender_xuid: String::new(),
-            platform_id: String::new(),
+            text_type: TextType::System,
+            needs_translation: false,
+            source_name: String::new(),
+            message: message.to_string(),
+            parameters: vec![],
+            xuid: String::new(),
+            platform_chat_id: String::new(),
             filtered_message: String::new(),
         };
         self.send_upstream_packet(GamePackets::Text(packet));

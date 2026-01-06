@@ -6,10 +6,7 @@
 //! Handles system chat messages from the Java server by sending a
 //! TextPacket to the Bedrock client.
 
-use bedrockrs_proto::v786::enums::TextPacketType;
-use bedrockrs_proto::v786::packets::TextPacket;
-use bedrockrs_proto::v786::GamePackets;
-
+use bedrock_protocol_rs::packet::{TextPacket, TextType};
 use geyserite_protocol_java::packets::clientbound::ClientboundSystemChatPacket;
 
 use crate::session::GeyserSession;
@@ -28,27 +25,34 @@ impl PacketTranslator<ClientboundSystemChatPacket> for JavaSystemChatTranslator 
         // - "sleep.players_sleeping" - sleep progress (use LevelEventGenericPacket)
         // - "sleep.skipping_night" - night skipped
 
-        // Determine text packet type based on overlay flag
-        let message_type = if packet.overlay {
-            // Overlay/actionbar message
-            TextPacketType::JukeboxPopup {
-                message: packet.content.clone(),
-                parameter_list: vec![],
-            }
-        } else {
-            // Regular system message
-            TextPacketType::SystemMessage(packet.content.clone())
-        };
-
         // Get XUID for the packet (empty for system messages)
         let xuid = session.xuid().unwrap_or_default();
 
-        let text_packet = TextPacket {
-            message_type,
-            localize: false,
-            sender_xuid: xuid,
-            platform_id: String::new(),
-            filtered_message: String::new(),
+        // Determine text packet type based on overlay flag
+        let text_packet = if packet.overlay {
+            // Overlay/actionbar message - use JukeboxPopup
+            TextPacket {
+                text_type: TextType::JukeboxPopup,
+                needs_translation: false,
+                source_name: String::new(),
+                message: packet.content.clone(),
+                parameters: vec![],
+                xuid,
+                platform_chat_id: String::new(),
+                filtered_message: String::new(),
+            }
+        } else {
+            // Regular system message
+            TextPacket {
+                text_type: TextType::System,
+                needs_translation: false,
+                source_name: String::new(),
+                message: packet.content.clone(),
+                parameters: vec![],
+                xuid,
+                platform_chat_id: String::new(),
+                filtered_message: String::new(),
+            }
         };
 
         tracing::debug!(
@@ -57,11 +61,8 @@ impl PacketTranslator<ClientboundSystemChatPacket> for JavaSystemChatTranslator 
             &packet.content[..packet.content.len().min(50)]
         );
 
-        // Queue packet - if not spawned yet, it will be queued for after spawn
-        if session.is_spawned() {
-            session.queue_upstream_packet(GamePackets::Text(text_packet));
-        } else {
-            session.queue_post_start_game_packet(GamePackets::Text(text_packet));
-        }
+        // Send packet directly using new bedrock-protocol-rs format
+        // TODO: Handle post-start-game queueing for new packet format
+        session.send_packet(&text_packet);
     }
 }

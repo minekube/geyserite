@@ -287,10 +287,9 @@ fn play_jukebox_song(
     z: i32,
     broadcast: bool,
 ) {
-    use bedrockrs_proto::v786::packets::{PlaySoundPacket, TextPacket};
-    use bedrockrs_proto::v786::types::NetworkBlockPosition;
-    use bedrockrs_proto::v786::enums::TextPacketType;
+    use bedrockrs_proto::v786::packets::{TextPacket, TextType};
     use bedrockrs_proto::v786::GamePackets;
+    use bedrock_protocol_rs::packet::{PlaySoundPacket, Vector3f};
 
     let pos_x = x as f32 + 0.5;
     let pos_y = y as f32 + 0.5;
@@ -328,20 +327,19 @@ fn play_jukebox_song(
     // Store the active record in the world cache so we can stop it later
     session.world_cache().add_active_record(x, y, z, sound_name.to_string());
 
-    // Send the sound
-    // Bedrock uses fixed-point position (multiply by 8)
+    // Send the sound - new packet uses world coordinates directly
     let sound_packet = PlaySoundPacket {
-        name: sound_name.to_string(),
-        position: NetworkBlockPosition {
-            x: (pos_x * 8.0) as i32,
-            y: (pos_y * 8.0) as u32,
-            z: (pos_z * 8.0) as i32,
+        sound: sound_name.to_string(),
+        position: Vector3f {
+            x: pos_x,
+            y: pos_y,
+            z: pos_z,
         },
         volume: 4.0, // Jukeboxes have large volume range
         pitch: 1.0,
     };
 
-    session.queue_upstream_packet(GamePackets::PlaySound(sound_packet));
+    session.send_packet(&sound_packet);
 
     // Show "Now Playing" text popup
     // Bedrock uses JUKEBOX_POPUP type for this
@@ -369,15 +367,14 @@ fn play_jukebox_song(
     };
 
     // Send "Now Playing" text packet
-    // JukeboxPopup variant contains the message and parameters directly
     let text_packet = TextPacket {
-        message_type: TextPacketType::JukeboxPopup {
-            message: "record.nowPlaying".to_string(),
-            parameter_list: vec![_song_name.to_string()],
-        },
-        localize: true,
-        sender_xuid: String::new(),
-        platform_id: String::new(),
+        text_type: TextType::JukeboxPopup,
+        needs_translation: true,
+        source_name: String::new(),
+        message: "record.nowPlaying".to_string(),
+        parameters: vec![_song_name.to_string()],
+        xuid: String::new(),
+        platform_chat_id: String::new(),
         filtered_message: String::new(),
     };
 

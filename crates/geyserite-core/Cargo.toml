@@ -51,5 +51,8 @@ bedrockrs_shared.workspace = true
 bedrockrs_proto_core.workspace = true
 nbtx.workspace = true
 
+# CloudburstMC/Protocol port (version-aware serialization)
+bedrock-protocol-rs.workspace = true
+
 # Java protocol
 geyserite-protocol-java.workspace = true

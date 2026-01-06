@@ -89,6 +89,9 @@ bedrockrs_shared = { path = "crates/bedrock/shared" }
 bedrockrs_proto_core = { path = "crates/bedrock/proto_core" }
 nbtx = { path = "crates/bedrock/nbtx" }
 
+# CloudburstMC/Protocol port (version-aware serialization)
+bedrock-protocol-rs = { path = "crates/bedrock-protocol-rs" }
+
 [profile.release]
 lto = true
 codegen-units = 1

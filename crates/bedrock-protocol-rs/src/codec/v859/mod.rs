@@ -1,0 +1,62 @@
+//! Protocol version 859 (Minecraft 1.21.120)
+//!
+//! This version inherits from the base v291. Version-specific serialization
+//! differences are handled by the VersionedPacket implementations.
+//!
+//! ## Changes from previous versions:
+//! - AnimatePacket now has a `data` field (handled by VersionedPacket impl)
+//!
+//! Ported from: org/cloudburstmc/protocol/bedrock/codec/v859/Bedrock_v859.java
+//! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/v859/Bedrock_v859.java
+
+use super::BedrockCodec;
+
+/// Create the v859 codec by inheriting from v291
+///
+/// Version-specific serialization is handled by VersionedPacket implementations,
+/// so we only need to update the protocol version metadata.
+pub fn create_codec(base: &BedrockCodec) -> BedrockCodec {
+    BedrockCodec::from_base(base, 859)
+        .minecraft_version("1.21.120")
+        .raknet_protocol_version(11)
+        .build()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::codec::v291;
+    use crate::packet::{AnimatePacket, SetTitlePacket, TextPacket};
+
+    #[test]
+    fn test_v859_codec() {
+        let v291 = v291::create_codec();
+        let codec = create_codec(&v291);
+
+        assert_eq!(codec.protocol_version(), 859);
+        assert_eq!(codec.minecraft_version(), "1.21.120");
+
+        // All packets inherited from v291
+        assert_eq!(codec.get_packet_id::<TextPacket>(), Some(9));
+        assert_eq!(codec.get_packet_id::<AnimatePacket>(), Some(44));
+        assert_eq!(codec.get_packet_id::<SetTitlePacket>(), Some(88));
+    }
+
+    #[test]
+    fn test_version_inheritance() {
+        let v291 = v291::create_codec();
+        let v859 = create_codec(&v291);
+
+        // Same packet IDs across versions
+        assert_eq!(
+            v291.get_packet_id::<TextPacket>(),
+            v859.get_packet_id::<TextPacket>()
+        );
+        assert_eq!(
+            v291.get_packet_id::<AnimatePacket>(),
+            v859.get_packet_id::<AnimatePacket>()
+        );
+
+        // Version-specific serialization handled by VersionedPacket impls
+    }
+}

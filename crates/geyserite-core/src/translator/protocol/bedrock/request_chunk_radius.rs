@@ -5,6 +5,8 @@
 //!
 //! Handles when the Bedrock client updates its desired render distance.
 
+// TODO: Migrate to bedrock_protocol_rs::packet::RequestChunkRadiusPacket
+// once GamePackets is updated to use the new type
 use bedrockrs_proto::v786::packets::RequestChunkRadiusPacket;
 
 use crate::session::GeyserSession;

@@ -219,41 +219,39 @@ impl PacketTranslator<GameEventPacket> for JavaGameEventTranslator {
             }
             GameEvent::NoRespawnBlockAvailable => {
                 // Send message to player that their respawn point was obstructed
-                use bedrockrs_proto::v786::packets::TextPacket;
-                use bedrockrs_proto::v786::enums::TextPacketType;
+                use bedrock_protocol_rs::packet::{TextPacket, TextType};
 
                 // Use translation key for localized message
-                let packet = TextPacket {
-                    message_type: TextPacketType::Translate {
-                        message: "block.minecraft.spawn.not_valid".to_string(),
-                        parameter_list: vec![],
-                    },
-                    localize: true,
-                    sender_xuid: String::new(),
-                    platform_id: String::new(),
+                let text_packet = TextPacket {
+                    text_type: TextType::Translation,
+                    needs_translation: true,
+                    source_name: String::new(),
+                    message: "block.minecraft.spawn.not_valid".to_string(),
+                    parameters: vec![],
+                    xuid: String::new(),
+                    platform_chat_id: String::new(),
                     filtered_message: String::new(),
                 };
-                session.queue_upstream_packet(GamePackets::Text(packet));
+                session.send_packet(&text_packet);
                 tracing::debug!("Sent no respawn block available message");
             }
             GameEvent::ArrowHitSound => {
                 // Send PlaySoundPacket for arrow hitting player
-                use bedrockrs_proto::v786::packets::PlaySoundPacket;
-                use bedrockrs_proto::v786::types::NetworkBlockPosition;
+                use bedrock_protocol_rs::packet::{PlaySoundPacket, Vector3f};
 
                 // Get player position for sound location
                 let pos = session.player_entity().base().position();
-                let packet = PlaySoundPacket {
-                    name: "random.orb".to_string(), // Arrow hit sound
-                    position: NetworkBlockPosition {
-                        x: (pos.x * 8.0) as i32, // Bedrock uses fixed-point
-                        y: pos.y as u32,
-                        z: (pos.z * 8.0) as i32,
+                let sound_packet = PlaySoundPacket {
+                    sound: "random.orb".to_string(), // Arrow hit sound
+                    position: Vector3f {
+                        x: pos.x,
+                        y: pos.y,
+                        z: pos.z,
                     },
                     volume: 0.5,
                     pitch: 0.6, // Lower pitch for arrow hit
                 };
-                session.queue_upstream_packet(GamePackets::PlaySound(packet));
+                session.send_packet(&sound_packet);
                 tracing::debug!("Sent arrow hit sound");
             }
         }

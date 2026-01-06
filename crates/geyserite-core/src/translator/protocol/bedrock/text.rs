@@ -9,7 +9,6 @@
 use std::sync::Arc;
 
 use bedrockrs_proto::v786::packets::TextPacket;
-use bedrockrs_proto::v786::enums::TextPacketType;
 
 use crate::session::GeyserSession;
 use crate::translator::text::{convert_to_plain_text, is_too_long, normalize_space};
@@ -20,21 +19,8 @@ pub struct BedrockTextTranslator;
 
 impl PacketTranslator<TextPacket> for BedrockTextTranslator {
     fn translate(&self, session: &GeyserSession, packet: TextPacket) {
-        // Extract the message from the packet based on type
-        let raw_message = match &packet.message_type {
-            TextPacketType::Chat { message, .. } => message.clone(),
-            TextPacketType::Raw(msg) => msg.clone(),
-            TextPacketType::Whisper { message, .. } => message.clone(),
-            TextPacketType::Announcement { message, .. } => message.clone(),
-            TextPacketType::SystemMessage(msg) => msg.clone(),
-            TextPacketType::Tip(msg) => msg.clone(),
-            TextPacketType::Popup { message, .. } => message.clone(),
-            TextPacketType::JukeboxPopup { message, .. } => message.clone(),
-            TextPacketType::Translate { message, .. } => message.clone(),
-            TextPacketType::TextObject(msg) => msg.clone(),
-            TextPacketType::TextObjectWhisper(msg) => msg.clone(),
-            TextPacketType::TextObjectAnnouncement(msg) => msg.clone(),
-        };
+        // Extract the message from the packet - the new TextPacket has a flat structure
+        let raw_message = packet.message.clone();
 
         // Java trims all messages, and then checks for the leading slash
         let message = convert_to_plain_text(&normalize_space(&raw_message));

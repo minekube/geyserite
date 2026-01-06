@@ -5,9 +5,7 @@
 //!
 //! Handles disguised chat messages - system messages that look like player chat.
 
-use bedrockrs_proto::v786::enums::TextPacketType;
-use bedrockrs_proto::v786::packets::TextPacket;
-use bedrockrs_proto::v786::GamePackets;
+use bedrock_protocol_rs::packet::{TextPacket, TextType};
 
 use geyserite_protocol_java::packets::clientbound::ClientboundDisguisedChatPacket;
 
@@ -26,18 +24,16 @@ impl PacketTranslator<ClientboundDisguisedChatPacket> for JavaDisguisedChatTrans
         // TODO: Properly handle chat type formatting based on chat_type ID
         let formatted_message = format!("<{}> {}", packet.sender_name, packet.message);
 
-        let message_type = TextPacketType::Chat {
-            player_name: packet.sender_name.clone(),
-            message: formatted_message.clone(),
-        };
-
         let xuid = session.xuid().unwrap_or_default();
 
         let text_packet = TextPacket {
-            message_type,
-            localize: false,
-            sender_xuid: xuid,
-            platform_id: String::new(),
+            text_type: TextType::Chat,
+            needs_translation: false,
+            source_name: packet.sender_name.clone(),
+            message: formatted_message.clone(),
+            parameters: vec![],
+            xuid,
+            platform_chat_id: String::new(),
             filtered_message: String::new(),
         };
 
@@ -46,10 +42,8 @@ impl PacketTranslator<ClientboundDisguisedChatPacket> for JavaDisguisedChatTrans
             &formatted_message[..formatted_message.len().min(50)]
         );
 
-        if session.is_spawned() {
-            session.queue_upstream_packet(GamePackets::Text(text_packet));
-        } else {
-            session.queue_post_start_game_packet(GamePackets::Text(text_packet));
-        }
+        // Send directly using new bedrock-protocol-rs format
+        // TODO: Handle post-start-game queueing for new packet format
+        session.send_packet(&text_packet);
     }
 }

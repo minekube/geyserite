@@ -1,0 +1,22 @@
+[package]
+name = "bedrock-protocol-macros"
+version = "0.1.0"
+edition = "2021"
+description = "Proc macros for bedrock-protocol-rs - 3-tier serialization system"
+license = "Apache-2.0"
+
+[lib]
+proc-macro = true
+
+[dependencies]
+# Proc macro essentials
+syn = { version = "2.0", features = ["full", "extra-traits", "parsing"] }
+quote = "1.0"
+proc-macro2 = "1.0"
+
+# For better error messages
+darling = "0.20"
+
+[dev-dependencies]
+# For testing generated code
+trybuild = "1.0"

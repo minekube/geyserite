@@ -1,0 +1,438 @@
+//! Creative content packet
+//!
+//! Ported from: org/cloudburstmc/protocol/bedrock/packet/CreativeContentPacket.java
+//! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/CreativeContentPacket.java
+//!
+//! Serializers:
+//! - v407: contents array only (netId + itemInstance)
+//! - v776+: groups array + contents array (with groupId per item)
+//!
+//! Link v407: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/v407/serializer/CreativeContentSerializer_v407.java
+//! Link v776: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/v776/serializer/CreativeContentSerializer_v776.java
+//!
+//! Packet ID: 145 (since v407)
+//!
+//! Tier 2 packet: Version-dependent format with item instance serialization.
+//!
+//! Sent by the server to set the creative inventory's content for a player.
+//! Introduced in 1.16, this packet replaces the previous method of sending
+//! InventoryContent packets with creative inventory window ID.
+
+use bytes::{Buf, BufMut, Bytes, BytesMut};
+
+use crate::packet::inventory_content::ItemData;
+use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+
+/// Creative item category for grouping items in the creative menu
+///
+/// Ported from: org/cloudburstmc/protocol/bedrock/data/inventory/CreativeItemCategory.java
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[repr(i32)]
+pub enum CreativeItemCategory {
+    /// All items (default tab)
+    #[default]
+    All = 0,
+    /// Construction blocks (building materials)
+    Construction = 1,
+    /// Nature items (plants, natural blocks)
+    Nature = 2,
+    /// Equipment (tools, weapons, armor)
+    Equipment = 3,
+    /// Items (misc items)
+    Items = 4,
+    /// Command-only items (not shown in normal creative)
+    ItemCommandOnly = 5,
+    /// Undefined category
+    Undefined = 6,
+}
+
+impl CreativeItemCategory {
+    pub fn from_id(id: i32) -> Self {
+        match id {
+            0 => Self::All,
+            1 => Self::Construction,
+            2 => Self::Nature,
+            3 => Self::Equipment,
+            4 => Self::Items,
+            5 => Self::ItemCommandOnly,
+            6 => Self::Undefined,
+            _ => Self::Undefined,
+        }
+    }
+
+    pub fn id(&self) -> i32 {
+        *self as i32
+    }
+}
+
+/// Creative item group (category header in creative menu)
+///
+/// Introduced in v776 for better organization of the creative inventory.
+///
+/// Ported from: org/cloudburstmc/protocol/bedrock/data/inventory/CreativeItemGroup.java
+#[derive(Debug, Clone, Default)]
+pub struct CreativeItemGroup {
+    /// Category this group belongs to
+    pub category: CreativeItemCategory,
+    /// Display name of the group
+    pub name: String,
+    /// Icon item for the group
+    pub icon: ItemData,
+}
+
+impl CreativeItemGroup {
+    /// Create a new creative item group
+    pub fn new(category: CreativeItemCategory, name: impl Into<String>, icon: ItemData) -> Self {
+        Self {
+            category,
+            name: name.into(),
+            icon,
+        }
+    }
+
+    /// Serialize the group (v776+ format)
+    pub fn serialize(&self, buf: &mut BytesMut) {
+        buf.put_i32_le(self.category.id());
+        buf.write_string(&self.name);
+        // Write icon as item instance (simplified - just air for now)
+        self.icon.serialize_v291(buf);
+    }
+
+    /// Deserialize the group (v776+ format)
+    pub fn deserialize(buf: &mut Bytes) -> Result<Self, ProtocolError> {
+        if buf.remaining() < 4 {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        let category = CreativeItemCategory::from_id(buf.get_i32_le());
+        let name = buf.read_string()?;
+        let icon = ItemData::deserialize_v291(buf)?;
+        Ok(Self {
+            category,
+            name,
+            icon,
+        })
+    }
+}
+
+/// Creative item data entry
+///
+/// Ported from: org/cloudburstmc/protocol/bedrock/data/inventory/CreativeItemData.java
+#[derive(Debug, Clone, Default)]
+pub struct CreativeItemData {
+    /// The item data
+    pub item: ItemData,
+    /// Network ID for this creative item entry
+    pub net_id: u32,
+    /// Group ID this item belongs to (v776+, 0 = no group)
+    pub group_id: u32,
+}
+
+impl CreativeItemData {
+    /// Create a new creative item entry
+    pub fn new(item: ItemData, net_id: u32) -> Self {
+        Self {
+            item,
+            net_id,
+            group_id: 0,
+        }
+    }
+
+    /// Create with group ID (v776+)
+    pub fn with_group(item: ItemData, net_id: u32, group_id: u32) -> Self {
+        Self {
+            item,
+            net_id,
+            group_id,
+        }
+    }
+
+    /// Serialize (v407 format)
+    pub fn serialize_v407(&self, buf: &mut BytesMut) {
+        buf.write_unsigned_var_int(self.net_id);
+        self.item.serialize_v291(buf);
+    }
+
+    /// Deserialize (v407 format)
+    pub fn deserialize_v407(buf: &mut Bytes) -> Result<Self, ProtocolError> {
+        let net_id = buf.read_unsigned_var_int()?;
+        let item = ItemData::deserialize_v291(buf)?;
+        Ok(Self {
+            item,
+            net_id,
+            group_id: 0,
+        })
+    }
+
+    /// Serialize (v776+ format - includes group_id)
+    pub fn serialize_v776(&self, buf: &mut BytesMut) {
+        buf.write_unsigned_var_int(self.net_id);
+        self.item.serialize_v291(buf);
+        buf.write_unsigned_var_int(self.group_id);
+    }
+
+    /// Deserialize (v776+ format - includes group_id)
+    pub fn deserialize_v776(buf: &mut Bytes) -> Result<Self, ProtocolError> {
+        let net_id = buf.read_unsigned_var_int()?;
+        let item = ItemData::deserialize_v291(buf)?;
+        let group_id = buf.read_unsigned_var_int()?;
+        Ok(Self {
+            item,
+            net_id,
+            group_id,
+        })
+    }
+}
+
+/// Packet ID: 145
+///
+/// Sets the creative inventory's content for a player.
+///
+/// ## Version History
+/// - v407: Just contents array (netId + itemInstance for each)
+/// - v776+: Groups array (categories) + contents array (with groupId per item)
+///
+/// Ported from: org/cloudburstmc/protocol/bedrock/packet/CreativeContentPacket.java
+#[derive(Debug, Clone, Default)]
+pub struct CreativeContentPacket {
+    /// Creative item groups/categories (v776+)
+    pub groups: Vec<CreativeItemGroup>,
+    /// Creative item contents
+    pub contents: Vec<CreativeItemData>,
+}
+
+impl CreativeContentPacket {
+    /// Packet ID constant
+    pub const PACKET_ID: u32 = 145;
+
+    /// Create a new empty CreativeContentPacket
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Create with contents (v407 style)
+    pub fn with_contents(contents: Vec<CreativeItemData>) -> Self {
+        Self {
+            groups: Vec::new(),
+            contents,
+        }
+    }
+
+    /// Create with groups and contents (v776+ style)
+    pub fn with_groups(groups: Vec<CreativeItemGroup>, contents: Vec<CreativeItemData>) -> Self {
+        Self { groups, contents }
+    }
+}
+
+impl BedrockPacket for CreativeContentPacket {
+    fn packet_type(&self) -> BedrockPacketType {
+        BedrockPacketType::Unknown // CREATIVE_CONTENT not in enum yet
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self
+    }
+}
+
+impl VersionedPacket for CreativeContentPacket {
+    fn packet_id() -> u32 {
+        Self::PACKET_ID
+    }
+
+    fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
+        if version >= 776 {
+            // Write groups array
+            buf.write_unsigned_var_int(self.groups.len() as u32);
+            for group in &self.groups {
+                group.serialize(buf);
+            }
+
+            // Write contents with group ID
+            buf.write_unsigned_var_int(self.contents.len() as u32);
+            for item in &self.contents {
+                item.serialize_v776(buf);
+            }
+        } else {
+            // v407 format - just contents
+            buf.write_unsigned_var_int(self.contents.len() as u32);
+            for item in &self.contents {
+                item.serialize_v407(buf);
+            }
+        }
+
+        Ok(())
+    }
+
+    fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
+        let (groups, contents) = if version >= 776 {
+            // Read groups array
+            let groups_count = buf.read_unsigned_var_int()? as usize;
+            let mut groups = Vec::with_capacity(groups_count);
+            for _ in 0..groups_count {
+                groups.push(CreativeItemGroup::deserialize(buf)?);
+            }
+
+            // Read contents with group ID
+            let contents_count = buf.read_unsigned_var_int()? as usize;
+            let mut contents = Vec::with_capacity(contents_count);
+            for _ in 0..contents_count {
+                contents.push(CreativeItemData::deserialize_v776(buf)?);
+            }
+
+            (groups, contents)
+        } else {
+            // v407 format - just contents
+            let count = buf.read_unsigned_var_int()? as usize;
+            let mut contents = Vec::with_capacity(count);
+            for _ in 0..count {
+                contents.push(CreativeItemData::deserialize_v407(buf)?);
+            }
+
+            (Vec::new(), contents)
+        };
+
+        Ok(Self { groups, contents })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_creative_item_category() {
+        assert_eq!(CreativeItemCategory::Construction.id(), 1);
+        assert_eq!(
+            CreativeItemCategory::from_id(1),
+            CreativeItemCategory::Construction
+        );
+        assert_eq!(
+            CreativeItemCategory::from_id(99),
+            CreativeItemCategory::Undefined
+        );
+    }
+
+    #[test]
+    fn test_roundtrip_v407_empty() {
+        let packet = CreativeContentPacket::new();
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 407).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = CreativeContentPacket::deserialize(&mut read_buf, 407).unwrap();
+
+        assert!(decoded.groups.is_empty());
+        assert!(decoded.contents.is_empty());
+    }
+
+    #[test]
+    fn test_roundtrip_v407_with_items() {
+        let contents = vec![
+            CreativeItemData::new(ItemData::new(100, 64, 0), 1),
+            CreativeItemData::new(ItemData::new(200, 1, 5), 2),
+            CreativeItemData::new(ItemData::air(), 3),
+        ];
+        let packet = CreativeContentPacket::with_contents(contents);
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 407).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = CreativeContentPacket::deserialize(&mut read_buf, 407).unwrap();
+
+        assert!(decoded.groups.is_empty());
+        assert_eq!(decoded.contents.len(), 3);
+        assert_eq!(decoded.contents[0].net_id, 1);
+        assert_eq!(decoded.contents[0].item.runtime_id, 100);
+        assert_eq!(decoded.contents[1].net_id, 2);
+        assert_eq!(decoded.contents[1].item.damage, 5);
+        assert!(decoded.contents[2].item.is_air());
+    }
+
+    #[test]
+    fn test_roundtrip_v776_empty() {
+        let packet = CreativeContentPacket::new();
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 776).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = CreativeContentPacket::deserialize(&mut read_buf, 776).unwrap();
+
+        assert!(decoded.groups.is_empty());
+        assert!(decoded.contents.is_empty());
+    }
+
+    #[test]
+    fn test_roundtrip_v776_with_groups() {
+        let groups = vec![
+            CreativeItemGroup::new(
+                CreativeItemCategory::Construction,
+                "Building Blocks",
+                ItemData::new(1, 1, 0),
+            ),
+            CreativeItemGroup::new(
+                CreativeItemCategory::Nature,
+                "Nature",
+                ItemData::new(2, 1, 0),
+            ),
+        ];
+        let contents = vec![
+            CreativeItemData::with_group(ItemData::new(100, 64, 0), 1, 1), // in group 1
+            CreativeItemData::with_group(ItemData::new(200, 32, 0), 2, 2), // in group 2
+            CreativeItemData::with_group(ItemData::new(300, 16, 0), 3, 0), // no group
+        ];
+        let packet = CreativeContentPacket::with_groups(groups, contents);
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 776).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = CreativeContentPacket::deserialize(&mut read_buf, 776).unwrap();
+
+        // Check groups
+        assert_eq!(decoded.groups.len(), 2);
+        assert_eq!(decoded.groups[0].category, CreativeItemCategory::Construction);
+        assert_eq!(decoded.groups[0].name, "Building Blocks");
+        assert_eq!(decoded.groups[1].category, CreativeItemCategory::Nature);
+
+        // Check contents
+        assert_eq!(decoded.contents.len(), 3);
+        assert_eq!(decoded.contents[0].group_id, 1);
+        assert_eq!(decoded.contents[1].group_id, 2);
+        assert_eq!(decoded.contents[2].group_id, 0);
+    }
+
+    #[test]
+    fn test_v407_does_not_have_groups() {
+        // Even if packet has groups, v407 format doesn't serialize them
+        let groups = vec![CreativeItemGroup::new(
+            CreativeItemCategory::Items,
+            "Test",
+            ItemData::air(),
+        )];
+        let contents = vec![CreativeItemData::with_group(
+            ItemData::new(50, 1, 0),
+            1,
+            1,
+        )];
+        let packet = CreativeContentPacket::with_groups(groups, contents);
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 407).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = CreativeContentPacket::deserialize(&mut read_buf, 407).unwrap();
+
+        // v407 doesn't have groups
+        assert!(decoded.groups.is_empty());
+        assert_eq!(decoded.contents.len(), 1);
+        // group_id is not serialized in v407, so it should be 0
+        assert_eq!(decoded.contents[0].group_id, 0);
+    }
+}

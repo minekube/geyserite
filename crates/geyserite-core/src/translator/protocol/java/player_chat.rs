@@ -107,31 +107,26 @@ fn format_chat_message(
 
 /// Send a text packet to the Bedrock client
 fn send_text_packet(session: &GeyserSession, sender: &str, message: &str, is_whisper: bool) {
-    use bedrockrs_proto::v786::enums::TextPacketType;
-    use bedrockrs_proto::v786::packets::TextPacket;
-    use bedrockrs_proto::v786::GamePackets;
+    use bedrock_protocol_rs::packet::{TextPacket, TextType};
 
-    let message_type = if is_whisper {
-        TextPacketType::Whisper {
-            player_name: sender.to_string(),
-            message: message.to_string(),
-        }
+    let text_type = if is_whisper {
+        TextType::Whisper
     } else {
-        TextPacketType::Chat {
-            player_name: sender.to_string(),
-            message: message.to_string(),
-        }
+        TextType::Chat
     };
 
     let packet = TextPacket {
-        message_type,
-        localize: false,
-        sender_xuid: String::new(),
-        platform_id: String::new(),
+        text_type,
+        needs_translation: false,
+        source_name: sender.to_string(),
+        message: message.to_string(),
+        parameters: vec![],
+        xuid: String::new(),
+        platform_chat_id: String::new(),
         filtered_message: String::new(),
     };
 
-    session.queue_upstream_packet(GamePackets::Text(packet));
+    session.send_packet(&packet);
 }
 
 impl JavaPlayerChatTranslator {

@@ -1,0 +1,45 @@
+[package]
+name = "bedrock-protocol-rs"
+version = "0.1.0"
+edition = "2021"
+description = "Rust port of CloudburstMC/Protocol - Bedrock Edition protocol with version inheritance"
+license = "Apache-2.0"
+
+[features]
+default = []
+# Enable ProtoCodec compatibility with bedrockrs_proto
+proto-codec = ["dep:bedrockrs_proto_core", "dep:byteorder"]
+
+[dependencies]
+# Buffer operations
+bytes = "1.5"
+
+# Error handling
+thiserror = "1.0"
+
+# Utilities
+lazy_static = "1.4"
+once_cell = "1.19"
+
+# For Int2ObjectBiMap equivalent
+bimap = "0.6"
+
+# UUID support
+uuid = { version = "1.11", features = ["v4"] }
+
+# Derive macros
+derive_more = { version = "1.0", features = ["from", "display"] }
+
+# Proc macros for 3-tier serialization system
+bedrock-protocol-macros = { path = "../bedrock-protocol-macros" }
+
+# Optional: ProtoCodec compatibility with bedrockrs_proto
+bedrockrs_proto_core = { path = "../bedrock/proto_core", optional = true }
+byteorder = { version = "1.5", optional = true }
+
+[dev-dependencies]
+criterion = "0.5"
+
+[[bench]]
+name = "codec_bench"
+harness = false

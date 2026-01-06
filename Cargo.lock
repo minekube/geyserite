@@ -244,13 +244,16 @@ name = "bedrock-protocol-rs"
 version = "0.1.0"
 dependencies = [
  "bedrock-protocol-macros",
+ "bedrockrs_proto_core",
  "bimap",
+ "byteorder",
  "bytes",
  "criterion",
  "derive_more",
  "lazy_static",
  "once_cell",
  "thiserror 1.0.69",
+ "uuid",
 ]
 
 [[package]]
@@ -315,12 +318,14 @@ name = "bedrockrs_proto"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "bedrock-protocol-rs",
  "bedrockrs_addon",
  "bedrockrs_macros",
  "bedrockrs_proto_core",
  "bedrockrs_shared",
  "bitflags",
  "byteorder",
+ "bytes",
  "flate2",
  "jsonwebtoken",
  "log",
@@ -1125,6 +1130,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "base64",
+ "bedrock-protocol-rs",
  "bedrockrs_proto",
  "bedrockrs_proto_core",
  "bedrockrs_shared",

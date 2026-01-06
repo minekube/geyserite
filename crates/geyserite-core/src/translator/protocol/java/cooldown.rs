@@ -22,8 +22,7 @@ pub struct JavaCooldownTranslator;
 
 impl PacketTranslator<ClientboundCooldownPacket> for JavaCooldownTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundCooldownPacket) {
-        use bedrockrs_proto::v786::packets::PlayerStartItemCooldownPacket;
-        use bedrockrs_proto::v786::GamePackets;
+        use bedrock_protocol_rs::packet::PlayerStartItemCooldownPacket;
 
         // Determine the Bedrock cooldown category based on the Java cooldown group
         // Only certain items have server-driven cooldowns that Bedrock supports
@@ -37,12 +36,12 @@ impl PacketTranslator<ClientboundCooldownPacket> for JavaCooldownTranslator {
 
         if let Some(category) = cooldown_category {
             // Bedrock uses ticks directly like Java
-            let cooldown_packet = PlayerStartItemCooldownPacket {
-                item_category: category.to_string(),
-                duration_ticks: packet.cooldown_ticks,
-            };
+            let cooldown_packet = PlayerStartItemCooldownPacket::new(
+                category.to_string(),
+                packet.cooldown_ticks,
+            );
 
-            session.queue_upstream_packet(GamePackets::PlayerStartItemCooldown(cooldown_packet));
+            session.send_packet(&cooldown_packet);
 
             tracing::debug!(
                 "Item cooldown: {} ({}) for {} ticks",

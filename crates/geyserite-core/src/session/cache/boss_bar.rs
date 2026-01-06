@@ -186,15 +186,11 @@ impl BossBar {
 
     /// Remove the fake entity
     fn remove_boss_entity(&self, session: &GeyserSession) {
-        use bedrockrs_proto::v786::packets::RemoveActorPacket;
-        use bedrockrs_proto::v786::types::ActorUniqueID;
-        use bedrockrs_proto::v786::GamePackets;
+        use bedrock_protocol_rs::packet::RemoveEntityPacket;
 
-        let packet = RemoveActorPacket {
-            target_actor_id: ActorUniqueID(self.entity_id),
-        };
+        let packet = RemoveEntityPacket::new(self.entity_id as i64);
 
-        session.queue_upstream_packet(GamePackets::RemoveActor(packet));
+        session.send_packet(&packet);
     }
 }
 

@@ -8,11 +8,9 @@
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
-use bedrockrs_proto::v786::enums::Difficulty;
-use bedrockrs_proto::v786::packets::ServerSettingsRequestPacket;
-use bedrockrs_proto::v786::packets::ServerSettingsResponsePacket;
-use bedrockrs_proto::v786::packets::SetDifficultyPacket;
-use bedrockrs_proto::v786::GamePackets;
+use bedrock_protocol_rs::packet::{
+    Difficulty, ServerSettingsRequestPacket, ServerSettingsResponsePacket, SetDifficultyPacket,
+};
 
 /// Bedrock server settings request packet (re-export for legacy compatibility)
 #[derive(Debug, Clone)]
@@ -32,10 +30,8 @@ impl PacketTranslator<ServerSettingsRequestPacket> for BedrockServerSettingsRequ
         // However, in order for server settings to show it properly, let's revert while in the menu!
         let world_difficulty = session.world_cache().difficulty();
         if matches!(world_difficulty, crate::session::cache::world_cache::Difficulty::Peaceful) {
-            let set_difficulty_packet = SetDifficultyPacket {
-                difficulty: Difficulty::Peaceful,
-            };
-            session.queue_upstream_packet(GamePackets::SetDifficulty(set_difficulty_packet));
+            let set_difficulty_packet = SetDifficultyPacket::new(Difficulty::Peaceful);
+            session.send_packet(&set_difficulty_packet);
         }
 
         // Build the settings form
@@ -52,11 +48,11 @@ impl PacketTranslator<ServerSettingsRequestPacket> for BedrockServerSettingsRequ
         // In Geyser: session.scheduleInEventLoop(() -> { ... }, 1, TimeUnit.SECONDS);
         //
         // For now, send immediately (TODO: add delay scheduling)
-        let response_packet = ServerSettingsResponsePacket {
-            form_id,
-            form_ui_json: form_json,
-        };
-        session.queue_upstream_packet(GamePackets::ServerSettingsResponse(response_packet));
+        let response_packet = ServerSettingsResponsePacket::new(form_id, form_json);
+        session.send_packet(&response_packet);
+
+        // Track that this form is now open
+        session.set_current_form_id(Some(form_id));
 
         tracing::debug!("Sent server settings form (form_id={})", form_id);
     }

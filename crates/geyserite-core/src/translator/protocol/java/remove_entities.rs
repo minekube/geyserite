@@ -5,9 +5,7 @@
 //!
 //! Handles entity removal (despawning) from the Java server.
 
-use bedrockrs_proto::v786::types::ActorUniqueID;
-use bedrockrs_proto::v786::packets::RemoveActorPacket;
-use bedrockrs_proto::v786::GamePackets;
+use bedrock_protocol_rs::packet::RemoveEntityPacket;
 
 use geyserite_protocol_java::packets::clientbound::ClientboundRemoveEntitiesPacket;
 
@@ -31,11 +29,9 @@ impl PacketTranslator<ClientboundRemoveEntitiesPacket> for JavaRemoveEntitiesTra
                 session.entity_cache().write().remove_entity_by_java_id(entity_id);
 
                 // Send removal packet to Bedrock client
-                let remove_packet = RemoveActorPacket {
-                    target_actor_id: ActorUniqueID(geyser_id),
-                };
+                let remove_packet = RemoveEntityPacket::new(geyser_id as i64);
 
-                session.queue_upstream_packet(GamePackets::RemoveActor(remove_packet));
+                session.send_packet(&remove_packet);
 
                 tracing::trace!("Removed entity {} (geyser: {})", entity_id, geyser_id);
             } else {

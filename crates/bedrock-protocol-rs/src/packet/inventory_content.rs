@@ -1,0 +1,705 @@
+//! Inventory content packet
+//!
+//! Ported from: org/cloudburstmc/protocol/bedrock/packet/InventoryContentPacket.java
+//! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/InventoryContentPacket.java
+//!
+//! Serializers:
+//! - v291: org/cloudburstmc/protocol/bedrock/codec/v291/serializer/InventoryContentSerializer_v291.java
+//! - v407: org/cloudburstmc/protocol/bedrock/codec/v407/serializer/InventoryContentSerializer_v407.java
+//! - v712: org/cloudburstmc/protocol/bedrock/codec/v712/serializer/InventoryContentSerializer_v712.java
+//! - v729: org/cloudburstmc/protocol/bedrock/codec/v729/serializer/InventoryContentSerializer_v729.java
+//! - v748: org/cloudburstmc/protocol/bedrock/codec/v748/serializer/InventoryContentSerializer_v748.java
+//!
+//! Packet ID: 49
+//!
+//! Tier 2 packet: Complex item data serialization with version changes.
+//! - v291: containerId + items (writeItem)
+//! - v407: containerId + items (writeNetItem - adds netId)
+//! - v712: adds dynamicId to end (partial containerNameData)
+//! - v729: adds full containerNameData + dynamicContainerSize
+//! - v748: replaces dynamicContainerSize with storageItem
+
+use bytes::{Buf, BufMut, Bytes, BytesMut};
+
+use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+
+/// Container slot types
+///
+/// Ported from: org/cloudburstmc/protocol/bedrock/data/inventory/ContainerSlotType.java
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum ContainerSlotType {
+    #[default]
+    Unknown = 0,
+    AnvilInput = 1,
+    AnvilMaterial = 2,
+    AnvilResult = 3,
+    SmithingTableInput = 4,
+    SmithingTableMaterial = 5,
+    SmithingTableResult = 6,
+    Armor = 7,
+    LevelEntity = 8,
+    BeaconPayment = 9,
+    BrewingInput = 10,
+    BrewingResult = 11,
+    BrewingFuel = 12,
+    HotbarAndInventory = 13,
+    CraftingInput = 14,
+    CraftingOutput = 15,
+    RecipeConstruction = 16,
+    RecipeNature = 17,
+    RecipeItems = 18,
+    RecipeSearch = 19,
+    RecipeSearchBar = 20,
+    RecipeEquipment = 21,
+    EnchantingInput = 22,
+    EnchantingMaterial = 23,
+    FurnaceFuel = 24,
+    FurnaceIngredient = 25,
+    FurnaceResult = 26,
+    HorseEquip = 27,
+    Hotbar = 28,
+    Inventory = 29,
+    ShulkerBox = 30,
+    TradeIngredient1 = 31,
+    TradeIngredient2 = 32,
+    TradeResult = 33,
+    Offhand = 34,
+    CompoundCreatorInput = 35,
+    CompoundCreatorOutput = 36,
+    ElementConstructorOutput = 37,
+    MaterialReducerInput = 38,
+    MaterialReducerOutput = 39,
+    LabTableInput = 40,
+    LoomInput = 41,
+    LoomDye = 42,
+    LoomMaterial = 43,
+    LoomResult = 44,
+    BlastFurnaceIngredient = 45,
+    SmokerIngredient = 46,
+    Trade2Ingredient1 = 47,
+    Trade2Ingredient2 = 48,
+    Trade2Result = 49,
+    GrindstoneInput = 50,
+    GrindstoneAdditional = 51,
+    GrindstoneResult = 52,
+    StonecutterInput = 53,
+    StonecutterResult = 54,
+    CartographyInput = 55,
+    CartographyAdditional = 56,
+    CartographyResult = 57,
+    Barrel = 58,
+    Cursor = 59,
+    CreatedOutput = 60,
+    SmithingTableTemplate = 61,
+    Crafter = 62,
+}
+
+impl ContainerSlotType {
+    pub fn from_id(id: u8) -> Option<Self> {
+        match id {
+            0 => Some(Self::Unknown),
+            1 => Some(Self::AnvilInput),
+            2 => Some(Self::AnvilMaterial),
+            3 => Some(Self::AnvilResult),
+            4 => Some(Self::SmithingTableInput),
+            5 => Some(Self::SmithingTableMaterial),
+            6 => Some(Self::SmithingTableResult),
+            7 => Some(Self::Armor),
+            8 => Some(Self::LevelEntity),
+            9 => Some(Self::BeaconPayment),
+            10 => Some(Self::BrewingInput),
+            11 => Some(Self::BrewingResult),
+            12 => Some(Self::BrewingFuel),
+            13 => Some(Self::HotbarAndInventory),
+            14 => Some(Self::CraftingInput),
+            15 => Some(Self::CraftingOutput),
+            16 => Some(Self::RecipeConstruction),
+            17 => Some(Self::RecipeNature),
+            18 => Some(Self::RecipeItems),
+            19 => Some(Self::RecipeSearch),
+            20 => Some(Self::RecipeSearchBar),
+            21 => Some(Self::RecipeEquipment),
+            22 => Some(Self::EnchantingInput),
+            23 => Some(Self::EnchantingMaterial),
+            24 => Some(Self::FurnaceFuel),
+            25 => Some(Self::FurnaceIngredient),
+            26 => Some(Self::FurnaceResult),
+            27 => Some(Self::HorseEquip),
+            28 => Some(Self::Hotbar),
+            29 => Some(Self::Inventory),
+            30 => Some(Self::ShulkerBox),
+            31 => Some(Self::TradeIngredient1),
+            32 => Some(Self::TradeIngredient2),
+            33 => Some(Self::TradeResult),
+            34 => Some(Self::Offhand),
+            35 => Some(Self::CompoundCreatorInput),
+            36 => Some(Self::CompoundCreatorOutput),
+            37 => Some(Self::ElementConstructorOutput),
+            38 => Some(Self::MaterialReducerInput),
+            39 => Some(Self::MaterialReducerOutput),
+            40 => Some(Self::LabTableInput),
+            41 => Some(Self::LoomInput),
+            42 => Some(Self::LoomDye),
+            43 => Some(Self::LoomMaterial),
+            44 => Some(Self::LoomResult),
+            45 => Some(Self::BlastFurnaceIngredient),
+            46 => Some(Self::SmokerIngredient),
+            47 => Some(Self::Trade2Ingredient1),
+            48 => Some(Self::Trade2Ingredient2),
+            49 => Some(Self::Trade2Result),
+            50 => Some(Self::GrindstoneInput),
+            51 => Some(Self::GrindstoneAdditional),
+            52 => Some(Self::GrindstoneResult),
+            53 => Some(Self::StonecutterInput),
+            54 => Some(Self::StonecutterResult),
+            55 => Some(Self::CartographyInput),
+            56 => Some(Self::CartographyAdditional),
+            57 => Some(Self::CartographyResult),
+            58 => Some(Self::Barrel),
+            59 => Some(Self::Cursor),
+            60 => Some(Self::CreatedOutput),
+            61 => Some(Self::SmithingTableTemplate),
+            62 => Some(Self::Crafter),
+            _ => None,
+        }
+    }
+
+    pub fn id(&self) -> u8 {
+        *self as u8
+    }
+}
+
+/// Full container name data
+///
+/// Ported from: org/cloudburstmc/protocol/bedrock/data/inventory/FullContainerName.java
+#[derive(Debug, Clone, Default)]
+pub struct FullContainerName {
+    /// Container slot type
+    pub container: ContainerSlotType,
+    /// Optional dynamic ID (v729+)
+    pub dynamic_id: Option<u32>,
+}
+
+impl FullContainerName {
+    pub fn new(container: ContainerSlotType) -> Self {
+        Self {
+            container,
+            dynamic_id: None,
+        }
+    }
+
+    pub fn with_dynamic_id(container: ContainerSlotType, dynamic_id: u32) -> Self {
+        Self {
+            container,
+            dynamic_id: Some(dynamic_id),
+        }
+    }
+
+    /// Serialize the full container name (v729+ format)
+    pub fn serialize(&self, buf: &mut BytesMut) {
+        buf.write_u8(self.container.id());
+        match self.dynamic_id {
+            Some(id) => {
+                buf.write_bool(true);
+                buf.write_unsigned_var_int(id);
+            }
+            None => {
+                buf.write_bool(false);
+            }
+        }
+    }
+
+    /// Deserialize the full container name (v729+ format)
+    pub fn deserialize(buf: &mut Bytes) -> Result<Self, ProtocolError> {
+        let container_id = buf.read_u8()?;
+        let container = ContainerSlotType::from_id(container_id).unwrap_or_default();
+        let has_dynamic_id = buf.read_bool()?;
+        let dynamic_id = if has_dynamic_id {
+            Some(buf.read_unsigned_var_int()?)
+        } else {
+            None
+        };
+        Ok(Self {
+            container,
+            dynamic_id,
+        })
+    }
+}
+
+/// Simplified item data for network serialization
+///
+/// This is a simplified version that can serialize basic items.
+/// Full NBT support requires additional implementation.
+///
+/// Ported from: org/cloudburstmc/protocol/bedrock/data/inventory/ItemData.java
+#[derive(Debug, Clone, Default)]
+pub struct ItemData {
+    /// Item runtime ID (0 = air/empty)
+    pub runtime_id: i32,
+    /// Item damage/metadata value (-1 = wildcard)
+    pub damage: i32,
+    /// Stack count
+    pub count: u8,
+    /// Network ID for tracking (v407+)
+    pub net_id: i32,
+    /// NBT data as raw bytes (for preservation during roundtrip)
+    pub nbt_data: Vec<u8>,
+    /// Blocks this item can be placed on
+    pub can_place: Vec<String>,
+    /// Blocks this item can break
+    pub can_break: Vec<String>,
+    /// Block runtime ID if this item is a block
+    pub block_runtime_id: i32,
+    /// Blocking ticks (shield)
+    pub blocking_ticks: i64,
+}
+
+impl ItemData {
+    /// Create an empty/air item
+    pub const AIR: ItemData = ItemData {
+        runtime_id: 0,
+        damage: 0,
+        count: 0,
+        net_id: 0,
+        nbt_data: Vec::new(),
+        can_place: Vec::new(),
+        can_break: Vec::new(),
+        block_runtime_id: 0,
+        blocking_ticks: 0,
+    };
+
+    pub fn air() -> Self {
+        Self::AIR.clone()
+    }
+
+    /// Check if this is an empty/air item
+    pub fn is_air(&self) -> bool {
+        self.runtime_id == 0
+    }
+
+    /// Create an item with basic properties
+    pub fn new(runtime_id: i32, count: u8, damage: i32) -> Self {
+        Self {
+            runtime_id,
+            damage,
+            count,
+            ..Default::default()
+        }
+    }
+
+    /// Write item in v291 format (writeItem)
+    pub fn serialize_v291(&self, buf: &mut BytesMut) {
+        if self.is_air() {
+            buf.write_var_int(0);
+            return;
+        }
+
+        buf.write_var_int(self.runtime_id);
+
+        // Aux value: damage << 8 | count
+        let damage = if self.damage == -1 { i16::MAX as i32 } else { self.damage };
+        let aux = (damage << 8) | (self.count as i32 & 0xff);
+        buf.write_var_int(aux);
+
+        // NBT size (little-endian short)
+        buf.put_i16_le(self.nbt_data.len() as i16);
+        if !self.nbt_data.is_empty() {
+            buf.extend_from_slice(&self.nbt_data);
+        }
+
+        // Can place array
+        buf.write_unsigned_var_int(self.can_place.len() as u32);
+        for s in &self.can_place {
+            buf.write_string(s);
+        }
+
+        // Can break array
+        buf.write_unsigned_var_int(self.can_break.len() as u32);
+        for s in &self.can_break {
+            buf.write_string(s);
+        }
+    }
+
+    /// Read item in v291 format (readItem)
+    pub fn deserialize_v291(buf: &mut Bytes) -> Result<Self, ProtocolError> {
+        let runtime_id = buf.read_var_int()?;
+        if runtime_id == 0 {
+            return Ok(Self::air());
+        }
+
+        let aux = buf.read_var_int()?;
+        let damage = aux >> 8;
+        let damage = if damage == i16::MAX as i32 { -1 } else { damage };
+        let count = (aux & 0xff) as u8;
+
+        // NBT size
+        if buf.remaining() < 2 {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        let nbt_size = buf.get_i16_le() as usize;
+        let nbt_data = if nbt_size > 0 {
+            if buf.remaining() < nbt_size {
+                return Err(ProtocolError::BufferUnderflow);
+            }
+            let mut data = vec![0u8; nbt_size];
+            buf.copy_to_slice(&mut data);
+            data
+        } else {
+            Vec::new()
+        };
+
+        // Can place array
+        let can_place_len = buf.read_unsigned_var_int()? as usize;
+        let mut can_place = Vec::with_capacity(can_place_len);
+        for _ in 0..can_place_len {
+            can_place.push(buf.read_string()?);
+        }
+
+        // Can break array
+        let can_break_len = buf.read_unsigned_var_int()? as usize;
+        let mut can_break = Vec::with_capacity(can_break_len);
+        for _ in 0..can_break_len {
+            can_break.push(buf.read_string()?);
+        }
+
+        Ok(Self {
+            runtime_id,
+            damage,
+            count,
+            nbt_data,
+            can_place,
+            can_break,
+            ..Default::default()
+        })
+    }
+
+    /// Write item in v407+ format (writeNetItem = netId + writeItem)
+    pub fn serialize_net_item(&self, buf: &mut BytesMut) {
+        buf.write_var_int(self.net_id);
+        self.serialize_v291(buf);
+    }
+
+    /// Read item in v407+ format (readNetItem = netId + readItem)
+    pub fn deserialize_net_item(buf: &mut Bytes) -> Result<Self, ProtocolError> {
+        let net_id = buf.read_var_int()?;
+        let mut item = Self::deserialize_v291(buf)?;
+        item.net_id = net_id;
+        Ok(item)
+    }
+}
+
+/// Packet ID: 49
+///
+/// Sent to update the contents of an inventory/container.
+///
+/// ## Version History
+/// - v291: containerId + items (writeItem format)
+/// - v407: containerId + items (writeNetItem format - adds netId)
+/// - v712: adds dynamicId at end
+/// - v729: adds full containerNameData + dynamicContainerSize
+/// - v748: replaces dynamicContainerSize with storageItem
+///
+/// Ported from: org/cloudburstmc/protocol/bedrock/packet/InventoryContentPacket.java
+#[derive(Debug, Clone, Default)]
+pub struct InventoryContentPacket {
+    /// Container/inventory ID
+    pub container_id: u32,
+
+    /// Inventory contents
+    pub contents: Vec<ItemData>,
+
+    /// Container name data (v712+)
+    /// v712: Just stores dynamicId
+    /// v729+: Full containerNameData
+    pub container_name_data: Option<FullContainerName>,
+
+    /// Dynamic container size (v729-v747)
+    /// Deprecated in v748 - use storage_item size instead
+    pub dynamic_container_size: u32,
+
+    /// Storage item (v748+)
+    /// Used instead of dynamic_container_size
+    pub storage_item: Option<ItemData>,
+}
+
+impl InventoryContentPacket {
+    /// Packet ID constant
+    pub const PACKET_ID: u32 = 49;
+
+    /// Create a new InventoryContentPacket
+    pub fn new(container_id: u32) -> Self {
+        Self {
+            container_id,
+            contents: Vec::new(),
+            container_name_data: None,
+            dynamic_container_size: 0,
+            storage_item: None,
+        }
+    }
+
+    /// Create with contents
+    pub fn with_contents(container_id: u32, contents: Vec<ItemData>) -> Self {
+        Self {
+            container_id,
+            contents,
+            container_name_data: None,
+            dynamic_container_size: 0,
+            storage_item: None,
+        }
+    }
+}
+
+impl BedrockPacket for InventoryContentPacket {
+    fn packet_type(&self) -> BedrockPacketType {
+        BedrockPacketType::InventoryContent
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self
+    }
+}
+
+impl VersionedPacket for InventoryContentPacket {
+    fn packet_id() -> u32 {
+        Self::PACKET_ID
+    }
+
+    fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
+        // Container ID
+        buf.write_unsigned_var_int(self.container_id);
+
+        // Contents array
+        buf.write_unsigned_var_int(self.contents.len() as u32);
+        for item in &self.contents {
+            if version >= 407 {
+                item.serialize_net_item(buf);
+            } else {
+                item.serialize_v291(buf);
+            }
+        }
+
+        // v712-v728: Just dynamic ID
+        if version >= 712 && version < 729 {
+            let dynamic_id = self.container_name_data
+                .as_ref()
+                .and_then(|c| c.dynamic_id)
+                .unwrap_or(0);
+            buf.write_unsigned_var_int(dynamic_id);
+        }
+
+        // v729+: Full container name data + dynamic size or storage item
+        if version >= 729 {
+            if let Some(ref container_name) = self.container_name_data {
+                container_name.serialize(buf);
+            } else {
+                // Default container name
+                FullContainerName::default().serialize(buf);
+            }
+
+            if version >= 748 {
+                // v748+: Storage item
+                if let Some(ref storage) = self.storage_item {
+                    storage.serialize_net_item(buf);
+                } else {
+                    ItemData::air().serialize_net_item(buf);
+                }
+            } else {
+                // v729-747: Dynamic container size
+                buf.write_unsigned_var_int(self.dynamic_container_size);
+            }
+        }
+
+        Ok(())
+    }
+
+    fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
+        // Container ID
+        let container_id = buf.read_unsigned_var_int()?;
+
+        // Contents array
+        let count = buf.read_unsigned_var_int()? as usize;
+        let mut contents = Vec::with_capacity(count);
+        for _ in 0..count {
+            let item = if version >= 407 {
+                ItemData::deserialize_net_item(buf)?
+            } else {
+                ItemData::deserialize_v291(buf)?
+            };
+            contents.push(item);
+        }
+
+        let mut container_name_data = None;
+        let mut dynamic_container_size = 0;
+        let mut storage_item = None;
+
+        // v712-v728: Just dynamic ID
+        if version >= 712 && version < 729 {
+            let dynamic_id = buf.read_unsigned_var_int()?;
+            container_name_data = Some(FullContainerName {
+                container: ContainerSlotType::Unknown,
+                dynamic_id: if dynamic_id == 0 { None } else { Some(dynamic_id) },
+            });
+        }
+
+        // v729+: Full container name data
+        if version >= 729 {
+            container_name_data = Some(FullContainerName::deserialize(buf)?);
+
+            if version >= 748 {
+                // v748+: Storage item
+                storage_item = Some(ItemData::deserialize_net_item(buf)?);
+            } else {
+                // v729-747: Dynamic container size
+                dynamic_container_size = buf.read_unsigned_var_int()?;
+            }
+        }
+
+        Ok(Self {
+            container_id,
+            contents,
+            container_name_data,
+            dynamic_container_size,
+            storage_item,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_item_data_air() {
+        let item = ItemData::air();
+        assert!(item.is_air());
+        assert_eq!(item.runtime_id, 0);
+    }
+
+    #[test]
+    fn test_item_data_roundtrip_v291() {
+        let original = ItemData::new(100, 64, 0);
+
+        let mut buf = BytesMut::new();
+        original.serialize_v291(&mut buf);
+
+        let mut read_buf = buf.freeze();
+        let decoded = ItemData::deserialize_v291(&mut read_buf).unwrap();
+
+        assert_eq!(decoded.runtime_id, 100);
+        assert_eq!(decoded.count, 64);
+        assert_eq!(decoded.damage, 0);
+    }
+
+    #[test]
+    fn test_item_data_roundtrip_net_item() {
+        let mut original = ItemData::new(200, 32, 5);
+        original.net_id = 12345;
+
+        let mut buf = BytesMut::new();
+        original.serialize_net_item(&mut buf);
+
+        let mut read_buf = buf.freeze();
+        let decoded = ItemData::deserialize_net_item(&mut read_buf).unwrap();
+
+        assert_eq!(decoded.runtime_id, 200);
+        assert_eq!(decoded.count, 32);
+        assert_eq!(decoded.damage, 5);
+        assert_eq!(decoded.net_id, 12345);
+    }
+
+    #[test]
+    fn test_roundtrip_v291() {
+        let packet = InventoryContentPacket::with_contents(
+            1,
+            vec![
+                ItemData::new(100, 64, 0),
+                ItemData::air(),
+                ItemData::new(200, 1, -1),
+            ],
+        );
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 291).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = InventoryContentPacket::deserialize(&mut read_buf, 291).unwrap();
+
+        assert_eq!(decoded.container_id, 1);
+        assert_eq!(decoded.contents.len(), 3);
+        assert_eq!(decoded.contents[0].runtime_id, 100);
+        assert!(decoded.contents[1].is_air());
+        assert_eq!(decoded.contents[2].damage, -1);
+    }
+
+    #[test]
+    fn test_roundtrip_v407() {
+        let mut contents = vec![ItemData::new(100, 64, 0)];
+        contents[0].net_id = 999;
+
+        let packet = InventoryContentPacket::with_contents(5, contents);
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 407).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = InventoryContentPacket::deserialize(&mut read_buf, 407).unwrap();
+
+        assert_eq!(decoded.container_id, 5);
+        assert_eq!(decoded.contents[0].net_id, 999);
+    }
+
+    #[test]
+    fn test_roundtrip_v729() {
+        let mut packet = InventoryContentPacket::new(10);
+        packet.contents.push(ItemData::new(50, 10, 0));
+        packet.container_name_data = Some(FullContainerName::with_dynamic_id(
+            ContainerSlotType::Inventory,
+            42,
+        ));
+        packet.dynamic_container_size = 27;
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 729).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = InventoryContentPacket::deserialize(&mut read_buf, 729).unwrap();
+
+        assert_eq!(decoded.container_id, 10);
+        assert_eq!(decoded.dynamic_container_size, 27);
+        let container_name = decoded.container_name_data.unwrap();
+        assert_eq!(container_name.container, ContainerSlotType::Inventory);
+        assert_eq!(container_name.dynamic_id, Some(42));
+    }
+
+    #[test]
+    fn test_roundtrip_v748() {
+        let mut packet = InventoryContentPacket::new(15);
+        packet.contents.push(ItemData::new(100, 1, 0));
+        packet.container_name_data = Some(FullContainerName::new(ContainerSlotType::Hotbar));
+        packet.storage_item = Some(ItemData::new(200, 5, 0));
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 748).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = InventoryContentPacket::deserialize(&mut read_buf, 748).unwrap();
+
+        assert_eq!(decoded.container_id, 15);
+        assert!(decoded.storage_item.is_some());
+        let storage = decoded.storage_item.unwrap();
+        assert_eq!(storage.runtime_id, 200);
+    }
+
+    #[test]
+    fn test_container_slot_type() {
+        assert_eq!(ContainerSlotType::Inventory.id(), 29);
+        assert_eq!(ContainerSlotType::from_id(29), Some(ContainerSlotType::Inventory));
+        assert_eq!(ContainerSlotType::from_id(255), None);
+    }
+}

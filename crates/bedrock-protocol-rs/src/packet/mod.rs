@@ -1,0 +1,425 @@
+//! Bedrock packet definitions
+//!
+//! Packets are plain data structs. With the 3-tier serialization system:
+//! - Tier 1: `#[since]`/`#[until]` attributes for simple version gating
+//! - Tier 2: `#[hook(before)]` for middle insertions
+//! - Tier 3: `#[override(since, module)]` for complete rewrites
+//!
+//! Ported from: org/cloudburstmc/protocol/bedrock/packet/
+
+mod add_painting;
+mod add_volume_entity;
+mod adventure_settings;
+mod agent_animation;
+mod animate;
+mod available_commands;
+mod available_entity_identifiers;
+mod biome_definition_list;
+mod block_entity_data;
+mod boss_event;
+mod camera_instruction;
+mod camera_presets;
+mod camera_shake;
+mod change_dimension;
+mod chunk_radius_updated;
+mod client_cheat_ability;
+mod clientbound_close_form;
+mod clientbound_debug_renderer;
+mod command_request;
+mod container_close;
+mod container_open;
+mod container_registry_cleanup;
+mod crafting_data;
+mod creative_content;
+mod dimension_data;
+mod disconnect;
+mod emote;
+mod emote_list;
+mod entity_event;
+mod filter_text;
+mod game_rules_changed;
+mod inventory_content;
+mod inventory_slot;
+mod inventory_transaction;
+mod item_component;
+mod item_stack_response;
+mod lectern_update;
+mod level_event;
+mod level_event_generic;
+mod level_sound_event;
+mod level_sound_event1;
+mod level_sound_event2;
+mod mob_armor_equipment;
+mod mob_effect;
+mod mob_equipment;
+mod modal_form_request;
+mod move_entity_absolute;
+mod move_entity_delta;
+mod move_player;
+mod movement_effect;
+mod modal_form_response;
+mod network_chunk_publisher_update;
+mod network_stack_latency;
+mod open_sign;
+mod play_sound;
+mod play_status;
+mod player_action;
+mod player_armor_damage;
+mod player_fog;
+mod player_hotbar;
+mod player_location;
+mod player_skin;
+mod player_start_item_cooldown;
+mod photo_info_request;
+mod position_tracking_db_client_request;
+mod refresh_entitlements;
+mod remove_entity;
+mod remove_objective;
+mod resource_pack_data_info;
+mod resource_packs_info;
+mod remove_volume_entity;
+mod respawn;
+mod request_chunk_radius;
+mod request_network_settings;
+mod script_custom_event;
+mod server_player_post_move_position;
+mod server_settings_request;
+mod server_settings_response;
+mod server_to_client_handshake;
+mod serverbound_pack_setting_change;
+mod set_commands_enabled;
+mod set_difficulty;
+mod set_display_objective;
+mod set_entity_link;
+mod set_entity_motion;
+mod set_hud;
+mod set_player_inventory_options;
+mod set_score;
+mod show_credits;
+mod show_store_offer;
+mod spawn_particle_effect;
+mod start_game;
+mod sub_chunk;
+mod sub_chunk_request;
+mod sync_entity_property;
+mod set_time;
+mod set_title;
+mod stop_sound;
+mod text;
+mod text_v898;
+mod toggle_crafter_slot_request;
+mod transfer;
+mod unknown;
+mod unlocked_recipes;
+mod update_abilities;
+mod update_adventure_settings;
+mod update_attributes;
+mod update_block;
+mod update_client_input_locks;
+mod update_soft_enum;
+mod update_trade;
+
+pub use add_painting::AddPaintingPacket;
+pub use add_volume_entity::AddVolumeEntityPacket;
+pub use adventure_settings::{AdventureSettingsPacket, AdventureSetting, CommandPermission, PlayerPermission};
+pub use agent_animation::AgentAnimationPacket;
+pub use animate::{AnimateAction, AnimatePacket, SwingSource};
+pub use available_commands::{
+    AvailableCommandsPacket, CommandData, CommandFlag, CommandOverloadData,
+    CommandParamData, CommandPermissionLevel,
+};
+pub use available_entity_identifiers::AvailableEntityIdentifiersPacket;
+pub use biome_definition_list::BiomeDefinitionListPacket;
+pub use block_entity_data::BlockEntityDataPacket;
+pub use boss_event::{BossEventAction, BossEventPacket};
+pub use camera_instruction::{
+    CameraAttachToEntityInstruction, CameraEase, CameraEaseData, CameraFadeColor,
+    CameraFadeInstruction, CameraFadeTimeData, CameraFovInstruction, CameraInstructionPacket,
+    CameraSetInstruction, CameraSplineInstruction, CameraSplineType, CameraTargetInstruction,
+    SplineRotationOption,
+};
+pub use camera_presets::{
+    CameraAimAssistPreset, CameraAudioListener, CameraPreset, CameraPresetsPacket, ControlScheme,
+};
+pub use camera_shake::{CameraShakeAction, CameraShakePacket, CameraShakeType};
+pub use change_dimension::ChangeDimensionPacket;
+pub use client_cheat_ability::ClientCheatAbilityPacket;
+pub use chunk_radius_updated::ChunkRadiusUpdatedPacket;
+pub use clientbound_close_form::ClientboundCloseFormPacket;
+pub use clientbound_debug_renderer::{ClientboundDebugRendererPacket, ClientboundDebugRendererType};
+pub use command_request::{CommandOriginData, CommandOriginType, CommandRequestPacket};
+pub use container_close::ContainerClosePacket;
+pub use container_open::{ContainerOpenPacket, ContainerType};
+pub use container_registry_cleanup::ContainerRegistryCleanupPacket;
+pub use crafting_data::{
+    ContainerMixData, CraftingDataPacket, CraftingDataType, MaterialReducer,
+    PotionMixData, RecipeData,
+};
+pub use creative_content::{
+    CreativeContentPacket, CreativeItemCategory, CreativeItemData, CreativeItemGroup,
+};
+pub use dimension_data::{DimensionDataPacket, DimensionDefinition};
+pub use disconnect::{DisconnectFailReason, DisconnectPacket};
+pub use emote::{EmoteFlag, EmotePacket};
+pub use emote_list::EmoteListPacket;
+pub use entity_event::{EntityEventPacket, EntityEventType};
+pub use filter_text::FilterTextPacket;
+pub use game_rules_changed::{GameRuleData, GameRuleValue, GameRulesChangedPacket};
+pub use inventory_content::{ContainerSlotType, FullContainerName, InventoryContentPacket, ItemData};
+pub use inventory_slot::InventorySlotPacket;
+pub use inventory_transaction::{
+    BlockPosition, InventoryActionData, InventorySource, InventorySourceFlag, InventorySourceType,
+    InventoryTransactionPacket, InventoryTransactionType, LegacySetItemSlotData, PredictedResult, TriggerType,
+};
+pub use item_component::{ItemComponentPacket, ItemDefinition, ItemVersion};
+pub use item_stack_response::{
+    ItemStackResponse, ItemStackResponseContainer, ItemStackResponsePacket,
+    ItemStackResponseSlot, ItemStackResponseStatus,
+};
+pub use lectern_update::LecternUpdatePacket;
+pub use level_event::{LevelEventPacket, level_events};
+pub use level_event_generic::LevelEventGenericPacket;
+pub use level_sound_event::{LevelSoundEventPacket, sound_events};
+pub use level_sound_event1::LevelSoundEvent1Packet;
+pub use level_sound_event2::LevelSoundEvent2Packet;
+pub use mob_armor_equipment::MobArmorEquipmentPacket;
+pub use mob_effect::{MobEffectEvent, MobEffectPacket, effects};
+pub use mob_equipment::MobEquipmentPacket;
+pub use modal_form_request::ModalFormRequestPacket;
+pub use modal_form_response::{ModalFormCancelReason, ModalFormResponsePacket};
+pub use move_entity_absolute::MoveEntityAbsolutePacket;
+pub use move_entity_delta::{MoveEntityDeltaFlag, MoveEntityDeltaPacket};
+pub use move_player::{MoveMode, MovePlayerPacket, TeleportationCause};
+pub use movement_effect::{MovementEffectPacket, MovementEffectType};
+pub use network_chunk_publisher_update::{BlockPos, ChunkPos, NetworkChunkPublisherUpdatePacket};
+pub use network_stack_latency::NetworkStackLatencyPacket;
+pub use open_sign::OpenSignPacket;
+pub use play_sound::{PlaySoundPacket, Vector3f};
+pub use play_status::{PlayStatus, PlayStatusPacket};
+pub use player_action::{PlayerActionPacket, PlayerActionType};
+pub use player_armor_damage::{PlayerArmorDamageFlag, PlayerArmorDamagePacket};
+pub use player_fog::PlayerFogPacket;
+pub use player_hotbar::{ContainerId, PlayerHotbarPacket};
+pub use player_location::{PlayerLocationPacket, PlayerLocationType};
+pub use player_skin::{
+    AnimatedTextureType, AnimationData, AnimationExpressionType, ImageData,
+    PersonaPieceData, PersonaPieceTintData, PlayerSkinPacket, SerializedSkin,
+};
+pub use player_start_item_cooldown::PlayerStartItemCooldownPacket;
+pub use photo_info_request::PhotoInfoRequestPacket;
+pub use position_tracking_db_client_request::{PositionTrackingAction, PositionTrackingDBClientRequestPacket};
+pub use refresh_entitlements::RefreshEntitlementsPacket;
+pub use remove_entity::RemoveEntityPacket;
+pub use remove_objective::RemoveObjectivePacket;
+pub use remove_volume_entity::RemoveVolumeEntityPacket;
+pub use respawn::{RespawnPacket, RespawnState};
+pub use request_chunk_radius::RequestChunkRadiusPacket;
+pub use request_network_settings::RequestNetworkSettingsPacket;
+pub use resource_pack_data_info::{ResourcePackDataInfoPacket, ResourcePackType};
+pub use resource_packs_info::{ResourcePackEntry, ResourcePacksInfoPacket};
+pub use script_custom_event::ScriptCustomEventPacket;
+pub use server_player_post_move_position::ServerPlayerPostMovePositionPacket;
+pub use server_settings_request::ServerSettingsRequestPacket;
+pub use server_settings_response::ServerSettingsResponsePacket;
+pub use server_to_client_handshake::ServerToClientHandshakePacket;
+pub use serverbound_pack_setting_change::{PackSettingValue, ServerboundPackSettingChangePacket};
+pub use set_commands_enabled::SetCommandsEnabledPacket;
+pub use set_difficulty::{Difficulty, SetDifficultyPacket};
+pub use set_display_objective::SetDisplayObjectivePacket;
+pub use set_entity_link::{EntityLinkData, EntityLinkType, SetEntityLinkPacket};
+pub use set_entity_motion::SetEntityMotionPacket;
+pub use set_hud::{HudElement, HudVisibility, SetHudPacket};
+pub use set_player_inventory_options::{InventoryLayout, InventoryTabLeft, InventoryTabRight, SetPlayerInventoryOptionsPacket};
+pub use set_score::{ScoreAction, ScoreInfo, ScorerType, SetScorePacket};
+pub use show_credits::{CreditsStatus, ShowCreditsPacket};
+pub use show_store_offer::{ShowStoreOfferPacket, StoreOfferRedirectType};
+pub use spawn_particle_effect::SpawnParticleEffectPacket;
+pub use start_game::{
+    AuthoritativeMovementMode, BlockPropertyData, ChatRestrictionLevel, EduSharedUriResource,
+    ExperimentData, GamePublishSetting, GameType, PlayerPermission as StartGamePlayerPermission,
+    SpawnBiomeType, StartGamePacket, Vector2f, Vector3i,
+};
+pub use sub_chunk::{HeightMapDataType, SubChunkData, SubChunkPacket, SubChunkRequestResult};
+pub use sub_chunk_request::{SubChunkOffset, SubChunkRequestPacket};
+pub use sync_entity_property::SyncEntityPropertyPacket;
+pub use set_time::SetTimePacket;
+pub use set_title::{SetTitlePacket, TitleType};
+pub use stop_sound::StopSoundPacket;
+pub use text::{TextFormatType, TextPacket, TextType};
+pub use toggle_crafter_slot_request::ToggleCrafterSlotRequestPacket;
+pub use transfer::TransferPacket;
+pub use unknown::UnknownPacket;
+pub use unlocked_recipes::{UnlockedRecipesAction, UnlockedRecipesPacket};
+pub use update_abilities::{
+    Ability, AbilityCommandPermission, AbilityLayer, AbilityLayerType,
+    AbilityPlayerPermission, UpdateAbilitiesPacket,
+};
+pub use update_adventure_settings::UpdateAdventureSettingsPacket;
+pub use update_attributes::{AttributeData, AttributeModifierData, AttributeOperation, UpdateAttributesPacket};
+pub use update_block::{UpdateBlockFlag, UpdateBlockPacket};
+pub use update_client_input_locks::{UpdateClientInputLocksPacket, input_locks};
+pub use update_soft_enum::{
+    CommandEnumConstraint, CommandEnumData, SoftEnumUpdateType, UpdateSoftEnumPacket,
+};
+pub use update_trade::{TradeContainerType, UpdateTradePacket};
+
+use std::any::Any;
+use bytes::{Bytes, BytesMut};
+use crate::types::ProtocolError;
+
+/// Trait for all Bedrock packets
+///
+/// Unlike CloudburstMC/Protocol where packets implement BedrockPacketHandler,
+/// we use this simpler trait that just identifies packet types.
+///
+/// Note: This trait is dyn-compatible (object-safe). For cloning, use the
+/// specific packet type directly.
+///
+/// Ported from: org/cloudburstmc/protocol/bedrock/packet/BedrockPacket.java
+pub trait BedrockPacket: Send + Sync {
+    /// Returns the packet type identifier
+    fn packet_type(&self) -> BedrockPacketType;
+
+    /// Downcast to Any for type checking (immutable)
+    fn as_any(&self) -> &dyn Any;
+
+    /// Downcast to Any for type checking (mutable)
+    fn as_any_mut(&mut self) -> &mut dyn Any;
+}
+
+/// Packet type enumeration
+///
+/// Ported from: org/cloudburstmc/protocol/bedrock/packet/BedrockPacketType.java
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum BedrockPacketType {
+    // Login sequence (1-10)
+    Login = 1,
+    PlayStatus = 2,
+    ServerToClientHandshake = 3,
+    ClientToServerHandshake = 4,
+    Disconnect = 5,
+    ResourcePacksInfo = 6,
+    ResourcePackStack = 7,
+    ResourcePackClientResponse = 8,
+    Text = 9,
+    SetTime = 10,
+
+    // Game packets (11-50)
+    StartGame = 11,
+    AddPlayer = 12,
+    AddEntity = 13,
+    RemoveEntity = 14,
+    AddItemEntity = 15,
+    TakeItemEntity = 17,
+    MoveEntityAbsolute = 18,
+    MovePlayer = 19,
+    UpdateBlock = 21,
+    LevelEvent = 25,
+    EntityEvent = 27,
+    MobEffect = 28,
+    UpdateAttributes = 29,
+    InventoryTransaction = 30,
+    MobEquipment = 31,
+    MobArmorEquipment = 32,
+    Interact = 33,
+    PlayerAction = 36,
+    SetEntityData = 39,
+    SetEntityMotion = 40,
+    SetEntityLink = 41,
+    SetHealth = 42,
+    SetSpawnPosition = 43,
+    Animate = 44,
+    Respawn = 45,
+    ContainerOpen = 46,
+    ContainerClose = 47,
+    InventoryContent = 49,
+    InventorySlot = 50,
+
+    // More packets (51-100)
+    CraftingData = 52,
+    AdventureSettings = 55,
+    BlockEntityData = 56,
+    LevelChunk = 58,
+    SetCommandsEnabled = 59,
+    SetDifficulty = 60,
+    ChangeDimension = 61,
+    SetPlayerGameType = 62,
+    PlayerList = 63,
+    RequestChunkRadius = 69,
+    ChunkRadiusUpdated = 70,
+    GameRulesChanged = 72,
+    BossEvent = 74,
+    ShowCredits = 75,
+    AvailableCommands = 76,
+    CommandRequest = 77,
+    CommandOutput = 79,
+
+    // Sound and UI (80-100)
+    ResourcePackDataInfo = 82,
+    ResourcePackChunkData = 83,
+    ResourcePackChunkRequest = 84,
+    Transfer = 85,
+    PlaySound = 86,
+    StopSound = 87,
+    SetTitle = 88,
+    PlayerSkin = 93,
+    ModalFormRequest = 100,
+    ModalFormResponse = 101,
+
+    // Server settings (102-103)
+    ServerSettingsRequest = 102,
+    ServerSettingsResponse = 103,
+
+    // Scoreboard (106-120)
+    RemoveObjective = 106,
+    SetDisplayObjective = 107,
+    SetScore = 108,
+    SetScoreboardIdentity = 112,
+    SetLocalPlayerAsInitialized = 113,
+    NetworkStackLatency = 115,
+
+    // Emote and misc (130-160)
+    Emote = 138,
+    EmoteList = 152,
+    PositionTrackingDBClientRequest = 154,
+
+    // Camera and misc (150-200)
+    CameraShake = 159,
+    PlayerStartItemCooldown = 176,
+    RequestNetworkSettings = 193,
+
+    // Unknown/Other
+    Unknown = 0xFFFF,
+}
+
+/// Trait for packets with version-aware serialization
+///
+/// This trait is automatically implemented by the `#[derive(BedrockPacket)]` macro.
+/// It provides version-specific serialization and deserialization.
+///
+/// ## Example
+///
+/// ```ignore
+/// use bedrock_protocol_macros::BedrockPacket;
+///
+/// #[derive(BedrockPacket, Debug, Clone, Default)]
+/// #[packet(id = 44)]
+/// pub struct AnimatePacket {
+///     pub action: VarInt,
+///     pub runtime_entity_id: VarLong,
+///
+///     #[since(859)]
+///     pub data: f32,
+/// }
+/// ```
+pub trait VersionedPacket: Sized {
+    /// Get the packet ID
+    fn packet_id() -> u32;
+
+    /// Serialize this packet for a specific protocol version
+    fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError>;
+
+    /// Deserialize this packet from a specific protocol version
+    fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError>;
+}
