@@ -6,9 +6,7 @@
 //! Handles hotbar slot selection from the Java server.
 //! Sends a PlayerHotbarPacket to the Bedrock client to sync the selected slot.
 
-use bedrockrs_proto::v786::enums::ContainerID;
-use bedrockrs_proto::v786::packets::PlayerHotbarPacket;
-use bedrockrs_proto::v786::GamePackets;
+use bedrock_protocol_rs::packet::{ContainerId, PlayerHotbarPacket};
 use geyserite_protocol_java::packets::clientbound::ClientboundSetHeldSlotPacket;
 
 use crate::session::GeyserSession;
@@ -23,12 +21,12 @@ pub struct JavaSetHeldSlotTranslator;
 impl PacketTranslator<ClientboundSetHeldSlotPacket> for JavaSetHeldSlotTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundSetHeldSlotPacket) {
         let hotbar_packet = PlayerHotbarPacket {
-            selected_slot: packet.slot as u32,
-            container_id: ContainerID::Inventory,
-            should_select_slot: true,
+            selected_hotbar_slot: packet.slot as u32,
+            container_id: ContainerId::Inventory,
+            select_hotbar_slot: true,
         };
 
-        session.queue_upstream_packet(GamePackets::PlayerHotbar(hotbar_packet));
+        session.send_packet(&hotbar_packet);
 
         // Update session state to track the selected slot
         session.set_held_item_slot(packet.slot);

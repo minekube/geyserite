@@ -8,7 +8,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use super::{BlockRegistries, BlockRegistryPopulator, EntityRegistries, ItemRegistries, SoundRegistries};
+use super::{BiomeIdentifiers, BlockRegistries, BlockRegistryPopulator, EntityRegistries, ItemRegistries, SoundRegistries};
 
 /// Global flag to track if registries have been loaded
 static LOADED: AtomicBool = AtomicBool::new(false);
@@ -46,6 +46,9 @@ impl Registries {
 
         // Load block registries using the populator (loads actual NBT data)
         BlockRegistryPopulator::load_all();
+
+        // Load biome identifier mappings
+        BiomeIdentifiers::load();
 
         // Load other sub-registries (skeletons for now)
         ItemRegistries::load();

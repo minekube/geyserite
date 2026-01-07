@@ -7,16 +7,22 @@
 //!
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/
 
+mod add_entity;
+mod add_item_entity;
+mod add_player;
 mod add_painting;
 mod add_volume_entity;
 mod adventure_settings;
 mod agent_animation;
 mod animate;
+mod animate_entity;
 mod available_commands;
 mod available_entity_identifiers;
 mod biome_definition_list;
 mod block_entity_data;
+mod block_event;
 mod boss_event;
+mod client_to_server_handshake;
 mod camera_instruction;
 mod camera_presets;
 mod camera_shake;
@@ -31,19 +37,24 @@ mod container_open;
 mod container_registry_cleanup;
 mod crafting_data;
 mod creative_content;
+mod death_info;
 mod dimension_data;
 mod disconnect;
 mod emote;
 mod emote_list;
 mod entity_event;
+mod event;
 mod filter_text;
 mod game_rules_changed;
 mod inventory_content;
 mod inventory_slot;
 mod inventory_transaction;
 mod item_component;
+mod item_stack_request;
 mod item_stack_response;
 mod lectern_update;
+mod level_chunk;
+mod login;
 mod level_event;
 mod level_event_generic;
 mod level_sound_event;
@@ -59,6 +70,7 @@ mod move_player;
 mod movement_effect;
 mod modal_form_response;
 mod network_chunk_publisher_update;
+mod network_settings;
 mod network_stack_latency;
 mod open_sign;
 mod play_sound;
@@ -67,9 +79,12 @@ mod player_action;
 mod player_armor_damage;
 mod player_fog;
 mod player_hotbar;
+mod player_list;
+mod player_auth_input;
 mod player_location;
 mod player_skin;
 mod player_start_item_cooldown;
+mod packet_violation_warning;
 mod photo_info_request;
 mod position_tracking_db_client_request;
 mod refresh_entitlements;
@@ -81,6 +96,8 @@ mod remove_volume_entity;
 mod respawn;
 mod request_chunk_radius;
 mod request_network_settings;
+mod resource_pack_client_response;
+mod resource_pack_stack;
 mod script_custom_event;
 mod server_player_post_move_position;
 mod server_settings_request;
@@ -88,27 +105,37 @@ mod server_settings_response;
 mod server_to_client_handshake;
 mod serverbound_pack_setting_change;
 mod set_commands_enabled;
+mod set_default_game_type;
 mod set_difficulty;
 mod set_display_objective;
+mod set_entity_data;
 mod set_entity_link;
 mod set_entity_motion;
 mod set_hud;
+mod set_local_player_as_initialized;
+mod set_player_game_type;
 mod set_player_inventory_options;
 mod set_score;
+mod set_spawn_position;
 mod show_credits;
 mod show_store_offer;
+mod spawn_experience_orb;
 mod spawn_particle_effect;
 mod start_game;
+mod structure_template_data_response;
 mod sub_chunk;
 mod sub_chunk_request;
 mod sync_entity_property;
 mod set_time;
 mod set_title;
 mod stop_sound;
+mod take_item_entity;
 mod text;
 mod text_v898;
+mod toast_request;
 mod toggle_crafter_slot_request;
 mod transfer;
+mod trim_data;
 mod unknown;
 mod unlocked_recipes;
 mod update_abilities;
@@ -119,11 +146,15 @@ mod update_client_input_locks;
 mod update_soft_enum;
 mod update_trade;
 
+pub use add_entity::{AddEntityPacket, EntityFloatProperty, EntityIntProperty, EntityProperties, SimpleAttributeData};
+pub use add_item_entity::AddItemEntityPacket;
+pub use add_player::AddPlayerPacket;
 pub use add_painting::AddPaintingPacket;
 pub use add_volume_entity::AddVolumeEntityPacket;
 pub use adventure_settings::{AdventureSettingsPacket, AdventureSetting, CommandPermission, PlayerPermission};
 pub use agent_animation::AgentAnimationPacket;
 pub use animate::{AnimateAction, AnimatePacket, SwingSource};
+pub use animate_entity::AnimateEntityPacket;
 pub use available_commands::{
     AvailableCommandsPacket, CommandData, CommandFlag, CommandOverloadData,
     CommandParamData, CommandPermissionLevel,
@@ -131,6 +162,7 @@ pub use available_commands::{
 pub use available_entity_identifiers::AvailableEntityIdentifiersPacket;
 pub use biome_definition_list::BiomeDefinitionListPacket;
 pub use block_entity_data::BlockEntityDataPacket;
+pub use block_event::BlockEventPacket;
 pub use boss_event::{BossEventAction, BossEventPacket};
 pub use camera_instruction::{
     CameraAttachToEntityInstruction, CameraEase, CameraEaseData, CameraFadeColor,
@@ -144,6 +176,7 @@ pub use camera_presets::{
 pub use camera_shake::{CameraShakeAction, CameraShakePacket, CameraShakeType};
 pub use change_dimension::ChangeDimensionPacket;
 pub use client_cheat_ability::ClientCheatAbilityPacket;
+pub use client_to_server_handshake::ClientToServerHandshakePacket;
 pub use chunk_radius_updated::ChunkRadiusUpdatedPacket;
 pub use clientbound_close_form::ClientboundCloseFormPacket;
 pub use clientbound_debug_renderer::{ClientboundDebugRendererPacket, ClientboundDebugRendererType};
@@ -158,11 +191,13 @@ pub use crafting_data::{
 pub use creative_content::{
     CreativeContentPacket, CreativeItemCategory, CreativeItemData, CreativeItemGroup,
 };
+pub use death_info::DeathInfoPacket;
 pub use dimension_data::{DimensionDataPacket, DimensionDefinition};
 pub use disconnect::{DisconnectFailReason, DisconnectPacket};
 pub use emote::{EmoteFlag, EmotePacket};
 pub use emote_list::EmoteListPacket;
 pub use entity_event::{EntityEventPacket, EntityEventType};
+pub use event::{EventData, EventDataType, EventPacket};
 pub use filter_text::FilterTextPacket;
 pub use game_rules_changed::{GameRuleData, GameRuleValue, GameRulesChangedPacket};
 pub use inventory_content::{ContainerSlotType, FullContainerName, InventoryContentPacket, ItemData};
@@ -172,16 +207,22 @@ pub use inventory_transaction::{
     InventoryTransactionPacket, InventoryTransactionType, LegacySetItemSlotData, PredictedResult, TriggerType,
 };
 pub use item_component::{ItemComponentPacket, ItemDefinition, ItemVersion};
+pub use item_stack_request::{
+    ItemStackRequest, ItemStackRequestAction, ItemStackRequestActionType,
+    ItemStackRequestPacket, ItemStackRequestSlotData, TextProcessingEventOrigin,
+};
 pub use item_stack_response::{
     ItemStackResponse, ItemStackResponseContainer, ItemStackResponsePacket,
     ItemStackResponseSlot, ItemStackResponseStatus,
 };
 pub use lectern_update::LecternUpdatePacket;
+pub use level_chunk::LevelChunkPacket;
 pub use level_event::{LevelEventPacket, level_events};
 pub use level_event_generic::LevelEventGenericPacket;
 pub use level_sound_event::{LevelSoundEventPacket, sound_events};
 pub use level_sound_event1::LevelSoundEvent1Packet;
 pub use level_sound_event2::LevelSoundEvent2Packet;
+pub use login::LoginPacket;
 pub use mob_armor_equipment::MobArmorEquipmentPacket;
 pub use mob_effect::{MobEffectEvent, MobEffectPacket, effects};
 pub use mob_equipment::MobEquipmentPacket;
@@ -192,6 +233,7 @@ pub use move_entity_delta::{MoveEntityDeltaFlag, MoveEntityDeltaPacket};
 pub use move_player::{MoveMode, MovePlayerPacket, TeleportationCause};
 pub use movement_effect::{MovementEffectPacket, MovementEffectType};
 pub use network_chunk_publisher_update::{BlockPos, ChunkPos, NetworkChunkPublisherUpdatePacket};
+pub use network_settings::{NetworkSettingsPacket, PacketCompressionAlgorithm};
 pub use network_stack_latency::NetworkStackLatencyPacket;
 pub use open_sign::OpenSignPacket;
 pub use play_sound::{PlaySoundPacket, Vector3f};
@@ -200,12 +242,18 @@ pub use player_action::{PlayerActionPacket, PlayerActionType};
 pub use player_armor_damage::{PlayerArmorDamageFlag, PlayerArmorDamagePacket};
 pub use player_fog::PlayerFogPacket;
 pub use player_hotbar::{ContainerId, PlayerHotbarPacket};
+pub use player_list::{PlayerListPacket, PlayerListAction, PlayerListEntry};
+pub use player_auth_input::{
+    ClientPlayMode, InputInteractionModel, InputMode, ItemUseTriggerType, ItemUseTransaction,
+    PlayerAuthInputData, PlayerAuthInputPacket, PlayerBlockActionData,
+};
 pub use player_location::{PlayerLocationPacket, PlayerLocationType};
 pub use player_skin::{
     AnimatedTextureType, AnimationData, AnimationExpressionType, ImageData,
     PersonaPieceData, PersonaPieceTintData, PlayerSkinPacket, SerializedSkin,
 };
 pub use player_start_item_cooldown::PlayerStartItemCooldownPacket;
+pub use packet_violation_warning::{PacketViolationWarningPacket, ViolationType, ViolationSeverity};
 pub use photo_info_request::PhotoInfoRequestPacket;
 pub use position_tracking_db_client_request::{PositionTrackingAction, PositionTrackingDBClientRequestPacket};
 pub use refresh_entitlements::RefreshEntitlementsPacket;
@@ -215,6 +263,8 @@ pub use remove_volume_entity::RemoveVolumeEntityPacket;
 pub use respawn::{RespawnPacket, RespawnState};
 pub use request_chunk_radius::RequestChunkRadiusPacket;
 pub use request_network_settings::RequestNetworkSettingsPacket;
+pub use resource_pack_client_response::{ResourcePackClientResponsePacket, ResourcePackResponse};
+pub use resource_pack_stack::{ResourcePackStackPacket, ResourcePackStackEntry, ExperimentData as StackExperimentData};
 pub use resource_pack_data_info::{ResourcePackDataInfoPacket, ResourcePackType};
 pub use resource_packs_info::{ResourcePackEntry, ResourcePacksInfoPacket};
 pub use script_custom_event::ScriptCustomEventPacket;
@@ -224,16 +274,23 @@ pub use server_settings_response::ServerSettingsResponsePacket;
 pub use server_to_client_handshake::ServerToClientHandshakePacket;
 pub use serverbound_pack_setting_change::{PackSettingValue, ServerboundPackSettingChangePacket};
 pub use set_commands_enabled::SetCommandsEnabledPacket;
+pub use set_default_game_type::SetDefaultGameTypePacket;
 pub use set_difficulty::{Difficulty, SetDifficultyPacket};
 pub use set_display_objective::SetDisplayObjectivePacket;
+pub use set_entity_data::SetEntityDataPacket;
 pub use set_entity_link::{EntityLinkData, EntityLinkType, SetEntityLinkPacket};
 pub use set_entity_motion::SetEntityMotionPacket;
 pub use set_hud::{HudElement, HudVisibility, SetHudPacket};
+pub use set_local_player_as_initialized::SetLocalPlayerAsInitializedPacket;
+pub use set_player_game_type::SetPlayerGameTypePacket;
 pub use set_player_inventory_options::{InventoryLayout, InventoryTabLeft, InventoryTabRight, SetPlayerInventoryOptionsPacket};
 pub use set_score::{ScoreAction, ScoreInfo, ScorerType, SetScorePacket};
+pub use set_spawn_position::{SetSpawnPositionPacket, SpawnType};
 pub use show_credits::{CreditsStatus, ShowCreditsPacket};
 pub use show_store_offer::{ShowStoreOfferPacket, StoreOfferRedirectType};
+pub use spawn_experience_orb::SpawnExperienceOrbPacket;
 pub use spawn_particle_effect::SpawnParticleEffectPacket;
+pub use structure_template_data_response::{StructureTemplateDataResponsePacket, StructureTemplateResponseType};
 pub use start_game::{
     AuthoritativeMovementMode, BlockPropertyData, ChatRestrictionLevel, EduSharedUriResource,
     ExperimentData, GamePublishSetting, GameType, PlayerPermission as StartGamePlayerPermission,
@@ -245,9 +302,12 @@ pub use sync_entity_property::SyncEntityPropertyPacket;
 pub use set_time::SetTimePacket;
 pub use set_title::{SetTitlePacket, TitleType};
 pub use stop_sound::StopSoundPacket;
+pub use take_item_entity::TakeItemEntityPacket;
 pub use text::{TextFormatType, TextPacket, TextType};
+pub use toast_request::ToastRequestPacket;
 pub use toggle_crafter_slot_request::ToggleCrafterSlotRequestPacket;
 pub use transfer::TransferPacket;
+pub use trim_data::{TrimDataPacket, TrimMaterial, TrimPattern};
 pub use unknown::UnknownPacket;
 pub use unlocked_recipes::{UnlockedRecipesAction, UnlockedRecipesPacket};
 pub use update_abilities::{
@@ -381,12 +441,17 @@ pub enum BedrockPacketType {
 
     // Emote and misc (130-160)
     Emote = 138,
+    NetworkSettings = 143,
+    PlayerAuthInput = 144,
     EmoteList = 152,
     PositionTrackingDBClientRequest = 154,
+    PacketViolationWarning = 156,
+    AnimateEntity = 158,
 
     // Camera and misc (150-200)
     CameraShake = 159,
     PlayerStartItemCooldown = 176,
+    DeathInfo = 189,
     RequestNetworkSettings = 193,
 
     // Unknown/Other

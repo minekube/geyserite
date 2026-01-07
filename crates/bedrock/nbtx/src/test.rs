@@ -138,14 +138,14 @@ fn read_write_bigtest() {
         short_test: i16,
     }
 
-    let mut big_test_nbt = Cursor::new(BIG_TEST_NBT.as_ref());
+    let mut big_test_nbt = Cursor::new(BIG_TEST_NBT);
     let decoded: AllTypes = from_be_bytes(&mut big_test_nbt).unwrap();
 
     let encoded = to_bytes::<BigEndian>(&decoded).unwrap();
     let mut encoded = Cursor::new(encoded.as_slice());
     let _decoded2: AllTypes = from_be_bytes(&mut encoded).unwrap();
 
-    let mut big_test_nbt = Cursor::new(BIG_TEST_NBT.as_ref());
+    let mut big_test_nbt = Cursor::new(BIG_TEST_NBT);
     let value: Value = from_be_bytes(&mut big_test_nbt).unwrap();
 
     let value_encoded = to_bytes::<NetworkLittleEndian>(&value).unwrap();

@@ -5,17 +5,15 @@
 //!
 //! Handles entity velocity updates from the Java server.
 
-use bedrockrs_proto::v786::types::ActorRuntimeID;
-use bedrockrs_proto::v786::packets::SetActorMotionPacket;
-use bedrockrs_proto::v786::GamePackets;
+use bedrock_protocol_rs::packet::{SetEntityMotionPacket, Vector3f};
 
 use geyserite_protocol_java::packets::clientbound::ClientboundSetEntityMotionPacket;
 
-use crate::entity::{Entity, Vec3f};
+use crate::entity::{Entity, Vec3f as EntityVec3f};
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// Translates Java entity motion packets to Bedrock SetActorMotion packets
+/// Translates Java entity motion packets to Bedrock SetEntityMotion packets
 pub struct JavaSetEntityMotionTranslator;
 
 impl PacketTranslator<ClientboundSetEntityMotionPacket> for JavaSetEntityMotionTranslator {
@@ -30,7 +28,7 @@ impl PacketTranslator<ClientboundSetEntityMotionPacket> for JavaSetEntityMotionT
         };
 
         // Update entity velocity state
-        let motion = Vec3f::new(
+        let motion = EntityVec3f::new(
             packet.velocity_x as f32,
             packet.velocity_y as f32,
             packet.velocity_z as f32,
@@ -43,12 +41,12 @@ impl PacketTranslator<ClientboundSetEntityMotionPacket> for JavaSetEntityMotionT
         // These require entity type checking which we'll add with LivingEntity types
 
         // Send Bedrock packet
-        let motion_packet = SetActorMotionPacket {
-            target_runtime_id: ActorRuntimeID(entity.geyser_id()),
-            motion: motion.to_vek(),
-            server_tick: 0, // TODO: Get actual server tick from session
-        };
+        let motion_packet = SetEntityMotionPacket::with_tick(
+            entity.geyser_id(),
+            Vector3f::new(motion.x, motion.y, motion.z),
+            session.world_cache().world_ticks() as u64,
+        );
 
-        session.queue_upstream_packet(GamePackets::SetActorMotion(motion_packet));
+        session.send_packet(&motion_packet);
     }
 }

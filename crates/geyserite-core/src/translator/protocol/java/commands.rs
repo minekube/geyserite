@@ -6,7 +6,12 @@
 //! Handles the server command tree sent during configuration phase.
 //! Converts Java Brigadier command format to Bedrock's AvailableCommandsPacket.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
+
+use bedrock_protocol_rs::packet::{
+    AvailableCommandsPacket, CommandData, CommandOverloadData, CommandParamData,
+    CommandPermissionLevel,
+};
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -187,29 +192,14 @@ pub struct JavaCommandsTranslator;
 
 impl PacketTranslator<ClientboundCommandsPacket> for JavaCommandsTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundCommandsPacket) {
-        use bedrockrs_proto::v786::enums::CommandPermissionLevel;
-        use bedrockrs_proto::v786::packets::{
-            AvailableCommandsPacket, CommandsEntry, OverloadsEntry, ParameterDataEntry,
-        };
-        use bedrockrs_proto::v786::GamePackets;
-
         // Check if command suggestions are disabled
-        // TODO: Read from config
-        let command_suggestions_enabled = true;
+        let command_suggestions_enabled = session.command_suggestions_enabled();
 
         if !command_suggestions_enabled {
             tracing::debug!("Not sending command suggestions as they are disabled");
             // Send empty commands packet
-            let empty_packet = AvailableCommandsPacket {
-                enum_values: Vec::new(),
-                post_fixes: Vec::new(),
-                enum_data: Vec::new(),
-                chained_sub_command_data: Vec::new(),
-                commands: Vec::new(),
-                soft_enums: Vec::new(),
-                constraints: Vec::new(),
-            };
-            session.queue_upstream_packet(GamePackets::AvailableCommands(empty_packet));
+            let empty_packet = AvailableCommandsPacket::new();
+            session.send_packet(&empty_packet);
             return;
         }
 
@@ -247,17 +237,16 @@ impl PacketTranslator<ClientboundCommandsPacket> for JavaCommandsTranslator {
                 // Build Bedrock command entry
                 // For now, create a simple entry with no parameters
                 // Full implementation would parse the argument tree
-                let command_entry = CommandsEntry {
+                let command_entry = CommandData {
                     name: name.clone(),
                     description: String::new(), // Java doesn't send descriptions
-                    flags: 0,
-                    permission_level: if child.is_allows_restricted() {
+                    flags: HashSet::new(),
+                    permission: if child.is_allows_restricted() {
                         CommandPermissionLevel::GameDirectors
                     } else {
                         CommandPermissionLevel::Any
                     },
-                    alias_enum: -1, // No aliases
-                    chained_sub_command_indices: Vec::new(),
+                    aliases: None, // No aliases
                     overloads: build_command_overloads(child, nodes),
                 };
                 bedrock_commands.push(command_entry);
@@ -269,21 +258,13 @@ impl PacketTranslator<ClientboundCommandsPacket> for JavaCommandsTranslator {
             bedrock_commands.len()
         );
 
-        // Store known commands in session
-        // TODO: session.set_known_commands(known_commands);
+        // Store known commands in session for potential future use
+        session.set_known_commands(packet.nodes.clone(), packet.root_index);
 
         // Build and send AvailableCommandsPacket
-        let commands_packet = AvailableCommandsPacket {
-            enum_values: Vec::new(), // TODO: Populate with argument enums
-            post_fixes: Vec::new(),
-            enum_data: Vec::new(),
-            chained_sub_command_data: Vec::new(),
-            commands: bedrock_commands,
-            soft_enums: Vec::new(), // TODO: Add dynamic enums like player names
-            constraints: Vec::new(),
-        };
+        let commands_packet = AvailableCommandsPacket::with_commands(bedrock_commands);
 
-        session.queue_upstream_packet(GamePackets::AvailableCommands(commands_packet));
+        session.send_packet(&commands_packet);
     }
 }
 
@@ -291,16 +272,14 @@ impl PacketTranslator<ClientboundCommandsPacket> for JavaCommandsTranslator {
 fn build_command_overloads(
     command_node: &CommandNode,
     all_nodes: &[CommandNode],
-) -> Vec<bedrockrs_proto::v786::packets::OverloadsEntry> {
-    use bedrockrs_proto::v786::packets::{OverloadsEntry, ParameterDataEntry};
-
+) -> Vec<CommandOverloadData> {
     let mut overloads = Vec::new();
 
     // If the command itself is executable without arguments, add an empty overload
     if command_node.is_executable() {
-        overloads.push(OverloadsEntry {
-            is_chaining: false,
-            parameter_data: Vec::new(),
+        overloads.push(CommandOverloadData {
+            chaining: false,
+            parameters: Vec::new(),
         });
     }
 
@@ -320,9 +299,9 @@ fn build_command_overloads(
 
     // Ensure at least one overload exists
     if overloads.is_empty() {
-        overloads.push(OverloadsEntry {
-            is_chaining: false,
-            parameter_data: Vec::new(),
+        overloads.push(CommandOverloadData {
+            chaining: false,
+            parameters: Vec::new(),
         });
     }
 
@@ -333,31 +312,33 @@ fn build_command_overloads(
 fn build_parameter_chain(
     node: &CommandNode,
     all_nodes: &[CommandNode],
-    current_params: &mut Vec<bedrockrs_proto::v786::packets::ParameterDataEntry>,
-    overloads: &mut Vec<bedrockrs_proto::v786::packets::OverloadsEntry>,
+    current_params: &mut Vec<CommandParamData>,
+    overloads: &mut Vec<CommandOverloadData>,
 ) {
-    use bedrockrs_proto::v786::packets::{OverloadsEntry, ParameterDataEntry};
-
     // Add this node's parameter if it's an argument
     if node.is_argument() {
         if let Some(ref name) = node.name {
-            let parse_symbol = java_parser_to_bedrock_symbol(node.parser);
+            let param_type = java_parser_to_bedrock_param_type(node.parser);
 
-            current_params.push(ParameterDataEntry {
+            current_params.push(CommandParamData {
                 name: name.clone(),
-                parse_symbol,
-                is_optional: !node.is_executable() && node.children.is_empty(),
+                optional: !node.is_executable() && node.children.is_empty(),
+                enum_data: None,
+                param_type,
+                postfix: None,
                 options: 0,
             });
         }
     } else if node.is_literal() {
         // Literals become string parameters with fixed values
         if let Some(ref name) = node.name {
-            current_params.push(ParameterDataEntry {
+            current_params.push(CommandParamData {
                 name: name.clone(),
-                // Literal type in Bedrock (string enum or soft enum)
-                parse_symbol: 0x100000 | 0x10, // VALID | STRING
-                is_optional: false,
+                // Literal type in Bedrock (string type)
+                param_type: 0x10, // STRING
+                optional: false,
+                enum_data: None,
+                postfix: None,
                 options: 0,
             });
         }
@@ -365,9 +346,9 @@ fn build_parameter_chain(
 
     // If this node is executable, save current parameter chain as an overload
     if node.is_executable() {
-        overloads.push(OverloadsEntry {
-            is_chaining: false,
-            parameter_data: current_params.clone(),
+        overloads.push(CommandOverloadData {
+            chaining: false,
+            parameters: current_params.clone(),
         });
     }
 
@@ -387,32 +368,30 @@ fn build_parameter_chain(
     }
 }
 
-/// Convert Java command parser type to Bedrock parse symbol
-fn java_parser_to_bedrock_symbol(parser: Option<CommandParser>) -> u32 {
-    // Bedrock parse symbols are a combination of:
-    // - Type ID in lower bits
-    // - Flags in upper bits (VALID=0x100000, ENUM=0x200000, POSTFIX=0x1000000)
-    const VALID: u32 = 0x100000;
-
+/// Convert Java command parser type to Bedrock param type
+///
+/// Note: The VALID flag (0x100000) is added by the serializer when writing
+/// the param_type to the wire. We only store the base type ID here.
+fn java_parser_to_bedrock_param_type(parser: Option<CommandParser>) -> i32 {
     match parser {
-        Some(CommandParser::Bool) => VALID | 0x00,        // BOOL
-        Some(CommandParser::Integer) => VALID | 0x01,     // INT
-        Some(CommandParser::Float) => VALID | 0x02,       // FLOAT
-        Some(CommandParser::Double) => VALID | 0x02,      // FLOAT (Bedrock doesn't distinguish)
-        Some(CommandParser::String) => VALID | 0x10,      // STRING
-        Some(CommandParser::Entity) => VALID | 0x06,      // TARGET
-        Some(CommandParser::GameProfile) => VALID | 0x06, // TARGET
-        Some(CommandParser::BlockPos) => VALID | 0x08,    // BLOCK_POSITION (INT_POSITION)
-        Some(CommandParser::Vec3) => VALID | 0x07,        // POSITION (FLOAT_POSITION)
-        Some(CommandParser::Message) => VALID | 0x0D,     // MESSAGE
-        Some(CommandParser::NbtCompoundTag) => VALID | 0x1B, // JSON (rough equivalent)
-        Some(CommandParser::BlockState) => VALID | 0x25,  // BLOCK_STATE
-        Some(CommandParser::ItemStack) => VALID | 0x10,   // STRING (item names)
-        Some(CommandParser::ResourceLocation) => VALID | 0x10, // STRING
-        Some(CommandParser::Operation) => VALID | 0x25,   // OPERATOR
-        Some(CommandParser::Component) => VALID | 0x1B,   // JSON
-        Some(CommandParser::Long) => VALID | 0x01,        // INT (Bedrock doesn't have long)
-        _ => VALID | 0x10,                                // Default to STRING
+        Some(CommandParser::Bool) => 0x00,        // BOOL
+        Some(CommandParser::Integer) => 0x01,     // INT
+        Some(CommandParser::Float) => 0x02,       // FLOAT
+        Some(CommandParser::Double) => 0x02,      // FLOAT (Bedrock doesn't distinguish)
+        Some(CommandParser::String) => 0x10,      // STRING
+        Some(CommandParser::Entity) => 0x06,      // TARGET
+        Some(CommandParser::GameProfile) => 0x06, // TARGET
+        Some(CommandParser::BlockPos) => 0x08,    // BLOCK_POSITION (INT_POSITION)
+        Some(CommandParser::Vec3) => 0x07,        // POSITION (FLOAT_POSITION)
+        Some(CommandParser::Message) => 0x0D,     // MESSAGE
+        Some(CommandParser::NbtCompoundTag) => 0x1B, // JSON (rough equivalent)
+        Some(CommandParser::BlockState) => 0x25,  // BLOCK_STATE
+        Some(CommandParser::ItemStack) => 0x10,   // STRING (item names)
+        Some(CommandParser::ResourceLocation) => 0x10, // STRING
+        Some(CommandParser::Operation) => 0x25,   // OPERATOR
+        Some(CommandParser::Component) => 0x1B,   // JSON
+        Some(CommandParser::Long) => 0x01,        // INT (Bedrock doesn't have long)
+        _ => 0x10,                                // Default to STRING
     }
 }
 

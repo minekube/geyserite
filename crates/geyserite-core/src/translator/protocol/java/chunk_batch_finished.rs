@@ -22,10 +22,6 @@ impl PacketTranslator<ClientboundChunkBatchFinishedPacket> for JavaChunkBatchFin
 
         // Send acknowledgement to the Java server
         // Using a fixed value of 20 chunks per tick (same as Java Geyser)
-        // TODO: Queue via downstream session event loop:
-        // session.queue_downstream_action(|ds| async move {
-        //     ds.send_chunk_batch_received(20.0).await;
-        // });
-        let _ = session; // Suppress unused warning until downstream sending is implemented
+        session.send_chunk_batch_received(20.0);
     }
 }

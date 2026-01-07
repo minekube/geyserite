@@ -27,6 +27,7 @@ pub mod item_stack_request;
 pub mod lectern_update;
 pub mod level_sound_event;
 pub mod mob_equipment;
+pub mod modal_form_response;
 pub mod move_player;
 pub mod network_stack_latency;
 pub mod packet_violation_warning;
@@ -68,8 +69,10 @@ pub use player_auth_input::{
 
 // Action translators
 pub use player_action::{
-    BedrockPlayerActionTranslator, BlockFace, PlayerActionType, ServerboundPlayerActionPacket,
+    BedrockPlayerActionTranslator, BlockFace, ServerboundPlayerActionPacket,
 };
+// Re-export PlayerActionType from bedrock-protocol-rs for convenience
+pub use bedrock_protocol_rs::packet::PlayerActionType;
 pub use interact::{BedrockInteractTranslator, InteractAction, ServerboundInteractPacket};
 
 // Inventory translators
@@ -133,6 +136,9 @@ pub use set_local_player_as_initialized::{
     BedrockSetLocalPlayerAsInitializedTranslator, ServerboundSetLocalPlayerAsInitializedPacket,
 };
 pub use network_stack_latency::BedrockNetworkStackLatencyTranslator;
+
+// Form/dialog translators
+pub use modal_form_response::BedrockModalFormResponseTranslator;
 
 // Position tracking/crafter translators
 pub use position_tracking_db_client_request::{

@@ -298,9 +298,7 @@ impl LivingEntity {
 
     /// Set off hand
     pub fn set_offhand(&self, stack: GeyserItemStack) {
-        self.equipment
-            .write()
-            .insert(EquipmentSlot::OffHand, stack);
+        self.equipment.write().insert(EquipmentSlot::OffHand, stack);
     }
 
     /// Switch hands
@@ -389,9 +387,39 @@ impl Entity for LivingEntity {
     fn bedrock_entity_type(&self) -> &'static str {
         self.entity_type
     }
+
+    fn is_living_entity(&self) -> bool {
+        true
+    }
+
+    fn set_equipment_slot(&self, slot: EquipmentSlot, item: GeyserItemStack) -> bool {
+        match slot {
+            EquipmentSlot::Helmet => self.set_helmet(item),
+            EquipmentSlot::Chestplate => self.set_chestplate(item),
+            EquipmentSlot::Leggings => self.set_leggings(item),
+            EquipmentSlot::Boots => self.set_boots(item),
+            EquipmentSlot::Body => self.set_body(item),
+            EquipmentSlot::Saddle => self.set_saddle(item),
+            EquipmentSlot::MainHand => self.set_hand(item),
+            EquipmentSlot::OffHand => self.set_offhand(item),
+        }
+        true
+    }
+
+    fn update_armor(&self, session: &GeyserSession) {
+        LivingEntity::update_armor(self, session);
+    }
+
+    fn update_main_hand(&self, session: &GeyserSession) {
+        LivingEntity::update_main_hand(self, session);
+    }
+
+    fn update_off_hand(&self, session: &GeyserSession) {
+        LivingEntity::update_off_hand(self, session);
+    }
 }
 
-/// Send MobArmorEquipmentPacket to Bedrock client
+/// Send MobArmorEquipmentPacket to Bedrock client with full item translation
 fn send_mob_armor_equipment(
     session: &GeyserSession,
     runtime_id: u64,
@@ -401,88 +429,102 @@ fn send_mob_armor_equipment(
     boots: &GeyserItemStack,
     body: &GeyserItemStack,
 ) {
-    use bedrockrs_proto::v786::packets::MobArmorEquipmentPacket;
-    use bedrockrs_proto::v786::types::ActorRuntimeID;
-    use bedrockrs_proto::v786::GamePackets;
+    use bedrock_protocol_rs::packet::MobArmorEquipmentPacket;
 
-    let packet = MobArmorEquipmentPacket {
-        target_runtime_id: ActorRuntimeID(runtime_id),
-        head: item_to_network_descriptor(helmet),
-        torso: item_to_network_descriptor(chestplate),
-        legs: item_to_network_descriptor(leggings),
-        feet: item_to_network_descriptor(boots),
-        body: item_to_network_descriptor(body),
-    };
+    let packet = MobArmorEquipmentPacket::new(runtime_id)
+        .with_helmet(item_to_item_data_with_session(session, helmet))
+        .with_chestplate(item_to_item_data_with_session(session, chestplate))
+        .with_leggings(item_to_item_data_with_session(session, leggings))
+        .with_boots(item_to_item_data_with_session(session, boots))
+        .with_body(item_to_item_data_with_session(session, body));
 
-    session.queue_upstream_packet(GamePackets::MobArmorEquipment(packet));
+    session.send_packet(&packet);
 }
 
-/// Send MobEquipmentPacket for main hand
-fn send_mob_equipment_main_hand(
-    session: &GeyserSession,
-    runtime_id: u64,
-    item: &GeyserItemStack,
-) {
-    use bedrockrs_proto::v786::enums::ContainerID;
-    use bedrockrs_proto::v786::packets::MobEquipmentPacket;
-    use bedrockrs_proto::v786::types::ActorRuntimeID;
-    use bedrockrs_proto::v786::GamePackets;
+/// Send MobEquipmentPacket for main hand with full item translation
+fn send_mob_equipment_main_hand(session: &GeyserSession, runtime_id: u64, item: &GeyserItemStack) {
+    use bedrock_protocol_rs::packet::MobEquipmentPacket;
 
-    let packet = MobEquipmentPacket {
-        target_runtime_id: ActorRuntimeID(runtime_id),
-        item: item_to_network_descriptor(item),
-        slot: 0,
-        selected_slot: -1,
-        container_id: ContainerID::Inventory,
-    };
+    // ContainerId::Inventory = 0
+    let packet = MobEquipmentPacket::new(runtime_id, item_to_item_data_with_session(session, item))
+        .with_inventory_slot(0)
+        .with_hotbar_slot(0)
+        .with_container_id(0); // Inventory
 
-    session.queue_upstream_packet(GamePackets::MobEquipment(packet));
+    session.send_packet(&packet);
 }
 
-/// Send MobEquipmentPacket for off hand
-fn send_mob_equipment_off_hand(
-    session: &GeyserSession,
-    runtime_id: u64,
-    item: &GeyserItemStack,
-) {
-    use bedrockrs_proto::v786::enums::ContainerID;
-    use bedrockrs_proto::v786::packets::MobEquipmentPacket;
-    use bedrockrs_proto::v786::types::ActorRuntimeID;
-    use bedrockrs_proto::v786::GamePackets;
+/// Send MobEquipmentPacket for off hand with full item translation
+fn send_mob_equipment_off_hand(session: &GeyserSession, runtime_id: u64, item: &GeyserItemStack) {
+    use bedrock_protocol_rs::packet::MobEquipmentPacket;
 
-    let packet = MobEquipmentPacket {
-        target_runtime_id: ActorRuntimeID(runtime_id),
-        item: item_to_network_descriptor(item),
-        slot: 0,
-        selected_slot: -1,
-        container_id: ContainerID::Offhand,
-    };
+    // ContainerId::Offhand = 119
+    let packet = MobEquipmentPacket::new(runtime_id, item_to_item_data_with_session(session, item))
+        .with_inventory_slot(0)
+        .with_hotbar_slot(0)
+        .with_container_id(119); // Offhand
 
-    session.queue_upstream_packet(GamePackets::MobEquipment(packet));
+    session.send_packet(&packet);
 }
 
-/// Convert a GeyserItemStack to NetworkItemStackDescriptor
+/// Convert a GeyserItemStack to ItemData for Bedrock
 ///
-/// TODO: This is a simplified version. Full implementation needs item translation.
-fn item_to_network_descriptor(
-    item: &GeyserItemStack,
-) -> bedrockrs_proto::v786::types::NetworkItemStackDescriptor {
-    use bedrockrs_proto::v786::types::NetworkItemStackDescriptor;
+/// This uses a simplified translation approach since we don't have session context.
+/// For proper translation with NBT data, use ItemTranslator with a GeyserSession.
+fn item_to_item_data(item: &GeyserItemStack) -> bedrock_protocol_rs::packet::ItemData {
+    use bedrock_protocol_rs::packet::ItemData;
 
     if item.is_empty() {
-        // Empty/air item
-        NetworkItemStackDescriptor::air()
-    } else {
-        // TODO: Proper item translation through ItemTranslator
-        // For now, create a basic descriptor
-        NetworkItemStackDescriptor::from_runtime_id(
-            item.java_id(), // This should be Bedrock runtime ID after translation
-            item.amount() as u16,
-            0, // aux value/damage
-            item.net_id(),
-            0, // block runtime ID
-        )
+        return ItemData::air();
     }
+
+    // Get damage value from components if present
+    let damage = item.components().and_then(|c| c.damage).unwrap_or(0) as u16;
+
+    // Create basic item data
+    // Note: For full translation with NBT, use ItemTranslator::translate_to_bedrock
+    // which requires session context for item mappings and locale
+    ItemData::new(item.java_id(), item.amount() as u8, damage as i32)
+}
+
+/// Convert a GeyserItemStack to ItemData with session context for full translation
+///
+/// This provides proper Java->Bedrock item translation including NBT.
+pub fn item_to_item_data_with_session(
+    session: &GeyserSession,
+    item: &GeyserItemStack,
+) -> bedrock_protocol_rs::packet::ItemData {
+    use crate::translator::item::ItemTranslator;
+    use bedrock_protocol_rs::packet::ItemData;
+
+    if item.is_empty() {
+        return ItemData::air();
+    }
+
+    // Use ItemTranslator for full translation
+    let bedrock_data = ItemTranslator::translate_to_bedrock(session, item);
+
+    // Convert BedrockItemData to the protocol's ItemData
+    let mut item_data = ItemData::new(
+        bedrock_data.runtime_id,
+        bedrock_data.count as u8,
+        bedrock_data.damage as i32,
+    );
+
+    // Set block runtime ID if this is a block item
+    if bedrock_data.block_runtime_id != 0 {
+        item_data.block_runtime_id = bedrock_data.block_runtime_id;
+    }
+
+    // Set NBT if present (serialize to bytes)
+    if let Some(ref nbt) = bedrock_data.nbt {
+        // Serialize NBT to bytes for the protocol
+        if let Ok(bytes) = nbtx::to_net_bytes(nbt) {
+            item_data.nbt_data = bytes;
+        }
+    }
+
+    item_data
 }
 
 #[cfg(test)]

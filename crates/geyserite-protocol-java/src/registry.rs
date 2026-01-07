@@ -116,7 +116,7 @@ impl PacketRegistry {
 
     /// Create a clientbound packet from ID and bytes
     pub fn create_clientbound_packet(&self, id: i32, buf: &mut Bytes) -> Result<BoxedPacket> {
-        let def = self.clientbound.get(&id).ok_or_else(|| {
+        let def = self.clientbound.get(&id).ok_or({
             crate::error::JavaProtocolError::UnknownPacket(id)
         })?;
         def.new_instance(buf)
@@ -124,7 +124,7 @@ impl PacketRegistry {
 
     /// Create a serverbound packet from ID and bytes
     pub fn create_serverbound_packet(&self, id: i32, buf: &mut Bytes) -> Result<BoxedPacket> {
-        let def = self.serverbound.get(&id).ok_or_else(|| {
+        let def = self.serverbound.get(&id).ok_or({
             crate::error::JavaProtocolError::UnknownPacket(id)
         })?;
         def.new_instance(buf)

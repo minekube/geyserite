@@ -8,7 +8,11 @@
 
 use std::collections::HashMap;
 
+use bedrock_protocol_rs::packet::InventorySlotPacket;
+
+use crate::inventory::item_stack::GeyserItemStack;
 use crate::session::GeyserSession;
+use crate::translator::item::ItemTranslator;
 use crate::translator::PacketTranslator;
 
 /// Item stack for inventory slot
@@ -36,20 +40,18 @@ pub struct JavaSetPlayerInventoryTranslator;
 
 impl PacketTranslator<ClientboundSetPlayerInventoryPacket> for JavaSetPlayerInventoryTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundSetPlayerInventoryPacket) {
-        let mut slot = packet.slot;
+        let mut slot = packet.slot as usize;
 
         // As of 1.21.3 - can be replicated in vanilla server survival by picking
         // an item in-world in your inventory not in your hotbar.
         // Slots 0-8 are hotbar, need to apply offset
-        if slot >= 0 && slot <= 8 {
-            // TODO: slot = session.player_inventory().offset_for_hotbar(slot);
-            slot += 36; // Hotbar is at the end of inventory in Bedrock
+        if slot <= 8 {
+            slot = session.player_inventory().read().offset_for_hotbar(slot);
         }
 
         // Validate slot is within bounds
-        // TODO: let inventory_size = session.player_inventory().size();
-        let inventory_size = 46; // Standard player inventory size
-        if slot as usize >= inventory_size {
+        let inventory_size = session.player_inventory().read().size();
+        if slot >= inventory_size {
             tracing::warn!(
                 "SetPlayerInventoryPacket sent with slot {} that exceeds inventory size {}",
                 packet.slot,
@@ -59,16 +61,24 @@ impl PacketTranslator<ClientboundSetPlayerInventoryPacket> for JavaSetPlayerInve
         }
 
         // Create GeyserItemStack from packet contents
-        // TODO: let new_item = GeyserItemStack::from(packet.contents);
-
-        // Initialize bundle cache if the item is a bundle
-        // TODO: session.bundle_cache().initialize(&new_item);
+        let new_item = match &packet.contents {
+            Some(item) => GeyserItemStack::new(item.item_id, item.count),
+            None => GeyserItemStack::EMPTY,
+        };
 
         // Set the item in the player inventory
-        // TODO: session.player_inventory().set_item(slot, new_item, session);
+        session.player_inventory().write().set_item(slot, new_item.clone());
 
-        // Update the slot display on Bedrock
-        // TODO: session.player_inventory_holder().update_slot(slot);
+        // TODO: Initialize bundle cache if the item is a bundle
+        // session.bundle_cache().initialize(&new_item);
+
+        // Translate item to Bedrock format and send InventorySlotPacket
+        let bedrock_item = ItemTranslator::translate_to_bedrock(session, &new_item);
+        let item_data = bedrock_item.to_item_data();
+
+        // Container ID 0 is the player inventory
+        let slot_packet = InventorySlotPacket::new(0, slot as u32, item_data);
+        session.send_packet(&slot_packet);
 
         if let Some(ref item) = packet.contents {
             tracing::debug!(

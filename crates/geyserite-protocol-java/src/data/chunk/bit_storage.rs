@@ -57,7 +57,7 @@ impl BitStorage {
 
         let max_value = (1i64 << bits_per_entry) - 1;
         let values_per_long = 64 / bits_per_entry as usize;
-        let expected_length = (size + values_per_long - 1) / values_per_long;
+        let expected_length = size.div_ceil(values_per_long);
 
         let data = match data {
             Some(mut d) => {

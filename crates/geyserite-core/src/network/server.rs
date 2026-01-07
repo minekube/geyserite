@@ -7,8 +7,7 @@ use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
-use bedrockrs_proto::connection::Connection;
-use bedrockrs_proto::listener::Listener;
+use bedrock_protocol_rs::network::{Connection, Listener};
 use parking_lot::RwLock;
 use tokio::sync::mpsc;
 use tracing::{debug, error, info, warn};
@@ -22,7 +21,7 @@ pub const SERVER_NAME: &str = "Geyserite";
 /// Bedrock server that listens for and handles incoming connections
 ///
 /// Based on Java Geyser's GeyserServer class which uses Netty + CloudburstMC Protocol.
-/// This Rust implementation uses bedrockrs_proto with rak-rs for RakNet.
+/// This Rust implementation uses bedrock-protocol-rs with rak-rs for RakNet.
 pub struct GeyserServer {
     /// The underlying Bedrock listener
     listener: Option<Listener>,
@@ -142,7 +141,7 @@ impl GeyserServer {
             match listener.accept().await {
                 Ok(connection) => {
                     self.connection_attempts.fetch_add(1, Ordering::Relaxed);
-                    let addr = *connection.get_socket_addr();
+                    let addr = connection.address();
 
                     if self.on_connection_request(&addr) {
                         debug!("Accepted connection from {}", addr);

@@ -1,41 +1,54 @@
 //! Java disconnect translator
 //!
+//! Ported from: org/geysermc/geyser/session/GeyserSession.java (disconnect handling)
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/GeyserSession.java
+//!
 //! Handles disconnect packets from the Java server by closing the session
 //! and forwarding the disconnect reason to the Bedrock client.
 
-use bedrockrs_proto::v786::enums::ConnectionFailReason;
-use bedrockrs_proto::v786::packets::{DisconnectPacket, DisconnectMessage};
-use bedrockrs_proto::v786::GamePackets;
+use bedrock_protocol_rs::packet::{DisconnectPacket, DisconnectFailReason};
 
 use geyserite_protocol_java::packets::clientbound::ClientboundDisconnectPacket;
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
+use crate::translator::text::convert_message_lenient;
 
 /// Translates Java disconnect packets
 ///
 /// When the Java server disconnects us, we need to forward that
 /// to the Bedrock client and close the session.
+///
+/// The disconnect reason comes as a JSON text component which must be
+/// parsed and converted to Bedrock's legacy formatting codes.
 pub struct JavaDisconnectTranslator;
 
 impl PacketTranslator<ClientboundDisconnectPacket> for JavaDisconnectTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundDisconnectPacket) {
-        // TODO: Parse JSON text component and convert to Bedrock format
-        // For now, use the raw JSON as the reason
-        let reason = packet.reason.clone();
+        // Parse JSON text component and convert to Bedrock format
+        // The reason can be:
+        // - Plain text string
+        // - JSON object like {"text": "Reason"}
+        // - JSON object like {"translate": "disconnect.kicked"}
+        // - Complex nested components with colors and formatting
+        let locale = session.locale();
+        let reason = convert_message_lenient(&packet.reason, &locale);
 
-        tracing::info!("Received disconnect from Java server: {}", reason);
+        tracing::info!(
+            "Received disconnect from Java server: {} (raw: {})",
+            reason,
+            packet.reason
+        );
 
         // Send disconnect packet to Bedrock client
         let disconnect_packet = DisconnectPacket {
-            reason: ConnectionFailReason::Unknown,
-            message: Some(DisconnectMessage {
-                kick_message: reason.clone(),
-                filtered_message: reason,
-            }),
+            reason: DisconnectFailReason::Unknown,
+            message_skipped: false,
+            kick_message: reason.clone(),
+            filtered_message: reason,
         };
 
-        session.queue_upstream_packet_immediately(GamePackets::Disconnect(disconnect_packet));
+        session.send_packet(&disconnect_packet);
 
         // Mark session as closed
         // Note: The actual close will be handled by the session manager

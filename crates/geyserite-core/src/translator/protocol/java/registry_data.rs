@@ -331,6 +331,7 @@ fn parse_biome_data(data: &Option<HashMap<String, RegistryValue>>) -> BiomeData 
     BiomeData {
         id: String::new(),
         registry_id: 0,
+        bedrock_id: 1, // Will be set when biome is registered
         temperature: get_float_or(data, "temperature", 0.8),
         downfall: get_float_or(data, "downfall", 0.4),
         has_precipitation: get_bool(data, "has_precipitation"),

@@ -6,10 +6,7 @@
 //! Handles hurt animation packets - plays damage/hurt animation on entities.
 //! This packet was added in newer protocol versions and triggers the red flash + knockback animation.
 
-use bedrockrs_proto::v786::enums::ActorEvent;
-use bedrockrs_proto::v786::packets::ActorEventPacket;
-use bedrockrs_proto::v786::types::ActorRuntimeID;
-use bedrockrs_proto::v786::GamePackets;
+use bedrock_protocol_rs::packet::{EntityEventPacket, EntityEventType};
 
 use geyserite_protocol_java::packets::clientbound::ClientboundHurtAnimationPacket;
 
@@ -36,9 +33,9 @@ impl PacketTranslator<ClientboundHurtAnimationPacket> for JavaHurtAnimationTrans
         drop(entity_cache);
 
         // Send hurt animation as HURT event
-        let event_packet = ActorEventPacket {
-            target_runtime_id: ActorRuntimeID(geyser_id),
-            event_id: ActorEvent::Hurt,
+        let event_packet = EntityEventPacket {
+            runtime_entity_id: geyser_id,
+            event_type: EntityEventType::Hurt,
             data: 0,
         };
 
@@ -49,10 +46,6 @@ impl PacketTranslator<ClientboundHurtAnimationPacket> for JavaHurtAnimationTrans
             packet.yaw
         );
 
-        if session.is_spawned() {
-            session.queue_upstream_packet(GamePackets::ActorEvent(event_packet));
-        } else {
-            session.queue_post_start_game_packet(GamePackets::ActorEvent(event_packet));
-        }
+        session.send_packet(&event_packet);
     }
 }

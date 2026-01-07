@@ -7,9 +7,10 @@
 //! Emotes are Bedrock-only - Java Edition has no equivalent.
 //! This translator broadcasts emotes to other Bedrock players via SessionManager.
 
+use bedrock_protocol_rs::packet::EmotePacket;
+
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
-use bedrockrs_proto::v786::packets::EmotePacket;
 
 /// Translator for Bedrock emote packets
 pub struct BedrockEmoteTranslator;
@@ -19,10 +20,11 @@ impl PacketTranslator<EmotePacket> for BedrockEmoteTranslator {
         // Emotes are Bedrock-only - Java Edition has no equivalent
         // The implementation broadcasts emotes to other Bedrock players
 
-        // TODO: Check if emotes are enabled in config
-        // if !config.gameplay().emotes_enabled() {
-        //     return;
-        // }
+        // Check if emotes are enabled in config
+        if !session.emotes_enabled() {
+            tracing::trace!("Ignoring emote - emotes disabled in config");
+            return;
+        }
 
         // TODO: Fire a ClientEmoteEvent that can be cancelled
         // let event = ClientEmoteEvent::new(session, packet.emote_id.clone());
@@ -41,7 +43,7 @@ impl PacketTranslator<EmotePacket> for BedrockEmoteTranslator {
 
         tracing::debug!(
             "Player {} (java_id={}) playing emote {} (duration: {})",
-            packet.actor_runtime_id.0,
+            packet.runtime_entity_id,
             java_id,
             emote_id,
             emote_duration
@@ -50,7 +52,7 @@ impl PacketTranslator<EmotePacket> for BedrockEmoteTranslator {
         // Broadcast to all other sessions
         // This requires access to SessionManager which the session has via geyser()
         // In a full implementation:
-        session.broadcast_emote_to_others(java_id, &xuid, &emote_id, emote_duration);
+        session.broadcast_emote_to_others(java_id, &xuid, &emote_id, emote_duration as i32);
     }
 }
 

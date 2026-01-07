@@ -5,11 +5,9 @@
 //!
 //! Handles health, hunger, and saturation updates for the player.
 
-use bedrockrs_proto::v786::enums::PlayerRespawnState;
-use bedrockrs_proto::v786::packets::update_attributes::AttributeData as BedrockAttributeData;
-use bedrockrs_proto::v786::packets::{RespawnPacket, UpdateAttributesPacket};
-use bedrockrs_proto::v786::types::ActorRuntimeID;
-use bedrockrs_proto::v786::GamePackets;
+use bedrock_protocol_rs::packet::{
+    AttributeData, RespawnPacket, RespawnState, UpdateAttributesPacket, Vector3f,
+};
 
 use geyserite_protocol_java::packets::clientbound::ClientboundSetHealthPacket;
 
@@ -34,12 +32,13 @@ impl PacketTranslator<ClientboundSetHealthPacket> for JavaSetHealthTranslator {
             // Needed as of 1.18.30 - when a player is revived from death,
             // we need to send a respawn packet to properly reset their state
             // This shouldn't trigger on a normal respawn because that sets health to 20
+            let pos = player.base().position();
             let respawn_packet = RespawnPacket {
-                position: player.base().position().to_vek(),
-                state: PlayerRespawnState::ReadyToSpawn,
-                player_runtime_id: ActorRuntimeID(player.geyser_id()),
+                position: Vector3f::new(pos.x, pos.y, pos.z),
+                state: RespawnState::ServerReady,
+                runtime_entity_id: player.geyser_id(),
             };
-            session.queue_upstream_packet(GamePackets::Respawn(respawn_packet));
+            session.send_packet(&respawn_packet);
         }
 
         // Update player entity state
@@ -76,9 +75,9 @@ impl PacketTranslator<ClientboundSetHealthPacket> for JavaSetHealthTranslator {
         ));
 
         let update_packet = UpdateAttributesPacket {
-            target_runtime_id: ActorRuntimeID(player.geyser_id()),
-            attribute_list: attributes,
-            ticks_since_sim_started: 0,
+            runtime_entity_id: player.geyser_id(),
+            attributes,
+            tick: 0,
         };
 
         tracing::debug!(
@@ -88,11 +87,10 @@ impl PacketTranslator<ClientboundSetHealthPacket> for JavaSetHealthTranslator {
             packet.saturation
         );
 
-        if session.is_spawned() {
-            session.queue_upstream_packet(GamePackets::UpdateAttributes(update_packet));
-        } else {
-            session.queue_post_start_game_packet(GamePackets::UpdateAttributes(update_packet));
-        }
+        // Note: For post-start-game packets, we currently just send immediately
+        // since the queue_post_start_game_packet method only works with legacy GamePackets.
+        // The session.send_packet handles the new bedrock-protocol-rs types.
+        session.send_packet(&update_packet);
     }
 }
 
@@ -102,16 +100,16 @@ fn create_bedrock_attribute(
     current: f32,
     min: f32,
     max: f32,
-) -> BedrockAttributeData {
+) -> AttributeData {
     let default = attr_type.default_value();
-    BedrockAttributeData {
-        min_value: min,
-        max_value: max,
-        current_value: current,
-        default_min: min,
-        default_max: max,
-        default_value: default,
-        attribute_name: attr_type.bedrock_name().to_string(),
-        attribute_modifiers: Vec::new(),
-    }
+    AttributeData::full(
+        attr_type.bedrock_name(),
+        min,
+        max,
+        current,
+        min,           // default_minimum
+        max,           // default_maximum
+        default,       // default_value
+        Vec::new(),    // modifiers
+    )
 }

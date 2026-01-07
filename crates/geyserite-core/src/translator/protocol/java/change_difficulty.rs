@@ -6,9 +6,7 @@
 //! Handles difficulty changes from the Java server by sending a
 //! SetDifficultyPacket to the Bedrock client.
 
-use bedrockrs_proto::v786::enums::Difficulty;
-use bedrockrs_proto::v786::packets::SetDifficultyPacket;
-use bedrockrs_proto::v786::GamePackets;
+use bedrock_protocol_rs::packet::{SetDifficultyPacket, Difficulty};
 
 use geyserite_protocol_java::packets::clientbound::ClientboundChangeDifficultyPacket;
 
@@ -23,8 +21,9 @@ pub struct JavaChangeDifficultyTranslator;
 
 impl PacketTranslator<ClientboundChangeDifficultyPacket> for JavaChangeDifficultyTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundChangeDifficultyPacket) {
-        // TODO: Store difficulty in world cache
-        // session.world_cache().set_difficulty(packet.difficulty);
+        // Store difficulty in world cache
+        use crate::session::cache::world_cache::Difficulty as CacheDifficulty;
+        session.world_cache().set_difficulty(CacheDifficulty::from_id(packet.difficulty as i32));
 
         // Convert Java difficulty to Bedrock difficulty
         // Java: 0=peaceful, 1=easy, 2=normal, 3=hard
@@ -49,11 +48,9 @@ impl PacketTranslator<ClientboundChangeDifficultyPacket> for JavaChangeDifficult
             packet.difficulty
         );
 
-        let set_difficulty = SetDifficultyPacket {
-            difficulty: bedrock_difficulty,
-        };
+        let set_difficulty = SetDifficultyPacket::new(bedrock_difficulty);
 
-        // Queue the packet to be sent to the Bedrock client
-        session.queue_upstream_packet(GamePackets::SetDifficulty(set_difficulty));
+        // Send the packet to the Bedrock client
+        session.send_packet(&set_difficulty);
     }
 }

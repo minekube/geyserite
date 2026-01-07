@@ -8,10 +8,8 @@
 
 use std::collections::HashMap;
 
-use bedrockrs_proto::v786::enums::ContainerType;
-use bedrockrs_proto::v786::packets::UpdateTradePacket;
-use bedrockrs_proto::v786::types::ActorUniqueID;
-use bedrockrs_proto::v786::GamePackets;
+use bedrock_protocol_rs::packet::{TradeContainerType, UpdateTradePacket};
+use valence_nbt::{Compound, List, Value as NbtValue};
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -142,7 +140,7 @@ impl PacketTranslator<ClientboundMerchantOffersPacket> for JavaMerchantOffersTra
             recipe.insert("priceMultiplierB".to_string(), nbtx::Value::Float(0.0));
 
             // Output item (sell slot)
-            recipe.insert("sell".to_string(), build_item_tag(&trade.result));
+            recipe.insert("sell".to_string(), build_item_tag(session, &trade.result));
 
             // Original buy counts before price adjustments
             let buy_count_a = trade
@@ -169,13 +167,14 @@ impl PacketTranslator<ClientboundMerchantOffersPacket> for JavaMerchantOffersTra
             recipe.insert(
                 "buyA".to_string(),
                 build_buy_item_tag(
+                    session,
                     trade.item_cost_a.as_ref(),
                     trade.special_price_diff,
                     trade.demand,
                     trade.price_multiplier,
                 ),
             );
-            recipe.insert("buyB".to_string(), build_buy_item_tag(trade.item_cost_b.as_ref(), 0, 0, 0.0));
+            recipe.insert("buyB".to_string(), build_buy_item_tag(session, trade.item_cost_b.as_ref(), 0, 0, 0.0));
 
             // Current uses
             recipe.insert("uses".to_string(), nbtx::Value::Int(trade.uses));
@@ -236,26 +235,35 @@ impl PacketTranslator<ClientboundMerchantOffersPacket> for JavaMerchantOffersTra
         data_tags.insert("Recipes".to_string(), nbtx::Value::List(recipes));
         data_tags.insert("TierExpRequirements".to_string(), nbtx::Value::List(exp_tags));
 
-        // Get entity IDs
-        let player_id = session.player_entity().geyser_id() as u64;
-        // TODO: Get trader entity ID from MerchantContainer when implemented
-        let trader_id = 0u64; // Placeholder - needs inventory holder tracking
-
-        // Build and send UpdateTradePacket
-        let update_trade = UpdateTradePacket {
-            container_id: packet.container_id as i8,
-            container_type: ContainerType::Trade,
-            size: 0, // Not used
-            trade_tier,
-            target_actor_id: ActorUniqueID(trader_id),
-            last_trading_player_id: ActorUniqueID(player_id),
-            display_name: "".to_string(), // TODO: Get from MerchantContainer title
-            use_new_trade_ui: true,
-            using_economy_trade: true,
-            data_tags: nbtx::Value::Compound(data_tags),
+        // Serialize NBT to bytes
+        let root_nbt = nbtx::Value::Compound(data_tags);
+        let offers_bytes = match nbtx::to_net_bytes(&root_nbt) {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                tracing::error!("Failed to serialize trade NBT: {}", e);
+                return;
+            }
         };
 
-        session.queue_upstream_packet(GamePackets::UpdateTrade(update_trade));
+        // Get entity IDs
+        let player_id = session.player_entity().geyser_id() as i64;
+        // TODO: Get trader entity ID from MerchantContainer when implemented
+        let trader_id = 0i64; // Placeholder - needs inventory holder tracking
+
+        // Build and send UpdateTradePacket
+        let mut update_trade = UpdateTradePacket::with_trader(
+            packet.container_id as i8,
+            trader_id,
+            player_id,
+            "", // TODO: Get from MerchantContainer title
+        );
+        update_trade.container_type = TradeContainerType::Trading;
+        update_trade.trade_tier = trade_tier;
+        update_trade.new_trading_ui = true;
+        update_trade.using_economy_trade = true;
+        update_trade.offers = offers_bytes;
+
+        session.send_packet(&update_trade);
 
         tracing::debug!(
             "Sent UpdateTradePacket with {} trades, tier={}, max_tier={}",
@@ -267,27 +275,34 @@ impl PacketTranslator<ClientboundMerchantOffersPacket> for JavaMerchantOffersTra
 }
 
 /// Build NBT tag for an item stack
-fn build_item_tag(item: &TradeItemStack) -> nbtx::Value {
+///
+/// `session` is used to look up item mappings for the proper Bedrock identifier.
+fn build_item_tag(session: &GeyserSession, item: &TradeItemStack) -> nbtx::Value {
     if item.item_id <= 0 || item.count <= 0 {
         return nbtx::Value::Compound(HashMap::new()); // Empty compound for air
     }
 
     let mut tag = HashMap::new();
     tag.insert("Count".to_string(), nbtx::Value::Byte(item.count as i8));
-    tag.insert("Damage".to_string(), nbtx::Value::Short(0)); // TODO: Actual damage value
-    // TODO: Get bedrock identifier from item mappings
-    tag.insert(
-        "Name".to_string(),
-        nbtx::Value::String(format!("minecraft:item_{}", item.item_id)),
-    );
+    tag.insert("Damage".to_string(), nbtx::Value::Short(0));
 
-    // TODO: Add NBT tag data if present
+    // Get bedrock identifier from item mappings
+    let bedrock_identifier = session
+        .item_mappings()
+        .get_mapping(item.item_id)
+        .map(|m| m.bedrock_identifier.clone())
+        .unwrap_or_else(|| format!("minecraft:air"));
+
+    tag.insert("Name".to_string(), nbtx::Value::String(bedrock_identifier));
 
     nbtx::Value::Compound(tag)
 }
 
 /// Build NBT tag for a buy item with price adjustments
+///
+/// `session` is used to look up item mappings for the proper Bedrock identifier.
 fn build_buy_item_tag(
+    session: &GeyserSession,
     cost: Option<&VillagerItemCost>,
     special_price: i32,
     demand: i32,
@@ -310,12 +325,16 @@ fn build_buy_item_tag(
 
     let mut tag = HashMap::new();
     tag.insert("Count".to_string(), nbtx::Value::Byte(final_count as i8));
-    tag.insert("Damage".to_string(), nbtx::Value::Short(0)); // TODO: Actual damage value
-    // TODO: Get bedrock identifier from item mappings
-    tag.insert(
-        "Name".to_string(),
-        nbtx::Value::String(format!("minecraft:item_{}", cost.item_id)),
-    );
+    tag.insert("Damage".to_string(), nbtx::Value::Short(0));
+
+    // Get bedrock identifier from item mappings
+    let bedrock_identifier = session
+        .item_mappings()
+        .get_mapping(cost.item_id)
+        .map(|m| m.bedrock_identifier.clone())
+        .unwrap_or_else(|| format!("minecraft:air"));
+
+    tag.insert("Name".to_string(), nbtx::Value::String(bedrock_identifier));
 
     nbtx::Value::Compound(tag)
 }

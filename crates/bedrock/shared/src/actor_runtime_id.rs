@@ -1,23 +1,14 @@
-use bedrockrs_proto_core::error::ProtoCodecError;
-use bedrockrs_proto_core::ProtoCodec;
-use std::io::Cursor;
-use std::mem::size_of;
-use varint_rs::{VarintReader, VarintWriter};
-
-#[derive(Debug, Clone, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash, Default)]
 pub struct ActorRuntimeID(pub u64);
 
-// ProtoCodec
-impl ProtoCodec for ActorRuntimeID {
-    fn proto_serialize(&self, stream: &mut Vec<u8>) -> Result<(), ProtoCodecError> {
-        Ok(stream.write_u64_varint(self.0)?)
+impl From<u64> for ActorRuntimeID {
+    fn from(value: u64) -> Self {
+        Self(value)
     }
+}
 
-    fn proto_deserialize(stream: &mut Cursor<&[u8]>) -> Result<Self, ProtoCodecError> {
-        Ok(Self(stream.read_u64_varint()?))
-    }
-
-    fn get_size_prediction(&self) -> usize {
-        size_of::<u64>()
+impl From<ActorRuntimeID> for u64 {
+    fn from(value: ActorRuntimeID) -> u64 {
+        value.0
     }
 }

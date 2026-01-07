@@ -1,0 +1,234 @@
+//! Packet codec for encoding/decoding Bedrock packets over the network
+//!
+//! Bedrock packets are sent in batches with compression:
+//! 1. Multiple packets are concatenated (each prefixed with varint length)
+//! 2. The batch is compressed (zlib/snappy/none based on settings)
+//! 3. A header byte is prepended indicating compression type
+
+use bytes::{Buf, BufMut, Bytes, BytesMut};
+use flate2::{read::DeflateDecoder, write::DeflateEncoder, Compression};
+use std::io::{Read, Write};
+
+use crate::types::{VarIntRead, VarIntWrite};
+
+/// Compression algorithm used for packet batches
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CompressionAlgorithm {
+    /// No compression (header byte 0xFF)
+    None,
+    /// Zlib/Deflate compression (header byte 0x00)
+    #[default]
+    Zlib,
+    /// Snappy compression (header byte 0x01) - not yet implemented
+    Snappy,
+}
+
+impl CompressionAlgorithm {
+    /// Get the header byte for this compression type
+    pub fn header_byte(&self) -> u8 {
+        match self {
+            CompressionAlgorithm::None => 0xFF,
+            CompressionAlgorithm::Zlib => 0x00,
+            CompressionAlgorithm::Snappy => 0x01,
+        }
+    }
+
+    /// Parse compression type from header byte
+    pub fn from_header_byte(byte: u8) -> Option<Self> {
+        match byte {
+            0xFF => Some(CompressionAlgorithm::None),
+            0x00 => Some(CompressionAlgorithm::Zlib),
+            0x01 => Some(CompressionAlgorithm::Snappy),
+            _ => None,
+        }
+    }
+}
+
+/// Packet codec for encoding/decoding Bedrock packet batches
+#[derive(Debug, Clone)]
+pub struct PacketCodec {
+    /// Compression algorithm to use
+    pub compression: CompressionAlgorithm,
+    /// Compression threshold (packets smaller than this are not compressed)
+    pub compression_threshold: usize,
+    /// Compression level (0-9, higher = better compression but slower)
+    pub compression_level: u32,
+}
+
+impl Default for PacketCodec {
+    fn default() -> Self {
+        Self {
+            compression: CompressionAlgorithm::Zlib,
+            compression_threshold: 256,
+            compression_level: 7,
+        }
+    }
+}
+
+impl PacketCodec {
+    /// Create a new packet codec with default settings
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Create a codec with no compression (for login before compression is negotiated)
+    pub fn uncompressed() -> Self {
+        Self {
+            compression: CompressionAlgorithm::None,
+            compression_threshold: 0,
+            compression_level: 0,
+        }
+    }
+
+    /// Encode a batch of packets into a single network frame
+    ///
+    /// Each packet in the batch is prefixed with its varint length,
+    /// then the batch is optionally compressed.
+    pub fn encode_batch(&self, packets: &[Bytes]) -> Result<Bytes, std::io::Error> {
+        // First, concatenate all packets with length prefixes
+        let mut batch = BytesMut::new();
+        for packet in packets {
+            batch.write_unsigned_var_int(packet.len() as u32);
+            batch.put_slice(packet);
+        }
+
+        // Determine if we should compress
+        let should_compress = self.compression != CompressionAlgorithm::None
+            && batch.len() >= self.compression_threshold;
+
+        if should_compress {
+            match self.compression {
+                CompressionAlgorithm::Zlib => {
+                    let mut encoder = DeflateEncoder::new(
+                        Vec::new(),
+                        Compression::new(self.compression_level),
+                    );
+                    encoder.write_all(&batch)?;
+                    let compressed = encoder.finish()?;
+
+                    let mut result = BytesMut::with_capacity(1 + compressed.len());
+                    result.put_u8(CompressionAlgorithm::Zlib.header_byte());
+                    result.put_slice(&compressed);
+                    Ok(result.freeze())
+                }
+                CompressionAlgorithm::Snappy => {
+                    // Snappy not implemented yet, fall back to no compression
+                    let mut result = BytesMut::with_capacity(1 + batch.len());
+                    result.put_u8(CompressionAlgorithm::None.header_byte());
+                    result.put_slice(&batch);
+                    Ok(result.freeze())
+                }
+                CompressionAlgorithm::None => unreachable!(),
+            }
+        } else {
+            // No compression
+            let mut result = BytesMut::with_capacity(1 + batch.len());
+            result.put_u8(CompressionAlgorithm::None.header_byte());
+            result.put_slice(&batch);
+            Ok(result.freeze())
+        }
+    }
+
+    /// Decode a network frame into individual packets
+    ///
+    /// Returns a vector of raw packet bytes (without length prefixes).
+    pub fn decode_batch(&self, mut data: Bytes) -> Result<Vec<Bytes>, std::io::Error> {
+        if data.is_empty() {
+            return Ok(vec![]);
+        }
+
+        // Read compression header
+        let compression_byte = data.get_u8();
+        let compression = CompressionAlgorithm::from_header_byte(compression_byte)
+            .ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    format!("Unknown compression type: 0x{:02X}", compression_byte),
+                )
+            })?;
+
+        // Decompress if needed
+        let batch_data = match compression {
+            CompressionAlgorithm::None => data,
+            CompressionAlgorithm::Zlib => {
+                let mut decoder = DeflateDecoder::new(data.as_ref());
+                let mut decompressed = Vec::new();
+                decoder.read_to_end(&mut decompressed)?;
+                Bytes::from(decompressed)
+            }
+            CompressionAlgorithm::Snappy => {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::Unsupported,
+                    "Snappy compression not implemented",
+                ));
+            }
+        };
+
+        // Parse individual packets
+        let mut packets = Vec::new();
+        let mut remaining = batch_data;
+
+        while remaining.has_remaining() {
+            let length = remaining
+                .read_unsigned_var_int()
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string()))?
+                as usize;
+
+            if remaining.remaining() < length {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    format!(
+                        "Packet length {} exceeds remaining data {}",
+                        length,
+                        remaining.remaining()
+                    ),
+                ));
+            }
+
+            let packet = remaining.copy_to_bytes(length);
+            packets.push(packet);
+        }
+
+        Ok(packets)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_encode_decode_uncompressed() {
+        let codec = PacketCodec::uncompressed();
+        let packets = vec![
+            Bytes::from_static(&[0x01, 0x02, 0x03]),
+            Bytes::from_static(&[0x04, 0x05]),
+        ];
+
+        let encoded = codec.encode_batch(&packets).unwrap();
+        let decoded = codec.decode_batch(encoded).unwrap();
+
+        assert_eq!(decoded.len(), 2);
+        assert_eq!(decoded[0].as_ref(), &[0x01, 0x02, 0x03]);
+        assert_eq!(decoded[1].as_ref(), &[0x04, 0x05]);
+    }
+
+    #[test]
+    fn test_encode_decode_compressed() {
+        let codec = PacketCodec {
+            compression: CompressionAlgorithm::Zlib,
+            compression_threshold: 0, // Always compress
+            compression_level: 6,
+        };
+
+        // Create a larger packet to test compression
+        let packet_data: Vec<u8> = (0..256).map(|i| (i % 256) as u8).collect();
+        let packets = vec![Bytes::from(packet_data.clone())];
+
+        let encoded = codec.encode_batch(&packets).unwrap();
+        let decoded = codec.decode_batch(encoded).unwrap();
+
+        assert_eq!(decoded.len(), 1);
+        assert_eq!(decoded[0].as_ref(), packet_data.as_slice());
+    }
+}

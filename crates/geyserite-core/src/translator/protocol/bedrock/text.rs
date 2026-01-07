@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use bedrockrs_proto::v786::packets::TextPacket;
+use bedrock_protocol_rs::packet::TextPacket;
 
 use crate::session::GeyserSession;
 use crate::translator::text::{convert_to_plain_text, is_too_long, normalize_space};

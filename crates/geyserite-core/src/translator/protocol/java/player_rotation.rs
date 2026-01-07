@@ -6,12 +6,7 @@
 //! Handles player rotation updates from the Java server.
 //! Updates the player entity's rotation on the Bedrock client.
 
-use bedrockrs_proto::v786::enums::PlayerPositionMode;
-use bedrockrs_proto::v786::packets::MovePlayerPacket;
-use bedrockrs_proto::v786::GamePackets;
-use bedrockrs_shared::actor_runtime_id::ActorRuntimeID;
 use geyserite_protocol_java::packets::clientbound::ClientboundPlayerRotationPacket;
-use vek::{Vec2, Vec3};
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -24,6 +19,8 @@ pub struct JavaPlayerRotationTranslator;
 
 impl PacketTranslator<ClientboundPlayerRotationPacket> for JavaPlayerRotationTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundPlayerRotationPacket) {
+        use bedrock_protocol_rs::packet::{MovePlayerPacket, MoveMode, TeleportationCause, Vector3f};
+
         // y_rot is yaw (horizontal), x_rot is pitch (vertical)
         // Use y_rot for both yaw and head_yaw (they're the same for the session player)
         let player = session.player_entity();
@@ -34,15 +31,16 @@ impl PacketTranslator<ClientboundPlayerRotationPacket> for JavaPlayerRotationTra
 
         // Send MovePlayerPacket to Bedrock client with rotation update
         let move_packet = MovePlayerPacket {
-            player_runtime_id: ActorRuntimeID(session.geyser_id()),
-            position: Vec3::new(pos.x, pos.y, pos.z),
-            rotation: Vec2::new(packet.x_rot, packet.y_rot), // pitch, yaw
-            y_head_rotation: packet.y_rot,
-            position_mode: PlayerPositionMode::Normal,
+            runtime_entity_id: session.geyser_id(),
+            position: Vector3f::new(pos.x, pos.y, pos.z),
+            rotation: Vector3f::new(packet.x_rot, packet.y_rot, packet.y_rot), // pitch, yaw, head_yaw
+            mode: MoveMode::Normal,
             on_ground: player.base().is_on_ground(),
-            riding_runtime_id: ActorRuntimeID(player.vehicle().unwrap_or(0)),
+            riding_runtime_entity_id: player.vehicle().unwrap_or(0),
+            teleportation_cause: TeleportationCause::Unknown,
+            entity_type: 0,
             tick: 0, // Server doesn't provide tick, use 0
         };
-        session.queue_upstream_packet(GamePackets::MovePlayer(move_packet));
+        session.send_packet(&move_packet);
     }
 }

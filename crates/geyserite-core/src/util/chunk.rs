@@ -100,9 +100,7 @@ pub fn update_chunk_position(session: &GeyserSession, x: i32, y: i32, z: i32) {
 
     // Only send update if chunk position changed
     if last_pos.map_or(true, |pos| pos != new_chunk_pos) {
-        use bedrockrs_proto::v786::packets::NetworkChunkPublisherUpdatePacket;
-        use bedrockrs_proto::v786::types::BlockPos;
-        use bedrockrs_proto::v786::GamePackets;
+        use bedrock_protocol_rs::packet::{NetworkChunkPublisherUpdatePacket, BlockPos};
 
         // Calculate radius in blocks (render distance in chunks * 16 blocks per chunk)
         // Mitigates chunks not loading on 1.17.1 Paper and 1.19.3 Fabric. As of Bedrock 1.19.60.
@@ -110,13 +108,12 @@ pub fn update_chunk_position(session: &GeyserSession, x: i32, y: i32, z: i32) {
         let radius = (square_to_circle(session.server_render_distance()) << 4) as u32;
 
         let packet = NetworkChunkPublisherUpdatePacket {
-            new_view_position: BlockPos { x, y, z },
-            new_view_radius: radius,
-            server_built_chunks_size: 0,
-            server_built_chunks_list: Vec::new(),
+            position: BlockPos { x, y, z },
+            radius,
+            saved_chunks: Vec::new(),
         };
 
-        session.send_upstream_packet(GamePackets::NetworkChunkPublisherUpdate(packet));
+        session.send_packet(&packet);
         session.set_last_chunk_position(Some(new_chunk_pos));
 
         tracing::trace!("Updated chunk position to ({}, {}), radius={}", new_chunk_x, new_chunk_z, radius);
@@ -129,14 +126,18 @@ pub fn update_chunk_position(session: &GeyserSession, x: i32, y: i32, z: i32) {
 ///
 /// Based on Java's ChunkUtils.sendEmptyChunk()
 pub fn send_empty_chunk(session: &GeyserSession, chunk_x: i32, chunk_z: i32, force_update: bool) {
-    use bedrockrs_proto::v786::packets::LevelChunkPacket;
-    use bedrockrs_proto::v786::GamePackets;
+    use bedrock_protocol_rs::packet::{LevelChunkPacket, UpdateBlockPacket};
 
-    // Get dimension info - for now use overworld defaults
-    // TODO: Get actual dimension from session.bedrock_dimension()
-    let dimension_id = 0; // Overworld
-    let dimension_height = 384; // Overworld height
-    let bedrock_sub_chunk_count = dimension_height >> 4; // 24 for overworld
+    // Get dimension info from session
+    let dimension_id = session.bedrock_dimension();
+    // Dimension heights: Overworld=384 (-64 to 320), Nether=256 (0-128), End=256 (0-256)
+    let dimension_height = match dimension_id {
+        0 => 384, // Overworld
+        1 => 256, // Nether
+        2 => 256, // The End
+        _ => 384, // Default to overworld
+    };
+    let bedrock_sub_chunk_count = dimension_height >> 4;
 
     // Build empty chunk data:
     // - First: biome data for first sub-chunk
@@ -164,29 +165,13 @@ pub fn send_empty_chunk(session: &GeyserSession, chunk_x: i32, chunk_z: i32, for
         data,
     );
 
-    session.send_upstream_packet(GamePackets::LevelChunk(packet));
+    session.send_packet(&packet);
 
     // If force_update is true, send a block update to force client refresh
     if force_update {
-        use bedrockrs_proto::v786::packets::UpdateBlockPacket;
-        use bedrockrs_proto::v786::types::NetworkBlockPosition;
-
-        // Block update flags (bitmask):
-        // NEIGHBORS = 1, NETWORK = 2, NO_GRAPHIC = 4, UNUSED = 8, PRIORITY = 16
-        const FLAG_NETWORK: u32 = 2;
-
         // Send a stone block at chunk center to force update
-        let block_packet = UpdateBlockPacket {
-            block_position: NetworkBlockPosition {
-                x: chunk_x << 4,
-                y: 80,
-                z: chunk_z << 4,
-            },
-            block_runtime_id: 1, // Stone block (should use mapping)
-            flags: FLAG_NETWORK,
-            layer: 0,
-        };
-        session.send_upstream_packet(GamePackets::UpdateBlock(block_packet));
+        let block_packet = UpdateBlockPacket::new(chunk_x << 4, 80, chunk_z << 4, 1);
+        session.send_packet(&block_packet);
     }
 
     tracing::trace!("Sent empty chunk at ({}, {})", chunk_x, chunk_z);

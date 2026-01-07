@@ -6,8 +6,7 @@
 //! Handles keep alive packets from the Java server by forwarding them
 //! to the Bedrock client as NetworkStackLatencyPacket for ping measurement.
 
-use bedrockrs_proto::v786::packets::NetworkStackLatencyPacket;
-use bedrockrs_proto::v786::GamePackets;
+use bedrock_protocol_rs::packet::NetworkStackLatencyPacket;
 
 use geyserite_protocol_java::packets::clientbound::ClientboundKeepAlivePacket;
 
@@ -23,10 +22,12 @@ pub struct JavaKeepAliveTranslator;
 
 impl PacketTranslator<ClientboundKeepAlivePacket> for JavaKeepAliveTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundKeepAlivePacket) {
-        // TODO: Check if ping forwarding is enabled in config
-        // if !session.geyser().config().gameplay().forward_player_ping() {
-        //     return;
-        // }
+        // Check if ping forwarding is enabled in config
+        if !session.forward_player_ping() {
+            // Just respond to the server immediately without forwarding to Bedrock
+            session.send_keep_alive_response(packet.id);
+            return;
+        }
 
         // Store the keep alive ID in cache for when client responds
         session.add_keep_alive(packet.id);
@@ -47,8 +48,8 @@ impl PacketTranslator<ClientboundKeepAlivePacket> for JavaKeepAliveTranslator {
         }
 
         let latency_packet = NetworkStackLatencyPacket {
-            creation_time: timestamp as u64,
-            is_from_server: true,
+            timestamp,
+            needs_response: true,
         };
 
         tracing::debug!(
@@ -58,6 +59,6 @@ impl PacketTranslator<ClientboundKeepAlivePacket> for JavaKeepAliveTranslator {
         );
 
         // Send immediately for accurate latency measurement
-        session.queue_upstream_packet_immediately(GamePackets::NetworkStackLatency(latency_packet));
+        session.send_packet(&latency_packet);
     }
 }

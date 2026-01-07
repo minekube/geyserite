@@ -6,6 +6,7 @@
 //! Handles opening written books and book & quill items.
 //! Uses a virtual lectern workaround since Bedrock doesn't support holding books.
 
+use crate::inventory::item_stack::GeyserItemStack;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -32,22 +33,18 @@ pub const FAKE_LECTERN_WINDOW_ID: i32 = -69;
 pub struct JavaOpenBookTranslator;
 
 impl PacketTranslator<ClientboundOpenBookPacket> for JavaOpenBookTranslator {
-    fn translate(&self, _session: &GeyserSession, packet: ClientboundOpenBookPacket) {
+    fn translate(&self, session: &GeyserSession, packet: ClientboundOpenBookPacket) {
         // Get the item in the specified hand
-        let item: Option<()> = match packet.hand {
-            Hand::MainHand => {
-                // TODO: session.player_inventory().item_in_hand()
-                None
-            }
-            Hand::OffHand => {
-                // TODO: session.player_inventory().offhand()
-                None
-            }
+        let player_inv = session.player_inventory().read();
+        let item: GeyserItemStack = match packet.hand {
+            Hand::MainHand => player_inv.item_in_hand().clone(),
+            Hand::OffHand => player_inv.offhand().clone(),
         };
+        drop(player_inv); // Release lock early
 
-        if item.is_none() {
-            tracing::debug!("Open book requested but no item in hand (TODO: implement)");
-            // TODO: Actually check for item and process book opening
+        if item.is_empty() {
+            tracing::warn!("Open book requested but no item in hand");
+            return;
         }
 
         // Check if this book was already opened normally by the client

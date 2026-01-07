@@ -27,8 +27,7 @@ pub struct JavaTransferTranslator;
 
 impl PacketTranslator<ClientboundTransferPacket> for JavaTransferTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundTransferPacket) {
-        use bedrockrs_proto::v786::packets::TransferPlayerPacket;
-        use bedrockrs_proto::v786::GamePackets;
+        use bedrock_protocol_rs::packet::{TransferPacket, DisconnectPacket, DisconnectFailReason};
 
         tracing::info!(
             "Server transfer requested to {}:{}",
@@ -45,28 +44,19 @@ impl PacketTranslator<ClientboundTransferPacket> for JavaTransferTranslator {
             tracing::warn!("Transfer requested but host is empty, disconnecting");
 
             // Send disconnect packet to Bedrock client
-            use bedrockrs_proto::v786::packets::{DisconnectPacket, DisconnectMessage};
-            use bedrockrs_proto::v786::enums::ConnectionFailReason;
-
             let disconnect = DisconnectPacket {
-                reason: ConnectionFailReason::Unknown,
-                message: Some(DisconnectMessage {
-                    kick_message: "disconnect.transfer".to_string(),
-                    filtered_message: String::new(),
-                }),
+                reason: DisconnectFailReason::Unknown,
+                message_skipped: false,
+                kick_message: "disconnect.transfer".to_string(),
+                filtered_message: String::new(),
             };
-            session.send_upstream_packet(GamePackets::Disconnect(disconnect));
+            session.send_packet(&disconnect);
             return;
         }
 
         // Send transfer packet to Bedrock client
-        let transfer_packet = TransferPlayerPacket {
-            server_address: packet.host.clone(),
-            server_port: packet.port,
-            reload_world: false,
-        };
-
-        session.queue_upstream_packet(GamePackets::TransferPlayer(transfer_packet));
+        let transfer_packet = TransferPacket::new(packet.host.clone(), packet.port);
+        session.send_packet(&transfer_packet);
 
         tracing::info!(
             "Sent transfer packet to Bedrock client: {}:{}",

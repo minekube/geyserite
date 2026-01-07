@@ -2,6 +2,22 @@
 
 Rust port of CloudburstMC/Protocol with a **3-tier serialization system**.
 
+## CRITICAL: Port Parity Rule
+
+**NEVER create simplified versions of packets.** Always do **exact port parity** with CloudburstMC/Protocol:
+
+- Port ALL fields from the Java packet definition
+- Implement ALL version-specific serialization logic from ALL serializer versions
+- Match the exact wire format for every protocol version
+- Include all conditional serialization based on flags/field values
+- If a packet is complex, it must be ported in its full complexity
+
+When porting a packet:
+1. Read the packet definition (e.g., `PlayerAuthInputPacket.java`)
+2. Read ALL serializer versions (e.g., `PlayerAuthInputSerializer_v388.java`, `_v428.java`, etc.)
+3. Implement every field and every version-specific change
+4. Do NOT skip fields or use raw bytes as placeholders for complex structures
+
 ## File Structure
 
 ```

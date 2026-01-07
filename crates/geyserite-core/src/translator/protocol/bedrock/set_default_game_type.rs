@@ -8,10 +8,7 @@
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
-use bedrockrs_proto::v786::enums::GameType;
-use bedrockrs_proto::v786::packets::SetDefaultGameTypePacket;
-use bedrockrs_proto::v786::packets::SetPlayerGameTypePacket;
-use bedrockrs_proto::v786::GamePackets;
+use bedrock_protocol_rs::packet::{SetDefaultGameTypePacket, SetPlayerGameTypePacket};
 
 /// Translator for Bedrock set default game type packets
 pub struct BedrockSetDefaultGameTypeTranslator;
@@ -22,11 +19,12 @@ impl PacketTranslator<SetDefaultGameTypePacket> for BedrockSetDefaultGameTypeTra
         // Required to change server default game mode
         if session.op_permission_level() >= 2 {
             // Map Bedrock game type to Java game mode and send command
-            let mode_name = match packet.default_game_type {
-                GameType::Survival => "survival",
-                GameType::Creative => "creative",
-                GameType::Adventure => "adventure",
-                GameType::Spectator => "spectator",
+            // game_type: 0=Survival, 1=Creative, 2=Adventure, 6=Spectator
+            let mode_name = match packet.game_type {
+                0 => "survival",
+                1 => "creative",
+                2 => "adventure",
+                6 => "spectator",
                 _ => "survival", // Default to survival for unknown types
             };
 
@@ -42,19 +40,10 @@ impl PacketTranslator<SetDefaultGameTypePacket> for BedrockSetDefaultGameTypeTra
 
         // Stop the client from updating their own Gamemode without telling the server
         // Can occur when client Gamemode is set to "default", and default game mode is changed.
-        let current_game_mode = session.game_mode();
-        let bedrock_game_type = match current_game_mode {
-            0 => GameType::Survival,
-            1 => GameType::Creative,
-            2 => GameType::Adventure,
-            3 => GameType::Spectator,
-            _ => GameType::Survival,
-        };
+        let current_game_mode = session.game_mode() as i32;
 
-        let revert_packet = SetPlayerGameTypePacket {
-            player_game_type: bedrock_game_type,
-        };
-        session.queue_upstream_packet(GamePackets::SetPlayerGameType(revert_packet));
+        let revert_packet = SetPlayerGameTypePacket::new(current_game_mode);
+        session.send_packet(&revert_packet);
     }
 }
 
@@ -81,9 +70,8 @@ mod tests {
 
     #[test]
     fn test_set_default_game_type_packet() {
-        let packet = SetDefaultGameTypePacket {
-            default_game_type: GameType::Creative,
-        };
-        assert!(matches!(packet.default_game_type, GameType::Creative));
+        // game_type: 0=Survival, 1=Creative, 2=Adventure, 6=Spectator
+        let packet = SetDefaultGameTypePacket::new(1); // Creative
+        assert_eq!(packet.game_type, 1);
     }
 }

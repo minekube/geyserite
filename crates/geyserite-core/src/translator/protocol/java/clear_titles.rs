@@ -5,8 +5,7 @@
 //!
 //! Handles clearing titles on the Bedrock client when requested by the Java server.
 
-use bedrockrs_proto::v786::packets::{SetTitlePacket, TitleType};
-use bedrockrs_proto::v786::GamePackets;
+use bedrock_protocol_rs::packet::{SetTitlePacket, TitleType};
 use geyserite_protocol_java::packets::clientbound::ClientboundClearTitlesPacket;
 
 use crate::session::GeyserSession;
@@ -23,7 +22,7 @@ impl PacketTranslator<ClientboundClearTitlesPacket> for JavaClearTitlesTranslato
         // Send clear title packet
         let title_packet = SetTitlePacket {
             title_type: TitleType::Clear,
-            title_text: String::new(),
+            text: String::new(),
             fade_in_time: 0,
             stay_time: 0,
             fade_out_time: 0,
@@ -32,7 +31,7 @@ impl PacketTranslator<ClientboundClearTitlesPacket> for JavaClearTitlesTranslato
             filtered_title_text: String::new(),
         };
 
-        session.queue_upstream_packet(GamePackets::SetTitle(title_packet));
+        session.send_packet(&title_packet);
 
         // If reset is true, reset the title timing to defaults
         if packet.reset {
@@ -57,7 +56,7 @@ fn send_title_times(session: &GeyserSession) {
 
     let times_packet = SetTitlePacket {
         title_type: TitleType::Times,
-        title_text: String::new(),
+        text: String::new(),
         fade_in_time: fade_in * tickrate_multiplier,
         stay_time: stay * tickrate_multiplier,
         fade_out_time: fade_out * tickrate_multiplier,
@@ -66,5 +65,5 @@ fn send_title_times(session: &GeyserSession) {
         filtered_title_text: String::new(),
     };
 
-    session.queue_upstream_packet(GamePackets::SetTitle(times_packet));
+    session.send_packet(&times_packet);
 }

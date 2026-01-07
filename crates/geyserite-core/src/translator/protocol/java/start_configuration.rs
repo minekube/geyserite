@@ -25,7 +25,7 @@ impl PacketTranslator<ClientboundStartConfigurationPacket> for JavaStartConfigur
         // TODO: Handle erosion handler reset if active
 
         // Reset code of conduct state
-        // TODO: session.has_accepted_code_of_conduct(false);
+        session.set_accepted_code_of_conduct(false);
 
         // Send empty chunks to the player to prepare for reconfiguration
         // This clears the world before dimension change

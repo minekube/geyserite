@@ -9,11 +9,11 @@
 //! - Win game (credits)
 //! - Immediate respawn setting
 
-use bedrockrs_proto::v786::enums::{GameType, LevelEvent as BedrockLevelEvent};
-use bedrockrs_proto::v786::packets::{LevelEventPacket, SetPlayerGameTypePacket, ShowCreditsPacket, CreditsState};
-use bedrockrs_proto::v786::types::ActorRuntimeID;
-use bedrockrs_proto::v786::GamePackets;
-use vek::Vec3;
+use bedrock_protocol_rs::packet::{
+    EntityEventPacket, EntityEventType, GameRuleData, GameRulesChangedPacket, GameRuleValue,
+    LevelEventPacket, SetPlayerGameTypePacket, ShowCreditsPacket, CreditsStatus,
+    TextPacket, TextType, PlaySoundPacket, Vector3f, level_events,
+};
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -53,13 +53,14 @@ pub enum JavaGameMode {
 }
 
 impl JavaGameMode {
-    /// Convert to Bedrock GameType
-    pub fn to_bedrock(&self) -> GameType {
+    /// Convert to Bedrock game type integer
+    /// 0=Survival, 1=Creative, 2=Adventure, 6=Spectator
+    pub fn to_bedrock(&self) -> i32 {
         match self {
-            JavaGameMode::Survival => GameType::Survival,
-            JavaGameMode::Creative => GameType::Creative,
-            JavaGameMode::Adventure => GameType::Adventure,
-            JavaGameMode::Spectator => GameType::Spectator,
+            JavaGameMode::Survival => 0,
+            JavaGameMode::Creative => 1,
+            JavaGameMode::Adventure => 2,
+            JavaGameMode::Spectator => 6,
         }
     }
 
@@ -99,40 +100,40 @@ impl PacketTranslator<GameEventPacket> for JavaGameEventTranslator {
                 // This means "no rain" - send StopRaining to Bedrock
                 tracing::debug!("Start raining event (setting rain strength to 0 = no rain)");
                 let level_event = LevelEventPacket {
-                    event_id: BedrockLevelEvent::StopRaining as i32,
-                    position: Vec3::zero(),
+                    event_type: level_events::STOP_RAIN,
+                    position: Vector3f::default(),
                     data: 10000, // Duration/intensity value
                 };
-                session.queue_upstream_packet(GamePackets::LevelEvent(level_event));
+                session.send_packet(&level_event);
             }
             GameEvent::StopRaining => {
                 // STOP_RAIN actually sets rain to 1 (counterintuitive naming from Mojang)
                 // This means "full rain" - send StartRaining to Bedrock
                 tracing::debug!("Stop raining event (setting rain strength to 1 = full rain)");
                 let level_event = LevelEventPacket {
-                    event_id: BedrockLevelEvent::StartRaining as i32,
-                    position: Vec3::zero(),
+                    event_type: level_events::START_RAIN,
+                    position: Vector3f::default(),
                     data: 65535, // Full intensity
                 };
-                session.queue_upstream_packet(GamePackets::LevelEvent(level_event));
+                session.send_packet(&level_event);
             }
             GameEvent::RainLevelChange(strength) => {
                 tracing::debug!("Rain level change: {}", strength);
                 // strength > 0 means raining, strength == 0 means not raining
                 if strength > 0.0 {
                     let level_event = LevelEventPacket {
-                        event_id: BedrockLevelEvent::StartRaining as i32,
-                        position: Vec3::zero(),
+                        event_type: level_events::START_RAIN,
+                        position: Vector3f::default(),
                         data: (strength * 65535.0) as i32, // Scale to Bedrock intensity
                     };
-                    session.queue_upstream_packet(GamePackets::LevelEvent(level_event));
+                    session.send_packet(&level_event);
                 } else {
                     let level_event = LevelEventPacket {
-                        event_id: BedrockLevelEvent::StopRaining as i32,
-                        position: Vec3::zero(),
+                        event_type: level_events::STOP_RAIN,
+                        position: Vector3f::default(),
                         data: 0,
                     };
-                    session.queue_upstream_packet(GamePackets::LevelEvent(level_event));
+                    session.send_packet(&level_event);
                 }
             }
             GameEvent::ThunderLevelChange(strength) => {
@@ -140,29 +141,29 @@ impl PacketTranslator<GameEventPacket> for JavaGameEventTranslator {
                 // strength > 0 means thundering, strength == 0 means not thundering
                 if strength > 0.0 {
                     let level_event = LevelEventPacket {
-                        event_id: BedrockLevelEvent::StartThunderstorm as i32,
-                        position: Vec3::zero(),
+                        event_type: level_events::START_THUNDER,
+                        position: Vector3f::default(),
                         data: (strength * 65535.0) as i32,
                     };
-                    session.queue_upstream_packet(GamePackets::LevelEvent(level_event));
+                    session.send_packet(&level_event);
                 } else {
                     let level_event = LevelEventPacket {
-                        event_id: BedrockLevelEvent::StopThunderstorm as i32,
-                        position: Vec3::zero(),
+                        event_type: level_events::STOP_THUNDER,
+                        position: Vector3f::default(),
                         data: 0,
                     };
-                    session.queue_upstream_packet(GamePackets::LevelEvent(level_event));
+                    session.send_packet(&level_event);
                 }
             }
             GameEvent::ChangeGameMode(game_mode) => {
                 let bedrock_mode = game_mode.to_bedrock();
 
                 let set_game_type = SetPlayerGameTypePacket {
-                    player_game_type: bedrock_mode,
+                    game_type: bedrock_mode,
                 };
 
                 tracing::debug!("Changing game mode to {:?}", game_mode);
-                session.queue_upstream_packet(GamePackets::SetPlayerGameType(set_game_type));
+                session.send_packet(&set_game_type);
 
                 // Update session game mode and send adventure settings
                 session.set_game_mode(game_mode.id());
@@ -178,49 +179,39 @@ impl PacketTranslator<GameEventPacket> for JavaGameEventTranslator {
                     WinGameValue::FirstTime => {
                         // Show credits for first time
                         let show_credits = ShowCreditsPacket {
-                            player_runtime_id: ActorRuntimeID(session.geyser_id()),
-                            credits_state: CreditsState::Start,
+                            runtime_entity_id: session.geyser_id(),
+                            status: CreditsStatus::StartCredits,
                         };
 
                         tracing::debug!("Win game - first time, showing credits");
-                        session.queue_upstream_packet(GamePackets::ShowCredits(show_credits));
+                        session.send_packet(&show_credits);
                     }
                 }
             }
             GameEvent::ElderGuardianEffect => {
-                // Send ActorEventPacket with GuardianMiningFatigue to show the elder guardian ghost
-                use bedrockrs_proto::v786::packets::ActorEventPacket;
-                use bedrockrs_proto::v786::enums::ActorEvent;
-
-                let packet = ActorEventPacket {
-                    target_runtime_id: ActorRuntimeID(session.geyser_id()),
-                    event_id: ActorEvent::GuardianMiningFatigue,
+                // Send EntityEventPacket with ElderGuardianCurse to show the elder guardian ghost
+                let packet = EntityEventPacket {
+                    runtime_entity_id: session.geyser_id(),
+                    event_type: EntityEventType::ElderGuardianCurse,
                     data: 0,
                 };
-                session.queue_upstream_packet(GamePackets::ActorEvent(packet));
+                session.send_packet(&packet);
                 tracing::debug!("Sent elder guardian curse effect");
             }
             GameEvent::ImmediateRespawn(immediate) => {
                 // Send GameRulesChangedPacket to update the immediateRespawn gamerule
-                use bedrockrs_proto::v786::packets::GameRulesChangedPacket;
-                use bedrockrs_proto::v786::types::{GameRulesChangedPacketData, GameRuleChanged, Type};
-
                 let packet = GameRulesChangedPacket {
-                    rules_data: GameRulesChangedPacketData {
-                        rules_list: vec![GameRuleChanged {
-                            rule_name: "doimmediaterespawn".to_string(),
-                            can_be_modified_by_player: false,
-                            rule_type: Type::Bool(immediate),
-                        }],
-                    },
+                    game_rules: vec![GameRuleData {
+                        name: "doimmediaterespawn".to_string(),
+                        editable: false,
+                        value: GameRuleValue::Bool(immediate),
+                    }],
                 };
-                session.queue_upstream_packet(GamePackets::GameRulesChanged(packet));
+                session.send_packet(&packet);
                 tracing::debug!("Set immediate respawn gamerule to {}", immediate);
             }
             GameEvent::NoRespawnBlockAvailable => {
                 // Send message to player that their respawn point was obstructed
-                use bedrock_protocol_rs::packet::{TextPacket, TextType};
-
                 // Use translation key for localized message
                 let text_packet = TextPacket {
                     text_type: TextType::Translation,
@@ -237,8 +228,6 @@ impl PacketTranslator<GameEventPacket> for JavaGameEventTranslator {
             }
             GameEvent::ArrowHitSound => {
                 // Send PlaySoundPacket for arrow hitting player
-                use bedrock_protocol_rs::packet::{PlaySoundPacket, Vector3f};
-
                 // Get player position for sound location
                 let pos = session.player_entity().base().position();
                 let sound_packet = PlaySoundPacket {

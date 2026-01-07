@@ -6,9 +6,12 @@
 //! Handles inventory option changes from Bedrock clients.
 //! Forwards recipe book state to the Java server.
 
+use bedrock_protocol_rs::packet::{
+    InventoryTabLeft, InventoryTabRight, SetPlayerInventoryOptionsPacket,
+};
+
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
-use bedrockrs_proto::v786::packets::SetPlayerInventoryOptionsPacket;
 
 /// Inventory layout
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,12 +104,13 @@ impl PacketTranslator<SetPlayerInventoryOptionsPacket>
 /// Check if the recipe book is open based on tab selections
 fn is_book_open(packet: &SetPlayerInventoryOptionsPacket) -> bool {
     // Check left tab - open if not None and not Survival (i.e., a creative category tab)
-    let left_debug = format!("{:?}", packet.left_inventory_tab);
-    let left_open = !left_debug.contains("None") && !left_debug.contains("Survival");
+    let left_open = !matches!(
+        packet.left_tab,
+        InventoryTabLeft::None | InventoryTabLeft::Survival
+    );
 
     // Check right tab - open if Crafting tab
-    let right_debug = format!("{:?}", packet.right_inventory_tab);
-    let right_open = right_debug.contains("Crafting");
+    let right_open = matches!(packet.right_tab, InventoryTabRight::Crafting);
 
     left_open || right_open
 }

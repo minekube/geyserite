@@ -7,8 +7,6 @@ license = "Apache-2.0"
 
 [features]
 default = []
-# Enable ProtoCodec compatibility with bedrockrs_proto
-proto-codec = ["dep:bedrockrs_proto_core", "dep:byteorder"]
 
 [dependencies]
 # Buffer operations
@@ -33,9 +31,20 @@ derive_more = { version = "1.0", features = ["from", "display"] }
 # Proc macros for 3-tier serialization system
 bedrock-protocol-macros = { path = "../bedrock-protocol-macros" }
 
-# Optional: ProtoCodec compatibility with bedrockrs_proto
-bedrockrs_proto_core = { path = "../bedrock/proto_core", optional = true }
-byteorder = { version = "1.5", optional = true }
+# RakNet networking (with tokio async runtime)
+rak-rs = { version = "0.3.3", default-features = false, features = ["async_tokio", "mcpe"] }
+
+# Async runtime
+tokio = { version = "1.35", features = ["net", "sync", "time", "macros", "rt"] }
+
+# Compression
+flate2 = "1.0"
+
+# Logging
+tracing = "0.1"
+
+# Random (for server GUID)
+rand = "0.8"
 
 [dev-dependencies]
 criterion = "0.5"

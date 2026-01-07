@@ -5,7 +5,7 @@
 //!
 //! Translates command request packets from Bedrock clients into Java Edition commands.
 
-use bedrockrs_proto::v786::packets::CommandRequestPacket;
+use bedrock_protocol_rs::packet::CommandRequestPacket;
 
 use crate::session::GeyserSession;
 use crate::translator::text::{convert_to_plain_text, normalize_space};

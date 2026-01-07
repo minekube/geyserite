@@ -8,6 +8,8 @@
 
 use std::collections::HashMap;
 
+use crate::registry::BiomeIdentifiers;
+
 /// A dimension type definition from the server
 #[derive(Debug, Clone)]
 pub struct DimensionType {
@@ -81,6 +83,8 @@ pub struct BiomeData {
     pub id: String,
     /// Registry ID (index in list)
     pub registry_id: i32,
+    /// Bedrock biome ID (translated from Java identifier)
+    pub bedrock_id: i32,
     /// Temperature (affects grass/foliage color)
     pub temperature: f32,
     /// Downfall (affects grass/foliage color)
@@ -108,6 +112,7 @@ impl Default for BiomeData {
         Self {
             id: "minecraft:plains".to_string(),
             registry_id: 0,
+            bedrock_id: 1, // Default plains biome ID in Bedrock
             temperature: 0.8,
             downfall: 0.4,
             has_precipitation: true,
@@ -291,12 +296,16 @@ impl RegistryCache {
     // ==================== Biomes ====================
 
     /// Load biomes from registry entries
+    ///
+    /// Automatically looks up the Bedrock biome ID from the static BiomeIdentifiers registry.
     pub fn load_biomes(&mut self, entries: Vec<(String, i32, BiomeData)>) {
         self.biomes.clear();
         self.biomes_by_id.clear();
         for (id, registry_id, mut biome) in entries {
             biome.id = id.clone();
             biome.registry_id = registry_id;
+            // Look up the Bedrock biome ID from the static mappings
+            biome.bedrock_id = BiomeIdentifiers::get_bedrock_id(&id);
             self.biomes_by_id.insert(registry_id, id.clone());
             self.biomes.insert(id, biome);
         }
@@ -318,6 +327,16 @@ impl RegistryCache {
     /// Get all biomes
     pub fn biomes(&self) -> &HashMap<String, BiomeData> {
         &self.biomes
+    }
+
+    /// Get the Bedrock biome ID for a Java registry ID
+    ///
+    /// This is used by the chunk translator to convert biome data.
+    /// Returns 0 (ocean) as default if no mapping is found.
+    pub fn bedrock_biome_id(&self, java_registry_id: i32) -> i32 {
+        self.biome_by_id(java_registry_id)
+            .map(|b| b.bedrock_id)
+            .unwrap_or(0)
     }
 
     // ==================== Damage Types ====================

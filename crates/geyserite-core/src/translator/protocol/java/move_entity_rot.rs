@@ -5,22 +5,15 @@
 //!
 //! Handles entity rotation-only updates from the Java server.
 
-use bedrockrs_proto::v786::types::{ActorRuntimeID, MoveActorDeltaData};
-use bedrockrs_proto::v786::packets::MoveActorDeltaPacket;
-use bedrockrs_proto::v786::GamePackets;
+use bedrock_protocol_rs::packet::{MoveEntityDeltaFlag, MoveEntityDeltaPacket};
 
 use geyserite_protocol_java::packets::clientbound::ClientboundMoveEntityRotPacket;
 
-use crate::entity::{degrees_to_bedrock_rotation, Entity};
+use crate::entity::Entity;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// MoveActorDelta header flags
-const HAS_PITCH: u16 = 0x08;
-const HAS_YAW: u16 = 0x10;
-const ON_GROUND: u16 = 0x20;
-
-/// Translates Java entity rotation packets to Bedrock MoveActorDelta packets
+/// Translates Java entity rotation packets to Bedrock MoveEntityDelta packets
 pub struct JavaMoveEntityRotTranslator;
 
 impl PacketTranslator<ClientboundMoveEntityRotPacket> for JavaMoveEntityRotTranslator {
@@ -43,37 +36,40 @@ impl PacketTranslator<ClientboundMoveEntityRotPacket> for JavaMoveEntityRotTrans
         // Update entity rotation
         entity.update_rotation(packet.yaw, packet.pitch, packet.on_ground);
 
-        // Build header flags - only include changed rotations
-        let mut header: u16 = 0;
+        // Build packet with flags for changed rotations only
+        let mut move_packet = MoveEntityDeltaPacket::new(entity.geyser_id());
+
+        // Set on_ground flag
+        move_packet.set_flag(MoveEntityDeltaFlag::OnGround, packet.on_ground);
+
+        // Only set rotation flags if values changed
+        // Note: MoveEntityDeltaPacket stores angles in degrees and converts to bytes during serialization
         if packet.pitch != old_pitch {
-            header |= HAS_PITCH;
+            move_packet.set_flag(MoveEntityDeltaFlag::HasPitch, true);
+            move_packet.pitch = packet.pitch;
         }
         if packet.yaw != old_yaw {
-            header |= HAS_YAW;
+            move_packet.set_flag(MoveEntityDeltaFlag::HasYaw, true);
+            move_packet.yaw = packet.yaw;
         }
-        if packet.on_ground {
-            header |= ON_GROUND;
+
+        // Always include head yaw if we have yaw (for consistency)
+        if packet.yaw != old_yaw {
+            move_packet.set_flag(MoveEntityDeltaFlag::HasHeadYaw, true);
+            move_packet.head_yaw = head_yaw;
         }
 
         // Only send if there's something to update
-        if header == 0 && !packet.on_ground {
+        if move_packet.flags == 0 {
             return;
         }
 
-        // Send Bedrock packet
-        let move_packet = MoveActorDeltaPacket {
-            move_data: MoveActorDeltaData {
-                actor_runtime_id: ActorRuntimeID(entity.geyser_id()),
-                header,
-                position_x: pos.x,
-                position_y: pos.y,
-                position_z: pos.z,
-                rotation_x: degrees_to_bedrock_rotation(packet.pitch),
-                rotation_y: degrees_to_bedrock_rotation(packet.yaw),
-                rotation_y_head: degrees_to_bedrock_rotation(head_yaw),
-            },
-        };
+        // For rotation-only updates, we still need position in v419+ format
+        // but don't set HasX/HasY/HasZ flags - they stay false
+        move_packet.x = pos.x;
+        move_packet.y = pos.y;
+        move_packet.z = pos.z;
 
-        session.queue_upstream_packet(GamePackets::MoveActorDelta(move_packet));
+        session.send_packet(&move_packet);
     }
 }

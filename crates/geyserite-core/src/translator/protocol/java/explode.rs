@@ -34,10 +34,10 @@ pub struct JavaExplodeTranslator;
 
 impl PacketTranslator<ClientboundExplodePacket> for JavaExplodeTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundExplodePacket) {
-        use bedrockrs_proto::v786::enums::LevelEvent;
-        use bedrockrs_proto::v786::packets::{LevelEventGenericPacket, SetActorMotionPacket};
-        use bedrockrs_proto::v786::types::ActorRuntimeID;
-        use bedrockrs_proto::v786::GamePackets;
+        use bedrock_protocol_rs::packet::{
+            LevelEventGenericPacket, LevelEventPacket, SetEntityMotionPacket, Vector3f,
+            level_events,
+        };
 
         // Build NBT data for the explosion event
         let nbt = nbtx::Value::Compound(
@@ -50,29 +50,32 @@ impl PacketTranslator<ClientboundExplodePacket> for JavaExplodeTranslator {
             .collect(),
         );
 
-        // Send block explosion particle effect
-        let level_event = LevelEventGenericPacket {
-            event_id: LevelEvent::ParticlesBlockExplosion,
-            event_data: nbt,
+        // Serialize NBT to bytes for the packet (little-endian for Bedrock network)
+        let nbt_bytes = match nbtx::to_net_bytes(&nbt) {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                tracing::error!("Failed to serialize explosion NBT: {}", e);
+                return;
+            }
         };
-        session.queue_upstream_packet(GamePackets::LevelEventGeneric(level_event));
+
+        // Send block explosion particle effect
+        let level_event = LevelEventGenericPacket::new(level_events::PARTICLE_BLOCK_EXPLOSION)
+            .with_tag(nbt_bytes);
+        session.send_packet(&level_event);
 
         // Play explosion sound
         // Random pitch between 0.56 and 0.84 (Java formula: (1.0 + (rand - rand) * 0.2) * 0.7)
         let mut rng = rand::thread_rng();
         let rand1: f32 = rand::Rng::gen(&mut rng);
         let rand2: f32 = rand::Rng::gen(&mut rng);
-        let pitch = (1.0 + (rand1 - rand2) * 0.2) * 0.7;
+        let _pitch = (1.0 + (rand1 - rand2) * 0.2) * 0.7;
 
         // TODO: Use proper sound system
         // For now, we'll use a LevelEvent for the explosion sound
-        use bedrockrs_proto::v786::packets::LevelEventPacket;
-        let sound_event = LevelEventPacket {
-            event_id: 2008, // Explosion particle/sound
-            position: vek::Vec3::new(packet.x as f32, packet.y as f32, packet.z as f32),
-            data: 0,
-        };
-        session.queue_upstream_packet(GamePackets::LevelEvent(sound_event));
+        let position = Vector3f::new(packet.x as f32, packet.y as f32, packet.z as f32);
+        let sound_event = LevelEventPacket::new(level_events::PARTICLE_DENY_BLOCK, position, 0);
+        session.send_packet(&sound_event);
 
         // Apply knockback to player if present
         if let (Some(kx), Some(ky), Some(kz)) = (packet.knockback_x, packet.knockback_y, packet.knockback_z) {
@@ -92,12 +95,9 @@ impl PacketTranslator<ClientboundExplodePacket> for JavaExplodeTranslator {
             player_entity.set_motion(new_motion);
 
             // Send motion packet to client
-            let motion_packet = SetActorMotionPacket {
-                target_runtime_id: ActorRuntimeID(player_entity.geyser_id()),
-                motion: vek::Vec3::new(new_motion.x, new_motion.y, new_motion.z),
-                server_tick: 0,
-            };
-            session.queue_upstream_packet(GamePackets::SetActorMotion(motion_packet));
+            let motion = Vector3f::new(new_motion.x, new_motion.y, new_motion.z);
+            let motion_packet = SetEntityMotionPacket::new(player_entity.geyser_id(), motion);
+            session.send_packet(&motion_packet);
 
             tracing::trace!(
                 "Applied explosion knockback: ({}, {}, {})",

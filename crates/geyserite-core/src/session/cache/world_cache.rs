@@ -38,6 +38,13 @@ pub struct WorldCache {
     /// Prediction sequence counter for block placement/interaction
     /// Used to track which actions the server has acknowledged
     prediction_sequence: AtomicI64,
+
+    /// Current world age in ticks (total ticks since world creation)
+    world_ticks: AtomicI64,
+
+    /// Whether the daylight cycle gamerule is enabled
+    /// Derived from whether time_of_day is negative
+    daylight_cycle: AtomicBool,
 }
 
 /// Minecraft difficulty levels
@@ -79,6 +86,8 @@ impl WorldCache {
             editing_sign_on_front: AtomicBool::new(false),
             active_records: RwLock::new(HashMap::new()),
             prediction_sequence: AtomicI64::new(0),
+            world_ticks: AtomicI64::new(0),
+            daylight_cycle: AtomicBool::new(true),
         }
     }
 
@@ -188,6 +197,39 @@ impl WorldCache {
     /// Called when rejoining or changing dimensions
     pub fn reset_prediction_sequence(&self) {
         self.prediction_sequence.store(0, Ordering::Release);
+    }
+
+    /// End block predictions up to the given sequence number
+    ///
+    /// Called when the server acknowledges block changes with BlockChangedAckPacket.
+    /// This allows us to discard stored predictions up to and including the given sequence.
+    ///
+    /// Based on Java's WorldCache.endPredictionsUpTo().
+    pub fn end_predictions_up_to(&self, sequence: i32) {
+        // For now, just log - actual prediction tracking would store and clean up
+        // predicted block states here
+        tracing::trace!("Ending block predictions up to sequence {}", sequence);
+        // TODO: When we add prediction storage, clean up predictions <= sequence
+    }
+
+    /// Get the current world age in ticks
+    pub fn world_ticks(&self) -> i64 {
+        self.world_ticks.load(Ordering::Acquire)
+    }
+
+    /// Set the current world age in ticks
+    pub fn set_world_ticks(&self, ticks: i64) {
+        self.world_ticks.store(ticks, Ordering::Release);
+    }
+
+    /// Check if the daylight cycle gamerule is enabled
+    pub fn is_daylight_cycle(&self) -> bool {
+        self.daylight_cycle.load(Ordering::Acquire)
+    }
+
+    /// Set whether the daylight cycle gamerule is enabled
+    pub fn set_daylight_cycle(&self, enabled: bool) {
+        self.daylight_cycle.store(enabled, Ordering::Release);
     }
 }
 

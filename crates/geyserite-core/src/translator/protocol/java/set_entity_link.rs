@@ -5,13 +5,11 @@
 //!
 //! Handles leash attachment and detachment for entities.
 
-use bedrockrs_proto::v786::enums::ActorEvent;
-use bedrockrs_proto::v786::packets::{ActorEventPacket, SetActorDataPacket};
-use bedrockrs_proto::v786::types::{ActorRuntimeID, PropertySyncData};
-use bedrockrs_proto::v786::GamePackets;
+use bedrock_protocol_rs::packet::{EntityEventPacket, EntityEventType, SetEntityDataPacket};
+use bedrock_protocol_rs::types::EntityFlag as BedrockEntityFlag;
 use geyserite_protocol_java::packets::ClientboundSetEntityLinkPacket;
 
-use crate::entity::base::{Entity, EntityFlag};
+use crate::entity::{Entity, EntityFlag};
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -40,28 +38,23 @@ impl PacketTranslator<ClientboundSetEntityLinkPacket> for JavaSetEntityLinkTrans
             // Detach leash
             holder.base().set_flag(EntityFlag::Leashed, false);
 
-            // Send SetActorDataPacket with updated metadata
-            let actor_data = holder.base().build_dirty_actor_data();
-            if !actor_data.is_empty() {
-                let data_packet = SetActorDataPacket {
-                    target_runtime_id: ActorRuntimeID(holder_geyser_id),
-                    actor_data,
-                    synced_properties: PropertySyncData {
-                        int_entries_list: vec![],
-                        float_entries_list: vec![],
-                    },
-                    tick: 0,
-                };
-                session.queue_upstream_packet(GamePackets::SetActorData(data_packet));
-            }
+            // Build and send SetEntityDataPacket with updated metadata
+            let mut metadata = holder.base().build_dirty_entity_data();
+            metadata.set_flag(BedrockEntityFlag::Leashed, false);
+            // TODO: Set LEASH_HOLDER_EID to -1 when EntityDataMap supports it
 
-            // Send ActorEventPacket with LeashDestroyed
-            let event_packet = ActorEventPacket {
-                target_runtime_id: ActorRuntimeID(holder_geyser_id),
-                event_id: ActorEvent::LeashDestroyed,
-                data: 0,
-            };
-            session.queue_upstream_packet(GamePackets::ActorEvent(event_packet));
+            let data_packet = SetEntityDataPacket::new(holder_geyser_id)
+                .with_metadata(metadata)
+                .with_tick(session.world_cache().world_ticks() as u64);
+            session.send_packet(&data_packet);
+
+            // Send EntityEventPacket with RemoveLeash
+            let event_packet = EntityEventPacket::new(
+                holder_geyser_id,
+                EntityEventType::RemoveLeash,
+                0,
+            );
+            session.send_packet(&event_packet);
 
             tracing::debug!(
                 "[SetEntityLink] Removed leash from entity {} (geyser_id={})",
@@ -86,20 +79,15 @@ impl PacketTranslator<ClientboundSetEntityLinkPacket> for JavaSetEntityLinkTrans
             // Set LEASHED flag to true
             holder.base().set_flag(EntityFlag::Leashed, true);
 
-            // Send SetActorDataPacket with updated metadata
-            let actor_data = holder.base().build_dirty_actor_data();
-            if !actor_data.is_empty() {
-                let data_packet = SetActorDataPacket {
-                    target_runtime_id: ActorRuntimeID(holder_geyser_id),
-                    actor_data,
-                    synced_properties: PropertySyncData {
-                        int_entries_list: vec![],
-                        float_entries_list: vec![],
-                    },
-                    tick: 0,
-                };
-                session.queue_upstream_packet(GamePackets::SetActorData(data_packet));
-            }
+            // Build and send SetEntityDataPacket with updated metadata
+            let mut metadata = holder.base().build_dirty_entity_data();
+            metadata.set_flag(BedrockEntityFlag::Leashed, true);
+            // TODO: Set LEASH_HOLDER_EID to attached_to_geyser_id when EntityDataMap supports it
+
+            let data_packet = SetEntityDataPacket::new(holder_geyser_id)
+                .with_metadata(metadata)
+                .with_tick(session.world_cache().world_ticks() as u64);
+            session.send_packet(&data_packet);
 
             tracing::debug!(
                 "[SetEntityLink] Entity {} (geyser_id={}) leashed to {} (geyser_id={})",

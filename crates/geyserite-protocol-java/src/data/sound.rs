@@ -48,7 +48,7 @@ impl SoundCategory {
     pub fn read(buf: &mut Bytes) -> Result<Self> {
         let id = read_varint(buf)?;
         Self::from_id(id).ok_or_else(|| {
-            crate::error::JavaProtocolError::Decoding(format!("Invalid sound category: {}", id))
+            crate::error::JavaProtocolError::Decoding(format!("Invalid sound category: {id}"))
         })
     }
 
@@ -78,7 +78,7 @@ impl Sound {
             Sound::Builtin(id) => {
                 // For builtin sounds, we'd need a registry lookup
                 // For now, return a placeholder - the translator will handle this
-                format!("builtin:{}", id)
+                format!("builtin:{id}")
             }
             Sound::Custom { name, .. } => name.clone(),
         }

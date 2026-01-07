@@ -5,8 +5,7 @@
 //!
 //! Handles title text display on the Bedrock client.
 
-use bedrockrs_proto::v786::packets::{SetTitlePacket, TitleType};
-use bedrockrs_proto::v786::GamePackets;
+use bedrock_protocol_rs::packet::{SetTitlePacket, TitleType};
 use geyserite_protocol_java::packets::clientbound::ClientboundSetTitleTextPacket;
 
 use crate::session::GeyserSession;
@@ -29,7 +28,7 @@ impl PacketTranslator<ClientboundSetTitleTextPacket> for JavaSetTitleTextTransla
 
         let title_packet = SetTitlePacket {
             title_type: TitleType::Title,
-            title_text: text.clone(),
+            text: text.clone(),
             fade_in_time: 0,
             stay_time: 0,
             fade_out_time: 0,
@@ -38,6 +37,6 @@ impl PacketTranslator<ClientboundSetTitleTextPacket> for JavaSetTitleTextTransla
             filtered_title_text: text,
         };
 
-        session.queue_upstream_packet(GamePackets::SetTitle(title_packet));
+        session.send_packet(&title_packet);
     }
 }

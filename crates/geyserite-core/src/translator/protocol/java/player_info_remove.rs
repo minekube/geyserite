@@ -7,6 +7,7 @@
 //! from our cache, but the actual entity despawn is handled separately by
 //! RemoveEntities packets.
 
+use bedrock_protocol_rs::packet::PlayerListPacket;
 use geyserite_protocol_java::packets::clientbound::ClientboundPlayerInfoRemovePacket;
 
 use crate::session::GeyserSession;
@@ -50,16 +51,8 @@ impl PacketTranslator<ClientboundPlayerInfoRemovePacket> for JavaPlayerInfoRemov
 
         // Send PlayerListPacket REMOVE to Bedrock client (if any players were removed)
         if !tab_list_uuids.is_empty() {
-            use bedrockrs_proto::v786::packets::PlayerListPacket;
-            use bedrockrs_proto::v786::enums::PlayerListPacketType;
-            use bedrockrs_proto::v786::GamePackets;
-
-            let packet = PlayerListPacket {
-                action: PlayerListPacketType::Remove {
-                    remove_player_list: tab_list_uuids,
-                },
-            };
-            session.send_upstream_packet(GamePackets::PlayerList(packet));
+            let packet = PlayerListPacket::remove(tab_list_uuids);
+            session.send_packet(&packet);
         }
     }
 }

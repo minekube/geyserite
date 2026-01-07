@@ -6,7 +6,10 @@
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
 use crate::error::Result;
-use crate::packet::{read_string, read_varint, write_string, write_varint, write_varlong};
+use crate::packet::{write_string, write_varint, write_varlong};
+
+// Re-export common types for backward compatibility
+pub use crate::packets::common::{Direction, GameMode};
 
 /// Keep alive response packet
 ///
@@ -725,18 +728,6 @@ pub enum PlayerActionStatus {
     SwapItemInHand = 6,
 }
 
-/// Direction (block face)
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(i32)]
-pub enum Direction {
-    Down = 0,
-    Up = 1,
-    North = 2,
-    South = 3,
-    West = 4,
-    East = 5,
-}
-
 /// Player action packet - block digging and item actions
 ///
 /// Reference: https://wiki.vg/Protocol#Player_Action
@@ -827,6 +818,7 @@ pub struct ServerboundUseItemOnPacket {
 impl ServerboundUseItemOnPacket {
     pub const PACKET_ID: i32 = 0x38; // 1.21.4
 
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         hand: Hand,
         x: i32,
@@ -1157,16 +1149,6 @@ impl ServerboundContainerButtonClickPacket {
 // Change game mode packet
 // ============================================================================
 
-/// Game modes in Java Edition
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(i32)]
-pub enum GameMode {
-    Survival = 0,
-    Creative = 1,
-    Adventure = 2,
-    Spectator = 3,
-}
-
 /// Change game mode packet - player requests game mode change (requires op)
 ///
 /// Reference: https://wiki.vg/Protocol#Change_Game_Mode
@@ -1235,6 +1217,7 @@ impl ServerboundSetCommandBlockPacket {
     const FLAG_CONDITIONAL: u8 = 0x02;
     const FLAG_AUTOMATIC: u8 = 0x04;
 
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         x: i32,
         y: i32,
@@ -1395,6 +1378,7 @@ pub struct ServerboundSetJigsawBlockPacket {
 impl ServerboundSetJigsawBlockPacket {
     pub const PACKET_ID: i32 = 0x35; // 1.21.4
 
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         x: i32,
         y: i32,
@@ -2031,5 +2015,94 @@ impl ServerboundCustomPayloadPacket {
     pub fn encode(&self, buf: &mut BytesMut) {
         write_string(buf, &self.channel);
         buf.put_slice(&self.data);
+    }
+}
+
+/// Resource pack response status
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(i32)]
+pub enum ResourcePackResponseStatus {
+    /// Pack successfully downloaded
+    SuccessfullyDownloaded = 0,
+    /// Pack declined by client
+    Declined = 1,
+    /// Pack failed to download
+    FailedDownload = 2,
+    /// Pack accepted
+    Accepted = 3,
+    /// Pack downloaded (Java 1.20.3+)
+    Downloaded = 4,
+    /// Pack download request not valid
+    InvalidUrl = 5,
+    /// Pack failed to reload
+    FailedReload = 6,
+    /// Pack discarded
+    Discarded = 7,
+}
+
+/// Resource pack response packet - client response to resource pack request
+///
+/// Reference: https://wiki.vg/Protocol#Resource_Pack_Response_.28configuration.29
+#[derive(Debug, Clone)]
+pub struct ServerboundResourcePackResponsePacket {
+    /// Resource pack UUID
+    pub pack_id: uuid::Uuid,
+    /// Response status
+    pub status: ResourcePackResponseStatus,
+}
+
+impl ServerboundResourcePackResponsePacket {
+    pub const PACKET_ID: i32 = 0x06; // Configuration phase, 1.21.4
+
+    pub fn new(pack_id: uuid::Uuid, status: ResourcePackResponseStatus) -> Self {
+        Self { pack_id, status }
+    }
+
+    pub fn encode(&self, buf: &mut BytesMut) {
+        // Write UUID (16 bytes, big-endian)
+        buf.put_u64((self.pack_id.as_u128() >> 64) as u64);
+        buf.put_u64(self.pack_id.as_u128() as u64);
+        // Write status as VarInt
+        write_varint(buf, self.status as i32);
+    }
+}
+
+/// A known data pack entry
+#[derive(Debug, Clone)]
+pub struct KnownPackEntry {
+    /// Namespace (usually "minecraft")
+    pub namespace: String,
+    /// Pack ID (e.g., "core", "trade_rebalance")
+    pub id: String,
+    /// Version string
+    pub version: String,
+}
+
+/// Select known packs packet - response to server's known packs query
+///
+/// Sent during configuration phase to tell the server which data packs
+/// the client recognizes.
+///
+/// Reference: https://wiki.vg/Protocol#Select_Known_Packs
+#[derive(Debug, Clone)]
+pub struct ServerboundSelectKnownPacksPacket {
+    /// List of known packs that the client recognizes
+    pub known_packs: Vec<KnownPackEntry>,
+}
+
+impl ServerboundSelectKnownPacksPacket {
+    pub const PACKET_ID: i32 = 0x07; // Configuration phase, 1.21.4
+
+    pub fn new(known_packs: Vec<KnownPackEntry>) -> Self {
+        Self { known_packs }
+    }
+
+    pub fn encode(&self, buf: &mut BytesMut) {
+        write_varint(buf, self.known_packs.len() as i32);
+        for pack in &self.known_packs {
+            write_string(buf, &pack.namespace);
+            write_string(buf, &pack.id);
+            write_string(buf, &pack.version);
+        }
     }
 }

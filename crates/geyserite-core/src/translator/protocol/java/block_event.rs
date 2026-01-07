@@ -83,63 +83,65 @@ pub struct JavaBlockEventTranslator;
 
 impl PacketTranslator<ClientboundBlockEventPacket> for JavaBlockEventTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundBlockEventPacket) {
-        use bedrockrs_proto::v786::packets::BlockEventPacket;
-        use bedrockrs_proto::v786::types::NetworkBlockPosition;
-        use bedrockrs_proto::v786::GamePackets;
-
-        let position = NetworkBlockPosition {
-            x: packet.x,
-            y: packet.y as u32,
-            z: packet.z,
-        };
+        use bedrock_protocol_rs::packet::BlockEventPacket;
 
         match &packet.event {
             BlockEventType::Chest { viewers } => {
                 // Chest opening/closing animation
                 let block_event = BlockEventPacket {
-                    block_position: position,
+                    x: packet.x,
+                    y: packet.y,
+                    z: packet.z,
                     event_type: 1,
-                    event_value: if *viewers > 0 { 1 } else { 0 },
+                    event_data: if *viewers > 0 { 1 } else { 0 },
                 };
-                session.queue_upstream_packet(GamePackets::BlockEvent(block_event));
+                session.send_packet(&block_event);
             }
             BlockEventType::EndGateway => {
                 // End gateway beam animation
                 let block_event = BlockEventPacket {
-                    block_position: position,
+                    x: packet.x,
+                    y: packet.y,
+                    z: packet.z,
                     event_type: 1,
-                    event_value: 0,
+                    event_data: 0,
                 };
-                session.queue_upstream_packet(GamePackets::BlockEvent(block_event));
+                session.send_packet(&block_event);
             }
             BlockEventType::NoteBlock { note } => {
                 // Note block plays a note - event data is the note value
                 let block_event = BlockEventPacket {
-                    block_position: position,
+                    x: packet.x,
+                    y: packet.y,
+                    z: packet.z,
                     event_type: 0,
-                    event_value: *note,
+                    event_data: *note,
                 };
-                session.queue_upstream_packet(GamePackets::BlockEvent(block_event));
+                session.send_packet(&block_event);
             }
             BlockEventType::MobSpawner => {
                 // Mob spawner "spinning" animation
                 let block_event = BlockEventPacket {
-                    block_position: position,
+                    x: packet.x,
+                    y: packet.y,
+                    z: packet.z,
                     event_type: 1,
-                    event_value: 0,
+                    event_data: 0,
                 };
-                session.queue_upstream_packet(GamePackets::BlockEvent(block_event));
+                session.send_packet(&block_event);
             }
             BlockEventType::Bell { direction } => {
                 // Bell ringing - needs BlockEntityDataPacket with NBT
                 // TODO: Full bell implementation requires BlockEntityDataPacket
                 // For now, just send a basic block event
                 let block_event = BlockEventPacket {
-                    block_position: position,
+                    x: packet.x,
+                    y: packet.y,
+                    z: packet.z,
                     event_type: 1,
-                    event_value: direction.to_bell_direction(),
+                    event_data: direction.to_bell_direction(),
                 };
-                session.queue_upstream_packet(GamePackets::BlockEvent(block_event));
+                session.send_packet(&block_event);
                 tracing::trace!(
                     "Bell ring at ({}, {}, {}) direction {:?}",
                     packet.x,

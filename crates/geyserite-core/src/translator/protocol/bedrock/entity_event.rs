@@ -10,29 +10,26 @@
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
-use bedrockrs_proto::v786::enums::ActorEvent;
-use bedrockrs_proto::v786::packets::ActorEventPacket;
-use bedrockrs_proto::v786::types::ActorRuntimeID;
-use bedrockrs_proto::v786::GamePackets;
+use bedrock_protocol_rs::packet::{EntityEventPacket, EntityEventType};
 
 /// Translator for Bedrock entity event packets
 pub struct BedrockEntityEventTranslator;
 
-impl PacketTranslator<ActorEventPacket> for BedrockEntityEventTranslator {
-    fn translate(&self, session: &GeyserSession, packet: ActorEventPacket) {
-        match packet.event_id {
-            ActorEvent::Feed => {
+impl PacketTranslator<EntityEventPacket> for BedrockEntityEventTranslator {
+    fn translate(&self, session: &GeyserSession, packet: EntityEventPacket) {
+        match packet.event_type {
+            EntityEventType::EatingItem => {
                 // EATING_ITEM (57) - Resend the packet so we get eating sounds
                 // The Bedrock client expects to hear itself eating
-                let resend = ActorEventPacket {
-                    target_runtime_id: packet.target_runtime_id.clone(),
-                    event_id: ActorEvent::Feed,
+                let resend = EntityEventPacket {
+                    runtime_entity_id: packet.runtime_entity_id,
+                    event_type: EntityEventType::EatingItem,
                     data: packet.data,
                 };
-                session.queue_upstream_packet(GamePackets::ActorEvent(resend));
+                session.send_packet(&resend);
                 tracing::trace!("Resent eating item event for sound feedback");
             }
-            ActorEvent::NotifyTrade => {
+            EntityEventType::CompleteTrade => {
                 // COMPLETE_TRADE (62) - Player selected a trade with a villager
                 // Send ServerboundSelectTradePacket to Java server
                 // The data field contains the trade index
@@ -46,8 +43,8 @@ impl PacketTranslator<ActorEventPacket> for BedrockEntityEventTranslator {
                 // Log unhandled events for debugging
                 tracing::trace!(
                     "Entity {} event {:?} data={} (unhandled client→server event)",
-                    packet.target_runtime_id.0,
-                    packet.event_id,
+                    packet.runtime_entity_id,
+                    packet.event_type,
                     packet.data
                 );
             }

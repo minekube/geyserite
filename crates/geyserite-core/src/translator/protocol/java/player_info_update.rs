@@ -8,9 +8,10 @@
 
 use std::sync::Arc;
 
+use bedrock_protocol_rs::packet::{PlayerListAction, PlayerListPacket};
 use geyserite_protocol_java::packets::clientbound::ClientboundPlayerInfoUpdatePacket;
 
-use crate::entity::{Entity, PlayerEntity};
+use crate::entity::PlayerEntity;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -107,16 +108,10 @@ impl PacketTranslator<ClientboundPlayerInfoUpdatePacket> for JavaPlayerInfoUpdat
                         );
                     } else if !entry.listed && was_listed {
                         // Player was removed from tab list
-                        use bedrockrs_proto::v786::packets::PlayerListPacket;
-                        use bedrockrs_proto::v786::enums::PlayerListPacketType;
-                        use bedrockrs_proto::v786::GamePackets;
-
                         let packet = PlayerListPacket {
-                            action: PlayerListPacketType::Remove {
-                                remove_player_list: vec![tab_list_uuid],
-                            },
+                            action: PlayerListAction::Remove(vec![tab_list_uuid]),
                         };
-                        session.send_upstream_packet(GamePackets::PlayerList(packet));
+                        session.send_packet(&packet);
                         tracing::debug!(
                             "Player {} removed from tab list",
                             username

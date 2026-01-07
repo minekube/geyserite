@@ -11,7 +11,7 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use bytes::{Bytes, BytesMut};
+use bytes::BytesMut;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::Mutex;
@@ -108,7 +108,7 @@ impl JavaClient {
 
     /// Send a raw packet to the server
     pub async fn send_raw(&self, packet: &RawPacket) -> Result<()> {
-        let stream = self.stream.as_ref().ok_or_else(|| {
+        let stream = self.stream.as_ref().ok_or({
             JavaProtocolError::ConnectionClosed
         })?;
 
@@ -126,7 +126,7 @@ impl JavaClient {
     ///
     /// Returns None if no complete packet is available yet.
     pub async fn recv_raw(&mut self) -> Result<Option<RawPacket>> {
-        let stream = self.stream.as_ref().ok_or_else(|| {
+        let stream = self.stream.as_ref().ok_or({
             JavaProtocolError::ConnectionClosed
         })?;
 

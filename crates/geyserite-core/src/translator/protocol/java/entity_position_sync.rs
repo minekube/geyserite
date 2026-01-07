@@ -56,8 +56,17 @@ impl PacketTranslator<ClientboundEntityPositionSyncPacket> for JavaEntityPositio
             }
         };
 
-        // TODO: Handle ClientVehicle - skip if player is controlling
-        // For now, we just teleport the entity
+        // Skip teleport if player is controlling this entity as a vehicle
+        // The client handles its own movement prediction when driving
+        if let Some(vehicle_id) = session.player_entity().vehicle() {
+            if vehicle_id == entity.geyser_id() {
+                tracing::trace!(
+                    "EntityPositionSync skipped - player is controlling vehicle {}",
+                    entity.geyser_id()
+                );
+                return;
+            }
+        }
 
         // Teleport the entity to the new position
         let position = vek::Vec3::new(packet.x as f32, packet.y as f32, packet.z as f32);

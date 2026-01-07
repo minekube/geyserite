@@ -57,95 +57,73 @@ impl BossBar {
 
     /// Update the boss bar display
     pub fn update_boss_bar(&self, session: &GeyserSession) {
-        use bedrockrs_proto::v786::enums::BossEventUpdateType;
-        use bedrockrs_proto::v786::packets::BossEventPacket;
-        use bedrockrs_proto::v786::types::ActorUniqueID;
-        use bedrockrs_proto::v786::GamePackets;
+        use bedrock_protocol_rs::packet::{BossEventAction, BossEventPacket};
 
         let packet = BossEventPacket {
-            target_actor_id: ActorUniqueID(self.entity_id),
-            event_type: BossEventUpdateType::Add {
-                name: self.title.clone(),
-                filtered_name: String::new(),
-                health_percent: self.health,
-                darken_screen: self.darken_sky as u16,
-                color: self.color as u32,
-                overlay: self.overlay as u32,
-            },
+            boss_unique_entity_id: self.entity_id as i64,
+            action: BossEventAction::Create,
+            player_unique_entity_id: 0,
+            title: self.title.clone(),
+            filtered_title: String::new(),
+            health_percentage: self.health,
+            darken_sky: self.darken_sky as i16,
+            color: self.color as u32,
+            overlay: self.overlay as u32,
         };
 
-        session.queue_upstream_packet(GamePackets::BossEvent(packet));
+        session.send_packet(&packet);
     }
 
     /// Update the title
     pub fn update_title(&mut self, title: String, session: &GeyserSession) {
         self.title = title.clone();
 
-        use bedrockrs_proto::v786::enums::BossEventUpdateType;
-        use bedrockrs_proto::v786::packets::BossEventPacket;
-        use bedrockrs_proto::v786::types::ActorUniqueID;
-        use bedrockrs_proto::v786::GamePackets;
+        use bedrock_protocol_rs::packet::BossEventPacket;
 
-        let packet = BossEventPacket {
-            target_actor_id: ActorUniqueID(self.entity_id),
-            event_type: BossEventUpdateType::UpdateName { name: title },
-        };
+        let packet = BossEventPacket::update_name(self.entity_id as i64, &title);
 
-        session.queue_upstream_packet(GamePackets::BossEvent(packet));
+        session.send_packet(&packet);
     }
 
     /// Update the health percentage
     pub fn update_health(&mut self, health: f32, session: &GeyserSession) {
         self.health = health;
 
-        use bedrockrs_proto::v786::enums::BossEventUpdateType;
-        use bedrockrs_proto::v786::packets::BossEventPacket;
-        use bedrockrs_proto::v786::types::ActorUniqueID;
-        use bedrockrs_proto::v786::GamePackets;
+        use bedrock_protocol_rs::packet::BossEventPacket;
 
-        let packet = BossEventPacket {
-            target_actor_id: ActorUniqueID(self.entity_id),
-            event_type: BossEventUpdateType::UpdatePercent {
-                health_percent: health,
-            },
-        };
+        let packet = BossEventPacket::update_percentage(self.entity_id as i64, health);
 
-        session.queue_upstream_packet(GamePackets::BossEvent(packet));
+        session.send_packet(&packet);
     }
 
     /// Update the color
     pub fn update_color(&mut self, color: i32, session: &GeyserSession) {
         self.color = color;
 
-        use bedrockrs_proto::v786::enums::BossEventUpdateType;
-        use bedrockrs_proto::v786::packets::BossEventPacket;
-        use bedrockrs_proto::v786::types::ActorUniqueID;
-        use bedrockrs_proto::v786::GamePackets;
+        use bedrock_protocol_rs::packet::{BossEventAction, BossEventPacket};
 
         let packet = BossEventPacket {
-            target_actor_id: ActorUniqueID(self.entity_id),
-            event_type: BossEventUpdateType::UpdateStyle {
-                color: color as u32,
-                overlay: self.overlay as u32,
-            },
+            boss_unique_entity_id: self.entity_id as i64,
+            action: BossEventAction::UpdateStyle,
+            player_unique_entity_id: 0,
+            title: String::new(),
+            filtered_title: String::new(),
+            health_percentage: 0.0,
+            darken_sky: 0,
+            color: color as u32,
+            overlay: self.overlay as u32,
         };
 
-        session.queue_upstream_packet(GamePackets::BossEvent(packet));
+        session.send_packet(&packet);
     }
 
     /// Remove the boss bar
     pub fn remove(&self, session: &GeyserSession) {
-        use bedrockrs_proto::v786::enums::BossEventUpdateType;
-        use bedrockrs_proto::v786::packets::BossEventPacket;
-        use bedrockrs_proto::v786::types::ActorUniqueID;
-        use bedrockrs_proto::v786::GamePackets;
+        use bedrock_protocol_rs::packet::BossEventPacket;
 
-        let packet = BossEventPacket {
-            target_actor_id: ActorUniqueID(self.entity_id),
-            event_type: BossEventUpdateType::Remove,
-        };
+        let packet = BossEventPacket::remove(self.entity_id as i64);
 
-        session.queue_upstream_packet(GamePackets::BossEvent(packet));
+        session.send_packet(&packet);
         self.remove_boss_entity(session);
     }
 
@@ -154,34 +132,19 @@ impl BossBar {
     /// Bedrock still needs an entity to display boss bars,
     /// just like Java 1.8. We use an invisible creeper.
     pub(crate) fn add_boss_entity(&self, session: &GeyserSession) {
-        use bedrockrs_proto::v786::packets::AddActorPacket;
-        use bedrockrs_proto::v786::types::{ActorRuntimeID, ActorUniqueID, PropertySyncData};
-        use bedrockrs_proto::v786::GamePackets;
+        use bedrock_protocol_rs::packet::AddEntityPacket;
 
         // Get player position and spawn the fake entity below them
         let player_pos = session.player_entity().base().position();
 
-        let packet = AddActorPacket {
-            target_actor_id: ActorUniqueID(self.entity_id),
-            target_runtime_id: ActorRuntimeID(self.entity_id),
-            actor_type: "minecraft:creeper".to_string(),
-            // Spawn far below player to make entity invisible
-            position: vek::Vec3::new(player_pos.x, player_pos.y - 10.0, player_pos.z),
-            velocity: vek::Vec3::zero(),
-            rotation: vek::Vec2::zero(),
-            y_head_rotation: 0.0,
-            y_body_rotation: 0.0,
-            attributes: vec![],
-            // TODO: Add scale=0 metadata to make truly invisible if needed
-            actor_data: vec![],
-            synced_properties: PropertySyncData {
-                int_entries_list: vec![],
-                float_entries_list: vec![],
-            },
-            actor_links: vec![],
-        };
+        let packet = AddEntityPacket::new(
+            self.entity_id as i64,
+            self.entity_id,
+            "minecraft:creeper",
+        )
+        .with_position(player_pos.x, player_pos.y - 10.0, player_pos.z);
 
-        session.queue_upstream_packet(GamePackets::AddActor(packet));
+        session.send_packet(&packet);
     }
 
     /// Remove the fake entity

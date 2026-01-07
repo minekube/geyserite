@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 
+use crate::inventory::item_stack::GeyserItemStack;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -34,15 +35,18 @@ pub struct JavaSetCursorItemTranslator;
 impl PacketTranslator<ClientboundSetCursorItemPacket> for JavaSetCursorItemTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundSetCursorItemPacket) {
         // Create GeyserItemStack from packet contents
-        // TODO: let new_item = GeyserItemStack::from(packet.contents);
-
-        // Initialize bundle cache if the item is a bundle
-        // TODO: session.bundle_cache().initialize(&new_item);
+        let new_item = match &packet.contents {
+            Some(item) => GeyserItemStack::new(item.item_id, item.count),
+            None => GeyserItemStack::EMPTY,
+        };
 
         // Set the cursor item in player inventory
-        // TODO: session.player_inventory().set_cursor(new_item, session);
+        session.player_inventory().write().set_cursor(new_item.clone());
 
-        // Update the cursor display on Bedrock
+        // TODO: Initialize bundle cache if the item is a bundle
+        // TODO: session.bundle_cache().initialize(&new_item);
+
+        // TODO: Update the cursor display on Bedrock
         // TODO: InventoryUtils::update_cursor(session);
 
         if let Some(ref item) = packet.contents {

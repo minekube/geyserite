@@ -125,8 +125,7 @@ pub struct JavaLevelParticlesTranslator;
 
 impl PacketTranslator<ClientboundLevelParticlesPacket> for JavaLevelParticlesTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundLevelParticlesPacket) {
-        use bedrockrs_proto::v786::packets::LevelEventPacket;
-        use bedrockrs_proto::v786::GamePackets;
+        use bedrock_protocol_rs::packet::{LevelEventPacket, SpawnParticleEffectPacket, Vector3f};
 
         let (event_id, event_data) = match &packet.particle {
             ParticleType::Block { block_state } => {
@@ -173,17 +172,14 @@ impl PacketTranslator<ClientboundLevelParticlesPacket> for JavaLevelParticlesTra
             ParticleType::Totem => (0x26, 0),
             ParticleType::Firework => {
                 // Fireworks use SpawnParticleEffectPacket instead of LevelEvent
-                use bedrockrs_proto::v786::packets::SpawnParticleEffectPacket;
-                use bedrockrs_proto::v786::types::ActorUniqueID;
-
-                let particle_packet = SpawnParticleEffectPacket {
-                    dimension_id: 0, // Overworld, TODO: get from session
-                    actor_id: ActorUniqueID(u64::MAX), // u64::MAX = -1 (no associated entity)
-                    position: vek::Vec3::new(packet.x as f32, packet.y as f32, packet.z as f32),
-                    effect_name: "minecraft:fireworks_spark".to_string(),
-                    molang_variables: None,
-                };
-                session.queue_upstream_packet(GamePackets::SpawnParticleEffect(particle_packet));
+                let position = Vector3f::new(packet.x as f32, packet.y as f32, packet.z as f32);
+                let particle_packet = SpawnParticleEffectPacket::attached_to_entity(
+                    session.bedrock_dimension() as u8,
+                    -1, // No associated entity
+                    position,
+                    "minecraft:fireworks_spark",
+                );
+                session.send_packet(&particle_packet);
                 return;
             }
             ParticleType::Snowflake => (0x33, 0),
@@ -197,12 +193,9 @@ impl PacketTranslator<ClientboundLevelParticlesPacket> for JavaLevelParticlesTra
 
         if amount == 0 {
             // Single particle at exact position
-            let level_event = LevelEventPacket {
-                event_id,
-                position: vek::Vec3::new(packet.x as f32, packet.y as f32, packet.z as f32),
-                data: event_data,
-            };
-            session.queue_upstream_packet(GamePackets::LevelEvent(level_event));
+            let position = Vector3f::new(packet.x as f32, packet.y as f32, packet.z as f32);
+            let level_event = LevelEventPacket::new(event_id, position, event_data);
+            session.send_packet(&level_event);
         } else {
             // Multiple particles with random offset
             let mut rng = rand::thread_rng();
@@ -215,12 +208,9 @@ impl PacketTranslator<ClientboundLevelParticlesPacket> for JavaLevelParticlesTra
                 let y = packet.y + offset_y * packet.offset_y as f64;
                 let z = packet.z + offset_z * packet.offset_z as f64;
 
-                let level_event = LevelEventPacket {
-                    event_id,
-                    position: vek::Vec3::new(x as f32, y as f32, z as f32),
-                    data: event_data,
-                };
-                session.queue_upstream_packet(GamePackets::LevelEvent(level_event));
+                let position = Vector3f::new(x as f32, y as f32, z as f32);
+                let level_event = LevelEventPacket::new(event_id, position, event_data);
+                session.send_packet(&level_event);
             }
         }
     }

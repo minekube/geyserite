@@ -6,10 +6,7 @@
 //! Handles world spawn position updates from the Java server.
 //! Sends a SetSpawnPositionPacket to the Bedrock client for compass direction and respawn point.
 
-use bedrockrs_proto::v786::enums::SpawnPositionType;
-use bedrockrs_proto::v786::packets::SetSpawnPositionPacket;
-use bedrockrs_proto::v786::types::NetworkBlockPosition;
-use bedrockrs_proto::v786::GamePackets;
+use bedrock_protocol_rs::packet::{SetSpawnPositionPacket, SpawnType};
 use geyserite_protocol_java::packets::clientbound::ClientboundSetDefaultSpawnPositionPacket;
 
 use crate::session::GeyserSession;
@@ -30,20 +27,16 @@ impl PacketTranslator<ClientboundSetDefaultSpawnPositionPacket>
         let dimension_id = java_to_bedrock(&packet.global_pos.dimension);
 
         let spawn_position_packet = SetSpawnPositionPacket {
-            spawn_position_type: SpawnPositionType::WorldSpawn,
-            block_position: NetworkBlockPosition {
-                x: position.x,
-                y: position.y as u32,
-                z: position.z,
-            },
-            dimension_type: dimension_id,
-            spawn_block_pos: NetworkBlockPosition {
-                x: position.x,
-                y: position.y as u32,
-                z: position.z,
-            },
+            spawn_type: SpawnType::World,
+            block_position_x: position.x,
+            block_position_y: position.y,
+            block_position_z: position.z,
+            dimension_id,
+            spawn_position_x: position.x,
+            spawn_position_y: position.y,
+            spawn_position_z: position.z,
         };
 
-        session.queue_upstream_packet(GamePackets::SetSpawnPosition(spawn_position_packet));
+        session.send_packet(&spawn_position_packet);
     }
 }

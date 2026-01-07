@@ -1,0 +1,520 @@
+//! Entity data types and serialization
+//!
+//! Ported from: org/cloudburstmc/protocol/bedrock/data/entity/
+//! Links:
+//! - EntityDataMap.java
+//! - EntityDataType.java
+//! - EntityDataTypes.java
+//! - EntityDataFormat.java
+//! - EntityFlag.java
+//!
+//! This implements the entity metadata system used by AddEntityPacket, AddPlayerPacket,
+//! SetEntityDataPacket, and AddItemEntityPacket.
+
+use bytes::{Buf, BufMut, Bytes, BytesMut};
+use std::collections::HashMap;
+
+use super::{ProtocolError, VarIntRead, VarIntWrite};
+
+/// Entity data format - wire format for each value type
+///
+/// Ported from: org/cloudburstmc/protocol/bedrock/data/entity/EntityDataFormat.java
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u32)]
+pub enum EntityDataFormat {
+    Byte = 0,
+    Short = 1,
+    Int = 2,
+    Float = 3,
+    String = 4,
+    Nbt = 5,
+    Vector3i = 6,
+    Long = 7,
+    Vector3f = 8,
+}
+
+impl EntityDataFormat {
+    pub fn from_u32(value: u32) -> Option<Self> {
+        match value {
+            0 => Some(Self::Byte),
+            1 => Some(Self::Short),
+            2 => Some(Self::Int),
+            3 => Some(Self::Float),
+            4 => Some(Self::String),
+            5 => Some(Self::Nbt),
+            6 => Some(Self::Vector3i),
+            7 => Some(Self::Long),
+            8 => Some(Self::Vector3f),
+            _ => None,
+        }
+    }
+}
+
+/// Entity data value - stores the actual value with its format
+#[derive(Debug, Clone, PartialEq)]
+pub enum EntityDataValue {
+    Byte(i8),
+    Short(i16),
+    Int(i32),
+    Float(f32),
+    String(String),
+    /// NBT data stored as raw bytes
+    Nbt(Vec<u8>),
+    Vector3i(i32, i32, i32),
+    Long(i64),
+    Vector3f(f32, f32, f32),
+}
+
+impl EntityDataValue {
+    /// Get the format for this value
+    pub fn format(&self) -> EntityDataFormat {
+        match self {
+            Self::Byte(_) => EntityDataFormat::Byte,
+            Self::Short(_) => EntityDataFormat::Short,
+            Self::Int(_) => EntityDataFormat::Int,
+            Self::Float(_) => EntityDataFormat::Float,
+            Self::String(_) => EntityDataFormat::String,
+            Self::Nbt(_) => EntityDataFormat::Nbt,
+            Self::Vector3i(_, _, _) => EntityDataFormat::Vector3i,
+            Self::Long(_) => EntityDataFormat::Long,
+            Self::Vector3f(_, _, _) => EntityDataFormat::Vector3f,
+        }
+    }
+
+    /// Serialize the value to bytes
+    pub fn serialize(&self, buf: &mut BytesMut) {
+        match self {
+            Self::Byte(v) => buf.put_i8(*v),
+            Self::Short(v) => buf.put_i16_le(*v),
+            Self::Int(v) => buf.write_var_int(*v),
+            Self::Float(v) => buf.put_f32_le(*v),
+            Self::String(v) => buf.write_string(v),
+            Self::Nbt(v) => {
+                // NBT is serialized via ItemData format in CloudburstMC
+                // For simplicity, we write raw bytes prefixed with 0 (air item)
+                // This matches how simple NBT data is serialized
+                buf.extend_from_slice(v);
+            }
+            Self::Vector3i(x, y, z) => {
+                buf.write_var_int(*x);
+                buf.write_var_int(*y);
+                buf.write_var_int(*z);
+            }
+            Self::Long(v) => buf.write_var_long(*v),
+            Self::Vector3f(x, y, z) => {
+                buf.put_f32_le(*x);
+                buf.put_f32_le(*y);
+                buf.put_f32_le(*z);
+            }
+        }
+    }
+
+    /// Deserialize a value based on format
+    pub fn deserialize(buf: &mut Bytes, format: EntityDataFormat) -> Result<Self, ProtocolError> {
+        match format {
+            EntityDataFormat::Byte => {
+                if buf.remaining() < 1 {
+                    return Err(ProtocolError::BufferUnderflow);
+                }
+                Ok(Self::Byte(buf.get_i8()))
+            }
+            EntityDataFormat::Short => {
+                if buf.remaining() < 2 {
+                    return Err(ProtocolError::BufferUnderflow);
+                }
+                Ok(Self::Short(buf.get_i16_le()))
+            }
+            EntityDataFormat::Int => Ok(Self::Int(buf.read_var_int()?)),
+            EntityDataFormat::Float => {
+                if buf.remaining() < 4 {
+                    return Err(ProtocolError::BufferUnderflow);
+                }
+                Ok(Self::Float(buf.get_f32_le()))
+            }
+            EntityDataFormat::String => Ok(Self::String(buf.read_string()?)),
+            EntityDataFormat::Nbt => {
+                // NBT data is embedded in ItemData format
+                // For deserialization, we read raw NBT compound
+                // This is complex - for now read as raw bytes until end marker
+                let nbt_data = read_nbt_compound_raw(buf)?;
+                Ok(Self::Nbt(nbt_data))
+            }
+            EntityDataFormat::Vector3i => {
+                let x = buf.read_var_int()?;
+                let y = buf.read_var_int()?;
+                let z = buf.read_var_int()?;
+                Ok(Self::Vector3i(x, y, z))
+            }
+            EntityDataFormat::Long => Ok(Self::Long(buf.read_var_long()?)),
+            EntityDataFormat::Vector3f => {
+                if buf.remaining() < 12 {
+                    return Err(ProtocolError::BufferUnderflow);
+                }
+                Ok(Self::Vector3f(
+                    buf.get_f32_le(),
+                    buf.get_f32_le(),
+                    buf.get_f32_le(),
+                ))
+            }
+        }
+    }
+}
+
+/// Read raw NBT compound data (simplified - reads until TAG_END)
+fn read_nbt_compound_raw(buf: &mut Bytes) -> Result<Vec<u8>, ProtocolError> {
+    // This is a simplified NBT reader that preserves raw bytes
+    // A full implementation would parse the NBT structure
+    // For now, we try to read a minimal amount
+
+    if buf.remaining() < 1 {
+        return Err(ProtocolError::BufferUnderflow);
+    }
+
+    // Read the item header (network ID)
+    let mut result = Vec::new();
+    let network_id = buf.read_var_int()?;
+
+    // Write network ID back to result for roundtrip
+    let mut temp = BytesMut::new();
+    temp.write_var_int(network_id);
+    result.extend_from_slice(&temp);
+
+    if network_id == 0 {
+        // Air item - no more data
+        return Ok(result);
+    }
+
+    // For non-air items, there's more complex data
+    // This is a simplified approach - just return the network ID
+    // A full implementation would parse the complete ItemData structure
+    Ok(result)
+}
+
+/// Entity flag bits
+///
+/// Ported from: org/cloudburstmc/protocol/bedrock/data/entity/EntityFlag.java
+///
+/// Note: These are stored as bits in a u64 (or larger for v766+)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u32)]
+pub enum EntityFlag {
+    OnFire = 0,
+    Sneaking = 1,
+    Riding = 2,
+    Sprinting = 3,
+    UsingItem = 4,
+    Invisible = 5,
+    Tempted = 6,
+    InLove = 7,
+    Saddled = 8,
+    Powered = 9,
+    Ignited = 10,
+    Baby = 11,
+    Converting = 12,
+    Critical = 13,
+    CanShowName = 14,
+    AlwaysShowName = 15,
+    NoAi = 16,
+    Silent = 17,
+    WallClimbing = 18,
+    CanClimb = 19,
+    CanSwim = 20,
+    CanFly = 21,
+    CanWalk = 22,
+    Resting = 23,
+    Sitting = 24,
+    Angry = 25,
+    Interested = 26,
+    Charged = 27,
+    Tamed = 28,
+    Orphaned = 29,
+    Leashed = 30,
+    Sheared = 31,
+    Gliding = 32,
+    Elder = 33,
+    Moving = 34,
+    Breathing = 35,
+    Chested = 36,
+    Stackable = 37,
+    ShowBottom = 38,
+    Standing = 39,
+    Shaking = 40,
+    Idling = 41,
+    Casting = 42,
+    Charging = 43,
+    WasdControlled = 44,
+    CanPowerJump = 45,
+    Lingering = 46,
+    HasCollision = 47,
+    HasGravity = 48,
+    FireImmune = 49,
+    Dancing = 50,
+    Enchanted = 51,
+    ReturnTrident = 52,
+    ContainerIsPrivate = 53,
+    IsTransforming = 54,
+    DamageNearbyMobs = 55,
+    Swimming = 56,
+    Bribed = 57,
+    IsPregnant = 58,
+    LayingEgg = 59,
+    RiderCanPick = 60,
+    TransitionSitting = 61,
+    Eating = 62,
+    LayingDown = 63,
+    // Flags 64+ require extended storage
+    Sneezing = 64,
+    Trusting = 65,
+    Rolling = 66,
+    Scared = 67,
+    InScaffolding = 68,
+    OverScaffolding = 69,
+    DescendThroughBlock = 70,
+    Blocking = 71,
+    TransitionBlocking = 72,
+    BlockedUsingShield = 73,
+    BlockedUsingDamagedShield = 74,
+    Sleeping = 75,
+    WantsToWake = 76,
+    TradeInterest = 77,
+    DoorBreaker = 78,
+    BreakingObstruction = 79,
+    DoorOpener = 80,
+    IsIllagerCaptain = 81,
+    Stunned = 82,
+    Roaring = 83,
+    DelayedAttack = 84,
+    IsAvoidingMobs = 85,
+    IsAvoidingBlock = 86,
+    FacingTargetToRangeAttack = 87,
+    HiddenWhenInvisible = 88,
+    IsInUi = 89,
+    Stalking = 90,
+    Emoting = 91,
+    Celebrating = 92,
+    Admiring = 93,
+    CelebratingSpecial = 94,
+    OutOfControl = 95,
+    RamAttack = 96,
+    PlayingDead = 97,
+    InAscendableBlock = 98,
+    OverDescendableBlock = 99,
+    Croaking = 100,
+    EatMob = 101,
+    JumpGoalJump = 102,
+    Emerging = 103,
+    Sniffing = 104,
+    Digging = 105,
+    SonicBoom = 106,
+    HasDashCooldown = 107,
+    PushTowardsClosestSpace = 108,
+    Scenting = 109,
+    Rising = 110,
+    FeelingHappy = 111,
+    Searching = 112,
+    Crawling = 113,
+    TimerFlag1 = 114,
+    TimerFlag2 = 115,
+    TimerFlag3 = 116,
+    BodyRotationBlocked = 117,
+}
+
+impl EntityFlag {
+    pub fn bit_index(&self) -> u32 {
+        *self as u32
+    }
+}
+
+/// Entity data map - stores entity metadata
+///
+/// Ported from: org/cloudburstmc/protocol/bedrock/data/entity/EntityDataMap.java
+#[derive(Debug, Clone, Default)]
+pub struct EntityDataMap {
+    /// Data entries: key is the type ID, value is the data
+    pub entries: HashMap<u32, EntityDataValue>,
+    /// Entity flags stored separately for easy access
+    pub flags: u128,
+    /// Extended flags (for very high flag indices)
+    pub flags_extended: u128,
+}
+
+impl EntityDataMap {
+    /// Create a new empty EntityDataMap
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Check if a flag is set
+    pub fn has_flag(&self, flag: EntityFlag) -> bool {
+        let bit = flag.bit_index();
+        if bit < 128 {
+            (self.flags & (1u128 << bit)) != 0
+        } else {
+            (self.flags_extended & (1u128 << (bit - 128))) != 0
+        }
+    }
+
+    /// Set a flag
+    pub fn set_flag(&mut self, flag: EntityFlag, value: bool) {
+        let bit = flag.bit_index();
+        if bit < 128 {
+            if value {
+                self.flags |= 1u128 << bit;
+            } else {
+                self.flags &= !(1u128 << bit);
+            }
+        } else {
+            if value {
+                self.flags_extended |= 1u128 << (bit - 128);
+            } else {
+                self.flags_extended &= !(1u128 << (bit - 128));
+            }
+        }
+    }
+
+    /// Serialize the entity data map
+    ///
+    /// Wire format:
+    /// [count: VarUInt] - number of entries
+    /// For each entry:
+    ///   [id: VarUInt] - data type ID
+    ///   [format: VarUInt] - EntityDataFormat ordinal
+    ///   [value: varies] - based on format
+    pub fn serialize(&self, buf: &mut BytesMut, _version: i32) {
+        // Count entries including flags
+        let mut count = self.entries.len();
+
+        // FLAGS (id=0) and FLAGS_2 (id=92) are stored as LONG format
+        let has_flags = self.flags != 0;
+        let has_flags_2 = self.flags != 0; // FLAGS_2 mirrors FLAGS
+
+        if has_flags {
+            count += 1;
+        }
+        if has_flags_2 {
+            count += 1;
+        }
+
+        buf.write_unsigned_var_int(count as u32);
+
+        // Write FLAGS (id=0) if set
+        if has_flags {
+            buf.write_unsigned_var_int(0); // FLAGS ID
+            buf.write_unsigned_var_int(EntityDataFormat::Long as u32);
+            buf.write_var_long(self.flags as i64);
+        }
+
+        // Write other entries
+        for (&id, value) in &self.entries {
+            buf.write_unsigned_var_int(id);
+            buf.write_unsigned_var_int(value.format() as u32);
+            value.serialize(buf);
+        }
+
+        // Write FLAGS_2 (id=92) if set - mirrors FLAGS
+        if has_flags_2 {
+            buf.write_unsigned_var_int(92); // FLAGS_2 ID
+            buf.write_unsigned_var_int(EntityDataFormat::Long as u32);
+            buf.write_var_long(self.flags as i64);
+        }
+    }
+
+    /// Deserialize an entity data map
+    pub fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+        let count = buf.read_unsigned_var_int()? as usize;
+
+        let mut map = EntityDataMap::new();
+
+        for _ in 0..count.min(256) {
+            let id = buf.read_unsigned_var_int()?;
+            let format_id = buf.read_unsigned_var_int()?;
+            let format = EntityDataFormat::from_u32(format_id)
+                .ok_or(ProtocolError::InvalidEnumValue(format_id as i32))?;
+
+            let value = EntityDataValue::deserialize(buf, format)?;
+
+            // Handle FLAGS (id=0) and FLAGS_2 (id=92) specially
+            if id == 0 || id == 92 {
+                if let EntityDataValue::Long(flags) = value {
+                    map.flags = flags as u128;
+                }
+            } else {
+                map.entries.insert(id, value);
+            }
+        }
+
+        Ok(map)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_entity_data_format() {
+        assert_eq!(EntityDataFormat::from_u32(0), Some(EntityDataFormat::Byte));
+        assert_eq!(EntityDataFormat::from_u32(7), Some(EntityDataFormat::Long));
+        assert_eq!(EntityDataFormat::from_u32(99), None);
+    }
+
+    #[test]
+    fn test_entity_data_value_roundtrip() {
+        let values = vec![
+            EntityDataValue::Byte(42),
+            EntityDataValue::Short(1234),
+            EntityDataValue::Int(-5678),
+            EntityDataValue::Float(3.14),
+            EntityDataValue::String("test".to_string()),
+            EntityDataValue::Vector3i(1, 2, 3),
+            EntityDataValue::Long(123456789),
+            EntityDataValue::Vector3f(1.0, 2.0, 3.0),
+        ];
+
+        for value in values {
+            let mut buf = BytesMut::new();
+            value.serialize(&mut buf);
+            let mut read_buf = buf.freeze();
+            let decoded = EntityDataValue::deserialize(&mut read_buf, value.format()).unwrap();
+            assert_eq!(value, decoded);
+        }
+    }
+
+    #[test]
+    fn test_entity_flags() {
+        let mut map = EntityDataMap::new();
+        assert!(!map.has_flag(EntityFlag::OnFire));
+
+        map.set_flag(EntityFlag::OnFire, true);
+        assert!(map.has_flag(EntityFlag::OnFire));
+
+        map.set_flag(EntityFlag::Sneaking, true);
+        assert!(map.has_flag(EntityFlag::Sneaking));
+
+        map.set_flag(EntityFlag::OnFire, false);
+        assert!(!map.has_flag(EntityFlag::OnFire));
+        assert!(map.has_flag(EntityFlag::Sneaking));
+    }
+
+    #[test]
+    fn test_entity_data_map_roundtrip() {
+        let mut map = EntityDataMap::new();
+        map.set_flag(EntityFlag::OnFire, true);
+        map.set_flag(EntityFlag::Sneaking, true);
+        map.entries.insert(4, EntityDataValue::String("TestEntity".to_string())); // NAME
+        map.entries.insert(38, EntityDataValue::Float(1.5)); // SCALE
+
+        let mut buf = BytesMut::new();
+        map.serialize(&mut buf, 291);
+
+        let mut read_buf = buf.freeze();
+        let decoded = EntityDataMap::deserialize(&mut read_buf, 291).unwrap();
+
+        assert!(decoded.has_flag(EntityFlag::OnFire));
+        assert!(decoded.has_flag(EntityFlag::Sneaking));
+        assert_eq!(
+            decoded.entries.get(&4),
+            Some(&EntityDataValue::String("TestEntity".to_string()))
+        );
+    }
+}

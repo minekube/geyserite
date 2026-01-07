@@ -37,63 +37,101 @@ This document provides a hierarchical view of remaining TODOs organized by depen
 
 ---
 
-## 🔄 Async Communication Layer (Needs Event Loop)
+## ✅ Async Communication Layer
 
-**Status:** Not started
+**Status:** ✅ COMPLETED
 **Priority:** 🔥 HIGH - Blocks many features
-**Estimated Impact:** Unblocks ~15-20 TODOs
+**Estimated Impact:** Unblocked ~15-20 TODOs
+**Completed by:** Agent-B (core), Agent-A (resource packs, known packs)
 
-### ⬜ Downstream Response System
-- ⬜ Ping/Pong mechanism (JavaPingTranslator)
-  - File: `src/translator/protocol/java/ping.rs:23`
-  - Needs: `session.downstream().send_pong(packet.id).await`
-- ⬜ Teleport confirmation (JavaPlayerPositionTranslator)
-  - File: `src/translator/protocol/java/player_position.rs:69`
-  - Needs: `ds.send_accept_teleportation(teleport_id).await`
-- ⬜ Resource pack responses
-  - File: `src/session/session.rs:3383`
-  - Needs: `downstream.send_resource_pack_response(pack_id, status)`
-- ⬜ Known packs selection
-  - File: `src/translator/protocol/java/select_known_packs.rs:58`
-  - Needs: `send_serverbound_select_known_packs()`
+### ✅ Downstream Response System
+- ✅ Ping/Pong mechanism (JavaPingTranslator)
+  - File: `src/translator/protocol/java/ping.rs`
+  - Implemented: `session.send_pong(packet.id)`
+- ✅ Teleport confirmation (JavaPlayerPositionTranslator)
+  - File: `src/translator/protocol/java/player_position.rs`
+  - Implemented: `session.send_teleport_confirmation(teleport_id)`
+- ✅ Chunk batch finished acknowledgement
+  - File: `src/translator/protocol/java/chunk_batch_finished.rs`
+  - Implemented: `session.send_chunk_batch_received(20.0)`
+- ✅ Resource pack responses
+  - File: `src/session/session.rs:3462-3524` (send_resource_pack_response implementation)
+  - File: `crates/geyserite-protocol-java/src/packets/serverbound.rs:2037-2084` (packet + status enum)
+  - Implemented: Full async packet sending with proper status conversion
+  - Agent: A
+- ✅ Known packs selection
+  - File: `src/translator/protocol/java/select_known_packs.rs:59-60`
+  - File: `src/session/session.rs:3795-3842` (send_select_known_packs)
+  - File: `crates/geyserite-protocol-java/src/packets/serverbound.rs:2037-2075` (packet definition)
+  - Implemented: `session.send_select_known_packs(recognized_packs)`
+  - Agent: A
 
-### 🔧 Requires
-Event loop queue system for async downstream operations. Potential implementation:
+### ✅ Implementation Approach
+The session already uses tokio::spawn() for async downstream operations. Each send method:
+1. Acquires a read lock on the downstream connection
+2. Clones the Arc<Mutex<JavaClient>>
+3. Spawns an async task that locks the client and sends the packet
 ```rust
-session.queue_downstream_action(|ds| async move {
-    ds.send_pong(packet.id).await
-});
+pub fn send_pong(&self, id: i32) {
+    let downstream = self.downstream.read();
+    if let Some(ref ds) = *downstream {
+        let client = ds.client();
+        tokio::spawn(async move {
+            // ... send packet
+        });
+    }
+}
 ```
 
 ---
 
-## 🔄 Session State Extensions (Needs New Fields)
+## ✅ Session State Extensions (Needs New Fields)
 
-**Status:** Not started
+**Status:** ✅ COMPLETED (Agent-A)
 **Priority:** 🟡 MEDIUM - Quick wins, low complexity
 **Estimated Impact:** ~10 TODOs
+**Completed by:** Agent-A
 
-### ⬜ Configuration State
-- ⬜ Code of conduct acceptance flag
+### ✅ Configuration State
+- ✅ Code of conduct acceptance flag
   - File: `src/translator/protocol/java/start_configuration.rs:28`
-  - Needs: `session.has_accepted_code_of_conduct(false)`
-- ⬜ Experimental features tracking (minecart logic)
+  - Implemented: `session.set_accepted_code_of_conduct(false)`
+  - Agent: A
+- ✅ Experimental features tracking (minecart logic)
   - File: `src/translator/protocol/java/update_enabled_features.rs:41`
-  - Needs: `session.set_using_experimental_minecart_logic(bool)`
-- ⬜ Known commands cache
+  - File: `src/session/session.rs:3241-3253` (getter/setter)
+  - Implemented: `session.set_using_experimental_minecart_logic(bool)`
+  - Agent: A
+- ✅ Known commands cache
   - File: `src/translator/protocol/java/commands.rs:273`
-  - Needs: `session.set_known_commands(Vec<Command>)`
+  - File: `src/session/session.rs:3257-3282` (getter/setter)
+  - Implemented: `session.set_known_commands(nodes, root_index)`
+  - Agent: A
 
-### ⬜ UI State
-- ⬜ Form management (open/close)
-  - File: `src/translator/protocol/java/custom_payload.rs:111`
-  - Needs: `session.close_form()`
-- ⬜ Statistics waiting flag
-  - File: `src/session/session.rs` (methods exist)
-  - Current: `is_waiting_for_statistics()`, `set_waiting_for_statistics(bool)`
-- ⬜ Dialog manager state
-  - File: `src/session/cache/dialog_manager.rs:59-70`
-  - Needs: Form display/close methods
+### ✅ UI State
+- ✅ Form management (open/close)
+  - File: `src/session/session.rs:3284-3298` (current_form_id tracking)
+  - File: `src/session/session.rs:883-898` (close_form with tracking)
+  - File: `src/translator/protocol/bedrock/server_settings_request.rs:62` (set on open)
+  - Implemented: Form ID tracking + close_form() integration
+  - Agent: A
+- ✅ Statistics waiting flag (USAGE COMPLETE)
+  - File: `src/session/session.rs:533-541` (getter/setter exist)
+  - File: `src/translator/protocol/java/award_stats.rs:63-68` (flag checked & cleared)
+  - Note: Flag set to true will happen in future ModalFormResponseTranslator
+  - Agent: A (verified usage)
+- ✅ Dialog manager state
+  - File: `src/session/cache/dialog_manager.rs`
+  - Implemented: close() method integrated with close_form()
+  - Agent: B
+
+### ✅ World Cache Extensions
+- ✅ Block prediction acknowledgement
+  - File: `src/translator/protocol/java/block_changed_ack.rs`
+  - Implemented: `session.world_cache().end_predictions_up_to(sequence)`
+- ✅ Difficulty storage
+  - File: `src/translator/protocol/java/change_difficulty.rs`
+  - Implemented: `session.world_cache().set_difficulty()`
 
 ### 🔧 Requires
 New session fields + getter/setter methods. Straightforward to implement.
@@ -220,13 +258,14 @@ Full item translation system + inventory holder abstraction. Complex due to:
   - File: `src/session/cache/advancements.rs:107`
   - Needs: Form rebuild on update
 
-### ⬜ Form Closing
+### 🔄 Form Closing
 - ⬜ Server settings response
   - File: `src/session/session.rs:866`
-  - Needs: ServerSettingsResponsePacket
-- ⬜ Form state tracking
-  - File: `src/session/cache/dialog_manager.rs:59-70`
-  - Needs: Track which form is open
+  - Needs: ServerSettingsResponsePacket for closing forms
+- ✅ Form state tracking
+  - File: `src/session/session.rs:3284-3298` (current_form_id methods)
+  - Implemented: `current_form_id()`, `set_current_form_id()` - tracks open form ID
+  - Agent: A
 
 ### 🔧 Requires
 Bedrock ModalFormPacket/SimpleFormPacket integration. Not essential for basic gameplay.
@@ -235,9 +274,10 @@ Bedrock ModalFormPacket/SimpleFormPacket integration. Not essential for basic ga
 
 ## 🔄 Block & World Systems
 
-**Status:** Basic implementation exists
+**Status:** 🔄 IN PROGRESS (Agent-B)
 **Priority:** 🟡 MEDIUM - Improves experience
 **Estimated Impact:** ~10 TODOs
+**Claimed by:** Agent-B
 
 ### ⬜ Block Entity Data
 - ⬜ Bell NBT (BlockEntityDataPacket)
@@ -261,10 +301,17 @@ Bedrock ModalFormPacket/SimpleFormPacket integration. Not essential for basic ga
   - File: `src/translator/protocol/bedrock/player_action.rs:210`
   - Needs: InteractPacket with ATTACK action
 
-### ⬜ World Cache
-- ⬜ Block prediction tracking (end_predictions_up_to)
-  - File: `src/translator/protocol/java/block_changed_ack.rs:24`
-  - Needs: `session.world_cache().end_predictions_up_to(sequence)`
+### ✅ World Cache (Agent-B)
+- ✅ Block prediction tracking (end_predictions_up_to)
+  - File: `src/translator/protocol/java/block_changed_ack.rs`
+  - Implemented: `session.world_cache().end_predictions_up_to(packet.sequence)`
+- ✅ World ticks storage
+  - File: `src/translator/protocol/java/set_time.rs`
+  - File: `src/session/cache/world_cache.rs`
+  - Implemented: `world_cache().set_world_ticks()` and `world_cache().world_ticks()`
+- ✅ Daylight cycle tracking
+  - File: `src/translator/protocol/java/set_time.rs`
+  - Implemented: `world_cache().set_daylight_cycle()` based on negative time values
 
 ### 🔧 Requires
 NBT serialization + BlockEntityDataPacket support. Moderate complexity.
@@ -277,13 +324,13 @@ NBT serialization + BlockEntityDataPacket support. Moderate complexity.
 **Priority:** 🟢 LOW - Polish features
 **Estimated Impact:** ~12 TODOs
 
-### ⬜ Combat System
+### 🔄 Combat System
 - ⬜ Attack cooldown display (SetTitlePacket progress bar)
   - File: `src/session/session.rs:2864`
   - Needs: Attack speed tracking + scheduled title updates
-- ⬜ Shield blocking detection
-  - File: `src/translator/protocol/bedrock/interact.rs:70`
-  - Needs: Check if holding shield item
+- ✅ Shield blocking detection (Agent-B)
+  - File: `src/translator/protocol/bedrock/interact.rs:70-76`
+  - Implemented: Checks item_in_hand() for shield item ID before interact
 - ⬜ Block break progress
   - File: `src/translator/protocol/bedrock/player_action.rs:299`
   - Needs: Send block break progress packets
@@ -452,13 +499,78 @@ Various specialized systems. Not needed for basic functionality.
 
 ---
 
+## ✅ Misc Translator Fixes (Agent-A)
+
+### ✅ Simple Fixes
+- ✅ World ticks storage in WorldCache
+  - File: `src/translator/protocol/java/set_time.rs:24-25`
+  - Implemented: `session.world_cache().set_world_ticks(packet.world_age)`
+- ✅ Daylight cycle gamerule tracking
+  - File: `src/translator/protocol/java/set_time.rs:45-51`
+  - Implemented: Track when daylight cycle is enabled/disabled via negative time values
+- ✅ Keep-alive ping forwarding config
+  - File: `src/translator/protocol/java/keep_alive.rs:26-31`
+  - File: `src/config/mod.rs:47-48` (added `forward_player_ping` config option)
+  - Implemented: `session.forward_player_ping()` check with config
+- ✅ Known packs version checking
+  - File: `src/translator/protocol/java/select_known_packs.rs:47-62`
+  - Implemented: `version_is_compatible()` function with major.minor matching
+- ✅ Particle dimension ID
+  - File: `src/translator/protocol/java/level_particles.rs:180`
+  - Implemented: `session.bedrock_dimension()` instead of hardcoded 0
+- ✅ Server tick in entity motion
+  - File: `src/translator/protocol/java/set_entity_motion.rs:49`
+  - Implemented: `session.world_cache().world_ticks()` for accurate server tick
+- ✅ Entity position sync vehicle check (Agent-B)
+  - File: `src/translator/protocol/java/entity_position_sync.rs:59-69`
+  - Implemented: Skip teleport if player is controlling vehicle
+- ✅ Network stack latency config check (Agent-B)
+  - File: `src/translator/protocol/bedrock/network_stack_latency.rs:32-36`
+  - Implemented: `session.forward_player_ping()` check before forwarding
+- ✅ Emotes enabled config check (Agent-B)
+  - File: `src/translator/protocol/bedrock/emote.rs:22-26`
+  - File: `src/session/session.rs:4022-4032` (added `emotes_enabled()` method)
+  - Implemented: `session.emotes_enabled()` check before broadcasting
+- ✅ Stop gliding ground check (Agent-B)
+  - File: `src/translator/protocol/bedrock/player_auth_input.rs:220-230`
+  - Implemented: Check `is_on_ground()` before allowing stop gliding
+- ✅ Swimming entity flag updates (Agent-B)
+  - File: `src/translator/protocol/bedrock/player_auth_input.rs:259-268`
+  - Implemented: Set/clear Swimming flag on start/stop
+- ✅ Crawling entity flag updates (Agent-B)
+  - File: `src/translator/protocol/bedrock/player_auth_input.rs:270-279`
+  - Implemented: Set/clear Crawling flag on start/stop
+- ✅ Clear USING_ITEM flag on PlayerFinishUsingItem (Agent-B)
+  - File: `src/translator/protocol/java/entity_event.rs:193-202`
+  - Implemented: Clear UsingItem flag when player finishes using item
+- ✅ Creative mode check for CraftCreative (Agent-B)
+  - File: `src/translator/protocol/bedrock/item_stack_request.rs:167-183`
+  - Implemented: Only allow creative item spawning when game_mode == 1 (Creative)
+- ✅ Command suggestions config (Agent-A)
+  - File: `src/translator/protocol/java/commands.rs:196-197`
+  - File: `src/session/session.rs:4022-4032` (added `command_suggestions_enabled()` method)
+  - File: `src/config/mod.rs:50` (added `command_suggestions` config option)
+  - Implemented: `session.command_suggestions_enabled()` check before sending commands
+- ✅ Map item dimension ID (Agent-A)
+  - File: `src/translator/protocol/java/map_item_data.rs:216`
+  - Implemented: `session.bedrock_dimension()` instead of hardcoded 0
+- ✅ Empty chunk dimension handling (Agent-A)
+  - File: `src/util/chunk.rs:135-143`
+  - Implemented: `session.bedrock_dimension()` with per-dimension height (384/256/256)
+- ✅ Trim data packet population (Agent-A)
+  - File: `src/translator/protocol/java/update_recipes.rs:294-346`
+  - Implemented: Populate TrimDataPacket from session.registry_cache().trim_patterns/materials()
+  - Added material color mapping for common Minecraft trim materials
+
+---
+
 ## Priority Summary
 
 ### 🔥 HIGH Priority (Start Here)
-1. **Async Communication Layer** (~15-20 TODOs)
-   - Unblocks many features
-   - Relatively straightforward to implement
-   - Required for proper Java server communication
+1. ~~**Async Communication Layer**~~ ✅ FULLY COMPLETED (Agent-A + Agent-B)
+   - ✅ Core ping/pong, teleport confirmation, chunk batch ack (Agent-B)
+   - ✅ Resource pack responses (Agent-A)
+   - ✅ Known packs selection (Agent-A)
 
 2. **Inventory System** (~20 TODOs)
    - Essential for gameplay
@@ -466,10 +578,9 @@ Various specialized systems. Not needed for basic functionality.
    - Enables item interactions, crafting, etc.
 
 ### 🟡 MEDIUM Priority (Next Steps)
-3. **Session State Extensions** (~10 TODOs)
-   - Quick wins
-   - Low complexity
-   - Improves feature completeness
+3. ~~**Session State Extensions**~~ ✅ COMPLETED (Agent-A)
+   - ✅ All fields and accessors implemented
+   - ✅ Integrated with translators
 
 4. **Entity Type System** (~15 TODOs)
    - Enables equipment, vehicles
@@ -513,7 +624,9 @@ Various specialized systems. Not needed for basic functionality.
 ## Implementation Roadmap
 
 ### Phase 1: Core Infrastructure (Weeks 1-2)
-- [ ] Implement async communication layer (event loop)
+- [x] Implement async communication layer (Agent-B) ✅
+  - send_pong(), send_teleport_confirmation(), send_chunk_batch_received()
+  - Uses tokio::spawn() pattern
 - [ ] Add session state fields and methods
 - [ ] Verify all sync operations work correctly
 
@@ -548,11 +661,14 @@ Various specialized systems. Not needed for basic functionality.
 ## Notes
 
 - **Total TODOs:** ~256 across the codebase
-- **Completed:** ~10 critical TODOs
-- **Remaining:** ~246 TODOs
-- **Estimated High Priority:** ~35 TODOs (async + inventory)
-- **Estimated Medium Priority:** ~53 TODOs
+- **Completed:** ~35 critical TODOs (async layer + session state + misc fixes)
+- **Remaining:** ~221 TODOs
+- **Estimated High Priority:** ~20 TODOs (inventory system)
+- **Estimated Medium Priority:** ~43 TODOs
 - **Estimated Low Priority:** ~28 TODOs
 - **Unspecified/Complex:** ~130 TODOs (requires further analysis)
 
-The main blocker is the **Async Communication Layer**. Implementing this will immediately unblock 15-20 other features and should be the top priority.
+~~The main blocker is the **Async Communication Layer**.~~ ✅ **COMPLETED by Agent-B**
+Session State Extensions: 🔄 **IN PROGRESS by Agent-B** (~8/10 items completed)
+
+**Next Priority:** Inventory System is the remaining major blocker for gameplay.

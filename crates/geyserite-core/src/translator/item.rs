@@ -144,6 +144,25 @@ impl BedrockItemData {
     pub fn is_empty(&self) -> bool {
         self.runtime_id <= 0 || self.count == 0
     }
+
+    /// Convert to bedrock-protocol-rs ItemData for packet sending
+    pub fn to_item_data(&self) -> bedrock_protocol_rs::packet::ItemData {
+        if self.is_empty() {
+            return bedrock_protocol_rs::packet::ItemData::air();
+        }
+
+        let mut item = bedrock_protocol_rs::packet::ItemData::new(
+            self.runtime_id,
+            self.count as u8,
+            self.damage as i32,
+        );
+        item.block_runtime_id = self.block_runtime_id;
+        if let Some(ref nbt) = self.nbt {
+            item.nbt_data = nbt.clone();
+        }
+        // TODO: Handle can_place and can_break
+        item
+    }
 }
 
 /// Translate Java item components to Bedrock NBT format
@@ -172,22 +191,70 @@ fn translate_components_to_bedrock(components: &ItemComponents, result: &mut Bed
 }
 
 /// Build Bedrock NBT from Java components
+///
+/// Based on Java's ItemTranslator NBT building.
+/// The structure for Bedrock items is:
+/// - Compound "tag"
+///   - Compound "display"
+///     - String "Name" (custom name as JSON)
+///     - List "Lore" (lore lines as JSON strings)
+///   - List "ench"
+///     - Compound entries with "id" (short) and "lvl" (short)
 fn build_bedrock_nbt(components: &ItemComponents) -> Vec<u8> {
-    use std::io::Cursor;
+    use std::collections::HashMap;
 
-    // Simple NBT building - will be expanded
-    // For now, just return empty if we don't have proper NBT serialization
+    let mut tag: HashMap<String, nbtx::Value> = HashMap::new();
 
-    // TODO: Use nbtx crate to build proper NBT compound
-    // The structure should be:
-    // - Compound "tag"
-    //   - Compound "display"
-    //     - String "Name" (custom name as JSON)
-    //     - List "Lore" (lore lines as JSON strings)
-    //   - List "ench"
-    //     - Compound entries with "id" (short) and "lvl" (short)
+    // Build display compound for name and lore
+    if components.custom_name.is_some() || components.lore.is_some() {
+        let mut display: HashMap<String, nbtx::Value> = HashMap::new();
 
-    Vec::new()
+        if let Some(ref name) = components.custom_name {
+            // Bedrock expects the name as a string (possibly with formatting codes)
+            display.insert("Name".to_string(), nbtx::Value::String(name.clone()));
+        }
+
+        if let Some(ref lore) = components.lore {
+            // Lore is a list of strings
+            let lore_list: Vec<nbtx::Value> = lore
+                .iter()
+                .map(|line| nbtx::Value::String(line.clone()))
+                .collect();
+            display.insert("Lore".to_string(), nbtx::Value::List(lore_list));
+        }
+
+        if !display.is_empty() {
+            tag.insert("display".to_string(), nbtx::Value::Compound(display));
+        }
+    }
+
+    // Build enchantments list
+    if let Some(ref enchants) = components.enchantments {
+        let ench_list: Vec<nbtx::Value> = enchants
+            .iter()
+            .map(|ench_data| {
+                let mut ench: HashMap<String, nbtx::Value> = HashMap::new();
+                ench.insert("id".to_string(), nbtx::Value::Short(ench_data.id as i16));
+                ench.insert("lvl".to_string(), nbtx::Value::Short(ench_data.level as i16));
+                nbtx::Value::Compound(ench)
+            })
+            .collect();
+        tag.insert("ench".to_string(), nbtx::Value::List(ench_list));
+    }
+
+    if tag.is_empty() {
+        return Vec::new();
+    }
+
+    // Serialize to bytes using nbtx
+    let root = nbtx::Value::Compound(tag);
+    match nbtx::to_net_bytes(&root) {
+        Ok(bytes) => bytes,
+        Err(e) => {
+            tracing::warn!("Failed to serialize item NBT: {}", e);
+            Vec::new()
+        }
+    }
 }
 
 /// Item mappings for a session

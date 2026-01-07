@@ -1,0 +1,255 @@
+//! Individual Bedrock client connection
+
+use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+use bytes::{Bytes, BytesMut};
+use rak_rs::connection::Connection as RakConnection;
+use tokio::sync::Mutex;
+use tracing::{debug, trace, warn};
+
+use super::error::ConnectionError;
+use super::packet_codec::PacketCodec;
+use crate::packet::VersionedPacket;
+use crate::types::{VarIntRead, VarIntWrite};
+
+/// A connection to a Bedrock client
+///
+/// Wraps a RakNet connection with packet codec and Bedrock-specific handling.
+pub struct Connection {
+    /// The underlying RakNet connection
+    inner: Arc<Mutex<RakConnection>>,
+    /// Client address
+    address: SocketAddr,
+    /// Packet codec for compression/decompression
+    codec: Arc<Mutex<PacketCodec>>,
+    /// Whether the connection is closed
+    closed: AtomicBool,
+    /// Protocol version (set after negotiation)
+    protocol_version: std::sync::atomic::AtomicI32,
+}
+
+impl Connection {
+    /// Create a Connection from a RakNet connection
+    pub(crate) fn from_rak(rak_conn: RakConnection) -> Self {
+        let address = rak_conn.address;
+        Self {
+            inner: Arc::new(Mutex::new(rak_conn)),
+            address,
+            codec: Arc::new(Mutex::new(PacketCodec::uncompressed())),
+            closed: AtomicBool::new(false),
+            protocol_version: std::sync::atomic::AtomicI32::new(0),
+        }
+    }
+
+    /// Get the client's socket address
+    pub fn address(&self) -> SocketAddr {
+        self.address
+    }
+
+    /// Alias for address() to match old API
+    pub fn get_socket_addr(&self) -> &SocketAddr {
+        &self.address
+    }
+
+    /// Check if the connection is closed
+    pub fn is_closed(&self) -> bool {
+        self.closed.load(Ordering::Relaxed)
+    }
+
+    /// Check if the connection is closed (async version for compatibility)
+    pub async fn is_closed_async(&self) -> bool {
+        if self.closed.load(Ordering::Relaxed) {
+            return true;
+        }
+        let conn = self.inner.lock().await;
+        conn.is_closed().await
+    }
+
+    /// Get the negotiated protocol version
+    pub fn protocol_version(&self) -> i32 {
+        self.protocol_version.load(Ordering::Relaxed)
+    }
+
+    /// Set the protocol version after negotiation
+    pub fn set_protocol_version(&self, version: i32) {
+        self.protocol_version.store(version, Ordering::Relaxed);
+    }
+
+    /// Enable compression with the specified settings
+    pub async fn enable_compression(&self, threshold: usize, level: u32) {
+        let mut codec = self.codec.lock().await;
+        codec.compression = super::packet_codec::CompressionAlgorithm::Zlib;
+        codec.compression_threshold = threshold;
+        codec.compression_level = level;
+        debug!("Enabled compression for {} (threshold: {}, level: {})",
+               self.address, threshold, level);
+    }
+
+    /// Send a single packet
+    pub async fn send<P: VersionedPacket>(&self, packet: &P) -> Result<(), ConnectionError> {
+        self.send_batch(&[packet]).await
+    }
+
+    /// Send a batch of packets
+    pub async fn send_batch<P: VersionedPacket>(&self, packets: &[&P]) -> Result<(), ConnectionError> {
+        if self.is_closed() {
+            return Err(ConnectionError::Closed);
+        }
+
+        let version = self.protocol_version();
+
+        // Serialize each packet
+        let mut serialized_packets = Vec::with_capacity(packets.len());
+        for packet in packets {
+            let mut buf = BytesMut::new();
+
+            // Write packet ID as varint
+            buf.write_unsigned_var_int(P::packet_id());
+
+            // Serialize packet data
+            packet
+                .serialize(&mut buf, version)
+                .map_err(|e| ConnectionError::EncodeError(e.to_string()))?;
+
+            serialized_packets.push(buf.freeze());
+        }
+
+        // Encode the batch with compression
+        let codec = self.codec.lock().await;
+        let encoded = codec
+            .encode_batch(&serialized_packets)
+            .map_err(|e| ConnectionError::CompressionError(e.to_string()))?;
+        drop(codec);
+
+        // Send via RakNet (0xFE is the game packet wrapper)
+        let mut frame = BytesMut::with_capacity(1 + encoded.len());
+        frame.extend_from_slice(&[0xFE]);
+        frame.extend_from_slice(&encoded);
+
+        let conn = self.inner.lock().await;
+        conn.send(&frame, true)
+            .await
+            .map_err(|e| ConnectionError::RakNet(format!("{:?}", e)))?;
+
+        trace!("Sent {} packets to {}", packets.len(), self.address);
+        Ok(())
+    }
+
+    /// Send raw packet bytes (already serialized)
+    pub async fn send_raw(&self, data: Bytes) -> Result<(), ConnectionError> {
+        if self.is_closed() {
+            return Err(ConnectionError::Closed);
+        }
+
+        // Encode with compression
+        let codec = self.codec.lock().await;
+        let encoded = codec
+            .encode_batch(&[data])
+            .map_err(|e| ConnectionError::CompressionError(e.to_string()))?;
+        drop(codec);
+
+        // Send via RakNet
+        let mut frame = BytesMut::with_capacity(1 + encoded.len());
+        frame.extend_from_slice(&[0xFE]);
+        frame.extend_from_slice(&encoded);
+
+        let mut conn = self.inner.lock().await;
+        conn.send(&frame, true)
+            .await
+            .map_err(|e| ConnectionError::RakNet(format!("{:?}", e)))?;
+
+        Ok(())
+    }
+
+    /// Receive raw packet bytes
+    ///
+    /// Returns a vector of raw packet bytes (packet ID + data).
+    /// Use this when you need to handle packets dynamically.
+    pub async fn recv_raw(&self) -> Result<Vec<Bytes>, ConnectionError> {
+        if self.is_closed() {
+            return Err(ConnectionError::Closed);
+        }
+
+        let mut conn = self.inner.lock().await;
+
+        // Check if closed
+        if conn.is_closed().await {
+            self.closed.store(true, Ordering::Relaxed);
+            return Err(ConnectionError::Closed);
+        }
+
+        // Receive from RakNet
+        let data = conn
+            .recv()
+            .await
+            .map_err(|e| ConnectionError::RakNet(format!("{:?}", e)))?;
+        drop(conn);
+
+        // Check for game packet wrapper (0xFE)
+        if data.is_empty() {
+            return Ok(vec![]);
+        }
+
+        if data[0] != 0xFE {
+            warn!("Received non-game packet from {}: 0x{:02X}", self.address, data[0]);
+            return Ok(vec![]);
+        }
+
+        // Decode the batch
+        let codec = self.codec.lock().await;
+        let packets = codec
+            .decode_batch(Bytes::from(data[1..].to_vec()))
+            .map_err(|e| ConnectionError::CompressionError(e.to_string()))?;
+
+        trace!("Received {} packets from {}", packets.len(), self.address);
+        Ok(packets)
+    }
+
+    /// Receive and deserialize packets
+    ///
+    /// Returns packet ID and raw bytes for each packet in the batch.
+    /// The caller is responsible for deserializing based on packet ID.
+    pub async fn recv(&self) -> Result<Vec<(u32, Bytes)>, ConnectionError> {
+        let raw_packets = self.recv_raw().await?;
+
+        let mut result = Vec::with_capacity(raw_packets.len());
+        for mut packet in raw_packets {
+            if packet.is_empty() {
+                continue;
+            }
+
+            // Read packet ID
+            let packet_id = packet
+                .read_unsigned_var_int()
+                .map_err(|e| ConnectionError::DecodeError(e.to_string()))?;
+
+            result.push((packet_id, packet));
+        }
+
+        Ok(result)
+    }
+
+    /// Close the connection
+    pub async fn close(&self) {
+        if self.closed.swap(true, Ordering::Relaxed) {
+            return; // Already closed
+        }
+
+        debug!("Closing connection to {}", self.address);
+        let mut conn = self.inner.lock().await;
+        conn.close().await;
+    }
+
+    /// Close the connection with a disconnect reason
+    pub async fn disconnect(&self, _reason: &str) {
+        // TODO: Send disconnect packet before closing
+        self.close().await;
+    }
+
+    /// Get a clone of the inner connection Arc for sharing
+    pub fn inner(&self) -> Arc<Mutex<RakConnection>> {
+        self.inner.clone()
+    }
+}

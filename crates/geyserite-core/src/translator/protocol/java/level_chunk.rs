@@ -51,10 +51,12 @@ impl JavaLevelChunkWithLightTranslator {
     /// * `chunk_min_y` - Minimum Y section index
     /// * `block_mappings` - Block state ID mappings
     /// * `dimension` - Bedrock dimension info
+    /// * `waterlogged_blocks` - Set of waterlogged block state IDs
+    /// * `biome_lookup` - Function to convert Java biome registry ID to Bedrock biome ID
     ///
     /// # Returns
     /// Tuple of (section_count, encoded_chunk_data)
-    pub fn translate_chunk(
+    pub fn translate_chunk<F>(
         chunk_x: i32,
         chunk_z: i32,
         chunk_data: &[u8],
@@ -63,7 +65,11 @@ impl JavaLevelChunkWithLightTranslator {
         block_mappings: &BlockMappings,
         dimension: &BedrockDimension,
         waterlogged_blocks: &HashSet<i32>,
-    ) -> Option<(u32, Vec<u8>)> {
+        biome_lookup: F,
+    ) -> Option<(u32, Vec<u8>)>
+    where
+        F: Fn(i32) -> i32,
+    {
         // Calculate dimension differences
         let y_offset = chunk_min_y >> 4;
         let section_count_diff = y_offset - (dimension.min_y >> 4);
@@ -158,13 +164,9 @@ impl JavaLevelChunkWithLightTranslator {
                 continue;
             }
 
-            // Convert biome data
+            // Convert biome data using the provided biome lookup
             if let Some(ref java_biome) = biome_data[biome_index] {
-                let bedrock_biome = BiomeTranslator::to_bedrock_biome(java_biome, |id| {
-                    // Simple identity mapping for now
-                    // TODO: Use proper biome registry mapping
-                    id
-                });
+                let bedrock_biome = BiomeTranslator::to_bedrock_biome(java_biome, &biome_lookup);
                 bedrock_biome.write_to_network(&mut output);
             } else {
                 output.extend_from_slice(&EMPTY_BIOME_DATA);

@@ -5,8 +5,8 @@
 //!
 //! Handles animation packets from the Bedrock client, such as arm swings.
 
-use bedrockrs_proto::v786::packets::animate::Action;
-use bedrockrs_proto::v786::packets::AnimatePacket;
+use bedrock_protocol_rs::packet::AnimateAction;
+use bedrock_protocol_rs::packet::AnimatePacket;
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -26,7 +26,7 @@ impl PacketTranslator<AnimatePacket> for BedrockAnimateTranslator {
         }
 
         match packet.action {
-            Action::Swing => {
+            AnimateAction::SwingArm => {
                 // If this is the case, we just hit the air. Poor air.
                 // Touch devices send PlayerAuthInputPackets with MISSED_SWING, and then the animate packet.
                 // This tends to happen 1-2 ticks after the auth input packet.
@@ -68,22 +68,22 @@ impl PacketTranslator<AnimatePacket> for BedrockAnimateTranslator {
                     current_tick, last_air_hit, session.arm_animation_ticks(), ms_delay
                 );
             }
-            Action::WakeUp => {
+            AnimateAction::WakeUp => {
                 // Player is leaving a bed
                 // Send ClientCommandPacket with LEAVE_BED action to Java server
                 session.send_leave_bed();
                 tracing::debug!("Player {} is waking up from bed", session.username());
             }
-            Action::CriticalHit | Action::MagicCriticalHit => {
+            AnimateAction::CriticalHit | AnimateAction::MagicCriticalHit => {
                 // Critical hit animations are handled by the server
                 // We don't need to forward these
             }
-            Action::RowRight { rowing_time } | Action::RowLeft { rowing_time } => {
+            AnimateAction::RowRight | AnimateAction::RowLeft => {
                 // Boat rowing - used for paddle animation
                 // TODO: Handle boat paddle animation sync
-                tracing::trace!("Boat rowing animation: rowing_time={}", rowing_time);
+                tracing::trace!("Boat rowing animation: rowing_time={}", packet.rowing_time);
             }
-            Action::NoAction => {
+            AnimateAction::NoAction => {
                 // No action needed
             }
         }

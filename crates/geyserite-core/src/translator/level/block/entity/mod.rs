@@ -6,8 +6,20 @@
 //! Block entities are Minecraft's way of storing extra data for blocks that
 //! can't fit in the block state alone (signs, chests, command blocks, etc.).
 
+mod beacon;
+mod bed;
+mod decorated_pot;
+mod sign;
+mod skull;
+
 use std::collections::HashMap;
 use std::sync::OnceLock;
+
+pub use beacon::BeaconBlockEntityTranslator;
+pub use bed::BedBlockEntityTranslator;
+pub use decorated_pot::DecoratedPotBlockEntityTranslator;
+pub use sign::SignBlockEntityTranslator;
+pub use skull::SkullBlockEntityTranslator;
 
 /// Java block entity types
 ///
@@ -287,6 +299,16 @@ impl BlockEntityNbtBuilder {
     pub fn put_bool(&mut self, name: impl Into<String>, value: bool) {
         self.put_byte(name, if value { 1 } else { 0 });
     }
+
+    /// Add a list field
+    pub fn put_list(&mut self, name: impl Into<String>, values: Vec<NbtValue>) {
+        self.fields.push((name.into(), NbtValue::List(values)));
+    }
+
+    /// Add a compound field
+    pub fn put_compound(&mut self, name: impl Into<String>, fields: Vec<(String, NbtValue)>) {
+        self.fields.push((name.into(), NbtValue::Compound(fields)));
+    }
 }
 
 /// Empty block entity translator - used for block entities that don't need special translation
@@ -304,13 +326,22 @@ impl BlockEntityTranslator for EmptyBlockEntityTranslator {
 }
 
 /// Get the block entity translator for a given type
-///
-/// TODO: Add proper registry with type-specific translators
-pub fn get_block_entity_translator(_block_entity_type: BlockEntityType) -> &'static dyn BlockEntityTranslator {
-    // For now, return the empty translator for all types
-    // TODO: Register and return type-specific translators
+pub fn get_block_entity_translator(block_entity_type: BlockEntityType) -> &'static dyn BlockEntityTranslator {
     static EMPTY: EmptyBlockEntityTranslator = EmptyBlockEntityTranslator;
-    &EMPTY
+    static BEACON: BeaconBlockEntityTranslator = BeaconBlockEntityTranslator;
+    static BED: BedBlockEntityTranslator = BedBlockEntityTranslator;
+    static DECORATED_POT: DecoratedPotBlockEntityTranslator = DecoratedPotBlockEntityTranslator;
+    static SIGN: SignBlockEntityTranslator = SignBlockEntityTranslator;
+    static SKULL: SkullBlockEntityTranslator = SkullBlockEntityTranslator;
+
+    match block_entity_type {
+        BlockEntityType::Beacon => &BEACON,
+        BlockEntityType::Bed => &BED,
+        BlockEntityType::DecoratedPot => &DECORATED_POT,
+        BlockEntityType::Sign | BlockEntityType::HangingSign => &SIGN,
+        BlockEntityType::Skull => &SKULL,
+        _ => &EMPTY,
+    }
 }
 
 #[cfg(test)]

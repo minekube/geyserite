@@ -15,11 +15,13 @@ fn remove_minecraft_namespace(identifier: &str) -> &str {
     identifier.strip_prefix("minecraft:").unwrap_or(identifier)
 }
 
-/// Convert a sound name to a Bedrock LevelSoundEventType
+/// Convert a sound name to a Bedrock sound event ID
 ///
 /// Attempts to convert a sound name like "entity.player.hurt" to
-/// a LevelSoundEventType enum variant like "ENTITY_PLAYER_HURT"
-pub fn to_sound_event(sound: &str) -> Option<bedrockrs_proto::v786::enums::LevelSoundEventType> {
+/// a sound event constant
+pub fn to_sound_event(sound: &str) -> Option<u32> {
+    use bedrock_protocol_rs::packet::sound_events;
+
     // Convert sound name to enum variant format:
     // "entity.player.hurt" -> "ENTITY_PLAYER_HURT"
     let enum_name = sound.to_uppercase().replace('.', "_");
@@ -28,34 +30,34 @@ pub fn to_sound_event(sound: &str) -> Option<bedrockrs_proto::v786::enums::Level
     // This is a simplified implementation - in practice, you'd want a complete mapping
     match enum_name.as_str() {
         // Common sounds
-        "HIT" => Some(bedrockrs_proto::v786::enums::LevelSoundEventType::Hit),
-        "STEP" => Some(bedrockrs_proto::v786::enums::LevelSoundEventType::Step),
-        "BREAK" => Some(bedrockrs_proto::v786::enums::LevelSoundEventType::Break),
-        "PLACE" => Some(bedrockrs_proto::v786::enums::LevelSoundEventType::Place),
-        "FALL" => Some(bedrockrs_proto::v786::enums::LevelSoundEventType::Fall),
-        "SPLASH" => Some(bedrockrs_proto::v786::enums::LevelSoundEventType::Splash),
-        "FIZZ" => Some(bedrockrs_proto::v786::enums::LevelSoundEventType::Fizz),
-        "SWIM" => Some(bedrockrs_proto::v786::enums::LevelSoundEventType::Swim),
-        "DRINK" => Some(bedrockrs_proto::v786::enums::LevelSoundEventType::Drink),
-        "EAT" => Some(bedrockrs_proto::v786::enums::LevelSoundEventType::Eat),
-        "THROW" => Some(bedrockrs_proto::v786::enums::LevelSoundEventType::Throw),
-        "SHOOT" => Some(bedrockrs_proto::v786::enums::LevelSoundEventType::Shoot),
-        "DEATH" => Some(bedrockrs_proto::v786::enums::LevelSoundEventType::Death),
-        "HURT" => Some(bedrockrs_proto::v786::enums::LevelSoundEventType::Hurt),
-        "NOTE" => Some(bedrockrs_proto::v786::enums::LevelSoundEventType::Note),
-        "EXPLODE" => Some(bedrockrs_proto::v786::enums::LevelSoundEventType::Explode),
-        "AMBIENT" => Some(bedrockrs_proto::v786::enums::LevelSoundEventType::Ambient),
-        "JUMP" => Some(bedrockrs_proto::v786::enums::LevelSoundEventType::Jump),
-        "LAND" => Some(bedrockrs_proto::v786::enums::LevelSoundEventType::Land),
-        "ATTACK" => Some(bedrockrs_proto::v786::enums::LevelSoundEventType::Attack),
-        "BOW" => Some(bedrockrs_proto::v786::enums::LevelSoundEventType::Bow),
-        "PORTAL" => Some(bedrockrs_proto::v786::enums::LevelSoundEventType::Portal),
-        "THUNDER" => Some(bedrockrs_proto::v786::enums::LevelSoundEventType::Thunder),
-        "CHEST_OPEN" => Some(bedrockrs_proto::v786::enums::LevelSoundEventType::ChestOpen),
-        "CHEST_CLOSED" => Some(bedrockrs_proto::v786::enums::LevelSoundEventType::ChestClosed),
-        "DOOR_OPEN" => Some(bedrockrs_proto::v786::enums::LevelSoundEventType::DoorOpen),
-        "DOOR_CLOSE" => Some(bedrockrs_proto::v786::enums::LevelSoundEventType::DoorClose),
-        "LEVEL_UP" => Some(bedrockrs_proto::v786::enums::LevelSoundEventType::LevelUp),
+        "HIT" => Some(sound_events::HIT),
+        "STEP" => Some(sound_events::STEP),
+        "BREAK" => Some(sound_events::BREAK),
+        "PLACE" => Some(sound_events::PLACE),
+        "FALL" => Some(sound_events::FALL),
+        "SPLASH" => Some(sound_events::SPLASH),
+        "FIZZ" => Some(sound_events::FIZZ),
+        "SWIM" => Some(sound_events::SWIM),
+        "DRINK" => Some(sound_events::DRINK),
+        "EAT" => Some(sound_events::EAT),
+        "THROW" => Some(sound_events::THROW),
+        "SHOOT" => Some(sound_events::SHOOT),
+        "DEATH" => Some(sound_events::DEATH),
+        "HURT" => Some(sound_events::HURT),
+        "NOTE" => Some(sound_events::NOTE),
+        "EXPLODE" => Some(sound_events::EXPLODE),
+        "AMBIENT" => Some(sound_events::AMBIENT),
+        "JUMP" => Some(sound_events::JUMP),
+        "LAND" => Some(sound_events::LAND),
+        "ATTACK" => Some(sound_events::ATTACK),
+        "BOW" => Some(sound_events::BOW),
+        "PORTAL" => Some(sound_events::PORTAL),
+        "THUNDER" => Some(sound_events::THUNDER),
+        "CHEST_OPEN" => Some(sound_events::CHEST_OPEN),
+        "CHEST_CLOSED" => Some(sound_events::CHEST_CLOSED),
+        "DOOR_OPEN" => Some(sound_events::DOOR_OPEN),
+        "DOOR_CLOSE" => Some(sound_events::DOOR_CLOSE),
+        "LEVEL_UP" => Some(sound_events::LEVELUP),
         _ => None,
     }
 }
@@ -158,22 +160,21 @@ fn send_play_sound_packet(
     volume: f32,
     pitch: f32,
 ) {
-    use bedrockrs_proto::v786::packets::PlaySoundPacket;
-    use bedrockrs_proto::v786::types::NetworkBlockPosition;
-    use bedrockrs_proto::v786::GamePackets;
+    use bedrock_protocol_rs::packet::{PlaySoundPacket, Vector3f};
 
+    // New packet uses world coordinates directly
     let packet = PlaySoundPacket {
-        name: sound_name.to_string(),
-        position: NetworkBlockPosition {
-            x: (position.x * 8.0) as i32,
-            y: (position.y * 8.0) as u32,
-            z: (position.z * 8.0) as i32,
+        sound: sound_name.to_string(),
+        position: Vector3f {
+            x: position.x,
+            y: position.y,
+            z: position.z,
         },
         volume,
         pitch,
     };
 
-    session.queue_upstream_packet(GamePackets::PlaySound(packet));
+    session.send_packet(&packet);
 }
 
 /// Send a LevelEventPacket for a sound (used for some special sounds)
@@ -198,33 +199,30 @@ fn send_level_event_packet(
 /// Send a LevelSoundEventPacket to the Bedrock client
 fn send_level_sound_event_packet(
     session: &GeyserSession,
-    event: bedrockrs_proto::v786::enums::LevelSoundEventType,
+    event: u32,
     position: vek::Vec3<f32>,
     identifier: &str,
     mut extra_data: i32,
     pitch: f32,
 ) {
-    use bedrockrs_proto::v786::packets::LevelSoundEventPacket;
-    use bedrockrs_proto::v786::enums::LevelSoundEventType;
-    use bedrockrs_proto::v786::GamePackets;
+    use bedrock_protocol_rs::packet::{LevelSoundEventPacket, Vector3f, sound_events};
 
     // Special handling for NOTE sounds
-    if matches!(event, LevelSoundEventType::Note) {
+    if event == sound_events::NOTE {
         // Minecraft Wiki: 2^(x/12) = Java pitch where x is -12 to 12
         // Convert Java pitch to Bedrock note value
         let note_offset = ((pitch.log2() * 12.0).round() as i32) + 12;
         extra_data += note_offset;
     }
 
-    let packet = LevelSoundEventPacket {
-        event_id: event,
-        position,
-        data: extra_data,
-        actor_identifier: identifier.to_string(),
-        is_baby_mob: false,
-        is_global: false,
-        entity_unique_id: 0, // Not entity-specific
-    };
+    let pos = Vector3f::new(position.x, position.y, position.z);
+    let mut packet = LevelSoundEventPacket::new(event, pos)
+        .with_extra_data(extra_data)
+        .with_identifier(identifier);
 
-    session.queue_upstream_packet(GamePackets::LevelSoundEvent(packet));
+    // Set baby mob and global flags
+    packet.baby_sound = false;
+    packet.relative_volume_disabled = false;
+
+    session.send_packet(&packet);
 }

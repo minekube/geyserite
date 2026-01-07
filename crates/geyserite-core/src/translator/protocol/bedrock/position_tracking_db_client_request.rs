@@ -8,7 +8,7 @@
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
-use bedrockrs_proto::v786::packets::PositionTrackingDBClientRequestPacket;
+use bedrock_protocol_rs::packet::PositionTrackingDBClientRequestPacket;
 
 /// Request action (legacy export)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,7 +31,7 @@ impl PacketTranslator<PositionTrackingDBClientRequestPacket>
     for BedrockPositionTrackingDbClientRequestTranslator
 {
     fn translate(&self, session: &GeyserSession, packet: PositionTrackingDBClientRequestPacket) {
-        let tracking_id = packet.id.value;
+        let tracking_id = packet.tracking_id;
 
         // Query the lodestone cache for this tracking ID
         // In a full implementation, this would look up stored lodestone positions

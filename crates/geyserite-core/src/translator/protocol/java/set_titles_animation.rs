@@ -5,8 +5,7 @@
 //!
 //! Handles title animation timing (fade in, stay, fade out) on the Bedrock client.
 
-use bedrockrs_proto::v786::packets::{SetTitlePacket, TitleType};
-use bedrockrs_proto::v786::GamePackets;
+use bedrock_protocol_rs::packet::{SetTitlePacket, TitleType};
 use geyserite_protocol_java::packets::clientbound::ClientboundSetTitlesAnimationPacket;
 
 use crate::session::GeyserSession;
@@ -35,7 +34,7 @@ impl PacketTranslator<ClientboundSetTitlesAnimationPacket> for JavaSetTitlesAnim
 
         let title_packet = SetTitlePacket {
             title_type: TitleType::Times,
-            title_text: String::new(),
+            text: String::new(),
             fade_in_time: fade_in_time * tickrate_multiplier,
             stay_time: stay_time * tickrate_multiplier,
             fade_out_time: fade_out_time * tickrate_multiplier,
@@ -44,6 +43,6 @@ impl PacketTranslator<ClientboundSetTitlesAnimationPacket> for JavaSetTitlesAnim
             filtered_title_text: String::new(),
         };
 
-        session.queue_upstream_packet(GamePackets::SetTitle(title_packet));
+        session.send_packet(&title_packet);
     }
 }

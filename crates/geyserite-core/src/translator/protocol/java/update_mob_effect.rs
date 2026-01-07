@@ -4,11 +4,10 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/JavaUpdateMobEffectTranslator.java
 //!
 //! Handles adding or updating potion effects on entities.
-//! Sends a MobEffectPacket with Event::Add or Event::Update to the Bedrock client.
+//! Sends a MobEffectPacket with MobEffectEvent::Add or MobEffectEvent::Modify to the Bedrock client.
 
-use bedrockrs_proto::v786::packets::mob_effect::{Event, MobEffectPacket};
-use bedrockrs_proto::v786::types::ActorRuntimeID;
-use bedrockrs_proto::v786::GamePackets;
+use bedrock_protocol_rs::packet::{MobEffectEvent, MobEffectPacket};
+use geyserite_protocol_java::data::Effect;
 use geyserite_protocol_java::packets::clientbound::ClientboundUpdateMobEffectPacket;
 
 use crate::entity::base::Entity;
@@ -19,6 +18,9 @@ use crate::translator::PacketTranslator;
 ///
 /// When the Java server adds or updates a potion effect on an entity, we send
 /// a MobEffectPacket to the Bedrock client.
+///
+/// For the player entity, we track effects in the EntityEffectCache to properly
+/// distinguish between ADD (new effect) and MODIFY (updating existing effect).
 pub struct JavaUpdateMobEffectTranslator;
 
 impl PacketTranslator<ClientboundUpdateMobEffectPacket> for JavaUpdateMobEffectTranslator {
@@ -52,32 +54,61 @@ impl PacketTranslator<ClientboundUpdateMobEffectPacket> for JavaUpdateMobEffectT
             return;
         }
 
-        // Determine event type
-        // TODO: Track effects in EntityEffectCache to differentiate ADD vs MODIFY
+        // Determine event type and update effect cache for player
         let event = if is_player {
-            // For now, always use Add. A proper implementation would check
-            // if the effect already exists in the cache and use Modify instead.
-            Event::Add
+            let mut effect_cache = session.effect_cache().write();
+
+            // Check if effect already exists - use MODIFY if so (matches BDS behavior)
+            let event = if effect_cache.has_effect(packet.effect) {
+                MobEffectEvent::Modify
+            } else {
+                MobEffectEvent::Add
+            };
+
+            // Update the cache with this effect
+            effect_cache.set_effect(packet.effect, packet.amplifier);
+
+            event
         } else {
-            Event::Add
+            // For non-player entities, always use Add
+            // (we don't track their effects)
+            MobEffectEvent::Add
         };
 
-        // Send the effect packet to Bedrock client
+        // Build the MobEffectPacket
         let mob_effect_packet = MobEffectPacket {
-            target_runtime_id: ActorRuntimeID(geyser_id),
-            event_id: event,
+            runtime_entity_id: geyser_id,
+            event,
             effect_id: bedrock_effect_id,
-            effect_amplifier: packet.amplifier,
-            show_particles: packet.show_particles,
-            effect_duration_ticks: packet.duration,
-            tick: 0,
+            amplifier: packet.amplifier,
+            particles: packet.show_particles,
+            duration: packet.duration,
+            tick: session.world_cache().world_ticks() as u64,
+            ambient: packet.ambient,
         };
 
-        session.queue_upstream_packet(GamePackets::MobEffect(mob_effect_packet));
+        session.send_packet(&mob_effect_packet);
 
-        // TODO: For player entity, send attribute updates for certain effects
-        // (absorption, speed) to fix Bedrock client issues.
+        // For player entity, send attribute updates for certain effects
+        // to fix Bedrock client issues.
         // See: https://github.com/GeyserMC/Geyser/issues/5347
         // See: https://github.com/GeyserMC/Geyser/issues/5388
+        if is_player {
+            match packet.effect {
+                Effect::Absorption => {
+                    // Send absorption attribute update
+                    tracing::debug!("Would send ABSORPTION attribute update for effect");
+                    // TODO: session.player_entity().attributes().get(GeyserAttributeType::Absorption)
+                    // and send UpdateAttributesPacket
+                }
+                Effect::Speed => {
+                    // Send movement speed attribute update
+                    tracing::debug!("Would send MOVEMENT_SPEED attribute update for effect");
+                    // TODO: session.player_entity().attributes().get(GeyserAttributeType::MovementSpeed)
+                    // and send UpdateAttributesPacket
+                }
+                _ => {}
+            }
+        }
     }
 }

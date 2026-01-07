@@ -53,6 +53,30 @@ pub enum ItemReleaseAction {
     Consume,
 }
 
+/// Inventory source type constants
+pub mod inventory_source {
+    /// Container source (player inventory, chest, etc.)
+    pub const CONTAINER: i32 = 0;
+    /// Global source
+    pub const GLOBAL: i32 = 1;
+    /// World interaction (drop, pickup)
+    pub const WORLD_INTERACTION: i32 = 2;
+    /// Creative mode
+    pub const CREATIVE: i32 = 3;
+    /// Crafting grid/result
+    pub const CRAFTING_RESULT: i32 = 100;
+    /// Anvil output
+    pub const ANVIL_OUTPUT: i32 = 101;
+}
+
+/// Inventory source flags (for WORLD_INTERACTION)
+pub mod inventory_flag {
+    /// No flags
+    pub const NONE: u32 = 0;
+    /// Drop item flag
+    pub const DROP_ITEM: u32 = 1;
+}
+
 /// Transaction action
 #[derive(Debug, Clone)]
 pub struct TransactionAction {
@@ -173,10 +197,45 @@ impl PacketTranslator<ServerboundInventoryTransactionPacket>
                 // Handle drop item from hotbar
                 if packet.actions.len() == 2 {
                     let world_action = &packet.actions[0];
-                    if world_action.source_type == 2 { // WORLD_INTERACTION
-                        // This is a drop item action
-                        // In a full implementation, we'd send ServerboundPlayerActionPacket with DROP_ITEM or DROP_ITEM_STACK
-                        tracing::debug!("Drop item action detected");
+                    let container_action = &packet.actions[1];
+
+                    if world_action.source_type == inventory_source::WORLD_INTERACTION
+                        && world_action.source_flags == inventory_flag::DROP_ITEM
+                    {
+                        // Determine if dropping full stack or single item
+                        let drop_count = world_action.new_item.as_ref().map(|i| i.count).unwrap_or(0);
+                        let drop_all = drop_count > 1;
+
+                        // Get the hotbar slot being dropped from
+                        let held_slot = session.player_inventory().read().held_item_slot();
+                        let drop_slot = container_action.slot as usize;
+
+                        if held_slot != drop_slot {
+                            // Dropping from non-selected hotbar slot requires container click workaround
+                            // This sends a ServerboundContainerClickPacket with DROP action
+                            tracing::debug!(
+                                "Drop from non-held slot {} (held={}), count={}",
+                                drop_slot,
+                                held_slot,
+                                drop_count
+                            );
+                            // TODO: session.drop_item_from_slot(drop_slot, drop_all);
+                        } else {
+                            // Dropping from currently held slot - use PlayerAction
+                            // Check if we have an item in hand
+                            if session.player_inventory().read().item_in_hand().is_empty() {
+                                tracing::trace!("Tried to drop empty hand, ignoring");
+                                return;
+                            }
+
+                            // TODO: Implement drop functionality
+                            // - Send DROP_ITEM or DROP_ITEM_STACK action to Java server
+                            // - Update local inventory state (clear or decrement item count)
+                            tracing::debug!(
+                                "Drop item from held slot requested, drop_all={}",
+                                drop_all
+                            );
+                        }
                     }
                 }
             }

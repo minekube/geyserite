@@ -6,9 +6,10 @@
 //! Handles difficulty changes from Bedrock clients (operators only).
 //! The player must have operator permission level >= 2 to change the difficulty.
 
+use bedrock_protocol_rs::packet::SetDifficultyPacket;
+
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
-use bedrockrs_proto::v786::packets::SetDifficultyPacket;
 
 /// Translator for Bedrock set difficulty packets
 pub struct BedrockSetDifficultyTranslator;

@@ -5,10 +5,9 @@
 //!
 //! Handles respawn/dimension change packets from the Java server.
 
-use bedrockrs_proto::v786::enums::{GameType, LevelEvent as BedrockLevelEvent};
-use bedrockrs_proto::v786::packets::{LevelEventPacket, SetPlayerGameTypePacket};
-use bedrockrs_proto::v786::GamePackets;
-use vek::Vec3;
+use bedrock_protocol_rs::packet::{
+    GameType, LevelEventPacket, SetPlayerGameTypePacket, level_events, Vector3f,
+};
 
 use geyserite_protocol_java::packets::clientbound::ClientboundRespawnPacket;
 
@@ -66,39 +65,31 @@ impl PacketTranslator<ClientboundRespawnPacket> for JavaRespawnTranslator {
         session.close_inventory();
 
         // Convert game mode
-        let bedrock_game_mode = match packet.game_mode {
-            0 => GameType::Survival,
-            1 => GameType::Creative,
-            2 => GameType::Adventure,
-            3 => GameType::Spectator,
-            _ => GameType::Survival,
-        };
+        let bedrock_game_mode = GameType::from_id(packet.game_mode as i32);
 
         // Update session game mode
         session.set_game_mode(packet.game_mode as u32);
 
         // Send game type to Bedrock client
-        let set_game_type = SetPlayerGameTypePacket {
-            player_game_type: bedrock_game_mode,
-        };
-        session.queue_upstream_packet(GamePackets::SetPlayerGameType(set_game_type));
+        let set_game_type = SetPlayerGameTypePacket::new(bedrock_game_mode.id());
+        session.send_packet(&set_game_type);
 
         // Clear weather effects
         // Bedrock handles weather per-dimension differently
         // On dimension change, we should reset weather state
-        let stop_rain = LevelEventPacket {
-            event_id: BedrockLevelEvent::StopRaining as i32,
-            position: Vec3::zero(),
-            data: 0,
-        };
-        session.queue_upstream_packet(GamePackets::LevelEvent(stop_rain));
+        let stop_rain = LevelEventPacket::new(
+            level_events::STOP_RAIN,
+            Vector3f::default(),
+            0,
+        );
+        session.send_packet(&stop_rain);
 
-        let stop_thunder = LevelEventPacket {
-            event_id: BedrockLevelEvent::StopThunderstorm as i32,
-            position: Vec3::zero(),
-            data: 0,
-        };
-        session.queue_upstream_packet(GamePackets::LevelEvent(stop_thunder));
+        let stop_thunder = LevelEventPacket::new(
+            level_events::STOP_THUNDER,
+            Vector3f::default(),
+            0,
+        );
+        session.send_packet(&stop_thunder);
 
         // Check if this is a dimension change
         let current_dimension = session.dimension().unwrap_or_default();
@@ -172,45 +163,28 @@ fn send_player_loaded(session: &GeyserSession) {
 ///
 /// This tells the client to switch to a new dimension.
 fn send_change_dimension(session: &GeyserSession, bedrock_dimension: i32) {
-    use bedrockrs_proto::v786::packets::{ChangeDimensionPacket, StopSoundPacket, PlayerActionPacket};
-    use bedrockrs_proto::v786::types::{ActorRuntimeID, NetworkBlockPosition};
-    use bedrockrs_proto::v786::enums::PlayerActionType;
-    use bedrockrs_proto::v786::GamePackets;
+    use bedrock_protocol_rs::packet::{
+        ChangeDimensionPacket, StopSoundPacket, PlayerActionPacket, PlayerActionType,
+    };
 
     // Position during dimension switch - use max Y to avoid collision issues
-    let pos = vek::Vec3::new(0.0f32, i16::MAX as f32, 0.0f32);
+    let pos = Vector3f::new(0.0f32, i16::MAX as f32, 0.0f32);
 
     // Send the dimension change packet
-    let change_packet = ChangeDimensionPacket {
-        dimension_id: bedrock_dimension,
-        position: pos,
-        respawn: true,
-        loading_screen_id: None,
-    };
-
-    session.queue_upstream_packet(GamePackets::ChangeDimension(change_packet));
+    let change_packet = ChangeDimensionPacket::new(bedrock_dimension, pos, true);
+    session.send_packet(&change_packet);
 
     // Stop all sounds during dimension switch
-    let stop_sound = StopSoundPacket {
-        sound_name: String::new(),
-        stop_all_sounds: true,
-        stop_music_legacy: false,
-    };
-
-    session.queue_upstream_packet(GamePackets::StopSound(stop_sound));
+    let stop_sound = StopSoundPacket::stop_all();
+    session.send_packet(&stop_sound);
 
     // Send dimension change acknowledgement
     // Required by Bedrock 1.19.50+ before chunks are sent
-    let zero_pos = NetworkBlockPosition { x: 0, y: 0, z: 0 };
-    let ack_packet = PlayerActionPacket {
-        player_runtime_id: ActorRuntimeID(session.player_entity().base().entity_id() as u64),
-        action: PlayerActionType::ChangeDimensionAck,
-        block_position: zero_pos.clone(),
-        result_pos: zero_pos,
-        face: 0,
-    };
-
-    session.queue_upstream_packet(GamePackets::PlayerAction(ack_packet));
+    let ack_packet = PlayerActionPacket::new(
+        session.player_entity().base().entity_id() as u64,
+        PlayerActionType::DimensionChangeSuccess,
+    );
+    session.send_packet(&ack_packet);
 
     // Mark player as not spawned until new chunks arrive
     session.set_spawned(false);

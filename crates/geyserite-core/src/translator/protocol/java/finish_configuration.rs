@@ -6,7 +6,6 @@
 //! Handles the transition from configuration phase to play phase.
 //! This involves clearing player lists, sending crafting data, and resetting scoreboards.
 
-use bedrockrs_proto::v786::GamePackets;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -22,6 +21,8 @@ pub struct JavaFinishConfigurationTranslator;
 
 impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfigurationTranslator {
     fn translate(&self, session: &GeyserSession, _packet: ClientboundFinishConfigurationPacket) {
+        use bedrock_protocol_rs::packet::{CraftingDataPacket, PlayerListPacket};
+
         // Clear the player list, as on Java the player list is cleared
         // after transitioning from config to play phase
         // First collect tab list UUIDs, then send remove packet, then clear cache
@@ -35,16 +36,8 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
 
         // Send PlayerListPacket with REMOVE action for all players
         if !tab_list_uuids.is_empty() {
-            use bedrockrs_proto::v786::packets::PlayerListPacket;
-            use bedrockrs_proto::v786::enums::PlayerListPacketType;
-            use bedrockrs_proto::v786::GamePackets;
-
-            let packet = PlayerListPacket {
-                action: PlayerListPacketType::Remove {
-                    remove_player_list: tab_list_uuids,
-                },
-            };
-            session.send_upstream_packet(GamePackets::PlayerList(packet));
+            let packet = PlayerListPacket::remove(tab_list_uuids);
+            session.send_packet(&packet);
         }
 
         // Now clear the player entities from cache
@@ -52,15 +45,8 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
 
         // Send CraftingDataPacket to clear old recipes
         // Full recipe translation happens in update_recipes.rs when recipes are received
-        use bedrockrs_proto::v786::packets::CraftingDataPacket;
-        let crafting_packet = CraftingDataPacket {
-            crafting_entries: vec![],
-            potion_mixes: vec![],
-            container_mixes: vec![],
-            material_reducers: vec![],
-            clear_recipes: true,
-        };
-        session.queue_upstream_packet(GamePackets::CraftingData(crafting_packet));
+        let crafting_packet = CraftingDataPacket::with_clean(true);
+        session.send_packet(&crafting_packet);
 
         // Reset the scoreboard since configuration phase removes it
         session.scoreboard().reset();

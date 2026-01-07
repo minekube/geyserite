@@ -6,6 +6,9 @@
 //! This translator handles entity passenger updates - when entities mount or dismount
 //! other entities (horses, boats, minecarts, etc.).
 
+use bedrock_protocol_rs::packet::{EntityLinkData, EntityLinkType, SetEntityLinkPacket};
+
+use crate::entity::Entity;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -16,17 +19,6 @@ pub struct ClientboundSetPassengersPacket {
     pub entity_id: i32,
     /// The entity IDs of all passengers
     pub passenger_ids: Vec<i32>,
-}
-
-/// Link type for entity relationships
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EntityLinkType {
-    /// Remove the link
-    Remove = 0,
-    /// Main rider (controls the vehicle)
-    Rider = 1,
-    /// Passenger (doesn't control)
-    Passenger = 2,
 }
 
 /// Translator for Java set passengers packets
@@ -112,30 +104,15 @@ fn send_entity_link(
     passenger_geyser_id: u64,
     link_type: EntityLinkType,
 ) {
-    use bedrockrs_proto::v786::enums::ActorLinkType;
-    use bedrockrs_proto::v786::packets::SetActorLinkPacket;
-    use bedrockrs_proto::v786::types::{ActorLink, ActorUniqueID};
-    use bedrockrs_proto::v786::GamePackets;
+    let entity_link = EntityLinkData::new(
+        vehicle_geyser_id as i64,
+        passenger_geyser_id as i64,
+        link_type,
+    );
 
-    // Convert our link type to Bedrock's
-    let bedrock_link_type = match link_type {
-        EntityLinkType::Remove => ActorLinkType::None,
-        EntityLinkType::Rider => ActorLinkType::Riding,
-        EntityLinkType::Passenger => ActorLinkType::Passenger,
-    };
+    let link_packet = SetEntityLinkPacket::new(entity_link);
 
-    let link_packet = SetActorLinkPacket {
-        link: ActorLink {
-            actor_unique_id_a: ActorUniqueID(vehicle_geyser_id),
-            actor_unique_id_b: ActorUniqueID(passenger_geyser_id),
-            link_type: bedrock_link_type,
-            immediate: false,
-            passenger_initiated: false,
-            vehicle_angular_velocity: 0.0,
-        },
-    };
-
-    session.queue_upstream_packet(GamePackets::SetActorLink(link_packet));
+    session.send_packet(&link_packet);
 }
 
 impl JavaSetPassengersTranslator {

@@ -6,9 +6,10 @@
 //! Handles network stack latency responses from Bedrock clients.
 //! This is used to forward keep alive packets back to the Java server for ping measurement.
 
+use bedrock_protocol_rs::packet::NetworkStackLatencyPacket;
+
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
-use bedrockrs_proto::v786::packets::NetworkStackLatencyPacket;
 
 /// Translator for Bedrock network stack latency packets
 ///
@@ -18,9 +19,8 @@ pub struct BedrockNetworkStackLatencyTranslator;
 
 impl PacketTranslator<NetworkStackLatencyPacket> for BedrockNetworkStackLatencyTranslator {
     fn translate(&self, session: &GeyserSession, packet: NetworkStackLatencyPacket) {
-        // The timestamp is u64 but we need to treat it as i64 for negative check
-        // Negative timestamps (when cast from i64) are used as hack to fix URL image loading bug
-        let timestamp = packet.creation_time as i64;
+        // The timestamp can be negative (used as a hack to fix URL image loading bug)
+        let timestamp = packet.timestamp;
 
         if timestamp >= 0 {
             // Forward player ping - poll cached keep alive ID and send back
@@ -29,8 +29,11 @@ impl PacketTranslator<NetworkStackLatencyPacket> for BedrockNetworkStackLatencyT
             // b) PlayStation replies with different magnitude than other platforms
             // c) 1.20.10+ replies with different magnitude
 
-            // TODO: Check if forward_player_ping config is enabled
-            // For now, always forward
+            // Only forward if ping forwarding is enabled in config
+            if !session.forward_player_ping() {
+                tracing::trace!("Ignoring latency response - ping forwarding disabled");
+                return;
+            }
 
             match session.poll_keep_alive() {
                 Some(keep_alive_id) => {
@@ -90,19 +93,19 @@ mod tests {
     #[test]
     fn test_latency_packet() {
         let packet = NetworkStackLatencyPacket {
-            creation_time: 12345,
-            is_from_server: true,
+            timestamp: 12345,
+            needs_response: true,
         };
-        assert!(packet.is_from_server);
+        assert!(packet.needs_response);
     }
 
     #[test]
     fn test_negative_timestamp_detection() {
-        // u64::MAX - 1 represents -1 when cast to i64
+        // Negative timestamps are used as a hack for URL image loading bug
         let packet = NetworkStackLatencyPacket {
-            creation_time: u64::MAX,
-            is_from_server: false,
+            timestamp: -1,
+            needs_response: false,
         };
-        assert!((packet.creation_time as i64) < 0);
+        assert!(packet.timestamp < 0);
     }
 }

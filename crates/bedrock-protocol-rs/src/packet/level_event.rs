@@ -180,9 +180,34 @@ pub mod level_events {
     pub const BLOCK_START_BREAK: i32 = 3600;
     pub const BLOCK_STOP_BREAK: i32 = 3601;
     pub const BLOCK_UPDATE_BREAK: i32 = 3602;
-    pub const ALL_PLAYERS_SLEEPING: i32 = 9800;
-    pub const SLEEPING_PLAYERS: i32 = 9801;
+
+    // Particle events (3610+)
+    pub const PARTICLE_ELECTRIC_SPARK: i32 = 3610;
+
+    // Sculk events (9800 range)
+    pub const SCULK_CHARGE: i32 = 3600; // Uses LevelEventGenericPacket
+    pub const SCULK_CHARGE_POP: i32 = 3601;
+    pub const PARTICLE_SCULK_SHRIEK: i32 = 3602;
+
+    // Animation events
+    pub const ANIMATION_SPAWN_COBWEB: i32 = 3611;
+    pub const ANIMATION_VAULT_ACTIVATE: i32 = 3612;
+    pub const ANIMATION_VAULT_DEACTIVATE: i32 = 3613;
+    pub const ANIMATION_VAULT_EJECT_ITEM: i32 = 3614;
+
+    // Copper/wax events
+    pub const PARTICLE_WAX_ON: i32 = 9800;
+    pub const PARTICLE_WAX_OFF: i32 = 9801;
+    pub const PARTICLE_SCRAPE: i32 = 9802;
+    pub const PARTICLE_DRIPSTONE_DRIP: i32 = 9806;
+
+    // UI events
+    pub const ALL_PLAYERS_SLEEPING: i32 = 9803;
+    pub const SLEEPING_PLAYERS: i32 = 9804;
     pub const JUMP_PREVENTED: i32 = 9810;
+
+    // Dragon events
+    pub const PARTICLE_DRAGON_DESTROY_BLOCK: i32 = 2027;
 }
 
 #[cfg(test)]

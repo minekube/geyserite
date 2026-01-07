@@ -20,8 +20,7 @@ pub struct JavaRecipeBookRemoveTranslator;
 
 impl PacketTranslator<ClientboundRecipeBookRemovePacket> for JavaRecipeBookRemoveTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundRecipeBookRemovePacket) {
-        use bedrockrs_proto::v786::packets::UnlockedRecipesPacket;
-        use bedrockrs_proto::v786::GamePackets;
+        use bedrock_protocol_rs::packet::UnlockedRecipesPacket;
 
         if packet.recipes.is_empty() {
             // Sending an empty list crashes the Bedrock client
@@ -35,13 +34,8 @@ impl PacketTranslator<ClientboundRecipeBookRemovePacket> for JavaRecipeBookRemov
             .map(|id| format!("recipe_{}", id))
             .collect();
 
-        // UnlockedRecipesPacket type 2 = REMOVE_UNLOCKED
-        let remove_packet = UnlockedRecipesPacket {
-            packet_type: 2u32, // REMOVE_UNLOCKED
-            unlocked_recipes_list: recipe_ids.clone(),
-        };
-
-        session.queue_upstream_packet(GamePackets::UnlockedRecipes(remove_packet));
+        let remove_packet = UnlockedRecipesPacket::remove(recipe_ids.clone());
+        session.send_packet(&remove_packet);
 
         tracing::debug!("Removed {} recipes from recipe book", recipe_ids.len());
     }

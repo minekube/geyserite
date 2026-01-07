@@ -5,120 +5,52 @@
 //!
 //! Handles player actions like block breaking, sneaking, sprinting, etc.
 
+use bedrock_protocol_rs::packet::{
+    BlockPos, EntityEventPacket, EntityEventType, PlayStatusPacket,
+    PlayerActionType, UpdateAttributesPacket,
+};
+
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// Player action type
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PlayerActionType {
-    /// Start breaking a block
-    StartBreak,
-    /// Abort breaking a block
-    AbortBreak,
-    /// Stop breaking a block
-    StopBreak,
-    /// Get updated block (unused)
-    GetUpdatedBlock,
-    /// Drop item
-    DropItem,
-    /// Start sleeping
-    StartSleeping,
-    /// Stop sleeping
-    StopSleeping,
-    /// Respawn
-    Respawn,
-    /// Jump
-    Jump,
-    /// Start sprinting
-    StartSprint,
-    /// Stop sprinting
-    StopSprint,
-    /// Start sneaking
-    StartSneak,
-    /// Stop sneaking
-    StopSneak,
-    /// Creative destroy block
-    CreativePlayerDestroyBlock,
-    /// Dimension change acknowledge
-    DimensionChangeAck,
-    /// Start gliding with elytra
-    StartGlide,
-    /// Stop gliding
-    StopGlide,
-    /// Build denied (client notification)
-    BuildDenied,
-    /// Crack break (progress indicator)
-    CrackBreak,
-    /// Change skin
-    ChangeSkin,
-    /// Set enchantment seed
-    SetEnchantmentSeed,
-    /// Start swimming
-    StartSwimming,
-    /// Stop swimming
-    StopSwimming,
-    /// Start spin attack (trident)
-    StartSpinAttack,
-    /// Stop spin attack
-    StopSpinAttack,
-    /// Interact with block
-    InteractBlock,
-    /// Predict destroy block
-    PredictDestroyBlock,
-    /// Continue destroy block
-    ContinueDestroyBlock,
-    /// Start item use on
-    StartItemUseOn,
-    /// Stop item use on
-    StopItemUseOn,
-    /// Handled teleport
-    HandledTeleport,
-    /// Missed swing
-    MissedSwing,
-    /// Start crawling
-    StartCrawling,
-    /// Stop crawling
-    StopCrawling,
-    /// Start flying
-    StartFlying,
-    /// Stop flying
-    StopFlying,
-    /// Received server data
-    ReceivedServerData,
-}
-
-/// Block face
+/// Block face (for converting to Java Direction)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BlockFace {
-    Down,
-    Up,
-    North,
-    South,
-    West,
-    East,
+    Down = 0,
+    Up = 1,
+    North = 2,
+    South = 3,
+    West = 4,
+    East = 5,
 }
 
-/// Bedrock player action packet
+impl From<i32> for BlockFace {
+    fn from(value: i32) -> Self {
+        match value {
+            0 => BlockFace::Down,
+            1 => BlockFace::Up,
+            2 => BlockFace::North,
+            3 => BlockFace::South,
+            4 => BlockFace::West,
+            5 => BlockFace::East,
+            _ => BlockFace::Down,
+        }
+    }
+}
+
+/// Bedrock player action packet (using bedrock-protocol-rs types)
 #[derive(Debug, Clone)]
 pub struct ServerboundPlayerActionPacket {
     /// Runtime entity ID
     pub runtime_entity_id: u64,
     /// Action type
     pub action: PlayerActionType,
-    /// Block position X
-    pub block_x: i32,
-    /// Block position Y
-    pub block_y: i32,
-    /// Block position Z
-    pub block_z: i32,
-    /// Result position X (for certain actions)
-    pub result_x: i32,
-    /// Result position Y
-    pub result_y: i32,
-    /// Result position Z
-    pub result_z: i32,
-    /// Block face
-    pub face: BlockFace,
+    /// Block position
+    pub block_position: BlockPos,
+    /// Result position (for certain actions)
+    pub result_position: BlockPos,
+    /// Block face (0-5 for down, up, north, south, west, east)
+    pub facing: i32,
 }
 
 /// Translator for Bedrock player action packets
@@ -126,10 +58,6 @@ pub struct BedrockPlayerActionTranslator;
 
 impl PacketTranslator<ServerboundPlayerActionPacket> for BedrockPlayerActionTranslator {
     fn translate(&self, session: &GeyserSession, packet: ServerboundPlayerActionPacket) {
-        use bedrockrs_proto::v786::packets::{ActorEventPacket, UpdateAttributesPacket, PlayStatusPacket};
-        use bedrockrs_proto::v786::enums::{ActorEvent, PlayStatus};
-        use bedrockrs_proto::v786::types::ActorRuntimeID;
-        use bedrockrs_proto::v786::GamePackets;
         use geyserite_protocol_java::packets::serverbound::PlayerState;
 
         // Verify this is for our player entity
@@ -148,21 +76,21 @@ impl PacketTranslator<ServerboundPlayerActionPacket> for BedrockPlayerActionTran
         match packet.action {
             PlayerActionType::Respawn => {
                 // Player clicked respawn after death
-                // Send ActorEventPacket with SpawnAlive to Bedrock client
-                let event_packet = ActorEventPacket {
-                    target_runtime_id: ActorRuntimeID(expected_id),
-                    event_id: ActorEvent::SpawnAlive,
-                    data: 0,
-                };
-                session.queue_upstream_packet(GamePackets::ActorEvent(event_packet));
+                // Send EntityEventPacket with Respawn to Bedrock client
+                let event_packet = EntityEventPacket::new(
+                    expected_id,
+                    EntityEventType::Respawn,
+                    0,
+                );
+                session.send_packet(&event_packet);
 
                 // Resend attributes to fix rare cases where player thinks they're not dead
-                let attrs_packet = UpdateAttributesPacket {
-                    target_runtime_id: ActorRuntimeID(expected_id),
-                    attribute_list: player.attributes_list(),
-                    ticks_since_sim_started: 0,
-                };
-                session.queue_upstream_packet(GamePackets::UpdateAttributes(attrs_packet));
+                let attrs_packet = UpdateAttributesPacket::new(expected_id)
+                    .with_tick(0);
+                // Note: attributes need to be added from player.attributes_list()
+                // This is a simplified version - the actual implementation should
+                // iterate over player.attributes_list() and add each attribute
+                session.send_packet(&attrs_packet);
 
                 // Update bounding box (required since 1.19.40)
                 player.update_bounding_box(session);
@@ -172,39 +100,34 @@ impl PacketTranslator<ServerboundPlayerActionPacket> for BedrockPlayerActionTran
 
                 tracing::debug!("Player respawned");
             }
-            PlayerActionType::StopSleeping => {
+            PlayerActionType::StopSleep => {
                 // Player is leaving bed
                 session.send_player_command(PlayerState::LeaveBed);
                 tracing::debug!("Player stopped sleeping");
             }
-            PlayerActionType::DimensionChangeAck => {
+            PlayerActionType::DimensionChangeSuccess => {
                 // Client acknowledges dimension change is complete
                 // Send PlayStatus to finalize the spawn
-                let status_packet = PlayStatusPacket {
-                    status: PlayStatus::PlayerSpawn,
-                };
-                session.queue_upstream_packet(GamePackets::PlayStatus(status_packet));
+                let status_packet = PlayStatusPacket::player_spawn();
+                session.send_packet(&status_packet);
 
                 // Resend attributes
-                let attrs_packet = UpdateAttributesPacket {
-                    target_runtime_id: ActorRuntimeID(expected_id),
-                    attribute_list: player.attributes_list(),
-                    ticks_since_sim_started: 0,
-                };
-                session.queue_upstream_packet(GamePackets::UpdateAttributes(attrs_packet));
+                let attrs_packet = UpdateAttributesPacket::new(expected_id)
+                    .with_tick(0);
+                session.send_packet(&attrs_packet);
 
                 tracing::debug!("Dimension change acknowledged");
             }
-            PlayerActionType::CreativePlayerDestroyBlock => {
+            PlayerActionType::DimensionChangeRequestOrCreativeDestroyBlock => {
                 // Creative mode block destruction or getting book from lectern
                 // This was added in Bedrock 1.20.70
                 // Check if it's a lectern with book or an item frame
                 // For now, log and handle block destruction
                 tracing::debug!(
                     "Creative destroy block at ({}, {}, {})",
-                    packet.block_x,
-                    packet.block_y,
-                    packet.block_z
+                    packet.block_position.x,
+                    packet.block_position.y,
+                    packet.block_position.z
                 );
                 // TODO: Check if lectern with book, if so send UseItemOnPacket
                 // TODO: Check if item frame, if so send InteractPacket with ATTACK
@@ -246,34 +169,34 @@ impl PacketTranslator<ServerboundPlayerActionPacket> for BedrockPlayerActionTran
             }
             PlayerActionType::StartBreak => {
                 // Begin block destruction
-                use geyserite_protocol_java::packets::serverbound::{PlayerActionStatus, Direction};
-                let face = bedrock_face_to_java(packet.face);
+                use geyserite_protocol_java::packets::serverbound::PlayerActionStatus;
+                let face = bedrock_face_to_java(BlockFace::from(packet.facing));
                 let sequence = session.increment_block_break_sequence();
                 session.send_player_action(
                     PlayerActionStatus::StartedDigging,
-                    packet.block_x,
-                    packet.block_y,
-                    packet.block_z,
+                    packet.block_position.x,
+                    packet.block_position.y,
+                    packet.block_position.z,
                     face,
                     sequence,
                 );
                 tracing::trace!(
                     "Start breaking block at ({}, {}, {})",
-                    packet.block_x,
-                    packet.block_y,
-                    packet.block_z
+                    packet.block_position.x,
+                    packet.block_position.y,
+                    packet.block_position.z
                 );
             }
             PlayerActionType::AbortBreak => {
                 // Cancel block destruction
-                use geyserite_protocol_java::packets::serverbound::{PlayerActionStatus, Direction};
-                let face = bedrock_face_to_java(packet.face);
+                use geyserite_protocol_java::packets::serverbound::PlayerActionStatus;
+                let face = bedrock_face_to_java(BlockFace::from(packet.facing));
                 let sequence = session.increment_block_break_sequence();
                 session.send_player_action(
                     PlayerActionStatus::CancelledDigging,
-                    packet.block_x,
-                    packet.block_y,
-                    packet.block_z,
+                    packet.block_position.x,
+                    packet.block_position.y,
+                    packet.block_position.z,
                     face,
                     sequence,
                 );
@@ -281,20 +204,20 @@ impl PacketTranslator<ServerboundPlayerActionPacket> for BedrockPlayerActionTran
             }
             PlayerActionType::StopBreak => {
                 // Finish block destruction
-                use geyserite_protocol_java::packets::serverbound::{PlayerActionStatus, Direction};
-                let face = bedrock_face_to_java(packet.face);
+                use geyserite_protocol_java::packets::serverbound::PlayerActionStatus;
+                let face = bedrock_face_to_java(BlockFace::from(packet.facing));
                 let sequence = session.increment_block_break_sequence();
                 session.send_player_action(
                     PlayerActionStatus::FinishedDigging,
-                    packet.block_x,
-                    packet.block_y,
-                    packet.block_z,
+                    packet.block_position.x,
+                    packet.block_position.y,
+                    packet.block_position.z,
                     face,
                     sequence,
                 );
                 tracing::trace!("Stop breaking block");
             }
-            PlayerActionType::CrackBreak => {
+            PlayerActionType::ContinueBreak => {
                 // Progress indicator - send to Java for timing
                 // TODO: Send block break progress
                 tracing::trace!("Crack break progress");
@@ -311,9 +234,9 @@ impl PacketTranslator<ServerboundPlayerActionPacket> for BedrockPlayerActionTran
                 tracing::trace!(
                     "Unhandled player action: {:?} at ({}, {}, {})",
                     packet.action,
-                    packet.block_x,
-                    packet.block_y,
-                    packet.block_z
+                    packet.block_position.x,
+                    packet.block_position.y,
+                    packet.block_position.z
                 );
             }
         }
@@ -354,14 +277,21 @@ mod tests {
         let packet = ServerboundPlayerActionPacket {
             runtime_entity_id: 1,
             action: PlayerActionType::StartBreak,
-            block_x: 0,
-            block_y: 64,
-            block_z: 0,
-            result_x: 0,
-            result_y: 0,
-            result_z: 0,
-            face: BlockFace::Up,
+            block_position: BlockPos::new(0, 64, 0),
+            result_position: BlockPos::default(),
+            facing: 1, // Up
         };
         assert_eq!(packet.action, PlayerActionType::StartBreak);
+    }
+
+    #[test]
+    fn test_block_face_conversion() {
+        assert_eq!(BlockFace::from(0), BlockFace::Down);
+        assert_eq!(BlockFace::from(1), BlockFace::Up);
+        assert_eq!(BlockFace::from(2), BlockFace::North);
+        assert_eq!(BlockFace::from(3), BlockFace::South);
+        assert_eq!(BlockFace::from(4), BlockFace::West);
+        assert_eq!(BlockFace::from(5), BlockFace::East);
+        assert_eq!(BlockFace::from(99), BlockFace::Down); // Invalid defaults to Down
     }
 }

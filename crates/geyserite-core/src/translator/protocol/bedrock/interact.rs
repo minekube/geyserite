@@ -67,10 +67,13 @@ impl PacketTranslator<ServerboundInteractPacket> for BedrockInteractTranslator {
                 // Right-click interaction with entity
                 if let Some(entity_id) = target_entity {
                     // Don't interact if holding shield (Bedrock behavior)
-                    // TODO: Check if holding shield
-                    // if session.player_inventory().item_in_hand().is_shield() {
-                    //     return;
-                    // }
+                    // Shield Java item ID is typically 1156 in 1.21+
+                    const SHIELD_ITEM_ID: i32 = 1156;
+                    let item_in_hand = session.player_inventory().read().item_in_hand().clone();
+                    if item_in_hand.is(SHIELD_ITEM_ID) {
+                        tracing::debug!("Ignoring interact - holding shield");
+                        return;
+                    }
 
                     session.send_entity_interact(entity_id, JavaInteractAction::Interact, Hand::MainHand);
                     tracing::debug!("Interact with entity {} (Java ID {})", packet.target_runtime_entity_id, entity_id);

@@ -218,9 +218,15 @@ impl PacketTranslator<ServerboundPlayerAuthInputPacket> for BedrockPlayerAuthInp
             session.send_player_command_start_elytra();
             tracing::trace!("Player started gliding");
         } else if input_flags.contains(InputFlag::STOP_GLIDING) {
-            // Java doesn't allow stopping glide mid-air
-            // TODO: Check if player is on ground before allowing stop
-            tracing::trace!("Player requested stop gliding");
+            // Java doesn't allow stopping glide mid-air - only when on ground
+            let on_ground = session.player_entity().base().is_on_ground();
+            if on_ground {
+                // Player is on ground, allow stopping glide
+                // In Java, landing automatically stops gliding, so we don't need to send anything
+                tracing::trace!("Player stopped gliding (on ground)");
+            } else {
+                tracing::trace!("Player requested stop gliding but not on ground - ignored");
+            }
         }
 
         // Process missed swing (attack that hit nothing)
@@ -234,15 +240,16 @@ impl PacketTranslator<ServerboundPlayerAuthInputPacket> for BedrockPlayerAuthInp
 
             // Touch devices expect an animation packet back
             if packet.input_mode == InputMode::Touch {
-                use bedrockrs_proto::v786::packets::animate::{AnimatePacket, Action};
-                use bedrockrs_proto::v786::types::ActorRuntimeID;
-                use bedrockrs_proto::v786::GamePackets;
+                use bedrock_protocol_rs::packet::{AnimatePacket, AnimateAction};
 
                 let animate_packet = AnimatePacket {
-                    action: Action::Swing,
-                    target_runtime_id: ActorRuntimeID(session.player_entity().geyser_id()),
+                    action: AnimateAction::SwingArm,
+                    runtime_entity_id: session.player_entity().geyser_id(),
+                    rowing_time: 0.0,
+                    data: 0.0,
+                    swing_source: Default::default(),
                 };
-                session.send_upstream_packet(GamePackets::Animate(animate_packet));
+                session.send_packet(&animate_packet);
             }
 
             // Send cooldown after hitting air
@@ -252,19 +259,23 @@ impl PacketTranslator<ServerboundPlayerAuthInputPacket> for BedrockPlayerAuthInp
 
         // Process swimming state
         if input_flags.contains(InputFlag::START_SWIMMING) {
-            // TODO: Update entity flag
+            use crate::entity::base::EntityFlag;
+            session.player_entity().base().set_flag(EntityFlag::Swimming, true);
             tracing::trace!("Player started swimming");
         } else if input_flags.contains(InputFlag::STOP_SWIMMING) {
-            // TODO: Update entity flag
+            use crate::entity::base::EntityFlag;
+            session.player_entity().base().set_flag(EntityFlag::Swimming, false);
             tracing::trace!("Player stopped swimming");
         }
 
         // Process crawling state
         if input_flags.contains(InputFlag::START_CRAWLING) {
-            // TODO: Update entity flag
+            use crate::entity::base::EntityFlag;
+            session.player_entity().base().set_flag(EntityFlag::Crawling, true);
             tracing::trace!("Player started crawling");
         } else if input_flags.contains(InputFlag::STOP_CRAWLING) {
-            // TODO: Update entity flag
+            use crate::entity::base::EntityFlag;
+            session.player_entity().base().set_flag(EntityFlag::Crawling, false);
             tracing::trace!("Player stopped crawling");
         }
 

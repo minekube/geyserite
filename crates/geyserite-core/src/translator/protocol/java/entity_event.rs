@@ -6,10 +6,7 @@
 //! Handles various entity events like death, taming, eating, etc.
 //! This is a simplified version - the full Java implementation has complex entity-specific handling.
 
-use bedrockrs_proto::v786::enums::ActorEvent;
-use bedrockrs_proto::v786::packets::ActorEventPacket;
-use bedrockrs_proto::v786::types::ActorRuntimeID;
-use bedrockrs_proto::v786::GamePackets;
+use bedrock_protocol_rs::packet::{EntityEventPacket, EntityEventType};
 
 use geyserite_protocol_java::packets::clientbound::ClientboundEntityEventPacket;
 
@@ -167,36 +164,42 @@ impl PacketTranslator<ClientboundEntityEventPacket> for JavaEntityEventTranslato
             }
 
             // Standard events that map directly
-            JavaEntityEvent::LivingDeath => ActorEvent::Death,
+            JavaEntityEvent::LivingDeath => EntityEventType::Death,
             JavaEntityEvent::LivingHurt | JavaEntityEvent::LivingHurtThorns |
             JavaEntityEvent::LivingHurtSweetBerryBush | JavaEntityEvent::LivingDrown |
-            JavaEntityEvent::LivingBurn | JavaEntityEvent::LivingFreeze => ActorEvent::Hurt,
-            JavaEntityEvent::WolfShakeWater => ActorEvent::ShakeWetness,
-            JavaEntityEvent::TameableTamingFailed | JavaEntityEvent::OcelotTamingFailed => ActorEvent::TamingFailed,
-            JavaEntityEvent::TameableTamingSucceeded | JavaEntityEvent::OcelotTamingSucceeded => ActorEvent::TamingSucceeded,
-            JavaEntityEvent::VillagerAngry => ActorEvent::VillagerAngry,
-            JavaEntityEvent::VillagerHappy => ActorEvent::VillagerHappy,
-            JavaEntityEvent::VillagerMate | JavaEntityEvent::AnimalEmitHearts => ActorEvent::LoveHearts,
-            JavaEntityEvent::WitchEmitParticles => ActorEvent::WitchHatMagic,
-            JavaEntityEvent::FireworkExplode => ActorEvent::FireworksExplode,
-            JavaEntityEvent::IronGolemHoldPoppy => ActorEvent::StartOfferFlower,
-            JavaEntityEvent::IronGolemEmptyHand => ActorEvent::StopOfferFlower,
-            JavaEntityEvent::Attack => ActorEvent::StartAttacking,
-            JavaEntityEvent::StopAttack => ActorEvent::StopAttacking,
-            JavaEntityEvent::GoatLoweringHead => ActorEvent::StartAttacking,
-            JavaEntityEvent::GoatStopLoweringHead => ActorEvent::StopAttacking,
-            JavaEntityEvent::WardenReceiveSignal => ActorEvent::VibrationDetected,
-            JavaEntityEvent::MakePoofParticles => ActorEvent::Death,  // Death smoke cloud
-            JavaEntityEvent::Shake => ActorEvent::Shake,
+            JavaEntityEvent::LivingBurn | JavaEntityEvent::LivingFreeze => EntityEventType::Hurt,
+            JavaEntityEvent::WolfShakeWater => EntityEventType::ShakeWetness,
+            JavaEntityEvent::TameableTamingFailed | JavaEntityEvent::OcelotTamingFailed => EntityEventType::TameFailed,
+            JavaEntityEvent::TameableTamingSucceeded | JavaEntityEvent::OcelotTamingSucceeded => EntityEventType::TameSucceeded,
+            JavaEntityEvent::VillagerAngry => EntityEventType::VillagerAngry,
+            JavaEntityEvent::VillagerHappy => EntityEventType::VillagerHappy,
+            JavaEntityEvent::VillagerMate | JavaEntityEvent::AnimalEmitHearts => EntityEventType::LoveParticles,
+            JavaEntityEvent::WitchEmitParticles => EntityEventType::WitchHatMagic,
+            JavaEntityEvent::FireworkExplode => EntityEventType::FireworkExplode,
+            JavaEntityEvent::IronGolemHoldPoppy => EntityEventType::GolemFlowerOffer,
+            JavaEntityEvent::IronGolemEmptyHand => EntityEventType::GolemFlowerWithdraw,
+            JavaEntityEvent::Attack => EntityEventType::AttackStart,
+            JavaEntityEvent::StopAttack => EntityEventType::AttackStop,
+            JavaEntityEvent::GoatLoweringHead => EntityEventType::AttackStart,
+            JavaEntityEvent::GoatStopLoweringHead => EntityEventType::AttackStop,
+            JavaEntityEvent::WardenReceiveSignal => EntityEventType::VibrationDetected,
+            JavaEntityEvent::MakePoofParticles => EntityEventType::DeathSmokeCloud,
+            JavaEntityEvent::WolfShakeWaterStop => EntityEventType::ShakeWetnessStop,
 
             // Events that need special handling or aren't directly mapped
             JavaEntityEvent::PlayerFinishUsingItem => {
-                // TODO: Clear USING_ITEM flag on entity
-                ActorEvent::DrinkPotion
+                // Clear USING_ITEM flag on entity
+                use crate::entity::base::EntityFlag;
+                let entity_cache = session.entity_cache().read();
+                if let Some(entity) = entity_cache.get_entity_by_geyser_id(geyser_id) {
+                    entity.base().set_flag(EntityFlag::UsingItem, false);
+                }
+                drop(entity_cache);
+                EntityEventType::WitchDrinkPotion
             }
             JavaEntityEvent::SheepGrazeOrTntCartExplode => {
                 // TODO: Check entity type - sheep eat grass, TNT cart explodes
-                ActorEvent::EatGrass
+                EntityEventType::EatGrass
             }
             JavaEntityEvent::TotemOfUndyingMakeSound => {
                 // TODO: Complex handling with inventory workaround
@@ -231,7 +234,7 @@ impl PacketTranslator<ClientboundEntityEventPacket> for JavaEntityEventTranslato
             JavaEntityEvent::HoneyBlockSlide |
             JavaEntityEvent::HoneyBlockLand |
             JavaEntityEvent::PlayerSwapSameItem |
-            JavaEntityEvent::WolfShakeWaterStop |
+            JavaEntityEvent::Shake |
             JavaEntityEvent::WardenSonicBoom |
             JavaEntityEvent::SnifferMakeSound |
             JavaEntityEvent::ArmadilloPeeking |
@@ -250,16 +253,16 @@ impl PacketTranslator<ClientboundEntityEventPacket> for JavaEntityEventTranslato
             packet.entity_id
         );
 
-        let event_packet = ActorEventPacket {
-            target_runtime_id: ActorRuntimeID(geyser_id),
-            event_id: bedrock_event,
+        let event_packet = EntityEventPacket {
+            runtime_entity_id: geyser_id,
+            event_type: bedrock_event,
             data: 0,
         };
 
         if session.is_spawned() {
-            session.queue_upstream_packet(GamePackets::ActorEvent(event_packet));
+            session.send_packet(&event_packet);
         } else {
-            session.queue_post_start_game_packet(GamePackets::ActorEvent(event_packet));
+            session.queue_post_start_game_packet(&event_packet);
         }
     }
 }

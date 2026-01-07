@@ -6,16 +6,16 @@
 //! Handles the Login (Join Game) packet from the Java server.
 //! This is the initial packet that tells the client they've joined the game.
 
-use bedrockrs_proto::v786::enums::GameType;
-use bedrockrs_proto::v786::packets::GameRulesChangedPacket;
-use bedrockrs_proto::v786::types::{GameRuleChanged, GameRulesChangedPacketData, Type as GameRuleType};
-use bedrockrs_proto::v786::GamePackets;
+use bedrock_protocol_rs::packet::{
+    GameRuleData, GameRulesChangedPacket, GameRuleValue, SetPlayerGameTypePacket,
+};
 
 use geyserite_protocol_java::packets::clientbound::{ClientboundLoginPacket, GameMode};
 
 use crate::entity::Entity;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
+use crate::util::dimension::{get_temporary_dimension, java_to_bedrock};
 
 /// Translates Java Login (Join Game) packets to Bedrock
 ///
@@ -35,6 +35,9 @@ impl PacketTranslator<ClientboundLoginPacket> for JavaLoginTranslator {
         // Set player entity ID on the player entity (via base())
         session.player_entity().base().set_entity_id(packet.entity_id);
 
+        // Calculate new Bedrock dimension from Java dimension
+        let new_bedrock_dimension = java_to_bedrock(&packet.spawn_info.world_name);
+
         // Convert Java GameMode to our game mode value
         let game_mode = match packet.spawn_info.game_mode {
             GameMode::Survival => 0,
@@ -48,8 +51,7 @@ impl PacketTranslator<ClientboundLoginPacket> for JavaLoginTranslator {
         session.set_server_render_distance(packet.view_distance);
 
         // Store dimension info
-        // TODO: Store dimension type from spawn_info.dimension
-        // TODO: Store world names from packet.world_names
+        session.set_dimension(packet.spawn_info.world_name.clone());
 
         // Check if we need to send the spawn packet (first login vs server switch)
         let needs_spawn_packet = !session.sent_spawn_packet();
@@ -58,45 +60,62 @@ impl PacketTranslator<ClientboundLoginPacket> for JavaLoginTranslator {
             // The player has yet to spawn, so send the StartGame packet
             tracing::debug!("Sending StartGame packet (first login)");
 
+            // Set the Bedrock dimension before connecting
+            session.set_bedrock_dimension(new_bedrock_dimension);
+
             // Call connect() which will send StartGamePacket and other init packets
             session.connect();
         } else {
             // Player is already spawned - this is a server switch
             tracing::debug!("Server switch - player already spawned");
 
-            // TODO: Handle server switch:
-            // - Send dimension switch to clear chunks
-            // - Remove all boss bars
-            // - Reset entity attributes and metadata
-            // - Clear inventories
+            let current_bedrock_dimension = session.bedrock_dimension();
+
+            // Check if we need a temporary dimension switch to clear chunks
+            let fake_dim = get_temporary_dimension(current_bedrock_dimension, new_bedrock_dimension);
+            if fake_dim != new_bedrock_dimension {
+                // The player's current dimension and new dimension are the same
+                // We want a dimension switch to clear old chunks out, so switch to a
+                // dimension that isn't the one we're currently in.
+                // Another dimension switch will be required to switch back
+                session.fast_switch_dimension(fake_dim);
+            }
+
+            // Remove all boss bars from the entity cache
+            session.entity_cache().write().remove_all_boss_bars();
+
+            // Reset player entity attributes and metadata
+            session.player_entity().reset_attributes();
+            session.player_entity().base().reset_flags();
+
+            // Clear open inventory
+            session.close_inventory();
 
             // Send SetPlayerGameTypePacket
-            use bedrockrs_proto::v786::packets::SetPlayerGameTypePacket;
+            // Convert to Bedrock game type: 0=Survival, 1=Creative, 2=Adventure, 6=Spectator
             let bedrock_game_type = match game_mode {
-                0 => GameType::Survival,
-                1 => GameType::Creative,
-                2 => GameType::Adventure,
-                3 => GameType::Spectator,
-                _ => GameType::Survival,
+                0 => 0, // Survival
+                1 => 1, // Creative
+                2 => 2, // Adventure
+                3 => 6, // Spectator (Bedrock uses 6 for spectator)
+                _ => 0, // Default to Survival
             };
             let game_type_packet = SetPlayerGameTypePacket {
-                player_game_type: bedrock_game_type,
+                game_type: bedrock_game_type,
             };
-            session.queue_upstream_packet(GamePackets::SetPlayerGameType(game_type_packet));
+            session.send_packet(&game_type_packet);
         }
 
         // Send game rule for immediate respawn
         // Based on Java: packet.isEnableRespawnScreen()
         let game_rules_packet = GameRulesChangedPacket {
-            rules_data: GameRulesChangedPacketData {
-                rules_list: vec![GameRuleChanged {
-                    rule_name: "doimmediaterespawn".to_string(),
-                    can_be_modified_by_player: false,
-                    rule_type: GameRuleType::Bool(!packet.enable_respawn_screen),
-                }],
-            },
+            game_rules: vec![GameRuleData {
+                name: "doimmediaterespawn".to_string(),
+                editable: false,
+                value: GameRuleValue::Bool(!packet.enable_respawn_screen),
+            }],
         };
-        session.queue_upstream_packet(GamePackets::GameRulesChanged(game_rules_packet));
+        session.send_packet(&game_rules_packet);
 
         // Set reduced debug info
         session.set_reduced_debug_info(packet.reduced_debug_info);
@@ -105,14 +124,11 @@ impl PacketTranslator<ClientboundLoginPacket> for JavaLoginTranslator {
         session.send_java_client_settings();
 
         tracing::info!(
-            "Player logged in: entity_id={}, game_mode={:?}, view_distance={}",
+            "Player logged in: entity_id={}, game_mode={:?}, view_distance={}, dimension={}",
             packet.entity_id,
             packet.spawn_info.game_mode,
-            packet.view_distance
+            packet.view_distance,
+            packet.spawn_info.world_name
         );
-
-        // TODO: Handle plugin message channels (Floodgate, Erosion)
-        // TODO: Handle dimension switching if needed
-        // TODO: Call ChunkUtils::loadDimension
     }
 }

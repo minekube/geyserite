@@ -5,8 +5,7 @@
 //!
 //! Translates Java stop sound packets to Bedrock stop sound packets.
 
-use bedrockrs_proto::v786::packets::StopSoundPacket;
-use bedrockrs_proto::v786::GamePackets;
+use bedrock_protocol_rs::packet::StopSoundPacket;
 use geyserite_protocol_java::packets::ClientboundStopSoundPacket;
 
 use crate::session::GeyserSession;
@@ -22,12 +21,8 @@ impl PacketTranslator<ClientboundStopSoundPacket> for JavaStopSoundTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundStopSoundPacket) {
         // If sound is None, stop all sounds
         if packet.sound.is_none() {
-            let stop_packet = StopSoundPacket {
-                sound_name: String::new(),
-                stop_all_sounds: true,
-                stop_music_legacy: false,
-            };
-            session.queue_upstream_packet(GamePackets::StopSound(stop_packet));
+            let stop_packet = StopSoundPacket::stop_all();
+            session.send_packet(&stop_packet);
             return;
         }
 
@@ -35,13 +30,8 @@ impl PacketTranslator<ClientboundStopSoundPacket> for JavaStopSoundTranslator {
         let sound_key = packet.sound.as_ref().unwrap();
         let bedrock_sound = translate_play_sound(&sound_key.to_string());
 
-        let stop_packet = StopSoundPacket {
-            sound_name: bedrock_sound.clone(),
-            stop_all_sounds: false,
-            stop_music_legacy: false,
-        };
-
-        session.queue_upstream_packet(GamePackets::StopSound(stop_packet));
+        let stop_packet = StopSoundPacket::stop_sound(bedrock_sound.clone());
+        session.send_packet(&stop_packet);
 
         tracing::debug!(
             "[StopSound] Stopped {} -> {}",

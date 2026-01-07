@@ -6,7 +6,7 @@
 //! Handles the emote list packet sent by the Bedrock client containing
 //! available emote IDs.
 
-use bedrockrs_proto::v786::packets::EmoteListPacket;
+use bedrock_protocol_rs::packet::EmoteListPacket;
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -19,6 +19,6 @@ pub struct BedrockEmoteListTranslator;
 
 impl PacketTranslator<EmoteListPacket> for BedrockEmoteListTranslator {
     fn translate(&self, session: &GeyserSession, packet: EmoteListPacket) {
-        session.refresh_emotes(packet.emote_piece_ids);
+        session.refresh_emotes(packet.piece_ids);
     }
 }

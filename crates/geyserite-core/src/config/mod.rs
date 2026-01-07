@@ -44,6 +44,10 @@ pub struct GameplayConfig {
     pub show_coordinates: bool,
     /// Disable Bedrock scaffolding safety
     pub disable_bedrock_scaffolding: bool,
+    /// Forward player ping to Java server (enables accurate latency display)
+    pub forward_player_ping: bool,
+    /// Enable command suggestions/autocomplete from Java server
+    pub command_suggestions: bool,
 }
 
 impl Default for GameplayConfig {
@@ -53,6 +57,8 @@ impl Default for GameplayConfig {
             allow_third_party_ears: true,
             show_coordinates: true,
             disable_bedrock_scaffolding: false,
+            forward_player_ping: true,
+            command_suggestions: true,
         }
     }
 }

@@ -6,8 +6,7 @@
 //! Handles player death events from the Java server.
 //! Sends a DeathInfoPacket to the Bedrock client with the death message.
 
-use bedrockrs_proto::v786::packets::DeathInfoPacket;
-use bedrockrs_proto::v786::GamePackets;
+use bedrock_protocol_rs::packet::DeathInfoPacket;
 use geyserite_protocol_java::packets::clientbound::ClientboundPlayerCombatKillPacket;
 
 use crate::entity::Entity;
@@ -29,11 +28,11 @@ impl PacketTranslator<ClientboundPlayerCombatKillPacket> for JavaPlayerCombatKil
             let death_cause = convert_message(&packet.message, &session.locale());
 
             let death_info_packet = DeathInfoPacket {
-                death_cause_attack_name: death_cause,
-                death_cause_message_list: Vec::new(),
+                cause_attack_name: death_cause,
+                message_list: Vec::new(),
             };
 
-            session.queue_upstream_packet(GamePackets::DeathInfo(death_info_packet));
+            session.send_packet(&death_info_packet);
         }
     }
 }

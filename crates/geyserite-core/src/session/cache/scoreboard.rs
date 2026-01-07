@@ -384,10 +384,7 @@ impl Scoreboard {
 
     /// Send scoreboard packets to Bedrock client
     fn send_scoreboard_packets(&self, session: &GeyserSession) {
-        use bedrockrs_proto::v786::enums::{ObjectiveSortOrder, ScorePacketType, ScorePacketInfoChangeEntry};
-        use bedrockrs_proto::v786::packets::{SetDisplayObjectivePacket, SetScorePacket};
-        use bedrockrs_proto::v786::types::ScoreboardId;
-        use bedrockrs_proto::v786::GamePackets;
+        use bedrock_protocol_rs::packet::{ScoreInfo, SetDisplayObjectivePacket, SetScorePacket};
 
         let objectives = self.objectives.read();
         let display_slots = self.display_slots.read();
@@ -395,37 +392,32 @@ impl Scoreboard {
         // Send display objective packets for sidebar (main scoreboard display)
         if let Some(obj_name) = display_slots.get(&ScoreboardPosition::Sidebar) {
             if let Some(objective) = objectives.get(obj_name) {
-                let display_packet = SetDisplayObjectivePacket {
-                    display_slot_name: "sidebar".to_string(),
-                    objective_name: objective.name.clone(),
-                    objective_display_name: objective.display_name.clone(),
-                    criteria_name: "dummy".to_string(),
-                    sort_order: ObjectiveSortOrder::Descending,
-                };
-                session.queue_upstream_packet(GamePackets::SetDisplayObjective(display_packet));
+                let display_packet = SetDisplayObjectivePacket::new(
+                    "sidebar",
+                    &objective.name,
+                    &objective.display_name,
+                    "dummy",
+                    1, // Descending sort order
+                );
+                session.send_packet(&display_packet);
 
                 // Send scores for this objective
-                let score_entries: Vec<ScorePacketInfoChangeEntry> = objective.scores
+                let score_entries: Vec<ScoreInfo> = objective.scores
                     .iter()
                     .enumerate()
-                    .map(|(idx, (_owner, score))| {
-                        ScorePacketInfoChangeEntry {
-                            id: ScoreboardId {
-                                id: (idx as i64 + 1),
-                            },
-                            objective_name: objective.name.clone(),
-                            score_value: score.value,
-                        }
+                    .map(|(idx, (owner, score))| {
+                        ScoreInfo::for_fake(
+                            idx as i64 + 1,
+                            &objective.name,
+                            score.value,
+                            score.display.as_ref().unwrap_or(owner),
+                        )
                     })
                     .collect();
 
                 if !score_entries.is_empty() {
-                    let score_packet = SetScorePacket {
-                        score_packet_type: ScorePacketType::Change {
-                            score_packet_info: score_entries,
-                        },
-                    };
-                    session.queue_upstream_packet(GamePackets::SetScore(score_packet));
+                    let score_packet = SetScorePacket::set(score_entries);
+                    session.send_packet(&score_packet);
                 }
 
                 tracing::trace!("Sent scoreboard update for sidebar: {}", obj_name);
@@ -435,14 +427,11 @@ impl Scoreboard {
         // Send display objective for player list (below names in tab list)
         if let Some(obj_name) = display_slots.get(&ScoreboardPosition::PlayerList) {
             if let Some(objective) = objectives.get(obj_name) {
-                let display_packet = SetDisplayObjectivePacket {
-                    display_slot_name: "list".to_string(),
-                    objective_name: objective.name.clone(),
-                    objective_display_name: objective.display_name.clone(),
-                    criteria_name: "dummy".to_string(),
-                    sort_order: ObjectiveSortOrder::Ascending,
-                };
-                session.queue_upstream_packet(GamePackets::SetDisplayObjective(display_packet));
+                let display_packet = SetDisplayObjectivePacket::list(
+                    &objective.name,
+                    &objective.display_name,
+                );
+                session.send_packet(&display_packet);
                 tracing::trace!("Sent scoreboard update for list: {}", obj_name);
             }
         }
@@ -450,14 +439,11 @@ impl Scoreboard {
         // Send display objective for below name
         if let Some(obj_name) = display_slots.get(&ScoreboardPosition::BelowName) {
             if let Some(objective) = objectives.get(obj_name) {
-                let display_packet = SetDisplayObjectivePacket {
-                    display_slot_name: "belowname".to_string(),
-                    objective_name: objective.name.clone(),
-                    objective_display_name: objective.display_name.clone(),
-                    criteria_name: "dummy".to_string(),
-                    sort_order: ObjectiveSortOrder::Ascending,
-                };
-                session.queue_upstream_packet(GamePackets::SetDisplayObjective(display_packet));
+                let display_packet = SetDisplayObjectivePacket::below_name(
+                    &objective.name,
+                    &objective.display_name,
+                );
+                session.send_packet(&display_packet);
                 tracing::trace!("Sent scoreboard update for belowname: {}", obj_name);
             }
         }
@@ -489,6 +475,78 @@ impl Default for Scoreboard {
 mod tests {
     use super::*;
 
+    // ==================== ScoreboardPosition Tests ====================
+
+    #[test]
+    fn test_scoreboard_position_from_id() {
+        assert_eq!(ScoreboardPosition::from_id(0), ScoreboardPosition::PlayerList);
+        assert_eq!(ScoreboardPosition::from_id(1), ScoreboardPosition::Sidebar);
+        assert_eq!(ScoreboardPosition::from_id(2), ScoreboardPosition::BelowName);
+        assert_eq!(
+            ScoreboardPosition::from_id(3),
+            ScoreboardPosition::TeamSidebar(0)
+        );
+        assert_eq!(
+            ScoreboardPosition::from_id(18),
+            ScoreboardPosition::TeamSidebar(15)
+        );
+        assert_eq!(ScoreboardPosition::from_id(999), ScoreboardPosition::Sidebar); // Default
+    }
+
+    // ==================== Name Tag Visibility Tests ====================
+
+    #[test]
+    fn test_name_tag_visibility_from_str() {
+        assert_eq!(
+            NameTagVisibility::from_str("always"),
+            NameTagVisibility::Always
+        );
+        assert_eq!(
+            NameTagVisibility::from_str("never"),
+            NameTagVisibility::Never
+        );
+        assert_eq!(
+            NameTagVisibility::from_str("hideForOtherTeams"),
+            NameTagVisibility::HideForOtherTeams
+        );
+        assert_eq!(
+            NameTagVisibility::from_str("hideForOwnTeam"),
+            NameTagVisibility::HideForOwnTeam
+        );
+        assert_eq!(
+            NameTagVisibility::from_str("invalid"),
+            NameTagVisibility::Always
+        ); // Default
+    }
+
+    #[test]
+    fn test_name_tag_visibility_always_is_default() {
+        let team = Team::new("test".to_string());
+        assert_eq!(team.name_tag_visibility, NameTagVisibility::Always);
+    }
+
+    // ==================== Collision Rule Tests ====================
+
+    #[test]
+    fn test_collision_rule_from_str() {
+        assert_eq!(CollisionRule::from_str("always"), CollisionRule::Always);
+        assert_eq!(CollisionRule::from_str("never"), CollisionRule::Never);
+        assert_eq!(
+            CollisionRule::from_str("pushOtherTeams"),
+            CollisionRule::PushOtherTeams
+        );
+        assert_eq!(CollisionRule::from_str("pushOwnTeam"), CollisionRule::PushOwnTeam);
+        assert_eq!(CollisionRule::from_str("invalid"), CollisionRule::Always); // Default
+    }
+
+    #[test]
+    fn test_collision_rule_always_is_default() {
+        let team = Team::new("test".to_string());
+        assert_eq!(team.collision_rule, CollisionRule::Always);
+    }
+
+    // ==================== Objective Tests ====================
+
     #[test]
     fn test_objective_registration() {
         let scoreboard = Scoreboard::new();
@@ -498,7 +556,41 @@ mod tests {
     }
 
     #[test]
-    fn test_scores() {
+    fn test_objective_creation_defaults() {
+        let objective = Objective::new("kills".to_string());
+        assert_eq!(objective.name, "kills");
+        assert_eq!(objective.display_name, "");
+        assert_eq!(objective.render_type, ObjectiveRenderType::Integer);
+        assert_eq!(objective.display_slot, None);
+        assert!(objective.scores.is_empty());
+    }
+
+    #[test]
+    fn test_objective_update_properties() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_objective("test");
+        scoreboard.update_objective("test", |obj| {
+            obj.update_properties("Test Objective".to_string(), ObjectiveRenderType::Hearts);
+        });
+
+        let obj = scoreboard.get_objective("test").unwrap();
+        assert_eq!(obj.display_name, "Test Objective");
+        assert_eq!(obj.render_type, ObjectiveRenderType::Hearts);
+    }
+
+    #[test]
+    fn test_objective_removal() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_objective("test");
+        assert!(scoreboard.get_objective("test").is_some());
+        scoreboard.remove_objective("test");
+        assert!(scoreboard.get_objective("test").is_none());
+    }
+
+    // ==================== Score Tests ====================
+
+    #[test]
+    fn test_set_score() {
         let scoreboard = Scoreboard::new();
         scoreboard.register_objective("kills");
         scoreboard.set_score("kills", "Player1", 10, None);
@@ -508,16 +600,373 @@ mod tests {
     }
 
     #[test]
-    fn test_teams() {
+    fn test_set_score_with_display() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_objective("money");
+        scoreboard.set_score("money", "Player1", 100, Some("$100".to_string()));
+
+        let obj = scoreboard.get_objective("money").unwrap();
+        let score = obj.scores.get("Player1").unwrap();
+        assert_eq!(score.value, 100);
+        assert_eq!(score.display, Some("$100".to_string()));
+    }
+
+    #[test]
+    fn test_score_update() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_objective("kills");
+        scoreboard.set_score("kills", "Player1", 5, None);
+        scoreboard.set_score("kills", "Player1", 10, None);
+
+        let obj = scoreboard.get_objective("kills").unwrap();
+        assert_eq!(obj.scores.get("Player1").unwrap().value, 10);
+    }
+
+    #[test]
+    fn test_reset_score_specific_objective() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_objective("kills");
+        scoreboard.register_objective("deaths");
+        scoreboard.set_score("kills", "Player1", 10, None);
+        scoreboard.set_score("deaths", "Player1", 5, None);
+
+        scoreboard.reset_score("Player1", Some("kills"));
+
+        let kills = scoreboard.get_objective("kills").unwrap();
+        let deaths = scoreboard.get_objective("deaths").unwrap();
+        assert!(kills.scores.get("Player1").is_none());
+        assert!(deaths.scores.get("Player1").is_some());
+    }
+
+    #[test]
+    fn test_reset_score_all_objectives() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_objective("kills");
+        scoreboard.register_objective("deaths");
+        scoreboard.set_score("kills", "Player1", 10, None);
+        scoreboard.set_score("deaths", "Player1", 5, None);
+
+        scoreboard.reset_score("Player1", None);
+
+        let kills = scoreboard.get_objective("kills").unwrap();
+        let deaths = scoreboard.get_objective("deaths").unwrap();
+        assert!(kills.scores.get("Player1").is_none());
+        assert!(deaths.scores.get("Player1").is_none());
+    }
+
+    #[test]
+    fn test_multiple_scores_same_objective() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_objective("kills");
+        scoreboard.set_score("kills", "Player1", 10, None);
+        scoreboard.set_score("kills", "Player2", 7, None);
+        scoreboard.set_score("kills", "Player3", 15, None);
+
+        let obj = scoreboard.get_objective("kills").unwrap();
+        assert_eq!(obj.scores.len(), 3);
+        assert_eq!(obj.scores.get("Player1").unwrap().value, 10);
+        assert_eq!(obj.scores.get("Player2").unwrap().value, 7);
+        assert_eq!(obj.scores.get("Player3").unwrap().value, 15);
+    }
+
+    // ==================== Display Slot Tests ====================
+
+    #[test]
+    fn test_display_objective_sidebar() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_objective("test");
+        scoreboard.display_objective("test", ScoreboardPosition::Sidebar);
+
+        assert_eq!(
+            scoreboard.get_display_objective(ScoreboardPosition::Sidebar),
+            Some("test".to_string())
+        );
+    }
+
+    #[test]
+    fn test_display_objective_playerlist() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_objective("money");
+        scoreboard.display_objective("money", ScoreboardPosition::PlayerList);
+
+        assert_eq!(
+            scoreboard.get_display_objective(ScoreboardPosition::PlayerList),
+            Some("money".to_string())
+        );
+    }
+
+    #[test]
+    fn test_display_objective_belowname() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_objective("health");
+        scoreboard.display_objective("health", ScoreboardPosition::BelowName);
+
+        assert_eq!(
+            scoreboard.get_display_objective(ScoreboardPosition::BelowName),
+            Some("health".to_string())
+        );
+    }
+
+    #[test]
+    fn test_clear_display_slot() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_objective("test");
+        scoreboard.display_objective("test", ScoreboardPosition::Sidebar);
+        scoreboard.display_objective("", ScoreboardPosition::Sidebar);
+
+        assert_eq!(
+            scoreboard.get_display_objective(ScoreboardPosition::Sidebar),
+            None
+        );
+    }
+
+    #[test]
+    fn test_multiple_display_slots() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_objective("kills");
+        scoreboard.register_objective("money");
+        scoreboard.register_objective("health");
+
+        scoreboard.display_objective("kills", ScoreboardPosition::Sidebar);
+        scoreboard.display_objective("money", ScoreboardPosition::PlayerList);
+        scoreboard.display_objective("health", ScoreboardPosition::BelowName);
+
+        assert_eq!(
+            scoreboard.get_display_objective(ScoreboardPosition::Sidebar),
+            Some("kills".to_string())
+        );
+        assert_eq!(
+            scoreboard.get_display_objective(ScoreboardPosition::PlayerList),
+            Some("money".to_string())
+        );
+        assert_eq!(
+            scoreboard.get_display_objective(ScoreboardPosition::BelowName),
+            Some("health".to_string())
+        );
+    }
+
+    #[test]
+    fn test_objective_display_slot_updated() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_objective("test");
+        scoreboard.display_objective("test", ScoreboardPosition::Sidebar);
+
+        let obj = scoreboard.get_objective("test").unwrap();
+        assert_eq!(obj.display_slot, Some(ScoreboardPosition::Sidebar));
+    }
+
+    #[test]
+    fn test_objective_removal_clears_display_slot() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_objective("test");
+        scoreboard.display_objective("test", ScoreboardPosition::Sidebar);
+        scoreboard.remove_objective("test");
+
+        assert_eq!(
+            scoreboard.get_display_objective(ScoreboardPosition::Sidebar),
+            None
+        );
+    }
+
+    // ==================== Team Tests ====================
+
+    #[test]
+    fn test_team_registration() {
         let scoreboard = Scoreboard::new();
         assert!(scoreboard.register_team("red"));
-        scoreboard.add_players_to_team("red", &["Player1".to_string()]);
+        assert!(!scoreboard.register_team("red")); // Already exists
+        assert!(scoreboard.get_team("red").is_some());
+    }
+
+    #[test]
+    fn test_team_creation_defaults() {
+        let team = Team::new("test".to_string());
+        assert_eq!(team.name, "test");
+        assert_eq!(team.display_name, "");
+        assert_eq!(team.prefix, "");
+        assert_eq!(team.suffix, "");
+        assert_eq!(team.color, 15); // White
+        assert!(team.members.is_empty());
+        assert_eq!(team.name_tag_visibility, NameTagVisibility::Always);
+        assert_eq!(team.collision_rule, CollisionRule::Always);
+    }
+
+    #[test]
+    fn test_add_players_to_team() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_team("red");
+        scoreboard.add_players_to_team("red", &["Player1".to_string(), "Player2".to_string()]);
 
         let team = scoreboard.get_team("red").unwrap();
+        assert_eq!(team.members.len(), 2);
         assert!(team.members.contains(&"Player1".to_string()));
+        assert!(team.members.contains(&"Player2".to_string()));
+    }
+
+    #[test]
+    fn test_player_to_team_mapping() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_team("red");
+        scoreboard.add_players_to_team("red", &["Player1".to_string()]);
+
         assert_eq!(
             scoreboard.get_player_team("Player1"),
             Some("red".to_string())
         );
+    }
+
+    #[test]
+    fn test_remove_players_from_team() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_team("red");
+        scoreboard.add_players_to_team("red", &["Player1".to_string(), "Player2".to_string()]);
+        scoreboard.remove_players_from_team("red", &["Player1".to_string()]);
+
+        let team = scoreboard.get_team("red").unwrap();
+        assert_eq!(team.members.len(), 1);
+        assert!(team.members.contains(&"Player2".to_string()));
+        assert_eq!(scoreboard.get_player_team("Player1"), None);
+    }
+
+    #[test]
+    fn test_team_removal() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_team("red");
+        scoreboard.add_players_to_team("red", &["Player1".to_string()]);
+        scoreboard.remove_team("red");
+
+        assert!(scoreboard.get_team("red").is_none());
+        assert_eq!(scoreboard.get_player_team("Player1"), None);
+    }
+
+    #[test]
+    fn test_player_switch_teams() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_team("red");
+        scoreboard.register_team("blue");
+        scoreboard.add_players_to_team("red", &["Player1".to_string()]);
+        scoreboard.add_players_to_team("blue", &["Player1".to_string()]);
+
+        let red = scoreboard.get_team("red").unwrap();
+        let blue = scoreboard.get_team("blue").unwrap();
+        assert!(!red.members.contains(&"Player1".to_string()));
+        assert!(blue.members.contains(&"Player1".to_string()));
+        assert_eq!(
+            scoreboard.get_player_team("Player1"),
+            Some("blue".to_string())
+        );
+    }
+
+    #[test]
+    fn test_team_properties() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_team("test");
+        scoreboard.update_team("test", |team| {
+            team.display_name = "Test Team".to_string();
+            team.prefix = "§6[T] §r".to_string();
+            team.suffix = "".to_string();
+            team.color = 6; // Gold
+            team.name_tag_visibility = NameTagVisibility::HideForOtherTeams;
+        });
+
+        let team = scoreboard.get_team("test").unwrap();
+        assert_eq!(team.display_name, "Test Team");
+        assert_eq!(team.prefix, "§6[T] §r");
+        assert_eq!(team.color, 6);
+        assert_eq!(
+            team.name_tag_visibility,
+            NameTagVisibility::HideForOtherTeams
+        );
+    }
+
+    // ==================== Scoreboard Clear/Reset Tests ====================
+
+    #[test]
+    fn test_clear_scoreboard() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_objective("test");
+        scoreboard.register_team("red");
+        scoreboard.set_score("test", "Player1", 10, None);
+        scoreboard.add_players_to_team("red", &["Player1".to_string()]);
+
+        scoreboard.clear();
+
+        assert!(scoreboard.get_objective("test").is_none());
+        assert!(scoreboard.get_team("red").is_none());
+        assert_eq!(scoreboard.get_player_team("Player1"), None);
+    }
+
+    #[test]
+    fn test_next_id_increments() {
+        let scoreboard = Scoreboard::new();
+        let id1 = scoreboard.next_id();
+        let id2 = scoreboard.next_id();
+        let id3 = scoreboard.next_id();
+
+        assert_eq!(id1, 0);
+        assert_eq!(id2, 1);
+        assert_eq!(id3, 2);
+    }
+
+    #[test]
+    fn test_has_display_slot() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_objective("test");
+        assert!(!scoreboard.get_objective("test").unwrap().has_display_slot());
+
+        scoreboard.display_objective("test", ScoreboardPosition::Sidebar);
+        assert!(scoreboard.get_objective("test").unwrap().has_display_slot());
+    }
+
+    // ==================== Complex Scenarios ====================
+
+    #[test]
+    fn test_multiple_objectives_and_teams() {
+        let scoreboard = Scoreboard::new();
+
+        // Create objectives
+        scoreboard.register_objective("kills");
+        scoreboard.register_objective("deaths");
+        scoreboard.register_objective("money");
+
+        // Create teams
+        scoreboard.register_team("red");
+        scoreboard.register_team("blue");
+
+        // Add players to teams
+        scoreboard.add_players_to_team("red", &["Player1".to_string(), "Player2".to_string()]);
+        scoreboard.add_players_to_team("blue", &["Player3".to_string(), "Player4".to_string()]);
+
+        // Set scores
+        scoreboard.set_score("kills", "Player1", 10, None);
+        scoreboard.set_score("kills", "Player3", 15, None);
+        scoreboard.set_score("money", "Player1", 500, Some("$500".to_string()));
+
+        // Display objectives
+        scoreboard.display_objective("kills", ScoreboardPosition::Sidebar);
+        scoreboard.display_objective("money", ScoreboardPosition::PlayerList);
+
+        // Verify everything
+        assert_eq!(
+            scoreboard.get_display_objective(ScoreboardPosition::Sidebar),
+            Some("kills".to_string())
+        );
+        assert_eq!(
+            scoreboard.get_player_team("Player1"),
+            Some("red".to_string())
+        );
+        let kills = scoreboard.get_objective("kills").unwrap();
+        assert_eq!(kills.scores.len(), 2);
+    }
+
+    #[test]
+    fn test_duplicate_player_add_does_not_duplicate() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_team("red");
+        scoreboard.add_players_to_team("red", &["Player1".to_string()]);
+        scoreboard.add_players_to_team("red", &["Player1".to_string()]);
+
+        let team = scoreboard.get_team("red").unwrap();
+        assert_eq!(team.members.len(), 1);
     }
 }

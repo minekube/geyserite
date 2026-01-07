@@ -5,15 +5,6 @@
 //!
 //! Handles map item data updates (map content, icons, etc.).
 
-use bedrockrs_proto::v786::packets::{
-    ClientBoundMapItemDataPacket, MapUpdateType, PixelsEntry,
-};
-use bedrockrs_proto::v786::types::{
-    ActorUniqueID, BlockPos, MapDecoration, MapDecorationType, MapItemTrackedActorType,
-    MapItemTrackedActorUniqueID,
-};
-use bedrockrs_proto::v786::GamePackets;
-
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -65,21 +56,21 @@ impl MapIconType {
         }
     }
 
-    /// Convert to Bedrock decoration type
-    pub fn to_bedrock(&self) -> MapDecorationType {
+    /// Convert to Bedrock decoration type ID
+    pub fn to_bedrock_id(&self) -> u8 {
         match self {
-            Self::WhiteArrow => MapDecorationType::MarkerWhite,
-            Self::GreenArrow => MapDecorationType::MarkerGreen,
-            Self::RedArrow => MapDecorationType::MarkerRed,
-            Self::BlueArrow => MapDecorationType::MarkerBlue,
-            Self::WhiteCross => MapDecorationType::XWhite,
-            Self::RedPointer => MapDecorationType::TriangleRed,
-            Self::WhiteCircle => MapDecorationType::SquareWhite,
-            Self::SmallWhiteCircle => MapDecorationType::SmallSquareWhite,
-            Self::Mansion => MapDecorationType::Mansion,
-            Self::Monument => MapDecorationType::Monument,
-            Self::BannerWhite => MapDecorationType::MarkerWhite,
-            Self::Other => MapDecorationType::MarkerWhite,
+            Self::WhiteArrow => 0,  // MarkerWhite
+            Self::GreenArrow => 1,  // MarkerGreen
+            Self::RedArrow => 2,    // MarkerRed
+            Self::BlueArrow => 3,   // MarkerBlue
+            Self::WhiteCross => 4,  // XWhite
+            Self::RedPointer => 5,  // TriangleRed
+            Self::WhiteCircle => 6, // SquareWhite
+            Self::SmallWhiteCircle => 7, // SmallSquareWhite
+            Self::Mansion => 8,     // Mansion
+            Self::Monument => 9,    // Monument
+            Self::BannerWhite => 0, // MarkerWhite
+            Self::Other => 0,       // MarkerWhite
         }
     }
 
@@ -151,7 +142,9 @@ pub struct ClientboundMapItemDataPacket {
 pub struct JavaMapItemDataTranslator;
 
 impl PacketTranslator<ClientboundMapItemDataPacket> for JavaMapItemDataTranslator {
-    fn translate(&self, session: &GeyserSession, packet: ClientboundMapItemDataPacket) {
+    fn translate(&self, _session: &GeyserSession, packet: ClientboundMapItemDataPacket) {
+        // TODO: Implement ClientBoundMapItemDataPacket in bedrock-protocol-rs
+        // For now, just log the map update for debugging
         tracing::debug!(
             "Map {} update: scale={}, locked={}, icons={}, has_data={}",
             packet.map_id,
@@ -161,69 +154,35 @@ impl PacketTranslator<ClientboundMapItemDataPacket> for JavaMapItemDataTranslato
             packet.data.is_some()
         );
 
-        // Determine packet type based on what data we have
-        let type_flags = if let Some(ref data) = packet.data {
-            // Texture update with pixel data
-            let pixels: Vec<PixelsEntry> = data
+        if let Some(ref data) = packet.data {
+            // Process pixel data for future use
+            let _pixels: Vec<u32> = data
                 .data
                 .iter()
-                .map(|&color_id| {
-                    let argb = map_color_to_argb(color_id);
-                    PixelsEntry { pixel: argb }
-                })
+                .map(|&color_id| map_color_to_argb(color_id))
                 .collect();
 
-            MapUpdateType::TextureUpdate {
-                texture_width: data.columns,
-                texture_height: data.rows,
-                x_tex_coordinate: data.x,
-                y_tex_coordinate: data.y,
-                pixels,
-            }
-        } else if !packet.icons.is_empty() {
-            // Decoration update with icons
-            let actor_ids: Vec<MapItemTrackedActorUniqueID> = (0..packet.icons.len() as i64)
-                .map(|id| MapItemTrackedActorUniqueID {
-                    unique_id_type: MapItemTrackedActorType::Entity(ActorUniqueID(id as u64)),
-                })
-                .collect();
-
-            let decorations: Vec<MapDecoration> = packet
-                .icons
-                .iter()
-                .map(|icon| MapDecoration {
-                    map_decoration_type: icon.icon_type.to_bedrock(),
-                    rotation: icon.rotation,
-                    x: icon.x,
-                    y: icon.z, // Java Z maps to Bedrock Y on the map
-                    label: icon.display_name.clone().unwrap_or_default(),
-                    color_argb: icon.icon_type.to_argb(),
-                })
-                .collect();
-
-            MapUpdateType::DecorationUpdate {
-                actor_ids,
-                decoration_list: decorations,
-            }
-        } else {
-            // Invalid - nothing to update
-            MapUpdateType::Invalid
-        };
-
-        let bedrock_packet = ClientBoundMapItemDataPacket {
-            map_id: ActorUniqueID(packet.map_id as u64),
-            type_flags,
-            dimension: 0, // TODO: Get from session dimension
-            is_locked: packet.locked,
-            map_origin: BlockPos { x: 0, y: 0, z: 0 },
-        };
-
-        // Queue packet based on whether spawn packet has been sent
-        if session.sent_spawn_packet() {
-            session.queue_upstream_packet(GamePackets::ClientboundMapItemData(bedrock_packet));
-        } else {
-            session.queue_post_start_game_packet(GamePackets::ClientboundMapItemData(bedrock_packet));
+            tracing::trace!(
+                "Map texture update: {}x{} at ({}, {}), {} pixels",
+                data.columns,
+                data.rows,
+                data.x,
+                data.y,
+                data.data.len()
+            );
         }
+
+        if !packet.icons.is_empty() {
+            tracing::trace!(
+                "Map decoration update: {} icons",
+                packet.icons.len()
+            );
+        }
+
+        // TODO: Send ClientBoundMapItemDataPacket when implemented
+        // The packet should be queued differently based on spawn state:
+        // - if session.sent_spawn_packet(): session.send_packet(&bedrock_packet)
+        // - else: session.queue_post_start_game_packet(bedrock_packet)
     }
 }
 

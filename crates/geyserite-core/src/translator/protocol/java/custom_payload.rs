@@ -6,6 +6,8 @@
 //! Handles custom plugin messages from the Java server.
 //! This includes Floodgate forms, transfers, and custom packets.
 
+use bedrock_protocol_rs::packet::{ModalFormRequestPacket, UnknownPacket};
+
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -105,17 +107,20 @@ impl JavaCustomPayloadTranslator {
     }
 
     /// Handle Floodgate form messages
+    ///
+    /// Floodgate forms allow Java plugins to display Bedrock-native forms to players.
+    /// The form is defined as JSON and sent via ModalFormRequestPacket.
     fn handle_form(&self, session: &GeyserSession, data: &[u8]) {
         // If data is empty, close the form
         if data.is_empty() {
-            // TODO: session.close_form();
+            session.close_form();
             tracing::debug!("Form close requested via plugin message");
             return;
         }
 
-        // Form data format:
-        // - byte 0: form type
-        // - bytes 1-2: form ID
+        // Form data format from Floodgate:
+        // - byte 0: form type (0=Simple, 1=Modal, 2=Custom)
+        // - bytes 1-2: form ID (big-endian u16)
         // - bytes 3+: form JSON data
         if data.len() < 3 {
             tracing::warn!("Invalid form data: too short ({} bytes)", data.len());
@@ -123,23 +128,42 @@ impl JavaCustomPayloadTranslator {
         }
 
         let form_type = data[0];
-        let form_id = ((data[1] as u16) << 8) | (data[2] as u16);
+        // Form ID is stored in big-endian format
+        let form_id = ((data[1] as u32) << 8) | (data[2] as u32);
 
-        if let Ok(form_json) = std::str::from_utf8(&data[3..]) {
-            tracing::debug!(
-                "Received form type {} id {} with {} bytes of data",
-                form_type,
-                form_id,
-                form_json.len()
-            );
-            // TODO: Parse and display the form using Bedrock forms system
-        }
+        let form_json = match std::str::from_utf8(&data[3..]) {
+            Ok(json) => json,
+            Err(e) => {
+                tracing::warn!("Invalid UTF-8 in form data: {}", e);
+                return;
+            }
+        };
+
+        tracing::debug!(
+            "Received Floodgate form: type={}, id={}, json_len={}",
+            match form_type {
+                0 => "Simple",
+                1 => "Modal",
+                2 => "Custom",
+                _ => "Unknown",
+            },
+            form_id,
+            form_json.len()
+        );
+
+        // Store the Floodgate form ID mapping for response handling
+        // Bedrock uses its own form ID, but we need to map it back to Floodgate's ID
+        session.set_floodgate_form_id(form_id, data[1], data[2]);
+        session.set_current_form_id(Some(form_id));
+
+        // Send the form to the Bedrock client
+        let form_packet = ModalFormRequestPacket::new(form_id, form_json);
+        session.send_packet(&form_packet);
     }
 
     /// Handle Floodgate transfer messages
     fn handle_transfer(&self, session: &GeyserSession, data: &[u8]) {
-        use bedrockrs_proto::v786::packets::TransferPlayerPacket;
-        use bedrockrs_proto::v786::GamePackets;
+        use bedrock_protocol_rs::packet::TransferPacket;
 
         // Transfer data format:
         // - bytes 0-3: port (big-endian i32)
@@ -157,35 +181,41 @@ impl JavaCustomPayloadTranslator {
         if let Ok(address) = std::str::from_utf8(&data[4..]) {
             tracing::info!("Transferring client to {}:{}", address, port);
 
-            let transfer_packet = TransferPlayerPacket {
-                server_address: address.to_string(),
-                server_port: port as u16,
+            let transfer_packet = TransferPacket {
+                address: address.to_string(),
+                port: port as u16,
                 reload_world: false,
             };
 
-            session.queue_upstream_packet(GamePackets::TransferPlayer(transfer_packet));
+            session.send_packet(&transfer_packet);
         }
     }
 
     /// Handle Floodgate custom packet messages
+    ///
+    /// Floodgate allows Java plugins to send raw Bedrock packets to players.
+    /// The packet is wrapped in an UnknownPacket and sent to the Bedrock client.
     fn handle_custom_packet(&self, session: &GeyserSession, data: &[u8]) {
-        // Custom packet format:
-        // - byte 0: packet ID
-        // - bytes 1+: packet data
+        // Custom packet format from Floodgate:
+        // - byte 0: Bedrock packet ID
+        // - bytes 1+: raw packet payload
         if data.len() < 2 {
-            tracing::warn!("Invalid custom packet data: too short");
+            tracing::warn!("Invalid custom packet data: too short ({} bytes)", data.len());
             return;
         }
 
-        let packet_id = data[0];
+        let packet_id = data[0] as u32;
+        let payload = data[1..].to_vec();
+
         tracing::debug!(
-            "Received custom packet ID {} with {} bytes of data",
+            "Forwarding Floodgate custom packet: id={}, payload_len={}",
             packet_id,
-            data.len() - 1
+            payload.len()
         );
 
-        // TODO: Handle custom packets by sending UnknownPacket to Bedrock client
-        // This requires access to the raw packet sending mechanism
+        // Send the raw packet to the Bedrock client via UnknownPacket
+        let unknown_packet = UnknownPacket::with_payload(packet_id, payload);
+        session.send_packet(&unknown_packet);
     }
 }
 

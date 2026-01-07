@@ -15,22 +15,249 @@ pub const COLOR_ESCAPE: char = '\u{00A7}';
 /// Maximum message length allowed
 pub const MAX_MESSAGE_LENGTH: usize = 256;
 
+/// Reset format code
+pub const RESET: &str = "\u{00A7}r";
+
 /// Convert a message Component to a Bedrock-compatible string
 ///
 /// Based on Java's `MessageTranslator.convertMessage(Component, String locale)`.
 ///
-/// This is a simplified version - the full implementation would:
-/// 1. Handle Adventure Component types (text, translation, keybind, etc.)
-/// 2. Apply locale-specific translations
-/// 3. Convert formatting codes between Java and Bedrock
+/// Handles:
+/// - Plain text strings
+/// - JSON text components with "text" field
+/// - JSON text components with "translate" key
+/// - Nested "extra" components
+/// - Basic color formatting
 ///
-/// For now, we just handle simple string messages.
-/// TODO: Port full Component handling from Adventure library
-pub fn convert_message(message: &str, _locale: &str) -> String {
-    // For now, just return the message as-is
-    // Full implementation would parse Component JSON and convert
+/// TODO: Full implementation would handle all Adventure Component types
+pub fn convert_message(message: &str, locale: &str) -> String {
     if message.is_empty() {
-        " ".to_string()
+        return " ".to_string();
+    }
+
+    // If it looks like JSON, try to parse it
+    if message.starts_with('{') || message.starts_with('[') {
+        if let Some(parsed) = parse_json_component(message, locale) {
+            return parsed;
+        }
+    }
+
+    // Otherwise treat as plain text or legacy format
+    message.to_string()
+}
+
+/// Parse a JSON text component and convert to Bedrock legacy format
+///
+/// Handles the common component formats:
+/// - {"text": "Hello"}
+/// - {"translate": "key", "with": [...]}
+/// - {"text": "Hello", "extra": [...]}
+/// - {"color": "red", "text": "Hello"}
+fn parse_json_component(json: &str, locale: &str) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_str(json).ok()?;
+    Some(component_to_string(&value, locale))
+}
+
+/// Convert a JSON value representing a text component to a string
+fn component_to_string(value: &serde_json::Value, locale: &str) -> String {
+    match value {
+        // Plain string literal
+        serde_json::Value::String(s) => s.clone(),
+
+        // Array of components - join them
+        serde_json::Value::Array(arr) => {
+            let mut result = String::new();
+            for item in arr {
+                result.push_str(&component_to_string(item, locale));
+            }
+            result
+        }
+
+        // Object with text/translate fields
+        serde_json::Value::Object(obj) => {
+            let mut result = String::new();
+
+            // Apply color formatting if present
+            if let Some(serde_json::Value::String(color)) = obj.get("color") {
+                if let Some(code) = color_to_code(color) {
+                    result.push_str(RESET);
+                    result.push(COLOR_ESCAPE);
+                    result.push(code);
+                }
+            }
+
+            // Apply other formatting
+            if obj.get("bold") == Some(&serde_json::Value::Bool(true)) {
+                result.push(COLOR_ESCAPE);
+                result.push('l');
+            }
+            if obj.get("italic") == Some(&serde_json::Value::Bool(true)) {
+                result.push(COLOR_ESCAPE);
+                result.push('o');
+            }
+            if obj.get("obfuscated") == Some(&serde_json::Value::Bool(true)) {
+                result.push(COLOR_ESCAPE);
+                result.push('k');
+            }
+
+            // Extract text content
+            if let Some(serde_json::Value::String(text)) = obj.get("text") {
+                result.push_str(text);
+            } else if let Some(serde_json::Value::String(key)) = obj.get("translate") {
+                // Handle translatable components
+                // In a full implementation, this would look up translations
+                // For now, just use the key or fallback
+                if let Some(serde_json::Value::String(fallback)) = obj.get("fallback") {
+                    result.push_str(fallback);
+                } else {
+                    // Try to format with "with" arguments if present
+                    let formatted = format_translate_key(key, obj.get("with"), locale);
+                    result.push_str(&formatted);
+                }
+            }
+
+            // Handle "extra" array (additional components)
+            if let Some(serde_json::Value::Array(extra)) = obj.get("extra") {
+                for item in extra {
+                    result.push_str(&component_to_string(item, locale));
+                }
+            }
+
+            result
+        }
+
+        // Other types - convert to string
+        serde_json::Value::Number(n) => n.to_string(),
+        serde_json::Value::Bool(b) => b.to_string(),
+        serde_json::Value::Null => String::new(),
+    }
+}
+
+/// Format a translation key with arguments
+///
+/// Handles patterns like "disconnect.timeout" -> "Connection timed out"
+/// or "commands.message.display.incoming" with %s placeholders
+fn format_translate_key(key: &str, with: Option<&serde_json::Value>, locale: &str) -> String {
+    // Common translation keys
+    // TODO: Full implementation would load from language files (resources/languages/*.json)
+    // and support all locales with fallback to en_US. See Geyser's MinecraftLocale.java
+    let base_text = match key {
+        // Disconnect messages
+        "disconnect.timeout" => "Connection timed out",
+        "disconnect.endOfStream" => "End of stream",
+        "disconnect.overflow" => "Buffer overflow",
+        "disconnect.genericReason" => "Disconnected",
+        "disconnect.loginFailed" => "Login failed",
+        "disconnect.kicked" => "Kicked by an operator",
+        "disconnect.disconnected" => "Disconnected",
+        "multiplayer.disconnect.banned" => "You are banned from this server",
+        "multiplayer.disconnect.kicked" => "Kicked by an operator",
+        "multiplayer.disconnect.flying" => "Flying is not enabled on this server",
+        "multiplayer.disconnect.invalid_entity_attacked" => "Attacking an invalid entity",
+        "multiplayer.disconnect.server_shutdown" => "Server closed",
+        "multiplayer.disconnect.not_whitelisted" => "You are not whitelisted on this server",
+        "multiplayer.disconnect.server_full" => "The server is full!",
+        "multiplayer.disconnect.outdated_client" => "Outdated client!",
+        "multiplayer.disconnect.outdated_server" => "Outdated server!",
+        "multiplayer.disconnect.incompatible" => "Incompatible client!",
+        "multiplayer.disconnect.duplicate_login" => "You logged in from another location",
+
+        // Death messages
+        "death.attack.player" => "%s was slain by %s",
+        "death.attack.mob" => "%s was slain by %s",
+        "death.attack.arrow" => "%s was shot by %s",
+        "death.attack.explosion" => "%s was blown up by %s",
+        "death.attack.explosion.player" => "%s was blown up by %s",
+        "death.attack.fall" => "%s hit the ground too hard",
+        "death.attack.outOfWorld" => "%s fell out of the world",
+        "death.attack.drown" => "%s drowned",
+        "death.attack.lava" => "%s tried to swim in lava",
+        "death.attack.onFire" => "%s burned to death",
+        "death.attack.inFire" => "%s went up in flames",
+        "death.attack.starve" => "%s starved to death",
+        "death.attack.cactus" => "%s was pricked to death",
+        "death.attack.generic" => "%s died",
+        "death.fell.accident.generic" => "%s fell from a high place",
+
+        // Chat messages
+        "chat.type.text" => "<%s> %s",
+        "chat.type.announcement" => "[%s] %s",
+        "chat.type.emote" => "* %s %s",
+        "commands.message.display.incoming" => "%s whispers to you: %s",
+        "commands.message.display.outgoing" => "You whisper to %s: %s",
+        "sleep.skipping_night" => "Sleeping through the night",
+
+        // Game events
+        "multiplayer.player.joined" => "%s joined the game",
+        "multiplayer.player.left" => "%s left the game",
+
+        // If not found, use the key itself
+        _ => key,
+    };
+
+    // If we have "with" arguments, substitute them
+    if let Some(serde_json::Value::Array(args)) = with {
+        let mut result = base_text.to_string();
+        for (i, arg) in args.iter().enumerate() {
+            let arg_str = component_to_string(arg, locale);
+            // Replace %s or %1$s style placeholders
+            result = result.replacen("%s", &arg_str, 1);
+            let indexed = format!("%{}$s", i + 1);
+            result = result.replace(&indexed, &arg_str);
+        }
+        result
+    } else {
+        base_text.to_string()
+    }
+}
+
+/// Convert a color name to a Minecraft formatting code
+fn color_to_code(color: &str) -> Option<char> {
+    match color.to_lowercase().as_str() {
+        "black" => Some('0'),
+        "dark_blue" => Some('1'),
+        "dark_green" => Some('2'),
+        "dark_aqua" => Some('3'),
+        "dark_red" => Some('4'),
+        "dark_purple" => Some('5'),
+        "gold" => Some('6'),
+        "gray" => Some('7'),
+        "dark_gray" => Some('8'),
+        "blue" => Some('9'),
+        "green" => Some('a'),
+        "aqua" => Some('b'),
+        "red" => Some('c'),
+        "light_purple" => Some('d'),
+        "yellow" => Some('e'),
+        "white" => Some('f'),
+        _ => {
+            // Handle hex colors like "#RRGGBB" - Bedrock doesn't support these,
+            // so we map to nearest named color or just skip
+            None
+        }
+    }
+}
+
+/// Convert a JSON message leniently - handles both JSON and plain text
+///
+/// This is more forgiving than `convert_message` - if JSON parsing fails,
+/// it treats the input as legacy formatted text.
+pub fn convert_message_lenient(message: &str, locale: &str) -> String {
+    if message.is_empty() {
+        return String::new();
+    }
+
+    // Try JSON parsing first
+    if message.starts_with('{') || message.starts_with('[') {
+        if let Some(parsed) = parse_json_component(message, locale) {
+            return parsed;
+        }
+    }
+
+    // Fall back to treating as legacy text
+    // If it starts with reset code that got lost, re-add it
+    if message.starts_with(RESET) {
+        message.to_string()
     } else {
         message.to_string()
     }
@@ -142,6 +369,64 @@ pub fn is_too_long(message: &str, session: &GeyserSession) -> bool {
     false
 }
 
+/// Message translator namespace for static methods
+pub struct MessageTranslator;
+
+impl MessageTranslator {
+    /// Convert an NBT value (JSON component) to Bedrock string format
+    ///
+    /// Used for sign text and other places where messages are stored in NBT.
+    pub fn convert_message_to_bedrock(value: &nbtx::Value) -> String {
+        match value {
+            nbtx::Value::String(s) => {
+                // Try to parse as JSON, fallback to plain string
+                if s.starts_with('{') || s.starts_with('[') || s.starts_with('"') {
+                    Self::convert_json_to_bedrock(s)
+                } else {
+                    s.clone()
+                }
+            }
+            nbtx::Value::Compound(map) => {
+                // Extract text from compound
+                if let Some(nbtx::Value::String(text)) = map.get("text") {
+                    let mut result = text.clone();
+                    // Handle extra if present
+                    if let Some(nbtx::Value::List(extra)) = map.get("extra") {
+                        for item in extra {
+                            result.push_str(&Self::convert_message_to_bedrock(item));
+                        }
+                    }
+                    result
+                } else {
+                    String::new()
+                }
+            }
+            nbtx::Value::List(list) => {
+                let mut result = String::new();
+                for item in list {
+                    result.push_str(&Self::convert_message_to_bedrock(item));
+                }
+                result
+            }
+            _ => String::new(),
+        }
+    }
+
+    /// Convert a JSON string to Bedrock format
+    pub fn convert_json_to_bedrock(json: &str) -> String {
+        // Handle quoted strings like "\"text\""
+        if json.starts_with('"') && json.ends_with('"') && json.len() >= 2 {
+            // Try to unescape the JSON string
+            if let Ok(serde_json::Value::String(s)) = serde_json::from_str::<serde_json::Value>(json) {
+                return s;
+            }
+        }
+
+        // Use the existing convert_message function
+        convert_message(json, "en_US")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -164,5 +449,116 @@ mod tests {
         assert_eq!(normalize_space(""), "");
         assert_eq!(normalize_space("Hello\u{00A0}World"), "Hello World");
         assert_eq!(normalize_space("  \t  Hello  \n  World  \t  "), "Hello World");
+    }
+
+    #[test]
+    fn test_convert_message_plain_text() {
+        // Plain text should pass through unchanged
+        assert_eq!(convert_message("Hello World", "en_US"), "Hello World");
+        assert_eq!(convert_message("", "en_US"), " "); // Empty becomes space
+    }
+
+    #[test]
+    fn test_convert_message_json_text_component() {
+        // Simple text component
+        assert_eq!(
+            convert_message(r#"{"text":"Hello World"}"#, "en_US"),
+            "Hello World"
+        );
+
+        // Text component with color
+        let result = convert_message(r#"{"text":"Red text","color":"red"}"#, "en_US");
+        assert!(result.contains("Red text"));
+        assert!(result.contains("§c")); // Red color code
+
+        // Text with bold
+        let result = convert_message(r#"{"text":"Bold","bold":true}"#, "en_US");
+        assert!(result.contains("Bold"));
+        assert!(result.contains("§l")); // Bold code
+    }
+
+    #[test]
+    fn test_convert_message_json_translate() {
+        // Translatable component with known key
+        assert_eq!(
+            convert_message(r#"{"translate":"disconnect.timeout"}"#, "en_US"),
+            "Connection timed out"
+        );
+
+        // Translatable with fallback
+        assert_eq!(
+            convert_message(r#"{"translate":"unknown.key","fallback":"Fallback text"}"#, "en_US"),
+            "Fallback text"
+        );
+
+        // Unknown key without fallback returns key
+        assert_eq!(
+            convert_message(r#"{"translate":"some.unknown.key"}"#, "en_US"),
+            "some.unknown.key"
+        );
+    }
+
+    #[test]
+    fn test_convert_message_json_extra() {
+        // Component with extra array
+        assert_eq!(
+            convert_message(r#"{"text":"Hello ","extra":[{"text":"World"}]}"#, "en_US"),
+            "Hello World"
+        );
+
+        // Nested extras
+        assert_eq!(
+            convert_message(r#"{"text":"A","extra":[{"text":"B","extra":[{"text":"C"}]}]}"#, "en_US"),
+            "ABC"
+        );
+    }
+
+    #[test]
+    fn test_convert_message_json_array() {
+        // Array of components
+        assert_eq!(
+            convert_message(r#"[{"text":"Hello "},{"text":"World"}]"#, "en_US"),
+            "Hello World"
+        );
+
+        // Array with plain strings
+        assert_eq!(
+            convert_message(r#"["Hello"," ","World"]"#, "en_US"),
+            "Hello World"
+        );
+    }
+
+    #[test]
+    fn test_convert_message_lenient() {
+        // JSON should be parsed
+        assert_eq!(
+            convert_message_lenient(r#"{"text":"Hello"}"#, "en_US"),
+            "Hello"
+        );
+
+        // Plain text should pass through
+        assert_eq!(
+            convert_message_lenient("Plain text", "en_US"),
+            "Plain text"
+        );
+
+        // Invalid JSON falls back to plain text
+        assert_eq!(
+            convert_message_lenient("{invalid json", "en_US"),
+            "{invalid json"
+        );
+
+        // Empty string
+        assert_eq!(convert_message_lenient("", "en_US"), "");
+    }
+
+    #[test]
+    fn test_color_to_code() {
+        assert_eq!(color_to_code("red"), Some('c'));
+        assert_eq!(color_to_code("RED"), Some('c')); // Case insensitive
+        assert_eq!(color_to_code("dark_blue"), Some('1'));
+        assert_eq!(color_to_code("gold"), Some('6'));
+        assert_eq!(color_to_code("unknown"), None);
+        assert_eq!(color_to_code("#FF0000"), None); // Hex not supported
     }
 }

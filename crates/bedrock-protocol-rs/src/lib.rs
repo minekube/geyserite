@@ -29,12 +29,9 @@
 //! Link: https://github.com/CloudburstMC/Protocol
 
 pub mod codec;
+pub mod network;
 pub mod packet;
 pub mod types;
-
-// ProtoCodec compatibility module (when proto-codec feature is enabled)
-#[cfg(feature = "proto-codec")]
-pub mod proto_codec_compat;
 
 // Re-exports for convenience
 pub use codec::{
@@ -42,6 +39,7 @@ pub use codec::{
     PacketDefinition, PacketRecipient,
 };
 pub use packet::{BedrockPacket, VersionedPacket};
+pub use network::{Connection, Listener, ConnectionError, PacketCodec, Gamemode, Motd};
 
 // Re-export the derive macro
 pub use bedrock_protocol_macros::BedrockPacket as DeriveBedrockPacket;

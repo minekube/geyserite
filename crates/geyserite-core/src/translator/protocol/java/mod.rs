@@ -197,9 +197,7 @@ pub use update_attributes::{
 };
 pub use update_mob_effect::JavaUpdateMobEffectTranslator;
 pub use update_tags::JavaUpdateTagsTranslator;
-pub use set_passengers::{
-    ClientboundSetPassengersPacket, EntityLinkType, JavaSetPassengersTranslator,
-};
+pub use set_passengers::{ClientboundSetPassengersPacket, JavaSetPassengersTranslator};
 pub use block_entity_data::{ClientboundBlockEntityDataPacket, JavaBlockEntityDataTranslator};
 pub use take_item_entity::{ClientboundTakeItemEntityPacket, JavaTakeItemEntityTranslator};
 pub use boss_event::{

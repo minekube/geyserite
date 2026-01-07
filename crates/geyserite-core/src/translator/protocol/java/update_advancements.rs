@@ -142,8 +142,7 @@ impl JavaUpdateAdvancementsTranslator {
         session: &GeyserSession,
         packet: &ClientboundUpdateAdvancementsPacket,
     ) {
-        use bedrockrs_proto::v786::packets::ToastRequestPacket;
-        use bedrockrs_proto::v786::GamePackets;
+        use bedrock_protocol_rs::packet::ToastRequestPacket;
 
         let advancements_cache = session.advancements_cache();
         let stored_advancements = advancements_cache.stored_advancements.read();
@@ -166,12 +165,8 @@ impl JavaUpdateAdvancementsTranslator {
                         AdvancementType::Challenge => format!("{}Challenge Complete!", advancement.get_display_color()),
                     };
 
-                    let toast_packet = ToastRequestPacket {
-                        title: frame_title,
-                        content: advancement.display_data.title.clone(),
-                    };
-
-                    session.queue_upstream_packet(GamePackets::ToastRequest(toast_packet));
+                    let toast_packet = ToastRequestPacket::new(frame_title, advancement.display_data.title.clone());
+                    session.send_packet(&toast_packet);
 
                     tracing::debug!(
                         "Sent advancement toast for: {} ({})",

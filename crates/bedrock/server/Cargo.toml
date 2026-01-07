@@ -8,7 +8,6 @@ thiserror = "2.0"
 
 bedrockrs_core = { path = "../core" }
 bedrockrs_shared = { path = "../shared" }
-bedrockrs_proto = { path = "../proto" }
 
 tokio = { version = "1.40", features = ["full", "tracing"] }
 shipyard = { version = "0.7", features = ["parallel", "proc", "rayon", "tracing"] }

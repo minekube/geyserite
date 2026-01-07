@@ -16,6 +16,9 @@ use crate::error::Result;
 use crate::packet::{read_string, read_varint, read_varlong, write_string, write_varint, write_varlong};
 use crate::registry::MinecraftPacket;
 
+// Re-export common types for backward compatibility
+pub use crate::packets::common::{Direction, GameMode};
+
 // ============================================================================
 // GAME State Clientbound Packets
 // Registration order in MinecraftCodec determines packet IDs
@@ -570,8 +573,7 @@ impl MinecraftPacket for ClientboundRemoveMobEffectPacket {
         let effect_id = read_varint(buf)?;
         let effect = crate::data::Effect::from_id(effect_id).ok_or_else(|| {
             crate::error::JavaProtocolError::Decoding(format!(
-                "Unknown effect ID: {}",
-                effect_id
+                "Unknown effect ID: {effect_id}"
             ))
         })?;
         Ok(Self { entity_id, effect })
@@ -873,32 +875,6 @@ pub enum ObjectData {
     Warden { emerging: bool },
 }
 
-/// Direction enum for hanging entities
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(u8)]
-pub enum Direction {
-    Down = 0,
-    Up = 1,
-    North = 2,
-    South = 3,
-    West = 4,
-    East = 5,
-}
-
-impl Direction {
-    pub fn from_id(id: i32) -> Option<Self> {
-        match id {
-            0 => Some(Direction::Down),
-            1 => Some(Direction::Up),
-            2 => Some(Direction::North),
-            3 => Some(Direction::South),
-            4 => Some(Direction::West),
-            5 => Some(Direction::East),
-            _ => None,
-        }
-    }
-}
-
 /// Add entity packet - spawns a new entity
 ///
 /// Reference: https://wiki.vg/Protocol#Spawn_Entity
@@ -1065,41 +1041,6 @@ impl MinecraftPacket for ClientboundAddEntityPacket {
 // ============================================================================
 // Login/Game join packets
 // ============================================================================
-
-/// Game mode enum
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[repr(i8)]
-pub enum GameMode {
-    Survival = 0,
-    Creative = 1,
-    Adventure = 2,
-    Spectator = 3,
-}
-
-impl GameMode {
-    pub fn from_id(id: i8) -> Option<Self> {
-        match id {
-            0 => Some(GameMode::Survival),
-            1 => Some(GameMode::Creative),
-            2 => Some(GameMode::Adventure),
-            3 => Some(GameMode::Spectator),
-            _ => None,
-        }
-    }
-
-    /// Parse nullable game mode (used for previous game mode)
-    pub fn from_nullable_id(id: i8) -> Option<Self> {
-        if id == -1 {
-            None
-        } else {
-            Self::from_id(id)
-        }
-    }
-
-    pub fn id(&self) -> i8 {
-        *self as i8
-    }
-}
 
 /// Global position (dimension + block position)
 #[derive(Debug, Clone)]
@@ -2468,7 +2409,7 @@ impl MinecraftPacket for ClientboundUpdateMobEffectPacket {
         let entity_id = read_varint(buf)?;
         let effect_id = read_varint(buf)?;
         let effect = crate::data::Effect::from_id(effect_id).ok_or_else(|| {
-            crate::error::JavaProtocolError::Decoding(format!("Unknown effect ID: {}", effect_id))
+            crate::error::JavaProtocolError::Decoding(format!("Unknown effect ID: {effect_id}"))
         })?;
         let amplifier = read_varint(buf)?;
         let duration = read_varint(buf)?;

@@ -6,9 +6,7 @@
 //! Handles time updates from the Java server by sending a SetTimePacket
 //! to the Bedrock client.
 
-use bedrockrs_proto::v786::packets::SetTimePacket;
-use bedrockrs_proto::v786::GamePackets;
-
+use bedrock_protocol_rs::packet::SetTimePacket;
 use geyserite_protocol_java::packets::clientbound::ClientboundSetTimePacket;
 
 use crate::session::GeyserSession;
@@ -21,8 +19,8 @@ pub struct JavaSetTimeTranslator;
 
 impl PacketTranslator<ClientboundSetTimePacket> for JavaSetTimeTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundSetTimePacket) {
-        // TODO: Store world ticks in world cache
-        // session.set_world_ticks(packet.world_age);
+        // Store world ticks in world cache
+        session.world_cache().set_world_ticks(packet.world_age);
 
         let time = packet.time_of_day;
 
@@ -32,7 +30,7 @@ impl PacketTranslator<ClientboundSetTimePacket> for JavaSetTimeTranslator {
         // We multiply by 8 so all moon phases are visible
         let bedrock_time = (time.abs() % (24000 * 8)) as i32;
 
-        let set_time_packet = SetTimePacket { time: bedrock_time };
+        let set_time_packet = SetTimePacket::new(bedrock_time);
 
         tracing::debug!(
             "Setting time: Java day_time={}, Bedrock time={}",
@@ -40,11 +38,14 @@ impl PacketTranslator<ClientboundSetTimePacket> for JavaSetTimeTranslator {
             bedrock_time
         );
 
-        session.queue_upstream_packet(GamePackets::SetTime(set_time_packet));
+        session.send_packet(&set_time_packet);
 
-        // TODO: Update daylight cycle gamerule if changed
-        // if session.is_daylight_cycle() != (time >= 0) {
-        //     session.set_daylight_cycle(time >= 0);
-        // }
+        // Update daylight cycle gamerule if changed
+        // Negative time values indicate the daylight cycle is disabled
+        let daylight_cycle_enabled = time >= 0;
+        if session.world_cache().is_daylight_cycle() != daylight_cycle_enabled {
+            session.world_cache().set_daylight_cycle(daylight_cycle_enabled);
+            tracing::debug!("Daylight cycle changed to: {}", daylight_cycle_enabled);
+        }
     }
 }

@@ -17,6 +17,7 @@
 //! - `ListRegistry<T>`: List-based registry with index lookup
 //! - `VersionedRegistry<T>`: Protocol version-specific registry
 
+mod biome;
 mod block;
 mod entity;
 mod item;
@@ -25,6 +26,7 @@ mod registries;
 mod sound;
 mod types;
 
+pub use biome::BiomeIdentifiers;
 pub use block::{BlockRegistries, DEFAULT_BEDROCK_PROTOCOL};
 pub use populator::BlockRegistryPopulator;
 pub use entity::{EntityDefinition, EntityRegistries};

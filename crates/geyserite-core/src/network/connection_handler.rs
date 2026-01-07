@@ -10,8 +10,7 @@
 
 use std::sync::Arc;
 
-use bedrockrs_proto::connection::Connection;
-use bedrockrs_proto::v786::{ProtoHelperV786, GamePackets};
+use bedrock_protocol_rs::network::Connection;
 use tokio::sync::mpsc;
 use tracing::{debug, error, info, warn};
 
@@ -69,7 +68,7 @@ impl ConnectionHandler {
     ///
     /// Based on GeyserServerInitializer.initSession()
     async fn handle_connection(&self, connection: Connection) {
-        let addr = *connection.get_socket_addr();
+        let addr = connection.address();
         info!("Initializing session for connection from {}", addr);
 
         // Get the inventory translator registry from Geyser
@@ -132,11 +131,11 @@ async fn run_session_task(session: Arc<GeyserSession>) {
         }
 
         // Try to receive packets
-        // We use recv_raw first and then decode, since we need mutable access
+        // We receive (packet_id, raw_data) tuples
         match recv_packets(&session).await {
             Ok(packets) => {
-                for packet in packets {
-                    match handler.handle_packet(packet).await {
+                for (packet_id, packet_data) in packets {
+                    match handler.handle_packet_raw(packet_id, packet_data).await {
                         PacketResult::Handled => {
                             // Packet handled successfully
                         }
@@ -172,7 +171,8 @@ async fn run_session_task(session: Arc<GeyserSession>) {
 ///
 /// This handles the complexity of getting mutable access to the connection
 /// while the session is shared across tasks.
-async fn recv_packets(session: &GeyserSession) -> anyhow::Result<Vec<GamePackets>> {
+/// Returns: Vec<(packet_id, raw_packet_data)>
+async fn recv_packets(session: &GeyserSession) -> anyhow::Result<Vec<(u32, bytes::Bytes)>> {
     // Get the connection Arc while holding the upstream lock briefly
     // We must release the parking_lot guard before any await
     let conn_arc = {
@@ -183,17 +183,15 @@ async fn recv_packets(session: &GeyserSession) -> anyhow::Result<Vec<GamePackets
     };
 
     // Now we can safely await with just the tokio Mutex
-    let mut conn = conn_arc.lock().await;
+    let conn = conn_arc.lock().await;
 
     // Check if closed
-    if conn.is_closed().await {
+    if conn.is_closed() {
         return Err(anyhow::anyhow!("Connection closed"));
     }
 
-    // Receive packets using the v786 protocol helper
-    // For initial login packets (before version negotiation), v786 should work
-    // since the packet structure is compatible
-    let packets = conn.recv::<ProtoHelperV786>().await
+    // Receive packets - returns (packet_id, raw_data) pairs
+    let packets = conn.recv().await
         .map_err(|e| anyhow::anyhow!("Recv error: {:?}", e))?;
 
     Ok(packets)

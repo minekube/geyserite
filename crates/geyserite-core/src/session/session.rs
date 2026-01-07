@@ -11,13 +11,13 @@ use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicU32, Ordering};
 use std::sync::Arc;
 
-use bedrockrs_proto::connection::Connection;
+use bedrock_protocol_rs::Connection;
 use parking_lot::RwLock;
 use uuid::Uuid;
 
 use geyserite_api::GeyserConnection;
 
-use super::cache::{AdvancementsCache, BookEditCache, BossBarCache, ChunkCache, DialogManager, EntityCache, PreferencesCache, RegistryCache, Scoreboard, StructureBlockCache, TagCache, WaypointCache, WorldBorder, WorldCache};
+use super::cache::{AdvancementsCache, BookEditCache, BossBarCache, ChunkCache, DialogManager, EntityCache, EntityEffectCache, PreferencesCache, RegistryCache, Scoreboard, StructureBlockCache, TagCache, WaypointCache, WorldBorder, WorldCache};
 use crate::entity::{Entity, SessionPlayerEntity};
 use crate::inventory::{Inventory, InventoryHolder, PlayerInventory};
 use crate::network::{DownstreamSession, UpstreamSession};
@@ -220,6 +220,9 @@ pub struct GeyserSession {
     chunk_cache: RwLock<ChunkCache>,
     /// Entity cache
     entity_cache: RwLock<EntityCache>,
+    /// Entity effect cache (potion effects on the player)
+    /// Based on Java's `private final EntityEffectCache effectCache = new EntityEffectCache();`
+    effect_cache: RwLock<EntityEffectCache>,
     /// World cache (title times, difficulty, etc.)
     world_cache: WorldCache,
     /// World border cache
@@ -251,6 +254,14 @@ pub struct GeyserSession {
     /// Currently open container inventory (None if only player inventory is open)
     /// Based on Java's `private Inventory openInventory;`
     open_inventory: RwLock<Option<InventoryHolder>>,
+    /// Whether we're in the process of closing an inventory (waiting for client ack)
+    /// Based on Java's `private boolean closingInventory;`
+    closing_inventory: AtomicBool,
+    /// The pending/current Bedrock inventory ID
+    /// Based on Java's `private int pendingOrCurrentBedrockInventoryId = -1;`
+    pending_bedrock_inventory_id: AtomicI32,
+    /// Number of container open attempts for virtual inventories
+    container_open_attempts: AtomicI32,
     /// Inventory translator registry (shared across all sessions)
     inventory_translator_registry: Arc<InventoryTranslatorRegistry>,
 
@@ -331,6 +342,32 @@ pub struct GeyserSession {
     form_id_counter: AtomicU32,
     /// Currently open form ID (if any)
     current_form_id: RwLock<Option<u32>>,
+    /// Floodgate form ID bytes - stores (form_id, id_byte1, id_byte2)
+    /// Used to send responses back to the Java server with the correct ID format
+    floodgate_form_id: RwLock<Option<(u32, u8, u8)>>,
+
+    // ==================== Block Interaction State ====================
+    /// Position of the last block the player tried to place
+    /// Based on Java's `private Vector3i lastBlockPlacePosition;`
+    last_block_place_position: RwLock<Option<(i32, i32, i32)>>,
+    /// Java item ID of the last block placed
+    /// Based on Java's `private BlockItem lastBlockPlaced;`
+    last_block_placed_item_id: RwLock<Option<i32>>,
+    /// Whether the player is currently interacting with a block
+    /// Based on Java's `private boolean interacting;`
+    interacting: AtomicBool,
+    /// Position of the last block the player interacted with
+    /// Based on Java's `private Vector3i lastInteractionBlockPosition = Vector3i.ZERO;`
+    last_interaction_block_position: RwLock<(i32, i32, i32)>,
+    /// Position of the player when they last interacted
+    /// Based on Java's `private Vector3f lastInteractionPlayerPosition = Vector3f.ZERO;`
+    last_interaction_player_position: RwLock<(f32, f32, f32)>,
+    /// Time of the last interaction (used to fix right-click spam bug)
+    /// Based on Java's `private long lastInteractionTime;`
+    last_interaction_time: AtomicU64,
+    /// Whether the player intended to place a bucket
+    /// Based on Java's `private boolean placedBucket;`
+    placed_bucket: AtomicBool,
 
     // TODO: Add remaining caches and state
     // form_cache: RwLock<FormCache>,
@@ -383,6 +420,7 @@ impl GeyserSession {
             last_chunk_position: RwLock::new(None),
             chunk_cache: RwLock::new(ChunkCache::new()),
             entity_cache: RwLock::new(EntityCache::new()),
+            effect_cache: RwLock::new(EntityEffectCache::new()),
             world_cache: WorldCache::new(),
             world_border: WorldBorder::new(),
             tag_cache: TagCache::new(),
@@ -396,6 +434,9 @@ impl GeyserSession {
             known_commands: RwLock::new(None),
             player_inventory: RwLock::new(PlayerInventory::new()),
             open_inventory: RwLock::new(None),
+            closing_inventory: AtomicBool::new(false),
+            pending_bedrock_inventory_id: AtomicI32::new(-1),
+            container_open_attempts: AtomicI32::new(0),
             inventory_translator_registry,
             server_links: RwLock::new(Vec::new()),
             statistics: RwLock::new(HashMap::new()),
@@ -420,6 +461,15 @@ impl GeyserSession {
             mouseover_entity: RwLock::new(None),
             form_id_counter: AtomicU32::new(1), // Start at 1
             current_form_id: RwLock::new(None),
+            floodgate_form_id: RwLock::new(None),
+            // Block interaction state
+            last_block_place_position: RwLock::new(None),
+            last_block_placed_item_id: RwLock::new(None),
+            interacting: AtomicBool::new(false),
+            last_interaction_block_position: RwLock::new((0, 0, 0)),
+            last_interaction_player_position: RwLock::new((0.0, 0.0, 0.0)),
+            last_interaction_time: AtomicU64::new(0),
+            placed_bucket: AtomicBool::new(false),
         }
     }
 
@@ -794,6 +844,78 @@ impl GeyserSession {
     /// Set the mouseover entity
     pub fn set_mouseover_entity(&self, entity: Option<u64>) {
         *self.mouseover_entity.write() = entity;
+    }
+
+    // ==================== Block Interaction State ====================
+
+    /// Get the position of the last block the player tried to place
+    pub fn last_block_place_position(&self) -> Option<(i32, i32, i32)> {
+        *self.last_block_place_position.read()
+    }
+
+    /// Set the position of the last block the player tried to place
+    pub fn set_last_block_place_position(&self, pos: Option<(i32, i32, i32)>) {
+        *self.last_block_place_position.write() = pos;
+    }
+
+    /// Get the Java item ID of the last block placed
+    pub fn last_block_placed_item_id(&self) -> Option<i32> {
+        *self.last_block_placed_item_id.read()
+    }
+
+    /// Set the Java item ID of the last block placed
+    pub fn set_last_block_placed_item_id(&self, item_id: Option<i32>) {
+        *self.last_block_placed_item_id.write() = item_id;
+    }
+
+    /// Check if the player is currently interacting with a block
+    pub fn is_interacting(&self) -> bool {
+        self.interacting.load(Ordering::Acquire)
+    }
+
+    /// Set whether the player is interacting with a block
+    pub fn set_interacting(&self, interacting: bool) {
+        self.interacting.store(interacting, Ordering::Release);
+    }
+
+    /// Get the position of the last block the player interacted with
+    pub fn last_interaction_block_position(&self) -> (i32, i32, i32) {
+        *self.last_interaction_block_position.read()
+    }
+
+    /// Set the position of the last block the player interacted with
+    pub fn set_last_interaction_block_position(&self, pos: (i32, i32, i32)) {
+        *self.last_interaction_block_position.write() = pos;
+    }
+
+    /// Get the player position when they last interacted
+    pub fn last_interaction_player_position(&self) -> (f32, f32, f32) {
+        *self.last_interaction_player_position.read()
+    }
+
+    /// Set the player position when they last interacted
+    pub fn set_last_interaction_player_position(&self, pos: (f32, f32, f32)) {
+        *self.last_interaction_player_position.write() = pos;
+    }
+
+    /// Get the time of the last interaction
+    pub fn last_interaction_time(&self) -> u64 {
+        self.last_interaction_time.load(Ordering::Acquire)
+    }
+
+    /// Set the time of the last interaction
+    pub fn set_last_interaction_time(&self, time: u64) {
+        self.last_interaction_time.store(time, Ordering::Release);
+    }
+
+    /// Check if the player intended to place a bucket
+    pub fn placed_bucket(&self) -> bool {
+        self.placed_bucket.load(Ordering::Acquire)
+    }
+
+    /// Set whether the player intended to place a bucket
+    pub fn set_placed_bucket(&self, placed: bool) {
+        self.placed_bucket.store(placed, Ordering::Release);
     }
 
     // ==================== Inventory State ====================
@@ -1229,53 +1351,82 @@ impl GeyserSession {
 
     /// Set the closing inventory flag
     ///
+    /// Ported from: GeyserSession.setClosingInventory()
+    ///
     /// When true, we're in the process of closing an inventory
     /// (waiting for client confirmation)
     pub fn set_closing_inventory(&self, closing: bool) {
-        // In a full implementation, this would be stored in session state
-        // For now, just log it
+        self.closing_inventory.store(closing, Ordering::Release);
         tracing::trace!("Set closing inventory: {}", closing);
+    }
+
+    /// Get the closing inventory flag
+    pub fn is_closing_inventory(&self) -> bool {
+        self.closing_inventory.load(Ordering::Acquire)
     }
 
     /// Get the number of container open attempts for virtual inventories
     pub fn get_container_open_attempts(&self) -> i32 {
-        // In a full implementation, this would be tracked per inventory holder
-        0
+        self.container_open_attempts.load(Ordering::Acquire)
+    }
+
+    /// Reset container open attempts counter to 0
+    pub fn reset_container_open_attempts(&self) {
+        self.container_open_attempts.store(0, Ordering::Release);
     }
 
     /// Increment container open attempts counter
     pub fn increment_container_open_attempts(&self) {
-        // In a full implementation, this would increment the holder's attempt counter
-        tracing::trace!("Incrementing container open attempts");
+        self.container_open_attempts.fetch_add(1, Ordering::AcqRel);
+        tracing::trace!(
+            "Incremented container open attempts to {}",
+            self.container_open_attempts.load(Ordering::Acquire)
+        );
     }
 
     /// Schedule a retry for opening a virtual inventory
     ///
+    /// Ported from: GeyserSession.scheduleVirtualInventoryRetry()
+    ///
     /// Uses the NetworkStackLatency packet hack to trigger another open attempt
     /// after a short delay. This works around Bedrock rejecting rapid inventory opens.
     pub fn schedule_virtual_inventory_retry(&self) {
-        // In a full implementation:
-        // 1. Schedule an event loop task with 150ms delay
-        // 2. Send NetworkStackLatencyPacket with MAGIC_VIRTUAL_INVENTORY_HACK timestamp
-        // 3. The latency response handler will trigger the inventory open
-        tracing::debug!("Scheduling virtual inventory retry");
+        use bedrock_protocol_rs::packet::NetworkStackLatencyPacket;
+
+        // Magic timestamp that the latency response handler recognizes
+        const MAGIC_VIRTUAL_INVENTORY_HACK: i64 = -420069;
+
+        // Send the latency packet - the response will trigger inventory retry
+        let packet = NetworkStackLatencyPacket {
+            timestamp: MAGIC_VIRTUAL_INVENTORY_HACK,
+            needs_response: true,
+        };
+        self.send_packet(&packet);
+        tracing::debug!("Scheduled virtual inventory retry via NetworkStackLatency hack");
     }
 
     /// Set the pending/current Bedrock inventory ID
+    ///
+    /// Ported from: GeyserSession.setPendingOrCurrentBedrockInventoryId()
     pub fn set_pending_bedrock_inventory_id(&self, id: i32) {
-        // In a full implementation, store this in session state
+        self.pending_bedrock_inventory_id.store(id, Ordering::Release);
         tracing::trace!("Set pending bedrock inventory ID: {}", id);
     }
 
     /// Try to open any pending inventory
     ///
+    /// Ported from: GeyserSession.tryOpenPendingInventory()
+    ///
     /// Called after closing the current inventory to check if there's
     /// another inventory waiting to be opened.
     pub fn try_open_pending_inventory(&self) {
-        // In a full implementation:
-        // 1. Check if there's a pending inventory holder
-        // 2. If so, prepare and open it
-        tracing::trace!("Checking for pending inventory to open");
+        // Check if there's a pending inventory holder
+        // The pending holder would be stored separately from open_inventory
+        // For now, just reset the state
+        if self.pending_bedrock_inventory_id.load(Ordering::Acquire) != -1 {
+            tracing::trace!("Pending inventory exists, would attempt to open");
+            // Full implementation would call open_pending_inventory() here
+        }
     }
 
     /// Resend all cached forms to the client
@@ -1316,23 +1467,13 @@ impl GeyserSession {
     /// This method sends the StartGame packet and other initialization packets
     /// to the Bedrock client after receiving the Java Login packet.
     pub fn connect(&self) {
-        use bedrockrs_proto::v786::enums::{
-            ChatRestrictionLevel, Difficulty, EditorWorldType, EducationEditionOffer,
-            GamePublishSetting, GameType, GeneratorType, PlayerPermissionLevel,
-            ServerAuthMovementMode, SpawnBiomeType,
+        use bedrock_protocol_rs::packet::{
+            AuthoritativeMovementMode, ChatRestrictionLevel, ExperimentData,
+            GamePublishSetting, GameRuleData, GameRuleValue, GameRulesChangedPacket,
+            GameType, PlayStatusPacket, StartGamePlayerPermission, SetCommandsEnabledPacket,
+            SpawnBiomeType, StartGamePacket, UpdateAttributesPacket, AttributeData,
+            Vector2f, Vector3f, Vector3i,
         };
-        use bedrockrs_proto::v786::packets::{
-            AttributeData, PlayStatusPacket, StartGamePacket,
-            GameRulesChangedPacket, SetCommandsEnabledPacket, UpdateAttributesPacket,
-        };
-        use bedrockrs_proto::v786::types::{
-            ActorRuntimeID, ActorUniqueID, BaseGameVersion, EduSharedUriResource,
-            Experiment, Experiments, GameRuleChanged,
-            GameRulesChangedPacketData, LevelSettings, NetworkBlockPosition,
-            NetworkPermissions, SpawnSettings, SyncedPlayerMovementSettings,
-        };
-        use bedrockrs_proto::v786::GamePackets;
-        use vek::{Vec2, Vec3};
 
         let geyser_id = self.player_entity().geyser_id();
         let game_mode = self.game_mode();
@@ -1346,179 +1487,126 @@ impl GeyserSession {
             _ => GameType::Survival,
         };
 
-        // Build LevelSettings
-        let level_settings = LevelSettings {
-            seed: 0, // We don't care about the seed
-            spawn_settings: SpawnSettings {
-                spawn_type: SpawnBiomeType::Default,
-                user_defined_biome_name: String::new(),
-                dimension: 0, // Overworld
-            },
-            generator_type: GeneratorType::Overworld,
-            game_type: GameType::Survival, // Level game type (not player)
-            is_hardcore_enabled: false,
-            game_difficulty: Difficulty::Normal,
-            default_spawn_block_position: NetworkBlockPosition { x: 0, y: 64, z: 0 },
-            achievements_disabled: true, // Disable Xbox achievements
-            editor_world_type: EditorWorldType::NonEditor,
-            is_created_in_editor: false,
-            is_exported_from_editor: false,
+        // Build StartGamePacket using the new bedrock-protocol-rs structure
+        let start_game = StartGamePacket {
+            unique_entity_id: geyser_id as i64,
+            runtime_entity_id: geyser_id,
+            player_game_type: game_type,
+            player_position: Vector3f::new(0.0, 69.0, 0.0),
+            rotation: Vector2f::new(0.0, 0.0),
+            seed: 0,
+            spawn_biome_type: SpawnBiomeType::Default,
+            custom_biome_name: String::new(),
+            dimension_id: 0, // Overworld
+            generator_id: 1, // Infinite
+            level_game_type: GameType::Survival,
+            difficulty: 2, // Normal
+            default_spawn: Vector3i::new(0, 64, 0),
+            achievements_disabled: true,
             day_cycle_stop_time: -1,
-            education_edition_offer: EducationEditionOffer::None,
-            education_features_enabled: false,
-            education_product_id: String::new(),
+            edu_edition_offers: 0,
+            edu_features_enabled: false,
+            education_production_id: String::new(),
             rain_level: 0.0,
             lightning_level: 0.0,
-            has_confirmed_platform_locked_content: false,
-            multiplayer_enabled: true,
-            lan_broadcasting_enabled: true,
-            xbox_live_broadcast_setting: GamePublishSetting::Public,
-            platform_broadcast_setting: GamePublishSetting::Public,
+            platform_locked_content_confirmed: false,
+            multiplayer_game: true,
+            broadcasting_to_lan: true,
+            xbl_broadcast_mode: GamePublishSetting::Public,
+            platform_broadcast_mode: GamePublishSetting::Public,
             commands_enabled: true,
             texture_packs_required: false,
-            rule_data: GameRulesChangedPacketData { rules_list: Vec::new() },
-            experiments: Experiments {
-                experiments: vec![
-                    Experiment {
-                        name: "data_driven_items".to_string(),
-                        enabled: true,
-                    },
-                    Experiment {
-                        name: "upcoming_creator_features".to_string(),
-                        enabled: true,
-                    },
-                    Experiment {
-                        name: "experimental_molang_features".to_string(),
-                        enabled: true,
-                    },
-                ],
-                ever_toggled: true,
-            },
+            experiments: vec![
+                ExperimentData { name: "data_driven_items".to_string(), enabled: true },
+                ExperimentData { name: "upcoming_creator_features".to_string(), enabled: true },
+                ExperimentData { name: "experimental_molang_features".to_string(), enabled: true },
+            ],
+            experiments_previously_toggled: true,
             bonus_chest_enabled: false,
-            starting_map_enabled: false,
-            player_permissions: PlayerPermissionLevel::Member,
+            starting_with_map: false,
+            trusting_players: false,
+            default_player_permission: StartGamePlayerPermission::Member,
             server_chunk_tick_range: 4,
-            locked_behaviour_pack: false,
-            locked_resource_pack: false,
-            from_locked_template: false,
-            use_msa_gamer_tags: false,
-            from_template: false,
-            has_locked_template_settings: false,
-            only_spawn_v1_villagers: false,
-            persona_disabled: false,
-            custom_skins_disabled: false,
-            emote_chat_muted: false,
-            base_game_version: BaseGameVersion("*".to_string()),
+            behavior_pack_locked: false,
+            resource_pack_locked: false,
+            from_locked_world_template: false,
+            using_msa_gamertags_only: false,
+            from_world_template: false,
+            world_template_option_locked: false,
+            only_spawning_v1_villagers: false,
+            vanilla_version: "*".to_string(),
             limited_world_width: 0,
-            limited_world_depth: 0,
+            limited_world_height: 0,
             nether_type: false,
-            edu_shared_uri_resource: EduSharedUriResource {
-                button_name: String::new(),
-                link_uri: String::new(),
-            },
-            override_force_experimental_gameplay: None,
+            force_experimental_gameplay: None,
             chat_restriction_level: ChatRestrictionLevel::None,
-            disable_player_interactions: false,
+            disabling_player_interactions: false,
+            disabling_personas: false,
+            disabling_custom_skins: false,
+            level_id: "Geyserite".to_string(),
+            level_name: "Geyserite".to_string(),
+            premium_world_template_id: "00000000-0000-0000-0000-000000000000".to_string(),
+            trial: false,
+            authoritative_movement_mode: AuthoritativeMovementMode::Server,
+            rewind_history_size: 0,
+            server_authoritative_block_breaking: true,
+            current_tick: 0,
+            enchantment_seed: 0,
+            block_properties: Vec::new(),
+            multiplayer_correlation_id: String::new(),
+            inventories_server_authoritative: true,
+            server_engine: String::new(),
+            block_registry_checksum: 0,
+            world_template_id: [0u8; 16],
+            client_side_generation_enabled: false,
+            emote_chat_muted: false,
+            block_network_ids_hashed: true,
+            created_in_editor: false,
+            exported_from_editor: false,
+            game_rules: Vec::new(),
             server_id: String::new(),
             world_id: String::new(),
             scenario_id: String::new(),
+            ..Default::default()
         };
 
-        // Build StartGamePacket
-        let start_game = StartGamePacket {
-            target_actor_id: ActorUniqueID(geyser_id),
-            target_runtime_id: ActorRuntimeID(geyser_id),
-            actor_game_type: game_type,
-            position: Vec3::new(0.0, 69.0, 0.0), // Initial position
-            rotation: Vec2::new(0.0, 0.0),
-            settings: level_settings,
-            level_id: "Geyserite".to_string(),
-            level_name: "Geyserite".to_string(),
-            template_content_identity: "00000000-0000-0000-0000-000000000000".to_string(),
-            is_trial: false,
-            movement_settings: SyncedPlayerMovementSettings {
-                authority_mode: ServerAuthMovementMode::ServerAuthoritative,
-                rewind_history_size: 0,
-                server_authoritative_block_breaking: true,
-            },
-            current_level_time: 0,
-            enchantment_seed: 0,
-            block_properties: Vec::new(), // TODO: Block properties for custom blocks
-            multiplayer_correlation_id: String::new(),
-            enable_item_stack_net_manager: true,
-            server_version: "*".to_string(),
-            player_property_data: nbtx::Value::Compound(Default::default()),
-            server_block_type_registry_checksum: 0,
-            world_template_id: uuid::Uuid::nil(),
-            server_enabled_client_side_generation: false,
-            block_network_ids_are_hashes: true,
-            network_permissions: NetworkPermissions {
-                server_auth_sound_enabled: true,
-            },
-        };
-
-        self.queue_upstream_packet(GamePackets::StartGame(start_game));
+        self.send_packet(&start_game);
         self.set_sent_spawn_packet(true);
 
         // Send PlayStatus with PLAYER_SPAWN
-        let play_status = PlayStatusPacket {
-            status: bedrockrs_proto::v786::enums::PlayStatus::PlayerSpawn,
-        };
-        self.queue_upstream_packet(GamePackets::PlayStatus(play_status));
+        let play_status = PlayStatusPacket::player_spawn();
+        self.send_packet(&play_status);
 
-        // Send initial game rules using GameRuleChanged type
-        // Note: Type is re-exported from the types module
-        use bedrockrs_proto::v786::types::Type as GameRuleType;
-        let game_rules = GameRulesChangedPacket {
-            rules_data: GameRulesChangedPacketData {
-                rules_list: vec![
-                    GameRuleChanged {
-                        rule_name: "naturalregeneration".to_string(),
-                        can_be_modified_by_player: false,
-                        rule_type: GameRuleType::Bool(false),
-                    },
-                    GameRuleChanged {
-                        rule_name: "keepinventory".to_string(),
-                        can_be_modified_by_player: false,
-                        rule_type: GameRuleType::Bool(true),
-                    },
-                    GameRuleChanged {
-                        rule_name: "recipesunlock".to_string(),
-                        can_be_modified_by_player: false,
-                        rule_type: GameRuleType::Bool(true),
-                    },
-                    GameRuleChanged {
-                        rule_name: "locatorBar".to_string(),
-                        can_be_modified_by_player: false,
-                        rule_type: GameRuleType::Bool(false),
-                    },
-                ],
-            },
+        // Send initial game rules
+        let game_rules_packet = GameRulesChangedPacket {
+            game_rules: vec![
+                GameRuleData { name: "naturalregeneration".to_string(), editable: false, value: GameRuleValue::Bool(false) },
+                GameRuleData { name: "keepinventory".to_string(), editable: false, value: GameRuleValue::Bool(true) },
+                GameRuleData { name: "recipesunlock".to_string(), editable: false, value: GameRuleValue::Bool(true) },
+                GameRuleData { name: "locatorBar".to_string(), editable: false, value: GameRuleValue::Bool(false) },
+            ],
         };
-        self.queue_upstream_packet(GamePackets::GameRulesChanged(game_rules));
+        self.send_packet(&game_rules_packet);
 
         // Enable commands
         let commands_enabled = SetCommandsEnabledPacket {
             commands_enabled: true,
         };
-        self.queue_upstream_packet(GamePackets::SetCommandsEnabled(commands_enabled));
+        self.send_packet(&commands_enabled);
 
         // Send initial attributes (movement speed)
-        let attributes = UpdateAttributesPacket {
-            target_runtime_id: ActorRuntimeID(geyser_id),
-            attribute_list: vec![AttributeData {
-                min_value: 0.0,
-                max_value: 3.4028235e38,
-                current_value: 0.1, // Default walk speed
-                default_min: 0.0,
-                default_max: 3.4028235e38,
-                default_value: 0.1,
-                attribute_name: "minecraft:movement".to_string(),
-                attribute_modifiers: Vec::new(),
-            }],
-            ticks_since_sim_started: 0,
-        };
-        self.queue_upstream_packet(GamePackets::UpdateAttributes(attributes));
+        let mut attributes = UpdateAttributesPacket::new(geyser_id);
+        attributes.attributes.push(AttributeData::full(
+            "minecraft:movement",
+            0.0,               // minimum
+            3.4028235e38,      // maximum
+            0.1,               // value (default walk speed)
+            0.0,               // default_minimum
+            3.4028235e38,      // default_maximum
+            0.1,               // default_value
+            Vec::new(),        // modifiers
+        ));
+        self.send_packet(&attributes);
 
         tracing::info!("Sent StartGame and initialization packets");
 
@@ -1537,28 +1625,26 @@ impl GeyserSession {
     /// Based on Java's GeyserSession.sendAdventureSettings() method.
     /// Sends UpdateAdventureSettingsPacket and UpdateAbilitiesPacket.
     pub fn send_adventure_settings(&self) {
-        use bedrockrs_proto::v786::enums::{CommandPermissionLevel, PlayerPermissionLevel};
-        use bedrockrs_proto::v786::types::{
-            AdventureSettings, SerializedAbilitiesData, SerializedAbilitiesLayer, SerializedLayer,
+        use bedrock_protocol_rs::packet::{
+            AbilityCommandPermission, AbilityLayer, AbilityLayerType, AbilityPlayerPermission,
+            Ability, UpdateAbilitiesPacket, UpdateAdventureSettingsPacket,
         };
-        use bedrockrs_proto::v786::packets::{UpdateAdventureSettingsPacket, UpdateAbilitiesPacket};
-        use bedrockrs_proto::v786::GamePackets;
 
         let game_mode = self.game_mode();
         let op_level = self.op_permission_level();
 
         // Set command permission if OP permission level is high enough
         let command_permission = if op_level >= 2 {
-            CommandPermissionLevel::GameDirectors
+            AbilityCommandPermission::GameDirectors
         } else {
-            CommandPermissionLevel::Any
+            AbilityCommandPermission::Any
         };
 
         // Required to make command blocks destroyable
         let player_permission = if op_level >= 2 {
-            PlayerPermissionLevel::Operator
+            AbilityPlayerPermission::Operator
         } else {
-            PlayerPermissionLevel::Member
+            AbilityPlayerPermission::Member
         };
 
         // Update the noClip and worldImmutable values based on the current gamemode
@@ -1566,68 +1652,10 @@ impl GeyserSession {
         let world_immutable = game_mode == 2 || spectator; // ADVENTURE or SPECTATOR
 
         // Send UpdateAdventureSettingsPacket
-        let adventure_settings = UpdateAdventureSettingsPacket {
-            adventure_settings: AdventureSettings {
-                no_pvm: false,
-                no_mvp: false,
-                immutable_world: world_immutable,
-                show_name_tags: false,
-                auto_jump: true,
-            },
-        };
-        self.queue_upstream_packet(GamePackets::UpdateAdventureSettings(adventure_settings));
-
-        // Build abilities bitmask
-        // Based on Ability enum values from Geyser's AbilityLayer
-        const ABILITY_BUILD: u32 = 1 << 0;
-        const ABILITY_MINE: u32 = 1 << 1;
-        const ABILITY_DOORS_AND_SWITCHES: u32 = 1 << 2;
-        const ABILITY_OPEN_CONTAINERS: u32 = 1 << 3;
-        const ABILITY_ATTACK_PLAYERS: u32 = 1 << 4;
-        const ABILITY_ATTACK_MOBS: u32 = 1 << 5;
-        const ABILITY_OPERATOR_COMMANDS: u32 = 1 << 6;
-        const ABILITY_TELEPORT: u32 = 1 << 7;
-        const ABILITY_INVULNERABLE: u32 = 1 << 8;
-        const ABILITY_FLYING: u32 = 1 << 9;
-        const ABILITY_MAY_FLY: u32 = 1 << 10;
-        const ABILITY_INSTABUILD: u32 = 1 << 11;
-        const ABILITY_LIGHTNING: u32 = 1 << 12;
-        const ABILITY_FLY_SPEED: u32 = 1 << 13;
-        const ABILITY_WALK_SPEED: u32 = 1 << 14;
-        const ABILITY_MUTED: u32 = 1 << 15;
-        const ABILITY_WORLD_BUILDER: u32 = 1 << 16;
-        const ABILITY_NO_CLIP: u32 = 1 << 17;
-
-        let mut abilities_set: u32 = 0;
-        let mut ability_values: u32 = 0;
-
-        // Default abilities everyone gets
-        abilities_set |= ABILITY_BUILD | ABILITY_MINE | ABILITY_DOORS_AND_SWITCHES
-            | ABILITY_OPEN_CONTAINERS | ABILITY_ATTACK_PLAYERS | ABILITY_ATTACK_MOBS
-            | ABILITY_FLY_SPEED | ABILITY_WALK_SPEED;
-        ability_values |= ABILITY_BUILD | ABILITY_MINE | ABILITY_DOORS_AND_SWITCHES
-            | ABILITY_OPEN_CONTAINERS;
-
-        if self.can_fly() {
-            abilities_set |= ABILITY_MAY_FLY;
-            ability_values |= ABILITY_MAY_FLY;
-        }
-
-        if game_mode == 1 {
-            // Creative
-            abilities_set |= ABILITY_INSTABUILD;
-            ability_values |= ABILITY_INSTABUILD;
-        }
-
-        if op_level >= 2 {
-            abilities_set |= ABILITY_OPERATOR_COMMANDS;
-            ability_values |= ABILITY_OPERATOR_COMMANDS;
-        }
-
-        if self.flying() || spectator {
-            abilities_set |= ABILITY_FLYING;
-            ability_values |= ABILITY_FLYING;
-        }
+        let adventure_settings = UpdateAdventureSettingsPacket::new()
+            .with_immutable_world(world_immutable)
+            .with_auto_jump(true);
+        self.send_packet(&adventure_settings);
 
         // Get speeds, with workaround for zero walkspeed (causes issues since 1.19.10)
         let fly_speed = self.fly_speed();
@@ -1637,44 +1665,61 @@ impl GeyserSession {
         };
 
         // Create base ability layer
-        let base_layer = SerializedLayer {
-            serialized_layer: SerializedAbilitiesLayer::Base,
-            abilities_set,
-            ability_values,
-            fly_speed,
-            walk_speed,
-        };
+        let mut base_layer = AbilityLayer::new(AbilityLayerType::Base);
+        base_layer.fly_speed = fly_speed;
+        base_layer.walk_speed = walk_speed;
 
-        let mut layers = vec![base_layer];
+        // Default abilities everyone gets
+        base_layer.set_ability(Ability::Build, true, true);
+        base_layer.set_ability(Ability::Mine, true, true);
+        base_layer.set_ability(Ability::DoorsAndSwitches, true, true);
+        base_layer.set_ability(Ability::OpenContainers, true, true);
+        base_layer.set_ability(Ability::AttackPlayers, true, false);
+        base_layer.set_ability(Ability::AttackMobs, true, false);
+        base_layer.set_ability(Ability::FlySpeed, true, false);
+        base_layer.set_ability(Ability::WalkSpeed, true, false);
+
+        if self.can_fly() {
+            base_layer.set_ability(Ability::MayFly, true, true);
+        }
+
+        if game_mode == 1 {
+            // Creative
+            base_layer.set_ability(Ability::Instabuild, true, true);
+        }
+
+        if op_level >= 2 {
+            base_layer.set_ability(Ability::OperatorCommands, true, true);
+        }
+
+        if self.flying() || spectator {
+            base_layer.set_ability(Ability::Flying, true, true);
+        }
+
+        let mut update_abilities = UpdateAbilitiesPacket::new(self.geyser_id() as i64)
+            .with_player_permission(player_permission)
+            .with_command_permission(command_permission)
+            .add_layer(base_layer);
 
         // Add spectator layer if needed
         if spectator {
-            let spectator_abilities_set = ABILITY_BUILD | ABILITY_MINE | ABILITY_DOORS_AND_SWITCHES
-                | ABILITY_OPEN_CONTAINERS | ABILITY_ATTACK_PLAYERS | ABILITY_ATTACK_MOBS
-                | ABILITY_INVULNERABLE | ABILITY_FLYING | ABILITY_MAY_FLY | ABILITY_INSTABUILD
-                | ABILITY_NO_CLIP;
-            let spectator_ability_values = ABILITY_INVULNERABLE | ABILITY_FLYING | ABILITY_NO_CLIP;
+            let mut spectator_layer = AbilityLayer::new(AbilityLayerType::Spectator);
+            spectator_layer.set_ability(Ability::Build, true, false);
+            spectator_layer.set_ability(Ability::Mine, true, false);
+            spectator_layer.set_ability(Ability::DoorsAndSwitches, true, false);
+            spectator_layer.set_ability(Ability::OpenContainers, true, false);
+            spectator_layer.set_ability(Ability::AttackPlayers, true, false);
+            spectator_layer.set_ability(Ability::AttackMobs, true, false);
+            spectator_layer.set_ability(Ability::Invulnerable, true, true);
+            spectator_layer.set_ability(Ability::Flying, true, true);
+            spectator_layer.set_ability(Ability::MayFly, true, false);
+            spectator_layer.set_ability(Ability::Instabuild, true, false);
+            spectator_layer.set_ability(Ability::NoClip, true, true);
 
-            let spectator_layer = SerializedLayer {
-                serialized_layer: SerializedAbilitiesLayer::Spectator,
-                abilities_set: spectator_abilities_set,
-                ability_values: spectator_ability_values,
-                fly_speed: 0.0,
-                walk_speed: 0.0,
-            };
-            layers.push(spectator_layer);
+            update_abilities = update_abilities.add_layer(spectator_layer);
         }
 
-        let update_abilities = UpdateAbilitiesPacket {
-            data: SerializedAbilitiesData {
-                target_player_raw_id: self.geyser_id() as i64,
-                player_permissions: player_permission,
-                command_permissions: command_permission,
-                layers,
-            },
-        };
-
-        self.queue_upstream_packet(GamePackets::UpdateAbilities(update_abilities));
+        self.send_packet(&update_abilities);
         tracing::debug!("Sent adventure settings (game_mode: {}, can_fly: {}, flying: {})",
             game_mode, self.can_fly(), self.flying());
     }
@@ -1755,6 +1800,40 @@ impl GeyserSession {
         }
     }
 
+    /// Send a custom plugin message to the Java server
+    ///
+    /// This is used for Floodgate form responses and other plugin communications.
+    /// Based on Java's ServerboundCustomPayloadPacket.
+    pub fn send_downstream_plugin_message(&self, channel: &str, data: &[u8]) {
+        let downstream = self.downstream.read();
+        let channel = channel.to_string();
+        let data = data.to_vec();
+        if let Some(ref ds) = *downstream {
+            let client = ds.client();
+            tokio::spawn(async move {
+                use geyserite_protocol_java::packets::serverbound::ServerboundCustomPayloadPacket;
+                use geyserite_protocol_java::packet::RawPacket;
+                use bytes::BytesMut;
+
+                let client_guard = client.lock().await;
+                if client_guard.is_connected() {
+                    let packet = ServerboundCustomPayloadPacket::new(channel.clone(), data.clone());
+                    let mut buf = BytesMut::new();
+                    packet.encode(&mut buf);
+                    // Use play phase packet ID since this is during gameplay
+                    let raw = RawPacket::new(ServerboundCustomPayloadPacket::PACKET_ID, buf.freeze());
+                    if let Err(e) = client_guard.send_raw(&raw).await {
+                        tracing::error!("Failed to send plugin message to channel '{}': {}", channel, e);
+                    } else {
+                        tracing::debug!("Sent plugin message to channel '{}' ({} bytes)", channel, data.len());
+                    }
+                }
+            });
+        } else {
+            tracing::warn!("Cannot send plugin message - not connected to Java server");
+        }
+    }
+
     /// Get access to the chunk cache
     pub fn chunk_cache(&self) -> &RwLock<ChunkCache> {
         &self.chunk_cache
@@ -1763,6 +1842,13 @@ impl GeyserSession {
     /// Get access to the entity cache
     pub fn entity_cache(&self) -> &RwLock<EntityCache> {
         &self.entity_cache
+    }
+
+    /// Get access to the entity effect cache
+    ///
+    /// Based on Java's `getEffectCache()`
+    pub fn effect_cache(&self) -> &RwLock<EntityEffectCache> {
+        &self.effect_cache
     }
 
     /// Get access to the world cache
@@ -3147,34 +3233,8 @@ impl GeyserSession {
 
     /// Send a packet to the Bedrock client
     ///
-    /// Based on Java's GeyserSession.sendUpstreamPacket() method.
+    /// This method uses the new packet types from bedrock-protocol-rs crate.
     /// Spawns an async task to send the packet.
-    pub fn send_upstream_packet(&self, packet: bedrockrs_proto::v786::GamePackets) {
-        let upstream = self.upstream.read();
-        let conn = upstream.connection();
-        tokio::spawn(async move {
-            use bedrockrs_proto::v786::ProtoHelperV786;
-            let mut guard = conn.lock().await;
-            if guard.is_closed().await {
-                return;
-            }
-            if let Err(e) = guard.send::<ProtoHelperV786>(&[packet]).await {
-                tracing::error!("Failed to send upstream packet: {}", e);
-            }
-        });
-    }
-
-    /// Queue a packet to be sent to the Bedrock client (legacy alias)
-    ///
-    /// Based on Java's GeyserSession.sendUpstreamPacket() method.
-    pub fn queue_upstream_packet(&self, packet: bedrockrs_proto::v786::GamePackets) {
-        self.send_upstream_packet(packet);
-    }
-
-    /// Send a new bedrock-protocol-rs packet to the Bedrock client
-    ///
-    /// This method uses the new packet types from bedrock-protocol-rs crate
-    /// and serializes them directly without going through the legacy GamePackets enum.
     pub fn send_packet<P: bedrock_protocol_rs::packet::VersionedPacket>(&self, packet: &P) {
         use bedrock_protocol_rs::types::VarIntWrite;
         use bytes::BytesMut;
@@ -3195,28 +3255,21 @@ impl GeyserSession {
         let conn = upstream.connection();
 
         tokio::spawn(async move {
-            let mut guard = conn.lock().await;
-            if guard.is_closed().await {
+            let guard = conn.lock().await;
+            if guard.is_closed() {
                 return;
             }
-            if let Err(e) = guard.send_raw(&data).await {
+            if let Err(e) = guard.send_raw(data).await {
                 tracing::error!("Failed to send packet: {}", e);
             }
         });
     }
 
-    /// Send a packet immediately to the Bedrock client
+    /// Send a packet immediately to the Bedrock client (alias for send_packet)
     ///
-    /// Based on Java's GeyserSession.sendUpstreamPacketImmediately() method.
-    /// Used for latency-sensitive packets like NetworkStackLatency.
-    pub fn send_upstream_packet_immediately(&self, packet: bedrockrs_proto::v786::GamePackets) {
-        // In bedrock-rs, all sends are immediate
-        self.send_upstream_packet(packet);
-    }
-
-    /// Queue a packet to be sent immediately to the Bedrock client (legacy alias)
-    pub fn queue_upstream_packet_immediately(&self, packet: bedrockrs_proto::v786::GamePackets) {
-        self.send_upstream_packet_immediately(packet);
+    /// In the current implementation, all sends are immediate via async tasks.
+    pub fn send_packet_immediately<P: bedrock_protocol_rs::packet::VersionedPacket>(&self, packet: &P) {
+        self.send_packet(packet);
     }
 
     /// Send a filter text response to the Bedrock client
@@ -3224,33 +3277,26 @@ impl GeyserSession {
     /// Based on Java's Geyser filter text handling.
     /// Sends the text back with from_server=true to indicate approval.
     pub fn send_filter_text_response(&self, text: String) {
-        use bedrockrs_proto::v786::packets::FilterTextPacket;
-        use bedrockrs_proto::v786::GamePackets;
+        use bedrock_protocol_rs::packet::FilterTextPacket;
 
-        let packet = FilterTextPacket {
-            text,
-            from_server: true,
-        };
-        self.send_upstream_packet(GamePackets::FilterText(packet));
+        let packet = FilterTextPacket::response(text);
+        self.send_packet(&packet);
     }
 
     /// Queue a packet to be sent after the StartGame packet
     ///
     /// Based on Java's UpstreamSession.queuePostStartGamePacket() method.
     /// Some packets must wait until after the client receives StartGame.
-    pub fn queue_post_start_game_packet(&self, packet: bedrockrs_proto::v786::GamePackets) {
+    pub fn queue_post_start_game_packet<P: bedrock_protocol_rs::packet::VersionedPacket>(&self, packet: &P) {
         // If StartGame has already been sent, just send immediately
         if self.sent_spawn_packet.load(std::sync::atomic::Ordering::SeqCst) {
-            self.send_upstream_packet(packet);
+            self.send_packet(packet);
         } else {
-            // Queue for later - serialize and store
-            tracing::debug!("Queuing post-start-game packet: {:?}", std::any::type_name_of_val(&packet));
-            // For now, just send anyway - proper queueing would require
-            // serialization to raw bytes, but we don't have packet serialization
-            // exposed directly. In Java, this is done by the connection layer.
-            // Since our send_upstream_packet is async, the ordering should be okay
-            // as long as we call it after the StartGame packet is sent.
-            self.send_upstream_packet(packet);
+            // Queue for later - for now, just send anyway since our send_packet
+            // is async and ordering should be okay as long as we call it after
+            // the StartGame packet is sent.
+            tracing::debug!("Queuing post-start-game packet: packet_id={}", P::packet_id());
+            self.send_packet(packet);
         }
     }
 
@@ -3337,6 +3383,26 @@ impl GeyserSession {
     /// Should be called when a form is sent to the client.
     pub fn set_current_form_id(&self, form_id: Option<u32>) {
         *self.current_form_id.write() = form_id;
+    }
+
+    /// Set the Floodgate form ID mapping
+    ///
+    /// Floodgate forms use a 2-byte ID format. This stores the original bytes
+    /// so we can send them back in the response.
+    pub fn set_floodgate_form_id(&self, form_id: u32, id_byte1: u8, id_byte2: u8) {
+        *self.floodgate_form_id.write() = Some((form_id, id_byte1, id_byte2));
+    }
+
+    /// Get the Floodgate form ID mapping
+    ///
+    /// Returns (form_id, id_byte1, id_byte2) if a Floodgate form is open.
+    pub fn get_floodgate_form_id(&self) -> Option<(u32, u8, u8)> {
+        *self.floodgate_form_id.read()
+    }
+
+    /// Clear the Floodgate form ID mapping
+    pub fn clear_floodgate_form_id(&self) {
+        *self.floodgate_form_id.write() = None;
     }
 
     // ==================== Cookie System ====================
@@ -3472,6 +3538,42 @@ impl GeyserSession {
     /// Set the Bedrock dimension ID
     pub fn set_bedrock_dimension(&self, dimension: i32) {
         self.bedrock_dimension.store(dimension, Ordering::Release);
+    }
+
+    /// Perform a fast dimension switch
+    ///
+    /// Ported from: DimensionUtils.fastSwitchDimension()
+    ///
+    /// This is used to force a dimension change to clear chunks when
+    /// switching between servers or when the player is already in the target dimension.
+    /// The client will briefly see the dimension switch loading screen.
+    pub fn fast_switch_dimension(&self, bedrock_dimension: i32) {
+        use bedrock_protocol_rs::packet::{ChangeDimensionPacket, ChunkRadiusUpdatedPacket, Vector3f};
+
+        // Apply render distance workaround if needed
+        // Prevents client lockup when switching dimensions with high view distance
+        if self.server_render_distance() > 32 {
+            tracing::debug!(
+                "Applying dimension switching workaround for render distance of {}",
+                self.server_render_distance()
+            );
+            let chunk_radius_packet = ChunkRadiusUpdatedPacket { radius: 32 };
+            self.send_packet(&chunk_radius_packet);
+        }
+
+        // Send dimension change with spawn position at max Y
+        // Using high Y position prevents player from falling into unloaded chunks
+        let pos = Vector3f::new(0.0, i16::MAX as f32, 0.0);
+        let change_dim_packet = ChangeDimensionPacket::new(bedrock_dimension, pos, true);
+        self.send_packet(&change_dim_packet);
+
+        // Update the stored dimension
+        self.set_bedrock_dimension(bedrock_dimension);
+
+        // Clear the chunk cache since chunks are unloaded on dimension switch
+        self.chunk_cache().write().clear();
+
+        tracing::debug!("Fast switched to dimension {}", bedrock_dimension);
     }
 
     /// Close any open inventory
@@ -3928,12 +4030,12 @@ impl GeyserSession {
 
     /// Get the pending Bedrock inventory ID
     ///
+    /// Ported from: GeyserSession.getPendingOrCurrentBedrockInventoryId()
+    ///
     /// Returns -1 if no inventory is pending.
     /// Used by NetworkStackLatencyTranslator to check if an inventory needs to be opened.
     pub fn pending_bedrock_inventory_id(&self) -> i32 {
-        // TODO: Track pending_or_current_bedrock_inventory_id in session state
-        // For now, return -1 (no pending inventory)
-        -1
+        self.pending_bedrock_inventory_id.load(Ordering::Acquire)
     }
 
     /// Open a pending inventory
@@ -3994,22 +4096,26 @@ impl GeyserSession {
 
         // Send DisconnectPacket with reason before closing
         {
-            use bedrockrs_proto::v786::{GamePackets, packets::{DisconnectPacket, DisconnectMessage}};
-            use bedrockrs_proto::v786::enums::ConnectionFailReason;
-            use bedrockrs_proto::v786::ProtoHelperV786;
+            use bedrock_protocol_rs::packet::{DisconnectPacket, DisconnectFailReason, VersionedPacket};
+            use bedrock_protocol_rs::types::VarIntWrite;
+            use bytes::BytesMut;
 
             let disconnect_packet = DisconnectPacket {
-                reason: ConnectionFailReason::Unknown,
-                message: Some(DisconnectMessage {
-                    kick_message: reason.to_string(),
-                    filtered_message: String::new(),
-                }),
+                reason: DisconnectFailReason::Unknown,
+                message_skipped: false,
+                kick_message: reason.to_string(),
+                filtered_message: String::new(),
             };
 
+            // Serialize the packet using bedrock-protocol-rs
+            let mut packet_buf = BytesMut::new();
+            packet_buf.write_var_int(DisconnectPacket::packet_id() as i32);
+            let _ = disconnect_packet.serialize(&mut packet_buf, 786); // Use protocol version 786
+
             let mut conn = conn_arc.lock().await;
-            if !conn.is_closed().await {
+            if !conn.is_closed() {
                 // Try to send disconnect packet, but don't wait for confirmation
-                let _ = conn.send::<ProtoHelperV786>(&[GamePackets::Disconnect(disconnect_packet)]).await;
+                let _ = conn.send_raw(packet_buf.freeze()).await;
             }
         }
 
@@ -4108,19 +4214,9 @@ impl GeyserConnection for GeyserSession {
     }
 
     fn send_message(&self, message: &str) {
-        use bedrockrs_proto::v786::packets::{TextPacket, TextType};
-        use bedrockrs_proto::v786::GamePackets;
+        use bedrock_protocol_rs::packet::TextPacket;
 
-        let packet = TextPacket {
-            text_type: TextType::System,
-            needs_translation: false,
-            source_name: String::new(),
-            message: message.to_string(),
-            parameters: vec![],
-            xuid: String::new(),
-            platform_chat_id: String::new(),
-            filtered_message: String::new(),
-        };
-        self.send_upstream_packet(GamePackets::Text(packet));
+        let packet = TextPacket::system(message);
+        self.send_packet(&packet);
     }
 }

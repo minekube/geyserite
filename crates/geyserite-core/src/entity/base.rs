@@ -377,7 +377,16 @@ impl EntityBase {
     /// Move relative to current position
     ///
     /// Based on Java's Entity.moveRelative()
-    pub fn move_relative(&self, delta_x: f64, delta_y: f64, delta_z: f64, yaw: f32, pitch: f32, head_yaw: f32, on_ground: bool) {
+    pub fn move_relative(
+        &self,
+        delta_x: f64,
+        delta_y: f64,
+        delta_z: f64,
+        yaw: f32,
+        pitch: f32,
+        head_yaw: f32,
+        on_ground: bool,
+    ) {
         // Java uses short deltas that are divided by 4096
         let pos = self.position();
         let new_pos = Vec3f::new(
@@ -393,7 +402,14 @@ impl EntityBase {
     /// Move to absolute position
     ///
     /// Based on Java's Entity.moveAbsolute()
-    pub fn move_absolute(&self, position: Vec3f, yaw: f32, pitch: f32, on_ground: bool, teleport: bool) {
+    pub fn move_absolute(
+        &self,
+        position: Vec3f,
+        yaw: f32,
+        pitch: f32,
+        on_ground: bool,
+        teleport: bool,
+    ) {
         self.set_position(position);
         self.set_yaw(yaw);
         self.set_pitch(pitch);
@@ -411,7 +427,15 @@ impl EntityBase {
     ///
     /// This is called when the server sends a RotateHead packet.
     pub fn update_head_look_rotation(&self, head_yaw: f32) {
-        self.move_relative(0.0, 0.0, 0.0, self.yaw(), self.pitch(), head_yaw, self.is_on_ground());
+        self.move_relative(
+            0.0,
+            0.0,
+            0.0,
+            self.yaw(),
+            self.pitch(),
+            head_yaw,
+            self.is_on_ground(),
+        );
     }
 
     // ==================== Entity Flags ====================
@@ -508,51 +532,37 @@ impl EntityBase {
         self.flags_dirty.store(true, Ordering::Release);
     }
 
-    /// Build the actor data list for Bedrock SetActorDataPacket
+    /// Build the entity data map for Bedrock SetEntityDataPacket
     ///
     /// This returns all metadata that needs to be sent to the client.
     /// Based on Java's Entity.setFlags() and Entity.getDirtyMetadata()
-    pub fn build_actor_data(&self) -> Vec<bedrockrs_proto::v786::types::DataItem> {
-        use bedrockrs_proto::v786::enums::DataItemType;
-        use bedrockrs_proto::v786::types::DataItem;
+    pub fn build_entity_data(&self) -> bedrock_protocol_rs::types::EntityDataMap {
+        use bedrock_protocol_rs::types::{EntityDataMap, EntityDataValue};
 
-        let mut data = Vec::new();
+        let mut data = EntityDataMap::new();
 
-        // DataItem ID 0: FLAGS (Int64) - entity flags
+        // FLAGS (id=0) - entity flags (stored as u128 in EntityDataMap)
         let flags = *self.flags.read();
-        data.push(DataItem {
-            data_item_id: 0, // FLAGS
-            data_item_type: DataItemType::Int64(flags as i64),
-        });
+        data.flags = flags as u128;
 
-        // DataItem ID 4: NAMETAG (String) - entity display name
+        // NAMETAG (id=4) - entity display name
         let nametag = self.nametag.read().clone();
         if !nametag.is_empty() {
-            data.push(DataItem {
-                data_item_id: 4, // NAMETAG
-                data_item_type: DataItemType::String(nametag),
-            });
+            data.entries.insert(4, EntityDataValue::String(nametag));
         }
 
-        // DataItem ID 94: FLAGS2 (Int64) - extended entity flags (flags 64+)
-        let flags_extended = *self.flags_extended.read();
-        if flags_extended != 0 {
-            data.push(DataItem {
-                data_item_id: 94, // FLAGS2
-                data_item_type: DataItemType::Int64(flags_extended as i64),
-            });
-        }
+        // Extended flags (flags 64+) are combined with the main flags in EntityDataMap
 
         data
     }
 
-    /// Build only the dirty (changed) actor data
+    /// Build only the dirty (changed) entity data
     ///
     /// This is more efficient as it only sends what changed
-    pub fn build_dirty_actor_data(&self) -> Vec<bedrockrs_proto::v786::types::DataItem> {
+    pub fn build_dirty_entity_data(&self) -> bedrock_protocol_rs::types::EntityDataMap {
         // For now, just return all data and clear dirty flag
         // A full implementation would track which fields changed
-        let data = self.build_actor_data();
+        let data = self.build_entity_data();
         self.clear_flags_dirty();
         data
     }
@@ -656,7 +666,15 @@ pub trait Entity: Send + Sync {
     }
 
     /// Update position and rotation
-    fn update_position_and_rotation(&self, delta_x: f64, delta_y: f64, delta_z: f64, yaw: f32, pitch: f32, on_ground: bool) -> Vec3f {
+    fn update_position_and_rotation(
+        &self,
+        delta_x: f64,
+        delta_y: f64,
+        delta_z: f64,
+        yaw: f32,
+        pitch: f32,
+        on_ground: bool,
+    ) -> Vec3f {
         let new_pos = self.update_position(delta_x, delta_y, delta_z, on_ground);
         self.base().set_yaw(yaw);
         self.base().set_pitch(pitch);
@@ -665,39 +683,88 @@ pub trait Entity: Send + Sync {
 
     /// Teleport the entity to an absolute position
     ///
-    /// This updates the internal state and sends a MoveActorAbsolute packet
+    /// This updates the internal state and sends a MoveEntityAbsolute packet
     /// to teleport the entity on the Bedrock client.
-    fn teleport(&self, session: &crate::session::GeyserSession, position: vek::Vec3<f32>, yaw: f32, pitch: f32, on_ground: bool) {
-        use bedrockrs_proto::v786::packets::MoveActorAbsolutePacket;
-        use bedrockrs_proto::v786::types::{ActorRuntimeID, MoveActorAbsoluteData};
-        use bedrockrs_proto::v786::GamePackets;
+    fn teleport(
+        &self,
+        session: &crate::session::GeyserSession,
+        position: vek::Vec3<f32>,
+        yaw: f32,
+        pitch: f32,
+        on_ground: bool,
+    ) {
+        use bedrock_protocol_rs::packet::{MoveEntityAbsolutePacket, Vector3f};
 
         // Update internal state
-        self.base().set_position(Vec3f::new(position.x, position.y, position.z));
+        self.base()
+            .set_position(Vec3f::new(position.x, position.y, position.z));
         self.base().set_yaw(yaw);
         self.base().set_pitch(pitch);
         self.base().set_on_ground(on_ground);
 
-        // Bedrock rotation uses compressed i8 format (256 steps = 360 degrees)
-        let rotation_x = degrees_to_bedrock_rotation(pitch);
-        let rotation_y = degrees_to_bedrock_rotation(yaw);
-
-        // Header flags: ON_GROUND = 0x01, TELEPORT = 0x02
-        let header: i8 = if on_ground { 0x03 } else { 0x02 }; // TELEPORT always set
-
-        // Send packet to Bedrock client
-        let packet = MoveActorAbsolutePacket {
-            move_data: MoveActorAbsoluteData {
-                actor_runtime_id: ActorRuntimeID(self.geyser_id()),
-                header,
-                position,
-                rotation_x,
-                rotation_y,
-                rotation_y_head: rotation_y,
-            },
+        // Create MoveEntityAbsolutePacket with teleport flag
+        // rotation is (pitch, yaw, head_yaw) in degrees - the packet handles byte conversion
+        let packet = MoveEntityAbsolutePacket {
+            runtime_entity_id: self.geyser_id(),
+            position: Vector3f::new(position.x, position.y, position.z),
+            rotation: Vector3f::new(pitch, yaw, yaw), // (pitch, yaw, head_yaw)
+            on_ground,
+            teleported: true,
+            force_move: false,
         };
 
-        session.queue_upstream_packet(GamePackets::MoveActorAbsolute(packet));
+        session.send_packet(&packet);
+    }
+
+    /// Whether this entity should use attack animation instead of arm swing
+    ///
+    /// Ported from: org/geysermc/geyser/entity/type/LivingEntity.useArmSwingAttack()
+    /// Returns true for entities like Iron Golem, Warden, etc. that use
+    /// EntityEventType::AttackStart instead of AnimatePacket::SwingArm
+    fn use_arm_swing_attack(&self) -> bool {
+        // Default to false - specific entity implementations override this
+        false
+    }
+
+    // Equipment methods for living entities
+    // Default implementations do nothing for non-living entities
+
+    /// Set an equipment slot item
+    ///
+    /// Returns true if the entity supports equipment and the slot was set.
+    fn set_equipment_slot(
+        &self,
+        _slot: crate::entity::EquipmentSlot,
+        _item: crate::inventory::GeyserItemStack,
+    ) -> bool {
+        // Default: entity doesn't support equipment
+        false
+    }
+
+    /// Update armor on Bedrock client
+    ///
+    /// Only does something for living entities.
+    fn update_armor(&self, _session: &crate::session::GeyserSession) {
+        // Default: no-op for non-living entities
+    }
+
+    /// Update main hand on Bedrock client
+    ///
+    /// Only does something for living entities.
+    fn update_main_hand(&self, _session: &crate::session::GeyserSession) {
+        // Default: no-op for non-living entities
+    }
+
+    /// Update off hand on Bedrock client
+    ///
+    /// Only does something for living entities.
+    fn update_off_hand(&self, _session: &crate::session::GeyserSession) {
+        // Default: no-op for non-living entities
+    }
+
+    /// Check if this entity is a living entity (supports equipment, health, etc.)
+    fn is_living_entity(&self) -> bool {
+        false
     }
 }
 

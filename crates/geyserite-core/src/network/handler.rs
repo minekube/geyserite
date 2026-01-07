@@ -11,8 +11,23 @@
 
 use std::sync::Arc;
 
-use bedrockrs_proto::v786::{GamePackets, packets::*, enums::{PacketCompressionAlgorithm, PlayStatus, ResourcePackResponse}};
+use bytes::Bytes;
 use tracing::{debug, info, warn};
+
+use bedrock_protocol_rs::packet::{
+    // Login packets
+    RequestNetworkSettingsPacket, NetworkSettingsPacket, PacketCompressionAlgorithm,
+    LoginPacket, PlayStatusPacket, PlayStatus,
+    ResourcePacksInfoPacket, ResourcePackClientResponsePacket, ResourcePackResponse,
+    ResourcePackStackPacket,
+    ClientToServerHandshakePacket, SetLocalPlayerAsInitializedPacket,
+    // Game packets
+    TextPacket, CommandRequestPacket, RequestChunkRadiusPacket,
+    PacketViolationWarningPacket, RespawnPacket, ShowCreditsPacket,
+    EmoteListPacket, AnimatePacket, PlayerAuthInputPacket, SetTitlePacket, TitleType,
+    // Traits
+    VersionedPacket,
+};
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -27,6 +42,24 @@ use crate::translator::protocol::bedrock::{
     BedrockTextTranslator,
 };
 use super::protocol::{is_supported, all_supported_versions, DEFAULT_BEDROCK_PROTOCOL};
+
+/// Packet IDs for quick matching
+mod packet_ids {
+    pub const LOGIN: u32 = 1;
+    pub const CLIENT_TO_SERVER_HANDSHAKE: u32 = 4;
+    pub const RESOURCE_PACK_CLIENT_RESPONSE: u32 = 8;
+    pub const TEXT: u32 = 9;
+    pub const ANIMATE: u32 = 44;
+    pub const RESPAWN: u32 = 45;
+    pub const REQUEST_CHUNK_RADIUS: u32 = 69;
+    pub const SHOW_CREDITS: u32 = 75;
+    pub const COMMAND_REQUEST: u32 = 77;
+    pub const SET_LOCAL_PLAYER_AS_INITIALIZED: u32 = 113;
+    pub const PLAYER_AUTH_INPUT: u32 = 144;
+    pub const EMOTE_LIST: u32 = 152;
+    pub const PACKET_VIOLATION_WARNING: u32 = 156;
+    pub const REQUEST_NETWORK_SETTINGS: u32 = 193;
+}
 
 /// Result of handling a packet
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,6 +100,8 @@ pub struct PacketHandler {
     network_settings_requested: bool,
     /// Whether login packet was received
     received_login: bool,
+    /// Protocol version being used
+    protocol_version: i32,
 }
 
 impl PacketHandler {
@@ -77,39 +112,75 @@ impl PacketHandler {
             state: LoginState::WaitingForNetworkSettings,
             network_settings_requested: false,
             received_login: false,
+            protocol_version: DEFAULT_BEDROCK_PROTOCOL,
         }
     }
 
-    /// Handle a received packet
+    /// Handle a raw packet by ID and data
     ///
-    /// Based on the various handle() methods in Java UpstreamPacketHandler
-    pub async fn handle_packet(&mut self, packet: GamePackets) -> PacketResult {
-        match packet {
-            GamePackets::RequestNetworkSettings(pkt) => {
-                self.handle_request_network_settings(pkt).await
+    /// This deserializes packets by their ID and dispatches to the appropriate handler.
+    pub async fn handle_packet_raw(&mut self, packet_id: u32, mut data: Bytes) -> PacketResult {
+        match packet_id {
+            packet_ids::REQUEST_NETWORK_SETTINGS => {
+                match RequestNetworkSettingsPacket::deserialize(&mut data, self.protocol_version) {
+                    Ok(pkt) => self.handle_request_network_settings(pkt).await,
+                    Err(e) => {
+                        warn!("Failed to deserialize RequestNetworkSettings: {:?}", e);
+                        PacketResult::Disconnect
+                    }
+                }
             }
-            GamePackets::Login(pkt) => {
-                self.handle_login(pkt).await
+            packet_ids::LOGIN => {
+                match LoginPacket::deserialize(&mut data, self.protocol_version) {
+                    Ok(pkt) => self.handle_login(pkt).await,
+                    Err(e) => {
+                        warn!("Failed to deserialize Login: {:?}", e);
+                        PacketResult::Disconnect
+                    }
+                }
             }
-            GamePackets::ResourcePackClientResponse(pkt) => {
-                self.handle_resource_pack_response(pkt).await
+            packet_ids::RESOURCE_PACK_CLIENT_RESPONSE => {
+                match ResourcePackClientResponsePacket::deserialize(&mut data, self.protocol_version) {
+                    Ok(pkt) => self.handle_resource_pack_response(pkt).await,
+                    Err(e) => {
+                        warn!("Failed to deserialize ResourcePackClientResponse: {:?}", e);
+                        PacketResult::Disconnect
+                    }
+                }
             }
-            GamePackets::ClientToServerHandshake(pkt) => {
-                self.handle_client_handshake(pkt).await
+            packet_ids::CLIENT_TO_SERVER_HANDSHAKE => {
+                match ClientToServerHandshakePacket::deserialize(&mut data, self.protocol_version) {
+                    Ok(pkt) => self.handle_client_handshake(pkt).await,
+                    Err(e) => {
+                        warn!("Failed to deserialize ClientToServerHandshake: {:?}", e);
+                        PacketResult::Handled
+                    }
+                }
             }
-            GamePackets::PlayerAuthInput(pkt) => {
-                self.handle_player_auth_input(pkt).await
+            packet_ids::PLAYER_AUTH_INPUT => {
+                match PlayerAuthInputPacket::deserialize(&mut data, self.protocol_version) {
+                    Ok(pkt) => self.handle_player_auth_input(pkt).await,
+                    Err(e) => {
+                        debug!("Failed to deserialize PlayerAuthInput: {:?}", e);
+                        PacketResult::Handled
+                    }
+                }
             }
-            GamePackets::SetLocalPlayerAsInitialized(pkt) => {
-                self.handle_player_initialized(pkt).await
+            packet_ids::SET_LOCAL_PLAYER_AS_INITIALIZED => {
+                match SetLocalPlayerAsInitializedPacket::deserialize(&mut data, self.protocol_version) {
+                    Ok(pkt) => self.handle_player_initialized(pkt).await,
+                    Err(e) => {
+                        warn!("Failed to deserialize SetLocalPlayerAsInitialized: {:?}", e);
+                        PacketResult::Handled
+                    }
+                }
             }
             _ => {
                 // For other packets, route to translators when playing
                 if self.state == LoginState::Playing {
-                    self.translate_packet(packet).await
+                    self.translate_packet_raw(packet_id, data).await
                 } else {
-                    debug!("Received packet in non-playing state: {:?}",
-                           std::any::type_name_of_val(&packet));
+                    debug!("Received packet {} in non-playing state", packet_id);
                     PacketResult::Handled
                 }
             }
@@ -121,7 +192,7 @@ impl PacketHandler {
     /// Based on UpstreamPacketHandler.handle(RequestNetworkSettingsPacket)
     /// This is the first packet sent by modern Bedrock clients (1.19.30+)
     async fn handle_request_network_settings(&mut self, packet: RequestNetworkSettingsPacket) -> PacketResult {
-        let protocol_version = packet.client_network_version;
+        let protocol_version = packet.protocol_version;
 
         // Check if protocol version is supported
         if !is_supported(protocol_version) {
@@ -136,6 +207,9 @@ impl PacketHandler {
             return PacketResult::Disconnect;
         }
 
+        // Store the protocol version
+        self.protocol_version = protocol_version;
+
         debug!("Client requesting network settings for protocol {}", protocol_version);
 
         // Send NetworkSettings response
@@ -146,7 +220,7 @@ impl PacketHandler {
             client_throttle_threshold: 0,
             client_throttle_scalar: 0.0,
         };
-        self.session.send_upstream_packet(GamePackets::NetworkSettings(response));
+        self.session.send_packet(&response);
 
         self.network_settings_requested = true;
         self.state = LoginState::WaitingForLogin;
@@ -176,10 +250,10 @@ impl PacketHandler {
         }
         self.received_login = true;
 
-        debug!("Login packet received, protocol: {}", packet.client_network_version);
+        debug!("Login packet received, protocol: {}", packet.protocol_version);
 
-        // Parse the JWT identity chain from connection_request
-        let auth_chain = match parse_login_chain(&packet.connection_request) {
+        // Parse the JWT identity chain from auth_chain_data
+        let auth_chain = match parse_login_chain(&packet.auth_chain_data) {
             Ok(chain) => chain,
             Err(e) => {
                 warn!("Failed to parse login chain: {}", e);
@@ -212,26 +286,25 @@ impl PacketHandler {
         self.session.set_auth_chain_data(auth_chain);
         self.session.set_client_data(client_data);
 
-        // TODO: Validate Xbox authentication if online mode is enabled
-        // TODO: Check if player is already connected (by username or XUID)
-        // TODO: Fire SessionInitializeEvent
-
         // Send PlayStatus LOGIN_SUCCESS
         let play_status = PlayStatusPacket {
             status: PlayStatus::LoginSuccess,
         };
-        self.session.send_upstream_packet(GamePackets::PlayStatus(play_status));
+        self.session.send_packet(&play_status);
 
         // Send ResourcePacksInfo (empty for now - no resource packs)
         let resource_packs_info = ResourcePacksInfoPacket {
-            resource_pack_required: false,
+            forced_to_accept: false,
             has_addon_packs: false,
-            has_scripts: false,
-            world_template_uuid: uuid::Uuid::nil(),
+            scripting_enabled: false,
+            forcing_server_packs_enabled: false,
+            behavior_pack_infos: Vec::new(),
+            resource_pack_infos: Vec::new(),
+            world_template_id: uuid::Uuid::nil(),
             world_template_version: String::new(),
-            resource_packs: Vec::new(),
+            vibrant_visuals_force_disabled: false,
         };
-        self.session.send_upstream_packet(GamePackets::ResourcePacksInfo(resource_packs_info));
+        self.session.send_packet(&resource_packs_info);
 
         self.state = LoginState::WaitingForResourcePackResponse;
 
@@ -258,28 +331,21 @@ impl PacketHandler {
 
                 // Transition to playing state
                 self.state = LoginState::Playing;
-
-                // TODO: Initiate connection to Java server
-                // In full Geyser, this is where we'd connect to the
-                // Java server and start the login flow there
             }
             ResourcePackResponse::DownloadingFinished => {
                 // Client has all packs, send stack packet
                 debug!("Client finished downloading, sending stack");
 
-                use bedrockrs_proto::v786::types::{BaseGameVersion, Experiments};
                 let stack_packet = ResourcePackStackPacket {
                     texture_pack_required: false,
-                    addon_list: Vec::new(),
-                    texture_pack_list: Vec::new(),
-                    base_game_version: BaseGameVersion("*".to_string()),
-                    experiments: Experiments {
-                        experiments: Vec::new(),
-                        ever_toggled: false,
-                    },
+                    behavior_packs: Vec::new(),
+                    resource_packs: Vec::new(),
+                    game_version: "*".to_string(),
+                    experiments: Vec::new(),
+                    experiments_previously_toggled: false,
                     include_editor_packs: false,
                 };
-                self.session.send_upstream_packet(GamePackets::ResourcePackStack(stack_packet));
+                self.session.send_packet(&stack_packet);
             }
             ResourcePackResponse::Downloading => {
                 // Client is downloading packs
@@ -308,15 +374,13 @@ impl PacketHandler {
     /// Handle PlayerAuthInput packet
     ///
     /// Based on UpstreamPacketHandler.handle(PlayerAuthInputPacket)
-    async fn handle_player_auth_input(&mut self, packet: PlayerAuthInputPacket) -> PacketResult {
+    async fn handle_player_auth_input(&mut self, _packet: PlayerAuthInputPacket) -> PacketResult {
         // This is sent during login if player moves while logging in
         // Show "Please wait" message
         if self.session.is_logging_in() {
-            use bedrockrs_proto::v786::packets::{SetTitlePacket, TitleType};
-
             let title_packet = SetTitlePacket {
                 title_type: TitleType::Actionbar,
-                title_text: "Please wait...".to_string(),
+                text: "Please wait...".to_string(),
                 fade_in_time: 0,
                 stay_time: 2, // 2 ticks
                 fade_out_time: 0,
@@ -324,12 +388,12 @@ impl PacketHandler {
                 platform_online_id: String::new(),
                 filtered_title_text: String::new(),
             };
-            self.session.send_upstream_packet(GamePackets::SetTitle(title_packet));
+            self.session.send_packet(&title_packet);
             debug!("Player moving during login, showing please wait message");
         }
 
-        // Route to translator for movement handling
-        self.translate_packet(GamePackets::PlayerAuthInput(packet)).await
+        // TODO: Route to translator for movement handling
+        PacketResult::Handled
     }
 
     /// Handle SetLocalPlayerAsInitialized packet
@@ -343,40 +407,54 @@ impl PacketHandler {
         PacketResult::Handled
     }
 
-    /// Route a packet to the appropriate translator
+    /// Route a raw packet to the appropriate translator
     ///
     /// Based on translateAndDefault() in Java
-    async fn translate_packet(&mut self, packet: GamePackets) -> PacketResult {
-        // Dispatch to appropriate translator based on packet type
-        // TODO: Use a proper translator registry instead of manual matching
-        match packet {
-            GamePackets::Text(pkt) => {
-                BedrockTextTranslator.translate(&self.session, pkt);
+    async fn translate_packet_raw(&self, packet_id: u32, mut data: Bytes) -> PacketResult {
+        match packet_id {
+            packet_ids::TEXT => {
+                if let Ok(pkt) = TextPacket::deserialize(&mut data, self.protocol_version) {
+                    BedrockTextTranslator.translate(&self.session, pkt);
+                }
             }
-            GamePackets::CommandRequest(pkt) => {
-                BedrockCommandRequestTranslator.translate(&self.session, pkt);
+            packet_ids::COMMAND_REQUEST => {
+                if let Ok(pkt) = CommandRequestPacket::deserialize(&mut data, self.protocol_version) {
+                    BedrockCommandRequestTranslator.translate(&self.session, pkt);
+                }
             }
-            GamePackets::RequestChunkRadius(pkt) => {
-                BedrockRequestChunkRadiusTranslator.translate(&self.session, pkt);
+            packet_ids::REQUEST_CHUNK_RADIUS => {
+                if let Ok(pkt) = RequestChunkRadiusPacket::deserialize(&mut data, self.protocol_version) {
+                    BedrockRequestChunkRadiusTranslator.translate(&self.session, pkt);
+                }
             }
-            GamePackets::PacketViolationWarning(pkt) => {
-                BedrockPacketViolationWarningTranslator.translate(&self.session, pkt);
+            packet_ids::PACKET_VIOLATION_WARNING => {
+                if let Ok(pkt) = PacketViolationWarningPacket::deserialize(&mut data, self.protocol_version) {
+                    BedrockPacketViolationWarningTranslator.translate(&self.session, pkt);
+                }
             }
-            GamePackets::Respawn(pkt) => {
-                BedrockRespawnTranslator.translate(&self.session, pkt);
+            packet_ids::RESPAWN => {
+                if let Ok(pkt) = RespawnPacket::deserialize(&mut data, self.protocol_version) {
+                    BedrockRespawnTranslator.translate(&self.session, pkt);
+                }
             }
-            GamePackets::ShowCredits(pkt) => {
-                BedrockShowCreditsTranslator.translate(&self.session, pkt);
+            packet_ids::SHOW_CREDITS => {
+                if let Ok(pkt) = ShowCreditsPacket::deserialize(&mut data, self.protocol_version) {
+                    BedrockShowCreditsTranslator.translate(&self.session, pkt);
+                }
             }
-            GamePackets::EmoteList(pkt) => {
-                BedrockEmoteListTranslator.translate(&self.session, pkt);
+            packet_ids::EMOTE_LIST => {
+                if let Ok(pkt) = EmoteListPacket::deserialize(&mut data, self.protocol_version) {
+                    BedrockEmoteListTranslator.translate(&self.session, pkt);
+                }
             }
-            GamePackets::Animate(pkt) => {
-                BedrockAnimateTranslator.translate(&self.session, pkt);
+            packet_ids::ANIMATE => {
+                if let Ok(pkt) = AnimatePacket::deserialize(&mut data, self.protocol_version) {
+                    BedrockAnimateTranslator.translate(&self.session, pkt);
+                }
             }
             _ => {
                 // Unhandled packet type
-                debug!("Unhandled Bedrock packet: {:?}", std::any::type_name_of_val(&packet));
+                debug!("Unhandled Bedrock packet ID: {}", packet_id);
             }
         }
         PacketResult::Handled

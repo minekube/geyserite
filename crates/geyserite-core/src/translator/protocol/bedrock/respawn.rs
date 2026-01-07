@@ -6,8 +6,7 @@
 //! Handles respawn packets from the Bedrock client when the player dies and
 //! clicks the respawn button.
 
-use bedrockrs_proto::v786::enums::PlayerRespawnState;
-use bedrockrs_proto::v786::packets::RespawnPacket;
+use bedrock_protocol_rs::packet::{RespawnPacket, RespawnState};
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -20,7 +19,7 @@ pub struct BedrockRespawnTranslator;
 
 impl PacketTranslator<RespawnPacket> for BedrockRespawnTranslator {
     fn translate(&self, session: &GeyserSession, packet: RespawnPacket) {
-        if matches!(packet.state, PlayerRespawnState::ClientReadyToSpawn) {
+        if matches!(packet.state, RespawnState::ClientReady) {
             // Player clicked respawn after dying - send the respawn request to Java server
             session.send_respawn_request();
         }

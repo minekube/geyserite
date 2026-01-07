@@ -6,7 +6,7 @@
 //! Handles packet violation warnings sent by the Bedrock client.
 //! These indicate protocol issues that developers need to know about.
 
-use bedrockrs_proto::v786::packets::PacketViolationWarningPacket;
+use bedrock_protocol_rs::packet::PacketViolationWarningPacket;
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -24,9 +24,9 @@ impl PacketTranslator<PacketViolationWarningPacket> for BedrockPacketViolationWa
             "Packet violation warning from client ({}): type={:?}, severity={:?}, packet_id={:?}, context={}",
             session.username(),
             packet.violation_type,
-            packet.violation_severity,
-            packet.violating_packet_id,
-            packet.violation_context
+            packet.severity,
+            packet.packet_id,
+            packet.context
         );
     }
 }

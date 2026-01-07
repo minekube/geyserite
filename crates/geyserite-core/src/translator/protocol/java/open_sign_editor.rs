@@ -24,20 +24,18 @@ pub struct JavaOpenSignEditorTranslator;
 
 impl PacketTranslator<ClientboundOpenSignEditorPacket> for JavaOpenSignEditorTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundOpenSignEditorPacket) {
-        use bedrockrs_proto::v786::packets::OpenSignPacket;
-        use bedrockrs_proto::v786::types::NetworkBlockPosition;
-        use bedrockrs_proto::v786::GamePackets;
+        use bedrock_protocol_rs::packet::{OpenSignPacket, BlockPos};
 
         let open_sign_packet = OpenSignPacket {
-            pos: NetworkBlockPosition {
+            position: BlockPos {
                 x: packet.x,
-                y: packet.y as u32,
+                y: packet.y,
                 z: packet.z,
             },
             is_front: packet.is_front_text,
         };
 
-        session.queue_upstream_packet(GamePackets::OpenSign(open_sign_packet));
+        session.send_packet(&open_sign_packet);
 
         // Update world cache to track which side we're editing
         session.world_cache().set_editing_sign_on_front(packet.is_front_text);

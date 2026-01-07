@@ -5,6 +5,7 @@
 //!
 //! Handles teleporting entities to new absolute positions.
 
+use bedrock_protocol_rs::packet::{MoveEntityAbsolutePacket, Vector3f};
 use geyserite_protocol_java::packets::ClientboundTeleportEntityPacket;
 
 use crate::entity::Vec3f;
@@ -16,10 +17,6 @@ pub struct JavaTeleportEntityTranslator;
 
 impl PacketTranslator<ClientboundTeleportEntityPacket> for JavaTeleportEntityTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundTeleportEntityPacket) {
-        use bedrockrs_proto::v786::packets::MoveActorAbsolutePacket;
-        use bedrockrs_proto::v786::types::{ActorRuntimeID, MoveActorAbsoluteData};
-        use bedrockrs_proto::v786::GamePackets;
-
         // Get the entity from cache
         let entity_cache = session.entity_cache().read();
         let entity = match entity_cache.get_entity_by_java_id(packet.id) {
@@ -39,32 +36,18 @@ impl PacketTranslator<ClientboundTeleportEntityPacket> for JavaTeleportEntityTra
         entity.base().set_rotation(packet.y_rot, packet.x_rot, packet.y_rot);
         entity.base().set_on_ground(packet.on_ground);
 
-        // Convert rotation to Bedrock byte angles (0-255 mapped to 0-360 degrees)
-        let rotation_x = ((packet.x_rot * 256.0 / 360.0) as i32 & 0xFF) as i8;
-        let rotation_y = ((packet.y_rot * 256.0 / 360.0) as i32 & 0xFF) as i8;
-        let rotation_y_head = rotation_y; // Head rotation same as body for teleport
-
-        // Header flags:
-        // 0x01 = on ground
-        // 0x02 = teleport
-        let mut header: i8 = 0x02; // Teleport flag
-        if packet.on_ground {
-            header |= 0x01;
-        }
-
-        // Send MoveActorAbsolutePacket to Bedrock
-        let move_packet = MoveActorAbsolutePacket {
-            move_data: MoveActorAbsoluteData {
-                actor_runtime_id: ActorRuntimeID(entity.geyser_id()),
-                header,
-                position: vek::Vec3::new(packet.x as f32, packet.y as f32, packet.z as f32),
-                rotation_x,
-                rotation_y,
-                rotation_y_head,
-            },
+        // Send MoveEntityAbsolutePacket to Bedrock
+        // Note: Vector3f rotation contains (pitch, yaw, head_yaw) in degrees
+        let move_packet = MoveEntityAbsolutePacket {
+            runtime_entity_id: entity.geyser_id(),
+            position: Vector3f::new(packet.x as f32, packet.y as f32, packet.z as f32),
+            rotation: Vector3f::new(packet.x_rot, packet.y_rot, packet.y_rot), // pitch, yaw, head_yaw
+            on_ground: packet.on_ground,
+            teleported: true,
+            force_move: false,
         };
 
-        session.queue_upstream_packet(GamePackets::MoveActorAbsolute(move_packet));
+        session.send_packet(&move_packet);
 
         tracing::debug!(
             "Teleported entity {} to ({:.2}, {:.2}, {:.2}) yaw={:.1} pitch={:.1} on_ground={}",

@@ -5,10 +5,7 @@
 //!
 //! Handles damage events - triggers hurt animation on entities that take damage.
 
-use bedrockrs_proto::v786::enums::ActorEvent;
-use bedrockrs_proto::v786::packets::ActorEventPacket;
-use bedrockrs_proto::v786::types::ActorRuntimeID;
-use bedrockrs_proto::v786::GamePackets;
+use bedrock_protocol_rs::packet::{EntityEventPacket, EntityEventType};
 
 use geyserite_protocol_java::packets::clientbound::ClientboundDamageEventPacket;
 
@@ -37,11 +34,7 @@ impl PacketTranslator<ClientboundDamageEventPacket> for JavaDamageEventTranslato
 
         // TODO: We can probably map damage types for more specific effects
         // For now, just send a generic HURT event
-        let event_packet = ActorEventPacket {
-            target_runtime_id: ActorRuntimeID(geyser_id),
-            event_id: ActorEvent::Hurt,
-            data: 0,
-        };
+        let event_packet = EntityEventPacket::new(geyser_id, EntityEventType::Hurt, 0);
 
         tracing::debug!(
             "Sending damage event for entity {} (geyser_id={}), source_type={}, cause={}, direct={}",
@@ -52,10 +45,6 @@ impl PacketTranslator<ClientboundDamageEventPacket> for JavaDamageEventTranslato
             packet.source_direct_id
         );
 
-        if session.is_spawned() {
-            session.queue_upstream_packet(GamePackets::ActorEvent(event_packet));
-        } else {
-            session.queue_post_start_game_packet(GamePackets::ActorEvent(event_packet));
-        }
+        session.send_packet(&event_packet);
     }
 }

@@ -5,10 +5,7 @@
 //!
 //! Handles experience bar and level updates for the player.
 
-use bedrockrs_proto::v786::packets::update_attributes::AttributeData as BedrockAttributeData;
-use bedrockrs_proto::v786::packets::UpdateAttributesPacket;
-use bedrockrs_proto::v786::types::ActorRuntimeID;
-use bedrockrs_proto::v786::GamePackets;
+use bedrock_protocol_rs::packet::{AttributeData, UpdateAttributesPacket};
 
 use geyserite_protocol_java::packets::clientbound::ClientboundSetExperiencePacket;
 
@@ -34,33 +31,33 @@ impl PacketTranslator<ClientboundSetExperiencePacket> for JavaSetExperienceTrans
         let mut attributes = Vec::new();
 
         // Experience progress (0.0-1.0)
-        attributes.push(BedrockAttributeData {
-            min_value: 0.0,
-            max_value: 1.0,
-            current_value: packet.experience_bar,
-            default_min: 0.0,
-            default_max: 1.0,
+        attributes.push(AttributeData {
+            name: AttributeType::Experience.bedrock_name().to_string(),
+            minimum: 0.0,
+            maximum: 1.0,
+            value: packet.experience_bar,
+            default_minimum: 0.0,
+            default_maximum: 1.0,
             default_value: 0.0,
-            attribute_name: AttributeType::Experience.bedrock_name().to_string(),
-            attribute_modifiers: Vec::new(),
+            modifiers: Vec::new(),
         });
 
         // Experience level (0-24791)
-        attributes.push(BedrockAttributeData {
-            min_value: 0.0,
-            max_value: 24791.0,
-            current_value: packet.experience_level as f32,
-            default_min: 0.0,
-            default_max: 24791.0,
+        attributes.push(AttributeData {
+            name: AttributeType::ExperienceLevel.bedrock_name().to_string(),
+            minimum: 0.0,
+            maximum: 24791.0,
+            value: packet.experience_level as f32,
+            default_minimum: 0.0,
+            default_maximum: 24791.0,
             default_value: 0.0,
-            attribute_name: AttributeType::ExperienceLevel.bedrock_name().to_string(),
-            attribute_modifiers: Vec::new(),
+            modifiers: Vec::new(),
         });
 
         let update_packet = UpdateAttributesPacket {
-            target_runtime_id: ActorRuntimeID(player.geyser_id()),
-            attribute_list: attributes,
-            ticks_since_sim_started: 0,
+            runtime_entity_id: player.geyser_id(),
+            attributes,
+            tick: 0,
         };
 
         tracing::debug!(
@@ -70,10 +67,6 @@ impl PacketTranslator<ClientboundSetExperiencePacket> for JavaSetExperienceTrans
             packet.total_experience
         );
 
-        if session.is_spawned() {
-            session.queue_upstream_packet(GamePackets::UpdateAttributes(update_packet));
-        } else {
-            session.queue_post_start_game_packet(GamePackets::UpdateAttributes(update_packet));
-        }
+        session.send_packet(&update_packet);
     }
 }

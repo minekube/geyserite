@@ -5,12 +5,8 @@
 //!
 //! Makes the player look at a specific position or entity.
 
-use bedrockrs_proto::v786::enums::PlayerPositionMode;
-use bedrockrs_proto::v786::packets::MovePlayerPacket;
-use bedrockrs_proto::v786::GamePackets;
-use bedrockrs_shared::actor_runtime_id::ActorRuntimeID;
+use bedrock_protocol_rs::packet::{MovePlayerPacket, MoveMode, TeleportationCause, Vector3f};
 use geyserite_protocol_java::packets::{ClientboundPlayerLookAtPacket, RotationOrigin};
-use vek::{Vec2, Vec3};
 
 use crate::entity::base::Entity;
 use crate::session::GeyserSession;
@@ -41,16 +37,17 @@ impl PacketTranslator<ClientboundPlayerLookAtPacket> for JavaPlayerLookAtTransla
 
         // Send MovePlayerPacket to Bedrock client with rotation update
         let move_packet = MovePlayerPacket {
-            player_runtime_id: ActorRuntimeID(session.geyser_id()),
-            position: Vec3::new(self_position.x, self_position.y, self_position.z),
-            rotation: Vec2::new(pitch, yaw),
-            y_head_rotation: yaw,
-            position_mode: PlayerPositionMode::Normal,
+            runtime_entity_id: session.geyser_id(),
+            position: Vector3f::new(self_position.x, self_position.y, self_position.z),
+            rotation: Vector3f::new(pitch, yaw, yaw), // pitch, yaw, head_yaw
+            mode: MoveMode::Normal,
             on_ground: player.base().is_on_ground(),
-            riding_runtime_id: ActorRuntimeID(player.vehicle().unwrap_or(0)),
+            riding_runtime_entity_id: player.vehicle().unwrap_or(0),
+            teleportation_cause: TeleportationCause::Unknown,
+            entity_type: 0,
             tick: 0,
         };
-        session.queue_upstream_packet(GamePackets::MovePlayer(move_packet));
+        session.send_packet(&move_packet);
 
         tracing::debug!(
             "[PlayerLookAt] Looking at ({:.2}, {:.2}, {:.2}) -> yaw={:.1} pitch={:.1}",

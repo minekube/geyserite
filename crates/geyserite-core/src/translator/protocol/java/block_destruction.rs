@@ -65,19 +65,14 @@ pub struct JavaBlockDestructionTranslator;
 
 impl PacketTranslator<ClientboundBlockDestructionPacket> for JavaBlockDestructionTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundBlockDestructionPacket) {
-        use bedrockrs_proto::v786::packets::LevelEventPacket;
-        use bedrockrs_proto::v786::GamePackets;
+        use bedrock_protocol_rs::packet::{LevelEventPacket, Vector3f};
 
-        let position = vek::Vec3::new(packet.x as f32, packet.y as f32, packet.z as f32);
+        let position = Vector3f::new(packet.x as f32, packet.y as f32, packet.z as f32);
 
         if packet.stage == BlockBreakStage::Reset {
             // Stop the break animation
-            let stop_packet = LevelEventPacket {
-                event_id: level_event::BLOCK_STOP_BREAK,
-                position,
-                data: 0,
-            };
-            session.queue_upstream_packet(GamePackets::LevelEvent(stop_packet));
+            let stop_packet = LevelEventPacket::new(level_event::BLOCK_STOP_BREAK, position, 0);
+            session.send_packet(&stop_packet);
             return;
         }
 
@@ -106,13 +101,8 @@ impl PacketTranslator<ClientboundBlockDestructionPacket> for JavaBlockDestructio
             (level_event::BLOCK_UPDATE_BREAK, break_time)
         };
 
-        let level_event_packet = LevelEventPacket {
-            event_id: event_type,
-            position,
-            data: event_data,
-        };
-
-        session.queue_upstream_packet(GamePackets::LevelEvent(level_event_packet));
+        let level_event_packet = LevelEventPacket::new(event_type, position, event_data);
+        session.send_packet(&level_event_packet);
 
         tracing::trace!(
             "Block destruction at ({}, {}, {}): stage {} -> event {}",

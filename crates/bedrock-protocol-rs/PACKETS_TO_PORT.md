@@ -5,8 +5,8 @@ These are all Bedrock packets that Geyser uses.
 
 ## Statistics
 - **Total packets to port:** 106
-- **Ported to bedrock-protocol-rs:** 75 (✅ Done)
-- **Remaining to port:** 31 (🟣 Agent-E)
+- **Ported to bedrock-protocol-rs:** 92 (✅ Done)
+- **Remaining to port:** 14
 - **Source:** CloudburstMC/Protocol 3.0 branch
 
 ## Migration Statistics (Legacy → New Crate)
@@ -49,10 +49,10 @@ crate for a packet. Migrating means updating geyserite-core imports to use `bedr
 
 | Packet | Status | Migration | Notes |
 |--------|--------|-----------|-------|
-| AddEntityPacket | 🟣 Agent-E | ⏳ | Entity spawning - AddActorPacket in legacy |
-| AddItemEntityPacket | 🟣 Agent-E | ⏳ | Item entity - AddItemActorPacket in legacy |
+| AddEntityPacket | ✅ Done | ⏳ | Entity spawning - AddActorPacket in legacy |
+| AddItemEntityPacket | ✅ Done | ⏳ | Item entity - AddItemActorPacket in legacy |
 | AddPaintingPacket | ✅ Done | ✅ | Painting spawning (Agent-B) |
-| AddPlayerPacket | 🟣 Agent-E | ✅ | Player spawning |
+| AddPlayerPacket | ✅ Done | ✅ | Player spawning |
 | AddVolumeEntityPacket | ✅ Done | ✅ | Volume entity (Agent-B) |
 | AdventureSettingsPacket | ✅ Done | ✅ | Settings packet (Agent-D) |
 | AgentAnimationPacket | ✅ Done | ✅ | Education Edition agent animations |
@@ -81,7 +81,7 @@ crate for a packet. Migrating means updating geyserite-core imports to use `bedr
 | EmoteListPacket | ✅ Done | ⏸️ Blocked | Uses legacy - blocked by GamePackets enum |
 | EmotePacket | ✅ Done | ⏸️ Blocked | Uses legacy - blocked by GamePackets enum |
 | EntityEventPacket | ✅ Done | ⏸️ Blocked | ActorEventPacket - uses legacy - blocked by GamePackets enum |
-| EventPacket | 🟣 Agent-E | ✅ | Game events |
+| EventPacket | ✅ Done | ✅ | Game events |
 | FilterTextPacket | ✅ Done | ⏸️ Blocked | Uses legacy in session - blocked by GamePackets enum |
 | GameRulesChangedPacket | ✅ Done | 🔄 Agent-C | Uses legacy |
 | InventoryContentPacket | ✅ Done | ✅ | Inventory sync (Agent-C) |
@@ -91,13 +91,13 @@ crate for a packet. Migrating means updating geyserite-core imports to use `bedr
 | ItemStackRequestPacket | ✅ Done | 🔄 Migration-2 | Uses legacy |
 | ItemStackResponsePacket | ✅ Done | ✅ | Uses legacy |
 | LecternUpdatePacket | ✅ Done | ✅ | Lectern updates (v340-v662) |
-| LevelChunkPacket | 🟣 Agent-E | ⏳ | Uses legacy in chunk utils |
+| LevelChunkPacket | ✅ Done | ⏳ | Uses legacy in chunk utils |
 | LevelEventGenericPacket | ✅ Done | ✅ | Generic level events with NBT |
 | LevelEventPacket | ✅ Done | 🔄 Translate-C | Uses legacy in many translators |
 | LevelSoundEvent1Packet | ✅ Done | ✅ | Legacy sound events (deprecated v786) |
 | LevelSoundEvent2Packet | ✅ Done | ✅ | Legacy sound events (deprecated v786) |
 | LevelSoundEventPacket | ✅ Done | 🔄 Translate-C | Uses legacy |
-| LoginPacket | 🟣 Agent-E | ✅ | High priority - Authentication |
+| LoginPacket | ✅ Done | ✅ | High priority - Authentication |
 | MobArmorEquipmentPacket | ✅ Done | ✅ | Armor equipment (v291-v712) |
 | MobEffectPacket | ✅ Done | 🔄 Translate-C | Uses legacy |
 | MobEquipmentPacket | ✅ Done | ✅ | Equipment held item |
@@ -115,10 +115,10 @@ crate for a packet. Migrating means updating geyserite-core imports to use `bedr
 | PlayStatusPacket | ✅ Done | 🔄 Agent-B | Uses legacy in session |
 | PlayerActionPacket | ✅ Done | 🔄 Migration-4 | Uses legacy in respawn |
 | PlayerArmorDamagePacket | ✅ Done | ✅ | Armor damage (v407-v844) |
-| PlayerAuthInputPacket | 🟣 Agent-E | ✅ | |
+| PlayerAuthInputPacket | ✅ Done | ✅ | |
 | PlayerFogPacket | ✅ Done | ✅ | Fog stack effects (v419+) |
 | PlayerHotbarPacket | ✅ Done | 🔄 Migration-4 | Uses legacy in set_held_slot |
-| PlayerListPacket | 🟣 Agent-E | ⏳ | Uses legacy |
+| PlayerListPacket | ✅ Done | ⏳ | Uses legacy |
 | PlayerLocationPacket | ✅ Done | ✅ | Player location sharing (v800+) |
 | PlayerSkinPacket | ✅ Done | ✅ | Player skin updates (Agent-E) |
 | PlayerStartItemCooldownPacket | ✅ Done | ⏳ | Uses legacy in cooldown |
@@ -145,7 +145,7 @@ crate for a packet. Migrating means updating geyserite-core imports to use `bedr
 | SetDefaultGameTypePacket | ✅ Done | ⏳ | Uses legacy |
 | SetDifficultyPacket | ✅ Done | 🔄 Agent-C | Uses legacy |
 | SetDisplayObjectivePacket | ✅ Done | ⏳ | Uses legacy in scoreboard |
-| SetEntityDataPacket | 🟣 Agent-E | ⏳ | Entity metadata - SetActorDataPacket |
+| SetEntityDataPacket | ✅ Done | ⏳ | Entity metadata - SetActorDataPacket |
 | SetEntityLinkPacket | ✅ Done | ⏳ | Uses legacy in set_entity_link |
 | SetEntityMotionPacket | ✅ Done | ⏳ | SetActorMotionPacket - uses legacy |
 | SetHudPacket | ✅ Done | ✅ | HUD visibility (Agent-D) |
@@ -157,11 +157,11 @@ crate for a packet. Migrating means updating geyserite-core imports to use `bedr
 | SetTitlePacket | ✅ Done | 🔄 Agent-B | Uses legacy |
 | ShowCreditsPacket | ✅ Done | 🔄 Agent-C | Uses legacy |
 | ShowStoreOfferPacket | ✅ Done | ✅ | Store offer display (Agent-B) |
-| SpawnExperienceOrbPacket | ✅ Done | ⏳ | Uses legacy in add_entity |
+| SpawnExperienceOrbPacket | ✅ Done | ✅ | Ported - spawns XP orbs |
 | SpawnParticleEffectPacket | ✅ Done | ⏳ | Uses legacy in level_particles |
 | StartGamePacket | ✅ Done | ✅ | HIGH priority - Game init (Agent-C) |
 | StopSoundPacket | ✅ Done | 🔄 Agent-C | Uses legacy |
-| StructureDataResponsePacket | ✅ Done | ⏳ | Uses legacy in block_entity_data |
+| StructureTemplateDataResponsePacket | ✅ Done | ✅ | Ported - structure data v361/v388 |
 | SubChunkPacket | ✅ Done | ✅ | Sub chunk data (v471+) |
 | SubChunkRequestPacket | ✅ Done | ✅ | Sub chunk data request (v471+) |
 | SyncEntityPropertyPacket | ✅ Done | ✅ | Entity property sync (Agent-B) |
@@ -170,7 +170,7 @@ crate for a packet. Migrating means updating geyserite-core imports to use `bedr
 | ToastRequestPacket | ✅ Done | ⏳ | Uses legacy in update_advancements |
 | ToggleCrafterSlotRequestPacket | ✅ Done | ✅ | Crafter slot toggle (v630+) |
 | TransferPacket | ✅ Done | ⏳ | TransferPlayerPacket - uses legacy |
-| TrimDataPacket | ✅ Done | ⏳ | Uses legacy in update_recipes |
+| TrimDataPacket | ✅ Done | ✅ | Ported - armor trim patterns/materials v582+ |
 | UnknownPacket | ✅ Done | ✅ | Wrapper for unknown packet types |
 | UnlockedRecipesPacket | ✅ Done | ⏳ | Uses legacy |
 | UpdateAbilitiesPacket | ✅ Done | ⏳ | Uses legacy in session |

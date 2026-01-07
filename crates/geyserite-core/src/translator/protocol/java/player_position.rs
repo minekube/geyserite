@@ -6,12 +6,10 @@
 //! Handles player position/teleport packets from the Java server.
 //! This is critical for initial spawn positioning and teleportation.
 
-use bedrockrs_proto::v786::enums::{PlayerPositionMode, PlayerRespawnState};
-use bedrockrs_proto::v786::packets::{MovePlayerPacket, RespawnPacket, ChunkRadiusUpdatedPacket, SetActorMotionPacket};
-use bedrockrs_proto::v786::GamePackets;
-use bedrockrs_proto::v786::types::ActorRuntimeID as TypesActorRuntimeID;
-use bedrockrs_shared::actor_runtime_id::ActorRuntimeID as SharedActorRuntimeID;
-use vek::{Vec2, Vec3};
+use bedrock_protocol_rs::packet::{
+    ChunkRadiusUpdatedPacket, MoveMode, MovePlayerPacket, RespawnPacket, RespawnState,
+    SetEntityMotionPacket, TeleportationCause, Vector3f,
+};
 
 use geyserite_protocol_java::packets::clientbound::{ClientboundPlayerPositionPacket, PositionElement};
 
@@ -66,15 +64,11 @@ impl PacketTranslator<ClientboundPlayerPositionPacket> for JavaPlayerPositionTra
         let teleport_id = packet.id;
 
         // Accept the teleport from Java server
-        // TODO: Queue via event loop:
-        // session.queue_downstream_action(|ds| async move {
-        //     ds.send_accept_teleportation(teleport_id).await;
-        //     ds.send_move_player_pos_rot(x, y, z, new_yaw, new_pitch).await;
-        // });
         tracing::debug!(
             "Accepting teleport id={} at position ({:.2}, {:.2}, {:.2})",
             teleport_id, x, y, z
         );
+        session.send_teleport_confirmation(teleport_id);
 
         if !session.is_spawned() {
             // First spawn - initialize player position
@@ -86,34 +80,33 @@ impl PacketTranslator<ClientboundPlayerPositionPacket> for JavaPlayerPositionTra
 
             // Send RespawnPacket to signal server is ready
             let respawn_packet = RespawnPacket {
-                position: Vec3::new(x as f32, y as f32 + PLAYER_OFFSET, z as f32),
-                state: PlayerRespawnState::ReadyToSpawn,
-                player_runtime_id: TypesActorRuntimeID(0), // Bedrock server behavior
+                position: Vector3f::new(x as f32, y as f32 + PLAYER_OFFSET, z as f32),
+                state: RespawnState::ServerReady,
+                runtime_entity_id: 0, // Bedrock server behavior
             };
-            session.queue_upstream_packet(GamePackets::Respawn(respawn_packet));
+            session.send_packet(&respawn_packet);
 
             // Send MovePlayerPacket
             let move_packet = MovePlayerPacket {
-                player_runtime_id: SharedActorRuntimeID(entity.geyser_id()),
-                position: Vec3::new(x as f32, y as f32 + PLAYER_OFFSET, z as f32),
-                rotation: Vec2::new(new_pitch, new_yaw),
-                y_head_rotation: new_yaw,
-                position_mode: PlayerPositionMode::Respawn,
+                runtime_entity_id: entity.geyser_id(),
+                position: Vector3f::new(x as f32, y as f32 + PLAYER_OFFSET, z as f32),
+                rotation: Vector3f::new(new_pitch, new_yaw, new_yaw), // pitch, yaw, head_yaw
+                mode: MoveMode::Respawn,
                 on_ground: false,
-                riding_runtime_id: SharedActorRuntimeID(0),
+                riding_runtime_entity_id: 0,
+                teleportation_cause: TeleportationCause::Unknown,
+                entity_type: 0,
                 tick: 0,
             };
-            session.queue_upstream_packet(GamePackets::MovePlayer(move_packet));
+            session.send_packet(&move_packet);
 
             session.set_spawned(true);
 
             // Update chunk radius if needed
             let server_render_distance = session.server_render_distance();
             if server_render_distance > 32 {
-                let chunk_radius_packet = ChunkRadiusUpdatedPacket {
-                    chunk_radius: server_render_distance,
-                };
-                session.queue_upstream_packet(GamePackets::ChunkRadiusUpdated(chunk_radius_packet));
+                let chunk_radius_packet = ChunkRadiusUpdatedPacket::new(server_render_distance);
+                session.send_packet(&chunk_radius_packet);
             }
 
             tracing::info!(
@@ -137,19 +130,17 @@ impl PacketTranslator<ClientboundPlayerPositionPacket> for JavaPlayerPositionTra
 
         // Send MovePlayerPacket for teleport
         let move_packet = MovePlayerPacket {
-            player_runtime_id: SharedActorRuntimeID(entity.geyser_id()),
-            position: Vec3::new(x as f32, y as f32 + PLAYER_OFFSET, z as f32),
-            rotation: Vec2::new(new_pitch, new_yaw),
-            y_head_rotation: new_yaw,
-            position_mode: PlayerPositionMode::Teleport {
-                teleportation_cause: 0,
-                source_actor_type: 0,
-            },
+            runtime_entity_id: entity.geyser_id(),
+            position: Vector3f::new(x as f32, y as f32 + PLAYER_OFFSET, z as f32),
+            rotation: Vector3f::new(new_pitch, new_yaw, new_yaw), // pitch, yaw, head_yaw
+            mode: MoveMode::Teleport,
             on_ground: false,
-            riding_runtime_id: SharedActorRuntimeID(0),
+            riding_runtime_entity_id: 0,
+            teleportation_cause: TeleportationCause::Unknown,
+            entity_type: 0,
             tick: 0,
         };
-        session.queue_upstream_packet(GamePackets::MovePlayer(move_packet));
+        session.send_packet(&move_packet);
 
         // Handle delta movement (velocity) if present
         let delta = &packet.delta_movement;
@@ -173,12 +164,12 @@ impl PacketTranslator<ClientboundPlayerPositionPacket> for JavaPlayerPositionTra
             entity.base().set_motion(Vec3f::new(dx, dy, dz));
 
             // Send motion packet
-            let motion_packet = SetActorMotionPacket {
-                target_runtime_id: TypesActorRuntimeID(entity.geyser_id()),
-                motion: Vec3::new(dx, dy, dz),
-                server_tick: 0,
-            };
-            session.queue_upstream_packet(GamePackets::SetActorMotion(motion_packet));
+            let motion_packet = SetEntityMotionPacket::with_tick(
+                entity.geyser_id(),
+                Vector3f::new(dx, dy, dz),
+                0,
+            );
+            session.send_packet(&motion_packet);
         }
     }
 }

@@ -63,9 +63,7 @@ impl PacketTranslator<ClientboundSectionBlocksUpdatePacket> for JavaSectionBlock
 
 /// Send a single block update to the Bedrock client
 fn send_block_update(session: &GeyserSession, pos: &BlockPosition, java_block_state: i32) {
-    use bedrockrs_proto::v786::packets::UpdateBlockPacket;
-    use bedrockrs_proto::v786::types::NetworkBlockPosition;
-    use bedrockrs_proto::v786::GamePackets;
+    use bedrock_protocol_rs::packet::UpdateBlockPacket;
     use crate::registry::BlockRegistries;
 
     // Convert Java block state to Bedrock block runtime ID using registry mappings
@@ -76,18 +74,8 @@ fn send_block_update(session: &GeyserSession, pos: &BlockPosition, java_block_st
         java_block_state as u32
     };
 
-    let update_packet = UpdateBlockPacket {
-        block_position: NetworkBlockPosition {
-            x: pos.x,
-            y: pos.y as u32,
-            z: pos.z,
-        },
-        block_runtime_id: bedrock_block_id,
-        flags: 0b0011, // FLAG_NETWORK | FLAG_PRIORITY
-        layer: 0,
-    };
-
-    session.queue_upstream_packet(GamePackets::UpdateBlock(update_packet));
+    let update_packet = UpdateBlockPacket::new(pos.x, pos.y, pos.z, bedrock_block_id);
+    session.send_packet(&update_packet);
 }
 
 impl JavaSectionBlocksUpdateTranslator {

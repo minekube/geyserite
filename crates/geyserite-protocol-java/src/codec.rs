@@ -125,7 +125,7 @@ impl PacketCodec {
             let mut encoder = ZlibEncoder::new(uncompressed.as_ref(), Compression::default());
             let mut compressed = Vec::new();
             encoder.read_to_end(&mut compressed).map_err(|e| {
-                JavaProtocolError::Encoding(format!("Failed to compress packet: {}", e))
+                JavaProtocolError::Encoding(format!("Failed to compress packet: {e}"))
             })?;
 
             let data_length_size = varint_size(uncompressed_size as i32);
@@ -169,8 +169,7 @@ impl PacketCodec {
 
         if length > MAX_PACKET_SIZE {
             return Err(JavaProtocolError::Decoding(format!(
-                "Packet too large: {} bytes",
-                length
+                "Packet too large: {length} bytes"
             )));
         }
 
@@ -208,8 +207,7 @@ impl PacketCodec {
 
         if packet_length > MAX_PACKET_SIZE {
             return Err(JavaProtocolError::Decoding(format!(
-                "Packet too large: {} bytes",
-                packet_length
+                "Packet too large: {packet_length} bytes"
             )));
         }
 
@@ -235,7 +233,7 @@ impl PacketCodec {
             let mut decoder = ZlibDecoder::new(packet_data.as_ref());
             let mut decompressed = Vec::with_capacity(data_length as usize);
             decoder.read_to_end(&mut decompressed).map_err(|e| {
-                JavaProtocolError::Decoding(format!("Failed to decompress packet: {}", e))
+                JavaProtocolError::Decoding(format!("Failed to decompress packet: {e}"))
             })?;
 
             if decompressed.len() != data_length as usize {
@@ -267,14 +265,12 @@ impl Default for PacketCodec {
 fn try_read_varint(buf: &mut &[u8]) -> Option<i32> {
     let mut result = 0i32;
     let mut shift = 0;
-    let mut consumed = 0;
 
-    for byte in buf.iter() {
-        consumed += 1;
+    for (consumed, byte) in buf.iter().enumerate() {
         result |= ((byte & 0x7F) as i32) << shift;
 
         if byte & 0x80 == 0 {
-            *buf = &buf[consumed..];
+            *buf = &buf[consumed + 1..];
             return Some(result);
         }
 

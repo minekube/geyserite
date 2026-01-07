@@ -99,9 +99,7 @@ impl PacketTranslator<ClientboundBlockEntityDataPacket> for JavaBlockEntityDataT
 
 /// Send block entity data packet to Bedrock client
 fn send_block_entity_data(session: &GeyserSession, builder: &BlockEntityNbtBuilder) {
-    use bedrockrs_proto::v786::packets::BlockActorDataPacket;
-    use bedrockrs_proto::v786::types::NetworkBlockPosition;
-    use bedrockrs_proto::v786::GamePackets;
+    use bedrock_protocol_rs::packet::{BlockEntityDataPacket, BlockPosition};
     use std::collections::HashMap;
 
     // Build the NBT compound
@@ -121,16 +119,21 @@ fn send_block_entity_data(session: &GeyserSession, builder: &BlockEntityNbtBuild
 
     let compound = nbtx::Value::Compound(nbt_data);
 
-    let packet = BlockActorDataPacket {
-        block_position: NetworkBlockPosition {
-            x: builder.x,
-            y: builder.y as u32,
-            z: builder.z,
-        },
-        actor_data_tags: compound,
+    // Serialize NBT to bytes using nbtx (network format for Bedrock)
+    let nbt_bytes = match nbtx::to_net_bytes(&compound) {
+        Ok(bytes) => bytes,
+        Err(e) => {
+            tracing::error!("Failed to serialize block entity NBT: {}", e);
+            return;
+        }
     };
 
-    session.queue_upstream_packet(GamePackets::BlockActorData(packet));
+    let packet = BlockEntityDataPacket {
+        block_position: BlockPosition::new(builder.x, builder.y as u32, builder.z),
+        data: nbt_bytes,
+    };
+
+    session.send_packet(&packet);
 }
 
 /// Convert our NbtValue to nbtx::Value
@@ -174,10 +177,7 @@ fn convert_nbt_value(value: &crate::translator::level::block::NbtValue) -> nbtx:
 /// Based on Java's condition check:
 /// `session.getOpPermissionLevel() >= 2 && session.getGameMode() == GameMode.CREATIVE && packet.getNbt().size() > 5`
 fn handle_command_block(session: &GeyserSession, packet: &ClientboundBlockEntityDataPacket) {
-    use bedrockrs_proto::v786::enums::{ContainerID, ContainerType};
-    use bedrockrs_proto::v786::packets::ContainerOpenPacket;
-    use bedrockrs_proto::v786::types::{ActorUniqueID, NetworkBlockPosition};
-    use bedrockrs_proto::v786::GamePackets;
+    use bedrock_protocol_rs::packet::{ContainerOpenPacket, ContainerType};
 
     // Check if player is in creative mode (game mode 1)
     let game_mode = session.game_mode();
@@ -213,17 +213,33 @@ fn handle_command_block(session: &GeyserSession, packet: &ClientboundBlockEntity
 
     // Send ContainerOpenPacket to open the command block UI
     let open_packet = ContainerOpenPacket {
-        container_id: ContainerID::First, // Command block uses container ID 1
+        id: 1, // Command block uses container ID 1
         container_type: ContainerType::CommandBlock,
-        position: NetworkBlockPosition {
-            x: packet.x,
-            y: packet.y as u32,
-            z: packet.z,
-        },
-        target_actor_id: ActorUniqueID(u64::MAX), // -1 as unsigned = not an entity container
+        block_position_x: packet.x,
+        block_position_y: packet.y,
+        block_position_z: packet.z,
+        unique_entity_id: -1, // Not an entity container
     };
 
-    session.queue_upstream_packet(GamePackets::ContainerOpen(open_packet));
+    session.send_packet(&open_packet);
+}
+
+/// Mirror type for structure blocks
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mirror {
+    None,
+    X,
+    Z,
+    XZ,
+}
+
+/// Rotation type for structure blocks
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rotation {
+    None,
+    Rotate90,
+    Rotate180,
+    Rotate270,
 }
 
 /// Handle structure block special case
@@ -235,9 +251,7 @@ fn handle_command_block(session: &GeyserSession, packet: &ClientboundBlockEntity
 ///
 /// This allows the Bedrock client to properly show the structure bounds.
 fn handle_structure_block(session: &GeyserSession, packet: &ClientboundBlockEntityDataPacket) {
-    use bedrockrs_proto::v786::enums::{Mirror, Rotation, StructureTemplateResponseType};
-    use bedrockrs_proto::v786::packets::StructureDataResponsePacket;
-    use bedrockrs_proto::v786::GamePackets;
+    use bedrock_protocol_rs::packet::{StructureTemplateDataResponsePacket, StructureTemplateResponseType};
     use std::collections::HashMap;
 
     // Must be in creative mode
@@ -360,13 +374,11 @@ fn handle_structure_block(session: &GeyserSession, packet: &ClientboundBlockEnti
 ///
 /// Based on Java's StructureBlockUtils.calculateOffset()
 fn calculate_structure_offset(
-    rotation: bedrockrs_proto::v786::enums::Rotation,
-    mirror: bedrockrs_proto::v786::enums::Mirror,
+    rotation: Rotation,
+    mirror: Mirror,
     size_x: i32,
     size_z: i32,
 ) -> (i32, i32, i32) {
-    use bedrockrs_proto::v786::enums::{Mirror, Rotation};
-
     let mut new_offset_x = 0;
     let mut new_offset_z = 0;
 
@@ -413,7 +425,6 @@ fn calculate_structure_offset(
             }
             _ => {}
         },
-        Rotation::Total => {} // Not used
     }
 
     (new_offset_x, 0, new_offset_z)
@@ -421,24 +432,21 @@ fn calculate_structure_offset(
 
 /// Send empty structure data to the client
 fn send_empty_structure_data(session: &GeyserSession) {
-    use bedrockrs_proto::v786::enums::StructureTemplateResponseType;
-    use bedrockrs_proto::v786::packets::StructureDataResponsePacket;
-    use bedrockrs_proto::v786::GamePackets;
+    use bedrock_protocol_rs::packet::{StructureTemplateDataResponsePacket, StructureTemplateResponseType};
 
-    let response = StructureDataResponsePacket {
-        structure_name: String::new(),
-        structure_nbt: None,
+    let response = StructureTemplateDataResponsePacket {
+        name: String::new(),
+        save: false,
+        tag: Vec::new(),
         response_type: StructureTemplateResponseType::Query,
     };
 
-    session.queue_upstream_packet(GamePackets::StructureDataResponse(response));
+    session.send_packet(&response);
 }
 
 /// Send structure data to the client
 fn send_structure_data(session: &GeyserSession, size: (i32, i32, i32), name: &str) {
-    use bedrockrs_proto::v786::enums::StructureTemplateResponseType;
-    use bedrockrs_proto::v786::packets::StructureDataResponsePacket;
-    use bedrockrs_proto::v786::GamePackets;
+    use bedrock_protocol_rs::packet::{StructureTemplateDataResponsePacket, StructureTemplateResponseType};
     use std::collections::HashMap;
 
     // Build NBT data similar to Java's EMPTY_STRUCTURE_DATA but with size
@@ -465,13 +473,24 @@ fn send_structure_data(session: &GeyserSession, size: (i32, i32, i32), name: &st
         nbtx::Value::Int(size.2.abs()),
     ]));
 
-    let response = StructureDataResponsePacket {
-        structure_name: name.to_string(),
-        structure_nbt: Some(nbtx::Value::Compound(nbt_data)),
+    // Serialize NBT to bytes (network format for Bedrock)
+    let compound = nbtx::Value::Compound(nbt_data);
+    let nbt_bytes = match nbtx::to_net_bytes(&compound) {
+        Ok(bytes) => bytes,
+        Err(e) => {
+            tracing::error!("Failed to serialize structure NBT: {}", e);
+            return;
+        }
+    };
+
+    let response = StructureTemplateDataResponsePacket {
+        name: name.to_string(),
+        save: true,
+        tag: nbt_bytes,
         response_type: StructureTemplateResponseType::Query,
     };
 
-    session.queue_upstream_packet(GamePackets::StructureDataResponse(response));
+    session.send_packet(&response);
 }
 
 /// Handle custom skull special case

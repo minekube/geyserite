@@ -8,8 +8,10 @@
 /// Based on MCProtocolLib's ProtocolState enum.
 /// Each state has a different set of valid packets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Default)]
 pub enum ProtocolState {
     /// Initial state - handshake packet only
+    #[default]
     Handshake,
     /// Status request (server list ping)
     Status,
@@ -34,8 +36,3 @@ impl ProtocolState {
     }
 }
 
-impl Default for ProtocolState {
-    fn default() -> Self {
-        ProtocolState::Handshake
-    }
-}

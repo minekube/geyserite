@@ -7,8 +7,10 @@
 //! - clientbound: Server → Client
 //! - serverbound: Client → Server
 
+pub mod common;
 pub mod clientbound;
 pub mod serverbound;
 
+pub use common::*;
 pub use clientbound::*;
 pub use serverbound::*;

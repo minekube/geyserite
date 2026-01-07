@@ -2,8 +2,10 @@
 //!
 //! Ported from: org/cloudburstmc/protocol/common/util/VarInts.java
 
+mod entity_data;
 mod varint;
 
+pub use entity_data::*;
 pub use varint::*;
 
 use std::convert::Infallible;

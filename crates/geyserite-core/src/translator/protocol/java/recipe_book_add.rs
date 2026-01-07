@@ -57,8 +57,7 @@ pub struct JavaRecipeBookAddTranslator;
 
 impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundRecipeBookAddPacket) {
-        use bedrockrs_proto::v786::packets::UnlockedRecipesPacket;
-        use bedrockrs_proto::v786::GamePackets;
+        use bedrock_protocol_rs::packet::UnlockedRecipesPacket;
 
         if packet.entries.is_empty() {
             // Empty recipes packet - nothing to do
@@ -74,17 +73,14 @@ impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTrans
             .map(|entry| format!("recipe_{}", entry.id))
             .collect();
 
-        // UnlockedRecipesPacket types:
-        // 0 = INITIALLY_UNLOCKED (sent on join with replace=true)
-        // 1 = NEWLY_UNLOCKED (sent when learning new recipes)
-        let packet_type = if packet.replace { 0u32 } else { 1u32 };
-
-        let unlocked_packet = UnlockedRecipesPacket {
-            packet_type,
-            unlocked_recipes_list: recipe_ids.clone(),
+        // Create appropriate packet based on replace flag
+        let unlocked_packet = if packet.replace {
+            UnlockedRecipesPacket::initial(recipe_ids.clone())
+        } else {
+            UnlockedRecipesPacket::newly_unlocked(recipe_ids.clone())
         };
 
-        session.queue_upstream_packet(GamePackets::UnlockedRecipes(unlocked_packet));
+        session.send_packet(&unlocked_packet);
 
         tracing::debug!(
             "Unlocked {} recipes (type={})",

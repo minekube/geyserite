@@ -20,13 +20,7 @@ pub struct JavaPingTranslator;
 impl PacketTranslator<ClientboundPingPacket> for JavaPingTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundPingPacket) {
         // Send pong response back to Java server
-        // TODO: Queue via event loop - for now, just log
-        // session.downstream().send_pong(packet.id).await
         tracing::debug!("Received ping from Java server, sending pong (id: {})", packet.id);
-
-        // The actual async send would be done via the event loop:
-        // session.queue_downstream_action(|ds| async move {
-        //     ds.send_pong(packet.id).await
-        // });
+        session.send_pong(packet.id);
     }
 }

@@ -5,7 +5,7 @@
 //!
 //! Handles when the player finishes watching the end credits.
 
-use bedrockrs_proto::v786::packets::{CreditsState, ShowCreditsPacket};
+use bedrock_protocol_rs::packet::{CreditsStatus, ShowCreditsPacket};
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -18,7 +18,7 @@ pub struct BedrockShowCreditsTranslator;
 
 impl PacketTranslator<ShowCreditsPacket> for BedrockShowCreditsTranslator {
     fn translate(&self, session: &GeyserSession, packet: ShowCreditsPacket) {
-        if matches!(packet.credits_state, CreditsState::Finished) {
+        if matches!(packet.status, CreditsStatus::EndCredits) {
             // When player finishes watching credits after defeating Ender Dragon,
             // send respawn request to teleport them back to the overworld
             session.send_respawn_request();

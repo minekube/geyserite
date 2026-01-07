@@ -128,23 +128,19 @@ impl PacketTranslator<ClientboundSetEntityDataPacket> for JavaSetEntityDataTrans
             translate_metadata(session, &entity, metadata);
         }
 
-        // After all metadata is processed, send SetActorDataPacket to the Bedrock client
-        use bedrockrs_proto::v786::packets::SetActorDataPacket;
-        use bedrockrs_proto::v786::types::{ActorRuntimeID, PropertySyncData};
-        use bedrockrs_proto::v786::GamePackets;
+        // After all metadata is processed, send SetEntityDataPacket to the Bedrock client
+        use bedrock_protocol_rs::packet::{SetEntityDataPacket, EntityProperties};
 
-        let actor_data = entity.base().build_dirty_actor_data();
-        if !actor_data.is_empty() {
-            let packet = SetActorDataPacket {
-                target_runtime_id: ActorRuntimeID(entity.geyser_id()),
-                actor_data,
-                synced_properties: PropertySyncData {
-                    int_entries_list: vec![],
-                    float_entries_list: vec![],
-                },
+        let metadata = entity.base().build_dirty_entity_data();
+        // Note: EntityDataMap.entries being empty and flags being 0 means no data to send
+        if !metadata.entries.is_empty() || metadata.flags != 0 {
+            let packet = SetEntityDataPacket {
+                runtime_entity_id: entity.geyser_id(),
+                metadata,
                 tick: 0,
+                properties: EntityProperties::default(),
             };
-            session.queue_upstream_packet(GamePackets::SetActorData(packet));
+            session.send_packet(&packet);
         }
 
         tracing::debug!(

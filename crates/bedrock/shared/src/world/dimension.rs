@@ -1,9 +1,7 @@
-use bedrockrs_macros::ProtoCodec;
-
-#[derive(ProtoCodec, Debug, Clone, Eq, PartialEq, Copy, Hash)]
-#[enum_repr(i32)]
-#[enum_endianness(var)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Default)]
+#[repr(i32)]
 pub enum Dimension {
+    #[default]
     Overworld = 0,
     Nether = 1,
     End = 2,
@@ -23,11 +21,6 @@ impl From<i32> for Dimension {
 
 impl From<Dimension> for i32 {
     fn from(value: Dimension) -> i32 {
-        match value {
-            Dimension::Overworld => 0,
-            Dimension::Nether => 1,
-            Dimension::End => 2,
-            Dimension::Undefined => 3,
-        }
+        value as i32
     }
 }

@@ -10,9 +10,7 @@
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
-use bedrockrs_proto::v786::enums::GameType;
-use bedrockrs_proto::v786::packets::SetPlayerGameTypePacket;
-use bedrockrs_proto::v786::GamePackets;
+use bedrock_protocol_rs::packet::SetPlayerGameTypePacket;
 
 /// Translator for Bedrock set player game type packets
 pub struct BedrockSetPlayerGameTypeTranslator;
@@ -24,19 +22,10 @@ impl PacketTranslator<SetPlayerGameTypePacket> for BedrockSetPlayerGameTypeTrans
         // First, revert to current game mode - gamemode sending will be done server-authoritative
         // Send SetPlayerGameTypePacket back to client with the current game mode
         // game_mode() returns u32: 0=Survival, 1=Creative, 2=Adventure, 3=Spectator
-        let current_game_mode = session.game_mode();
-        let bedrock_game_type = match current_game_mode {
-            0 => GameType::Survival,
-            1 => GameType::Creative,
-            2 => GameType::Adventure,
-            3 => GameType::Spectator,
-            _ => GameType::Survival,
-        };
+        let current_game_mode = session.game_mode() as i32;
 
-        let revert_packet = SetPlayerGameTypePacket {
-            player_game_type: bedrock_game_type,
-        };
-        session.queue_upstream_packet(GamePackets::SetPlayerGameType(revert_packet));
+        let revert_packet = SetPlayerGameTypePacket::new(current_game_mode);
+        session.send_packet(&revert_packet);
 
         // Only proceed if player has op permission level >= 2
         let op_level = session.op_permission_level();
@@ -49,9 +38,8 @@ impl PacketTranslator<SetPlayerGameTypePacket> for BedrockSetPlayerGameTypeTrans
         }
 
         // Check if this is actually a change
-        let requested_game_type = packet.player_game_type.clone() as i32;
-        let current_game_type = current_game_mode as i32;
-        if requested_game_type == current_game_type {
+        let requested_game_type = packet.game_type;
+        if requested_game_type == current_game_mode {
             tracing::trace!("Game mode unchanged");
             return;
         }

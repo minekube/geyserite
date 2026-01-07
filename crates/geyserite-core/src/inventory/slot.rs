@@ -199,7 +199,7 @@ pub fn bedrock_slot_to_java_player(container: ContainerSlotType, slot: i32) -> i
 }
 
 /// Bedrock container enum name to internal representation
-/// Matches bedrockrs_proto::v786::enums::ContainerEnumName
+/// Matches ContainerEnumName in Bedrock protocol
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(i8)]
 pub enum BedrockContainerName {

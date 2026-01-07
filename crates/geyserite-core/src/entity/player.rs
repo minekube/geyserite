@@ -345,17 +345,34 @@ impl SessionPlayerEntity {
 
     /// Update own rotation
     ///
-    /// Sends rotation update packets to Bedrock client
+    /// Updates the internal rotation state. Does NOT send packets -
+    /// callers are responsible for sending MovePlayerPacket as needed.
     pub fn update_own_rotation(&self, yaw: f32, pitch: f32, head_yaw: f32) {
         self.base.set_rotation(yaw, pitch, head_yaw);
-        // TODO: Send MovePlayerPacket with rotation
     }
 
     /// Update Bedrock metadata
     ///
     /// Sends entity metadata update to Bedrock client
-    pub fn update_bedrock_metadata(&self) {
-        // TODO: Compile dirty metadata and send SetEntityDataPacket
+    pub fn update_bedrock_metadata(&self, session: &crate::session::GeyserSession) {
+        if !self.base.is_valid() {
+            return;
+        }
+
+        // Check if we have any dirty metadata to send
+        if !self.base.flags_dirty() {
+            return;
+        }
+
+        use bedrock_protocol_rs::packet::SetEntityDataPacket;
+
+        // Build dirty metadata
+        let metadata = self.base.build_dirty_entity_data();
+
+        let packet = SetEntityDataPacket::new(self.geyser_id())
+            .with_metadata(metadata);
+
+        session.send_packet(&packet);
     }
 
     /// Get the vehicle Geyser ID (alias for vehicle())
@@ -366,8 +383,8 @@ impl SessionPlayerEntity {
     /// Get all attributes as a list for Bedrock protocol
     ///
     /// Returns a Vec of AttributeData tuples suitable for UpdateAttributesPacket
-    pub fn attributes_list(&self) -> Vec<bedrockrs_proto::v786::packets::AttributeData> {
-        use bedrockrs_proto::v786::packets::AttributeData as ProtoAttr;
+    pub fn attributes_list(&self) -> Vec<bedrock_protocol_rs::packet::AttributeData> {
+        use bedrock_protocol_rs::packet::AttributeData as ProtoAttr;
 
         let attrs = self.attributes.read();
         let mut result = Vec::new();
@@ -379,38 +396,38 @@ impl SessionPlayerEntity {
             }
 
             result.push(ProtoAttr {
-                attribute_name: name.to_string(),
-                min_value: data.min,
-                max_value: data.max,
-                current_value: data.current,
-                default_min: 0.0,
-                default_max: data.max,
+                name: name.to_string(),
+                minimum: data.min,
+                maximum: data.max,
+                value: data.current,
+                default_minimum: 0.0,
+                default_maximum: data.max,
                 default_value: attr_type.default_value(),
-                attribute_modifiers: vec![],
+                modifiers: vec![],
             });
         }
 
         // Add experience attributes
         result.push(ProtoAttr {
-            attribute_name: "minecraft:player.level".to_string(),
-            min_value: 0.0,
-            max_value: 24791.0,
-            current_value: self.experience_level.load(Ordering::Acquire) as f32,
-            default_min: 0.0,
-            default_max: 24791.0,
+            name: "minecraft:player.level".to_string(),
+            minimum: 0.0,
+            maximum: 24791.0,
+            value: self.experience_level.load(Ordering::Acquire) as f32,
+            default_minimum: 0.0,
+            default_maximum: 24791.0,
             default_value: 0.0,
-            attribute_modifiers: vec![],
+            modifiers: vec![],
         });
 
         result.push(ProtoAttr {
-            attribute_name: "minecraft:player.experience".to_string(),
-            min_value: 0.0,
-            max_value: 1.0,
-            current_value: *self.experience_progress.read(),
-            default_min: 0.0,
-            default_max: 1.0,
+            name: "minecraft:player.experience".to_string(),
+            minimum: 0.0,
+            maximum: 1.0,
+            value: *self.experience_progress.read(),
+            default_minimum: 0.0,
+            default_maximum: 1.0,
             default_value: 0.0,
-            attribute_modifiers: vec![],
+            modifiers: vec![],
         });
 
         result
@@ -419,13 +436,24 @@ impl SessionPlayerEntity {
     /// Update bounding box for Bedrock
     ///
     /// Sends bounding box update - required since Bedrock 1.19.40 after respawn
-    pub fn update_bounding_box(&self, _session: &crate::session::GeyserSession) {
-        // In Java Geyser, this sends SetEntityDataPacket with:
-        // - BOUNDING_BOX_WIDTH
-        // - BOUNDING_BOX_HEIGHT
-        // For players, width is 0.6 and height is 1.8 (standing)
-        // TODO: Implement actual packet sending
-        tracing::trace!("Updating player bounding box");
+    pub fn update_bounding_box(&self, session: &crate::session::GeyserSession) {
+        use bedrock_protocol_rs::packet::SetEntityDataPacket;
+        use bedrock_protocol_rs::types::{EntityDataMap, EntityDataValue};
+
+        // Player bounding box dimensions
+        const PLAYER_WIDTH: f32 = 0.6;
+        const PLAYER_HEIGHT: f32 = 1.8;
+
+        // BOUNDING_BOX_WIDTH is id 54, BOUNDING_BOX_HEIGHT is id 55
+        let mut metadata = EntityDataMap::default();
+        metadata.entries.insert(54, EntityDataValue::Float(PLAYER_WIDTH));
+        metadata.entries.insert(55, EntityDataValue::Float(PLAYER_HEIGHT));
+
+        let packet = SetEntityDataPacket::new(self.geyser_id())
+            .with_metadata(metadata);
+
+        session.send_packet(&packet);
+        tracing::trace!("Updated player bounding box: {}x{}", PLAYER_WIDTH, PLAYER_HEIGHT);
     }
 }
 
@@ -536,6 +564,78 @@ impl PlayerEntity {
     /// Get the UUID used for the tab list
     pub fn tab_list_uuid(&self) -> uuid::Uuid {
         self.tab_list_uuid
+    }
+
+    /// Spawn this player on the Bedrock client
+    ///
+    /// Ported from: PlayerEntity.sendPlayer()
+    ///
+    /// This spawns the player entity in the world if they exist in the entity cache.
+    /// The player must have been added to the cache first via player list update.
+    pub fn send_player(&self, session: &crate::session::GeyserSession) {
+        use bedrock_protocol_rs::packet::{AddPlayerPacket, ItemData};
+        use bedrock_protocol_rs::types::EntityDataMap;
+
+        // Check if player is in the entity cache
+        if session.entity_cache().read().get_player_entity(&self.uuid).is_none() {
+            return;
+        }
+
+        // Spawn the entity in the cache
+        {
+            let entity = std::sync::Arc::new(PlayerEntity::with_position(
+                self.geyser_id(),
+                self.uuid,
+                self.base.position(),
+                self.username(),
+                self.textures_property(),
+            ));
+            session.entity_cache().write().spawn_entity(entity);
+        }
+
+        // Create AddPlayerPacket for Bedrock
+        let position = self.base.position();
+        let packet = AddPlayerPacket {
+            uuid: self.uuid,
+            username: self.username().unwrap_or_else(|| "Player".to_string()),
+            unique_entity_id: self.geyser_id() as i64,
+            runtime_entity_id: self.geyser_id(),
+            platform_chat_id: String::new(),
+            position: (position.x, position.y, position.z),
+            motion: (0.0, 0.0, 0.0),
+            rotation: (self.base.pitch(), self.base.yaw(), self.base.head_yaw()),
+            hand: ItemData::air(),
+            game_type: Default::default(),
+            metadata: EntityDataMap::default(),
+            properties: Default::default(),
+            adventure_settings_raw: Vec::new(),
+            ability_layers: Vec::new(),
+            entity_links: Vec::new(),
+            device_id: String::new(),
+            build_platform: 0,
+        };
+
+        session.send_packet(&packet);
+    }
+
+    /// Set position
+    pub fn set_position(&self, position: Vec3f) {
+        self.base.set_position(position);
+    }
+
+    /// Set rotation (yaw, pitch, head_yaw)
+    pub fn set_rotation(&self, yaw: f32, pitch: f32, head_yaw: f32) {
+        self.base.set_rotation(yaw, pitch, head_yaw);
+    }
+
+    /// Set motion
+    pub fn set_motion(&self, motion: Vec3f) {
+        self.base.set_motion(motion);
+    }
+
+    /// Set Java entity ID
+    pub fn set_entity_id(&self, entity_id: i32) {
+        self.base.set_entity_id(entity_id);
     }
 }
 

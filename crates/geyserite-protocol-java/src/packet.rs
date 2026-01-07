@@ -121,7 +121,7 @@ pub fn read_string(buf: &mut impl Buf) -> Result<String> {
     }
     let bytes = buf.copy_to_bytes(len);
     String::from_utf8(bytes.to_vec()).map_err(|e| {
-        crate::error::JavaProtocolError::Decoding(format!("Invalid UTF-8: {}", e))
+        crate::error::JavaProtocolError::Decoding(format!("Invalid UTF-8: {e}"))
     })
 }
 

@@ -9,16 +9,8 @@ members = [
     # CloudburstMC/Protocol port (version inheritance pattern)
     "crates/bedrock-protocol-rs",
     "crates/bedrock-protocol-macros",
-    # Bedrock protocol crates (forked from bedrock-rs)
-    "crates/bedrock/addon",
-    "crates/bedrock/core",
-    "crates/bedrock/form",
-    "crates/bedrock/level",
-    "crates/bedrock/macros",
+    # Bedrock utility crates (from bedrock-rs - only what's actually used)
     "crates/bedrock/nbtx",
-    "crates/bedrock/proto",
-    "crates/bedrock/proto_core",
-    "crates/bedrock/server",
     "crates/bedrock/shared",
 ]
 
@@ -83,13 +75,11 @@ geyserite-api = { path = "crates/geyserite-api" }
 geyserite-core = { path = "crates/geyserite-core" }
 geyserite-protocol-java = { path = "crates/geyserite-protocol-java" }
 
-# Bedrock protocol crates (forked from bedrock-rs into monorepo)
-bedrockrs_proto = { path = "crates/bedrock/proto" }
+# Bedrock utility crates (forked from bedrock-rs into monorepo)
 bedrockrs_shared = { path = "crates/bedrock/shared" }
-bedrockrs_proto_core = { path = "crates/bedrock/proto_core" }
 nbtx = { path = "crates/bedrock/nbtx" }
 
-# CloudburstMC/Protocol port (version-aware serialization)
+# CloudburstMC/Protocol port (version-aware serialization) - primary packet crate
 bedrock-protocol-rs = { path = "crates/bedrock-protocol-rs" }
 
 [profile.release]

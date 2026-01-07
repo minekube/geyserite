@@ -221,7 +221,14 @@ impl PacketTranslator<ClientboundUpdateAttributesPacket> for JavaUpdateAttribute
             }
         };
 
-        // TODO: Check if entity is LivingEntity
+        // Only living entities have attributes
+        if !entity.is_living_entity() {
+            tracing::trace!(
+                "Ignoring attributes for non-living entity {}",
+                packet.entity_id
+            );
+            return;
+        }
 
         // Convert Java attributes to Bedrock attributes
         let mut bedrock_attributes: Vec<BedrockAttribute> = Vec::new();
@@ -247,8 +254,22 @@ impl PacketTranslator<ClientboundUpdateAttributesPacket> for JavaUpdateAttribute
                     }
                     JavaAttributeType::Scale => {
                         // Scale is entity data on Bedrock, not an attribute
-                        // TODO: Update entity scale metadata
-                        tracing::trace!("Scale attribute update: {}", value);
+                        // Send SetEntityDataPacket with SCALE value
+                        use bedrock_protocol_rs::packet::{SetEntityDataPacket, EntityProperties};
+                        use bedrock_protocol_rs::types::{EntityDataMap, EntityDataValue};
+
+                        let mut metadata = EntityDataMap::default();
+                        // SCALE key is 56 in Bedrock entity data
+                        metadata.entries.insert(56, EntityDataValue::Float(value));
+
+                        let scale_packet = SetEntityDataPacket {
+                            runtime_entity_id: entity.geyser_id(),
+                            metadata,
+                            tick: session.world_cache().world_ticks() as u64,
+                            properties: EntityProperties::default(),
+                        };
+                        session.send_packet(&scale_packet);
+                        tracing::trace!("Set entity {} scale to {}", entity.geyser_id(), value);
                     }
                     _ => {
                         // Standard attribute conversion
@@ -271,32 +292,30 @@ fn send_update_attributes(
     runtime_id: u64,
     attributes: &[BedrockAttribute],
 ) {
-    use bedrockrs_proto::v786::packets::{AttributeData, UpdateAttributesPacket};
-    use bedrockrs_proto::v786::types::ActorRuntimeID;
-    use bedrockrs_proto::v786::GamePackets;
+    use bedrock_protocol_rs::packet::{AttributeData, UpdateAttributesPacket};
 
     // Convert to Bedrock attribute data format
     let bedrock_attrs: Vec<AttributeData> = attributes
         .iter()
         .map(|attr| AttributeData {
-            min_value: attr.min,
-            max_value: attr.max,
-            current_value: attr.value,
-            default_min: attr.min,
-            default_max: attr.max,
+            name: attr.name.to_string(),
+            minimum: attr.min,
+            maximum: attr.max,
+            value: attr.value,
+            default_minimum: attr.min,
+            default_maximum: attr.max,
             default_value: attr.default,
-            attribute_name: attr.name.to_string(),
-            attribute_modifiers: Vec::new(),
+            modifiers: Vec::new(),
         })
         .collect();
 
     let packet = UpdateAttributesPacket {
-        target_runtime_id: ActorRuntimeID(runtime_id),
-        ticks_since_sim_started: 0,
-        attribute_list: bedrock_attrs,
+        runtime_entity_id: runtime_id,
+        attributes: bedrock_attrs,
+        tick: 0,
     };
 
-    session.queue_upstream_packet(GamePackets::UpdateAttributes(packet));
+    session.send_packet(&packet);
 }
 
 impl JavaUpdateAttributesTranslator {

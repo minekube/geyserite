@@ -7,8 +7,7 @@
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
-use bedrockrs_proto::v786::packets::ContainerClosePacket;
-use bedrockrs_proto::v786::GamePackets;
+use bedrock_protocol_rs::packet::ContainerClosePacket;
 
 /// Legacy container type enum (for backwards compatibility exports)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,34 +66,24 @@ pub struct BedrockContainerCloseTranslator;
 
 impl PacketTranslator<ContainerClosePacket> for BedrockContainerCloseTranslator {
     fn translate(&self, session: &GeyserSession, packet: ContainerClosePacket) {
-        // Get container ID from packet - ContainerID is an enum
-        let bedrock_id = format!("{:?}", packet.container_id);
-        let bedrock_id_num: i8 = match packet.container_id {
-            bedrockrs_proto::v786::enums::ContainerID::Inventory => 0,
-            bedrockrs_proto::v786::enums::ContainerID::First => 1,
-            bedrockrs_proto::v786::enums::ContainerID::Last => 100,
-            bedrockrs_proto::v786::enums::ContainerID::Offhand => 119,
-            bedrockrs_proto::v786::enums::ContainerID::Armor => 120,
-            bedrockrs_proto::v786::enums::ContainerID::SelectionSlots => 122,
-            bedrockrs_proto::v786::enums::ContainerID::PlayerOnlyUI => 124,
-            _ => -1,
-        };
+        // Get container ID from packet
+        let bedrock_id_num = packet.id;
 
         tracing::debug!(
             "Container close: container_id={}, type={:?}, server_initiated={}",
-            bedrock_id,
+            bedrock_id_num,
             packet.container_type,
-            packet.server_initiated_close
+            packet.server_initiated
         );
 
         // Send close confirmation back to client (always echo the packet)
         // Client expects this echo to confirm the close was processed
         let response = ContainerClosePacket {
-            container_id: packet.container_id.clone(),
+            id: packet.id,
             container_type: packet.container_type.clone(),
-            server_initiated_close: false, // Our response is not server-initiated
+            server_initiated: false, // Our response is not server-initiated
         };
-        session.queue_upstream_packet(GamePackets::ContainerClose(response));
+        session.send_packet(&response);
 
         // Reset closing inventory flag
         session.set_closing_inventory(false);
@@ -137,7 +126,7 @@ impl PacketTranslator<ContainerClosePacket> for BedrockContainerCloseTranslator 
         drop(holder); // Release the read lock before calling close
         if current_container_id >= 0 {
             // Send Java container close if this was client-initiated
-            if !packet.server_initiated_close {
+            if !packet.server_initiated {
                 session.send_container_close(current_container_id);
                 tracing::debug!("Sent Java container close for ID {}", current_container_id);
             }

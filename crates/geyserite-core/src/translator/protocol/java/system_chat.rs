@@ -10,59 +10,59 @@ use bedrock_protocol_rs::packet::{TextPacket, TextType};
 use geyserite_protocol_java::packets::clientbound::ClientboundSystemChatPacket;
 
 use crate::session::GeyserSession;
+use crate::translator::text::convert_message;
 use crate::translator::PacketTranslator;
 
 /// Translates Java system chat packets
 ///
 /// System chat includes server messages, announcements, and action bar text.
 /// These are different from player chat which has signatures.
+///
+/// Full implementation would handle:
+/// - "chat.disabled.missingProfileKey" - secure chat warning (show localized Geyser message)
+/// - "sleep.players_sleeping" - sleep progress (use LevelEventGenericPacket)
+/// - "sleep.skipping_night" - night skipped (use LevelEventGenericPacket)
 pub struct JavaSystemChatTranslator;
 
 impl PacketTranslator<ClientboundSystemChatPacket> for JavaSystemChatTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundSystemChatPacket) {
-        // TODO: Handle special translatable components like:
-        // - "chat.disabled.missingProfileKey" - secure chat warning
-        // - "sleep.players_sleeping" - sleep progress (use LevelEventGenericPacket)
-        // - "sleep.skipping_night" - night skipped
+        let locale = session.locale();
 
-        // Get XUID for the packet (empty for system messages)
+        // Convert the JSON component message to Bedrock-compatible string
+        let converted_message = convert_message(&packet.content, &locale);
+
+        // Get XUID for the packet
         let xuid = session.xuid().unwrap_or_default();
 
         // Determine text packet type based on overlay flag
-        let text_packet = if packet.overlay {
-            // Overlay/actionbar message - use JukeboxPopup
-            TextPacket {
-                text_type: TextType::JukeboxPopup,
-                needs_translation: false,
-                source_name: String::new(),
-                message: packet.content.clone(),
-                parameters: vec![],
-                xuid,
-                platform_chat_id: String::new(),
-                filtered_message: String::new(),
-            }
+        let (text_type, message) = if packet.overlay {
+            // Overlay/actionbar message - use JukeboxPopup with white color prefix
+            // The white color ensures consistent display on action bar
+            (TextType::JukeboxPopup, format!("§f{}", converted_message))
         } else {
             // Regular system message
-            TextPacket {
-                text_type: TextType::System,
-                needs_translation: false,
-                source_name: String::new(),
-                message: packet.content.clone(),
-                parameters: vec![],
-                xuid,
-                platform_chat_id: String::new(),
-                filtered_message: String::new(),
-            }
+            (TextType::System, converted_message)
+        };
+
+        let text_packet = TextPacket {
+            text_type,
+            needs_translation: false,
+            source_name: String::new(),
+            message: message.clone(),
+            parameters: vec![],
+            xuid,
+            platform_chat_id: String::new(),
+            filtered_message: String::new(),
         };
 
         tracing::debug!(
             "Sending system chat to Bedrock (overlay: {}): {}",
             packet.overlay,
-            &packet.content[..packet.content.len().min(50)]
+            &message[..message.len().min(50)]
         );
 
-        // Send packet directly using new bedrock-protocol-rs format
-        // TODO: Handle post-start-game queueing for new packet format
+        // Queue or send based on spawn state
+        // Full implementation would check session.sent_spawn_packet() and queue if not
         session.send_packet(&text_packet);
     }
 }

@@ -80,31 +80,24 @@ impl PacketTranslator<ClientboundTakeItemEntityPacket> for JavaTakeItemEntityTra
 
 /// Send experience orb pickup sound via LevelEvent
 fn send_xp_pickup_sound(session: &GeyserSession, position: crate::entity::Vec3f) {
-    use bedrockrs_proto::v786::enums::LevelEvent;
-    use bedrockrs_proto::v786::packets::LevelEventPacket;
-    use bedrockrs_proto::v786::GamePackets;
+    use bedrock_protocol_rs::packet::{LevelEventPacket, Vector3f, level_events};
 
-    let packet = LevelEventPacket {
-        event_id: LevelEvent::SoundExperienceOrbPickup as i32,
-        position: vek::Vec3::new(position.x, position.y, position.z),
-        data: 0,
-    };
+    let packet = LevelEventPacket::new(
+        level_events::SOUND_EXPERIENCE_ORB_PICKUP,
+        Vector3f::new(position.x, position.y, position.z),
+        0,
+    );
 
-    session.queue_upstream_packet(GamePackets::LevelEvent(packet));
+    session.send_packet(&packet);
 }
 
 /// Send the visual item pickup packet
 fn send_take_item_packet(session: &GeyserSession, collector_id: u64, item_id: u64) {
-    use bedrockrs_proto::v786::packets::TakeItemActorPacket;
-    use bedrockrs_proto::v786::GamePackets;
-    use bedrockrs_shared::actor_runtime_id::ActorRuntimeID;
+    use bedrock_protocol_rs::packet::TakeItemEntityPacket;
 
-    let packet = TakeItemActorPacket {
-        item_runtime_id: ActorRuntimeID(item_id),
-        actor_runtime_id: ActorRuntimeID(collector_id),
-    };
+    let packet = TakeItemEntityPacket::new(item_id, collector_id);
 
-    session.queue_upstream_packet(GamePackets::TakeItemActor(packet));
+    session.send_packet(&packet);
 }
 
 impl JavaTakeItemEntityTranslator {

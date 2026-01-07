@@ -31,14 +31,14 @@ pub struct JavaUpdateEnabledFeaturesTranslator;
 impl PacketTranslator<ClientboundUpdateEnabledFeaturesPacket>
     for JavaUpdateEnabledFeaturesTranslator
 {
-    fn translate(&self, _session: &GeyserSession, packet: ClientboundUpdateEnabledFeaturesPacket) {
+    fn translate(&self, session: &GeyserSession, packet: ClientboundUpdateEnabledFeaturesPacket) {
         // Check for experimental minecart logic
         let using_minecart_experiment = packet
             .features
             .iter()
             .any(|f| f == features::MINECART_IMPROVEMENTS);
 
-        // TODO: session.set_using_experimental_minecart_logic(using_minecart_experiment);
+        session.set_using_experimental_minecart_logic(using_minecart_experiment);
 
         tracing::debug!(
             "Enabled features: {:?}, minecart experiment: {}",
