@@ -340,7 +340,8 @@ impl SessionPlayerEntity {
         // Reset base entity fields
         self.base.set_nametag(String::new());
         self.base.set_silent(false);
-        // TODO: Reset entity flags and dirty metadata
+        // Reset entity flags to defaults
+        self.base.reset_flags();
     }
 
     /// Update own rotation

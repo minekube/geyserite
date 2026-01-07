@@ -76,6 +76,8 @@ impl Skull {
 pub struct SkullCache {
     /// All known skulls by position
     skulls: HashMap<BlockPos, Skull>,
+    /// Skulls within render distance (sorted by distance)
+    in_range_skulls: Vec<BlockPos>,
     /// Maximum visible custom skulls (-1 = unlimited)
     max_visible_skulls: i32,
     /// Whether culling is enabled
@@ -86,6 +88,8 @@ pub struct SkullCache {
     total_skull_entities: u32,
     /// Last known player position (for distance calculations)
     last_player_position: Option<(f32, f32, f32)>,
+    /// Next entity ID generator (callback)
+    next_entity_id: u64,
 }
 
 impl SkullCache {
@@ -98,17 +102,31 @@ impl SkullCache {
 
         Self {
             skulls: HashMap::new(),
+            in_range_skulls: Vec::new(),
             max_visible_skulls,
             culling_enabled,
             render_distance_squared,
             total_skull_entities: 0,
             last_player_position: None,
+            next_entity_id: 1,
         }
     }
 
     /// Create with default settings (128 max skulls, 32 block distance)
     pub fn default() -> Self {
         Self::new(128, 32)
+    }
+
+    /// Get the next entity ID for skull entities
+    pub fn get_next_entity_id(&mut self) -> u64 {
+        let id = self.next_entity_id;
+        self.next_entity_id += 1;
+        id
+    }
+
+    /// Set the next entity ID (for sync with main entity cache)
+    pub fn set_next_entity_id(&mut self, id: u64) {
+        self.next_entity_id = id;
     }
 
     /// Add or update a skull at the given position
@@ -139,15 +157,45 @@ impl SkullCache {
     }
 
     /// Remove a skull at the given position
-    pub fn remove_skull(&mut self, position: &BlockPos) -> Option<Skull> {
+    ///
+    /// Returns the removed skull and whether we need to reassign entities
+    pub fn remove_skull(&mut self, position: &BlockPos) -> Option<(Skull, bool)> {
         if let Some(skull) = self.skulls.remove(position) {
-            if skull.has_entity() {
+            let had_entity = skull.has_entity();
+            if had_entity {
                 self.total_skull_entities = self.total_skull_entities.saturating_sub(1);
             }
-            Some(skull)
+
+            // Remove from in-range list
+            self.in_range_skulls.retain(|p| p != position);
+
+            // If had entity and culling enabled, may need to reassign
+            let needs_reassign = had_entity && self.culling_enabled
+                && self.in_range_skulls.len() >= self.max_visible_skulls as usize;
+
+            Some((skull, needs_reassign))
         } else {
             None
         }
+    }
+
+    /// Get the skull at position that should receive a reassigned entity (after removal)
+    pub fn get_reassignment_target(&self) -> Option<&BlockPos> {
+        if !self.culling_enabled {
+            return None;
+        }
+        // Get the skull at max_visible_skulls - 1 (now first without entity)
+        let idx = (self.max_visible_skulls - 1) as usize;
+        if idx < self.in_range_skulls.len() {
+            // Check if this skull doesn't have an entity
+            let pos = &self.in_range_skulls[idx];
+            if let Some(skull) = self.skulls.get(pos) {
+                if !skull.has_entity() {
+                    return Some(pos);
+                }
+            }
+        }
+        None
     }
 
     /// Get a skull at the given position
@@ -231,11 +279,77 @@ impl SkullCache {
         !self.culling_enabled || (self.total_skull_entities as i32) < self.max_visible_skulls
     }
 
+    /// Update visible skulls based on player position
+    ///
+    /// Returns lists of skulls to spawn and despawn entities for.
+    /// Call this after player moves to update entity visibility.
+    pub fn update_visible_skulls(&mut self) -> (Vec<BlockPos>, Vec<BlockPos>) {
+        let mut to_spawn = Vec::new();
+        let mut to_despawn = Vec::new();
+
+        if !self.culling_enabled {
+            return (to_spawn, to_despawn);
+        }
+
+        let Some((px, py, pz)) = self.last_player_position else {
+            return (to_spawn, to_despawn);
+        };
+
+        // Rebuild in-range list
+        self.in_range_skulls.clear();
+        for (pos, skull) in &mut self.skulls {
+            skull.distance_squared = pos.distance_squared(px, py, pz);
+            if skull.distance_squared <= self.render_distance_squared {
+                self.in_range_skulls.push(*pos);
+            } else if skull.has_entity() {
+                // Out of range, despawn
+                to_despawn.push(*pos);
+            }
+        }
+
+        // Sort by distance
+        let skulls = &self.skulls;
+        self.in_range_skulls.sort_by(|a, b| {
+            let dist_a = skulls.get(a).map(|s| s.distance_squared).unwrap_or(f32::MAX);
+            let dist_b = skulls.get(b).map(|s| s.distance_squared).unwrap_or(f32::MAX);
+            dist_a.partial_cmp(&dist_b).unwrap_or(std::cmp::Ordering::Equal)
+        });
+
+        // Determine which skulls should have entities
+        for (i, pos) in self.in_range_skulls.iter().enumerate() {
+            if let Some(skull) = self.skulls.get(pos) {
+                if i < self.max_visible_skulls as usize {
+                    // Should have entity
+                    if !skull.has_entity() {
+                        to_spawn.push(*pos);
+                    }
+                } else {
+                    // Should not have entity
+                    if skull.has_entity() {
+                        to_despawn.push(*pos);
+                    }
+                }
+            }
+        }
+
+        (to_spawn, to_despawn)
+    }
+
     /// Clear all skulls
-    pub fn clear(&mut self) {
+    ///
+    /// Returns entity IDs that should be despawned.
+    pub fn clear(&mut self) -> Vec<u64> {
+        let entity_ids: Vec<u64> = self.skulls
+            .values()
+            .filter_map(|s| s.entity_id)
+            .collect();
+
         self.skulls.clear();
+        self.in_range_skulls.clear();
         self.total_skull_entities = 0;
         self.last_player_position = None;
+
+        entity_ids
     }
 
     /// Get the number of tracked skulls
@@ -286,7 +400,8 @@ mod tests {
         assert!(cache.get_skull(&pos).is_some());
         assert_eq!(cache.len(), 1);
 
-        cache.remove_skull(&pos);
+        let result = cache.remove_skull(&pos);
+        assert!(result.is_some());
         assert!(cache.get_skull(&pos).is_none());
         assert_eq!(cache.len(), 0);
     }
@@ -336,5 +451,62 @@ mod tests {
         // The closest skulls should be returned
         assert_eq!(visible[0].position, pos1);
         assert_eq!(visible[1].position, pos2);
+    }
+
+    #[test]
+    fn test_update_visible_skulls() {
+        let mut cache = SkullCache::new(2, 64); // Max 2 skulls
+
+        // Add 3 skulls
+        let pos1 = BlockPos::new(10, 64, 0);
+        let pos2 = BlockPos::new(20, 64, 0);
+        let pos3 = BlockPos::new(30, 64, 0);
+
+        cache.put_skull(pos1, None, None, 1);
+        cache.put_skull(pos2, None, None, 2);
+        cache.put_skull(pos3, None, None, 3);
+
+        // Update player position and get spawn/despawn lists
+        cache.update_player_position(0.0, 64.0, 0.0);
+        let (to_spawn, to_despawn) = cache.update_visible_skulls();
+
+        // Should spawn entities for 2 closest skulls
+        assert_eq!(to_spawn.len(), 2);
+        assert!(to_spawn.contains(&pos1));
+        assert!(to_spawn.contains(&pos2));
+        assert!(to_despawn.is_empty());
+    }
+
+    #[test]
+    fn test_entity_id_generation() {
+        let mut cache = SkullCache::default();
+
+        let id1 = cache.get_next_entity_id();
+        let id2 = cache.get_next_entity_id();
+        let id3 = cache.get_next_entity_id();
+
+        assert_eq!(id1, 1);
+        assert_eq!(id2, 2);
+        assert_eq!(id3, 3);
+    }
+
+    #[test]
+    fn test_clear_returns_entities() {
+        let mut cache = SkullCache::default();
+
+        let pos1 = BlockPos::new(10, 64, 0);
+        let pos2 = BlockPos::new(20, 64, 0);
+
+        cache.put_skull(pos1, None, None, 1);
+        cache.put_skull(pos2, None, None, 2);
+
+        cache.assign_entity(&pos1, 100);
+        cache.assign_entity(&pos2, 200);
+
+        let entity_ids = cache.clear();
+        assert_eq!(entity_ids.len(), 2);
+        assert!(entity_ids.contains(&100));
+        assert!(entity_ids.contains(&200));
+        assert!(cache.is_empty());
     }
 }

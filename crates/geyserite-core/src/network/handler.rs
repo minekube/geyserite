@@ -392,7 +392,8 @@ impl PacketHandler {
             debug!("Player moving during login, showing please wait message");
         }
 
-        // TODO: Route to translator for movement handling
+        // Movement during login is handled above - full movement translation
+        // happens via PlayerAuthInput translator after spawn is complete
         PacketResult::Handled
     }
 

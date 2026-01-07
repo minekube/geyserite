@@ -41,7 +41,7 @@ impl PacketTranslator<ClientboundSetEntityLinkPacket> for JavaSetEntityLinkTrans
             // Build and send SetEntityDataPacket with updated metadata
             let mut metadata = holder.base().build_dirty_entity_data();
             metadata.set_flag(BedrockEntityFlag::Leashed, false);
-            // TODO: Set LEASH_HOLDER_EID to -1 when EntityDataMap supports it
+            metadata.set_leash_holder_eid(-1);
 
             let data_packet = SetEntityDataPacket::new(holder_geyser_id)
                 .with_metadata(metadata)
@@ -82,7 +82,7 @@ impl PacketTranslator<ClientboundSetEntityLinkPacket> for JavaSetEntityLinkTrans
             // Build and send SetEntityDataPacket with updated metadata
             let mut metadata = holder.base().build_dirty_entity_data();
             metadata.set_flag(BedrockEntityFlag::Leashed, true);
-            // TODO: Set LEASH_HOLDER_EID to attached_to_geyser_id when EntityDataMap supports it
+            metadata.set_leash_holder_eid(attached_to_geyser_id as i64);
 
             let data_packet = SetEntityDataPacket::new(holder_geyser_id)
                 .with_metadata(metadata)

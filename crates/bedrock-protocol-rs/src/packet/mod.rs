@@ -31,6 +31,7 @@ mod chunk_radius_updated;
 mod client_cheat_ability;
 mod clientbound_close_form;
 mod clientbound_debug_renderer;
+mod clientbound_map_item_data;
 mod command_request;
 mod container_close;
 mod container_open;
@@ -180,6 +181,7 @@ pub use client_to_server_handshake::ClientToServerHandshakePacket;
 pub use chunk_radius_updated::ChunkRadiusUpdatedPacket;
 pub use clientbound_close_form::ClientboundCloseFormPacket;
 pub use clientbound_debug_renderer::{ClientboundDebugRendererPacket, ClientboundDebugRendererType};
+pub use clientbound_map_item_data::{ClientboundMapItemDataPacket, MapDecoration, MapTrackedObject, MapTrackedObjectType, MapOrigin};
 pub use command_request::{CommandOriginData, CommandOriginType, CommandRequestPacket};
 pub use container_close::ContainerClosePacket;
 pub use container_open::{ContainerOpenPacket, ContainerType};
@@ -453,6 +455,9 @@ pub enum BedrockPacketType {
     PlayerStartItemCooldown = 176,
     DeathInfo = 189,
     RequestNetworkSettings = 193,
+
+    // Map packets
+    ClientboundMapItemData = 67,
 
     // Unknown/Other
     Unknown = 0xFFFF,

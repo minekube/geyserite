@@ -129,11 +129,20 @@ impl PacketTranslator<ClientboundLevelParticlesPacket> for JavaLevelParticlesTra
 
         let (event_id, event_data) = match &packet.particle {
             ParticleType::Block { block_state } => {
-                // TODO: Map Java block state to Bedrock block ID
-                (bedrock_particles::CRACK_BLOCK, *block_state)
+                // Map Java block state to Bedrock block runtime ID
+                use crate::registry::BlockRegistries;
+                let bedrock_id = BlockRegistries::get_default_mappings()
+                    .map(|m| m.get_bedrock_block_id(*block_state))
+                    .unwrap_or(*block_state);
+                (bedrock_particles::CRACK_BLOCK, bedrock_id)
             }
             ParticleType::FallingDust { block_state } => {
-                (bedrock_particles::FALLING_DUST, *block_state)
+                // Map Java block state to Bedrock block runtime ID
+                use crate::registry::BlockRegistries;
+                let bedrock_id = BlockRegistries::get_default_mappings()
+                    .map(|m| m.get_bedrock_block_id(*block_state))
+                    .unwrap_or(*block_state);
+                (bedrock_particles::FALLING_DUST, bedrock_id)
             }
             ParticleType::Item { item_id, damage } => {
                 // Pack item ID and damage into data

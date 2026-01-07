@@ -7,6 +7,14 @@
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
+use crate::util::java_to_bedrock;
+
+use bedrock_protocol_rs::packet::{
+    ClientboundMapItemDataPacket as BedrockMapPacket,
+    MapDecoration as BedrockMapDecoration,
+    MapTrackedObject as BedrockMapTrackedObject,
+    MapOrigin,
+};
 
 /// Map icon types from Java
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -142,28 +150,37 @@ pub struct ClientboundMapItemDataPacket {
 pub struct JavaMapItemDataTranslator;
 
 impl PacketTranslator<ClientboundMapItemDataPacket> for JavaMapItemDataTranslator {
-    fn translate(&self, _session: &GeyserSession, packet: ClientboundMapItemDataPacket) {
-        // TODO: Implement ClientBoundMapItemDataPacket in bedrock-protocol-rs
-        // For now, just log the map update for debugging
-        tracing::debug!(
-            "Map {} update: scale={}, locked={}, icons={}, has_data={}",
-            packet.map_id,
-            packet.scale,
-            packet.locked,
-            packet.icons.len(),
-            packet.data.is_some()
-        );
+    fn translate(&self, session: &GeyserSession, packet: ClientboundMapItemDataPacket) {
+        // Create the Bedrock map packet
+        let mut bedrock_packet = BedrockMapPacket::new(packet.map_id as i64);
 
+        bedrock_packet.dimension_id = session.dimension()
+            .map(|d| java_to_bedrock(&d) as u8)
+            .unwrap_or(0); // Default to overworld
+        bedrock_packet.locked = packet.locked;
+        bedrock_packet.origin = MapOrigin::default(); // Required since 1.19.20
+        bedrock_packet.scale = packet.scale as u8;
+
+        // Required as of 1.19.50 - track the map itself
+        bedrock_packet.tracked_entity_ids.push(packet.map_id as i64);
+
+        // Process map pixel data if present
         if let Some(ref data) = packet.data {
-            // Process pixel data for future use
-            let _pixels: Vec<u32> = data
+            bedrock_packet.x_offset = data.x;
+            bedrock_packet.y_offset = data.y;
+            bedrock_packet.width = data.columns;
+            bedrock_packet.height = data.rows;
+
+            // Convert Java map colors (palette indices) to ABGR colors for Bedrock
+            bedrock_packet.colors = data
                 .data
                 .iter()
-                .map(|&color_id| map_color_to_argb(color_id))
+                .map(|&color_id| map_color_to_abgr(color_id))
                 .collect();
 
             tracing::trace!(
-                "Map texture update: {}x{} at ({}, {}), {} pixels",
+                "Map {} texture update: {}x{} at ({}, {}), {} pixels",
+                packet.map_id,
                 data.columns,
                 data.rows,
                 data.x,
@@ -172,25 +189,51 @@ impl PacketTranslator<ClientboundMapItemDataPacket> for JavaMapItemDataTranslato
             );
         }
 
+        // Process map icons/decorations
+        // Bedrock needs an entity id to display an icon
+        for (id, icon) in packet.icons.iter().enumerate() {
+            let bedrock_icon_type = icon.icon_type.to_bedrock_id();
+            let icon_color = icon.icon_type.to_argb();
+
+            // Add tracked object for this decoration
+            bedrock_packet.tracked_objects.push(
+                BedrockMapTrackedObject::Entity { entity_id: id as i64 }
+            );
+
+            // Add the decoration
+            bedrock_packet.decorations.push(BedrockMapDecoration {
+                image: bedrock_icon_type,
+                rotation: icon.rotation as u8,
+                x_offset: icon.x,
+                y_offset: icon.z,
+                label: icon.display_name.clone().unwrap_or_default(),
+                color: icon_color,
+            });
+        }
+
         if !packet.icons.is_empty() {
             tracing::trace!(
-                "Map decoration update: {} icons",
+                "Map {} decoration update: {} icons",
+                packet.map_id,
                 packet.icons.len()
             );
         }
 
-        // TODO: Send ClientBoundMapItemDataPacket when implemented
-        // The packet should be queued differently based on spawn state:
-        // - if session.sent_spawn_packet(): session.send_packet(&bedrock_packet)
-        // - else: session.queue_post_start_game_packet(bedrock_packet)
+        // Client will ignore if sent too early
+        if session.sent_spawn_packet() {
+            session.send_packet(&bedrock_packet);
+        } else {
+            session.queue_post_start_game_packet(&bedrock_packet);
+        }
     }
 }
 
-/// Convert Java map color palette index to ARGB color
+/// Convert Java map color palette index to ABGR color (Bedrock format)
 ///
 /// Java maps use a color palette where each byte represents a color index.
 /// The index encodes both the base color (0-63) and shade multiplier (0-3).
-fn map_color_to_argb(color_id: u8) -> u32 {
+/// Bedrock uses ABGR format (Alpha, Blue, Green, Red byte order).
+fn map_color_to_abgr(color_id: u8) -> u32 {
     // Transparent (first 4 IDs are transparent)
     if color_id < 4 {
         return 0x00000000;
@@ -216,8 +259,8 @@ fn map_color_to_argb(color_id: u8) -> u32 {
     let g = ((g as u32 * multiplier as u32) / 255).min(255) as u8;
     let b = ((b as u32 * multiplier as u32) / 255).min(255) as u8;
 
-    // Return as ARGB
-    0xFF000000 | ((r as u32) << 16) | ((g as u32) << 8) | (b as u32)
+    // Return as ABGR (Bedrock format)
+    0xFF000000 | ((b as u32) << 16) | ((g as u32) << 8) | (r as u32)
 }
 
 /// Get base RGB color for a map color index

@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 use geyserite_api::GeyserConnection;
 
-use super::cache::{AdvancementsCache, BookEditCache, BossBarCache, ChunkCache, DialogManager, EntityCache, EntityEffectCache, PreferencesCache, RegistryCache, Scoreboard, StructureBlockCache, TagCache, WaypointCache, WorldBorder, WorldCache};
+use super::cache::{AdvancementsCache, BookEditCache, BossBarCache, ChunkCache, DialogManager, EntityCache, EntityEffectCache, PreferencesCache, RegistryCache, Scoreboard, SkullCache, StructureBlockCache, TagCache, WaypointCache, WorldBorder, WorldCache};
 use crate::entity::{Entity, SessionPlayerEntity};
 use crate::inventory::{Inventory, InventoryHolder, PlayerInventory};
 use crate::network::{DownstreamSession, UpstreamSession};
@@ -243,6 +243,8 @@ pub struct GeyserSession {
     preferences_cache: RwLock<PreferencesCache>,
     /// Registry cache for server-sent registries (dimensions, biomes, etc.)
     registry_cache: RwLock<RegistryCache>,
+    /// Skull cache for custom player head entities
+    skull_cache: RwLock<SkullCache>,
     /// Known commands from the server (Java Brigadier command tree)
     /// Stored for potential future use (autocomplete, validation, etc.)
     known_commands: RwLock<Option<(Vec<crate::translator::protocol::java::commands::CommandNode>, i32)>>,
@@ -431,6 +433,7 @@ impl GeyserSession {
             book_edit_cache: RwLock::new(BookEditCache::new()),
             preferences_cache: RwLock::new(PreferencesCache::new()),
             registry_cache: RwLock::new(RegistryCache::new()),
+            skull_cache: RwLock::new(SkullCache::default()),
             known_commands: RwLock::new(None),
             player_inventory: RwLock::new(PlayerInventory::new()),
             open_inventory: RwLock::new(None),
@@ -1920,6 +1923,13 @@ impl GeyserSession {
         &self.registry_cache
     }
 
+    /// Get the skull cache
+    ///
+    /// Manages custom player head entities for Bedrock rendering.
+    pub fn skull_cache(&self) -> &RwLock<SkullCache> {
+        &self.skull_cache
+    }
+
     /// Check if there's a pending book edit and try to send it
     ///
     /// Based on Java's `getBookEditCache().checkForSend()` pattern.
@@ -2028,10 +2038,21 @@ impl GeyserSession {
 
     /// Tick - called periodically for session updates
     pub fn tick(&self) {
-        // TODO: Implement tick logic
-        // - Flush pending packets
-        // - Update caches
-        // - Process queued actions
+        // Skip ticking if frozen and no step ticks
+        if self.ticking_frozen.load(Ordering::Acquire) {
+            let step_ticks = self.step_ticks.load(Ordering::Acquire);
+            if step_ticks <= 0 {
+                return;
+            }
+            // Decrement step ticks
+            self.step_ticks.fetch_sub(1, Ordering::AcqRel);
+        }
+
+        // Tick entity cache (for tickable entities like paintings, item frames)
+        self.entity_cache().read().tick();
+
+        // Tick dialog manager (for timed dialogs)
+        self.dialog_manager.write().tick();
     }
 
     /// Update the ticking state (tick rate and frozen state)

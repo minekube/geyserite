@@ -84,11 +84,26 @@ impl ItemTranslator {
         }
         let java_id = java_id.unwrap();
 
-        let item = GeyserItemStack::new(java_id, bedrock_item.count as i32);
+        let mut item = GeyserItemStack::new(java_id, bedrock_item.count as i32);
 
         // Translate NBT back to components if present
-        if bedrock_item.nbt.is_some() {
-            // TODO: Translate NBT to Java components
+        if let Some(ref nbt_bytes) = bedrock_item.nbt {
+            if let Some(components) = translate_nbt_to_components(nbt_bytes) {
+                *item.components_mut() = components;
+            }
+        }
+
+        // Handle damage value
+        if bedrock_item.damage != 0 {
+            item.components_mut().damage = Some(bedrock_item.damage as i32);
+        }
+
+        // Handle can_break and can_place
+        if !bedrock_item.can_break.is_empty() {
+            item.components_mut().can_break = Some(bedrock_item.can_break.clone());
+        }
+        if !bedrock_item.can_place.is_empty() {
+            item.components_mut().can_place_on = Some(bedrock_item.can_place.clone());
         }
 
         item
@@ -159,7 +174,9 @@ impl BedrockItemData {
         if let Some(ref nbt) = self.nbt {
             item.nbt_data = nbt.clone();
         }
-        // TODO: Handle can_place and can_break
+        // Set can_place and can_break for adventure mode
+        item.can_place = self.can_place.clone();
+        item.can_break = self.can_break.clone();
         item
     }
 }
@@ -174,13 +191,25 @@ fn translate_components_to_bedrock(components: &ItemComponents, result: &mut Bed
         result.damage = damage as i16;
     }
 
-    // TODO: Create NBT for:
-    // - Custom name (display.Name)
-    // - Lore (display.Lore)
-    // - Enchantments (ench)
-    // - Custom data
+    // Handle can_break blocks (adventure mode)
+    if let Some(ref blocks) = components.can_break {
+        result.can_break = blocks.clone();
+    }
 
-    if components.custom_name.is_some() || components.lore.is_some() || components.enchantments.is_some() {
+    // Handle can_place_on blocks (adventure mode)
+    if let Some(ref blocks) = components.can_place_on {
+        result.can_place = blocks.clone();
+    }
+
+    // Check if we need to build NBT compound
+    let needs_nbt = components.custom_name.is_some()
+        || components.lore.is_some()
+        || components.enchantments.is_some()
+        || components.unbreakable == Some(true)
+        || components.repair_cost.is_some()
+        || components.dyed_color.is_some();
+
+    if needs_nbt {
         // Build the NBT compound
         let nbt = build_bedrock_nbt(components);
         if !nbt.is_empty() {
@@ -193,12 +222,15 @@ fn translate_components_to_bedrock(components: &ItemComponents, result: &mut Bed
 ///
 /// Based on Java's ItemTranslator NBT building.
 /// The structure for Bedrock items is:
-/// - Compound "tag"
+/// - Compound root tag
 ///   - Compound "display"
-///     - String "Name" (custom name as JSON)
-///     - List "Lore" (lore lines as JSON strings)
+///     - String "Name" (custom name)
+///     - List "Lore" (lore lines as strings)
 ///   - List "ench"
 ///     - Compound entries with "id" (short) and "lvl" (short)
+///   - Byte "Unbreakable" (1 if unbreakable)
+///   - Int "RepairCost" (anvil repair cost)
+///   - Int "customColor" (dyed leather armor color)
 fn build_bedrock_nbt(components: &ItemComponents) -> Vec<u8> {
     use std::collections::HashMap;
 
@@ -241,6 +273,21 @@ fn build_bedrock_nbt(components: &ItemComponents) -> Vec<u8> {
         tag.insert("ench".to_string(), nbtx::Value::List(ench_list));
     }
 
+    // Unbreakable flag
+    if components.unbreakable == Some(true) {
+        tag.insert("Unbreakable".to_string(), nbtx::Value::Byte(1));
+    }
+
+    // Repair cost
+    if let Some(cost) = components.repair_cost {
+        tag.insert("RepairCost".to_string(), nbtx::Value::Int(cost));
+    }
+
+    // Dyed color (for leather armor)
+    if let Some(color) = components.dyed_color {
+        tag.insert("customColor".to_string(), nbtx::Value::Int(color));
+    }
+
     if tag.is_empty() {
         return Vec::new();
     }
@@ -254,6 +301,114 @@ fn build_bedrock_nbt(components: &ItemComponents) -> Vec<u8> {
             Vec::new()
         }
     }
+}
+
+/// Translate Bedrock NBT to Java item components
+///
+/// Parses the NBT and extracts component data for Java format.
+/// The structure expected from Bedrock items is:
+/// - Compound root tag
+///   - Compound "display"
+///     - String "Name" (custom name)
+///     - List "Lore" (lore lines as strings)
+///   - List "ench"
+///     - Compound entries with "id" (short) and "lvl" (short)
+///   - Byte "Unbreakable" (1 if unbreakable)
+///   - Int "RepairCost" (anvil repair cost)
+///   - Int "customColor" (dyed leather armor color)
+///   - Int "Damage" (item damage)
+fn translate_nbt_to_components(nbt_bytes: &[u8]) -> Option<ItemComponents> {
+    use crate::inventory::Enchantment;
+
+    // Parse NBT from bytes
+    let value: nbtx::Value = match nbtx::from_net_bytes(&mut nbt_bytes.as_ref()) {
+        Ok(v) => v,
+        Err(e) => {
+            tracing::debug!("Failed to parse item NBT: {}", e);
+            return None;
+        }
+    };
+
+    let compound = match value {
+        nbtx::Value::Compound(c) => c,
+        _ => return None,
+    };
+
+    let mut components = ItemComponents::default();
+
+    // Extract display compound (Name and Lore)
+    if let Some(nbtx::Value::Compound(display)) = compound.get("display") {
+        // Custom name
+        if let Some(nbtx::Value::String(name)) = display.get("Name") {
+            components.custom_name = Some(name.clone());
+        }
+
+        // Lore
+        if let Some(nbtx::Value::List(lore_list)) = display.get("Lore") {
+            let lore: Vec<String> = lore_list
+                .iter()
+                .filter_map(|v| {
+                    if let nbtx::Value::String(s) = v {
+                        Some(s.clone())
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            if !lore.is_empty() {
+                components.lore = Some(lore);
+            }
+        }
+    }
+
+    // Extract enchantments
+    if let Some(nbtx::Value::List(ench_list)) = compound.get("ench") {
+        let enchantments: Vec<Enchantment> = ench_list
+            .iter()
+            .filter_map(|v| {
+                if let nbtx::Value::Compound(ench) = v {
+                    let id = match ench.get("id") {
+                        Some(nbtx::Value::Short(id)) => *id as i32,
+                        Some(nbtx::Value::Int(id)) => *id,
+                        _ => return None,
+                    };
+                    let level = match ench.get("lvl") {
+                        Some(nbtx::Value::Short(lvl)) => *lvl as i32,
+                        Some(nbtx::Value::Int(lvl)) => *lvl,
+                        _ => return None,
+                    };
+                    Some(Enchantment { id, level })
+                } else {
+                    None
+                }
+            })
+            .collect();
+        if !enchantments.is_empty() {
+            components.enchantments = Some(enchantments);
+        }
+    }
+
+    // Extract Unbreakable flag
+    if let Some(nbtx::Value::Byte(unbreakable)) = compound.get("Unbreakable") {
+        components.unbreakable = Some(*unbreakable != 0);
+    }
+
+    // Extract RepairCost
+    if let Some(nbtx::Value::Int(cost)) = compound.get("RepairCost") {
+        components.repair_cost = Some(*cost);
+    }
+
+    // Extract customColor (dyed leather armor)
+    if let Some(nbtx::Value::Int(color)) = compound.get("customColor") {
+        components.dyed_color = Some(*color);
+    }
+
+    // Extract Damage (if stored in NBT instead of meta)
+    if let Some(nbtx::Value::Int(damage)) = compound.get("Damage") {
+        components.damage = Some(*damage);
+    }
+
+    Some(components)
 }
 
 /// Get the Bedrock block runtime ID for a block item

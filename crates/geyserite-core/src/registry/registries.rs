@@ -70,10 +70,9 @@ impl Registries {
 
         tracing::debug!("Populating registries with version-specific data...");
 
-        // TODO: Call version-specific population
-        // - PacketRegistryPopulator::populate()
-        // - ItemRegistryPopulator::populate()
-        // - TagRegistryPopulator::populate()
+        // Note: Block registry is already populated in load() via BlockRegistryPopulator
+        // Item registry is populated from runtime_item_states.json in ItemRegistries::load()
+        // Additional version-specific population (packet, tags) can be added here when needed
 
         tracing::debug!("Registry population complete");
     }

@@ -534,13 +534,13 @@ fn handle_custom_skull(
 
     // Extract profile data for skin resolution
     // Profile can contain: id (UUID), name, and properties (with textures)
-    let _uuid = profile.get("id").and_then(|v| {
+    let skull_uuid = profile.get("id").and_then(|v| {
         if let nbtx::Value::IntArray(arr) = v {
             // UUID is stored as int array [msb-hi, msb-lo, lsb-hi, lsb-lo]
             if arr.len() == 4 {
                 let msb = ((arr[0] as i64) << 32) | ((arr[1] as i64) & 0xFFFFFFFF);
                 let lsb = ((arr[2] as i64) << 32) | ((arr[3] as i64) & 0xFFFFFFFF);
-                Some((msb as u64, lsb as u64))
+                Some(uuid::Uuid::from_u64_pair(msb as u64, lsb as u64))
             } else {
                 None
             }
@@ -558,7 +558,7 @@ fn handle_custom_skull(
     });
 
     // Extract texture properties if available
-    let _textures = profile.get("properties").and_then(|v| {
+    let textures = profile.get("properties").and_then(|v| {
         if let nbtx::Value::List(list) = v {
             for item in list {
                 if let nbtx::Value::Compound(prop) = item {
@@ -577,19 +577,33 @@ fn handle_custom_skull(
         }
     });
 
-    // TODO: Full skull cache implementation would:
-    // 1. Look up or resolve the skin texture
-    // 2. Add skull to SkullCache
-    // 3. Get custom block definition from skull cache
-    // 4. Send UpdateBlockPacket with custom block
-    //
-    // For now, we log that we detected a custom skull for future implementation
-    tracing::trace!(
-        "Custom skull detected at ({}, {}, {}), profile present - full skin resolution not yet implemented",
+    // Add skull to the cache
+    use crate::session::cache::BlockPos;
+    let pos = BlockPos::new(packet.x, packet.y, packet.z);
+
+    {
+        let mut skull_cache = session.skull_cache().write();
+        skull_cache.put_skull(pos, skull_uuid, textures.clone(), _block_state);
+    }
+
+    tracing::debug!(
+        "Custom skull added to cache at ({}, {}, {}), uuid={:?}, has_textures={}",
         packet.x,
         packet.y,
-        packet.z
+        packet.z,
+        skull_uuid,
+        textures.is_some()
     );
+
+    // TODO: Full skull entity spawning requires:
+    // 1. SkinManager to resolve/upload textures
+    // 2. PlayerListPacket to add skull entity for skin loading
+    // 3. AddPlayer packet to spawn the skull entity
+    // 4. SetEntityData for metadata (scale, height, width, invisible)
+    // 5. MoveEntityAbsolute for positioning
+    //
+    // For now, skulls are tracked in cache but not rendered as entities.
+    // This allows future skin manager integration.
 }
 
 impl JavaBlockEntityDataTranslator {

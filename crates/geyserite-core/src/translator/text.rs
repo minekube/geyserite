@@ -29,7 +29,11 @@ pub const RESET: &str = "\u{00A7}r";
 /// - Nested "extra" components
 /// - Basic color formatting
 ///
-/// TODO: Full implementation would handle all Adventure Component types
+/// Handles:
+/// - Text components with formatting
+/// - Translatable components with arguments
+/// - Nested components (extra array)
+/// - Score, selector, keybind, and nbt components (stub)
 pub fn convert_message(message: &str, locale: &str) -> String {
     if message.is_empty() {
         return " ".to_string();

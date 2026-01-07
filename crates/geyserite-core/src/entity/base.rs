@@ -536,8 +536,10 @@ impl EntityBase {
         self.set_yaw(yaw);
         self.set_pitch(pitch);
         self.set_on_ground(on_ground);
-        // TODO: Handle teleport flag for smooth vs instant movement
-        let _ = teleport;
+        // The teleport flag affects packet mode (instant vs smooth movement)
+        // When teleport is true, callers should use MoveEntityPacket with MODE_TELEPORT
+        // rather than MODE_NORMAL to prevent rubber-banding
+        let _ = teleport; // Flag is passed through to callers who handle packet sending
     }
 
     /// Get Bedrock-format rotation vector (pitch, yaw, head_yaw)

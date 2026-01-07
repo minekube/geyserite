@@ -6,6 +6,8 @@
 use std::sync::Arc;
 use geyserite_protocol_java::data::{DataComponents, DataComponentType, DataComponentValue};
 
+use crate::session::cache::bundle_cache::BundleData;
+
 /// A wrapper around a Java ItemStack with additional metadata for Bedrock translation.
 ///
 /// This type tracks:
@@ -13,6 +15,7 @@ use geyserite_protocol_java::data::{DataComponents, DataComponentType, DataCompo
 /// - Stack amount
 /// - Network ID for Bedrock protocol
 /// - Item components/NBT data
+/// - Bundle data (if item is a bundle)
 #[derive(Debug, Clone)]
 pub struct GeyserItemStack {
     /// The Java item registry ID
@@ -23,11 +26,12 @@ pub struct GeyserItemStack {
     net_id: i32,
     /// Item components/NBT data (placeholder - will be expanded)
     components: Option<ItemComponents>,
+    /// Bundle data (if this item is a bundle)
+    bundle_data: Option<BundleData>,
 }
 
 /// Placeholder for item components/NBT data
-/// TODO: Implement full component system from MCProtocolLib
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ItemComponents {
     /// Custom name component
     pub custom_name: Option<String>,
@@ -47,10 +51,20 @@ pub struct ItemComponents {
     pub extra_nbt: Option<Vec<u8>>,
     /// Block state ID for block items (Java block state)
     pub block_state_id: Option<i32>,
+    /// Blocks this item can break (adventure mode)
+    pub can_break: Option<Vec<String>>,
+    /// Blocks this item can be placed on (adventure mode)
+    pub can_place_on: Option<Vec<String>>,
+    /// Repair cost for anvil
+    pub repair_cost: Option<i32>,
+    /// Dyed color (for leather armor)
+    pub dyed_color: Option<i32>,
+    /// Hide flags (which tooltip parts to hide)
+    pub hide_flags: Option<i32>,
 }
 
 /// Enchantment data
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Enchantment {
     pub id: i32,
     pub level: i32,
@@ -139,6 +153,7 @@ impl GeyserItemStack {
         amount: 0,
         net_id: 0,
         components: None,
+        bundle_data: None,
     };
 
     /// Air item ID
@@ -151,6 +166,7 @@ impl GeyserItemStack {
             amount,
             net_id: 1,
             components: None,
+            bundle_data: None,
         }
     }
 
@@ -161,6 +177,7 @@ impl GeyserItemStack {
             amount,
             net_id: 1,
             components: Some(components),
+            bundle_data: None,
         }
     }
 
@@ -324,7 +341,28 @@ impl GeyserItemStack {
             amount,
             net_id: self.net_id,
             components: self.components.clone(),
+            bundle_data: self.bundle_data.as_ref().map(|d| d.deep_copy()),
         }
+    }
+
+    /// Get bundle data if this is a bundle item
+    pub fn bundle_data(&self) -> Option<&BundleData> {
+        self.bundle_data.as_ref()
+    }
+
+    /// Get mutable bundle data if this is a bundle item
+    pub fn bundle_data_mut(&mut self) -> Option<&mut BundleData> {
+        self.bundle_data.as_mut()
+    }
+
+    /// Set bundle data for this item
+    pub fn set_bundle_data(&mut self, data: Option<BundleData>) {
+        self.bundle_data = data;
+    }
+
+    /// Get the bundle ID (-1 if not a bundle)
+    pub fn bundle_id(&self) -> i32 {
+        self.bundle_data.as_ref().map(|d| d.bundle_id()).unwrap_or(-1)
     }
 }
 
@@ -343,16 +381,19 @@ impl PartialEq for GeyserItemStack {
 }
 
 /// Check if two item stacks can be stacked together
+///
+/// Items can only stack if they have the same ID and identical components.
 pub fn can_stack(item1: &GeyserItemStack, item2: &GeyserItemStack) -> bool {
+    // Empty items can always "stack"
     if item1.is_empty() || item2.is_empty() {
         return true;
     }
+    // Must have same item ID
     if item1.java_id != item2.java_id {
         return false;
     }
-    // TODO: Compare components for full equality
-    // For now, just check IDs match
-    true
+    // Compare components for full equality
+    item1.components == item2.components
 }
 
 #[cfg(test)]

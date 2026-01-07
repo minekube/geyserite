@@ -344,6 +344,23 @@ impl EntityDataMap {
         Self::default()
     }
 
+    /// Set an entity data entry by ID
+    pub fn set(&mut self, id: u32, value: EntityDataValue) {
+        self.entries.insert(id, value);
+    }
+
+    /// Get an entity data entry by ID
+    pub fn get(&self, id: u32) -> Option<&EntityDataValue> {
+        self.entries.get(&id)
+    }
+
+    /// Set the leash holder entity ID
+    ///
+    /// Bedrock EntityDataTypes.LEASH_HOLDER_EID = 41
+    pub fn set_leash_holder_eid(&mut self, eid: i64) {
+        self.entries.insert(41, EntityDataValue::Long(eid));
+    }
+
     /// Check if a flag is set
     pub fn has_flag(&self, flag: EntityFlag) -> bool {
         let bit = flag.bit_index();

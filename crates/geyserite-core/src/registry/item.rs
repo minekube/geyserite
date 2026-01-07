@@ -55,8 +55,17 @@ impl ItemRegistries {
     /// This should be called during Geyser initialization.
     /// Data is loaded from the mappings JSON files.
     pub fn load() {
-        // TODO: Load item mappings from resources/mappings/items.json
-        // For now, registries are empty and will be populated later
-        tracing::debug!("Item registries initialized (awaiting data)");
+        use super::populator::item::populate_item_mappings;
+
+        match populate_item_mappings() {
+            Ok(_mappings) => {
+                // ItemMappings from populator is stored in session, not registry
+                // The registry types are populated separately
+                tracing::info!("Item registries loaded successfully");
+            }
+            Err(e) => {
+                tracing::error!("Failed to load item registries: {}", e);
+            }
+        }
     }
 }

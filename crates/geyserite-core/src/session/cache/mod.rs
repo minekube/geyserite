@@ -6,6 +6,7 @@
 pub mod advancements;
 pub mod book_edit;
 pub mod boss_bar;
+pub mod bundle_cache;
 pub mod chunk_cache;
 pub mod dialog_manager;
 pub mod effect_cache;
@@ -44,6 +45,7 @@ pub use registry::{
 pub use world_border::WorldBorder;
 pub use world_cache::{Difficulty, WorldCache};
 pub use skull_cache::{BlockPos, Skull, SkullCache};
+pub use bundle_cache::{BundleCache, BundleData, BUNDLE_CONTAINER_ID};
 
 // TODO: Add remaining caches
 // pub use form_cache::FormCache;

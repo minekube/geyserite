@@ -9,6 +9,7 @@
 mod beacon;
 mod bed;
 mod decorated_pot;
+mod piston;
 mod sign;
 mod skull;
 
@@ -18,6 +19,7 @@ use std::sync::OnceLock;
 pub use beacon::BeaconBlockEntityTranslator;
 pub use bed::BedBlockEntityTranslator;
 pub use decorated_pot::DecoratedPotBlockEntityTranslator;
+pub use piston::PistonBlockEntityTranslator;
 pub use sign::SignBlockEntityTranslator;
 pub use skull::SkullBlockEntityTranslator;
 
@@ -438,6 +440,7 @@ pub fn get_block_entity_translator(block_entity_type: BlockEntityType) -> &'stat
     static BEACON: BeaconBlockEntityTranslator = BeaconBlockEntityTranslator;
     static BED: BedBlockEntityTranslator = BedBlockEntityTranslator;
     static DECORATED_POT: DecoratedPotBlockEntityTranslator = DecoratedPotBlockEntityTranslator;
+    static PISTON: PistonBlockEntityTranslator = PistonBlockEntityTranslator;
     static SIGN: SignBlockEntityTranslator = SignBlockEntityTranslator;
     static SKULL: SkullBlockEntityTranslator = SkullBlockEntityTranslator;
 
@@ -445,6 +448,7 @@ pub fn get_block_entity_translator(block_entity_type: BlockEntityType) -> &'stat
         BlockEntityType::Beacon => &BEACON,
         BlockEntityType::Bed => &BED,
         BlockEntityType::DecoratedPot => &DECORATED_POT,
+        BlockEntityType::Piston => &PISTON,
         BlockEntityType::Sign | BlockEntityType::HangingSign => &SIGN,
         BlockEntityType::Skull => &SKULL,
         _ => &EMPTY,

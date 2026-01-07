@@ -555,10 +555,13 @@ impl JavaPacketHandler {
                     .into_iter()
                     .collect();
 
-                // Simple biome lookup - just pass through for now
-                // TODO: Implement proper biome translation
+                // Biome lookup: Java biome palette ID -> Bedrock biome ID
+                // Java chunks use a palette system where IDs reference registry entries
+                // For now we pass through IDs directly since most biomes share the same ID
+                // between Java and Bedrock. Full implementation would lookup from
+                // BiomeIdentifiers using the biome name from registry.
                 let biome_lookup = |java_id: i32| -> i32 {
-                    // Default to plains biome (1) if not mapped
+                    // Clamp to valid Bedrock biome ID range
                     java_id.clamp(0, 255)
                 };
 
