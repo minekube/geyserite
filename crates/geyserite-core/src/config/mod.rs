@@ -4,8 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/configuration
 
 use serde::{Deserialize, Serialize};
-use geyserite_api::{BedrockListener, RemoteServer, AuthType};
-use std::net::SocketAddr;
+use geyserite_api::{BedrockListener, RemoteServer};
 
 /// Main Geyser configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]

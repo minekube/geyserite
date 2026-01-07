@@ -9,7 +9,6 @@
 //! - Managing the skin upload lifecycle
 
 use std::sync::Arc;
-use parking_lot::RwLock;
 use uuid::Uuid;
 
 use super::cache::SkullCache;

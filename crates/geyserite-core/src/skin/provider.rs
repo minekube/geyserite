@@ -9,7 +9,6 @@
 //! - Base64-encoded texture properties
 
 use std::collections::HashMap;
-use std::sync::Arc;
 use parking_lot::RwLock;
 use uuid::Uuid;
 

@@ -8,7 +8,6 @@
 //! - Converting Bedrock skin formats to Java-compatible PNG
 //! - Handling skin geometry data
 
-use std::collections::HashMap;
 use base64::{Engine, engine::general_purpose::STANDARD};
 
 /// Skin texture data
