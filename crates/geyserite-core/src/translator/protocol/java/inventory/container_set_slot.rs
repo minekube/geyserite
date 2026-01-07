@@ -4,6 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/inventory/JavaContainerSetSlotTranslator.java
 
 use crate::inventory::GeyserItemStack;
+use crate::registry::Registries;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -48,7 +49,12 @@ impl PacketTranslator<ClientboundContainerSetSlotPacket> for JavaContainerSetSlo
         }
 
         // Convert and set the item
-        let item = convert_item_stack(&packet.item);
+        let mut item = convert_item_stack(&packet.item);
+
+        // Initialize bundle data if this is a bundle item
+        let is_bundle = Registries::instance().is_bundle_item(packet.item.id);
+        session.bundle_cache().write().initialize(&mut item, is_bundle);
+
         holder.set_item(slot, item);
 
         // Update the slot display

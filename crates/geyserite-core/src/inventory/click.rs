@@ -7,6 +7,7 @@
 use std::collections::{HashMap, HashSet};
 use super::item_stack::{can_stack, GeyserItemStack};
 use super::slot::SlotType;
+use crate::session::cache::BundleData;
 
 /// Slot index for clicking outside the inventory window
 pub const OUTSIDE_SLOT: i32 = -999;
@@ -220,6 +221,8 @@ pub struct ClickPlan {
     get_item_fn: Box<dyn Fn(i32) -> GeyserItemStack>,
     /// Whether execution has begun
     execution_began: bool,
+    /// Desired bundle slot when extracting from bundles
+    desired_bundle_slot: Option<usize>,
 }
 
 impl ClickPlan {
@@ -245,7 +248,23 @@ impl ClickPlan {
             hotbar_offset_fn: Box::new(hotbar_offset_fn),
             get_item_fn: Box::new(get_item_fn),
             execution_began: false,
+            desired_bundle_slot: None,
         }
+    }
+
+    /// Set the desired bundle slot for extraction operations
+    pub fn set_desired_bundle_slot(&mut self, slot: usize) {
+        self.desired_bundle_slot = Some(slot);
+    }
+
+    /// Get the desired bundle slot
+    pub fn desired_bundle_slot(&self) -> Option<usize> {
+        self.desired_bundle_slot
+    }
+
+    /// Get the cursor item (alias for cursor())
+    pub fn get_cursor(&self) -> &GeyserItemStack {
+        &self.simulated_cursor
     }
 
     /// Add a click action to the plan
@@ -383,7 +402,7 @@ impl ClickPlan {
 
     /// Simulate clicking on a normal slot
     fn simulate_normal_click(&mut self, action: &ClickAction) {
-        let clicked = self.simulated_items.get(&action.slot).cloned().unwrap_or_default();
+        let mut clicked = self.simulated_items.get(&action.slot).cloned().unwrap_or_default();
         let cursor = self.simulated_cursor.clone();
 
         match action.click {
@@ -463,9 +482,79 @@ impl ClickPlan {
                     // is handled by the Java server after we send the click packet
                 }
             }
-            _ => {
-                // Bundle clicks not implemented yet
+            Click::LeftBundle => {
+                // Left click on a bundle slot - insert cursor contents into bundle
+                if let Some(bundle_data) = clicked.bundle_data_mut() {
+                    if !cursor.is_empty() {
+                        // Calculate capacity and insert cursor into bundle
+                        let weight = calculate_bundle_weight(bundle_data.contents());
+                        let allowed = capacity_for_item_stack(&weight, &cursor)
+                            .min(cursor.amount() as usize);
+
+                        if allowed > 0 {
+                            // Insert item (or part of it) into bundle
+                            let inserted = cursor.copy_with_amount(allowed as i32);
+                            bundle_data.add_item(inserted);
+
+                            // Reduce cursor
+                            if allowed as i32 >= cursor.amount() {
+                                self.simulated_cursor = GeyserItemStack::EMPTY;
+                            } else {
+                                self.simulated_cursor.sub(allowed as i32);
+                            }
+                        }
+                    }
+                    self.simulated_items.insert(action.slot, clicked);
+                }
             }
+            Click::LeftBundleFromCursor => {
+                // Left click with bundle in cursor - insert slot contents into cursor bundle
+                if let Some(cursor_bundle) = self.simulated_cursor.bundle_data_mut() {
+                    if !clicked.is_empty() {
+                        // Calculate capacity and insert clicked into cursor bundle
+                        let weight = calculate_bundle_weight(cursor_bundle.contents());
+                        let allowed = capacity_for_item_stack(&weight, &clicked)
+                            .min(clicked.amount() as usize);
+
+                        if allowed > 0 {
+                            // Insert item into cursor bundle
+                            let inserted = clicked.copy_with_amount(allowed as i32);
+                            cursor_bundle.add_item(inserted);
+
+                            // Reduce slot item
+                            let mut new_clicked = clicked.clone();
+                            if allowed as i32 >= new_clicked.amount() {
+                                new_clicked = GeyserItemStack::EMPTY;
+                            } else {
+                                new_clicked.sub(allowed as i32);
+                            }
+                            self.simulated_items.insert(action.slot, new_clicked);
+                        }
+                    }
+                }
+            }
+            Click::RightBundle => {
+                // Right click on a bundle - extract item from bundle
+                if cursor.is_empty() {
+                    if let Some(bundle_data) = clicked.bundle_data_mut() {
+                        let contents = bundle_data.contents();
+                        if !contents.is_empty() {
+                            // Get slot to extract from (desired or first)
+                            let extract_slot = self.desired_bundle_slot.unwrap_or(0);
+                            let extract_idx = extract_slot.min(contents.len() - 1);
+
+                            // Extract item to cursor
+                            if let Some(extracted) = bundle_data.remove_item(extract_idx) {
+                                self.simulated_cursor = extracted;
+                            }
+                        }
+                    }
+                    self.simulated_items.insert(action.slot, clicked);
+                }
+            }
+            // LeftOutside and RightOutside are handled in simulate_action with early return
+            // These patterns are here for exhaustiveness but should never be reached
+            Click::LeftOutside | Click::RightOutside => {}
         }
     }
 
@@ -509,6 +598,121 @@ impl ClickPlan {
             }
         }
     }
+}
+
+/// Simple fraction type for bundle weight calculations
+///
+/// Represents a rational number as numerator/denominator.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Fraction {
+    numerator: i64,
+    denominator: i64,
+}
+
+impl Fraction {
+    pub const ZERO: Fraction = Fraction { numerator: 0, denominator: 1 };
+    pub const ONE: Fraction = Fraction { numerator: 1, denominator: 1 };
+
+    /// Create a new fraction
+    pub fn new(numerator: i64, denominator: i64) -> Self {
+        assert!(denominator != 0, "Denominator cannot be zero");
+        Self { numerator, denominator }
+    }
+
+    /// Add two fractions
+    pub fn add(self, other: Fraction) -> Fraction {
+        let num = self.numerator * other.denominator + other.numerator * self.denominator;
+        let den = self.denominator * other.denominator;
+        Fraction::new(num, den).reduce()
+    }
+
+    /// Subtract two fractions
+    pub fn subtract(self, other: Fraction) -> Fraction {
+        let num = self.numerator * other.denominator - other.numerator * self.denominator;
+        let den = self.denominator * other.denominator;
+        Fraction::new(num, den).reduce()
+    }
+
+    /// Multiply by another fraction
+    pub fn multiply_by(self, other: Fraction) -> Fraction {
+        Fraction::new(
+            self.numerator * other.numerator,
+            self.denominator * other.denominator,
+        ).reduce()
+    }
+
+    /// Divide by another fraction
+    pub fn divide_by(self, other: Fraction) -> Fraction {
+        assert!(other.numerator != 0, "Division by zero");
+        Fraction::new(
+            self.numerator * other.denominator,
+            self.denominator * other.numerator,
+        ).reduce()
+    }
+
+    /// Convert to integer (floor division)
+    pub fn to_int(&self) -> i64 {
+        self.numerator / self.denominator
+    }
+
+    /// Reduce the fraction using GCD
+    fn reduce(self) -> Fraction {
+        let g = gcd(self.numerator.abs(), self.denominator.abs());
+        let sign = if self.denominator < 0 { -1 } else { 1 };
+        Fraction {
+            numerator: sign * self.numerator / g,
+            denominator: self.denominator.abs() / g,
+        }
+    }
+}
+
+/// Greatest common divisor
+fn gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { gcd(b, a % b) }
+}
+
+/// Weight of a bundle inside a bundle (1/16)
+const BUNDLE_IN_BUNDLE_WEIGHT: Fraction = Fraction { numerator: 1, denominator: 16 };
+
+/// Calculate the total weight of bundle contents
+pub fn calculate_bundle_weight(contents: &[GeyserItemStack]) -> Fraction {
+    let mut weight = Fraction::ZERO;
+
+    for item in contents {
+        let item_weight = calculate_item_weight(item)
+            .multiply_by(Fraction::new(item.amount() as i64, 1));
+        weight = weight.add(item_weight);
+    }
+
+    weight
+}
+
+/// Calculate the weight of a single item
+fn calculate_item_weight(item: &GeyserItemStack) -> Fraction {
+    // If this item is a bundle itself
+    if item.bundle_data().is_some() {
+        let contents_weight = item.bundle_data()
+            .map(|d| calculate_bundle_weight(d.contents()))
+            .unwrap_or(Fraction::ZERO);
+        return BUNDLE_IN_BUNDLE_WEIGHT.add(contents_weight);
+    }
+
+    // TODO: Check for bees component (full weight if present)
+    // For now, use the standard weight formula
+    Fraction::new(1, item.max_stack_size() as i64)
+}
+
+/// Calculate how many of an item can fit in a bundle with the given weight
+pub fn capacity_for_item_stack(bundle_weight: &Fraction, item: &GeyserItemStack) -> usize {
+    let remaining = Fraction::ONE.subtract(*bundle_weight);
+    let item_weight = calculate_item_weight(item);
+
+    if item_weight.numerator == 0 {
+        return 0;
+    }
+
+    let capacity = remaining.divide_by(item_weight).to_int();
+    capacity.max(0) as usize
 }
 
 #[cfg(test)]

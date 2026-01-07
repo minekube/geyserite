@@ -11,6 +11,7 @@
 //! - And many more specialized containers
 
 pub mod base;
+pub mod bundle;
 
 // Re-exports
 pub use base::{
@@ -18,6 +19,7 @@ pub use base::{
     InventoryTranslatorRegistry, ItemStackRequestSlotData, PLAYER_INVENTORY_OFFSET,
     PLAYER_INVENTORY_SIZE,
 };
+pub use bundle::{handle_bundle_request, is_bundle_item, is_bundle_slot};
 
 // TODO: Port individual inventory translators
 // pub mod chest;

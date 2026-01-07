@@ -102,4 +102,25 @@ impl Registries {
         static INSTANCE: SoundRegistries = SoundRegistries;
         &INSTANCE
     }
+
+    /// Get a singleton instance for non-static method calls
+    pub fn instance() -> &'static Self {
+        static INSTANCE: Registries = Registries;
+        &INSTANCE
+    }
+
+    /// Check if an item is a bundle item
+    ///
+    /// TODO: When full item tag loading is implemented, this should check
+    /// if the item has the BUNDLES tag. For now, we check against known bundle IDs.
+    /// Bundle items in Minecraft 1.21+:
+    /// - minecraft:bundle (ID varies by version)
+    /// - minecraft:white_bundle, minecraft:orange_bundle, etc. (colored bundles)
+    pub fn is_bundle_item(&self, _java_id: i32) -> bool {
+        // TODO: Implement proper item tag checking
+        // For now, return false until we have the full item mappings loaded
+        // The bundle cache will still work, it just won't auto-detect bundles
+        // from item IDs. Bundles can be detected from their components instead.
+        false
+    }
 }

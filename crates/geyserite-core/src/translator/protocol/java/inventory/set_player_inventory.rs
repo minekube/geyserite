@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use bedrock_protocol_rs::packet::InventorySlotPacket;
 
 use crate::inventory::item_stack::GeyserItemStack;
+use crate::registry::Registries;
 use crate::session::GeyserSession;
 use crate::translator::item::ItemTranslator;
 use crate::translator::PacketTranslator;
@@ -61,16 +62,19 @@ impl PacketTranslator<ClientboundSetPlayerInventoryPacket> for JavaSetPlayerInve
         }
 
         // Create GeyserItemStack from packet contents
-        let new_item = match &packet.contents {
+        let mut new_item = match &packet.contents {
             Some(item) => GeyserItemStack::new(item.item_id, item.count),
             None => GeyserItemStack::EMPTY,
         };
 
+        // Initialize bundle cache if the item is a bundle
+        if let Some(ref item) = packet.contents {
+            let is_bundle = Registries::instance().is_bundle_item(item.item_id);
+            session.bundle_cache().write().initialize(&mut new_item, is_bundle);
+        }
+
         // Set the item in the player inventory
         session.player_inventory().write().set_item(slot, new_item.clone());
-
-        // TODO: Initialize bundle cache if the item is a bundle
-        // session.bundle_cache().initialize(&new_item);
 
         // Translate item to Bedrock format and send InventorySlotPacket
         let bedrock_item = ItemTranslator::translate_to_bedrock(session, &new_item);

@@ -151,8 +151,42 @@ impl PacketTranslator<ClientboundBlockEventPacket> for JavaBlockEventTranslator 
                 );
             }
             BlockEventType::Piston { direction, extending } => {
-                // Piston events are complex and require PistonCache
-                // TODO: Implement full piston support with PistonBlockEntity
+                // Piston events need PistonCache and PistonBlockEntity
+                // For now, register the piston with the cache for tracking
+                use crate::session::cache::{PistonAction, PistonDirection, PistonState};
+
+                let piston_direction = match direction {
+                    Direction::Down => PistonDirection::Down,
+                    Direction::Up => PistonDirection::Up,
+                    Direction::North => PistonDirection::North,
+                    Direction::South => PistonDirection::South,
+                    Direction::West => PistonDirection::West,
+                    Direction::East => PistonDirection::East,
+                };
+
+                let pos = (packet.x, packet.y, packet.z);
+
+                // Create or update piston state in cache
+                let mut piston_cache = session.piston_cache().write();
+
+                // Check if piston already exists
+                if let Some(existing) = piston_cache.get_piston(&pos) {
+                    // Update existing piston's action if different
+                    tracing::trace!(
+                        "Updating piston at {:?} from {:?} to {}",
+                        pos,
+                        existing.action,
+                        if *extending { "extending" } else { "retracting" }
+                    );
+                } else {
+                    // Create new piston state
+                    // Note: We don't have sticky piston info from block state here
+                    // In a full implementation, we'd query the block registry
+                    let sticky = false; // TODO: Get from block state
+                    let state = PistonState::new(pos, piston_direction, sticky, !*extending);
+                    piston_cache.set_piston(pos, state);
+                }
+
                 tracing::trace!(
                     "Piston {} at ({}, {}, {}) direction {:?}",
                     if *extending { "extending" } else { "retracting" },
@@ -161,6 +195,14 @@ impl PacketTranslator<ClientboundBlockEventPacket> for JavaBlockEventTranslator 
                     packet.z,
                     direction
                 );
+
+                // TODO: Full implementation requires:
+                // 1. Create PistonBlockEntity to track affected blocks
+                // 2. Find blocks that will be pushed/pulled
+                // 3. Remove blocks from their positions
+                // 4. Create moving block entities
+                // 5. Handle player collision with moving blocks
+                // 6. Place blocks at final positions
             }
             BlockEventType::DecoratedPot { wobble_positive } => {
                 // Decorated pot wobble - requires BlockEntityDataPacket with NBT

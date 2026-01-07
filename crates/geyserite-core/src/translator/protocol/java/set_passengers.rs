@@ -76,17 +76,25 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
                     vehicle_geyser_id,
                     packet.entity_id
                 );
-                // TODO: Set player vehicle
-                // TODO: Confirm teleport before mounting
+                // Set player vehicle reference
+                session.player_entity().set_vehicle(Some(vehicle_geyser_id));
             }
-
-            // TODO: Update passenger's vehicle reference
-            // TODO: Update rider rotation lock
-            // TODO: Update mount offset
         }
 
-        // TODO: Handle passengers that were removed
-        // This requires tracking previous passengers which needs entity state
+        // Handle empty passenger list (all passengers dismounted)
+        if packet.passenger_ids.is_empty() {
+            // Check if player was on this vehicle
+            if session.player_entity().vehicle() == Some(vehicle_geyser_id) {
+                session.player_entity().set_vehicle(None);
+                tracing::debug!(
+                    "Player dismounted from vehicle {} (entity {})",
+                    vehicle_geyser_id,
+                    packet.entity_id
+                );
+            }
+            // Send Remove link for the vehicle to clear any remaining passengers client-side
+            // In a full implementation, we'd track previous passengers per entity
+        }
 
         tracing::trace!(
             "SetPassengers: vehicle={} (geyser {}), {} passengers",

@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 use geyserite_api::GeyserConnection;
 
-use super::cache::{AdvancementsCache, BookEditCache, BossBarCache, ChunkCache, DialogManager, EntityCache, EntityEffectCache, PreferencesCache, RegistryCache, Scoreboard, SkullCache, StructureBlockCache, TagCache, WaypointCache, WorldBorder, WorldCache};
+use super::cache::{AdvancementsCache, BookEditCache, BossBarCache, BundleCache, ChunkCache, DialogManager, EntityCache, EntityEffectCache, LodestoneCache, PistonCache, PreferencesCache, RegistryCache, Scoreboard, SkullCache, StructureBlockCache, TagCache, WaypointCache, WorldBorder, WorldCache};
 use crate::entity::{Entity, SessionPlayerEntity};
 use crate::inventory::{Inventory, InventoryHolder, PlayerInventory};
 use crate::network::{DownstreamSession, UpstreamSession};
@@ -245,6 +245,12 @@ pub struct GeyserSession {
     registry_cache: RwLock<RegistryCache>,
     /// Skull cache for custom player head entities
     skull_cache: RwLock<SkullCache>,
+    /// Bundle cache for managing bundle item contents
+    bundle_cache: RwLock<BundleCache>,
+    /// Piston cache for managing piston animations and player collisions
+    piston_cache: RwLock<PistonCache>,
+    /// Lodestone cache for compass tracking
+    lodestone_cache: RwLock<LodestoneCache>,
     /// Known commands from the server (Java Brigadier command tree)
     /// Stored for potential future use (autocomplete, validation, etc.)
     known_commands: RwLock<Option<(Vec<crate::translator::protocol::java::commands::CommandNode>, i32)>>,
@@ -434,6 +440,9 @@ impl GeyserSession {
             preferences_cache: RwLock::new(PreferencesCache::new()),
             registry_cache: RwLock::new(RegistryCache::new()),
             skull_cache: RwLock::new(SkullCache::default()),
+            bundle_cache: RwLock::new(BundleCache::new()),
+            piston_cache: RwLock::new(PistonCache::new()),
+            lodestone_cache: RwLock::new(LodestoneCache::new()),
             known_commands: RwLock::new(None),
             player_inventory: RwLock::new(PlayerInventory::new()),
             open_inventory: RwLock::new(None),
@@ -1930,6 +1939,27 @@ impl GeyserSession {
         &self.skull_cache
     }
 
+    /// Get the bundle cache
+    ///
+    /// Manages bundle item contents and their Bedrock container IDs.
+    pub fn bundle_cache(&self) -> &RwLock<BundleCache> {
+        &self.bundle_cache
+    }
+
+    /// Get the piston cache
+    ///
+    /// Manages piston block entities and player collisions.
+    pub fn piston_cache(&self) -> &RwLock<PistonCache> {
+        &self.piston_cache
+    }
+
+    /// Get the lodestone cache
+    ///
+    /// Manages lodestone compass tracking positions.
+    pub fn lodestone_cache(&self) -> &RwLock<LodestoneCache> {
+        &self.lodestone_cache
+    }
+
     /// Check if there's a pending book edit and try to send it
     ///
     /// Based on Java's `getBookEditCache().checkForSend()` pattern.
@@ -2221,75 +2251,89 @@ impl GeyserSession {
     ///
     /// Based on Java's LodestoneCache.getPos() method.
     /// Returns None if the tracking ID is not found.
-    pub fn get_lodestone_position(
-        &self,
-        tracking_id: i32,
-    ) -> Option<crate::translator::protocol::bedrock::position_tracking_db_client_request::LodestonePos>
-    {
-        // TODO: Implement lodestone cache
-        // This requires:
-        // 1. Storing lodestone positions when items are received
-        // 2. Looking up by tracking ID
-        // For now, return None (position not found)
-        None
+    /// The entry is removed from the cache after retrieval.
+    pub fn get_lodestone_position(&self, tracking_id: i32) -> Option<super::cache::LodestonePos> {
+        self.lodestone_cache.write().get_pos(tracking_id)
     }
 
-    /// Store a lodestone position
+    /// Store a lodestone position and return its tracking ID
     ///
     /// Based on Java's LodestoneCache.store() method.
-    /// Called when lodestone compass item is received/updated.
-    pub fn store_lodestone_position(
+    /// Called when translating lodestone compass item data.
+    /// Returns the tracking ID assigned to this position.
+    pub fn store_lodestone_position(&self, x: i32, y: i32, z: i32, dimension: &str) -> i32 {
+        self.lodestone_cache.write().store(x, y, z, dimension)
+    }
+
+    /// Cache a lodestone from an inventory item
+    ///
+    /// Based on Java's LodestoneCache.cacheInventoryItem() method.
+    /// This minimizes Bedrock's "pop-in" effect by reusing existing tracking IDs.
+    /// Returns the tracking ID assigned to this position.
+    pub fn cache_lodestone_inventory_item(
         &self,
-        tracking_id: i32,
+        item_net_id: i32,
         x: i32,
         y: i32,
         z: i32,
         dimension: &str,
-    ) {
-        // TODO: Implement lodestone cache storage
-        tracing::trace!(
-            "Store lodestone: id={}, pos=({}, {}, {}) in {}",
-            tracking_id,
-            x,
-            y,
-            z,
-            dimension
-        );
+    ) -> i32 {
+        self.lodestone_cache
+            .write()
+            .cache_inventory_item(item_net_id, x, y, z, dimension)
+    }
+
+    /// Remove an item from the lodestone cache
+    ///
+    /// Called when an item is removed from inventory.
+    pub fn remove_lodestone_item(&self, item_net_id: i32) {
+        self.lodestone_cache.write().remove_item(item_net_id);
     }
 
     /// Send a lodestone position update to the Bedrock client
     ///
     /// Sends PositionTrackingDBServerBroadcastPacket with UPDATE action.
-    pub fn send_lodestone_update(
-        &self,
-        tracking_id: i32,
-        pos: &crate::translator::protocol::bedrock::position_tracking_db_client_request::LodestonePos,
-    ) {
-        // TODO: Implement lodestone update broadcast
-        // This requires building PositionTrackingDBServerBroadcastPacket with:
-        // - action: Update
-        // - id: PositionTrackingId with tracking_id
-        // - position_tracking_data: NBT compound with dim, id, version, status, pos
-        tracing::trace!(
-            "Lodestone update stub: id={}, pos=({}, {}, {}) in {}",
+    /// Based on Java's BedrockPositionTrackingDBClientRequestTranslator.
+    pub fn send_lodestone_update(&self, tracking_id: i32, pos: &super::cache::LodestonePos) {
+        use bedrock_protocol_rs::packet::PositionTrackingDBServerBroadcastPacket;
+
+        // Convert Java dimension to Bedrock dimension ID
+        let bedrock_dim = crate::util::dimension::java_to_bedrock(&pos.dimension);
+
+        // Build the NBT tag with position data
+        let tag = PositionTrackingDBServerBroadcastPacket::build_position_tag(
+            tracking_id,
+            bedrock_dim,
+            pos.x,
+            pos.y,
+            pos.z,
+        );
+
+        let packet = PositionTrackingDBServerBroadcastPacket::new_update(tracking_id, tag);
+        self.send_packet(&packet);
+
+        tracing::debug!(
+            "Sent lodestone update: id={}, pos=({}, {}, {}) in {} (bedrock_dim={})",
             tracking_id,
             pos.x,
             pos.y,
             pos.z,
-            pos.dimension
+            pos.dimension,
+            bedrock_dim
         );
     }
 
     /// Send a lodestone not found response to the Bedrock client
     ///
     /// Sends PositionTrackingDBServerBroadcastPacket with NOT_FOUND action.
+    /// Based on Java's BedrockPositionTrackingDBClientRequestTranslator.
     pub fn send_lodestone_not_found(&self, tracking_id: i32) {
-        // TODO: Implement lodestone not found broadcast
-        // This requires building PositionTrackingDBServerBroadcastPacket with:
-        // - action: NotFound
-        // - id: PositionTrackingId with tracking_id
-        // - position_tracking_data: empty compound
-        tracing::trace!("Lodestone not found stub: id={}", tracking_id);
+        use bedrock_protocol_rs::packet::PositionTrackingDBServerBroadcastPacket;
+
+        let packet = PositionTrackingDBServerBroadcastPacket::new_not_found(tracking_id);
+        self.send_packet(&packet);
+
+        tracing::debug!("Sent lodestone not found: id={}", tracking_id);
     }
 
     // ==================== Recipe Book ====================

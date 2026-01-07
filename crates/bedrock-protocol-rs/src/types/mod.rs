@@ -96,6 +96,9 @@ pub enum ProtocolError {
 
     #[error("Unknown packet ID: {0}")]
     UnknownPacket(u32),
+
+    #[error("NBT error: {0}")]
+    NbtError(String),
 }
 
 /// Result type for protocol operations

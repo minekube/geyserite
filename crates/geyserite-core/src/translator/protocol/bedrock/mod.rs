@@ -141,10 +141,7 @@ pub use network_stack_latency::BedrockNetworkStackLatencyTranslator;
 pub use modal_form_response::BedrockModalFormResponseTranslator;
 
 // Position tracking/crafter translators
-pub use position_tracking_db_client_request::{
-    BedrockPositionTrackingDbClientRequestTranslator,
-    ServerboundPositionTrackingDbClientRequestPacket, TrackingDbAction,
-};
+pub use position_tracking_db_client_request::BedrockPositionTrackingDbClientRequestTranslator;
 pub use toggle_crafter_slot_request::{
     BedrockToggleCrafterSlotRequestTranslator, ServerboundToggleCrafterSlotRequestPacket,
 };

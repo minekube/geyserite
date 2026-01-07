@@ -31,6 +31,9 @@ derive_more = { version = "1.0", features = ["from", "display"] }
 # Proc macros for 3-tier serialization system
 bedrock-protocol-macros = { path = "../bedrock-protocol-macros" }
 
+# NBT support (from forked nbtx)
+nbtx = { path = "../bedrock/nbtx" }
+
 # RakNet networking (with tokio async runtime)
 rak-rs = { version = "0.3.3", default-features = false, features = ["async_tokio", "mcpe"] }
 

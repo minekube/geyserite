@@ -10,21 +10,12 @@ use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use bedrock_protocol_rs::packet::PositionTrackingDBClientRequestPacket;
 
-/// Request action (legacy export)
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TrackingDbAction {
-    /// Query a tracked position
-    Query,
-}
-
-/// Legacy packet type
-#[derive(Debug, Clone)]
-pub struct ServerboundPositionTrackingDbClientRequestPacket {
-    pub action: TrackingDbAction,
-    pub tracking_id: i32,
-}
-
 /// Translator for Bedrock position tracking DB client request packets
+///
+/// When a Bedrock client wants to find a lodestone compass position,
+/// it sends a PositionTrackingDBClientRequestPacket with a tracking ID.
+/// We look up the position in the lodestone cache and respond with either
+/// an UPDATE (position found) or NOT_FOUND broadcast packet.
 pub struct BedrockPositionTrackingDbClientRequestTranslator;
 
 impl PacketTranslator<PositionTrackingDBClientRequestPacket>
@@ -34,39 +25,19 @@ impl PacketTranslator<PositionTrackingDBClientRequestPacket>
         let tracking_id = packet.tracking_id;
 
         // Query the lodestone cache for this tracking ID
-        // In a full implementation, this would look up stored lodestone positions
         let lodestone_pos = session.get_lodestone_position(tracking_id);
 
         match lodestone_pos {
             Some(pos) => {
                 // Found the lodestone position - send UPDATE broadcast
                 session.send_lodestone_update(tracking_id, &pos);
-
-                tracing::debug!(
-                    "Sent lodestone position update: id={}, pos=({}, {}, {}) in {:?}",
-                    tracking_id,
-                    pos.x,
-                    pos.y,
-                    pos.z,
-                    pos.dimension
-                );
             }
             None => {
                 // Position not found - send NOT_FOUND broadcast
                 session.send_lodestone_not_found(tracking_id);
-                tracing::debug!("Lodestone position not found: id={}", tracking_id);
             }
         }
     }
-}
-
-/// Lodestone position data
-#[derive(Debug, Clone)]
-pub struct LodestonePos {
-    pub x: i32,
-    pub y: i32,
-    pub z: i32,
-    pub dimension: String,
 }
 
 impl BedrockPositionTrackingDbClientRequestTranslator {
@@ -84,13 +55,12 @@ impl Default for BedrockPositionTrackingDbClientRequestTranslator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bedrock_protocol_rs::packet::PositionTrackingAction;
 
     #[test]
-    fn test_tracking_request() {
-        let packet = ServerboundPositionTrackingDbClientRequestPacket {
-            action: TrackingDbAction::Query,
-            tracking_id: 1,
-        };
-        assert_eq!(packet.action, TrackingDbAction::Query);
+    fn test_packet_creation() {
+        let packet = PositionTrackingDBClientRequestPacket::new(123);
+        assert_eq!(packet.action, PositionTrackingAction::Query);
+        assert_eq!(packet.tracking_id, 123);
     }
 }

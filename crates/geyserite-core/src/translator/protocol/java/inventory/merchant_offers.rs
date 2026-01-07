@@ -247,15 +247,24 @@ impl PacketTranslator<ClientboundMerchantOffersPacket> for JavaMerchantOffersTra
 
         // Get entity IDs
         let player_id = session.player_entity().geyser_id() as i64;
-        // TODO: Get trader entity ID from MerchantContainer when implemented
-        let trader_id = 0i64; // Placeholder - needs inventory holder tracking
+
+        // Get trader entity ID and title from the open inventory
+        let (trader_id, title) = {
+            let open_inv = session.open_inventory();
+            if let Some(ref holder) = *open_inv {
+                let inv = holder.inventory();
+                (inv.holder_id(), inv.title().to_string())
+            } else {
+                (0i64, String::new())
+            }
+        };
 
         // Build and send UpdateTradePacket
         let mut update_trade = UpdateTradePacket::with_trader(
             packet.container_id as i8,
             trader_id,
             player_id,
-            "", // TODO: Get from MerchantContainer title
+            &title,
         );
         update_trade.container_type = TradeContainerType::Trading;
         update_trade.trade_tier = trade_tier;

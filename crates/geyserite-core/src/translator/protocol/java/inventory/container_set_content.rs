@@ -4,6 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/inventory/JavaContainerSetContentTranslator.java
 
 use crate::inventory::GeyserItemStack;
+use crate::registry::Registries;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -56,7 +57,12 @@ impl PacketTranslator<ClientboundContainerSetContentPacket> for JavaContainerSet
                 return;
             }
 
-            let item = convert_item_stack(java_item);
+            let mut item = convert_item_stack(java_item);
+
+            // Initialize bundle data if this is a bundle item
+            let is_bundle = Registries::instance().is_bundle_item(java_item.id);
+            session.bundle_cache().write().initialize(&mut item, is_bundle);
+
             holder.set_item(i, item);
         }
 
@@ -68,7 +74,12 @@ impl PacketTranslator<ClientboundContainerSetContentPacket> for JavaContainerSet
 
         // Update cursor item
         if let Some(ref cursor_item) = packet.carried_item {
-            let cursor = convert_item_stack(cursor_item);
+            let mut cursor = convert_item_stack(cursor_item);
+
+            // Initialize bundle data if cursor is a bundle
+            let is_bundle = Registries::instance().is_bundle_item(cursor_item.id);
+            session.bundle_cache().write().initialize(&mut cursor, is_bundle);
+
             session.player_inventory_mut().set_cursor(cursor);
         }
     }
