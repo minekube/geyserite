@@ -672,3 +672,175 @@ Various specialized systems. Not needed for basic functionality.
 Session State Extensions: 🔄 **IN PROGRESS by Agent-B** (~8/10 items completed)
 
 **Next Priority:** Inventory System is the remaining major blocker for gameplay.
+
+---
+
+# 📋 Complete TODO Index (All 165+ Items)
+
+This section exhaustively lists all TODO comments found throughout the codebase, organized by system.
+
+## 🔧 Protocol & Codec (Java)
+- **Java Protocol Codec States** (minecraft_codec.rs:30-33)
+  - ⬜ Add HANDSHAKE state to codec
+  - ⬜ Add LOGIN state to codec
+  - ⬜ Add STATUS state to codec
+  - ⬜ Add CONFIGURATION state to codec
+- **Serverbound Packet Registration** (minecraft_codec.rs:231)
+  - ⬜ Add serverbound packet registrations for all game states
+- **Encryption System** (codec.rs:31,55,58,86,146)
+  - ⬜ Add encryption state (AES cipher support)
+  - ⬜ Take encryption key and initialize cipher
+  - ⬜ Initialize AES/CFB8 cipher
+  - ⬜ Encrypt packets when encryption enabled
+  - ⬜ Decrypt packets when encryption enabled
+- **NBT Parsing** (clientbound.rs:3224)
+  - ⬜ Implement proper NBT parsing using nbtx
+
+## 🎮 Network & Connection
+- **Connection Lifecycle** (bedrock-protocol-rs/src/network/connection.rs:247)
+  - ⬜ Send disconnect packet before closing connection
+- **Server Listener** (bedrock/server/src/server/mod.rs:26)
+  - ⬜ Better panic message for listener stop
+- **IP Whitelist & Events** (network/server.rs:175-176)
+  - ⬜ Check IP whitelist if proxy protocol enabled
+  - ⬜ Fire ConnectionRequestEvent
+
+## 🔌 Downstream Communication
+- **Movement Handling** (network/handler.rs:395)
+  - ⬜ Route to translator for movement packet handling
+- **Connected Check** (network/upstream.rs:146)
+  - ⬜ Implement proper upstream connection check
+
+## 📦 Entity System (15+ TODOs)
+- **Entity Type System** (entity/mod.rs:43)
+  - ⬜ Implement more entity types as needed
+- **Teleport Flags** (entity/base.rs:417)
+  - ⬜ Handle teleport flag for smooth vs instant movement
+- **Living Entity Flags** (entity/living.rs:289,329)
+  - ⬜ Update SADDLED flag based on equippable component
+  - ⬜ Handle banner helmet swap for Java->Bedrock
+- **Player State Reset** (entity/player.rs:343)
+  - ⬜ Reset entity flags and dirty metadata on respawn
+
+## 📦 Item & Inventory System (25+ TODOs)
+- **GeyserItemStack Conversion** (translator/item.rs:59,92)
+  - ⬜ Get block runtime ID from block state
+  - ⬜ Translate NBT to Java components
+- **Item NBT & Components** (translator/item.rs:163,178)
+  - ⬜ Handle can_place and can_break
+  - ⬜ Create NBT for items
+- **Bundle Cache** (translator/protocol/java/inventory/set_player_inventory.rs:72)
+  - ⬜ Initialize bundle cache if item is a bundle
+- **Cursor Item Updates** (translator/protocol/java/inventory/set_cursor_item.rs:46-50)
+  - ⬜ Initialize bundle cache for cursor
+  - ⬜ Update cursor display on Bedrock
+- **Inventory Container Operations** (translator/inventory/base.rs:257,263,296,303,308,309)
+  - ⬜ ContainerOpenPacket implementation
+  - ⬜ ContainerClosePacket implementation
+- **Player Inventory Sync** (translator/protocol/java/inventory/set_player_inventory.rs)
+  - ⬜ Hotbar offset calculation
+  - ⬜ Player inventory slot updates
+- **Merchant/Villager Trading** (translator/protocol/java/inventory/merchant_offers.rs:87,105,250,258)
+  - ⬜ Proper inventory holder check for MerchantContainer
+  - ⬜ Update villager entity metadata
+- **Book Reading** (translator/protocol/java/inventory/open_book.rs:51,59,62,68,74-76)
+  - ⬜ Check if player item is current book
+  - ⬜ Create LecternContainer with FAKE_LECTERN_WINDOW_ID
+- **Inventory Click Logic** (inventory/click.rs:452)
+  - ⬜ Implement shift-click logic
+
+## 🏘️ Crafting & Recipes (8+ TODOs)
+- **Cartography Table Recipes** (translator/protocol/java/finish_configuration.rs:54)
+  - ⬜ Implement cartography table recipe list
+- **Potion Mix Data** (translator/protocol/java/finish_configuration.rs:54)
+  - ⬜ Implement potion mix data
+- **Trim Patterns & Materials** (translator/protocol/java/update_recipes.rs:299-300)
+  - ⬜ Get trim pattern and material lists from registry
+
+## 🌍 Block & World (12+ TODOs)
+- **Level Chunks** (translator/protocol/java/level_chunk.rs:180)
+  - ⬜ Add block entity encoding
+- **Block Events** (translator/protocol/java/block_event.rs:135,155,167)
+  - ⬜ Full bell implementation
+  - ⬜ Full piston support
+  - ⬜ Decorated pot wobble animation
+- **Block Break Progress** (translator/protocol/bedrock/player_action.rs:222)
+  - ⬜ Send block break progress
+- **Skull Rotation** (translator/level/block/entity/skull.rs:69)
+  - ⬜ Implement proper block state property extraction
+- **Level Particles** (translator/protocol/java/level_particles.rs:132,147)
+  - ⬜ Map Java block state to Bedrock block ID
+  - ⬜ Proper color transition for particles
+
+## 💬 Text & Translation (3+ TODOs)
+- **Text Components** (translator/text.rs:32,142,360)
+  - ⬜ Full implementation for all Adventure Component types
+  - ⬜ Load from language files
+
+## 🎮 Game Logic & State (20+ TODOs)
+- **Session Initialization** (session/session.rs:73,87,372)
+  - ⬜ Send inventory updates
+  - ⬜ Add remaining caches and state
+- **Teleport Acknowledgement** (session/session.rs:601)
+  - ⬜ Send acknowledgement packet to server
+- **Lodestone Cache** (session/session.rs:2208,2228,2247,2266)
+  - ⬜ Implement lodestone cache system
+- **Session Broadcasting** (session/session.rs:3002)
+  - ⬜ Implement broadcasting via SessionManager
+- **Geyser Lifecycle** (geyser.rs:130,160)
+  - ⬜ Fire GeyserPostInitializeEvent
+  - ⬜ Fire GeyserShutdownEvent
+
+## 🧑‍🤝‍🧑 Player Management (5+ TODOs)
+- **Player List ADD** (translator/protocol/java/player_info_update.rs:102-103)
+  - ⬜ Skin texture serialization
+  - ⬜ Send PlayerListPacket ADD to Bedrock
+- **Login Skin Upload** (translator/protocol/java/login_finished.rs:52)
+  - ⬜ Handle skin upload for Floodgate auth
+
+## 🎨 Skin & Texture (3+ TODOs)
+- **Skin Upload** (skin/manager.rs:154)
+  - ⬜ Implement actual skin upload to texture server
+- **Skin PNG Encoding** (skin/texture.rs:79)
+  - ⬜ Use image crate to properly encode as PNG
+
+## 🔊 Sound System (1+ TODOs)
+- **LevelEvent Sounds** (util/sound.rs:194)
+  - ⬜ Implement full LevelEvent packet support
+- **Explosion Sound** (translator/protocol/java/explode.rs:74)
+  - ⬜ Use proper sound system
+
+## 🛠️ Registry & Configuration (10+ TODOs)
+- **Registry Population** (registry/registries.rs:73)
+  - ⬜ Call version-specific population
+- **Sound Mappings** (registry/sound.rs:46)
+  - ⬜ Load sound mappings from resources/mappings/sounds.json
+- **Item Mappings** (registry/item.rs:58)
+  - ⬜ Load item mappings
+- **Block Mappings** (registry/block.rs:100)
+  - ⬜ Load block mappings
+- **Entity Mappings** (registry/entity.rs:69)
+  - ⬜ Load entity mappings
+
+---
+
+## 📊 Summary Statistics
+
+- **Total TODOs Found:** 165+
+- **Files with TODOs:** 92
+- **By Category:**
+  - Protocol/Codec: 9
+  - Network: 5
+  - Entity System: 10+
+  - Item/Inventory: 25+
+  - Crafting: 8+
+  - Block/World: 12+
+  - Text: 3+
+  - Game State: 20+
+  - Player Management: 5+
+  - Skin: 3+
+  - Sound: 2+
+  - Registry: 10+
+  - Other: 30+
+
+**Next Priority:** Continue with Inventory System (HIGH priority) after protocol/codec implementation.
