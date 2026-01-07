@@ -82,8 +82,11 @@ impl DialogManager {
     }
 
     /// Tick the dialog manager (for animations, timeouts, etc.)
+    ///
+    /// Currently a no-op. Dialogs in Geyser don't need active ticking -
+    /// they respond to user input via form responses.
     pub fn tick(&mut self) {
-        // TODO: Implement dialog ticking if needed
+        // No-op: dialogs are event-driven, not tick-driven
     }
 }
 

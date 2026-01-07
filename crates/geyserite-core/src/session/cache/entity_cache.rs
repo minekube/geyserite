@@ -319,11 +319,13 @@ impl EntityCache {
     }
 
     /// Tick all tickable entities
+    ///
+    /// Currently a no-op. Entity ticking would be needed for:
+    /// - ItemFrame/Painting visibility updates
+    /// - Armor stand pose animations
+    /// Most entities are updated via Java protocol packets rather than ticking.
     pub fn tick(&self) {
-        // TODO: Implement entity ticking
-        // for entity in &self.tickable_entities {
-        //     entity.tick();
-        // }
+        // No-op: entity updates come from Java server packets
     }
 }
 
