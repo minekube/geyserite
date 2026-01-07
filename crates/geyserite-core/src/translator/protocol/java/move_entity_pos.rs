@@ -9,7 +9,6 @@ use bedrock_protocol_rs::packet::{MoveEntityDeltaFlag, MoveEntityDeltaPacket};
 
 use geyserite_protocol_java::packets::clientbound::ClientboundMoveEntityPosPacket;
 
-use crate::entity::Entity;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 

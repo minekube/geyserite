@@ -37,7 +37,7 @@ pub use scoreboard::{
     ScoreboardPosition, Team,
 };
 pub use structure_block::StructureBlockCache;
-pub use tag_cache::TagCache;
+pub use tag_cache::{item_tags, registry as tag_registry, TagCache};
 pub use waypoint_cache::{Waypoint, WaypointCache, WaypointColor, WaypointOperation, WaypointType};
 pub use preferences::{CooldownType, PreferencesCache};
 pub use registry::{

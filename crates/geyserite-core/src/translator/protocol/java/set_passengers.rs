@@ -8,7 +8,6 @@
 
 use bedrock_protocol_rs::packet::{EntityLinkData, EntityLinkType, SetEntityLinkPacket};
 
-use crate::entity::Entity;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 

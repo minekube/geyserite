@@ -9,7 +9,7 @@ use bedrock_protocol_rs::packet::{EntityEventPacket, EntityEventType, SetEntityD
 use bedrock_protocol_rs::types::EntityFlag as BedrockEntityFlag;
 use geyserite_protocol_java::packets::ClientboundSetEntityLinkPacket;
 
-use crate::entity::{Entity, EntityFlag};
+use crate::entity::EntityFlag;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 

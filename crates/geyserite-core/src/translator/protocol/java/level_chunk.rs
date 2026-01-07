@@ -20,7 +20,7 @@ use crate::level::chunk::{BlockStorage, GeyserChunkSection, BLOCK_STORAGE_SIZE};
 use crate::registry::BlockMappings;
 use crate::translator::level::BiomeTranslator;
 use crate::translator::level::block::entity::{
-    BlockEntityNbtBuilder, BlockEntityType, get_block_entity_translator, from_java_block_entity_type,
+    BlockEntityNbtBuilder, get_block_entity_translator, from_java_block_entity_type,
 };
 use crate::util::chunk::{index_yzx_to_xzy, EMPTY_BIOME_DATA};
 

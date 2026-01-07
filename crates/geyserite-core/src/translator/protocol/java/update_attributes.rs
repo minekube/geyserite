@@ -5,7 +5,7 @@
 //!
 //! This translator handles attribute updates for living entities (health, speed, etc.).
 
-use crate::entity::{BedrockAttribute, Entity, GeyserAttributeType};
+use crate::entity::{BedrockAttribute, GeyserAttributeType};
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 

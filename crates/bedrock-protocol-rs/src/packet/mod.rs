@@ -35,6 +35,7 @@ mod clientbound_map_item_data;
 mod command_request;
 mod container_close;
 mod container_open;
+mod container_set_data;
 mod container_registry_cleanup;
 mod crafting_data;
 mod creative_content;
@@ -186,6 +187,7 @@ pub use clientbound_map_item_data::{ClientboundMapItemDataPacket, MapDecoration,
 pub use command_request::{CommandOriginData, CommandOriginType, CommandRequestPacket};
 pub use container_close::ContainerClosePacket;
 pub use container_open::{ContainerOpenPacket, ContainerType};
+pub use container_set_data::{ContainerSetDataPacket, furnace, brewing_stand};
 pub use container_registry_cleanup::ContainerRegistryCleanupPacket;
 pub use crafting_data::{
     ContainerMixData, CraftingDataPacket, CraftingDataType, MaterialReducer,
@@ -399,8 +401,9 @@ pub enum BedrockPacketType {
     ContainerClose = 47,
     InventoryContent = 49,
     InventorySlot = 50,
+    ContainerSetData = 51,
 
-    // More packets (51-100)
+    // More packets (52-100)
     CraftingData = 52,
     AdventureSettings = 55,
     BlockEntityData = 56,

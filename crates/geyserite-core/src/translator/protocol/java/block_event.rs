@@ -153,7 +153,7 @@ impl PacketTranslator<ClientboundBlockEventPacket> for JavaBlockEventTranslator 
             BlockEventType::Piston { direction, extending } => {
                 // Piston events need PistonCache and PistonBlockEntity
                 // For now, register the piston with the cache for tracking
-                use crate::session::cache::{PistonAction, PistonDirection, PistonState};
+                use crate::session::cache::{PistonDirection, PistonState};
 
                 let piston_direction = match direction {
                     Direction::Down => PistonDirection::Down,

@@ -251,9 +251,6 @@ pub enum Rotation {
 ///
 /// This allows the Bedrock client to properly show the structure bounds.
 fn handle_structure_block(session: &GeyserSession, packet: &ClientboundBlockEntityDataPacket) {
-    use bedrock_protocol_rs::packet::{StructureTemplateDataResponsePacket, StructureTemplateResponseType};
-    use std::collections::HashMap;
-
     // Must be in creative mode
     if session.game_mode() != 1 {
         return;

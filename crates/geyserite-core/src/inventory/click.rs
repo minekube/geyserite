@@ -7,7 +7,6 @@
 use std::collections::{HashMap, HashSet};
 use super::item_stack::{can_stack, GeyserItemStack};
 use super::slot::SlotType;
-use crate::session::cache::BundleData;
 
 /// Slot index for clicking outside the inventory window
 pub const OUTSIDE_SLOT: i32 = -999;

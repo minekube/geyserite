@@ -16,7 +16,7 @@
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use std::any::Any;
 
-use crate::packet::set_entity_link::{EntityLinkData, EntityLinkType};
+use crate::packet::set_entity_link::EntityLinkData;
 use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
 use crate::types::{EntityDataMap, ProtocolError, VarIntRead, VarIntWrite};
 
@@ -386,6 +386,7 @@ impl VersionedPacket for AddEntityPacket {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::packet::set_entity_link::EntityLinkType;
     use crate::types::EntityDataMap;
 
     #[test]

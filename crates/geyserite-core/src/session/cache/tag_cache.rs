@@ -36,6 +36,105 @@ pub mod registry {
     }
 }
 
+/// Predefined item tags
+///
+/// Ported from: org/geysermc/geyser/session/cache/tags/ItemTag.java
+pub mod item_tags {
+    use super::ResourceKey;
+
+    pub fn bundles() -> ResourceKey {
+        ResourceKey::minecraft("bundles")
+    }
+
+    pub fn wool() -> ResourceKey {
+        ResourceKey::minecraft("wool")
+    }
+
+    pub fn planks() -> ResourceKey {
+        ResourceKey::minecraft("planks")
+    }
+
+    pub fn logs() -> ResourceKey {
+        ResourceKey::minecraft("logs")
+    }
+
+    pub fn signs() -> ResourceKey {
+        ResourceKey::minecraft("signs")
+    }
+
+    pub fn boats() -> ResourceKey {
+        ResourceKey::minecraft("boats")
+    }
+
+    pub fn arrows() -> ResourceKey {
+        ResourceKey::minecraft("arrows")
+    }
+
+    pub fn swords() -> ResourceKey {
+        ResourceKey::minecraft("swords")
+    }
+
+    pub fn axes() -> ResourceKey {
+        ResourceKey::minecraft("axes")
+    }
+
+    pub fn pickaxes() -> ResourceKey {
+        ResourceKey::minecraft("pickaxes")
+    }
+
+    pub fn shovels() -> ResourceKey {
+        ResourceKey::minecraft("shovels")
+    }
+
+    pub fn hoes() -> ResourceKey {
+        ResourceKey::minecraft("hoes")
+    }
+
+    pub fn beds() -> ResourceKey {
+        ResourceKey::minecraft("beds")
+    }
+
+    pub fn banners() -> ResourceKey {
+        ResourceKey::minecraft("banners")
+    }
+
+    pub fn candles() -> ResourceKey {
+        ResourceKey::minecraft("candles")
+    }
+
+    pub fn flowers() -> ResourceKey {
+        ResourceKey::minecraft("flowers")
+    }
+
+    pub fn fishes() -> ResourceKey {
+        ResourceKey::minecraft("fishes")
+    }
+
+    pub fn shulker_boxes() -> ResourceKey {
+        ResourceKey::minecraft("shulker_boxes")
+    }
+
+    pub fn skulls() -> ResourceKey {
+        ResourceKey::minecraft("skulls")
+    }
+
+    pub fn trimmable_armor() -> ResourceKey {
+        ResourceKey::minecraft("trimmable_armor")
+    }
+
+    pub fn decorated_pot_sherds() -> ResourceKey {
+        ResourceKey::minecraft("decorated_pot_sherds")
+    }
+
+    pub fn piglin_loved() -> ResourceKey {
+        ResourceKey::minecraft("piglin_loved")
+    }
+
+    pub fn beacon_payment_items() -> ResourceKey {
+        ResourceKey::minecraft("beacon_payment_items")
+    }
+}
+
 /// Tag cache
 ///
 /// Stores tags from the server, organized by registry and tag name.
@@ -127,6 +226,43 @@ impl TagCache {
     /// Check if an item ID is in a tag
     pub fn is_item_in_tag(&self, tag: &ResourceKey, item_id: i32) -> bool {
         self.is_in_tag(&registry::item(), tag, item_id)
+    }
+
+    /// Check if an item is a bundle
+    ///
+    /// This uses the "bundles" item tag to determine if an item type is a bundle.
+    pub fn is_bundle(&self, item_id: i32) -> bool {
+        self.is_item_in_tag(&item_tags::bundles(), item_id)
+    }
+
+    /// Check if an item is a shulker box
+    pub fn is_shulker_box(&self, item_id: i32) -> bool {
+        self.is_item_in_tag(&item_tags::shulker_boxes(), item_id)
+    }
+
+    /// Check if an item is a bed
+    pub fn is_bed(&self, item_id: i32) -> bool {
+        self.is_item_in_tag(&item_tags::beds(), item_id)
+    }
+
+    /// Check if an item is a banner
+    pub fn is_banner(&self, item_id: i32) -> bool {
+        self.is_item_in_tag(&item_tags::banners(), item_id)
+    }
+
+    /// Check if an item is a skull
+    pub fn is_skull(&self, item_id: i32) -> bool {
+        self.is_item_in_tag(&item_tags::skulls(), item_id)
+    }
+
+    /// Check if an item is trimmable armor
+    pub fn is_trimmable_armor(&self, item_id: i32) -> bool {
+        self.is_item_in_tag(&item_tags::trimmable_armor(), item_id)
+    }
+
+    /// Check if an item is loved by piglins
+    pub fn is_piglin_loved(&self, item_id: i32) -> bool {
+        self.is_item_in_tag(&item_tags::piglin_loved(), item_id)
     }
 
     /// Whether to emulate post 1.18 block prediction logic

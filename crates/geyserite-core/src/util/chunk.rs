@@ -9,7 +9,7 @@ use once_cell::sync::Lazy;
 use crate::session::GeyserSession;
 
 use crate::level::chunk::bitarray::BitArrayVersion;
-use crate::level::chunk::{BlockStorage, GeyserChunkSection, BLOCK_STORAGE_SIZE};
+use crate::level::chunk::{BlockStorage, GeyserChunkSection};
 
 /// Empty block storage array (no layers)
 pub static EMPTY_BLOCK_STORAGE: Lazy<Vec<BlockStorage>> = Lazy::new(Vec::new);

@@ -9,7 +9,6 @@
 use std::collections::HashMap;
 
 use bedrock_protocol_rs::packet::{TradeContainerType, UpdateTradePacket};
-use valence_nbt::{Compound, List, Value as NbtValue};
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;

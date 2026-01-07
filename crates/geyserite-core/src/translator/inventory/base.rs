@@ -9,8 +9,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::inventory::{
-    BedrockContainerSlot, Container, ContainerSlotType, ContainerType, GeyserItemStack,
-    Inventory, PlayerInventory, SlotType,
+    BedrockContainerSlot, ContainerSlotType, ContainerType,
+    Inventory, SlotType,
 };
 use crate::session::GeyserSession;
 
@@ -177,7 +177,7 @@ impl InventoryTranslator for BaseInventoryTranslator {
     }
 
     fn update_slot(&self, session: &GeyserSession, inventory: &Inventory, slot: usize) {
-        use bedrock_protocol_rs::packet::{InventorySlotPacket, ItemData as BedrockItemData};
+        use bedrock_protocol_rs::packet::InventorySlotPacket;
         use crate::translator::item::ItemTranslator;
 
         // Get the item at the slot
@@ -472,7 +472,7 @@ impl InventoryTranslator for PlayerInventoryTranslatorImpl {
     }
 
     fn update_slot(&self, session: &GeyserSession, inventory: &Inventory, slot: usize) {
-        use bedrock_protocol_rs::packet::{InventorySlotPacket, ItemData as BedrockItemData};
+        use bedrock_protocol_rs::packet::InventorySlotPacket;
         use crate::translator::item::ItemTranslator;
 
         let item = inventory.get_item(slot);

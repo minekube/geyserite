@@ -7,10 +7,9 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 use clap::Parser;
-use tracing::{info, error, Level};
+use tracing::{info, Level};
 use tracing_subscriber::FmtSubscriber;
 
-use geyserite_api::PlatformType;
 use geyserite_core::{Geyser, GeyserBootstrap};
 use geyserite_core::config::GeyserConfig;
 

@@ -2018,6 +2018,41 @@ impl ServerboundCustomPayloadPacket {
     }
 }
 
+// ============================================================================
+// Select bundle item packet
+// ============================================================================
+
+/// Select bundle item packet - selects an item within a bundle
+///
+/// Reference: https://wiki.vg/Protocol#Select_Bundle_Item
+/// Ported from: ServerboundSelectBundleItemPacket in MCProtocolLib
+///
+/// This packet is sent to select a specific item from within a bundle
+/// before extracting it with a right-click.
+#[derive(Debug, Clone)]
+pub struct ServerboundSelectBundleItemPacket {
+    /// The inventory slot containing the bundle
+    pub slot_id: i32,
+    /// The index of the item within the bundle to select
+    pub selected_item_index: i32,
+}
+
+impl ServerboundSelectBundleItemPacket {
+    pub const PACKET_ID: i32 = 0x02; // 1.21.4 (third serverbound packet in game state)
+
+    pub fn new(slot_id: i32, selected_item_index: i32) -> Self {
+        Self {
+            slot_id,
+            selected_item_index,
+        }
+    }
+
+    pub fn encode(&self, buf: &mut BytesMut) {
+        write_varint(buf, self.slot_id);
+        write_varint(buf, self.selected_item_index);
+    }
+}
+
 /// Resource pack response status
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(i32)]

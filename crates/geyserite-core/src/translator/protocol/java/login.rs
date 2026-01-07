@@ -12,7 +12,6 @@ use bedrock_protocol_rs::packet::{
 
 use geyserite_protocol_java::packets::clientbound::{ClientboundLoginPacket, GameMode};
 
-use crate::entity::Entity;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::util::dimension::{get_temporary_dimension, java_to_bedrock};

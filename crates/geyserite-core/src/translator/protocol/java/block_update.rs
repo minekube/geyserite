@@ -228,9 +228,7 @@ fn check_place_sound(session: &GeyserSession, packet: &ClientboundBlockUpdatePac
 ///
 /// Based on JavaBlockUpdateTranslator.checkInteract() and BlockSoundInteractionTranslator
 fn check_interact_sound(session: &GeyserSession, packet: &ClientboundBlockUpdatePacket) {
-    use bedrock_protocol_rs::packet::{
-        sound_events, Vector3f, LevelSoundEventPacket,
-    };
+    use bedrock_protocol_rs::packet::{Vector3f, LevelSoundEventPacket};
 
     // Check if player is interacting
     if !session.is_interacting() {

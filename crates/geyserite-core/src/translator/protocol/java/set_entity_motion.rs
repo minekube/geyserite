@@ -9,7 +9,7 @@ use bedrock_protocol_rs::packet::{SetEntityMotionPacket, Vector3f};
 
 use geyserite_protocol_java::packets::clientbound::ClientboundSetEntityMotionPacket;
 
-use crate::entity::{Entity, Vec3f as EntityVec3f};
+use crate::entity::Vec3f as EntityVec3f;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
