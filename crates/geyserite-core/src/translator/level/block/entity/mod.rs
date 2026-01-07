@@ -21,6 +21,64 @@ pub use decorated_pot::DecoratedPotBlockEntityTranslator;
 pub use sign::SignBlockEntityTranslator;
 pub use skull::SkullBlockEntityTranslator;
 
+/// Convert Java protocol BlockEntityType to our core BlockEntityType
+///
+/// Java protocol enum ID -> Core BlockEntityType
+pub fn from_java_block_entity_type(
+    java_type: geyserite_protocol_java::data::BlockEntityType,
+) -> Option<BlockEntityType> {
+    use geyserite_protocol_java::data::BlockEntityType as JavaType;
+    match java_type {
+        JavaType::Furnace => Some(BlockEntityType::Furnace),
+        JavaType::Chest => Some(BlockEntityType::Chest),
+        JavaType::TrappedChest => Some(BlockEntityType::TrappedChest),
+        JavaType::EnderChest => Some(BlockEntityType::EnderChest),
+        JavaType::Jukebox => Some(BlockEntityType::Jukebox),
+        JavaType::Dispenser => Some(BlockEntityType::Dispenser),
+        JavaType::Dropper => Some(BlockEntityType::Dropper),
+        JavaType::Sign => Some(BlockEntityType::Sign),
+        JavaType::HangingSign => Some(BlockEntityType::HangingSign),
+        JavaType::MobSpawner => Some(BlockEntityType::MobSpawner),
+        JavaType::CreakingHeart => Some(BlockEntityType::CreakingHeart),
+        JavaType::Piston => Some(BlockEntityType::Piston),
+        JavaType::BrewingStand => Some(BlockEntityType::BrewingStand),
+        JavaType::EnchantingTable => Some(BlockEntityType::EnchantingTable),
+        JavaType::EndPortal => Some(BlockEntityType::EndPortal),
+        JavaType::Beacon => Some(BlockEntityType::Beacon),
+        JavaType::Skull => Some(BlockEntityType::Skull),
+        JavaType::DaylightDetector => Some(BlockEntityType::DaylightDetector),
+        JavaType::Hopper => Some(BlockEntityType::Hopper),
+        JavaType::Comparator => Some(BlockEntityType::Comparator),
+        JavaType::Banner => Some(BlockEntityType::Banner),
+        JavaType::StructureBlock => Some(BlockEntityType::StructureBlock),
+        JavaType::EndGateway => Some(BlockEntityType::EndGateway),
+        JavaType::CommandBlock => Some(BlockEntityType::CommandBlock),
+        JavaType::ShulkerBox => Some(BlockEntityType::ShulkerBox),
+        JavaType::Bed => Some(BlockEntityType::Bed),
+        JavaType::Conduit => Some(BlockEntityType::Conduit),
+        JavaType::Barrel => Some(BlockEntityType::Barrel),
+        JavaType::Smoker => Some(BlockEntityType::Smoker),
+        JavaType::BlastFurnace => Some(BlockEntityType::BlastFurnace),
+        JavaType::Lectern => Some(BlockEntityType::Lectern),
+        JavaType::Bell => Some(BlockEntityType::Bell),
+        JavaType::Jigsaw => Some(BlockEntityType::Jigsaw),
+        JavaType::Campfire => Some(BlockEntityType::Campfire),
+        JavaType::Beehive => Some(BlockEntityType::Beehive),
+        JavaType::SculkSensor => Some(BlockEntityType::SculkSensor),
+        JavaType::CalibratedSculkSensor => Some(BlockEntityType::CalibratedSculkSensor),
+        JavaType::SculkCatalyst => Some(BlockEntityType::SculkCatalyst),
+        JavaType::SculkShrieker => Some(BlockEntityType::SculkShrieker),
+        JavaType::ChiseledBookshelf => Some(BlockEntityType::ChiseledBookshelf),
+        JavaType::DecoratedPot => Some(BlockEntityType::DecoratedPot),
+        JavaType::Crafter => Some(BlockEntityType::Crafter),
+        JavaType::TrialSpawner => Some(BlockEntityType::TrialSpawner),
+        JavaType::Vault => Some(BlockEntityType::Vault),
+        JavaType::TestBlock => Some(BlockEntityType::TestBlock),
+        // Types not in our enum (newer entries)
+        _ => None,
+    }
+}
+
 /// Java block entity types
 ///
 /// Based on MCProtocolLib's BlockEntityType enum
@@ -308,6 +366,55 @@ impl BlockEntityNbtBuilder {
     /// Add a compound field
     pub fn put_compound(&mut self, name: impl Into<String>, fields: Vec<(String, NbtValue)>) {
         self.fields.push((name.into(), NbtValue::Compound(fields)));
+    }
+
+    /// Convert to nbtx::Value::Compound for serialization
+    pub fn to_nbt_value(&self) -> nbtx::Value {
+        let mut compound = HashMap::new();
+
+        // Add base fields
+        compound.insert("id".to_string(), nbtx::Value::String(self.id.clone()));
+        compound.insert("x".to_string(), nbtx::Value::Int(self.x));
+        compound.insert("y".to_string(), nbtx::Value::Int(self.y));
+        compound.insert("z".to_string(), nbtx::Value::Int(self.z));
+        // Bedrock requires isMovable field
+        compound.insert("isMovable".to_string(), nbtx::Value::Byte(1));
+
+        // Add additional fields
+        for (name, value) in &self.fields {
+            compound.insert(name.clone(), convert_nbt_value(value));
+        }
+
+        nbtx::Value::Compound(compound)
+    }
+
+    /// Serialize to Bedrock NBT bytes (network little-endian format)
+    pub fn to_bytes(&self) -> Result<Vec<u8>, nbtx::NbtError> {
+        nbtx::to_net_bytes(&self.to_nbt_value())
+    }
+}
+
+/// Convert our NbtValue to nbtx::Value
+fn convert_nbt_value(value: &NbtValue) -> nbtx::Value {
+    match value {
+        NbtValue::Byte(v) => nbtx::Value::Byte(*v),
+        NbtValue::Short(v) => nbtx::Value::Short(*v),
+        NbtValue::Int(v) => nbtx::Value::Int(*v),
+        NbtValue::Long(v) => nbtx::Value::Long(*v),
+        NbtValue::Float(v) => nbtx::Value::Float(*v),
+        NbtValue::Double(v) => nbtx::Value::Double(*v),
+        NbtValue::String(v) => nbtx::Value::String(v.clone()),
+        NbtValue::ByteArray(v) => nbtx::Value::ByteArray(v.iter().map(|&x| x as u8).collect()),
+        NbtValue::IntArray(v) => nbtx::Value::IntArray(v.clone()),
+        NbtValue::LongArray(v) => nbtx::Value::LongArray(v.clone()),
+        NbtValue::List(v) => nbtx::Value::List(v.iter().map(convert_nbt_value).collect()),
+        NbtValue::Compound(fields) => {
+            let mut map = HashMap::new();
+            for (name, val) in fields {
+                map.insert(name.clone(), convert_nbt_value(val));
+            }
+            nbtx::Value::Compound(map)
+        }
     }
 }
 

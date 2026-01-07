@@ -122,7 +122,7 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
 
         // Cache the entity
         {
-            let mut cache = session.entity_cache().write();
+            let cache = session.entity_cache().write();
             if !cache.spawn_entity(entity.clone()) {
                 tracing::debug!("Entity {} already exists in cache", packet.entity_id);
                 return;
@@ -444,7 +444,7 @@ impl JavaAddEntityTranslator {
 
         // Cache the entity
         {
-            let mut cache = session.entity_cache().write();
+            let cache = session.entity_cache().write();
             if !cache.spawn_entity(entity.clone()) {
                 tracing::debug!("Entity {} already exists in cache", packet.entity_id);
                 return false;

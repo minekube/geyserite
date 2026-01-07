@@ -19,6 +19,9 @@ use crate::level::chunk::bitarray::BitArrayVersion;
 use crate::level::chunk::{BlockStorage, GeyserChunkSection, BLOCK_STORAGE_SIZE};
 use crate::registry::BlockMappings;
 use crate::translator::level::BiomeTranslator;
+use crate::translator::level::block::entity::{
+    BlockEntityNbtBuilder, BlockEntityType, get_block_entity_translator, from_java_block_entity_type,
+};
 use crate::util::chunk::{index_yzx_to_xzy, EMPTY_BIOME_DATA};
 
 use geyserite_protocol_java::data::chunk::{DataPalette, Palette};
@@ -26,6 +29,7 @@ use geyserite_protocol_java::data::chunk::palettes::{
     SingletonPalette, ListPalette, MapPalette, GlobalPalette,
 };
 use geyserite_protocol_java::data::chunk::BitStorage;
+use geyserite_protocol_java::data::level::BlockEntityInfo;
 use geyserite_protocol_java::data::PaletteType;
 
 /// Java Level Chunk With Light Translator
@@ -53,6 +57,8 @@ impl JavaLevelChunkWithLightTranslator {
     /// * `dimension` - Bedrock dimension info
     /// * `waterlogged_blocks` - Set of waterlogged block state IDs
     /// * `biome_lookup` - Function to convert Java biome registry ID to Bedrock biome ID
+    /// * `block_entities` - Block entities in this chunk
+    /// * `java_chunks` - Reference to parsed chunk sections for block state lookups
     ///
     /// # Returns
     /// Tuple of (section_count, encoded_chunk_data)
@@ -66,6 +72,7 @@ impl JavaLevelChunkWithLightTranslator {
         dimension: &BedrockDimension,
         waterlogged_blocks: &HashSet<i32>,
         biome_lookup: F,
+        block_entities: &[BlockEntityInfo],
     ) -> Option<(u32, Vec<u8>)>
     where
         F: Fn(i32) -> i32,
@@ -176,8 +183,55 @@ impl JavaLevelChunkWithLightTranslator {
         // Border blocks (education edition only)
         output.extend_from_slice(&[0]);
 
-        // Block entities would go here (NBT encoded)
-        // TODO: Add block entity encoding
+        // Encode block entities
+        let chunk_block_x = chunk_x << 4;
+        let chunk_block_z = chunk_z << 4;
+
+        for block_entity in block_entities {
+            // Get the block entity type
+            let Some(java_type) = block_entity.block_entity_type else {
+                // ViaVersion may send -1 if it cannot find the block entity type
+                continue;
+            };
+
+            // Convert Java type to our core type
+            let Some(core_type) = from_java_block_entity_type(java_type) else {
+                tracing::trace!("Unknown block entity type: {:?}", java_type);
+                continue;
+            };
+
+            // Calculate absolute coordinates
+            let x = block_entity.x as i32 + chunk_block_x;
+            let y = block_entity.y as i32;
+            let z = block_entity.z as i32 + chunk_block_z;
+
+            // Get the block state at this position for context
+            let section_y = (y >> 4) - y_offset;
+            let block_state = if section_y >= 0 && (section_y as usize) < chunk_height {
+                // TODO: Get actual block state from parsed sections
+                // For now we pass 0, which most translators handle gracefully
+                0i32
+            } else {
+                0i32
+            };
+
+            // Create the builder with base fields
+            let mut builder = BlockEntityNbtBuilder::new(core_type, x, y, z);
+
+            // Get the translator for this type and translate
+            let translator = get_block_entity_translator(core_type);
+            translator.translate_tag(block_entity.nbt.as_ref(), block_state, &mut builder);
+
+            // Serialize to Bedrock NBT format
+            match builder.to_bytes() {
+                Ok(bytes) => {
+                    output.extend_from_slice(&bytes);
+                }
+                Err(e) => {
+                    tracing::warn!("Failed to serialize block entity NBT at ({}, {}, {}): {}", x, y, z, e);
+                }
+            }
+        }
 
         Some((section_count as u32, output.to_vec()))
     }

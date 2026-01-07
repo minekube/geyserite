@@ -4112,7 +4112,7 @@ impl GeyserSession {
             packet_buf.write_var_int(DisconnectPacket::packet_id() as i32);
             let _ = disconnect_packet.serialize(&mut packet_buf, 786); // Use protocol version 786
 
-            let mut conn = conn_arc.lock().await;
+            let conn = conn_arc.lock().await;
             if !conn.is_closed() {
                 // Try to send disconnect packet, but don't wait for confirmation
                 let _ = conn.send_raw(packet_buf.freeze()).await;

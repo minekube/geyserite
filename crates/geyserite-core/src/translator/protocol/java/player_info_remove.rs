@@ -25,7 +25,7 @@ impl PacketTranslator<ClientboundPlayerInfoRemovePacket> for JavaPlayerInfoRemov
         let mut tab_list_uuids = Vec::new();
 
         {
-            let mut entity_cache = session.entity_cache().write();
+            let entity_cache = session.entity_cache().write();
 
             for uuid in &packet.profile_ids {
                 if let Some(player) = entity_cache.remove_player_entity(uuid) {

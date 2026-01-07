@@ -84,7 +84,7 @@ impl ItemTranslator {
         }
         let java_id = java_id.unwrap();
 
-        let mut item = GeyserItemStack::new(java_id, bedrock_item.count as i32);
+        let item = GeyserItemStack::new(java_id, bedrock_item.count as i32);
 
         // Translate NBT back to components if present
         if bedrock_item.nbt.is_some() {

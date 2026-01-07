@@ -155,7 +155,7 @@ impl Connection {
         frame.extend_from_slice(&[0xFE]);
         frame.extend_from_slice(&encoded);
 
-        let mut conn = self.inner.lock().await;
+        let conn = self.inner.lock().await;
         conn.send(&frame, true)
             .await
             .map_err(|e| ConnectionError::RakNet(format!("{:?}", e)))?;
@@ -238,7 +238,7 @@ impl Connection {
         }
 
         debug!("Closing connection to {}", self.address);
-        let mut conn = self.inner.lock().await;
+        let conn = self.inner.lock().await;
         conn.close().await;
     }
 

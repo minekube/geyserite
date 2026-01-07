@@ -107,6 +107,14 @@ impl<K: Eq + Hash, V> MappedRegistry<K, V> {
         *self.data.write() = data;
         *self.loaded.write() = true;
     }
+
+    /// Iterate over all keys
+    pub fn iter_keys(&self) -> Vec<K>
+    where
+        K: Clone,
+    {
+        self.data.read().keys().cloned().collect()
+    }
 }
 
 impl<K: Eq + Hash, V> Default for MappedRegistry<K, V> {
