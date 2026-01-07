@@ -5,6 +5,7 @@
 
 use std::collections::VecDeque;
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use bedrock_protocol_rs::network::Connection;
@@ -36,6 +37,10 @@ pub struct UpstreamSession {
 
     /// Protocol version negotiated with the client
     protocol_version: i32,
+
+    /// Whether the connection has been closed (atomic for sync access)
+    /// This mirrors the Connection's closed state for sync access without locking
+    closed: AtomicBool,
 }
 
 impl UpstreamSession {
@@ -48,6 +53,7 @@ impl UpstreamSession {
             initialized: false,
             post_start_game_packets: Some(VecDeque::new()),
             protocol_version,
+            closed: AtomicBool::new(false),
         }
     }
 
@@ -93,6 +99,9 @@ impl UpstreamSession {
     ///
     /// Based on UpstreamSession.disconnect() in Java
     pub async fn disconnect(&self, reason: &str) {
+        // Mark as closed
+        self.closed.store(true, Ordering::Release);
+
         // Send DisconnectPacket with reason before closing
         let disconnect_packet = DisconnectPacket {
             reason: DisconnectFailReason::Disconnected,
@@ -141,15 +150,22 @@ impl UpstreamSession {
     ///
     /// Based on UpstreamSession.isClosed() in Java
     pub fn is_closed(&self) -> bool {
-        // Note: This is now sync since rak-rs Connection::is_closed() is sync
-        // For async check, we need to lock the mutex
-        false // TODO: Implement proper check
+        self.closed.load(Ordering::Acquire)
     }
 
     /// Check if connection is closed (async version)
+    ///
+    /// Also updates the local closed state from the connection
     pub async fn is_closed_async(&self) -> bool {
+        if self.closed.load(Ordering::Acquire) {
+            return true;
+        }
         let conn = self.connection.lock().await;
-        conn.is_closed()
+        let closed = conn.is_closed();
+        if closed {
+            self.closed.store(true, Ordering::Release);
+        }
+        closed
     }
 
     /// Get the client's socket address
@@ -180,6 +196,7 @@ impl UpstreamSession {
     ///
     /// Based on UpstreamSession.forciblyClose() in Java
     pub async fn forcibly_close(&self) {
+        self.closed.store(true, Ordering::Release);
         let conn = self.connection.lock().await;
         conn.close().await;
     }
