@@ -5,7 +5,7 @@
 //!
 //! Handles player head block entities, translating skull rotation and texture data.
 
-use super::{BlockEntityNbtBuilder, BlockEntityTranslator, BlockEntityType};
+use super::{BlockEntityNbtBuilder, BlockEntityTranslator};
 
 /// Translator for skull/player head block entities
 pub struct SkullBlockEntityTranslator;
@@ -150,6 +150,7 @@ impl Default for SkullBlockEntityTranslator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::BlockEntityType;
 
     #[test]
     fn test_translator_creation() {

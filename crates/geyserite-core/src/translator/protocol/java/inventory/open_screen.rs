@@ -5,7 +5,6 @@
 
 use crate::inventory::ContainerType;
 use crate::session::GeyserSession;
-use crate::translator::inventory::{InventoryTranslator, InventoryTranslatorRegistry};
 use crate::translator::text::convert_to_plain_text;
 use crate::translator::PacketTranslator;
 

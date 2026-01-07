@@ -12,7 +12,7 @@
 //!
 //! TODO: Implement full PistonCache and PistonBlockEntity state machine
 
-use super::{BlockEntityNbtBuilder, BlockEntityTranslator, BlockEntityType, NbtValue};
+use super::{BlockEntityNbtBuilder, BlockEntityTranslator};
 
 /// Direction for piston facing
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -179,6 +179,7 @@ impl Default for PistonBlockEntityTranslator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::BlockEntityType;
 
     #[test]
     fn test_piston_direction() {
