@@ -3,7 +3,6 @@
 //! Ported from: org/geysermc/geyser/inventory/GeyserItemStack.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/GeyserItemStack.java
 
-use std::sync::Arc;
 use geyserite_protocol_java::data::{DataComponents, DataComponentType, DataComponentValue};
 
 use crate::session::cache::bundle_cache::BundleData;

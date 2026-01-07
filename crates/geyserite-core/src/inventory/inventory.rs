@@ -6,7 +6,6 @@
 use std::collections::HashMap;
 
 use super::item_stack::GeyserItemStack;
-use super::slot::SlotType;
 
 /// Java container types
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

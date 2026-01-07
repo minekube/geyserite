@@ -3,13 +3,9 @@
 //! Ported from: org/geysermc/geyser/inventory/Container.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/Container.java
 
-use std::sync::Arc;
-use parking_lot::RwLock;
-
 use super::inventory::{ContainerType, Inventory};
 use super::item_stack::GeyserItemStack;
 use super::player_inventory::PlayerInventory;
-use super::slot::{BedrockContainerSlot, ContainerSlotType};
 
 /// A container that includes both container slots and player inventory
 ///

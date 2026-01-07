@@ -5,7 +5,7 @@
 //!
 //! The client data JWT contains device info, skin data, and player preferences.
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use base64::{Engine, engine::general_purpose::STANDARD_NO_PAD};
 
 /// Client data extracted from the login packet
