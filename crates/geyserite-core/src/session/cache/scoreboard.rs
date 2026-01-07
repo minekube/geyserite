@@ -376,9 +376,9 @@ impl Scoreboard {
     }
 
     /// Called when the scoreboard is updated - sends packets to Bedrock
+    ///
+    /// Sends SetScorePacket and SetDisplayObjectivePacket for all active display slots.
     pub fn on_update(&self, session: &GeyserSession) {
-        // TODO: Send SetScorePacket and SetDisplayObjectivePacket to Bedrock
-        // This is called after scoreboard changes to batch updates
         self.send_scoreboard_packets(session);
     }
 

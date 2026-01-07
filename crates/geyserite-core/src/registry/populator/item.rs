@@ -84,6 +84,7 @@ impl ItemMappingsBuilder {
                 java_identifier: java_identifier.to_string(),
                 stack_size: get_stack_size(java_identifier),
                 is_block: is_block_item(java_identifier),
+                default_block_state_id: 0, // Default to 0, proper state set by block registry
             };
 
             mappings.add(mapping);

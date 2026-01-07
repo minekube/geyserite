@@ -98,8 +98,10 @@ fn game_state_registry() -> MinecraftPacketRegistryBuilder {
         .register_clientbound::<ClientboundInitializeBorderPacket>()
         // ID 43: KeepAlive
         .register_clientbound::<ClientboundKeepAlivePacket>()
-        // IDs 44-47: Skip (LevelChunkWithLight, LevelEvent, LevelParticles, LightUpdate)
-        .skip_clientbound(4)
+        // ID 44: LevelChunkWithLight
+        .register_clientbound::<ClientboundLevelChunkWithLightPacket>()
+        // IDs 45-47: Skip (LevelEvent, LevelParticles, LightUpdate)
+        .skip_clientbound(3)
         // ID 48: Login (Join Game)
         .register_clientbound::<ClientboundLoginPacket>()
         // IDs 49-50: Skip (MapItemData, MerchantOffers)

@@ -235,6 +235,30 @@ pub struct EntityBase {
 
     /// Whether the flags have been modified since last update
     flags_dirty: AtomicBool,
+
+    /// Entity scale (EntityDataTypes.SCALE = 38)
+    scale: RwLock<f32>,
+
+    /// Entity bounding box width (EntityDataTypes.WIDTH = 53)
+    bounding_box_width: RwLock<f32>,
+
+    /// Entity bounding box height (EntityDataTypes.HEIGHT = 54)
+    bounding_box_height: RwLock<f32>,
+
+    /// Air supply (EntityDataTypes.AIR_SUPPLY = 7)
+    air_supply: RwLock<i16>,
+
+    /// Maximum air supply (EntityDataTypes.AIR_SUPPLY_MAX = 42)
+    air_supply_max: RwLock<i16>,
+
+    /// Whether nametag is always shown (EntityDataTypes.NAMETAG_ALWAYS_SHOW = 80)
+    nametag_always_show: AtomicBool,
+
+    /// Freezing effect strength 0.0-1.0 (EntityDataTypes.FREEZING_EFFECT_STRENGTH = 120)
+    freezing_effect_strength: RwLock<f32>,
+
+    /// Whether any metadata fields have changed (for dirty tracking)
+    metadata_dirty: AtomicBool,
 }
 
 impl EntityBase {
@@ -261,6 +285,14 @@ impl EntityBase {
             flags: RwLock::new(default_flags),
             flags_extended: RwLock::new(0),
             flags_dirty: AtomicBool::new(false),
+            scale: RwLock::new(1.0),
+            bounding_box_width: RwLock::new(0.6), // Default player width
+            bounding_box_height: RwLock::new(1.8), // Default player height
+            air_supply: RwLock::new(300), // Default max air (15 seconds)
+            air_supply_max: RwLock::new(300),
+            nametag_always_show: AtomicBool::new(false),
+            freezing_effect_strength: RwLock::new(0.0),
+            metadata_dirty: AtomicBool::new(false),
         }
     }
 
@@ -365,6 +397,96 @@ impl EntityBase {
 
     pub fn set_silent(&self, silent: bool) {
         self.silent.store(silent, Ordering::Release);
+    }
+
+    // --- New metadata getters/setters ---
+
+    /// Get entity scale
+    pub fn scale(&self) -> f32 {
+        *self.scale.read()
+    }
+
+    /// Set entity scale
+    pub fn set_scale(&self, scale: f32) {
+        *self.scale.write() = scale;
+        self.metadata_dirty.store(true, Ordering::Release);
+    }
+
+    /// Get bounding box width
+    pub fn bounding_box_width(&self) -> f32 {
+        *self.bounding_box_width.read()
+    }
+
+    /// Set bounding box width
+    pub fn set_bounding_box_width(&self, width: f32) {
+        *self.bounding_box_width.write() = width;
+        self.metadata_dirty.store(true, Ordering::Release);
+    }
+
+    /// Get bounding box height
+    pub fn bounding_box_height(&self) -> f32 {
+        *self.bounding_box_height.read()
+    }
+
+    /// Set bounding box height
+    pub fn set_bounding_box_height(&self, height: f32) {
+        *self.bounding_box_height.write() = height;
+        self.metadata_dirty.store(true, Ordering::Release);
+    }
+
+    /// Get current air supply
+    pub fn air_supply(&self) -> i16 {
+        *self.air_supply.read()
+    }
+
+    /// Set air supply
+    pub fn set_air_supply(&self, air: i16) {
+        let max = *self.air_supply_max.read();
+        *self.air_supply.write() = air.clamp(0, max);
+        self.metadata_dirty.store(true, Ordering::Release);
+    }
+
+    /// Get maximum air supply
+    pub fn air_supply_max(&self) -> i16 {
+        *self.air_supply_max.read()
+    }
+
+    /// Set maximum air supply
+    pub fn set_air_supply_max(&self, max_air: i16) {
+        *self.air_supply_max.write() = max_air;
+        self.metadata_dirty.store(true, Ordering::Release);
+    }
+
+    /// Check if nametag is always shown
+    pub fn is_nametag_always_show(&self) -> bool {
+        self.nametag_always_show.load(Ordering::Acquire)
+    }
+
+    /// Set nametag always show
+    pub fn set_nametag_always_show(&self, always_show: bool) {
+        self.nametag_always_show.store(always_show, Ordering::Release);
+        self.metadata_dirty.store(true, Ordering::Release);
+    }
+
+    /// Get freezing effect strength (0.0-1.0)
+    pub fn freezing_effect_strength(&self) -> f32 {
+        *self.freezing_effect_strength.read()
+    }
+
+    /// Set freezing effect strength (0.0-1.0)
+    pub fn set_freezing_effect_strength(&self, strength: f32) {
+        *self.freezing_effect_strength.write() = strength.clamp(0.0, 1.0);
+        self.metadata_dirty.store(true, Ordering::Release);
+    }
+
+    /// Check if metadata has changed
+    pub fn is_metadata_dirty(&self) -> bool {
+        self.metadata_dirty.load(Ordering::Acquire)
+    }
+
+    /// Clear metadata dirty flag
+    pub fn clear_metadata_dirty(&self) {
+        self.metadata_dirty.store(false, Ordering::Release);
     }
 
     /// Set rotation (yaw, pitch, head_yaw)
@@ -536,6 +658,18 @@ impl EntityBase {
     ///
     /// This returns all metadata that needs to be sent to the client.
     /// Based on Java's Entity.setFlags() and Entity.getDirtyMetadata()
+    ///
+    /// Entity data type IDs:
+    /// - FLAGS = 0 (Long)
+    /// - NAME = 4 (String)
+    /// - AIR_SUPPLY = 7 (Short)
+    /// - SCALE = 38 (Float)
+    /// - AIR_SUPPLY_MAX = 42 (Short)
+    /// - WIDTH = 53 (Float)
+    /// - HEIGHT = 54 (Float)
+    /// - NAMETAG_ALWAYS_SHOW = 80 (Byte)
+    /// - FLAGS_2 = 92 (Long) - mirrors FLAGS, handled by EntityDataMap
+    /// - FREEZING_EFFECT_STRENGTH = 120 (Float)
     pub fn build_entity_data(&self) -> bedrock_protocol_rs::types::EntityDataMap {
         use bedrock_protocol_rs::types::{EntityDataMap, EntityDataValue};
 
@@ -545,10 +679,40 @@ impl EntityBase {
         let flags = *self.flags.read();
         data.flags = flags as u128;
 
-        // NAMETAG (id=4) - entity display name
+        // NAME (id=4) - entity display name
         let nametag = self.nametag.read().clone();
         if !nametag.is_empty() {
             data.entries.insert(4, EntityDataValue::String(nametag));
+        }
+
+        // AIR_SUPPLY (id=7) - current air level
+        let air_supply = *self.air_supply.read();
+        data.entries.insert(7, EntityDataValue::Short(air_supply));
+
+        // SCALE (id=38) - entity scale multiplier
+        let scale = *self.scale.read();
+        data.entries.insert(38, EntityDataValue::Float(scale));
+
+        // AIR_SUPPLY_MAX (id=42) - maximum air level
+        let air_supply_max = *self.air_supply_max.read();
+        data.entries.insert(42, EntityDataValue::Short(air_supply_max));
+
+        // WIDTH (id=53) - bounding box width
+        let width = *self.bounding_box_width.read();
+        data.entries.insert(53, EntityDataValue::Float(width));
+
+        // HEIGHT (id=54) - bounding box height
+        let height = *self.bounding_box_height.read();
+        data.entries.insert(54, EntityDataValue::Float(height));
+
+        // NAMETAG_ALWAYS_SHOW (id=80)
+        let nametag_always_show = if self.nametag_always_show.load(Ordering::Acquire) { 1i8 } else { 0i8 };
+        data.entries.insert(80, EntityDataValue::Byte(nametag_always_show));
+
+        // FREEZING_EFFECT_STRENGTH (id=120) - 0.0 to 1.0
+        let freezing = *self.freezing_effect_strength.read();
+        if freezing > 0.0 {
+            data.entries.insert(120, EntityDataValue::Float(freezing));
         }
 
         // Extended flags (flags 64+) are combined with the main flags in EntityDataMap

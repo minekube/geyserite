@@ -133,6 +133,8 @@ impl JavaPacketHandler {
             self.handle_disconnect(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundForgetLevelChunkPacket>() {
             self.handle_forget_level_chunk(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundLevelChunkWithLightPacket>() {
+            self.handle_level_chunk_with_light(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundGameEventPacket>() {
             self.handle_game_event(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundTickingStatePacket>() {
@@ -510,6 +512,34 @@ impl JavaPacketHandler {
         match ClientboundForgetLevelChunkPacket::deserialize(data) {
             Ok(pkt) => JavaForgetLevelChunkTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode ForgetLevelChunk packet: {}", e),
+        }
+    }
+
+    fn handle_level_chunk_with_light(&self, data: &mut Bytes) {
+        match ClientboundLevelChunkWithLightPacket::deserialize(data) {
+            Ok(pkt) => {
+                use crate::session::cache::ChunkPosition;
+
+                // Get chunk height based on dimension (in sections)
+                let bedrock_dim = self.session.bedrock_dimension();
+                let chunk_height = match bedrock_dim {
+                    0 => 24,  // Overworld: 384 / 16
+                    _ => 16,  // Nether/End: 256 / 16
+                };
+
+                // Full chunk translation requires block mappings loaded from data files
+                // For now, just cache the chunk position and log receipt
+                // The actual translation will send an empty chunk to the client
+                // until block mappings are fully loaded
+
+                // Update chunk cache
+                let position = ChunkPosition::new(pkt.x, pkt.z);
+                let cached_chunk = crate::session::cache::CachedChunk::new(position, chunk_height);
+                self.session.chunk_cache().write().add_chunk(cached_chunk);
+
+                debug!("Received chunk ({}, {}) - awaiting block registry for translation", pkt.x, pkt.z);
+            }
+            Err(e) => warn!("Failed to decode LevelChunkWithLight packet: {}", e),
         }
     }
 

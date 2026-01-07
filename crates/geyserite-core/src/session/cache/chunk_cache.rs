@@ -5,6 +5,12 @@
 
 use std::collections::HashMap;
 
+/// AIR block state ID (always 0 in Java Edition)
+pub const AIR_BLOCK_STATE: i32 = 0;
+
+/// Section size (16x16x16 blocks)
+pub const SECTION_SIZE: usize = 16 * 16 * 16;
+
 /// Position of a chunk
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ChunkPosition {
@@ -16,27 +22,193 @@ impl ChunkPosition {
     pub fn new(x: i32, z: i32) -> Self {
         Self { x, z }
     }
+
+    /// Convert to long key (same as Java's MathUtils.chunkPositionToLong)
+    pub fn to_long(&self) -> i64 {
+        ((self.x as i64) << 32) | ((self.z as i64) & 0xFFFFFFFF)
+    }
+
+    /// Create from long key
+    pub fn from_long(key: i64) -> Self {
+        Self {
+            x: (key >> 32) as i32,
+            z: key as i32,
+        }
+    }
+}
+
+/// A single chunk section (16x16x16 blocks)
+///
+/// Uses a simple array for block storage. In a full implementation,
+/// this could use palette encoding like Java's DataPalette for efficiency.
+#[derive(Clone)]
+pub struct ChunkSection {
+    /// Block states indexed by (y * 256 + z * 16 + x)
+    blocks: Vec<i32>,
+}
+
+impl ChunkSection {
+    /// Create a new empty section (all air)
+    pub fn new() -> Self {
+        Self {
+            blocks: vec![AIR_BLOCK_STATE; SECTION_SIZE],
+        }
+    }
+
+    /// Create a section filled with a block state
+    pub fn filled(block_state: i32) -> Self {
+        Self {
+            blocks: vec![block_state; SECTION_SIZE],
+        }
+    }
+
+    /// Get the block state at local coordinates
+    #[inline]
+    pub fn get(&self, x: usize, y: usize, z: usize) -> i32 {
+        let index = (y << 8) | (z << 4) | x;
+        self.blocks.get(index).copied().unwrap_or(AIR_BLOCK_STATE)
+    }
+
+    /// Set the block state at local coordinates
+    #[inline]
+    pub fn set(&mut self, x: usize, y: usize, z: usize, block_state: i32) {
+        let index = (y << 8) | (z << 4) | x;
+        if index < self.blocks.len() {
+            self.blocks[index] = block_state;
+        }
+    }
+
+    /// Check if all blocks are air
+    pub fn is_empty(&self) -> bool {
+        self.blocks.iter().all(|&b| b == AIR_BLOCK_STATE)
+    }
+}
+
+impl Default for ChunkSection {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// Cached chunk data
+///
+/// Stores chunk sections for block state lookup.
+/// Sections are lazily allocated - None means all air.
 pub struct CachedChunk {
     pub position: ChunkPosition,
-    // TODO: Add chunk data fields
-    // sections: Vec<ChunkSection>,
-    // biomes: Vec<i32>,
-    // block_entities: Vec<BlockEntity>,
+    /// Sections indexed by (y - min_y) >> 4
+    /// None means all air in that section
+    sections: Vec<Option<Box<ChunkSection>>>,
+}
+
+impl CachedChunk {
+    /// Create a new chunk with the given number of sections
+    pub fn new(position: ChunkPosition, section_count: usize) -> Self {
+        Self {
+            position,
+            sections: vec![None; section_count],
+        }
+    }
+
+    /// Create a chunk from section data
+    pub fn from_sections(position: ChunkPosition, sections: Vec<Option<Box<ChunkSection>>>) -> Self {
+        Self { position, sections }
+    }
+
+    /// Get the number of sections
+    pub fn section_count(&self) -> usize {
+        self.sections.len()
+    }
+
+    /// Get a section by index
+    pub fn get_section(&self, index: usize) -> Option<&ChunkSection> {
+        self.sections.get(index).and_then(|s| s.as_deref())
+    }
+
+    /// Get a mutable section by index, creating it if needed
+    pub fn get_or_create_section(&mut self, index: usize) -> Option<&mut ChunkSection> {
+        if index >= self.sections.len() {
+            return None;
+        }
+        if self.sections[index].is_none() {
+            self.sections[index] = Some(Box::new(ChunkSection::new()));
+        }
+        self.sections[index].as_deref_mut()
+    }
+
+    /// Set a section
+    pub fn set_section(&mut self, index: usize, section: Option<Box<ChunkSection>>) {
+        if index < self.sections.len() {
+            self.sections[index] = section;
+        }
+    }
+
+    /// Get block at local coordinates within this chunk
+    pub fn get_block(&self, section_index: usize, x: usize, y: usize, z: usize) -> i32 {
+        self.get_section(section_index)
+            .map(|s| s.get(x, y, z))
+            .unwrap_or(AIR_BLOCK_STATE)
+    }
+
+    /// Set block at local coordinates within this chunk
+    pub fn set_block(&mut self, section_index: usize, x: usize, y: usize, z: usize, block_state: i32) {
+        // Only create section if setting non-air block
+        if block_state == AIR_BLOCK_STATE {
+            if let Some(section) = self.sections.get_mut(section_index).and_then(|s| s.as_deref_mut()) {
+                section.set(x, y, z, block_state);
+            }
+        } else if let Some(section) = self.get_or_create_section(section_index) {
+            section.set(x, y, z, block_state);
+        }
+    }
 }
 
 /// Cache of loaded chunks for a session
 pub struct ChunkCache {
     chunks: HashMap<ChunkPosition, CachedChunk>,
+    /// Minimum Y coordinate (for section indexing)
+    min_y: i32,
+    /// Height in blocks
+    height_y: i32,
 }
 
 impl ChunkCache {
+    /// Default minimum Y (for standard worlds)
+    pub const DEFAULT_MIN_Y: i32 = -64;
+    /// Default height (for standard worlds)
+    pub const DEFAULT_HEIGHT: i32 = 384;
+
     pub fn new() -> Self {
         Self {
             chunks: HashMap::new(),
+            min_y: Self::DEFAULT_MIN_Y,
+            height_y: Self::DEFAULT_HEIGHT,
         }
+    }
+
+    /// Get minimum Y
+    pub fn min_y(&self) -> i32 {
+        self.min_y
+    }
+
+    /// Set minimum Y
+    pub fn set_min_y(&mut self, min_y: i32) {
+        self.min_y = min_y;
+    }
+
+    /// Get height
+    pub fn height_y(&self) -> i32 {
+        self.height_y
+    }
+
+    /// Set height
+    pub fn set_height_y(&mut self, height_y: i32) {
+        self.height_y = height_y;
+    }
+
+    /// Get the number of sections based on height
+    pub fn section_count(&self) -> usize {
+        (self.height_y >> 4) as usize
     }
 
     /// Add or update a chunk
@@ -74,6 +246,16 @@ impl ChunkCache {
         self.chunks.is_empty()
     }
 
+    /// Convert world Y to section index
+    #[inline]
+    fn y_to_section(&self, y: i32) -> Option<usize> {
+        let shifted = y - self.min_y;
+        if shifted < 0 || shifted >= self.height_y {
+            return None;
+        }
+        Some((shifted >> 4) as usize)
+    }
+
     /// Set a block at the given world coordinates
     ///
     /// This updates the cached block state. Used when receiving
@@ -85,18 +267,22 @@ impl ChunkCache {
         let chunk_z = z >> 4;
         let position = ChunkPosition::new(chunk_x, chunk_z);
 
-        // Get or log if chunk not loaded
-        if let Some(_chunk) = self.chunks.get_mut(&position) {
-            // TODO: Update the block in the chunk section
-            // let section_index = (y >> 4) as usize;
-            // let local_x = (x & 0xF) as usize;
-            // let local_y = (y & 0xF) as usize;
-            // let local_z = (z & 0xF) as usize;
-            // chunk.set_block(section_index, local_x, local_y, local_z, block_state);
-            tracing::trace!(
-                "Set block at ({}, {}, {}) in chunk ({}, {}) to state {}",
-                x, y, z, chunk_x, chunk_z, block_state
-            );
+        let section_index = match self.y_to_section(y) {
+            Some(idx) => idx,
+            None => {
+                tracing::trace!(
+                    "Block update at ({}, {}, {}) outside height range [{}, {})",
+                    x, y, z, self.min_y, self.min_y + self.height_y
+                );
+                return;
+            }
+        };
+
+        if let Some(chunk) = self.chunks.get_mut(&position) {
+            let local_x = (x & 0xF) as usize;
+            let local_y = (y & 0xF) as usize;
+            let local_z = (z & 0xF) as usize;
+            chunk.set_block(section_index, local_x, local_y, local_z, block_state);
         } else {
             // Block update for unloaded chunk - this is normal during rapid movement
             tracing::trace!(
@@ -114,16 +300,18 @@ impl ChunkCache {
         let chunk_z = z >> 4;
         let position = ChunkPosition::new(chunk_x, chunk_z);
 
-        if let Some(_chunk) = self.chunks.get(&position) {
-            // TODO: Get the block from the chunk section
-            // let section_index = (y >> 4) as usize;
-            // let local_x = (x & 0xF) as usize;
-            // let local_y = (y & 0xF) as usize;
-            // let local_z = (z & 0xF) as usize;
-            // return chunk.get_block(section_index, local_x, local_y, local_z);
-            0 // Placeholder
+        let section_index = match self.y_to_section(y) {
+            Some(idx) => idx,
+            None => return AIR_BLOCK_STATE,
+        };
+
+        if let Some(chunk) = self.chunks.get(&position) {
+            let local_x = (x & 0xF) as usize;
+            let local_y = (y & 0xF) as usize;
+            let local_z = (z & 0xF) as usize;
+            chunk.get_block(section_index, local_x, local_y, local_z)
         } else {
-            0 // Air for unloaded chunks
+            AIR_BLOCK_STATE
         }
     }
 }
@@ -131,5 +319,50 @@ impl ChunkCache {
 impl Default for ChunkCache {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_chunk_section() {
+        let mut section = ChunkSection::new();
+        assert!(section.is_empty());
+
+        section.set(0, 0, 0, 1);
+        assert!(!section.is_empty());
+        assert_eq!(section.get(0, 0, 0), 1);
+
+        section.set(15, 15, 15, 42);
+        assert_eq!(section.get(15, 15, 15), 42);
+    }
+
+    #[test]
+    fn test_chunk_cache() {
+        let mut cache = ChunkCache::new();
+        cache.set_min_y(-64);
+        cache.set_height_y(384);
+
+        // Add a chunk
+        let pos = ChunkPosition::new(0, 0);
+        let chunk = CachedChunk::new(pos, cache.section_count());
+        cache.add_chunk(chunk);
+
+        // Set and get a block at world coordinates
+        cache.set_block_at(5, 64, 10, 42);
+        assert_eq!(cache.get_block_at(5, 64, 10), 42);
+
+        // Unloaded chunk returns air
+        assert_eq!(cache.get_block_at(100, 64, 100), AIR_BLOCK_STATE);
+    }
+
+    #[test]
+    fn test_chunk_position_long() {
+        let pos = ChunkPosition::new(100, -50);
+        let key = pos.to_long();
+        let recovered = ChunkPosition::from_long(key);
+        assert_eq!(pos, recovered);
     }
 }

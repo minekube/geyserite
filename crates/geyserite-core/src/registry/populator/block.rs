@@ -332,16 +332,35 @@ impl BlockRegistryPopulator {
 
                 java_to_bedrock.push(bedrock_block.clone());
 
+                // Detect waterlogged state from Java block state properties
+                let waterlogged = nbt_entry
+                    .get("state")
+                    .and_then(|v| match v {
+                        vnbt::Value::Compound(c) => c.get("waterlogged"),
+                        _ => None,
+                    })
+                    .map(|v| match v {
+                        vnbt::Value::Byte(1) => true,
+                        vnbt::Value::String(s) => s == "true",
+                        _ => false,
+                    })
+                    .unwrap_or(false);
+
                 // Create block mapping - use effective_identifier (from NBT override or items.json)
                 let identifier = effective_identifier.unwrap_or_else(|| bedrock_block.identifier.clone());
                 let mapping = BlockMapping {
                     java_id: java_runtime_id as i32,
                     bedrock_runtime_id,
                     identifier: identifier.clone(),
-                    waterlogged: false, // TODO: detect from Java block state
+                    waterlogged,
                 };
 
                 blocks_map.insert(java_runtime_id as i32, mapping);
+
+                // Register waterlogged state if detected
+                if waterlogged {
+                    BlockRegistries::waterlogged_states().insert(java_runtime_id as i32, true);
+                }
 
                 // Build reverse mapping (first Java ID wins)
                 bedrock_to_java.entry(bedrock_runtime_id).or_insert(java_runtime_id as i32);

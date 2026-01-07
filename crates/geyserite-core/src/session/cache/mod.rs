@@ -25,7 +25,7 @@ pub use advancements::{
 };
 pub use book_edit::{BookEditCache, PendingBookEdit};
 pub use boss_bar::{BossBar, BossBarCache};
-pub use chunk_cache::{ChunkCache, ChunkPosition};
+pub use chunk_cache::{CachedChunk, ChunkCache, ChunkPosition, ChunkSection, AIR_BLOCK_STATE};
 pub use dialog_manager::{Dialog, DialogManager, DialogOption};
 pub use effect_cache::EntityEffectCache;
 pub use entity_cache::EntityCache;

@@ -151,12 +151,58 @@ impl InventoryTranslator for BaseInventoryTranslator {
         // Default: no-op
     }
 
-    fn update_inventory(&self, _session: &GeyserSession, _inventory: &Inventory) {
-        // TODO: Send inventory content packet
+    fn update_inventory(&self, session: &GeyserSession, inventory: &Inventory) {
+        use bedrock_protocol_rs::packet::{InventoryContentPacket, ItemData as BedrockItemData};
+        use crate::translator::item::ItemTranslator;
+
+        // Build content list by translating each item
+        let mut contents: Vec<BedrockItemData> = Vec::with_capacity(inventory.size());
+        for item in inventory.items() {
+            let bedrock_item = ItemTranslator::translate_to_bedrock(session, item);
+            contents.push(bedrock_item.to_item_data());
+        }
+
+        // Send inventory content packet
+        let packet = InventoryContentPacket::with_contents(
+            inventory.bedrock_id() as u32,
+            contents,
+        );
+        session.send_packet(&packet);
+
+        tracing::trace!(
+            "Sent inventory content for container {} with {} items",
+            inventory.bedrock_id(),
+            inventory.size()
+        );
     }
 
-    fn update_slot(&self, _session: &GeyserSession, _inventory: &Inventory, _slot: usize) {
-        // TODO: Send slot update packet
+    fn update_slot(&self, session: &GeyserSession, inventory: &Inventory, slot: usize) {
+        use bedrock_protocol_rs::packet::{InventorySlotPacket, ItemData as BedrockItemData};
+        use crate::translator::item::ItemTranslator;
+
+        // Get the item at the slot
+        let item = inventory.get_item(slot);
+
+        // Translate to Bedrock format
+        let bedrock_item = ItemTranslator::translate_to_bedrock(session, item);
+
+        // Convert the Java slot to Bedrock slot
+        let bedrock_slot = self.java_slot_to_bedrock(slot as i32);
+
+        // Send inventory slot packet
+        let packet = InventorySlotPacket::new(
+            inventory.bedrock_id() as u32,
+            bedrock_slot as u32,
+            bedrock_item.to_item_data(),
+        );
+        session.send_packet(&packet);
+
+        tracing::trace!(
+            "Sent slot update for container {} slot {} (bedrock slot {})",
+            inventory.bedrock_id(),
+            slot,
+            bedrock_slot
+        );
     }
 
     fn bedrock_slot_to_java(&self, slot_data: &ItemStackRequestSlotData) -> i32 {
@@ -383,12 +429,77 @@ impl InventoryTranslator for PlayerInventoryTranslatorImpl {
         // Player inventory has no properties
     }
 
-    fn update_inventory(&self, _session: &GeyserSession, _inventory: &Inventory) {
-        // TODO: Send full inventory content
+    fn update_inventory(&self, session: &GeyserSession, inventory: &Inventory) {
+        use bedrock_protocol_rs::packet::{InventoryContentPacket, ItemData as BedrockItemData};
+        use crate::translator::item::ItemTranslator;
+
+        // For player inventory, we need to send different container IDs for different parts
+        // Container 0 = Hotbar + Main inventory (36 slots)
+        // Container 120 = Armor (4 slots)
+        // Container 119 = Offhand (1 slot)
+
+        // First send the main inventory (hotbar + main inventory)
+        // Player inventory layout in Java: slots 0=output, 1-4=crafting, 5-8=armor, 9-44=main+hotbar, 45=offhand
+        // We send slots 9-44 as container 0
+        let mut main_contents: Vec<BedrockItemData> = Vec::with_capacity(36);
+        for i in 9..45 {
+            let item = inventory.get_item(i);
+            let bedrock_item = ItemTranslator::translate_to_bedrock(session, item);
+            main_contents.push(bedrock_item.to_item_data());
+        }
+
+        let main_packet = InventoryContentPacket::with_contents(0, main_contents);
+        session.send_packet(&main_packet);
+
+        // Send armor (container 120, slots 5-8)
+        let mut armor_contents: Vec<BedrockItemData> = Vec::with_capacity(4);
+        for i in 5..9 {
+            let item = inventory.get_item(i);
+            let bedrock_item = ItemTranslator::translate_to_bedrock(session, item);
+            armor_contents.push(bedrock_item.to_item_data());
+        }
+
+        let armor_packet = InventoryContentPacket::with_contents(120, armor_contents);
+        session.send_packet(&armor_packet);
+
+        // Send offhand (container 119)
+        let offhand_item = inventory.get_item(45);
+        let offhand_bedrock = ItemTranslator::translate_to_bedrock(session, offhand_item);
+        let offhand_packet = InventoryContentPacket::with_contents(119, vec![offhand_bedrock.to_item_data()]);
+        session.send_packet(&offhand_packet);
+
+        tracing::trace!("Sent full player inventory update");
     }
 
-    fn update_slot(&self, _session: &GeyserSession, _inventory: &Inventory, _slot: usize) {
-        // TODO: Send slot update
+    fn update_slot(&self, session: &GeyserSession, inventory: &Inventory, slot: usize) {
+        use bedrock_protocol_rs::packet::{InventorySlotPacket, ItemData as BedrockItemData};
+        use crate::translator::item::ItemTranslator;
+
+        let item = inventory.get_item(slot);
+        let bedrock_item = ItemTranslator::translate_to_bedrock(session, item);
+        let bedrock_item_data = bedrock_item.to_item_data();
+
+        // Determine container ID and bedrock slot based on Java slot
+        let (container_id, bedrock_slot) = match slot {
+            // Armor slots (Java 5-8 -> Bedrock container 120, slots 0-3)
+            5..=8 => (120u32, (slot - 5) as u32),
+            // Main inventory + hotbar (Java 9-44 -> Bedrock container 0, slots 0-35)
+            9..=44 => (0u32, (slot - 9) as u32),
+            // Offhand (Java 45 -> Bedrock container 119, slot 0)
+            45 => (119u32, 0u32),
+            // Crafting output/input (Java 0-4 -> container 0 for now)
+            _ => (0u32, slot as u32),
+        };
+
+        let packet = InventorySlotPacket::new(container_id, bedrock_slot, bedrock_item_data);
+        session.send_packet(&packet);
+
+        tracing::trace!(
+            "Sent player inventory slot update: Java slot {} -> Bedrock container {} slot {}",
+            slot,
+            container_id,
+            bedrock_slot
+        );
     }
 
     fn bedrock_slot_to_java(&self, slot_data: &ItemStackRequestSlotData) -> i32 {

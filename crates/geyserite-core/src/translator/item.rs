@@ -54,10 +54,9 @@ impl ItemTranslator {
             translate_components_to_bedrock(components, &mut result);
         }
 
-        // Handle block items
+        // Handle block items - need to set block_runtime_id for placement
         if mapping.is_block {
-            // TODO: Get block runtime ID from block state
-            // result.block_runtime_id = get_block_runtime_id(item);
+            result.block_runtime_id = get_block_runtime_id_for_item(session, item, mapping);
         }
 
         result
@@ -254,6 +253,36 @@ fn build_bedrock_nbt(components: &ItemComponents) -> Vec<u8> {
             tracing::warn!("Failed to serialize item NBT: {}", e);
             Vec::new()
         }
+    }
+}
+
+/// Get the Bedrock block runtime ID for a block item
+///
+/// Block items in Bedrock need a block_runtime_id for proper placement.
+/// This looks up the corresponding block state from the block registry.
+fn get_block_runtime_id_for_item(
+    session: &GeyserSession,
+    item: &GeyserItemStack,
+    mapping: &ItemMapping,
+) -> i32 {
+    use crate::registry::BlockRegistries;
+
+    // Get the block state ID from item components if available
+    // Some items store their block state (e.g., different wood types)
+    let block_state_id = if let Some(components) = item.components() {
+        components.block_state_id.unwrap_or(mapping.default_block_state_id)
+    } else {
+        mapping.default_block_state_id
+    };
+
+    // Look up the Bedrock block runtime ID from the block registry
+    if let Some(mappings) = BlockRegistries::get_mappings(session.protocol_version()) {
+        mappings.get_bedrock_block_id(block_state_id)
+    } else if let Some(mappings) = BlockRegistries::get_default_mappings() {
+        mappings.get_bedrock_block_id(block_state_id)
+    } else {
+        // Fallback: use 0 (air) if registry not loaded
+        0
     }
 }
 

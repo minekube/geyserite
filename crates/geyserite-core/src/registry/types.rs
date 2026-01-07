@@ -37,6 +37,8 @@ pub struct ItemMapping {
     pub stack_size: i32,
     /// Whether this is a block item
     pub is_block: bool,
+    /// Default block state ID for block items (Java block state)
+    pub default_block_state_id: i32,
 }
 
 /// Sound mapping between Java and Bedrock
