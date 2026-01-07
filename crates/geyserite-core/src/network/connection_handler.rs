@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use bedrock_protocol_rs::network::Connection;
 use tokio::sync::mpsc;
-use tracing::{debug, error, info, warn};
+use tracing::{debug, info, warn};
 
 use geyserite_api::GeyserConnection;
 use crate::geyser::Geyser;

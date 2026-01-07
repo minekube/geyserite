@@ -6,9 +6,6 @@
 //! Manages bundle items which are containers that can hold other items.
 //! Bedrock requires special handling with dynamic container IDs.
 
-use std::sync::Arc;
-use parking_lot::RwLock;
-
 use crate::inventory::GeyserItemStack;
 
 /// Container ID used for bundles in Bedrock (BDS 1.21.44+)

@@ -5,7 +5,6 @@
 //!
 //! Manages the currently open dialog from the Java server.
 
-use std::collections::HashMap;
 
 /// Dialog data from the server
 #[derive(Debug, Clone)]

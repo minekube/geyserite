@@ -9,9 +9,7 @@ use once_cell::sync::OnceCell;
 use parking_lot::RwLock;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
-use tracing::{info, warn, error};
-
-use crate::bootstrap::GeyserBootstrap;
+use tracing::{info, warn};
 use crate::config::GeyserConfig;
 use crate::event::GeyserEventBus;
 use crate::network::{ConnectionHandler, GeyserServer};

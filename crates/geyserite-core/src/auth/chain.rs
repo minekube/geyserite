@@ -9,7 +9,7 @@
 //!
 //! Each JWT has header.payload.signature format where payload is base64-encoded JSON.
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use base64::{Engine, engine::general_purpose::STANDARD_NO_PAD};
 use uuid::Uuid;
 
