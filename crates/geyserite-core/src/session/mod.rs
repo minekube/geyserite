@@ -4,8 +4,20 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/session
 
 pub mod cache;
+pub mod dialog;
 mod manager;
+pub mod pending_auth;
 mod session;
 
 pub use manager::SessionManager;
-pub use session::{GeyserSession, InventoryHolderRef};
+pub use pending_auth::{
+    AuthenticationResult, AuthenticationTask, AuthTaskState, MsaDeviceCode,
+    PendingMicrosoftAuthentication,
+};
+pub use session::{CustomFormElement, FormButton, FormButtonImage, GeyserSession, InventoryHolderRef};
+
+// Re-export dialog types for convenience
+pub use dialog::{
+    AfterAction, BuiltInDialog, CommandAction, Dialog, DialogAction, DialogButton,
+    DialogHolder, DialogInput, DialogInputType, DialogManager, DialogType, ParsedInputs,
+};

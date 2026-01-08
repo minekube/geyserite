@@ -3,6 +3,7 @@
 //! Ported from: org/geysermc/geyser/GeyserImpl.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/GeyserImpl.java
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use once_cell::sync::OnceCell;
@@ -10,11 +11,13 @@ use parking_lot::RwLock;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tracing::{info, warn};
+use geyserite_api::{EventBus, GeyserPostInitializeEvent, GeyserShutdownEvent};
 use crate::config::GeyserConfig;
 use crate::event::GeyserEventBus;
 use crate::network::{ConnectionHandler, GeyserServer};
 use crate::registry::Registries;
-use crate::session::SessionManager;
+use crate::session::{PendingMicrosoftAuthentication, SessionManager};
+use crate::skin::SkinManager;
 use crate::translator::inventory::{InventoryTranslatorRegistry, init_registry};
 
 /// Global Geyser instance
@@ -28,6 +31,8 @@ pub struct Geyser {
     session_manager: Arc<SessionManager>,
     /// Inventory translator registry (shared across all sessions)
     inventory_translator_registry: Arc<InventoryTranslatorRegistry>,
+    /// Skin manager with WebSocket uploader for skin operations
+    skin_manager: Arc<RwLock<SkinManager>>,
     /// Configuration
     config: RwLock<GeyserConfig>,
     /// Whether Geyser has been started
@@ -36,6 +41,17 @@ pub struct Geyser {
     accept_task: RwLock<Option<JoinHandle<()>>>,
     /// Handle to the connection handler task (set after start)
     connection_handler_task: RwLock<Option<JoinHandle<()>>>,
+    /// Saved authentication chains for users in saved_user_logins config.
+    /// Maps Bedrock username -> JSON-serialized auth chain.
+    ///
+    /// Based on Java's GeyserImpl.savedRefreshTokens
+    saved_auth_chains: RwLock<HashMap<String, String>>,
+    /// Pending Microsoft authentication tasks.
+    /// Caches auth tasks by XUID so users can disconnect and reconnect
+    /// while their authentication is pending.
+    ///
+    /// Based on Java's GeyserImpl.pendingMicrosoftAuthentication
+    pending_microsoft_authentication: Arc<PendingMicrosoftAuthentication>,
 }
 
 impl Geyser {
@@ -45,14 +61,25 @@ impl Geyser {
     pub fn init(config: GeyserConfig) -> &'static Self {
         GEYSER.get_or_init(|| {
             info!("Initializing Geyserite...");
+
+            // Create skin manager with WebSocket uploader enabled
+            let skin_manager = SkinManager::with_uploader();
+
+            // Create pending auth cache with configured timeout
+            let auth_timeout = config.advanced.pending_authentication_timeout;
+            let pending_auth = PendingMicrosoftAuthentication::new(auth_timeout);
+
             Self {
                 event_bus: Arc::new(GeyserEventBus::new()),
                 session_manager: Arc::new(SessionManager::new()),
                 inventory_translator_registry: Arc::new(init_registry()),
+                skin_manager: Arc::new(RwLock::new(skin_manager)),
                 config: RwLock::new(config),
                 started: RwLock::new(false),
                 accept_task: RwLock::new(None),
                 connection_handler_task: RwLock::new(None),
+                saved_auth_chains: RwLock::new(HashMap::new()),
+                pending_microsoft_authentication: Arc::new(pending_auth),
             }
         })
     }
@@ -125,7 +152,8 @@ impl Geyser {
         // Mark as started
         *self.started.write() = true;
 
-        // TODO: Fire GeyserPostInitializeEvent
+        // Fire GeyserPostInitializeEvent
+        self.event_bus.fire(&GeyserPostInitializeEvent);
 
         info!("Geyserite started successfully on {}!", address);
         Ok(())
@@ -145,6 +173,9 @@ impl Geyser {
         // Disconnect all sessions
         self.session_manager.disconnect_all("Server shutting down").await;
 
+        // Close the skin uploader
+        self.skin_manager.read().close_uploader();
+
         // Abort the accept loop task
         if let Some(task) = self.accept_task.write().take() {
             task.abort();
@@ -155,7 +186,8 @@ impl Geyser {
             task.abort();
         }
 
-        // TODO: Fire GeyserShutdownEvent
+        // Fire GeyserShutdownEvent
+        self.event_bus.fire(&GeyserShutdownEvent);
 
         *self.started.write() = false;
         info!("Geyserite shutdown complete");
@@ -177,6 +209,11 @@ impl Geyser {
         &self.inventory_translator_registry
     }
 
+    /// Get the skin manager
+    pub fn skin_manager(&self) -> &Arc<RwLock<SkinManager>> {
+        &self.skin_manager
+    }
+
     /// Get the current configuration
     pub fn config(&self) -> GeyserConfig {
         self.config.read().clone()
@@ -190,5 +227,48 @@ impl Geyser {
     /// Check if Geyser has been started
     pub fn is_started(&self) -> bool {
         *self.started.read()
+    }
+
+    /// Get the saved authentication chain for a user, if any.
+    ///
+    /// Returns the JSON-serialized auth chain for users in the saved_user_logins
+    /// config who have previously authenticated.
+    ///
+    /// Based on Java's GeyserImpl.authChainFor()
+    pub fn auth_chain_for(&self, bedrock_username: &str) -> Option<String> {
+        self.saved_auth_chains.read().get(bedrock_username).cloned()
+    }
+
+    /// Save an authentication chain for a user.
+    ///
+    /// This stores the auth chain in memory (and could persist to disk).
+    /// Only called for users in the saved_user_logins config.
+    ///
+    /// Based on Java's GeyserImpl.saveAuthChain()
+    pub fn save_auth_chain(&self, bedrock_username: &str, auth_chain_json: String) {
+        // Only save for users in the config
+        let config = self.config.read();
+        if config.advanced.saved_user_logins.contains(&bedrock_username.to_string()) {
+            drop(config); // Release read lock before acquiring write
+            self.saved_auth_chains.write().insert(bedrock_username.to_string(), auth_chain_json);
+            tracing::debug!("Saved auth chain for {}", bedrock_username);
+        }
+    }
+
+    /// Remove a saved authentication chain for a user.
+    ///
+    /// Called when the saved auth chain becomes invalid (e.g., on refresh token failure).
+    pub fn remove_auth_chain(&self, bedrock_username: &str) {
+        if self.saved_auth_chains.write().remove(bedrock_username).is_some() {
+            tracing::debug!("Removed saved auth chain for {}", bedrock_username);
+        }
+    }
+
+    /// Get the pending Microsoft authentication cache
+    ///
+    /// Used to manage authentication tasks that persist across session reconnects.
+    /// Based on Java's GeyserImpl.getPendingMicrosoftAuthentication()
+    pub fn pending_microsoft_authentication(&self) -> &Arc<PendingMicrosoftAuthentication> {
+        &self.pending_microsoft_authentication
     }
 }

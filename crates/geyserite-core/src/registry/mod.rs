@@ -19,8 +19,10 @@
 
 mod biome;
 mod block;
+mod effect;
 mod entity;
 mod item;
+mod particle;
 pub mod populator;
 mod registries;
 mod sound;
@@ -29,8 +31,10 @@ mod types;
 pub use biome::BiomeIdentifiers;
 pub use block::{BlockRegistries, DEFAULT_BEDROCK_PROTOCOL};
 pub use populator::BlockRegistryPopulator;
+pub use effect::EffectRegistries;
 pub use entity::{EntityDefinition, EntityRegistries};
 pub use item::ItemRegistries;
+pub use particle::ParticleRegistries;
 pub use registries::Registries;
 pub use sound::SoundRegistries;
 pub use types::*;
@@ -90,6 +94,11 @@ impl<K: Eq + Hash, V> MappedRegistry<K, V> {
     /// Insert a key-value pair
     pub fn insert(&self, key: K, value: V) -> Option<V> {
         self.data.write().insert(key, value)
+    }
+
+    /// Register a key-value pair (alias for insert)
+    pub fn register(&self, key: K, value: V) {
+        self.data.write().insert(key, value);
     }
 
     /// Get the number of entries

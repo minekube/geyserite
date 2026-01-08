@@ -108,8 +108,8 @@ impl BiomeTranslator {
             let java_id = biome_data.get(x, y, z);
             let bedrock_id = biome_lookup(java_id);
 
-            // Get or create palette index for this biome
-            let idx = storage.id_for(bedrock_id);
+            // Get or create palette index for this biome (implicitly done in multiply_id_to_storage_by_id)
+            let _idx = storage.id_for(bedrock_id);
 
             // Expand to 16x16x16 block positions
             // Implementation note: storage.bit_array() must be called each time
@@ -152,6 +152,7 @@ impl BiomeTranslator {
 
 /// Default biome lookup that returns the Java ID directly
 /// (Use this when no biome mapping is available)
+#[allow(dead_code)]
 pub fn identity_biome_lookup(java_id: i32) -> i32 {
     java_id
 }

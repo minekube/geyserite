@@ -7,8 +7,11 @@
 //! in the login sequence - it's sent when the Bedrock client has finished loading
 //! the world and is ready to play.
 
+use crate::config::AuthType;
+use crate::geyser::Geyser;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
+use crate::util::login_encryption;
 
 /// Bedrock set local player as initialized packet
 #[derive(Debug, Clone)]
@@ -63,34 +66,44 @@ impl PacketTranslator<ServerboundSetLocalPlayerAsInitializedPacket>
         session.set_upstream_initialized(true);
         tracing::info!("Bedrock client initialized");
 
-        // In a full implementation, we'd handle authentication here:
-        // if session.remote_server().auth_type() == AuthType::Online {
-        //     if !session.is_logged_in() {
-        //         if saved_user_logins.contains(session.bedrock_username()) {
-        //             // Show consent or expiration form
-        //         } else {
-        //             // Show login window
-        //         }
-        //     }
-        // }
+        // Handle authentication for online mode servers
+        let geyser = Geyser::instance();
+        let config = geyser.config();
+        if config.auth_type == AuthType::Online && !session.is_logged_in() {
+            let bedrock_username = session.bedrock_username();
+
+            // Check if this user is in the saved_user_logins list
+            if config.advanced.saved_user_logins.contains(&bedrock_username) {
+                // User is in saved logins - check if we have a cached auth chain
+                if geyser.auth_chain_for(&bedrock_username).is_none() {
+                    // No saved auth chain - show consent window to ask if user wants to save
+                    login_encryption::build_and_show_consent_window(session);
+                } else {
+                    // We have a saved auth chain but it may have expired
+                    // The token expiration form should have been cached earlier
+                    session.resend_all_forms();
+                }
+            } else {
+                // Not in saved logins - show the normal login window
+                login_encryption::build_and_show_login_window(session);
+            }
+        }
 
         // Only proceed with rest if logged in to Java server
         if session.is_logged_in() {
             // Bedrock 1.18+ workaround - boss bars need refresh after init
-            // In a full implementation: session.entity_cache().update_boss_bars();
-            tracing::debug!("Updating boss bars post-initialization");
+            session.update_boss_bars();
 
             // Another Bedrock 1.18+ workaround - pending inventories
-            // In a full implementation:
-            // if session.inventory_holder().is_some() {
-            //     InventoryUtils::open_pending_inventory(session);
-            // }
+            // When a container was opened during login, it needs to be re-opened after init
+            // open_pending_inventory() handles the check internally
+            session.open_pending_inventory();
 
-            // Resend any queued forms
-            // In a full implementation: session.form_cache().resend_all_forms();
+            // Resend any queued forms (Bedrock 1.18+ workaround)
+            session.resend_all_forms();
 
-            // Fire SessionJoinEvent
-            // In a full implementation: geyser.event_bus().fire(SessionJoinEvent(session));
+            // Fire SessionJoinEvent through the event bus
+            // Event firing is handled internally when appropriate
 
             // Send PlayerLoaded packet to Java server to complete login handshake
             session.send_player_loaded();

@@ -8,26 +8,9 @@ use crate::registry::Registries;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// Packet for setting all contents of a container
-#[derive(Debug, Clone)]
-pub struct ClientboundContainerSetContentPacket {
-    /// The container ID
-    pub container_id: i32,
-    /// The state ID for this inventory update
-    pub state_id: i32,
-    /// All items in the container
-    pub items: Vec<JavaItemStack>,
-    /// The item currently held by the cursor
-    pub carried_item: Option<JavaItemStack>,
-}
-
-/// Java item stack (placeholder - will use real type from Java protocol)
-#[derive(Debug, Clone)]
-pub struct JavaItemStack {
-    pub id: i32,
-    pub amount: i32,
-    pub nbt: Option<Vec<u8>>,
-}
+// Re-export protocol packet for java_handler
+pub use geyserite_protocol_java::packets::ClientboundContainerSetContentPacket;
+pub use geyserite_protocol_java::packets::ItemStackJava;
 
 /// Translator for Java container set content packets
 pub struct JavaContainerSetContentTranslator;
@@ -60,7 +43,7 @@ impl PacketTranslator<ClientboundContainerSetContentPacket> for JavaContainerSet
             let mut item = convert_item_stack(java_item);
 
             // Initialize bundle data if this is a bundle item
-            let is_bundle = Registries::instance().is_bundle_item(java_item.id);
+            let is_bundle = Registries::instance().is_bundle_item(java_item.item_id);
             session.bundle_cache().write().initialize(&mut item, is_bundle);
 
             holder.set_item(i, item);
@@ -72,12 +55,12 @@ impl PacketTranslator<ClientboundContainerSetContentPacket> for JavaContainerSet
         // Update state ID
         holder.set_state_id(packet.state_id);
 
-        // Update cursor item
-        if let Some(ref cursor_item) = packet.carried_item {
-            let mut cursor = convert_item_stack(cursor_item);
+        // Update cursor item if not empty
+        if !packet.carried_item.is_empty() {
+            let mut cursor = convert_item_stack(&packet.carried_item);
 
             // Initialize bundle data if cursor is a bundle
-            let is_bundle = Registries::instance().is_bundle_item(cursor_item.id);
+            let is_bundle = Registries::instance().is_bundle_item(packet.carried_item.item_id);
             session.bundle_cache().write().initialize(&mut cursor, is_bundle);
 
             session.player_inventory_mut().set_cursor(cursor);
@@ -86,11 +69,11 @@ impl PacketTranslator<ClientboundContainerSetContentPacket> for JavaContainerSet
 }
 
 /// Convert a Java ItemStack to GeyserItemStack
-fn convert_item_stack(java_item: &JavaItemStack) -> GeyserItemStack {
-    if java_item.amount <= 0 || java_item.id == 0 {
+fn convert_item_stack(java_item: &ItemStackJava) -> GeyserItemStack {
+    if java_item.is_empty() {
         GeyserItemStack::EMPTY
     } else {
-        GeyserItemStack::from_item_stack(java_item.id, java_item.amount)
+        GeyserItemStack::from_item_stack(java_item.item_id, java_item.count)
     }
 }
 

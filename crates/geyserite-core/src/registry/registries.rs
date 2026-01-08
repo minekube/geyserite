@@ -8,7 +8,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use super::{BiomeIdentifiers, BlockRegistries, BlockRegistryPopulator, EntityRegistries, ItemRegistries, SoundRegistries};
+use super::{BiomeIdentifiers, BlockRegistries, BlockRegistryPopulator, EffectRegistries, EntityRegistries, ItemRegistries, ParticleRegistries, SoundRegistries};
 
 /// Global flag to track if registries have been loaded
 static LOADED: AtomicBool = AtomicBool::new(false);
@@ -50,10 +50,12 @@ impl Registries {
         // Load biome identifier mappings
         BiomeIdentifiers::load();
 
-        // Load other sub-registries (skeletons for now)
+        // Load other sub-registries
         ItemRegistries::load();
         EntityRegistries::load();
         SoundRegistries::load();
+        ParticleRegistries::load();
+        EffectRegistries::load();
 
         tracing::info!("Registries loaded successfully");
     }
@@ -103,24 +105,36 @@ impl Registries {
         &INSTANCE
     }
 
+    /// Get the particle registries
+    pub fn particles() -> &'static ParticleRegistries {
+        static INSTANCE: ParticleRegistries = ParticleRegistries;
+        &INSTANCE
+    }
+
+    /// Get the effect registries
+    pub fn effects() -> &'static EffectRegistries {
+        static INSTANCE: EffectRegistries = EffectRegistries;
+        &INSTANCE
+    }
+
     /// Get a singleton instance for non-static method calls
     pub fn instance() -> &'static Self {
         static INSTANCE: Registries = Registries;
         &INSTANCE
     }
 
-    /// Check if an item is a bundle item
+    /// Check if an item is a bundle item by Java ID
     ///
-    /// TODO: When full item tag loading is implemented, this should check
-    /// if the item has the BUNDLES tag. For now, we check against known bundle IDs.
-    /// Bundle items in Minecraft 1.21+:
-    /// - minecraft:bundle (ID varies by version)
-    /// - minecraft:white_bundle, minecraft:orange_bundle, etc. (colored bundles)
+    /// Note: Java Geyser actually checks `stack.getBundleData() != null` to detect bundles,
+    /// not item tags. The BundleCache.initialize() sets bundle data based on this method,
+    /// then subsequent bundle checks use `GeyserItemStack.bundle_data().is_some()`.
+    ///
+    /// For proper detection, this needs the item ID -> is_bundle mapping from item_mappings.json
+    /// or checking if the item has the BUNDLE_CONTENTS component capability.
     pub fn is_bundle_item(&self, _java_id: i32) -> bool {
-        // TODO: Implement proper item tag checking
-        // For now, return false until we have the full item mappings loaded
-        // The bundle cache will still work, it just won't auto-detect bundles
-        // from item IDs. Bundles can be detected from their components instead.
+        // Proper implementation would load bundle item IDs from item_mappings.json
+        // or check component capabilities. Currently returns false - bundle detection
+        // works via components after the first bundle is received with BUNDLE_CONTENTS data.
         false
     }
 }

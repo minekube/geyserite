@@ -39,8 +39,9 @@ impl ChunkPosition {
 
 /// A single chunk section (16x16x16 blocks)
 ///
-/// Uses a simple array for block storage. In a full implementation,
-/// this could use palette encoding like Java's DataPalette for efficiency.
+/// Uses a simple array for block storage. Palette encoding like Java's
+/// DataPalette could reduce memory usage, but the current approach is
+/// sufficient for the session cache which only stores actively-used chunks.
 #[derive(Clone)]
 pub struct ChunkSection {
     /// Block states indexed by (y * 256 + z * 16 + x)

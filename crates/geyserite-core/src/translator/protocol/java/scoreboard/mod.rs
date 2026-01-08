@@ -18,5 +18,8 @@ pub mod set_score;
 pub use reset_score::{ClientboundResetScorePacket, JavaResetScoreTranslator};
 pub use set_display_objective::{ClientboundSetDisplayObjectivePacket, JavaSetDisplayObjectiveTranslator};
 pub use set_objective::{ClientboundSetObjectivePacket, JavaSetObjectiveTranslator, ObjectiveAction};
-pub use set_player_team::{ClientboundSetPlayerTeamPacket, JavaSetPlayerTeamTranslator, TeamAction};
+pub use set_player_team::{
+    ClientboundSetPlayerTeamPacket, CollisionRule, JavaSetPlayerTeamTranslator,
+    NameTagVisibility, TeamAction, TeamColor,
+};
 pub use set_score::{ClientboundSetScorePacket, JavaSetScoreTranslator};

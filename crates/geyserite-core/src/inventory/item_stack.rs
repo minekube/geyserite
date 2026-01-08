@@ -60,6 +60,8 @@ pub struct ItemComponents {
     pub dyed_color: Option<i32>,
     /// Hide flags (which tooltip parts to hide)
     pub hide_flags: Option<i32>,
+    /// Equippable slot if this item is equippable
+    pub equippable_slot: Option<crate::entity::EquipmentSlot>,
 }
 
 /// Enchantment data
@@ -180,8 +182,10 @@ impl GeyserItemStack {
         }
     }
 
-    /// Create from a Java ItemStack (placeholder)
-    /// TODO: Implement when ItemStack type is available from Java protocol
+    /// Create from a Java ItemStack
+    ///
+    /// Currently only uses java_id and amount. Full implementation would also
+    /// copy DataComponents from the Java ItemStack (enchantments, display name, etc.)
     pub fn from_item_stack(java_id: i32, amount: i32) -> Self {
         if amount <= 0 {
             return Self::EMPTY;
@@ -273,6 +277,25 @@ impl GeyserItemStack {
         self.components.is_some()
     }
 
+    /// Get the equippable slot if this item has an equippable component
+    pub fn equippable_slot(&self) -> Option<crate::entity::EquipmentSlot> {
+        self.components.as_ref().and_then(|c| c.equippable_slot)
+    }
+
+    /// Check if this item is equippable in a specific slot
+    pub fn is_equippable_in(&self, slot: crate::entity::EquipmentSlot) -> bool {
+        self.equippable_slot() == Some(slot)
+    }
+
+    /// Get the custom name of this item, if any
+    ///
+    /// Returns the custom name component value (may contain JSON formatting).
+    pub fn custom_name(&self) -> Option<&str> {
+        self.components
+            .as_ref()
+            .and_then(|c| c.custom_name.as_deref())
+    }
+
     /// Get the maximum stack size for this item
     pub fn max_stack_size(&self) -> i32 {
         if let Some(ref components) = self.components {
@@ -362,6 +385,29 @@ impl GeyserItemStack {
     /// Get the bundle ID (-1 if not a bundle)
     pub fn bundle_id(&self) -> i32 {
         self.bundle_data.as_ref().map(|d| d.bundle_id()).unwrap_or(-1)
+    }
+
+    /// Convert to Bedrock ItemData for network serialization
+    ///
+    /// This creates an ItemData suitable for sending to the Bedrock client.
+    /// Note: Java ID to Bedrock runtime ID mapping should be done by the registry.
+    /// For now, this uses the Java ID directly as a placeholder.
+    pub fn to_item_data(&self) -> bedrock_protocol_rs::packet::ItemData {
+        use bedrock_protocol_rs::packet::ItemData;
+
+        if self.is_empty() {
+            return ItemData::air();
+        }
+
+        // Note: Java Geyser uses ItemMappings loaded from item_mappings.json to convert
+        // Java item IDs to Bedrock runtime IDs. Currently uses java_id directly which only
+        // works for items with matching IDs. Full implementation requires loading and
+        // applying ItemMappings.getMapping(javaId).getBedrockId() for proper translation.
+        // See: ItemMappings in registry/item.rs for the mapping structure.
+        let mut data = ItemData::new(self.java_id, self.amount as u8, self.damage());
+        data.net_id = self.net_id;
+
+        data
     }
 }
 

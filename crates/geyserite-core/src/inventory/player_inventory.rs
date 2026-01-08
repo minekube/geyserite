@@ -103,6 +103,17 @@ impl PlayerInventory {
         self.item_in_hand().is(item_id) || self.offhand().is(item_id)
     }
 
+    /// Check if the player is holding a totem of undying in either hand
+    ///
+    /// Uses the item mappings to check the Java identifier.
+    pub fn is_holding_totem(&self, item_mappings: &crate::translator::item::ItemMappings) -> bool {
+        let main_hand_id = self.item_in_hand().java_id();
+        let offhand_id = self.offhand().java_id();
+
+        item_mappings.is_totem_of_undying(main_hand_id)
+            || item_mappings.is_totem_of_undying(offhand_id)
+    }
+
     /// Get armor items (helmet, chestplate, leggings, boots)
     pub fn armor(&self) -> [&GeyserItemStack; 4] {
         [
@@ -121,6 +132,30 @@ impl PlayerInventory {
     /// Set an item at a slot
     pub fn set_item(&mut self, slot: usize, item: GeyserItemStack) {
         self.inventory.set_item(slot, item);
+    }
+
+    /// Clear a slot (set to empty)
+    pub fn clear_slot(&mut self, slot: usize) {
+        self.inventory.set_item(slot, GeyserItemStack::EMPTY);
+    }
+
+    /// Decrement the count of an item in a slot
+    ///
+    /// If the count goes to 0 or below, the slot is cleared.
+    pub fn decrement_slot(&mut self, slot: usize, amount: i32) {
+        let item = self.inventory.get_item(slot);
+        if item.is_empty() {
+            return;
+        }
+
+        let new_count = item.amount().saturating_sub(amount);
+        if new_count <= 0 {
+            self.inventory.set_item(slot, GeyserItemStack::EMPTY);
+        } else {
+            let mut new_item = item.clone();
+            new_item.set_amount(new_count);
+            self.inventory.set_item(slot, new_item);
+        }
     }
 
     /// Get all items

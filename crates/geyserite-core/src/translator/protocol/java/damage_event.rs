@@ -32,8 +32,9 @@ impl PacketTranslator<ClientboundDamageEventPacket> for JavaDamageEventTranslato
         let geyser_id = entity.geyser_id();
         drop(entity_cache);
 
-        // TODO: We can probably map damage types for more specific effects
-        // For now, just send a generic HURT event
+        // Note: Java Geyser also just sends a generic HURT event here.
+        // The comment "We can probably actually map damage types" exists in Java
+        // but hasn't been implemented - damage types don't affect the visual effect.
         let event_packet = EntityEventPacket::new(geyser_id, EntityEventType::Hurt, 0);
 
         tracing::debug!(

@@ -8,11 +8,16 @@
 
 use std::sync::Arc;
 
-use bedrock_protocol_rs::packet::{PlayerListAction, PlayerListPacket};
+use bedrock_protocol_rs::packet::{
+    PlayerListAction, PlayerListPacket, PlayerListEntry,
+    PlayerListSkin,
+};
 use geyserite_protocol_java::packets::clientbound::ClientboundPlayerInfoUpdatePacket;
 
+use crate::entity::base::Entity;
 use crate::entity::PlayerEntity;
 use crate::session::GeyserSession;
+use crate::skin::SkinManager;
 use crate::translator::PacketTranslator;
 
 /// Translates Java player info update packets
@@ -100,8 +105,26 @@ impl PacketTranslator<ClientboundPlayerInfoUpdatePacket> for JavaPlayerInfoUpdat
 
                     if entry.listed && !was_listed {
                         // Player was added to tab list
-                        // TODO: Send PlayerListPacket ADD to Bedrock client
-                        // This requires SerializedSkin which is complex to construct
+                        // Build the player list entry using SkinManager
+                        let skin_entry = SkinManager::build_cached_entry(
+                            session,
+                            player.base().uuid(),
+                            &username,
+                            player.base().geyser_id(),
+                            player.textures_property().as_deref(),
+                        );
+
+                        // Convert to bedrock-protocol-rs types
+                        let bedrock_entry = convert_to_protocol_entry(&skin_entry);
+
+                        let packet = PlayerListPacket {
+                            action: PlayerListAction::Add(vec![bedrock_entry]),
+                        };
+                        session.send_packet(&packet);
+
+                        // Handle waypoint listing - hide player on locator bar if no waypoint
+                        session.waypoint_list_player(&uuid, player.base().geyser_id());
+
                         tracing::debug!(
                             "Player {} added to tab list",
                             username
@@ -112,6 +135,10 @@ impl PacketTranslator<ClientboundPlayerInfoUpdatePacket> for JavaPlayerInfoUpdat
                             action: PlayerListAction::Remove(vec![tab_list_uuid]),
                         };
                         session.send_packet(&packet);
+
+                        // Handle waypoint unlisting
+                        session.waypoint_unlist_player(&uuid, player.base().geyser_id());
+
                         tracing::debug!(
                             "Player {} removed from tab list",
                             username
@@ -127,25 +154,64 @@ impl PacketTranslator<ClientboundPlayerInfoUpdatePacket> for JavaPlayerInfoUpdat
         }
 
         // Handle UPDATE_GAME_MODE action
+        // Note: Java Geyser doesn't handle this action - game mode changes for
+        // other players don't require special handling on Bedrock. Our own game
+        // mode is updated via JavaGameEventTranslator (CHANGE_GAME_MODE event).
         if actions.has_update_game_mode() {
             for entry in &packet.entries {
-                let uuid = entry.profile_id;
-
-                // Check if this is the session's own player
-                let is_self = uuid == session_uuid;
-
-                if is_self {
-                    // Our game mode is handled by other packets
-                    continue;
-                }
-
-                // TODO: Update player game mode for spectator-related behavior
                 tracing::trace!(
                     "Player {} game mode updated to {:?}",
-                    uuid,
+                    entry.profile_id,
                     entry.game_mode
                 );
             }
         }
+    }
+}
+
+/// Convert from SkinManager's PlayerListEntry to bedrock-protocol-rs PlayerListEntry
+fn convert_to_protocol_entry(entry: &crate::skin::manager::PlayerListEntry) -> PlayerListEntry {
+    PlayerListEntry {
+        uuid: entry.uuid,
+        entity_id: entry.entity_id as i64,
+        name: entry.name.clone(),
+        xuid: entry.xuid.clone(),
+        platform_chat_id: entry.platform_chat_id.clone(),
+        build_platform: 0, // Unknown platform
+        skin: convert_to_protocol_skin(&entry.skin),
+        teacher: entry.is_teacher,
+        host: false,
+        sub_client: false,
+        trusted_skin: entry.trusted_skin,
+    }
+}
+
+/// Convert from SkinManager's SerializedSkin to bedrock-protocol-rs PlayerListSkin
+fn convert_to_protocol_skin(skin: &crate::skin::manager::SerializedSkin) -> PlayerListSkin {
+    PlayerListSkin {
+        skin_id: skin.skin_id.clone(),
+        play_fab_id: String::new(),
+        skin_resource_patch: skin.skin_resource_patch.clone(),
+        skin_width: skin.skin_width,
+        skin_height: skin.skin_height,
+        skin_data: skin.skin_data.clone(),
+        animations: Vec::new(),
+        cape_width: skin.cape_width,
+        cape_height: skin.cape_height,
+        cape_data: skin.cape_data.clone(),
+        geometry_data: skin.geometry_data.clone(),
+        geometry_data_engine_version: skin.geometry_data_engine_version.clone(),
+        animation_data: String::new(),
+        cape_id: skin.cape_id.clone(),
+        full_skin_id: skin.full_skin_id.clone(),
+        arm_size: String::from("wide"),
+        skin_color: String::new(),
+        persona_pieces: Vec::new(),
+        tint_colors: Vec::new(),
+        premium: skin.premium,
+        persona: false,
+        cape_on_classic: false,
+        primary_user: true,
+        override_arm_size: false,
     }
 }

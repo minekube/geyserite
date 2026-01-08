@@ -9,39 +9,17 @@ use crate::session::cache::ObjectiveRenderType;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// Objective action type
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ObjectiveAction {
-    /// Add a new objective
-    Add,
-    /// Remove an objective
-    Remove,
-    /// Update objective properties
-    Update,
-}
+// Re-export protocol packet for java_handler
+pub use geyserite_protocol_java::packets::{
+    ClientboundSetObjectivePacket, ObjectiveAction, ScoreType,
+};
 
-impl ObjectiveAction {
-    pub fn from_id(id: i32) -> Self {
-        match id {
-            0 => ObjectiveAction::Add,
-            1 => ObjectiveAction::Remove,
-            2 => ObjectiveAction::Update,
-            _ => ObjectiveAction::Add,
-        }
+/// Convert protocol ScoreType to session cache ObjectiveRenderType
+fn convert_score_type(score_type: ScoreType) -> ObjectiveRenderType {
+    match score_type {
+        ScoreType::Integer => ObjectiveRenderType::Integer,
+        ScoreType::Hearts => ObjectiveRenderType::Hearts,
     }
-}
-
-/// Java set objective packet
-#[derive(Debug, Clone)]
-pub struct ClientboundSetObjectivePacket {
-    /// Objective name (identifier)
-    pub name: String,
-    /// Action to perform
-    pub action: ObjectiveAction,
-    /// Display name (for Add/Update)
-    pub display_name: Option<String>,
-    /// Render type (for Add/Update)
-    pub render_type: Option<ObjectiveRenderType>,
 }
 
 /// Translator for Java set objective packets
@@ -60,9 +38,10 @@ impl PacketTranslator<ClientboundSetObjectivePacket> for JavaSetObjectiveTransla
                 }
 
                 // Update properties if provided
-                if let (Some(display_name), Some(render_type)) =
-                    (packet.display_name.as_ref(), packet.render_type)
+                if let (Some(display_name), Some(score_type)) =
+                    (packet.display_name.as_ref(), packet.score_type)
                 {
+                    let render_type = convert_score_type(score_type);
                     scoreboard.update_objective(&packet.name, |obj| {
                         obj.update_properties(display_name.clone(), render_type);
                     });
@@ -70,9 +49,10 @@ impl PacketTranslator<ClientboundSetObjectivePacket> for JavaSetObjectiveTransla
             }
             ObjectiveAction::Update => {
                 // Update the objective properties
-                if let (Some(display_name), Some(render_type)) =
-                    (packet.display_name.as_ref(), packet.render_type)
+                if let (Some(display_name), Some(score_type)) =
+                    (packet.display_name.as_ref(), packet.score_type)
                 {
+                    let render_type = convert_score_type(score_type);
                     scoreboard.update_objective(&packet.name, |obj| {
                         obj.update_properties(display_name.clone(), render_type);
                     });
@@ -138,10 +118,17 @@ mod tests {
             name: "kills".to_string(),
             action: ObjectiveAction::Add,
             display_name: Some("Kills".to_string()),
-            render_type: Some(ObjectiveRenderType::Integer),
+            score_type: Some(ScoreType::Integer),
+            number_format: None,
         };
 
         assert_eq!(packet.name, "kills");
         assert_eq!(packet.action, ObjectiveAction::Add);
+    }
+
+    #[test]
+    fn test_score_type_conversion() {
+        assert_eq!(convert_score_type(ScoreType::Integer), ObjectiveRenderType::Integer);
+        assert_eq!(convert_score_type(ScoreType::Hearts), ObjectiveRenderType::Hearts);
     }
 }

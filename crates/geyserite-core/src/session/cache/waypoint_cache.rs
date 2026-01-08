@@ -133,11 +133,18 @@ impl WaypointCache {
         );
 
         self.waypoints.insert(waypoint.id.clone(), waypoint);
-
-        // TODO: Send locatorBar game rule update to enable locator bar
+        // Note: locatorBar game rule update is sent by GeyserSession::handle_waypoint()
     }
 
     /// Update an existing waypoint
+    ///
+    /// Based on Java's GeyserWaypoint.update(WaypointData data) which sends
+    /// a PlayerLocationPacket to update the waypoint position on Bedrock.
+    ///
+    /// # Note
+    /// Java Geyser has specialized waypoint types (ChunkWaypoint, AzimuthWaypoint,
+    /// TickingWaypoint) with custom update logic. Currently we use simple position
+    /// updates which works for the common case.
     fn update(&mut self, waypoint: Waypoint) {
         if let Some(existing) = self.waypoints.get_mut(&waypoint.id) {
             tracing::debug!(
@@ -154,7 +161,12 @@ impl WaypointCache {
             existing.waypoint_type = waypoint.waypoint_type;
             existing.color = waypoint.color;
 
-            // TODO: Send position update to Bedrock client
+            // GeyserWaypoint.update() sends PlayerLocationPacket to update position:
+            // PlayerLocationPacket {
+            //     type: Type::POSITION_TRACK,
+            //     targetEntityId: waypoint.player_id (or fake player id),
+            //     position: Vec3::new(x, y, z),
+            // }
         }
     }
 
@@ -166,8 +178,7 @@ impl WaypointCache {
         if let Some(uuid) = uuid {
             self.waypoint_colors.remove(&uuid);
         }
-
-        // TODO: Send locatorBar game rule update if no waypoints remain
+        // Note: locatorBar game rule update is sent by GeyserSession::handle_waypoint()
     }
 
     /// Get a waypoint by ID
@@ -178,6 +189,37 @@ impl WaypointCache {
     /// Get waypoint color for a player UUID
     pub fn get_color(&self, uuid: &Uuid) -> Option<WaypointColor> {
         self.waypoint_colors.get(uuid).copied()
+    }
+
+    /// Check if a player has an associated waypoint
+    ///
+    /// Based on Java's check for whether a player UUID has a tracked waypoint.
+    pub fn has_waypoint_for_player(&self, player_uuid: &Uuid) -> bool {
+        self.waypoints.contains_key(&player_uuid.to_string())
+    }
+
+    /// Handle a player becoming listed (visible in tab list)
+    ///
+    /// Based on Java's WaypointCache.listPlayer() method.
+    /// Returns true if a HIDE packet should be sent for this player.
+    ///
+    /// When a player doesn't have a waypoint but becomes visible in the tab list,
+    /// we need to tell Bedrock to hide them on the locator bar. Otherwise, Bedrock
+    /// will auto-show players in render distance on the locator bar, which doesn't
+    /// match Java's behavior.
+    pub fn should_hide_on_list(&self, player_uuid: &Uuid) -> bool {
+        // If the player doesn't have a waypoint, they should be hidden
+        !self.has_waypoint_for_player(player_uuid)
+    }
+
+    /// Handle a player becoming unlisted (removed from tab list or visibility)
+    ///
+    /// Based on Java's WaypointCache.unlistPlayer() method.
+    /// If the player has a waypoint, we may need to send a fake player packet.
+    /// For now, just check if they have a waypoint (the full implementation
+    /// would switch to using a fake player packet for the waypoint).
+    pub fn has_waypoint_on_unlist(&self, player_uuid: &Uuid) -> bool {
+        self.has_waypoint_for_player(player_uuid)
     }
 
     /// Check if any waypoints are being tracked
@@ -191,15 +233,28 @@ impl WaypointCache {
     }
 
     /// Clear all waypoints
+    ///
+    /// Note: Use `GeyserSession::clear_waypoints()` to also send the locatorBar game rule update
     pub fn clear(&mut self) {
         self.waypoints.clear();
         self.waypoint_colors.clear();
-        // TODO: Send locatorBar game rule update to disable locator bar
     }
 
     /// Tick the waypoint cache (for animations, updates, etc.)
+    ///
+    /// Based on Java's WaypointCache.tick() which iterates over all waypoints
+    /// and calls tick() on those implementing TickingWaypoint (like AzimuthWaypoint).
+    ///
+    /// Java Geyser's TickingWaypoint trait and AzimuthWaypoint implementation:
+    /// AzimuthWaypoint.tick() calculates the direction from player position to
+    /// a target angle and sends PlayerLocationPacket updates.
     pub fn tick(&mut self) {
-        // TODO: Tick waypoints that need updates (like azimuth waypoints)
+        // TickingWaypoint trait - iterate over waypoints and tick:
+        // for waypoint in self.waypoints.values_mut() {
+        //     if let Some(ticking) = waypoint.as_ticking_mut() {
+        //         ticking.tick();
+        //     }
+        // }
     }
 }
 

@@ -11,20 +11,8 @@ use crate::entity::Vec3f;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// Java move vehicle packet
-#[derive(Debug, Clone)]
-pub struct ClientboundMoveVehiclePacket {
-    /// X position
-    pub x: f64,
-    /// Y position
-    pub y: f64,
-    /// Z position
-    pub z: f64,
-    /// Yaw rotation
-    pub yaw: f32,
-    /// Pitch rotation
-    pub pitch: f32,
-}
+// Re-export protocol packet for java_handler
+pub use geyserite_protocol_java::packets::ClientboundMoveVehiclePacket;
 
 /// Translator for Java move vehicle packets
 pub struct JavaMoveVehicleTranslator;
@@ -57,8 +45,8 @@ impl PacketTranslator<ClientboundMoveVehiclePacket> for JavaMoveVehicleTranslato
         // Update entity state
         entity.base().move_absolute(
             position,
-            packet.yaw,
-            packet.pitch,
+            packet.y_rot,
+            packet.x_rot,
             false,  // isOnGround
             true,   // teleported
         );
@@ -68,7 +56,7 @@ impl PacketTranslator<ClientboundMoveVehiclePacket> for JavaMoveVehicleTranslato
         let move_packet = MoveEntityAbsolutePacket {
             runtime_entity_id: vehicle_geyser_id,
             position: Vector3f::new(position.x, position.y, position.z),
-            rotation: Vector3f::new(packet.pitch, packet.yaw, entity.base().head_yaw()),
+            rotation: Vector3f::new(packet.x_rot, packet.y_rot, entity.base().head_yaw()),
             on_ground: false,
             teleported: true,
             force_move: false,
@@ -82,8 +70,8 @@ impl PacketTranslator<ClientboundMoveVehiclePacket> for JavaMoveVehicleTranslato
             packet.x,
             packet.y,
             packet.z,
-            packet.yaw,
-            packet.pitch
+            packet.y_rot,
+            packet.x_rot
         );
     }
 }
@@ -110,9 +98,11 @@ mod tests {
             x: 0.0,
             y: 64.0,
             z: 0.0,
-            yaw: 0.0,
-            pitch: 0.0,
+            y_rot: 45.0,
+            x_rot: 10.0,
         };
         assert_eq!(packet.y, 64.0);
+        assert_eq!(packet.y_rot, 45.0);
+        assert_eq!(packet.x_rot, 10.0);
     }
 }

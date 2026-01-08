@@ -11,6 +11,9 @@ use bedrock_protocol_rs::packet::{ModalFormRequestPacket, UnknownPacket};
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
+// Re-export protocol packet for java_handler
+pub use geyserite_protocol_java::packets::ClientboundCustomPayloadPacket;
+
 /// Known plugin message channels
 pub mod channels {
     /// Floodgate form channel
@@ -23,52 +26,12 @@ pub mod channels {
     pub const BRAND: &str = "minecraft:brand";
 }
 
-/// Resource location (namespace:path)
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ResourceLocation {
-    pub namespace: String,
-    pub path: String,
-}
-
-impl ResourceLocation {
-    /// Create from a string like "minecraft:brand"
-    pub fn from_string(s: &str) -> Self {
-        if let Some((namespace, path)) = s.split_once(':') {
-            Self {
-                namespace: namespace.to_string(),
-                path: path.to_string(),
-            }
-        } else {
-            Self {
-                namespace: "minecraft".to_string(),
-                path: s.to_string(),
-            }
-        }
-    }
-
-    /// Convert to string representation
-    pub fn as_string(&self) -> String {
-        format!("{}:{}", self.namespace, self.path)
-    }
-}
-
-/// Java custom payload packet
-#[derive(Debug, Clone)]
-pub struct ClientboundCustomPayloadPacket {
-    /// The channel (e.g., "minecraft:brand")
-    pub channel: ResourceLocation,
-    /// The payload data
-    pub data: Vec<u8>,
-}
-
 /// Translator for Java custom payload packets
 pub struct JavaCustomPayloadTranslator;
 
 impl PacketTranslator<ClientboundCustomPayloadPacket> for JavaCustomPayloadTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundCustomPayloadPacket) {
-        let channel = packet.channel.as_string();
-
-        match channel.as_str() {
+        match packet.channel.as_str() {
             channels::BRAND => {
                 // Server brand - just log it for now
                 if let Ok(brand) = String::from_utf8(packet.data.clone()) {
@@ -93,7 +56,7 @@ impl PacketTranslator<ClientboundCustomPayloadPacket> for JavaCustomPayloadTrans
                 // Unknown channel - log for debugging
                 tracing::trace!(
                     "Received custom payload on channel '{}' ({} bytes)",
-                    channel,
+                    packet.channel,
                     packet.data.len()
                 );
             }
@@ -230,36 +193,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_resource_location_from_string() {
-        let loc = ResourceLocation::from_string("minecraft:brand");
-        assert_eq!(loc.namespace, "minecraft");
-        assert_eq!(loc.path, "brand");
+    fn test_channel_parsing() {
+        // The channel is now a simple string, namespace:path format
+        let channel = "minecraft:brand";
+        assert!(channel.contains(':'));
+        assert!(channel.starts_with("minecraft:"));
     }
 
     #[test]
-    fn test_resource_location_default_namespace() {
-        let loc = ResourceLocation::from_string("custom_channel");
-        assert_eq!(loc.namespace, "minecraft");
-        assert_eq!(loc.path, "custom_channel");
-    }
-
-    #[test]
-    fn test_resource_location_to_string() {
-        let loc = ResourceLocation {
-            namespace: "floodgate".to_string(),
-            path: "form".to_string(),
-        };
-        assert_eq!(loc.as_string(), "floodgate:form");
+    fn test_channel_constants() {
+        assert_eq!(channels::BRAND, "minecraft:brand");
+        assert_eq!(channels::FORM, "floodgate:form");
+        assert_eq!(channels::TRANSFER, "floodgate:transfer");
+        assert_eq!(channels::PACKET, "floodgate:packet");
     }
 
     #[test]
     fn test_packet_creation() {
         let packet = ClientboundCustomPayloadPacket {
-            channel: ResourceLocation::from_string("minecraft:brand"),
+            channel: "minecraft:brand".to_string(),
             data: vec![7, b'G', b'e', b'y', b's', b'e', b'r'],
         };
 
-        assert_eq!(packet.channel.as_string(), "minecraft:brand");
+        assert_eq!(packet.channel, "minecraft:brand");
         assert!(!packet.data.is_empty());
     }
 }

@@ -8,29 +8,21 @@
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// Java open sign editor packet
-#[derive(Debug, Clone)]
-pub struct ClientboundOpenSignEditorPacket {
-    /// Position of the sign
-    pub x: i32,
-    pub y: i32,
-    pub z: i32,
-    /// Whether editing the front side of the sign
-    pub is_front_text: bool,
-}
+// Re-export protocol packet and types for java_handler
+pub use geyserite_protocol_java::packets::{ClientboundOpenSignEditorPacket, BlockPos};
 
 /// Translator for Java open sign editor packets
 pub struct JavaOpenSignEditorTranslator;
 
 impl PacketTranslator<ClientboundOpenSignEditorPacket> for JavaOpenSignEditorTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundOpenSignEditorPacket) {
-        use bedrock_protocol_rs::packet::{OpenSignPacket, BlockPos};
+        use bedrock_protocol_rs::packet::OpenSignPacket;
 
         let open_sign_packet = OpenSignPacket {
-            position: BlockPos {
-                x: packet.x,
-                y: packet.y,
-                z: packet.z,
+            position: bedrock_protocol_rs::packet::BlockPos {
+                x: packet.position.x,
+                y: packet.position.y,
+                z: packet.position.z,
             },
             is_front: packet.is_front_text,
         };
@@ -61,13 +53,13 @@ mod tests {
     #[test]
     fn test_packet_creation() {
         let packet = ClientboundOpenSignEditorPacket {
-            x: 100,
-            y: 64,
-            z: 200,
+            position: BlockPos::new(100, 64, 200),
             is_front_text: true,
         };
 
-        assert_eq!(packet.x, 100);
+        assert_eq!(packet.position.x, 100);
+        assert_eq!(packet.position.y, 64);
+        assert_eq!(packet.position.z, 200);
         assert!(packet.is_front_text);
     }
 }

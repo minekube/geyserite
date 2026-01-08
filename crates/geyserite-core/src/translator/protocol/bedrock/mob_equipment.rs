@@ -72,8 +72,15 @@ impl PacketTranslator<ServerboundMobEquipmentPacket> for BedrockMobEquipmentTran
             return;
         }
 
-        // In a full implementation, we'd send book edit cache check before switching:
-        // session.book_edit_cache().check_for_send();
+        // Send book edit cache check before switching
+        session.check_book_edit_for_send();
+
+        // Get old item for comparison
+        let old_item_id = session
+            .player_inventory()
+            .read()
+            .item_in_hand()
+            .java_id();
 
         // Update session state
         session.set_held_item_slot(new_slot);
@@ -81,19 +88,34 @@ impl PacketTranslator<ServerboundMobEquipmentPacket> for BedrockMobEquipmentTran
         // Send hotbar slot selection to Java server
         session.send_set_carried_item(new_slot as i16);
 
-        tracing::debug!("Hotbar slot changed to {}", new_slot);
+        // Get new item for comparison
+        let new_item_id = session
+            .player_inventory()
+            .read()
+            .item_in_hand()
+            .java_id();
 
-        // In a full implementation, we'd also:
-        // 1. If sneaking and new item is a shield, activate shield use:
-        //    session.schedule_in_event_loop(|| session.use_item(Hand::MainHand));
-        //
-        // 2. If old item differs from new item, send cooldown indicator:
-        //    CooldownUtils::send_cooldown(session);
-        //
-        // 3. Update interactive tag if entity is being looked at:
-        //    if let Some(entity) = session.mouseover_entity() {
-        //        entity.update_interactive_tag();
-        //    }
+        tracing::debug!("Hotbar slot changed to {} (old_item={}, new_item={})", new_slot, old_item_id, new_item_id);
+
+        // Note: Java Geyser auto-activates shields when sneaking. If player is sneaking
+        // and new item is shield (Items.SHIELD), schedules useItem(MAIN_HAND) 1 tick later.
+        // Requires: items::SHIELD constant, session.schedule_in_event_loop() for delayed tasks.
+        // See: BedrockMobEquipmentTranslator.java for shield activation logic.
+
+        // If old item differs from new item, send cooldown indicator
+        // Java sends a cooldown indicator whenever switching to a different item type
+        if old_item_id != new_item_id {
+            crate::util::cooldown_utils::send_cooldown(session);
+        }
+
+        // Update the interactive tag if an entity is being looked at
+        if let Some(geyser_id) = session.mouseover_entity() {
+            let entity_cache = session.entity_cache().read();
+            if let Some(entity) = entity_cache.get_entity_by_geyser_id(geyser_id) {
+                drop(entity_cache);
+                entity.update_interactive_tag(session);
+            }
+        }
     }
 }
 

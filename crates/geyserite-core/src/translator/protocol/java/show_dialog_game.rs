@@ -5,29 +5,31 @@
 //!
 //! Handles showing server-side dialogs during gameplay.
 
-use crate::session::cache::{Dialog, DialogOption as CacheDialogOption};
+use crate::session::dialog::{Dialog, DialogButton, DialogType};
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// Dialog data from the server
+/// Dialog data from the server packet
 #[derive(Debug, Clone)]
 pub struct DialogData {
-    /// Dialog type/ID
+    /// Dialog type key (e.g., "minecraft:notice")
     pub dialog_type: String,
     /// Dialog title
     pub title: Option<String>,
     /// Dialog body text
     pub body: Option<String>,
-    /// Dialog options/buttons
-    pub options: Vec<DialogOption>,
+    /// Dialog buttons/options
+    pub buttons: Vec<DialogButtonData>,
+    /// Whether the dialog can be closed with escape
+    pub can_close_with_escape: bool,
 }
 
-/// A dialog option/button
+/// A dialog button from the packet
 #[derive(Debug, Clone)]
-pub struct DialogOption {
-    /// Option text
+pub struct DialogButtonData {
+    /// Button text
     pub text: String,
-    /// Option ID
+    /// Button ID/action
     pub id: String,
 }
 
@@ -45,24 +47,35 @@ impl PacketTranslator<ClientboundShowDialogGamePacket> for JavaShowDialogGameTra
     fn translate(&self, session: &GeyserSession, packet: ClientboundShowDialogGamePacket) {
         tracing::debug!("Showing game dialog: {:?}", packet.dialog.dialog_type);
 
-        // Convert packet dialog to cache dialog
+        // Convert packet dialog to our Dialog type
+        let dialog_type = DialogType::from_str(&packet.dialog.dialog_type)
+            .unwrap_or(DialogType::Notice);
+
+        let buttons: Vec<DialogButton> = packet.dialog.buttons
+            .into_iter()
+            .map(|b| DialogButton::new(b.text, None))
+            .collect();
+
+        let labels = packet.dialog.body
+            .map(|b| vec![b])
+            .unwrap_or_default();
+
         let dialog = Dialog {
-            dialog_type: packet.dialog.dialog_type,
-            title: packet.dialog.title,
-            body: packet.dialog.body,
-            options: packet
-                .dialog
-                .options
-                .into_iter()
-                .map(|opt| CacheDialogOption {
-                    text: opt.text,
-                    id: opt.id,
-                })
-                .collect(),
+            dialog_type,
+            title: packet.dialog.title.unwrap_or_default(),
+            external_title: None,
+            can_close_with_escape: packet.dialog.can_close_with_escape,
+            after_action: Default::default(),
+            labels,
+            inputs: Vec::new(),
+            default_inputs: Default::default(),
+            buttons,
+            on_cancel: None,
+            exit_button: None,
         };
 
         // Open the dialog through the dialog manager
-        session.open_dialog(dialog);
+        session.dialog_manager().open_dialog(dialog);
     }
 }
 
@@ -86,12 +99,18 @@ mod tests {
     fn test_packet_creation() {
         let packet = ClientboundShowDialogGamePacket {
             dialog: DialogData {
-                dialog_type: "test".to_string(),
+                dialog_type: "minecraft:notice".to_string(),
                 title: Some("Test Dialog".to_string()),
-                body: None,
-                options: vec![],
+                body: Some("Body text".to_string()),
+                buttons: vec![
+                    DialogButtonData {
+                        text: "OK".to_string(),
+                        id: "ok".to_string(),
+                    },
+                ],
+                can_close_with_escape: true,
             },
         };
-        assert_eq!(packet.dialog.dialog_type, "test");
+        assert_eq!(packet.dialog.dialog_type, "minecraft:notice");
     }
 }

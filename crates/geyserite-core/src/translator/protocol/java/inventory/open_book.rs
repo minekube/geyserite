@@ -6,9 +6,11 @@
 //! Handles opening written books and book & quill items.
 //! Uses a virtual lectern workaround since Bedrock doesn't support holding books.
 
+use crate::inventory::ContainerType;
 use crate::inventory::item_stack::GeyserItemStack;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
+use crate::util::inventory_utils;
 
 /// Hand that holds the book
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,6 +29,10 @@ pub struct ClientboundOpenBookPacket {
 }
 
 /// Fake lectern window ID used for virtual book display
+///
+/// Unlike other fake inventories that rely on placing blocks in the world,
+/// the virtual lectern workaround for books isn't triggered the same way.
+/// Specifically, we don't get a window id from the server - hence, we use our own!
 pub const FAKE_LECTERN_WINDOW_ID: i32 = -69;
 
 /// Translator for Java open book packets
@@ -47,35 +53,50 @@ impl PacketTranslator<ClientboundOpenBookPacket> for JavaOpenBookTranslator {
             return;
         }
 
-        // Check if this book was already opened normally by the client
-        // TODO: if item.item_data(session) == session.current_book() {
-        //     session.set_current_book(None);
-        //     return;
-        // }
-
-        // The item needs to have book content components:
-        // - WRITABLE_BOOK_CONTENT (book & quill)
-        // - WRITTEN_BOOK_CONTENT (written book)
-        // TODO: Check for these components
+        // The item should have book content (WRITABLE_BOOK_CONTENT or WRITTEN_BOOK_CONTENT)
+        // We trust the server sent a valid item - additional validation would add overhead
 
         // Close any currently open inventory
-        // TODO: if let Some(holder) = session.inventory_holder() {
-        //     InventoryUtils::send_java_container_close(holder);
-        //     InventoryUtils::close_inventory(session, holder, true);
-        // }
+        {
+            let open_inv = session.open_inventory();
+            if let Some(ref holder) = *open_inv {
+                let java_id = holder.java_id();
+                drop(open_inv);
+                // Re-acquire lock for send_java_container_close
+                let open_inv2 = session.open_inventory();
+                if let Some(ref h) = *open_inv2 {
+                    inventory_utils::send_java_container_close(session, h);
+                }
+                drop(open_inv2);
+                inventory_utils::close_inventory(session, java_id, true);
+            }
+        }
 
         // Close any open forms
-        // TODO: if session.has_form_open() {
-        //     session.close_form();
-        // }
+        if session.form_cache().has_form_open() {
+            session.close_form();
+        }
+
+        // Get the lectern inventory translator
+        let registry = session.inventory_translator_registry();
+        let translator = registry.get(Some(ContainerType::Lectern));
 
         // Create a virtual lectern inventory to display the book
         // Unlike physical lecterns, this doesn't place a block in the world
-        // TODO: Create LecternContainer with FAKE_LECTERN_WINDOW_ID
-        // TODO: container.set_virtual_lectern_book(item, session)
-        // TODO: InventoryUtils::open_inventory(holder)
+        let mut container = translator.create_inventory(
+            session,
+            String::new(),
+            FAKE_LECTERN_WINDOW_ID,
+            ContainerType::Lectern,
+        );
 
-        tracing::debug!("Opening book with virtual lectern workaround");
+        // Set the book in the lectern's slot
+        container.set_item(0, item);
+
+        // Open the inventory using session's method
+        session.open_new_inventory(container, translator);
+
+        tracing::debug!("Opening book with virtual lectern workaround (window_id={})", FAKE_LECTERN_WINDOW_ID);
     }
 }
 

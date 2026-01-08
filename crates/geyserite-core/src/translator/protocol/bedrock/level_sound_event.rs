@@ -38,23 +38,8 @@ impl PacketTranslator<LevelSoundEventPacket> for BedrockLevelSoundEventTranslato
                 let y = packet.position.y as i32;
                 let z = packet.position.z as i32;
 
-                // In a full implementation, we would:
-                // 1. Get the block at position
-                // 2. Check if it's a lectern with HAS_BOOK property = true
-                // 3. If so, set droppingLecternBook = true
-                // 4. Send ServerboundUseItemOnPacket with Direction::Down
-                //
-                // For now, we log this event for future implementation
-                tracing::trace!(
-                    "Hit sound at ({}, {}, {}) - could be lectern interaction",
-                    x, y, z
-                );
-
-                // TODO: Implement lectern book retrieval
-                // if session.world_manager().block_at(x, y, z).has_book() {
-                //     session.set_dropping_lectern_book(true);
-                //     session.use_item_on(Hand::MainHand, x, y, z, Direction::Down, 0.0, 0.0, 0.0);
-                // }
+                // Try to retrieve a book from a lectern if the player is hitting one
+                session.try_retrieve_lectern_book(x, y, z);
             }
             _ => {
                 // Other sounds are just echoed back for feedback

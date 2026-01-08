@@ -1,0 +1,329 @@
+//! Potion types and mappings
+//!
+//! Ported from: org/geysermc/geyser/inventory/item/Potion.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/item/Potion.java
+//!
+//! Maps between Java potion identifiers, Bedrock potion IDs, and arrow particle colors.
+
+/// Potion types with their mappings
+///
+/// Each potion has:
+/// - Java identifier (minecraft:water, minecraft:night_vision, etc.)
+/// - Bedrock ID (used in potion items)
+/// - Java particle color (RGB integer sent with tipped arrows)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Potion {
+    Water = 0,
+    Mundane = 1,
+    Luck = 2,            // Does not exist in Bedrock
+    Thick = 3,
+    Awkward = 4,
+    NightVision = 5,
+    LongNightVision = 6,
+    Invisibility = 7,
+    LongInvisibility = 8,
+    Leaping = 9,
+    LongLeaping = 10,
+    StrongLeaping = 11,
+    FireResistance = 12,
+    LongFireResistance = 13,
+    Swiftness = 14,
+    LongSwiftness = 15,
+    StrongSwiftness = 16,
+    Slowness = 17,
+    LongSlowness = 18,
+    WaterBreathing = 19,
+    LongWaterBreathing = 20,
+    Healing = 21,
+    StrongHealing = 22,
+    Harming = 23,
+    StrongHarming = 24,
+    Poison = 25,
+    LongPoison = 26,
+    StrongPoison = 27,
+    Regeneration = 28,
+    LongRegeneration = 29,
+    StrongRegeneration = 30,
+    Strength = 31,
+    LongStrength = 32,
+    StrongStrength = 33,
+    Weakness = 34,
+    LongWeakness = 35,
+    TurtleMaster = 37,
+    LongTurtleMaster = 38,
+    StrongTurtleMaster = 39,
+    SlowFalling = 40,
+    LongSlowFalling = 41,
+    StrongSlowness = 42,
+    WindCharging = 43,
+    Weaving = 44,
+    Oozing = 45,
+    Infestation = 46,
+}
+
+/// Arrow particle colors (Java RGB values)
+///
+/// These are the particle colors Java sends for tipped arrows.
+pub mod arrow_particle_colors {
+    pub const NONE: i32 = 1;
+    pub const NIGHT_VISION: i32 = 2039713;
+    pub const INVISIBILITY: i32 = 8356754;
+    pub const LEAPING: i32 = 2293580;
+    pub const FIRE_RESISTANCE: i32 = 14981690;
+    pub const SWIFTNESS: i32 = 8171462;
+    pub const SLOWNESS: i32 = 5926017;
+    pub const TURTLE_MASTER: i32 = 7691106;
+    pub const WATER_BREATHING: i32 = 3035801;
+    pub const HEALING: i32 = 16262179;
+    pub const HARMING: i32 = 4393481;
+    pub const POISON: i32 = 5149489;
+    pub const REGENERATION: i32 = 13458603;
+    pub const STRENGTH: i32 = 9643043;
+    pub const WEAKNESS: i32 = 4738376;
+    pub const LUCK: i32 = 3381504;
+    pub const SLOW_FALLING: i32 = 16773073;
+    pub const WIND_CHARGING: i32 = 12438015;
+    pub const WEAVING: i32 = 7891290;
+    pub const OOZING: i32 = 10092451;
+    pub const INFESTATION: i32 = 9214860;
+}
+
+impl Potion {
+    /// All potion variants
+    pub const VALUES: [Potion; 44] = [
+        Potion::Water,
+        Potion::Mundane,
+        Potion::Luck,
+        Potion::Thick,
+        Potion::Awkward,
+        Potion::NightVision,
+        Potion::LongNightVision,
+        Potion::Invisibility,
+        Potion::LongInvisibility,
+        Potion::Leaping,
+        Potion::LongLeaping,
+        Potion::StrongLeaping,
+        Potion::FireResistance,
+        Potion::LongFireResistance,
+        Potion::Swiftness,
+        Potion::LongSwiftness,
+        Potion::StrongSwiftness,
+        Potion::Slowness,
+        Potion::LongSlowness,
+        Potion::WaterBreathing,
+        Potion::LongWaterBreathing,
+        Potion::Healing,
+        Potion::StrongHealing,
+        Potion::Harming,
+        Potion::StrongHarming,
+        Potion::Poison,
+        Potion::LongPoison,
+        Potion::StrongPoison,
+        Potion::Regeneration,
+        Potion::LongRegeneration,
+        Potion::StrongRegeneration,
+        Potion::Strength,
+        Potion::LongStrength,
+        Potion::StrongStrength,
+        Potion::Weakness,
+        Potion::LongWeakness,
+        Potion::TurtleMaster,
+        Potion::LongTurtleMaster,
+        Potion::StrongTurtleMaster,
+        Potion::SlowFalling,
+        Potion::LongSlowFalling,
+        Potion::StrongSlowness,
+        Potion::WindCharging,
+        Potion::Weaving,
+    ];
+
+    /// Get the Bedrock ID for this potion
+    pub fn bedrock_id(self) -> i16 {
+        self as i16
+    }
+
+    /// Get the tipped arrow ID for this potion
+    ///
+    /// The tipped arrow ID is the Bedrock potion ID + 1.
+    pub fn tipped_arrow_id(self) -> i8 {
+        (self.bedrock_id() + 1) as i8
+    }
+
+    /// Get the Java particle color for this potion
+    pub fn java_color(self) -> i32 {
+        use arrow_particle_colors::*;
+        match self {
+            Potion::Water | Potion::Mundane | Potion::Thick | Potion::Awkward => NONE,
+            Potion::NightVision | Potion::LongNightVision => NIGHT_VISION,
+            Potion::Invisibility | Potion::LongInvisibility => INVISIBILITY,
+            Potion::Leaping | Potion::LongLeaping | Potion::StrongLeaping => LEAPING,
+            Potion::FireResistance | Potion::LongFireResistance => FIRE_RESISTANCE,
+            Potion::Swiftness | Potion::LongSwiftness | Potion::StrongSwiftness => SWIFTNESS,
+            Potion::Slowness | Potion::LongSlowness | Potion::StrongSlowness => SLOWNESS,
+            Potion::TurtleMaster | Potion::LongTurtleMaster | Potion::StrongTurtleMaster => {
+                TURTLE_MASTER
+            }
+            Potion::WaterBreathing | Potion::LongWaterBreathing => WATER_BREATHING,
+            Potion::Healing | Potion::StrongHealing => HEALING,
+            Potion::Harming | Potion::StrongHarming => HARMING,
+            Potion::Poison | Potion::LongPoison | Potion::StrongPoison => POISON,
+            Potion::Regeneration | Potion::LongRegeneration | Potion::StrongRegeneration => {
+                REGENERATION
+            }
+            Potion::Strength | Potion::LongStrength | Potion::StrongStrength => STRENGTH,
+            Potion::Weakness | Potion::LongWeakness => WEAKNESS,
+            Potion::Luck => LUCK,
+            Potion::SlowFalling | Potion::LongSlowFalling => SLOW_FALLING,
+            Potion::WindCharging => WIND_CHARGING,
+            Potion::Weaving => WEAVING,
+            Potion::Oozing => OOZING,
+            Potion::Infestation => INFESTATION,
+        }
+    }
+
+    /// Get the Java identifier for this potion (e.g., "minecraft:night_vision")
+    pub fn java_identifier(&self) -> &'static str {
+        match self {
+            Potion::Water => "minecraft:water",
+            Potion::Mundane => "minecraft:mundane",
+            Potion::Luck => "minecraft:luck",
+            Potion::Thick => "minecraft:thick",
+            Potion::Awkward => "minecraft:awkward",
+            Potion::NightVision => "minecraft:night_vision",
+            Potion::LongNightVision => "minecraft:long_night_vision",
+            Potion::Invisibility => "minecraft:invisibility",
+            Potion::LongInvisibility => "minecraft:long_invisibility",
+            Potion::Leaping => "minecraft:leaping",
+            Potion::LongLeaping => "minecraft:long_leaping",
+            Potion::StrongLeaping => "minecraft:strong_leaping",
+            Potion::FireResistance => "minecraft:fire_resistance",
+            Potion::LongFireResistance => "minecraft:long_fire_resistance",
+            Potion::Swiftness => "minecraft:swiftness",
+            Potion::LongSwiftness => "minecraft:long_swiftness",
+            Potion::StrongSwiftness => "minecraft:strong_swiftness",
+            Potion::Slowness => "minecraft:slowness",
+            Potion::LongSlowness => "minecraft:long_slowness",
+            Potion::StrongSlowness => "minecraft:strong_slowness",
+            Potion::TurtleMaster => "minecraft:turtle_master",
+            Potion::LongTurtleMaster => "minecraft:long_turtle_master",
+            Potion::StrongTurtleMaster => "minecraft:strong_turtle_master",
+            Potion::WaterBreathing => "minecraft:water_breathing",
+            Potion::LongWaterBreathing => "minecraft:long_water_breathing",
+            Potion::Healing => "minecraft:healing",
+            Potion::StrongHealing => "minecraft:strong_healing",
+            Potion::Harming => "minecraft:harming",
+            Potion::StrongHarming => "minecraft:strong_harming",
+            Potion::Poison => "minecraft:poison",
+            Potion::LongPoison => "minecraft:long_poison",
+            Potion::StrongPoison => "minecraft:strong_poison",
+            Potion::Regeneration => "minecraft:regeneration",
+            Potion::LongRegeneration => "minecraft:long_regeneration",
+            Potion::StrongRegeneration => "minecraft:strong_regeneration",
+            Potion::Strength => "minecraft:strength",
+            Potion::LongStrength => "minecraft:long_strength",
+            Potion::StrongStrength => "minecraft:strong_strength",
+            Potion::Weakness => "minecraft:weakness",
+            Potion::LongWeakness => "minecraft:long_weakness",
+            Potion::SlowFalling => "minecraft:slow_falling",
+            Potion::LongSlowFalling => "minecraft:long_slow_falling",
+            Potion::WindCharging => "minecraft:wind_charging",
+            Potion::Weaving => "minecraft:weaving",
+            Potion::Oozing => "minecraft:oozing",
+            Potion::Infestation => "minecraft:infestation",
+        }
+    }
+
+    /// Get a potion by Java identifier
+    pub fn from_java_identifier(identifier: &str) -> Option<Potion> {
+        for potion in Self::VALUES {
+            if potion.java_identifier() == identifier {
+                return Some(potion);
+            }
+        }
+        None
+    }
+
+    /// Get a potion by Java ordinal (enum index)
+    pub fn from_java_id(id: i32) -> Option<Potion> {
+        if id >= 0 && (id as usize) < Self::VALUES.len() {
+            Some(Self::VALUES[id as usize])
+        } else {
+            None
+        }
+    }
+
+    /// Get a potion by Bedrock ID
+    pub fn from_bedrock_id(id: i16) -> Option<Potion> {
+        for potion in Self::VALUES {
+            if potion.bedrock_id() == id {
+                return Some(potion);
+            }
+        }
+        None
+    }
+
+    /// Get a potion by tipped arrow damage value
+    ///
+    /// Tipped arrow damage = Bedrock ID + 1
+    pub fn from_tipped_arrow_damage(damage: i16) -> Option<Potion> {
+        Self::from_bedrock_id(damage - 1)
+    }
+
+    /// Convert a Java particle color to a Bedrock tipped arrow ID
+    ///
+    /// This is used when Java sends an arrow's potion effect color.
+    /// We map it to Bedrock's tipped arrow ID for the CUSTOM_DISPLAY metadata.
+    pub fn color_to_tipped_arrow_id(java_particle_color: i32) -> i8 {
+        for potion in Self::VALUES {
+            if potion.java_color() == java_particle_color {
+                return potion.tipped_arrow_id();
+            }
+        }
+        // No matching color - return 0 (no effect)
+        0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_tipped_arrow_id() {
+        // Water is ID 0, so tipped arrow ID is 1
+        assert_eq!(Potion::Water.tipped_arrow_id(), 1);
+
+        // Night vision is ID 5, so tipped arrow ID is 6
+        assert_eq!(Potion::NightVision.tipped_arrow_id(), 6);
+    }
+
+    #[test]
+    fn test_color_to_tipped_arrow_id() {
+        // Night vision color maps to night vision tipped arrow
+        let id = Potion::color_to_tipped_arrow_id(arrow_particle_colors::NIGHT_VISION);
+        assert_eq!(id, Potion::NightVision.tipped_arrow_id());
+
+        // Unknown color returns 0
+        let unknown = Potion::color_to_tipped_arrow_id(999999);
+        assert_eq!(unknown, 0);
+    }
+
+    #[test]
+    fn test_from_java_identifier() {
+        let potion = Potion::from_java_identifier("minecraft:night_vision");
+        assert_eq!(potion, Some(Potion::NightVision));
+
+        let unknown = Potion::from_java_identifier("minecraft:unknown");
+        assert!(unknown.is_none());
+    }
+
+    #[test]
+    fn test_bedrock_ids() {
+        // Verify some specific Bedrock IDs from Geyser
+        assert_eq!(Potion::Water.bedrock_id(), 0);
+        assert_eq!(Potion::NightVision.bedrock_id(), 5);
+        assert_eq!(Potion::TurtleMaster.bedrock_id(), 37);
+        assert_eq!(Potion::StrongSlowness.bedrock_id(), 42);
+    }
+}

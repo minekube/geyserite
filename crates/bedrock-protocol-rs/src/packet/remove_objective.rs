@@ -6,7 +6,9 @@
 //! Packet ID: 106
 
 use bytes::{Bytes, BytesMut};
-use crate::packet::VersionedPacket;
+use std::any::Any;
+
+use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Packet ID: 106
@@ -29,6 +31,20 @@ impl RemoveObjectivePacket {
         Self {
             objective_id: objective_id.into(),
         }
+    }
+}
+
+impl BedrockPacket for RemoveObjectivePacket {
+    fn packet_type(&self) -> BedrockPacketType {
+        BedrockPacketType::RemoveObjective
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
+    fn as_any_mut(&mut self) -> &mut dyn Any {
+        self
     }
 }
 

@@ -70,8 +70,7 @@ fn target_position(session: &GeyserSession, packet: &ClientboundPlayerLookAtPack
                     RotationOrigin::Feet => (pos.x as f64, pos.y as f64, pos.z as f64),
                     RotationOrigin::Eyes => {
                         // Add bounding box height for eyes position
-                        // TODO: Get actual bounding box height from entity definition
-                        let eye_height = 1.62; // Default player eye height
+                        let eye_height = target.base().bounding_box_height() as f64;
                         (pos.x as f64, pos.y as f64 + eye_height, pos.z as f64)
                     }
                 };

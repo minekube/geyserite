@@ -28,22 +28,82 @@
 //!   └── Maps JavaEntityType → Bedrock identifier, dimensions
 //! ```
 
+pub mod ambient;
+pub mod animal;
+pub mod area_effect_cloud;
+pub mod arrow;
 pub mod base;
 pub mod definitions;
+pub mod display;
+pub mod ender_crystal;
+pub mod ender_dragon;
+pub mod enderman;
+pub mod ender_eye;
+pub mod evoker_fangs;
+pub mod exp_orb;
+pub mod fireball;
+pub mod falling_block;
+pub mod flying;
+pub mod golem;
+pub mod guardian;
+pub mod item;
+pub mod item_frame;
+pub mod leash_knot;
+pub mod lightning;
 pub mod living;
+pub mod metadata;
+pub mod mob;
+pub mod monster;
+pub mod painting;
 pub mod player;
+pub mod skeleton;
 pub mod skull;
+pub mod slime;
+pub mod throwable;
+pub mod tnt;
+pub mod vehicle;
+pub mod water;
+pub mod wither;
+pub mod wither_skull;
+pub mod zombie;
 
+pub use ambient::{AmbientEntity, BatEntity};
+pub use area_effect_cloud::AreaEffectCloudEntity;
+pub use arrow::{AbstractArrowEntity, ArrowEntity, SpectralArrowEntity, TridentEntity};
+pub use ender_crystal::EnderCrystalEntity;
+pub use ender_dragon::{DragonSegment, EnderDragonEntity};
+pub use ender_eye::EnderEyeEntity;
+pub use evoker_fangs::EvokerFangsEntity;
+pub use falling_block::FallingBlockEntity;
+pub use fireball::FireballEntity;
+pub use flying::{FlyingEntity, GhastEntity, PhantomEntity};
+pub use golem::{ChestInteractionState, CopperGolemEntity, GolemEntity, IronGolemEntity, OxidationLevel, SnowGolemEntity};
+pub use guardian::{ElderGuardianEntity, GuardianEntity, RegularGuardianEntity};
+pub use leash_knot::LeashKnotEntity;
+pub use lightning::LightningEntity;
+pub use tnt::TNTEntity;
 pub use base::{degrees_to_bedrock_rotation, Entity, EntityBase, EntityFlag, Vec3f};
 pub use definitions::{EntityDefinition, EntityDefinitions, JavaEntityType, ENTITY_DEFINITIONS};
+pub use metadata::{EntityMetadataRegistry, ENTITY_METADATA_REGISTRY};
+pub use exp_orb::ExpOrbEntity;
+pub use item::ItemEntity;
 pub use living::{
     BedrockAttribute, EquipmentSlot, GeyserAttributeType, LivingEntity,
 };
 pub use player::{AttributeData, AttributeType, PlayerEntity, SessionPlayerEntity, PLAYER_OFFSET};
 pub use skull::{SkullPlacement, SkullPlayerEntity, WallDirection};
-
-// TODO: Implement more entity types as needed:
-// mod mob;         // MobEntity - AI-controlled entities
-// mod item;        // ItemEntity - dropped items
-// mod projectile;  // Arrow, fireball, etc.
-// mod vehicle;     // Boat, minecart, etc.
+pub use throwable::{ThrowableEntity, Tickable};
+pub use vehicle::{BoatEntity, BoatVariant, MinecartEntity, MinecartType};
+pub use mob::{InteractionResult, Leashable, MobEntity};
+pub use monster::{BlazeEntity, CreatureEntity, CreeperEntity, MonsterEntity, SpiderEntity};
+pub use animal::{Ageable, AnimalEntity, AnimalFoodType};
+pub use painting::{HangingDirection, PaintingEntity, PaintingType, painting_types};
+pub use item_frame::{BlockPos as ItemFrameBlockPos, HeldItem, ItemFrameEntity, is_item_frame};
+pub use display::{DisplayBaseEntity, InteractionEntity, TextDisplayEntity};
+pub use enderman::EndermanEntity;
+pub use skeleton::{AbstractSkeletonEntity, BoggedEntity, SkeletonEntity, StrayEntity, WitherSkeletonEntity};
+pub use slime::{MagmaCubeEntity, SlimeEntity};
+pub use water::{AbstractFishEntity, PufferFishEntity, TropicalFishEntity, WaterEntity};
+pub use wither::WitherEntity;
+pub use wither_skull::WitherSkullEntity;
+pub use zombie::{DrownedEntity, HuskEntity, RegularZombieEntity, ZombieEntity, ZombieVillagerEntity, ZombifiedPiglinEntity};

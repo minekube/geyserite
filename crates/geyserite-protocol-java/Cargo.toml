@@ -18,6 +18,11 @@ nbtx.workspace = true
 # Compression
 flate2 = "1.0"
 
+# Encryption (AES/CFB8 for Java protocol)
+aes = "0.8"
+cfb8 = "0.8"
+cipher = "0.4"
+
 # Error handling
 thiserror.workspace = true
 

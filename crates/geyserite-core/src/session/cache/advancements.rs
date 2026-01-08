@@ -100,12 +100,25 @@ impl AdvancementsCache {
     }
 
     /// Set the current advancement category ID (tab)
+    ///
+    /// Based on Java's AdvancementsCache.setCurrentAdvancementCategoryId().
+    /// When the category changes, the form needs to be rebuilt if open.
+    ///
+    /// # Note
+    /// Form rebuild logic is handled by the caller (GeyserSession) since the
+    /// cache doesn't have a session reference. Callers should use this pattern:
+    /// ```ignore
+    /// let old_category = session.advancements_cache().current_advancement_category_id();
+    /// session.advancements_cache().set_current_advancement_category_id(new_category);
+    /// if session.advancements_cache().is_form_open() && old_category != new_category {
+    ///     session.close_form();
+    ///     session.advancements_cache().build_and_show_menu(session);
+    /// }
+    /// ```
     pub fn set_current_advancement_category_id(&self, category_id: Option<String>) {
         let mut current = self.current_advancement_category_id.write();
         if *current != category_id {
             *current = category_id;
-            // TODO: If form is open, close and rebuild
-            // For now, just update the stored value
         }
     }
 
@@ -182,6 +195,92 @@ impl AdvancementsCache {
         self.stored_advancement_progress.write().clear();
         *self.current_advancement_category_id.write() = None;
         *self.form_open.write() = false;
+    }
+
+    /// Build form buttons for the advancements menu
+    ///
+    /// Returns a list of buttons for the main advancement categories (tabs).
+    pub fn build_form(&self) -> Vec<super::super::FormButton> {
+        let advancements = self.stored_advancements.read();
+
+        // Find root advancements (those without parents)
+        let mut root_advancements: Vec<_> = advancements
+            .values()
+            .filter(|adv| adv.parent_id.is_none())
+            .collect();
+
+        // Sort by ID for consistent ordering
+        root_advancements.sort_by(|a, b| a.id.cmp(&b.id));
+
+        root_advancements
+            .iter()
+            .map(|adv| {
+                let earned_count = self.count_earned_in_tree(&adv.id);
+                let total_count = self.count_total_in_tree(&adv.id);
+                super::super::FormButton::new(format!(
+                    "{} ({}/{})",
+                    adv.display_data.title, earned_count, total_count
+                ))
+            })
+            .collect()
+    }
+
+    /// Count earned advancements in an advancement tree
+    fn count_earned_in_tree(&self, root_id: &str) -> i32 {
+        let advancements = self.stored_advancements.read();
+        let mut count = 0;
+
+        for adv in advancements.values() {
+            // Check if this advancement is in the tree rooted at root_id
+            if adv.id == root_id || self.is_in_tree(&adv.id, root_id, &advancements) {
+                if self.is_earned(adv) {
+                    count += 1;
+                }
+            }
+        }
+
+        count
+    }
+
+    /// Count total advancements in an advancement tree
+    fn count_total_in_tree(&self, root_id: &str) -> i32 {
+        let advancements = self.stored_advancements.read();
+        let mut count = 0;
+
+        for adv in advancements.values() {
+            // Check if this advancement is in the tree rooted at root_id
+            if adv.id == root_id || self.is_in_tree(&adv.id, root_id, &advancements) {
+                count += 1;
+            }
+        }
+
+        count
+    }
+
+    /// Check if an advancement is in the tree rooted at root_id
+    fn is_in_tree(
+        &self,
+        advancement_id: &str,
+        root_id: &str,
+        advancements: &HashMap<String, GeyserAdvancement>,
+    ) -> bool {
+        let mut current_id = advancement_id.to_string();
+
+        loop {
+            if current_id == root_id {
+                return true;
+            }
+
+            if let Some(adv) = advancements.get(&current_id) {
+                if let Some(ref parent) = adv.parent_id {
+                    current_id = parent.clone();
+                } else {
+                    return false;
+                }
+            } else {
+                return false;
+            }
+        }
     }
 }
 

@@ -9,6 +9,7 @@
 
 use crate::inventory::ContainerType;
 use crate::session::GeyserSession;
+use crate::translator::text::MessageTranslator;
 use crate::translator::PacketTranslator;
 
 /// Bedrock filter text packet
@@ -29,6 +30,9 @@ pub struct BedrockFilterTextTranslator;
 
 impl PacketTranslator<ServerboundFilterTextPacket> for BedrockFilterTextTranslator {
     fn translate(&self, session: &GeyserSession, packet: ServerboundFilterTextPacket) {
+        // The response text - may be modified for anvil renames
+        let response_text;
+
         // Check if there's an open inventory
         {
             let inventory_guard = session.open_inventory();
@@ -44,25 +48,89 @@ impl PacketTranslator<ServerboundFilterTextPacket> for BedrockFilterTextTranslat
                     return;
                 }
 
-                // For anvil, we could validate/filter the rename text
-                // In a full implementation, we'd call anvilContainer.checkForRename()
-                // and update slot 1
+                // Handle anvil renaming
                 if container_type == Some(ContainerType::Anvil) {
-                    // For now, just pass through - anvil rename validation would go here
-                    tracing::trace!("Anvil rename: {}", truncate_for_log(&packet.text, 50));
+                    // Process the anvil rename and get the corrected text
+                    response_text = check_anvil_rename(session, holder, &packet.text);
+
+                    // Update slot 1 (the result preview slot) to show the renamed item
+                    holder.update_slot(session, 1);
+
+                    tracing::trace!(
+                        "Anvil rename: '{}' -> '{}'",
+                        truncate_for_log(&packet.text, 30),
+                        truncate_for_log(&response_text, 30)
+                    );
+
+                    // Send the corrected text back to client
+                    session.send_filter_text_response(response_text);
+                    return;
                 }
             }
+
+            // Not an anvil - use original text
+            response_text = packet.text;
         }
 
         // Send the filter text response back to client (approving the text)
         tracing::trace!(
             "Filter text approved: {} (len={})",
-            truncate_for_log(&packet.text, 50),
-            packet.text.len()
+            truncate_for_log(&response_text, 50),
+            response_text.len()
         );
 
-        session.send_filter_text_response(packet.text);
+        session.send_filter_text_response(response_text);
     }
+}
+
+/// Check and process an anvil rename
+///
+/// Ported from: AnvilContainer.checkForRename() in Java Geyser.
+///
+/// This method:
+/// 1. Gets the input item's original custom name
+/// 2. Compares plain text versions to determine if it's actually a rename
+/// 3. Sends the appropriate rename packet to Java server
+/// 4. Returns the corrected text to send back to Bedrock
+fn check_anvil_rename(
+    session: &GeyserSession,
+    holder: &crate::inventory::InventoryHolder,
+    rename: &str,
+) -> String {
+    let inventory = holder.inventory();
+
+    // Get the input item from slot 0
+    let input_item = inventory.get_item(0);
+
+    // Get the original item name (from custom_name component)
+    let original_name = input_item
+        .custom_name()
+        .map(|name| MessageTranslator::convert_to_plain_text(name))
+        .unwrap_or_default();
+
+    // Convert the new name to plain text (Java doesn't allow formatting in anvil)
+    let plain_new_name = MessageTranslator::convert_to_plain_text(rename);
+
+    // Determine what to send to Java and what to return to Bedrock
+    let correct_rename = if original_name != plain_new_name {
+        // Different name - strip formatting since Java Edition doesn't allow it
+        // Send the plain new name to Java server
+        session.send_rename_item(&plain_new_name);
+        plain_new_name
+    } else {
+        // Same name - restore original formatting
+        // Java Edition sends the original custom name when not actually renaming,
+        // or an empty string if there isn't a custom name
+        session.send_rename_item(&original_name);
+
+        // Return the original formatted name if it exists, otherwise the input
+        input_item
+            .custom_name()
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| rename.to_string())
+    };
+
+    correct_rename
 }
 
 /// Truncate a string for logging

@@ -4,14 +4,16 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/session/cache
 
 pub mod advancements;
+pub mod block_entity_cache;
 pub mod book_edit;
 pub mod boss_bar;
 pub mod bundle_cache;
 pub mod chunk_cache;
 pub mod piston_cache;
-pub mod dialog_manager;
 pub mod effect_cache;
 pub mod entity_cache;
+pub mod form_cache;
+pub mod item_frame_cache;
 pub mod lodestone_cache;
 pub mod preferences;
 pub mod registry;
@@ -26,11 +28,13 @@ pub mod world_cache;
 pub use advancements::{
     AdvancementDisplayData, AdvancementType, AdvancementsCache, GeyserAdvancement,
 };
-pub use book_edit::{BookEditCache, PendingBookEdit};
+pub use book_edit::{BookEditAction, BookEditCache, PendingBookEdit};
 pub use boss_bar::{BossBar, BossBarCache};
 pub use chunk_cache::{CachedChunk, ChunkCache, ChunkPosition, ChunkSection, AIR_BLOCK_STATE};
-pub use dialog_manager::{Dialog, DialogManager, DialogOption};
 pub use effect_cache::EntityEffectCache;
+
+// Re-export dialog types from the new dialog module for backward compatibility
+pub use super::dialog::{Dialog, DialogManager};
 pub use entity_cache::EntityCache;
 pub use scoreboard::{
     CollisionRule, NameTagVisibility, Objective, ObjectiveRenderType, Score, Scoreboard,
@@ -41,8 +45,8 @@ pub use tag_cache::{item_tags, registry as tag_registry, TagCache};
 pub use waypoint_cache::{Waypoint, WaypointCache, WaypointColor, WaypointOperation, WaypointType};
 pub use preferences::{CooldownType, PreferencesCache};
 pub use registry::{
-    BiomeData, ChatType, DamageType, DimensionType, EnchantmentData, RegistryCache, TrimMaterial,
-    TrimPattern,
+    BiomeData, ChatDecoration, ChatDecorationParameter, ChatType, DamageType, DimensionType,
+    EnchantmentData, JukeboxSong, RegistryCache, TrimMaterial, TrimPattern,
 };
 pub use world_border::WorldBorder;
 pub use world_cache::{Difficulty, WorldCache};
@@ -50,7 +54,10 @@ pub use skull_cache::{BlockPos, Skull, SkullCache};
 pub use bundle_cache::{BundleCache, BundleData, BUNDLE_CONTAINER_ID};
 pub use piston_cache::{Direction as PistonDirection, PistonAction, PistonCache, PistonState};
 pub use lodestone_cache::{LodestoneCache, LodestonePos};
+pub use form_cache::{FormCache, FormResponse, FormResponseHandler, FormType, FormValue};
+pub use item_frame_cache::ItemFrameCache;
+pub use block_entity_cache::BlockEntityCache;
 
-// TODO: Add remaining caches
-// pub use form_cache::FormCache;
-// pub use inventory_cache::InventoryCache;
+// Remaining caches to port from Java Geyser when needed:
+// - InventoryCache (handled by open_inventory/player_inventory on GeyserSession)
+// - StructureBlockCache (for structure block preview)

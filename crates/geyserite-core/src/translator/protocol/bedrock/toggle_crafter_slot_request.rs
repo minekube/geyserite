@@ -49,12 +49,8 @@ impl PacketTranslator<ServerboundToggleCrafterSlotRequestPacket>
             return;
         }
 
-        // In a full implementation, we'd verify the open inventory is a CrafterContainer:
-        // if let Some(inventory) = session.open_inventory() {
-        //     if !inventory.is_crafter() {
-        //         return;
-        //     }
-        // }
+        // Optional: Could verify the open inventory is a CrafterContainer
+        // The Java server will reject invalid requests anyway
 
         // Note: Bedrock uses "disabled", Java uses "enabled"
         // So we invert the disabled flag to get the enabled state

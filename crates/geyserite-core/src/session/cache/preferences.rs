@@ -34,6 +34,9 @@ pub struct PreferencesCache {
 
     /// Which CooldownType the client prefers
     cooldown_preference: CooldownType,
+
+    /// If advanced item tooltips (F3+H on Java) should be shown
+    advanced_tooltips: bool,
 }
 
 impl PreferencesCache {
@@ -45,6 +48,7 @@ impl PreferencesCache {
             prefers_custom_skulls: true,
             max_custom_skulls: 128, // Default from Geyser config
             cooldown_preference: CooldownType::ActionBar,
+            advanced_tooltips: false,
         }
     }
 
@@ -56,6 +60,7 @@ impl PreferencesCache {
             prefers_custom_skulls: max_custom_skulls != 0,
             max_custom_skulls,
             cooldown_preference: cooldown_type,
+            advanced_tooltips: false,
         }
     }
 
@@ -109,6 +114,16 @@ impl PreferencesCache {
     /// Set cooldown display preference
     pub fn set_cooldown_preference(&mut self, pref: CooldownType) {
         self.cooldown_preference = pref;
+    }
+
+    /// Get advanced tooltips setting (F3+H on Java)
+    pub fn advanced_tooltips(&self) -> bool {
+        self.advanced_tooltips
+    }
+
+    /// Set advanced tooltips setting
+    pub fn set_advanced_tooltips(&mut self, enabled: bool) {
+        self.advanced_tooltips = enabled;
     }
 }
 

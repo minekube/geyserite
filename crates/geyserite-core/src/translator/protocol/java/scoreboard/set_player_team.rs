@@ -5,59 +5,35 @@
 //!
 //! This translator handles team creation, updates, and member management.
 
-use crate::session::cache::{CollisionRule, NameTagVisibility};
+use crate::session::cache::{
+    CollisionRule as CacheCollisionRule, NameTagVisibility as CacheNameTagVisibility,
+};
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// Team action type
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TeamAction {
-    /// Create a new team
-    Create,
-    /// Remove a team
-    Remove,
-    /// Update team properties
-    Update,
-    /// Add players to team
-    AddPlayer,
-    /// Remove players from team
-    RemovePlayer,
-}
+// Re-export protocol packet and types for java_handler
+pub use geyserite_protocol_java::packets::{
+    ClientboundSetPlayerTeamPacket, CollisionRule, NameTagVisibility, TeamAction, TeamColor,
+};
 
-impl TeamAction {
-    pub fn from_id(id: i32) -> Self {
-        match id {
-            0 => TeamAction::Create,
-            1 => TeamAction::Remove,
-            2 => TeamAction::Update,
-            3 => TeamAction::AddPlayer,
-            4 => TeamAction::RemovePlayer,
-            _ => TeamAction::Create,
-        }
+/// Convert protocol NameTagVisibility to session cache NameTagVisibility
+fn convert_name_tag_visibility(visibility: NameTagVisibility) -> CacheNameTagVisibility {
+    match visibility {
+        NameTagVisibility::Always => CacheNameTagVisibility::Always,
+        NameTagVisibility::Never => CacheNameTagVisibility::Never,
+        NameTagVisibility::HideForOtherTeams => CacheNameTagVisibility::HideForOtherTeams,
+        NameTagVisibility::HideForOwnTeam => CacheNameTagVisibility::HideForOwnTeam,
     }
 }
 
-/// Java set player team packet
-#[derive(Debug, Clone)]
-pub struct ClientboundSetPlayerTeamPacket {
-    /// Team name (identifier)
-    pub team_name: String,
-    /// Action to perform
-    pub action: TeamAction,
-    /// Display name (for Create/Update)
-    pub display_name: Option<String>,
-    /// Prefix for player names (for Create/Update)
-    pub prefix: Option<String>,
-    /// Suffix for player names (for Create/Update)
-    pub suffix: Option<String>,
-    /// Name tag visibility rule (for Create/Update)
-    pub name_tag_visibility: Option<NameTagVisibility>,
-    /// Collision rule (for Create/Update)
-    pub collision_rule: Option<CollisionRule>,
-    /// Team color (for Create/Update)
-    pub color: Option<i32>,
-    /// Players to add/remove (for Create/AddPlayer/RemovePlayer)
-    pub players: Vec<String>,
+/// Convert protocol CollisionRule to session cache CollisionRule
+fn convert_collision_rule(rule: CollisionRule) -> CacheCollisionRule {
+    match rule {
+        CollisionRule::Always => CacheCollisionRule::Always,
+        CollisionRule::Never => CacheCollisionRule::Never,
+        CollisionRule::PushOtherTeams => CacheCollisionRule::PushOtherTeams,
+        CollisionRule::PushOwnTeam => CacheCollisionRule::PushOwnTeam,
+    }
 }
 
 /// Translator for Java set player team packets
@@ -101,13 +77,13 @@ impl PacketTranslator<ClientboundSetPlayerTeamPacket> for JavaSetPlayerTeamTrans
                         team.suffix = suffix.clone();
                     }
                     if let Some(visibility) = packet.name_tag_visibility {
-                        team.name_tag_visibility = visibility;
+                        team.name_tag_visibility = convert_name_tag_visibility(visibility);
                     }
                     if let Some(collision) = packet.collision_rule {
-                        team.collision_rule = collision;
+                        team.collision_rule = convert_collision_rule(collision);
                     }
                     if let Some(color) = packet.color {
-                        team.color = color;
+                        team.color = color as i32;
                     }
                 });
 
@@ -136,13 +112,13 @@ impl PacketTranslator<ClientboundSetPlayerTeamPacket> for JavaSetPlayerTeamTrans
                         team.suffix = suffix.clone();
                     }
                     if let Some(visibility) = packet.name_tag_visibility {
-                        team.name_tag_visibility = visibility;
+                        team.name_tag_visibility = convert_name_tag_visibility(visibility);
                     }
                     if let Some(collision) = packet.collision_rule {
-                        team.collision_rule = collision;
+                        team.collision_rule = convert_collision_rule(collision);
                     }
                     if let Some(color) = packet.color {
-                        team.color = color;
+                        team.color = color as i32;
                     }
                 });
             }
@@ -211,9 +187,11 @@ mod tests {
             display_name: Some("Red Team".to_string()),
             prefix: Some("§c".to_string()),
             suffix: Some("§r".to_string()),
+            friendly_fire: false,
+            see_friendly_invisibles: true,
             name_tag_visibility: Some(NameTagVisibility::Always),
             collision_rule: Some(CollisionRule::Always),
-            color: Some(12), // Red
+            color: Some(TeamColor::Red),
             players: vec!["Player1".to_string(), "Player2".to_string()],
         };
 
@@ -230,6 +208,8 @@ mod tests {
             display_name: None,
             prefix: None,
             suffix: None,
+            friendly_fire: false,
+            see_friendly_invisibles: false,
             name_tag_visibility: None,
             collision_rule: None,
             color: None,
@@ -238,5 +218,33 @@ mod tests {
 
         assert_eq!(packet.action, TeamAction::AddPlayer);
         assert_eq!(packet.players.len(), 1);
+    }
+
+    #[test]
+    fn test_visibility_conversion() {
+        assert_eq!(
+            convert_name_tag_visibility(NameTagVisibility::Always),
+            CacheNameTagVisibility::Always
+        );
+        assert_eq!(
+            convert_name_tag_visibility(NameTagVisibility::Never),
+            CacheNameTagVisibility::Never
+        );
+        assert_eq!(
+            convert_name_tag_visibility(NameTagVisibility::HideForOtherTeams),
+            CacheNameTagVisibility::HideForOtherTeams
+        );
+    }
+
+    #[test]
+    fn test_collision_rule_conversion() {
+        assert_eq!(
+            convert_collision_rule(CollisionRule::Always),
+            CacheCollisionRule::Always
+        );
+        assert_eq!(
+            convert_collision_rule(CollisionRule::Never),
+            CacheCollisionRule::Never
+        );
     }
 }

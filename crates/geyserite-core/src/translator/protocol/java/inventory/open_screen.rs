@@ -8,16 +8,8 @@ use crate::session::GeyserSession;
 use crate::translator::text::convert_to_plain_text;
 use crate::translator::PacketTranslator;
 
-/// Packet for opening a container screen
-#[derive(Debug, Clone)]
-pub struct ClientboundOpenScreenPacket {
-    /// The container ID
-    pub container_id: i32,
-    /// The container type
-    pub container_type: ContainerType,
-    /// The window title
-    pub title: String,
-}
+// Re-export protocol packet for java_handler
+pub use geyserite_protocol_java::packets::ClientboundOpenScreenPacket;
 
 /// Translator for Java open screen packets
 pub struct JavaOpenScreenTranslator;
@@ -31,12 +23,24 @@ impl PacketTranslator<ClientboundOpenScreenPacket> for JavaOpenScreenTranslator 
             return;
         }
 
+        // Convert protocol container type to internal ContainerType
+        let container_type = match ContainerType::from_id(packet.container_type) {
+            Some(ct) => ct,
+            None => {
+                tracing::warn!(
+                    "Unknown container type {} in OpenScreenPacket",
+                    packet.container_type
+                );
+                return;
+            }
+        };
+
         // Close any open forms
         session.close_form();
 
         // Get the translator for this container type
         let registry = session.inventory_translator_registry();
-        let translator = registry.get(Some(packet.container_type));
+        let translator = registry.get(Some(container_type));
 
         // Create the new inventory
         let title = convert_to_plain_text(&packet.title);
@@ -44,7 +48,7 @@ impl PacketTranslator<ClientboundOpenScreenPacket> for JavaOpenScreenTranslator 
             session,
             title,
             packet.container_id,
-            packet.container_type,
+            container_type,
         );
 
         // Check if we can reuse the current inventory

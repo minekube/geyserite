@@ -47,15 +47,12 @@ impl PacketTranslator<ServerboundStructureTemplateDataRequestPacket>
         _session: &GeyserSession,
         packet: ServerboundStructureTemplateDataRequestPacket,
     ) {
-        // TODO: Handle structure template data request
-        //
-        // This requests structure data for:
-        // - Exporting structures to file
-        // - Querying saved structures
-        // - Loading structure data
-        //
-        // Not fully supported in Geyser - Java doesn't have
-        // the same structure template system
+        // Java Geyser handles QUERY_SAVED_STRUCTURE to preview structure blocks:
+        // - Uses StructureBlockCache to track current structure
+        // - Sends Java ServerboundSetStructureBlockPacket with LOAD action
+        // - Receives structure size from Java server
+        // - Calls StructureBlockUtils.sendStructureData() to update Bedrock client
+        // Other operation types (export/import) are not supported.
 
         tracing::trace!(
             "Structure template request: {} at ({}, {}, {}) type={:?}",

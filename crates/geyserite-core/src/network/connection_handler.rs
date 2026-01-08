@@ -82,6 +82,9 @@ impl ConnectionHandler {
             inventory_registry,
         ));
 
+        // Store weak self reference for scheduled task access
+        session.set_self_ref(&session);
+
         // Check rate limiting
         let session_manager = Geyser::instance().session_manager();
         if session_manager.reached_max_connections(&session) {

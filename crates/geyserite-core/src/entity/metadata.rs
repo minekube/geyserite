@@ -1,0 +1,998 @@
+//! Entity metadata translation system
+//!
+//! Ported from: org/geysermc/geyser/entity/EntityDefinition.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/entity/EntityDefinition.java
+//!
+//! This module provides entity-type-specific metadata translation. Java entity
+//! metadata is translated to Bedrock format based on the entity type.
+
+use std::collections::HashMap;
+
+use once_cell::sync::Lazy;
+use parking_lot::RwLock;
+
+use super::base::{Entity, EntityFlag};
+use super::definitions::JavaEntityType;
+use crate::translator::protocol::java::set_entity_data::MetadataType;
+
+/// Type alias for a metadata translator function
+///
+/// Takes a reference to the entity and the metadata value, and applies
+/// the appropriate changes to the entity's Bedrock metadata.
+pub type MetadataTranslator = fn(&dyn Entity, &MetadataType);
+
+/// Registry of entity-type-specific metadata translators
+///
+/// Maps (entity_type, metadata_id) -> translator function
+pub struct EntityMetadataRegistry {
+    /// Translators indexed by (entity_type, metadata_id)
+    translators: RwLock<HashMap<(JavaEntityType, i32), MetadataTranslator>>,
+}
+
+impl EntityMetadataRegistry {
+    /// Create a new empty registry
+    pub fn new() -> Self {
+        Self {
+            translators: RwLock::new(HashMap::new()),
+        }
+    }
+
+    /// Register a metadata translator for an entity type and metadata ID
+    pub fn register(
+        &self,
+        entity_type: JavaEntityType,
+        metadata_id: i32,
+        translator: MetadataTranslator,
+    ) {
+        self.translators
+            .write()
+            .insert((entity_type, metadata_id), translator);
+    }
+
+    /// Get a translator for an entity type and metadata ID
+    pub fn get(
+        &self,
+        entity_type: JavaEntityType,
+        metadata_id: i32,
+    ) -> Option<MetadataTranslator> {
+        self.translators
+            .read()
+            .get(&(entity_type, metadata_id))
+            .copied()
+    }
+
+    /// Check if a translator exists
+    pub fn has_translator(&self, entity_type: JavaEntityType, metadata_id: i32) -> bool {
+        self.translators
+            .read()
+            .contains_key(&(entity_type, metadata_id))
+    }
+}
+
+impl Default for EntityMetadataRegistry {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Global entity metadata registry
+pub static ENTITY_METADATA_REGISTRY: Lazy<EntityMetadataRegistry> =
+    Lazy::new(|| {
+        let registry = EntityMetadataRegistry::new();
+        register_all_translators(&registry);
+        registry
+    });
+
+/// Register all entity-type-specific metadata translators
+fn register_all_translators(registry: &EntityMetadataRegistry) {
+    // Register LivingEntity translators (inherited by most mobs)
+    register_living_entity_translators(registry);
+
+    // Register AgeableEntity translators (baby flag)
+    register_ageable_entity_translators(registry);
+
+    // Register specific entity types
+    register_slime_translators(registry);
+    register_creeper_translators(registry);
+    register_sheep_translators(registry);
+    register_wolf_translators(registry);
+    register_pig_translators(registry);
+    register_bat_translators(registry);
+    register_bee_translators(registry);
+    register_cat_translators(registry);
+    register_villager_translators(registry);
+    register_armor_stand_translators(registry);
+    register_horse_translators(registry);
+    register_snow_golem_translators(registry);
+    register_iron_golem_translators(registry);
+    register_enderman_translators(registry);
+    register_spider_translators(registry);
+
+    tracing::info!("Registered entity metadata translators");
+}
+
+// =============================================================================
+// LivingEntity translators (ID 8-15 for most living entities)
+// =============================================================================
+
+fn register_living_entity_translators(registry: &EntityMetadataRegistry) {
+    // Living entities share common metadata IDs
+    let living_entities = [
+        JavaEntityType::Zombie,
+        JavaEntityType::ZombieVillager,
+        JavaEntityType::Husk,
+        JavaEntityType::Drowned,
+        JavaEntityType::Skeleton,
+        JavaEntityType::WitherSkeleton,
+        JavaEntityType::Stray,
+        JavaEntityType::Bogged,
+        JavaEntityType::Creeper,
+        JavaEntityType::Spider,
+        JavaEntityType::CaveSpider,
+        JavaEntityType::Enderman,
+        JavaEntityType::Slime,
+        JavaEntityType::MagmaCube,
+        JavaEntityType::Blaze,
+        JavaEntityType::Ghast,
+        JavaEntityType::Phantom,
+        JavaEntityType::Warden,
+        JavaEntityType::Pig,
+        JavaEntityType::Cow,
+        JavaEntityType::Mooshroom,
+        JavaEntityType::Sheep,
+        JavaEntityType::Chicken,
+        JavaEntityType::Rabbit,
+        JavaEntityType::Wolf,
+        JavaEntityType::Cat,
+        JavaEntityType::Ocelot,
+        JavaEntityType::Horse,
+        JavaEntityType::Donkey,
+        JavaEntityType::Mule,
+        JavaEntityType::Llama,
+        JavaEntityType::Villager,
+        JavaEntityType::IronGolem,
+        JavaEntityType::SnowGolem,
+        JavaEntityType::Bat,
+        JavaEntityType::Bee,
+        JavaEntityType::Squid,
+        JavaEntityType::GlowSquid,
+        JavaEntityType::Dolphin,
+        JavaEntityType::Cod,
+        JavaEntityType::Salmon,
+        JavaEntityType::Pufferfish,
+        JavaEntityType::TropicalFish,
+        JavaEntityType::Axolotl,
+        JavaEntityType::Turtle,
+        JavaEntityType::Fox,
+        JavaEntityType::Panda,
+        JavaEntityType::PolarBear,
+        JavaEntityType::Goat,
+        JavaEntityType::Frog,
+        JavaEntityType::Tadpole,
+        JavaEntityType::Allay,
+        JavaEntityType::Sniffer,
+        JavaEntityType::Armadillo,
+        JavaEntityType::Camel,
+        JavaEntityType::Strider,
+        JavaEntityType::Hoglin,
+        JavaEntityType::Zoglin,
+        JavaEntityType::Piglin,
+        JavaEntityType::PiglinBrute,
+        JavaEntityType::ZombifiedPiglin,
+        JavaEntityType::Witch,
+        JavaEntityType::Vindicator,
+        JavaEntityType::Pillager,
+        JavaEntityType::Evoker,
+        JavaEntityType::Ravager,
+        JavaEntityType::Vex,
+        JavaEntityType::ArmorStand,
+        JavaEntityType::Wither,
+        JavaEntityType::EnderDragon,
+        JavaEntityType::Guardian,
+        JavaEntityType::ElderGuardian,
+        JavaEntityType::Shulker,
+        JavaEntityType::Breeze,
+    ];
+
+    for entity_type in living_entities {
+        // ID 8: Living entity hand state (for using items)
+        registry.register(entity_type, 8, translate_living_hand_state);
+        // ID 9: Health (float) - already handled in base translator
+        // ID 10: Potion effect color
+        registry.register(entity_type, 10, translate_potion_effect_color);
+        // ID 11: Is potion effect ambient
+        registry.register(entity_type, 11, translate_potion_effect_ambient);
+    }
+}
+
+/// Translate living entity hand state (using item, which hand)
+fn translate_living_hand_state(entity: &dyn Entity, metadata: &MetadataType) {
+    if let MetadataType::Byte(flags) = metadata {
+        // Bit 0: Is hand active (using item)
+        // Bit 1: Active hand (0 = main, 1 = off)
+        // Bit 2: Is in spin attack (riptide)
+        let is_using_item = (*flags & 0x01) != 0;
+        let _active_hand = (*flags & 0x02) != 0; // true = offhand
+        let is_spin_attack = (*flags & 0x04) != 0;
+
+        entity.base().set_flag(EntityFlag::UsingItem, is_using_item);
+
+        // Spin attack (riptide trident) - sets the DAMAGE_NEARBY_MOBS flag
+        // which triggers the spin animation on Bedrock
+        entity.base().set_flag(EntityFlag::DamageNearbyMobs, is_spin_attack);
+    }
+}
+
+/// Translate potion effect color (the color particles around the entity)
+fn translate_potion_effect_color(entity: &dyn Entity, metadata: &MetadataType) {
+    use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
+
+    if let MetadataType::Int(color) = metadata {
+        // Bedrock uses EFFECT_COLOR (8) for the color of potion particles
+        // The color is an RGB integer on Bedrock (Java sends ARGB, we strip alpha)
+        // Color 0 means no effect particles visible
+        entity.base().set_entity_data(
+            entity_data_id::EFFECT_COLOR,
+            EntityDataValue::Int(*color & 0x00FFFFFF), // Strip alpha, keep RGB
+        );
+        entity.base().mark_metadata_dirty();
+    }
+}
+
+/// Translate potion effect ambient flag
+fn translate_potion_effect_ambient(entity: &dyn Entity, metadata: &MetadataType) {
+    use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
+
+    if let MetadataType::Boolean(ambient) = metadata {
+        // Ambient effects have less visible, translucent particles (like from beacons)
+        // Bedrock uses EFFECT_AMBIENT (9) as a byte (0 or 1)
+        entity.base().set_entity_data(
+            entity_data_id::EFFECT_AMBIENT,
+            EntityDataValue::Byte(if *ambient { 1 } else { 0 }),
+        );
+        entity.base().mark_metadata_dirty();
+    }
+}
+
+// =============================================================================
+// AgeableEntity translators (baby flag)
+// =============================================================================
+
+fn register_ageable_entity_translators(registry: &EntityMetadataRegistry) {
+    // Ageable entities (animals that can be babies)
+    let ageable_entities = [
+        JavaEntityType::Pig,
+        JavaEntityType::Cow,
+        JavaEntityType::Mooshroom,
+        JavaEntityType::Sheep,
+        JavaEntityType::Chicken,
+        JavaEntityType::Rabbit,
+        JavaEntityType::Wolf,
+        JavaEntityType::Cat,
+        JavaEntityType::Ocelot,
+        JavaEntityType::Horse,
+        JavaEntityType::Donkey,
+        JavaEntityType::Mule,
+        JavaEntityType::Llama,
+        JavaEntityType::TraderLlama,
+        JavaEntityType::Villager,
+        JavaEntityType::Fox,
+        JavaEntityType::Panda,
+        JavaEntityType::PolarBear,
+        JavaEntityType::Goat,
+        JavaEntityType::Bee,
+        JavaEntityType::Turtle,
+        JavaEntityType::Frog,
+        JavaEntityType::Sniffer,
+        JavaEntityType::Camel,
+        JavaEntityType::Strider,
+        JavaEntityType::Hoglin,
+        JavaEntityType::Zoglin,
+        JavaEntityType::Piglin,
+        JavaEntityType::Axolotl,
+        JavaEntityType::Dolphin,
+        JavaEntityType::Armadillo,
+    ];
+
+    for entity_type in ageable_entities {
+        // ID 16: Is baby (boolean)
+        registry.register(entity_type, 16, translate_is_baby);
+    }
+}
+
+/// Translate baby flag for ageable entities
+///
+/// Ported from: AgeableEntity.setBaby()
+fn translate_is_baby(entity: &dyn Entity, metadata: &MetadataType) {
+    if let MetadataType::Boolean(is_baby) = metadata {
+        // Set the baby flag
+        entity.base().set_flag(EntityFlag::Baby, *is_baby);
+
+        // Adjust scale - babies are typically 0.55x adult size
+        let scale = if *is_baby { 0.55 } else { 1.0 };
+        entity.base().set_scale(scale);
+
+        tracing::trace!(
+            "Entity {} baby state: {}, scale: {}",
+            entity.entity_id(),
+            is_baby,
+            scale
+        );
+    }
+}
+
+// =============================================================================
+// Slime/MagmaCube translators
+// =============================================================================
+
+fn register_slime_translators(registry: &EntityMetadataRegistry) {
+    // ID 16: Slime size
+    registry.register(JavaEntityType::Slime, 16, translate_slime_size);
+    registry.register(JavaEntityType::MagmaCube, 16, translate_slime_size);
+}
+
+/// Translate slime/magma cube size
+///
+/// Ported from: SlimeEntity.setSize()
+fn translate_slime_size(entity: &dyn Entity, metadata: &MetadataType) {
+    if let MetadataType::Int(size) = metadata {
+        // Slime size affects scale - base size is 0.51, multiplied by size
+        let scale = 0.51 * (*size as f32);
+        entity.base().set_scale(scale);
+
+        // Also affects bounding box
+        let box_size = 0.51 * (*size as f32);
+        entity.base().set_bounding_box_width(box_size);
+        entity.base().set_bounding_box_height(box_size);
+
+        tracing::trace!("Entity {} slime size: {}", entity.entity_id(), size);
+    }
+}
+
+// =============================================================================
+// Creeper translators
+// =============================================================================
+
+fn register_creeper_translators(registry: &EntityMetadataRegistry) {
+    // ID 16: Creeper state (-1 = idle, 1+ = fuse time)
+    registry.register(JavaEntityType::Creeper, 16, translate_creeper_state);
+    // ID 17: Is charged (from lightning)
+    registry.register(JavaEntityType::Creeper, 17, translate_creeper_charged);
+    // ID 18: Is ignited (lit by player)
+    registry.register(JavaEntityType::Creeper, 18, translate_creeper_ignited);
+}
+
+/// Translate creeper fuse state
+fn translate_creeper_state(entity: &dyn Entity, metadata: &MetadataType) {
+    if let MetadataType::Int(state) = metadata {
+        // -1 = idle, >= 0 = fusing
+        let is_fusing = *state >= 0;
+        entity.base().set_flag(EntityFlag::Ignited, is_fusing);
+    }
+}
+
+/// Translate creeper charged state (hit by lightning)
+///
+/// Ported from: CreeperEntity.setCharged()
+fn translate_creeper_charged(entity: &dyn Entity, metadata: &MetadataType) {
+    if let MetadataType::Boolean(charged) = metadata {
+        entity.base().set_flag(EntityFlag::Powered, *charged);
+        tracing::trace!("Entity {} charged creeper: {}", entity.entity_id(), charged);
+    }
+}
+
+/// Translate creeper ignited state
+fn translate_creeper_ignited(entity: &dyn Entity, metadata: &MetadataType) {
+    if let MetadataType::Boolean(ignited) = metadata {
+        entity.base().set_flag(EntityFlag::Ignited, *ignited);
+    }
+}
+
+// =============================================================================
+// Sheep translators
+// =============================================================================
+
+fn register_sheep_translators(registry: &EntityMetadataRegistry) {
+    // ID 17: Sheep flags (color and sheared)
+    registry.register(JavaEntityType::Sheep, 17, translate_sheep_flags);
+}
+
+/// Translate sheep color and sheared state
+///
+/// Ported from: SheepEntity.setSheepFlags()
+fn translate_sheep_flags(entity: &dyn Entity, metadata: &MetadataType) {
+    use bedrock_protocol_rs::types::{EntityDataValue, entity_data_id};
+
+    if let MetadataType::Byte(flags) = metadata {
+        // Lower 4 bits = wool color (0-15)
+        // Bit 4 = is sheared
+        let color = *flags & 0x0F;
+        let is_sheared = (*flags & 0x10) != 0;
+
+        entity.base().set_flag(EntityFlag::Sheared, is_sheared);
+
+        // Set COLOR entity data for wool color
+        // Bedrock uses COLOR (id=3) for sheep wool color
+        entity.base().set_entity_data(entity_data_id::COLOR, EntityDataValue::Byte(color));
+
+        tracing::trace!(
+            "Entity {} sheep color: {}, sheared: {}",
+            entity.entity_id(),
+            color,
+            is_sheared
+        );
+    }
+}
+
+// =============================================================================
+// Wolf translators
+// =============================================================================
+
+fn register_wolf_translators(registry: &EntityMetadataRegistry) {
+    // ID 17: Tamed flags
+    registry.register(JavaEntityType::Wolf, 17, translate_tameable_flags);
+    // ID 19: Is begging
+    registry.register(JavaEntityType::Wolf, 19, translate_wolf_begging);
+    // ID 20: Collar color
+    registry.register(JavaEntityType::Wolf, 20, translate_wolf_collar_color);
+    // ID 22: Angry flag
+    registry.register(JavaEntityType::Wolf, 22, translate_wolf_angry);
+}
+
+/// Translate tameable entity flags (sitting, tamed)
+///
+/// Ported from: TameableEntity.setTameableFlags()
+fn translate_tameable_flags(entity: &dyn Entity, metadata: &MetadataType) {
+    if let MetadataType::Byte(flags) = metadata {
+        // Bit 0: Is sitting
+        // Bit 2: Is tamed
+        let is_sitting = (*flags & 0x01) != 0;
+        let is_tamed = (*flags & 0x04) != 0;
+
+        entity.base().set_flag(EntityFlag::Sitting, is_sitting);
+        entity.base().set_flag(EntityFlag::Tamed, is_tamed);
+
+        tracing::trace!(
+            "Entity {} tamed: {}, sitting: {}",
+            entity.entity_id(),
+            is_tamed,
+            is_sitting
+        );
+    }
+}
+
+/// Translate wolf begging state (tilted head)
+fn translate_wolf_begging(entity: &dyn Entity, metadata: &MetadataType) {
+    if let MetadataType::Boolean(begging) = metadata {
+        entity.base().set_flag(EntityFlag::Interested, *begging);
+    }
+}
+
+/// Translate wolf collar color
+fn translate_wolf_collar_color(entity: &dyn Entity, metadata: &MetadataType) {
+    use bedrock_protocol_rs::types::{EntityDataValue, entity_data_id};
+
+    if let MetadataType::Int(color) = metadata {
+        // Set COLOR entity data for wolf collar
+        // Bedrock uses COLOR (id=3) for wolf collar color
+        entity.base().set_entity_data(entity_data_id::COLOR, EntityDataValue::Byte(*color as i8));
+
+        tracing::trace!(
+            "Entity {} wolf collar color: {}",
+            entity.entity_id(),
+            color
+        );
+    }
+}
+
+/// Translate wolf angry state
+fn translate_wolf_angry(entity: &dyn Entity, metadata: &MetadataType) {
+    if let MetadataType::Boolean(angry) = metadata {
+        entity.base().set_flag(EntityFlag::Angry, *angry);
+    }
+}
+
+// =============================================================================
+// Pig translators
+// =============================================================================
+
+fn register_pig_translators(registry: &EntityMetadataRegistry) {
+    // ID 17: Has saddle
+    registry.register(JavaEntityType::Pig, 17, translate_pig_saddle);
+}
+
+/// Translate pig saddle state
+fn translate_pig_saddle(entity: &dyn Entity, metadata: &MetadataType) {
+    if let MetadataType::Boolean(saddled) = metadata {
+        entity.base().set_flag(EntityFlag::Saddled, *saddled);
+    }
+}
+
+// =============================================================================
+// Bat translators
+// =============================================================================
+
+fn register_bat_translators(registry: &EntityMetadataRegistry) {
+    // ID 16: Bat flags (hanging)
+    registry.register(JavaEntityType::Bat, 16, translate_bat_flags);
+}
+
+/// Translate bat flags (hanging state)
+///
+/// Ported from: BatEntity.setBatFlags()
+fn translate_bat_flags(entity: &dyn Entity, metadata: &MetadataType) {
+    if let MetadataType::Byte(flags) = metadata {
+        // Bit 0: Is hanging (resting)
+        let is_hanging = (*flags & 0x01) != 0;
+        entity.base().set_flag(EntityFlag::Resting, is_hanging);
+    }
+}
+
+// =============================================================================
+// Bee translators
+// =============================================================================
+
+fn register_bee_translators(registry: &EntityMetadataRegistry) {
+    // ID 17: Bee flags
+    registry.register(JavaEntityType::Bee, 17, translate_bee_flags);
+    // ID 18: Remaining anger time
+    registry.register(JavaEntityType::Bee, 18, translate_bee_anger);
+}
+
+/// Translate bee flags (has stung, has nectar, etc.)
+fn translate_bee_flags(entity: &dyn Entity, metadata: &MetadataType) {
+    use bedrock_protocol_rs::types::{EntityDataValue, entity_data_id};
+
+    if let MetadataType::Byte(flags) = metadata {
+        // Bit 1: Is angry (has stung)
+        // Bit 2: Has stung
+        // Bit 3: Has nectar
+        let is_angry = (*flags & 0x02) != 0;
+        let has_stung = (*flags & 0x04) != 0;
+        let has_nectar = (*flags & 0x08) != 0;
+
+        entity.base().set_flag(EntityFlag::Angry, is_angry);
+
+        // Bedrock uses MARK_VARIANT to track if bee has nectar (pollen)
+        // Value 1 = has nectar, 0 = no nectar
+        let nectar_value = if has_nectar { 1i32 } else { 0i32 };
+        entity.base().set_entity_data(entity_data_id::MARK_VARIANT, EntityDataValue::Int(nectar_value));
+
+        tracing::trace!(
+            "Entity {} bee: angry={}, stung={}, nectar={}",
+            entity.entity_id(),
+            is_angry,
+            has_stung,
+            has_nectar
+        );
+    }
+}
+
+/// Translate bee remaining anger time
+fn translate_bee_anger(entity: &dyn Entity, metadata: &MetadataType) {
+    if let MetadataType::Int(anger_time) = metadata {
+        let is_angry = *anger_time > 0;
+        entity.base().set_flag(EntityFlag::Angry, is_angry);
+    }
+}
+
+// =============================================================================
+// Cat translators
+// =============================================================================
+
+fn register_cat_translators(registry: &EntityMetadataRegistry) {
+    // ID 17: Tamed flags (shared with wolf)
+    registry.register(JavaEntityType::Cat, 17, translate_tameable_flags);
+    // ID 19: Cat variant
+    registry.register(JavaEntityType::Cat, 19, translate_cat_variant);
+    // ID 20: Is lying
+    registry.register(JavaEntityType::Cat, 20, translate_cat_lying);
+    // ID 21: Is relaxed
+    registry.register(JavaEntityType::Cat, 21, translate_cat_relaxed);
+    // ID 22: Collar color
+    registry.register(JavaEntityType::Cat, 22, translate_cat_collar_color);
+}
+
+/// Translate cat variant
+fn translate_cat_variant(entity: &dyn Entity, metadata: &MetadataType) {
+    use bedrock_protocol_rs::types::{EntityDataValue, entity_data_id};
+
+    if let MetadataType::CatVariant(variant) = metadata {
+        // Set VARIANT entity data for cat type
+        // Bedrock uses VARIANT (id=2) for cat type
+        entity.base().set_entity_data(entity_data_id::VARIANT, EntityDataValue::Int(*variant));
+
+        tracing::trace!(
+            "Entity {} cat variant: {}",
+            entity.entity_id(),
+            variant
+        );
+    }
+}
+
+/// Translate cat lying state
+fn translate_cat_lying(entity: &dyn Entity, metadata: &MetadataType) {
+    if let MetadataType::Boolean(lying) = metadata {
+        entity.base().set_flag(EntityFlag::LayingDown, *lying);
+    }
+}
+
+/// Translate cat relaxed state
+fn translate_cat_relaxed(entity: &dyn Entity, metadata: &MetadataType) {
+    if let MetadataType::Boolean(relaxed) = metadata {
+        // Relaxed affects the cat's animation/pose
+        let _ = relaxed;
+        entity.base().mark_metadata_dirty();
+    }
+}
+
+/// Translate cat collar color
+fn translate_cat_collar_color(entity: &dyn Entity, metadata: &MetadataType) {
+    use bedrock_protocol_rs::types::{EntityDataValue, entity_data_id};
+
+    if let MetadataType::Int(color) = metadata {
+        // Set COLOR entity data for cat collar
+        entity.base().set_entity_data(entity_data_id::COLOR, EntityDataValue::Byte(*color as i8));
+
+        tracing::trace!(
+            "Entity {} cat collar color: {}",
+            entity.entity_id(),
+            color
+        );
+    }
+}
+
+// =============================================================================
+// Villager translators
+// =============================================================================
+
+fn register_villager_translators(registry: &EntityMetadataRegistry) {
+    // ID 17: Villager data (type, profession, level)
+    registry.register(JavaEntityType::Villager, 17, translate_villager_data);
+    registry.register(JavaEntityType::ZombieVillager, 19, translate_villager_data);
+}
+
+/// Translate villager data (profession, type, level)
+///
+/// Ported from: VillagerEntity.setVillagerData()
+fn translate_villager_data(entity: &dyn Entity, metadata: &MetadataType) {
+    use bedrock_protocol_rs::types::{EntityDataValue, entity_data_id};
+
+    if let MetadataType::VillagerData { villager_type, profession, level } = metadata {
+        // Bedrock uses:
+        // - VARIANT for profession
+        // - MARK_VARIANT for biome type
+        // - TRADE_TIER for level
+
+        // Set profession as VARIANT
+        entity.base().set_entity_data(entity_data_id::VARIANT, EntityDataValue::Int(*profession));
+
+        // Set biome type as MARK_VARIANT
+        entity.base().set_entity_data(entity_data_id::MARK_VARIANT, EntityDataValue::Int(*villager_type));
+
+        // Set trade level as TRADE_TIER
+        entity.base().set_entity_data(entity_data_id::TRADE_TIER, EntityDataValue::Int(*level));
+
+        tracing::trace!(
+            "Entity {} villager data: type={}, profession={}, level={}",
+            entity.entity_id(),
+            villager_type,
+            profession,
+            level
+        );
+    }
+}
+
+// =============================================================================
+// Armor Stand translators
+// =============================================================================
+
+fn register_armor_stand_translators(registry: &EntityMetadataRegistry) {
+    // ID 15: Armor stand flags
+    registry.register(JavaEntityType::ArmorStand, 15, translate_armor_stand_flags);
+    // ID 16-21: Rotation for head, body, arms, legs
+    registry.register(JavaEntityType::ArmorStand, 16, translate_armor_stand_rotation);
+    registry.register(JavaEntityType::ArmorStand, 17, translate_armor_stand_rotation);
+    registry.register(JavaEntityType::ArmorStand, 18, translate_armor_stand_rotation);
+    registry.register(JavaEntityType::ArmorStand, 19, translate_armor_stand_rotation);
+    registry.register(JavaEntityType::ArmorStand, 20, translate_armor_stand_rotation);
+    registry.register(JavaEntityType::ArmorStand, 21, translate_armor_stand_rotation);
+}
+
+/// Translate armor stand flags
+///
+/// Ported from: ArmorStandEntity.setArmorStandFlags()
+fn translate_armor_stand_flags(entity: &dyn Entity, metadata: &MetadataType) {
+    if let MetadataType::Byte(flags) = metadata {
+        // Bit 0: Is small
+        // Bit 2: Has arms
+        // Bit 3: No baseplate
+        // Bit 4: Is marker
+        let is_small = (*flags & 0x01) != 0;
+        let has_arms = (*flags & 0x04) != 0;
+        let no_baseplate = (*flags & 0x08) != 0;
+        let is_marker = (*flags & 0x10) != 0;
+
+        // Bedrock uses different flags for these:
+        // ANGRY = has arms (inverted)
+        // ADMIRING = no baseplate
+        // BABY = is small
+        entity.base().set_flag(EntityFlag::Angry, !has_arms);
+        entity.base().set_flag(EntityFlag::Admiring, no_baseplate);
+        entity.base().set_flag(EntityFlag::Baby, is_small);
+
+        // Adjust scale and bounding box for small armor stands
+        if is_small {
+            entity.base().set_scale(0.5);
+        } else {
+            entity.base().set_scale(1.0);
+        }
+
+        // Marker armor stands have no hitbox
+        if is_marker {
+            entity.base().set_bounding_box_width(0.0);
+            entity.base().set_bounding_box_height(0.0);
+        } else {
+            let scale = if is_small { 0.5 } else { 1.0 };
+            entity.base().set_bounding_box_width(0.5 * scale);
+            entity.base().set_bounding_box_height(1.975 * scale);
+        }
+
+        tracing::trace!(
+            "Entity {} armor stand: small={}, arms={}, baseplate={}, marker={}",
+            entity.entity_id(),
+            is_small,
+            has_arms,
+            !no_baseplate,
+            is_marker
+        );
+    }
+}
+
+/// Translate armor stand rotation
+///
+/// Note: Bedrock armor stand rotation uses different entity data than Java. Java sends
+/// rotation as Vector3f for each body part (head, body, left/right arm, left/right leg).
+/// Bedrock uses unused entity data types that need to be "leeched off" other entities.
+/// See: ArmorStandEntity.onRotationUpdate() in Java Geyser for full implementation.
+fn translate_armor_stand_rotation(entity: &dyn Entity, metadata: &MetadataType) {
+    // Currently marks as dirty so any future metadata update will include rotations.
+    // Full implementation would convert Java rotations to Bedrock format and send
+    // SetEntityDataPacket with the appropriate rotation data types.
+    if let MetadataType::Vector3f { x, y, z } = metadata {
+        let _ = (x, y, z);
+        entity.base().mark_metadata_dirty();
+    }
+}
+
+// =============================================================================
+// Horse translators
+// =============================================================================
+
+fn register_horse_translators(registry: &EntityMetadataRegistry) {
+    // ID 17: Horse flags
+    let horse_types = [
+        JavaEntityType::Horse,
+        JavaEntityType::Donkey,
+        JavaEntityType::Mule,
+        JavaEntityType::SkeletonHorse,
+        JavaEntityType::ZombieHorse,
+    ];
+
+    for horse_type in horse_types {
+        registry.register(horse_type, 17, translate_horse_flags);
+    }
+
+    // ID 19: Horse variant (for regular horses)
+    registry.register(JavaEntityType::Horse, 19, translate_horse_variant);
+
+    // ID 18: Donkey/Mule chested
+    registry.register(JavaEntityType::Donkey, 18, translate_chested_horse);
+    registry.register(JavaEntityType::Mule, 18, translate_chested_horse);
+    registry.register(JavaEntityType::Llama, 18, translate_chested_horse);
+    registry.register(JavaEntityType::TraderLlama, 18, translate_chested_horse);
+}
+
+/// Translate horse flags (tamed, saddled, etc.)
+///
+/// Ported from: AbstractHorseEntity.setHorseFlags()
+fn translate_horse_flags(entity: &dyn Entity, metadata: &MetadataType) {
+    if let MetadataType::Byte(flags) = metadata {
+        // Bit 1: Is tame
+        // Bit 2: Is saddled
+        // Bit 3: Has bred
+        // Bit 4: Is eating
+        // Bit 5: Is rearing
+        // Bit 6: Mouth open
+        let is_tame = (*flags & 0x02) != 0;
+        let is_saddled = (*flags & 0x04) != 0;
+        let _has_bred = (*flags & 0x08) != 0;
+        let is_eating = (*flags & 0x10) != 0;
+        let is_rearing = (*flags & 0x20) != 0;
+        let _mouth_open = (*flags & 0x40) != 0;
+
+        entity.base().set_flag(EntityFlag::Tamed, is_tame);
+        entity.base().set_flag(EntityFlag::Saddled, is_saddled);
+        entity.base().set_flag(EntityFlag::Eating, is_eating);
+        entity.base().set_flag(EntityFlag::Standing, is_rearing);
+
+        tracing::trace!(
+            "Entity {} horse: tamed={}, saddled={}, eating={}, rearing={}",
+            entity.entity_id(),
+            is_tame,
+            is_saddled,
+            is_eating,
+            is_rearing
+        );
+    }
+}
+
+/// Translate horse variant (color/markings)
+///
+/// Java sends a combined value: lower 8 bits = color (0-6), bits 8-15 = markings (0-4)
+/// Bedrock uses separate VARIANT for color and MARK_VARIANT for markings.
+/// Ported from: HorseEntity.setHorseVariant()
+fn translate_horse_variant(entity: &dyn Entity, metadata: &MetadataType) {
+    use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
+
+    if let MetadataType::Int(variant) = metadata {
+        // Lower 8 bits = color (0-6 valid)
+        let color = *variant & 0xFF;
+        // Bits 8-15 = markings, clamped to 0-4
+        let markings = ((*variant >> 8) % 5) as i32;
+
+        entity.base().set_entity_data(entity_data_id::VARIANT, EntityDataValue::Int(color));
+        entity.base().set_entity_data(entity_data_id::MARK_VARIANT, EntityDataValue::Int(markings));
+        entity.base().mark_metadata_dirty();
+    }
+}
+
+/// Translate chested horse state
+fn translate_chested_horse(entity: &dyn Entity, metadata: &MetadataType) {
+    if let MetadataType::Boolean(chested) = metadata {
+        entity.base().set_flag(EntityFlag::Chested, *chested);
+    }
+}
+
+// =============================================================================
+// Snow Golem translators
+// =============================================================================
+
+fn register_snow_golem_translators(registry: &EntityMetadataRegistry) {
+    // ID 16: Snow golem flags (has pumpkin)
+    registry.register(JavaEntityType::SnowGolem, 16, translate_snow_golem_flags);
+}
+
+/// Translate snow golem flags
+fn translate_snow_golem_flags(entity: &dyn Entity, metadata: &MetadataType) {
+    if let MetadataType::Byte(flags) = metadata {
+        // Bit 4: Has no pumpkin (inverted from name)
+        let has_no_pumpkin = (*flags & 0x10) != 0;
+        entity.base().set_flag(EntityFlag::Sheared, has_no_pumpkin);
+    }
+}
+
+// =============================================================================
+// Iron Golem translators
+// =============================================================================
+
+fn register_iron_golem_translators(registry: &EntityMetadataRegistry) {
+    // ID 16: Iron golem flags
+    registry.register(JavaEntityType::IronGolem, 16, translate_iron_golem_flags);
+}
+
+/// Translate iron golem flags (player-created)
+fn translate_iron_golem_flags(entity: &dyn Entity, metadata: &MetadataType) {
+    if let MetadataType::Byte(flags) = metadata {
+        // Bit 0: Player-created
+        let _player_created = (*flags & 0x01) != 0;
+        // Player-created golems won't attack players
+        entity.base().mark_metadata_dirty();
+    }
+}
+
+// =============================================================================
+// Enderman translators
+// =============================================================================
+
+fn register_enderman_translators(registry: &EntityMetadataRegistry) {
+    // ID 16: Carried block
+    registry.register(JavaEntityType::Enderman, 16, translate_enderman_block);
+    // ID 17: Is screaming
+    registry.register(JavaEntityType::Enderman, 17, translate_enderman_screaming);
+    // ID 18: Is staring
+    registry.register(JavaEntityType::Enderman, 18, translate_enderman_staring);
+}
+
+/// Translate enderman carried block
+///
+/// Ported from: EndermanEntity.setCarriedBlock()
+fn translate_enderman_block(entity: &dyn Entity, metadata: &MetadataType) {
+    use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
+    use crate::registry::BlockRegistries;
+
+    if let MetadataType::OptionalBlockState(block) = metadata {
+        // Convert Java block state ID to Bedrock runtime ID using global block registry
+        let bedrock_runtime_id = match block {
+            Some(java_block_state) => {
+                // Look up in the block registry - use default mappings
+                BlockRegistries::get_default_mappings()
+                    .map(|m| m.get_bedrock_block_id(*java_block_state))
+                    .unwrap_or(0) // Air if no mappings loaded
+            }
+            None => {
+                // No block - use air runtime ID
+                BlockRegistries::get_default_mappings()
+                    .map(|m| m.bedrock_air.runtime_id)
+                    .unwrap_or(0)
+            }
+        };
+
+        entity
+            .base()
+            .set_entity_data(entity_data_id::CARRY_BLOCK_STATE, EntityDataValue::Int(bedrock_runtime_id));
+    }
+}
+
+/// Translate enderman screaming state
+///
+/// Controls the screaming ambient sound. When true, plays the STARE sound.
+/// Note: The actual sound packet is sent in set_entity_data.rs where session
+/// context is available. This translator just serves as a placeholder for the
+/// registry entry.
+/// Ported from: EndermanEntity.setScreaming()
+fn translate_enderman_screaming(_entity: &dyn Entity, _metadata: &MetadataType) {
+    // Sound is handled in set_entity_data.rs handle_session_dependent_metadata()
+    // since it requires session access to send the LevelSoundEventPacket
+}
+
+/// Translate enderman staring/angry state
+///
+/// "Is staring/provoked" - controls visual anger state
+/// Ported from: EndermanEntity.setAngry()
+fn translate_enderman_staring(entity: &dyn Entity, metadata: &MetadataType) {
+    if let MetadataType::Boolean(staring) = metadata {
+        entity.base().set_flag(EntityFlag::Angry, *staring);
+    }
+}
+
+// =============================================================================
+// Spider translators
+// =============================================================================
+
+fn register_spider_translators(registry: &EntityMetadataRegistry) {
+    // ID 16: Spider flags (climbing)
+    registry.register(JavaEntityType::Spider, 16, translate_spider_flags);
+    registry.register(JavaEntityType::CaveSpider, 16, translate_spider_flags);
+}
+
+/// Translate spider flags (climbing)
+fn translate_spider_flags(entity: &dyn Entity, metadata: &MetadataType) {
+    if let MetadataType::Byte(flags) = metadata {
+        // Bit 0: Is climbing
+        let is_climbing = (*flags & 0x01) != 0;
+        entity.base().set_flag(EntityFlag::WallClimbing, is_climbing);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_registry_register_and_get() {
+        let registry = EntityMetadataRegistry::new();
+        registry.register(JavaEntityType::Zombie, 16, |_, _| {});
+
+        assert!(registry.has_translator(JavaEntityType::Zombie, 16));
+        assert!(!registry.has_translator(JavaEntityType::Zombie, 17));
+        assert!(!registry.has_translator(JavaEntityType::Skeleton, 16));
+    }
+
+    #[test]
+    fn test_global_registry_initialization() {
+        // Just accessing the registry should initialize it
+        assert!(ENTITY_METADATA_REGISTRY.has_translator(JavaEntityType::Creeper, 17));
+        assert!(ENTITY_METADATA_REGISTRY.has_translator(JavaEntityType::Sheep, 17));
+    }
+}

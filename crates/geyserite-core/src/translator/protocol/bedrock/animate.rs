@@ -5,6 +5,8 @@
 //!
 //! Handles animation packets from the Bedrock client, such as arm swings.
 
+use std::time::Duration;
+
 use bedrock_protocol_rs::packet::AnimateAction;
 use bedrock_protocol_rs::packet::AnimatePacket;
 
@@ -43,29 +45,33 @@ impl PacketTranslator<AnimatePacket> for BedrockAnimateTranslator {
                 // sent here. The BedrockAuthInputTranslator's MISSED_SWING case also accounts for that by checking
                 // if a swing was sent a tick ago here.
 
-                // We also send this right after entity attack to ensure packet order.
-                // Schedule a small delay (0.5 ticks) before sending the swing
-                let ms_delay = (session.milliseconds_per_tick() as f64 * 0.5) as u64;
-
-                // In a full implementation, we'd schedule this in the event loop:
-                // session.schedule_in_event_loop(Duration::from_millis(ms_delay), || {
-                //     if session.arm_animation_ticks() != 0 &&
-                //        (session.ticks() - session.last_air_hit_tick() > 2) {
-                //         session.send_arm_swing();
-                //         session.activate_arm_animation_ticking();
-                //     }
-                // });
-
-                // For now, we check synchronously and send if conditions are met
-                // This avoids complex async scheduling but may not handle all edge cases
-                if session.arm_animation_ticks() != 0 && (current_tick.saturating_sub(last_air_hit) > 2) {
-                    session.send_arm_swing();
-                    session.activate_arm_animation_ticking();
-                }
+                // We schedule this with a 0.5 tick delay to handle packet ordering between animate packets
+                // and auth input packets. This matches Java Geyser's behavior.
+                let delay_ms = (session.milliseconds_per_tick() * 0.5) as u64;
+                session.schedule_in_event_loop(Duration::from_millis(delay_ms), |session| {
+                    // Re-check conditions after the delay
+                    // So, generally, a Java player can only do one *thing* at a time.
+                    // If a player right-clicks, for example, then there's probably only one action associated with
+                    // that right-click that will send a swing.
+                    // The only exception I can think of to this, *maybe*, is a player dropping items
+                    // Bedrock is a little funkier than this - it can send several arm animation packets in the
+                    // same tick, notably with high levels of haste applied.
+                    // Packet limiters do not like this and can crash the player.
+                    // If arm animation ticks is 0, then we just sent an arm swing packet this tick.
+                    // See https://github.com/GeyserMC/Geyser/issues/2875
+                    if session.arm_animation_ticks() != 0
+                        && (session.ticks().saturating_sub(session.last_air_hit_tick()) > 2)
+                    {
+                        session.send_arm_swing();
+                        session.activate_arm_animation_ticking();
+                    }
+                });
 
                 tracing::trace!(
-                    "Arm swing: tick={}, last_air_hit={}, arm_anim_ticks={}, delay={}ms",
-                    current_tick, last_air_hit, session.arm_animation_ticks(), ms_delay
+                    "Arm swing scheduled: tick={}, last_air_hit={}, arm_anim_ticks={}",
+                    current_tick,
+                    last_air_hit,
+                    session.arm_animation_ticks()
                 );
             }
             AnimateAction::WakeUp => {
@@ -79,8 +85,10 @@ impl PacketTranslator<AnimatePacket> for BedrockAnimateTranslator {
                 // We don't need to forward these
             }
             AnimateAction::RowRight | AnimateAction::RowLeft => {
-                // Boat rowing - used for paddle animation
-                // TODO: Handle boat paddle animation sync
+                // Boat rowing visual animations
+                // The actual paddle input is handled via PlayerAuthInputPacket PADDLE_LEFT/PADDLE_RIGHT flags
+                // which sets steering_left/steering_right on the session. The Java server calculates
+                // boat movement from player input, so we don't need to forward these visual animations.
                 tracing::trace!("Boat rowing animation: rowing_time={}", packet.rowing_time);
             }
             AnimateAction::NoAction => {

@@ -325,6 +325,73 @@ impl EntityFlag {
     }
 }
 
+/// Entity data type IDs
+///
+/// Ported from: org/cloudburstmc/protocol/bedrock/codec/v291/Bedrock_v291.java
+/// These are the numeric IDs used in EntityDataMap entries.
+pub mod entity_data_id {
+    /// Entity variant (Int) - used for mobs with visual variations
+    pub const VARIANT: u32 = 2;
+    /// Entity color (Byte) - used for dyed entities like sheep, shulker
+    pub const COLOR: u32 = 3;
+    /// Custom name (String)
+    pub const NAME: u32 = 4;
+    /// Owner entity ID (Long)
+    pub const OWNER_EID: u32 = 5;
+    /// Target entity ID (Long)
+    pub const TARGET_EID: u32 = 6;
+    /// Air supply (Short)
+    pub const AIR_SUPPLY: u32 = 7;
+    /// Potion effect color (Int - ARGB)
+    pub const EFFECT_COLOR: u32 = 8;
+    /// Effect ambient (Byte - boolean)
+    pub const EFFECT_AMBIENT: u32 = 9;
+    /// Hurt ticks (Int)
+    pub const HURT_TICKS: u32 = 11;
+    /// Scale (Float)
+    pub const SCALE: u32 = 39;
+    /// Bounding box width (Float)
+    pub const BOUNDING_BOX_WIDTH: u32 = 54;
+    /// Bounding box height (Float)
+    pub const BOUNDING_BOX_HEIGHT: u32 = 55;
+    /// Leash holder entity ID (Long)
+    pub const LEASH_HOLDER_EID: u32 = 41;
+    /// Mark variant (Int) - secondary variant, e.g. cat/horse patterns
+    pub const MARK_VARIANT: u32 = 43;
+    /// Evoker spell color (Int)
+    pub const EVOKER_SPELL_COLOR: u32 = 76;
+    /// Secondary color (Byte) - used for shulker bullets, tropical fish
+    pub const COLOR_2: u32 = 81;
+    /// Nametag always show (Byte - boolean)
+    pub const NAMETAG_ALWAYS_SHOW: u32 = 80;
+    /// Ticking area radius (Int)
+    pub const TICKING_AREA_RADIUS: u32 = 62;
+    /// Max strength (Int) - for llama spit
+    pub const MAX_STRENGTH: u32 = 60;
+    /// Strength (Int) - for llama spit, trading villager
+    pub const STRENGTH: u32 = 61;
+    /// Trade tier (Int) - for villagers
+    pub const TRADE_TIER: u32 = 68;
+    /// Max trade tier (Int) - for villagers
+    pub const MAX_TRADE_TIER: u32 = 69;
+    /// Trade experience (Int) - for villagers
+    pub const TRADE_EXPERIENCE: u32 = 102;
+    /// Skin ID (Int) - for player skins
+    pub const SKIN_ID: u32 = 104;
+    /// Low tier cured discount (Int) - villager trading discount
+    pub const LOW_TIER_CURED_TRADE_DISCOUNT: u32 = 110;
+    /// High tier cured discount (Int) - villager trading discount
+    pub const HIGH_TIER_CURED_TRADE_DISCOUNT: u32 = 111;
+    /// Nearby cured discount (Int) - villager trading discount
+    pub const NEARBY_CURED_TRADE_DISCOUNT: u32 = 112;
+    /// Nearby cured discount time stamp (Int)
+    pub const NEARBY_CURED_TRADE_DISCOUNT_TIME_STAMP: u32 = 113;
+    /// Fuse length (Int) - for TNT
+    pub const FUSE_LENGTH: u32 = 58;
+    /// Carry block state (Int) - for enderman
+    pub const CARRY_BLOCK_STATE: u32 = 23;
+}
+
 /// Entity data map - stores entity metadata
 ///
 /// Ported from: org/cloudburstmc/protocol/bedrock/data/entity/EntityDataMap.java

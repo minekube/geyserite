@@ -8,14 +8,8 @@
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// Java select advancements tab packet
-///
-/// Sent when the server wants the client to switch to a specific advancement tab.
-#[derive(Debug, Clone)]
-pub struct ClientboundSelectAdvancementsTabPacket {
-    /// The ID of the tab to select (None to close)
-    pub tab_id: Option<String>,
-}
+// Re-export protocol packet for java_handler
+pub use geyserite_protocol_java::packets::ClientboundSelectAdvancementsTabPacket;
 
 /// Translator for Java select advancements tab packets
 pub struct JavaSelectAdvancementsTabTranslator;

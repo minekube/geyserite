@@ -9,6 +9,8 @@ use parking_lot::RwLock;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, Ordering};
 
+use crate::level::{GameRule, GameRuleType};
+
 /// World cache for a session
 ///
 /// Stores world-related state that needs to persist across packets.
@@ -45,6 +47,12 @@ pub struct WorldCache {
     /// Whether the daylight cycle gamerule is enabled
     /// Derived from whether time_of_day is negative
     daylight_cycle: AtomicBool,
+
+    /// Game rule values (boolean rules)
+    game_rules_bool: RwLock<HashMap<GameRule, bool>>,
+
+    /// Game rule values (integer rules)
+    game_rules_int: RwLock<HashMap<GameRule, i32>>,
 }
 
 /// Minecraft difficulty levels
@@ -76,6 +84,21 @@ impl Difficulty {
 impl WorldCache {
     /// Create a new world cache with default values
     pub fn new() -> Self {
+        // Initialize game rules with defaults
+        let mut game_rules_bool = HashMap::new();
+        let mut game_rules_int = HashMap::new();
+
+        for rule in GameRule::VALUES {
+            match rule.rule_type() {
+                GameRuleType::Boolean => {
+                    game_rules_bool.insert(*rule, rule.default_bool());
+                }
+                GameRuleType::Integer => {
+                    game_rules_int.insert(*rule, rule.default_int());
+                }
+            }
+        }
+
         Self {
             title_times_need_reset: AtomicBool::new(false),
             // Default title times from Java Edition 1.18.2
@@ -88,6 +111,8 @@ impl WorldCache {
             prediction_sequence: AtomicI64::new(0),
             world_ticks: AtomicI64::new(0),
             daylight_cycle: AtomicBool::new(true),
+            game_rules_bool: RwLock::new(game_rules_bool),
+            game_rules_int: RwLock::new(game_rules_int),
         }
     }
 
@@ -206,10 +231,13 @@ impl WorldCache {
     ///
     /// Based on Java's WorldCache.endPredictionsUpTo().
     pub fn end_predictions_up_to(&self, sequence: i32) {
-        // For now, just log - actual prediction tracking would store and clean up
-        // predicted block states here
+        // Note: Java Geyser stores unverifiedPredictions: Map<Vector3i, sequence>.
+        // When sequence is confirmed, entries with seq <= sequence are iterated
+        // and ChunkUtils.updateBlockClientSide() is called to rollback invalid predictions.
+        // This handles spawn protection and other server-rejected block breaks.
+        // Requires: unverified_predictions HashMap, ChunkUtils for block updates.
+        // See: WorldCache.endPredictionsUpTo() in Java Geyser.
         tracing::trace!("Ending block predictions up to sequence {}", sequence);
-        // TODO: When we add prediction storage, clean up predictions <= sequence
     }
 
     /// Get the current world age in ticks
@@ -230,6 +258,60 @@ impl WorldCache {
     /// Set whether the daylight cycle gamerule is enabled
     pub fn set_daylight_cycle(&self, enabled: bool) {
         self.daylight_cycle.store(enabled, Ordering::Release);
+    }
+
+    // ==================== Game Rules ====================
+
+    /// Get a boolean game rule value
+    pub fn get_game_rule_bool(&self, rule: GameRule) -> bool {
+        self.game_rules_bool
+            .read()
+            .get(&rule)
+            .copied()
+            .unwrap_or_else(|| rule.default_bool())
+    }
+
+    /// Set a boolean game rule value
+    pub fn set_game_rule_bool(&self, rule: GameRule, value: bool) {
+        self.game_rules_bool.write().insert(rule, value);
+    }
+
+    /// Get an integer game rule value
+    pub fn get_game_rule_int(&self, rule: GameRule) -> i32 {
+        self.game_rules_int
+            .read()
+            .get(&rule)
+            .copied()
+            .unwrap_or_else(|| rule.default_int())
+    }
+
+    /// Set an integer game rule value
+    pub fn set_game_rule_int(&self, rule: GameRule, value: i32) {
+        self.game_rules_int.write().insert(rule, value);
+    }
+
+    /// Set a game rule by Java ID and boolean value
+    pub fn set_game_rule_by_id(&self, java_id: &str, value: bool) {
+        for rule in GameRule::VALUES {
+            if rule.java_id() == java_id {
+                if rule.rule_type() == GameRuleType::Boolean {
+                    self.set_game_rule_bool(*rule, value);
+                }
+                return;
+            }
+        }
+    }
+
+    /// Set a game rule by Java ID and integer value
+    pub fn set_game_rule_int_by_id(&self, java_id: &str, value: i32) {
+        for rule in GameRule::VALUES {
+            if rule.java_id() == java_id {
+                if rule.rule_type() == GameRuleType::Integer {
+                    self.set_game_rule_int(*rule, value);
+                }
+                return;
+            }
+        }
     }
 }
 

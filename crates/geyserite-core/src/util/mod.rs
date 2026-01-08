@@ -3,14 +3,34 @@
 //! Ported from: org/geysermc/geyser/util/
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/util
 
+pub mod block_entity_utils;
 pub mod chunk;
+pub mod cidr;
+pub mod cooldown_utils;
 pub mod dimension;
+pub mod interactive_tag;
+pub mod inventory_utils;
+pub mod login_encryption;
 pub mod math;
+pub mod minecraft_key;
+pub mod settings_utils;
 pub mod sign;
 pub mod sound;
+pub mod statistics;
 
 pub use chunk::{index_yzx_to_xzy, index_xzy_to_yzx, block_position, square_to_circle, EMPTY_BIOME_DATA, EMPTY_CHUNK_SECTION_SIZE};
+pub use cooldown_utils::send_cooldown;
 pub use dimension::{java_to_bedrock, get_temporary_dimension, BEDROCK_FOG_HELL};
+pub use inventory_utils::{MAGIC_VIRTUAL_INVENTORY_HACK, open_inventory, open_pending_inventory, display_inventory, close_inventory, update_cursor};
 pub use math::{wrap_degrees, wrap_degrees_f32, clamp, floor, ceil, floor_div};
+pub use settings_utils::{build_and_send_form as build_settings_form, handle_settings_response};
 pub use sign::{get_character_width, get_sign_width_max, wrap_sign_text, SIGN_WIDTH_MAX, HANGING_SIGN_WIDTH_MAX};
 pub use sound::{play_sound, translate_play_sound, to_sound_event};
+pub use minecraft_key::MinecraftKey;
+pub use interactive_tag::InteractiveTag;
+pub use login_encryption::{
+    build_and_show_login_window,
+    build_and_show_consent_window,
+    build_and_show_token_expired_window,
+    build_and_show_microsoft_code_window,
+};

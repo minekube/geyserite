@@ -13,179 +13,11 @@ use bedrock_protocol_rs::packet::{
     CommandPermissionLevel,
 };
 
+use geyserite_protocol_java::data::{CommandNode, CommandParser, CommandType};
+use geyserite_protocol_java::packets::ClientboundCommandsPacket;
+
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
-
-/// Command parser type from Java
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CommandParser {
-    /// Boolean argument
-    Bool,
-    /// Float argument
-    Float,
-    /// Double argument
-    Double,
-    /// Integer argument
-    Integer,
-    /// Long argument
-    Long,
-    /// String argument
-    String,
-    /// Entity selector
-    Entity,
-    /// Game profile (player name/UUID)
-    GameProfile,
-    /// Block position
-    BlockPos,
-    /// Column position (x, z)
-    ColumnPos,
-    /// Vec3 position
-    Vec3,
-    /// Rotation (pitch/yaw)
-    Rotation,
-    /// Message (rest of command)
-    Message,
-    /// NBT compound tag
-    NbtCompoundTag,
-    /// NBT tag
-    NbtTag,
-    /// NBT path
-    NbtPath,
-    /// Resource location
-    ResourceLocation,
-    /// Function
-    Function,
-    /// Block state
-    BlockState,
-    /// Item stack
-    ItemStack,
-    /// Color name
-    Color,
-    /// Scoreboard slot
-    ScoreboardSlot,
-    /// Resource
-    Resource,
-    /// Resource or tag
-    ResourceOrTag,
-    /// Dimension
-    Dimension,
-    /// Team
-    Team,
-    /// Objective
-    Objective,
-    /// Operation (>=, ==, etc.)
-    Operation,
-    /// Component (JSON text)
-    Component,
-    /// Style (text style)
-    Style,
-    /// Time duration
-    Time,
-    /// Particle type
-    Particle,
-    /// Angle
-    Angle,
-    /// UUID
-    Uuid,
-    /// Height map
-    HeightMap,
-    /// Template mirror
-    TemplateMirror,
-    /// Template rotation
-    TemplateRotation,
-    /// Range
-    Range,
-}
-
-/// A command node from the Java server
-#[derive(Debug, Clone)]
-pub struct CommandNode {
-    /// Node flags
-    pub flags: u8,
-    /// Child indices
-    pub children: Vec<i32>,
-    /// Redirect index (for aliases)
-    pub redirect: Option<i32>,
-    /// Node name (for literals and arguments)
-    pub name: Option<String>,
-    /// Parser type (for arguments)
-    pub parser: Option<CommandParser>,
-    /// Parser properties
-    pub properties: Option<CommandProperties>,
-    /// Suggestions type
-    pub suggestions_type: Option<String>,
-}
-
-/// Parser-specific properties
-#[derive(Debug, Clone)]
-pub enum CommandProperties {
-    /// Double min/max
-    Double { min: f64, max: f64 },
-    /// Float min/max
-    Float { min: f32, max: f32 },
-    /// Integer min/max
-    Integer { min: i32, max: i32 },
-    /// Long min/max
-    Long { min: i64, max: i64 },
-    /// String type (word, quotable, greedy)
-    String { string_type: StringType },
-    /// Entity selector flags
-    Entity {
-        single_entity: bool,
-        players_only: bool,
-    },
-    /// Resource registry key
-    Resource { registry: String },
-    /// Resource or tag registry key
-    ResourceOrTag { registry: String },
-}
-
-/// String parser types
-#[derive(Debug, Clone, Copy)]
-pub enum StringType {
-    /// Single word
-    SingleWord,
-    /// Quotable phrase
-    QuotablePhrase,
-    /// Greedy phrase (rest of input)
-    GreedyPhrase,
-}
-
-impl CommandNode {
-    /// Check if this node is a root node
-    pub fn is_root(&self) -> bool {
-        (self.flags & 0x03) == 0
-    }
-
-    /// Check if this node is a literal
-    pub fn is_literal(&self) -> bool {
-        (self.flags & 0x03) == 1
-    }
-
-    /// Check if this node is an argument
-    pub fn is_argument(&self) -> bool {
-        (self.flags & 0x03) == 2
-    }
-
-    /// Check if this node is executable
-    pub fn is_executable(&self) -> bool {
-        (self.flags & 0x04) != 0
-    }
-
-    /// Check if this node allows restricted access
-    pub fn is_allows_restricted(&self) -> bool {
-        (self.flags & 0x08) != 0
-    }
-}
-
-/// Java commands packet
-#[derive(Debug, Clone)]
-pub struct ClientboundCommandsPacket {
-    /// All command nodes
-    pub nodes: Vec<CommandNode>,
-    /// Root node index
-    pub root_index: i32,
-}
 
 /// Translator for Java commands packets
 pub struct JavaCommandsTranslator;
@@ -205,12 +37,12 @@ impl PacketTranslator<ClientboundCommandsPacket> for JavaCommandsTranslator {
 
         // Parse command nodes
         let nodes = &packet.nodes;
-        if packet.root_index < 0 || packet.root_index as usize >= nodes.len() {
-            tracing::warn!("Invalid root node index: {}", packet.root_index);
+        if packet.first_node_index < 0 || packet.first_node_index as usize >= nodes.len() {
+            tracing::warn!("Invalid root node index: {}", packet.first_node_index);
             return;
         }
 
-        let root_node = &nodes[packet.root_index as usize];
+        let root_node = &nodes[packet.first_node_index as usize];
 
         // Track known commands and aliases
         let mut known_commands = Vec::new();
@@ -218,7 +50,7 @@ impl PacketTranslator<ClientboundCommandsPacket> for JavaCommandsTranslator {
         let mut bedrock_commands = Vec::new();
 
         // Process child nodes (these are the actual commands)
-        for &child_idx in &root_node.children {
+        for &child_idx in &root_node.child_indices {
             if child_idx < 0 || child_idx as usize >= nodes.len() {
                 continue;
             }
@@ -235,18 +67,16 @@ impl PacketTranslator<ClientboundCommandsPacket> for JavaCommandsTranslator {
                 known_commands.push(lower_name.clone());
 
                 // Build Bedrock command entry
-                // For now, create a simple entry with no parameters
-                // Full implementation would parse the argument tree
                 let command_entry = CommandData {
                     name: name.clone(),
                     description: String::new(), // Java doesn't send descriptions
                     flags: HashSet::new(),
-                    permission: if child.is_allows_restricted() {
+                    permission: if child.allows_restricted {
                         CommandPermissionLevel::GameDirectors
                     } else {
                         CommandPermissionLevel::Any
                     },
-                    aliases: None, // No aliases
+                    aliases: None,
                     overloads: build_command_overloads(child, nodes),
                 };
                 bedrock_commands.push(command_entry);
@@ -259,7 +89,16 @@ impl PacketTranslator<ClientboundCommandsPacket> for JavaCommandsTranslator {
         );
 
         // Store known commands in session for potential future use
-        session.set_known_commands(packet.nodes.clone(), packet.root_index);
+        session.set_known_commands(known_commands.clone());
+
+        // Store restricted commands
+        let restricted: Vec<String> = nodes
+            .iter()
+            .filter(|n| n.allows_restricted)
+            .filter_map(|n| n.name.clone())
+            .map(|s| s.to_lowercase())
+            .collect();
+        session.set_restricted_commands(restricted);
 
         // Build and send AvailableCommandsPacket
         let commands_packet = AvailableCommandsPacket::with_commands(bedrock_commands);
@@ -276,7 +115,7 @@ fn build_command_overloads(
     let mut overloads = Vec::new();
 
     // If the command itself is executable without arguments, add an empty overload
-    if command_node.is_executable() {
+    if command_node.executable {
         overloads.push(CommandOverloadData {
             chaining: false,
             parameters: Vec::new(),
@@ -285,7 +124,7 @@ fn build_command_overloads(
 
     // Build overloads from children
     // Each child path represents a different way to use the command
-    for &child_idx in &command_node.children {
+    for &child_idx in &command_node.child_indices {
         if child_idx < 0 || child_idx as usize >= all_nodes.len() {
             continue;
         }
@@ -316,20 +155,20 @@ fn build_parameter_chain(
     overloads: &mut Vec<CommandOverloadData>,
 ) {
     // Add this node's parameter if it's an argument
-    if node.is_argument() {
+    if node.node_type == CommandType::Argument {
         if let Some(ref name) = node.name {
             let param_type = java_parser_to_bedrock_param_type(node.parser);
 
             current_params.push(CommandParamData {
                 name: name.clone(),
-                optional: !node.is_executable() && node.children.is_empty(),
+                optional: !node.executable && node.child_indices.is_empty(),
                 enum_data: None,
                 param_type,
                 postfix: None,
                 options: 0,
             });
         }
-    } else if node.is_literal() {
+    } else if node.node_type == CommandType::Literal {
         // Literals become string parameters with fixed values
         if let Some(ref name) = node.name {
             current_params.push(CommandParamData {
@@ -345,7 +184,7 @@ fn build_parameter_chain(
     }
 
     // If this node is executable, save current parameter chain as an overload
-    if node.is_executable() {
+    if node.executable {
         overloads.push(CommandOverloadData {
             chaining: false,
             parameters: current_params.clone(),
@@ -353,7 +192,7 @@ fn build_parameter_chain(
     }
 
     // Continue to children
-    for &child_idx in &node.children {
+    for &child_idx in &node.child_indices {
         if child_idx < 0 || child_idx as usize >= all_nodes.len() {
             continue;
         }
@@ -363,7 +202,7 @@ fn build_parameter_chain(
     }
 
     // Remove this node's parameter when backtracking
-    if node.is_argument() || node.is_literal() {
+    if node.node_type == CommandType::Argument || node.node_type == CommandType::Literal {
         current_params.pop();
     }
 }
@@ -412,47 +251,33 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_node_flags() {
-        let root = CommandNode {
-            flags: 0x00,
-            children: vec![1, 2],
-            redirect: None,
-            name: None,
-            parser: None,
-            properties: None,
-            suggestions_type: None,
-        };
-        assert!(root.is_root());
-        assert!(!root.is_literal());
-        assert!(!root.is_argument());
+    fn test_node_types() {
+        let root = CommandNode::root();
+        assert_eq!(root.node_type, CommandType::Root);
 
-        let literal = CommandNode {
-            flags: 0x05, // literal + executable
-            children: vec![],
-            redirect: None,
-            name: Some("test".to_string()),
-            parser: None,
-            properties: None,
-            suggestions_type: None,
-        };
-        assert!(literal.is_literal());
-        assert!(literal.is_executable());
+        let literal = CommandNode::literal("test");
+        assert_eq!(literal.node_type, CommandType::Literal);
+        assert_eq!(literal.get_name(), "test");
+
+        let argument = CommandNode::argument("value", CommandParser::Integer);
+        assert_eq!(argument.node_type, CommandType::Argument);
+        assert_eq!(argument.parser, Some(CommandParser::Integer));
     }
 
     #[test]
     fn test_packet_creation() {
         let packet = ClientboundCommandsPacket {
-            nodes: vec![CommandNode {
-                flags: 0x00,
-                children: vec![],
-                redirect: None,
-                name: None,
-                parser: None,
-                properties: None,
-                suggestions_type: None,
-            }],
-            root_index: 0,
+            nodes: vec![CommandNode::root()],
+            first_node_index: 0,
         };
         assert_eq!(packet.nodes.len(), 1);
+    }
+
+    #[test]
+    fn test_parser_to_bedrock() {
+        assert_eq!(java_parser_to_bedrock_param_type(Some(CommandParser::Bool)), 0x00);
+        assert_eq!(java_parser_to_bedrock_param_type(Some(CommandParser::Integer)), 0x01);
+        assert_eq!(java_parser_to_bedrock_param_type(Some(CommandParser::String)), 0x10);
+        assert_eq!(java_parser_to_bedrock_param_type(None), 0x10);
     }
 }

@@ -347,7 +347,7 @@ impl BlockRegistryPopulator {
                     .unwrap_or(false);
 
                 // Create block mapping - use effective_identifier (from NBT override or items.json)
-                let identifier = effective_identifier.unwrap_or_else(|| bedrock_block.identifier.clone());
+                let identifier = effective_identifier.clone().unwrap_or_else(|| bedrock_block.identifier.clone());
                 let mapping = BlockMapping {
                     java_id: java_runtime_id as i32,
                     bedrock_runtime_id,
@@ -360,6 +360,39 @@ impl BlockRegistryPopulator {
                 // Register waterlogged state if detected
                 if waterlogged {
                     BlockRegistries::waterlogged_states().insert(java_runtime_id as i32, true);
+                }
+
+                // Detect water/lava level from block state properties
+                // The "level" property is an integer 0-15 where:
+                // - 0 = source block
+                // - 1-7 = flowing levels
+                // - 8-15 = falling variants (8 = falling source, 9-15 = falling flow)
+                if let Some(ref id) = effective_identifier {
+                    let is_water = id.ends_with(":water");
+                    let is_lava = id.ends_with(":lava");
+
+                    if is_water || is_lava {
+                        let level = nbt_entry
+                            .get("state")
+                            .and_then(|v| match v {
+                                vnbt::Value::Compound(c) => c.get("level"),
+                                _ => None,
+                            })
+                            .and_then(|v| match v {
+                                vnbt::Value::Int(i) => Some(*i),
+                                vnbt::Value::Byte(b) => Some(*b as i32),
+                                vnbt::Value::Short(s) => Some(*s as i32),
+                                vnbt::Value::String(s) => s.parse::<i32>().ok(),
+                                _ => None,
+                            })
+                            .unwrap_or(0); // Default to source level if not specified
+
+                        if is_water {
+                            BlockRegistries::water_levels().insert(java_runtime_id as i32, level);
+                        } else {
+                            BlockRegistries::lava_levels().insert(java_runtime_id as i32, level);
+                        }
+                    }
                 }
 
                 // Build reverse mapping (first Java ID wins)
@@ -454,6 +487,7 @@ impl BlockRegistryPopulator {
     }
 
     /// Load a GZIP-compressed NBT file using nbtx
+    #[allow(dead_code)]
     fn load_gzip_nbt(path: &str) -> Result<Value, String> {
         // Get the path relative to the crate root
         let manifest_dir = env!("CARGO_MANIFEST_DIR");
@@ -481,6 +515,7 @@ impl BlockRegistryPopulator {
     }
 
     /// Load a GZIP-compressed NBT file with little-endian format (for Bedrock)
+    #[allow(dead_code)]
     fn load_gzip_nbt_le(path: &str) -> Result<Value, String> {
         use nbtx::from_le_bytes;
 

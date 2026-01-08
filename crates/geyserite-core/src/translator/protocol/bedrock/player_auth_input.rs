@@ -214,9 +214,13 @@ impl PacketTranslator<ServerboundPlayerAuthInputPacket> for BedrockPlayerAuthInp
         if input_flags.contains(InputFlag::START_GLIDING)
             && !input_flags.contains(InputFlag::STOP_GLIDING)
         {
-            // TODO: Check if player can start gliding (has elytra equipped, etc.)
-            session.send_player_command_start_elytra();
-            tracing::trace!("Player started gliding");
+            // Check if player can start gliding
+            if can_start_gliding(session) {
+                session.send_player_command_start_elytra();
+                tracing::trace!("Player started gliding");
+            } else {
+                tracing::trace!("Player tried to start gliding but conditions not met");
+            }
         } else if input_flags.contains(InputFlag::STOP_GLIDING) {
             // Java doesn't allow stopping glide mid-air - only when on ground
             let on_ground = session.player_entity().base().is_on_ground();
@@ -281,16 +285,40 @@ impl PacketTranslator<ServerboundPlayerAuthInputPacket> for BedrockPlayerAuthInp
 
         // Handle vehicle input if in a client-predicted vehicle
         if input_flags.contains(InputFlag::IS_IN_CLIENT_PREDICTED_VEHICLE) {
-            // TODO: Process vehicle movement
             if let Some(ref vehicle) = packet.predicted_vehicle {
+                // Send vehicle movement to Java server
+                // Note: vehicle.rotation contains (yaw, pitch) for the vehicle
+                session.send_vehicle_move(
+                    packet.position.0 as f64,
+                    packet.position.1 as f64,
+                    packet.position.2 as f64,
+                    vehicle.rotation.0,
+                    vehicle.rotation.1,
+                    false, // on_ground - vehicles determine this differently
+                );
                 tracing::trace!(
-                    "Vehicle movement: id={}, rotation=({}, {})",
+                    "Vehicle movement: id={}, pos=({:.2}, {:.2}, {:.2}), rotation=({:.1}, {:.1})",
                     vehicle.vehicle_runtime_id,
+                    packet.position.0,
+                    packet.position.1,
+                    packet.position.2,
                     vehicle.rotation.0,
                     vehicle.rotation.1
                 );
             }
         }
+
+        // Handle boat paddle input (steering)
+        // Note: The flag names are inverted - PADDLE_LEFT controls right steering
+        // This is because Bedrock uses different coordinate conventions
+        // Ported from: Java's BedrockPlayerAuthInputTranslator paddle handling
+        let up = input_flags.contains(InputFlag::UP);
+        let paddle_left = input_flags.contains(InputFlag::PADDLE_LEFT);
+        let paddle_right = input_flags.contains(InputFlag::PADDLE_RIGHT);
+
+        // Set steering state - used for boat rowing and "hands busy" check
+        session.set_steering_left(up || paddle_right);
+        session.set_steering_right(up || paddle_left);
 
         // Process movement (similar to MovePlayer)
         let player = session.player_entity();
@@ -343,6 +371,61 @@ impl Default for BedrockPlayerAuthInputTranslator {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// Check if the player can start gliding (elytra flight)
+///
+/// Ported from: org/geysermc/geyser/entity/type/player/SessionPlayerEntity.java#canStartGliding
+///
+/// Checks:
+/// 1. No levitation effect (levitation prevents gliding)
+/// 2. Not on ground (must be airborne to start gliding)
+/// 3. Has elytra equipped in chestplate slot
+fn can_start_gliding(session: &GeyserSession) -> bool {
+    use geyserite_protocol_java::data::Effect;
+    use crate::inventory::PlayerInventory;
+
+    // Check for levitation effect - can't glide while levitating
+    if session.effect_cache().read().has_effect(Effect::Levitation) {
+        return false;
+    }
+
+    // Must be airborne to start gliding - can't be on ground or on a climbable block
+    // Note: Java Geyser also checks is_on_climbable_block() from SessionPlayerEntity.java
+    // which tracks ladders, vines, scaffolding. Requires climbable block state tracking.
+    if session.player_entity().base().is_on_ground() {
+        return false;
+    }
+
+    // Note: Java Geyser also checks CollisionManager.isPlayerTouchingWater() - can't start
+    // gliding while touching water. Requires collision manager with water block detection.
+
+    // Check chestplate slot for elytra
+    // Player inventory slot 6 is the chestplate slot (5=helmet, 6=chestplate, 7=leggings, 8=boots)
+    let inv = session.player_inventory().read();
+    let chestplate = inv.get_item(PlayerInventory::ARMOR_START + 1); // +1 for chestplate
+
+    if chestplate.is_empty() {
+        return false;
+    }
+
+    // Check if the item is an elytra
+    // Note: Java Geyser also supports custom gliding items by checking for the
+    // DataComponentTypes.GLIDER component on equipped items. Currently we only
+    // check for vanilla elytra via item mappings.
+    let is_elytra = session.item_mappings().is_elytra(chestplate.java_id());
+
+    if !is_elytra {
+        // Bedrock will NOT allow flight when not wearing an elytra
+        return false;
+    }
+
+    // Check if elytra is about to break - can't start gliding if next damage will break it
+    if chestplate.next_damage_will_break() {
+        return false;
+    }
+
+    true
 }
 
 #[cfg(test)]

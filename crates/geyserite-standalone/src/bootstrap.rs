@@ -37,20 +37,22 @@ impl GeyserBootstrap for StandaloneBootstrap {
 
     async fn on_geyser_enable(&mut self) -> anyhow::Result<()> {
         info!("Enabling Geyserite...");
-        // TODO: Initialize network server
-        // TODO: Start accepting connections
+        // Network server initialization and connection handling is done by Geyser::start()
+        // This hook exists for platform-specific initialization (plugins, extensions)
         Ok(())
     }
 
     async fn on_geyser_disable(&mut self) -> anyhow::Result<()> {
         info!("Disabling Geyserite...");
-        // TODO: Stop accepting new connections
+        // Connection shutdown is handled by Geyser::shutdown()
+        // This hook exists for platform-specific cleanup (plugins, extensions)
         Ok(())
     }
 
     async fn on_geyser_shutdown(&mut self) -> anyhow::Result<()> {
         info!("Shutting down standalone bootstrap...");
-        // TODO: Cleanup resources
+        // Resource cleanup is handled by Geyser::shutdown()
+        // This hook exists for platform-specific cleanup (plugins, extensions)
         Ok(())
     }
 

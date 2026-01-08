@@ -87,15 +87,30 @@ impl SoundMapping {
 
 /// Particle mapping between Java and Bedrock
 ///
-/// Based on Java's ParticleMapping
+/// Based on Java's ParticleMapping record
+/// Maps Java particle types to Bedrock level event types and/or identifiers
 #[derive(Debug, Clone)]
 pub struct ParticleMapping {
-    /// Java particle type
-    pub java_type: String,
-    /// Bedrock particle identifier
-    pub bedrock_identifier: String,
-    /// Level event ID (if applicable)
-    pub level_event_id: Option<i32>,
+    /// Bedrock level event type (can be a ParticleType or LevelEvent)
+    /// This is the eventType from the JSON
+    pub level_event_type: Option<String>,
+    /// Bedrock particle identifier (the bedrockId from JSON)
+    pub bedrock_identifier: Option<String>,
+}
+
+impl ParticleMapping {
+    /// Create a new particle mapping
+    pub fn new(level_event_type: Option<String>, bedrock_identifier: Option<String>) -> Self {
+        Self {
+            level_event_type: level_event_type.filter(|s| !s.is_empty()),
+            bedrock_identifier: bedrock_identifier.filter(|s| !s.is_empty()),
+        }
+    }
+
+    /// Check if this mapping has any Bedrock equivalent
+    pub fn has_bedrock_mapping(&self) -> bool {
+        self.level_event_type.is_some() || self.bedrock_identifier.is_some()
+    }
 }
 
 /// Biome mapping between Java and Bedrock
@@ -213,5 +228,22 @@ impl BlockMappings {
         } else {
             &self.bedrock_air
         }
+    }
+
+    /// Get runtime ID for an item frame block with given facing direction
+    ///
+    /// Item frames are entities in Java but block entities in Bedrock.
+    /// The runtime ID depends on the block state:
+    /// - name: "minecraft:frame" or "minecraft:glow_frame"
+    /// - facing_direction: 0=down, 1=up, 2=north, 3=south, 4=west, 5=east
+    /// - item_frame_map_bit: 0/1 (whether holding a map)
+    /// - item_frame_photo_bit: 0/1 (whether holding a photo)
+    pub fn get_item_frame_runtime_id(&self, is_glow: bool, facing_direction: u32) -> Option<u32> {
+        // This would look up the runtime ID from a pre-computed map of item frame block states.
+        // Java Geyser calls: session.getBlockMappings().getItemFrame(blockStateNbt)
+        // where blockStateNbt contains the name and states compound.
+        // For now, return None to use fallback - actual mappings loaded from block_palette.*.nbt
+        let _ = (is_glow, facing_direction);
+        None
     }
 }

@@ -8,8 +8,9 @@
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
+use crate::util::settings_utils;
 use bedrock_protocol_rs::packet::{
-    Difficulty, ServerSettingsRequestPacket, ServerSettingsResponsePacket, SetDifficultyPacket,
+    Difficulty, ServerSettingsRequestPacket, SetDifficultyPacket,
 };
 
 /// Bedrock server settings request packet (re-export for legacy compatibility)
@@ -34,57 +35,16 @@ impl PacketTranslator<ServerSettingsRequestPacket> for BedrockServerSettingsRequ
             session.send_packet(&set_difficulty_packet);
         }
 
-        // Build the settings form
-        // In a full implementation, this would:
-        // 1. Build a CustomForm with settings sliders (render distance, etc.)
-        // 2. Add form to the form cache to track responses
-        // 3. Serialize form to JSON
-        //
-        // For now, we send a basic form structure
-        let form_id = session.next_form_id();
-        let form_json = build_settings_form();
+        // Build and send the settings form using SettingsUtils
+        // This creates a CustomForm with:
+        // - Show coordinates toggle (if allowed)
+        // - Attack indicator dropdown (cooldown display preference)
+        // - Custom skulls toggle (if enabled in config)
+        // - Gamerule controls (if player has permission)
+        settings_utils::build_and_send_form(session);
 
-        // Schedule the response with 1 second delay to fix MCPE-94012 bug
-        // In Geyser: session.scheduleInEventLoop(() -> { ... }, 1, TimeUnit.SECONDS);
-        //
-        // For now, send immediately (TODO: add delay scheduling)
-        let response_packet = ServerSettingsResponsePacket::new(form_id, form_json);
-        session.send_packet(&response_packet);
-
-        // Track that this form is now open
-        session.set_current_form_id(Some(form_id));
-
-        tracing::debug!("Sent server settings form (form_id={})", form_id);
+        tracing::debug!("Opening server settings form");
     }
-}
-
-/// Build the settings form JSON
-///
-/// This creates a CustomForm with Geyser settings.
-fn build_settings_form() -> String {
-    // Basic form structure - in a full implementation this would be built by SettingsUtils
-    // with settings like render distance, show coordinates, etc.
-
-    // Custom form JSON structure for Bedrock
-    serde_json::json!({
-        "type": "custom_form",
-        "title": "Geyser Settings",
-        "content": [
-            {
-                "type": "label",
-                "text": "Configure your Geyser settings"
-            },
-            {
-                "type": "slider",
-                "text": "Render Distance",
-                "min": 1,
-                "max": 32,
-                "step": 1,
-                "default": 8
-            }
-        ]
-    })
-    .to_string()
 }
 
 impl BedrockServerSettingsRequestTranslator {

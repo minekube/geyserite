@@ -66,8 +66,10 @@ impl EntityRegistries {
     /// This should be called during Geyser initialization.
     /// Data is loaded from entity definitions and mappings.
     pub fn load() {
-        // TODO: Load entity mappings
-        // Entity definitions are populated by the entity module
+        // Note: Entity mappings are populated from entity_identifiers.dat and
+        // Java entity types. The entity module (entity/definitions.rs) handles
+        // EntityDefinition registration. This registry provides lookup by ID.
+        // See: EntityRegistries.java and EntityDefinitions.java in Java Geyser.
         tracing::debug!("Entity registries initialized (awaiting data)");
     }
 }

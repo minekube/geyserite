@@ -9,8 +9,9 @@ use bedrock_protocol_rs::packet::{TextPacket, TextType};
 
 use geyserite_protocol_java::packets::clientbound::ClientboundDisguisedChatPacket;
 
+use crate::session::cache::ChatDecorationParameter;
 use crate::session::GeyserSession;
-use crate::translator::text::convert_message;
+use crate::translator::text::{convert_message, get_translation};
 use crate::translator::PacketTranslator;
 
 /// Translates Java disguised chat packets
@@ -18,12 +19,8 @@ use crate::translator::PacketTranslator;
 /// Disguised chat messages appear like player chat but come from the server.
 /// They include the sender name in the message formatting.
 ///
-/// Full implementation (matching Java's MessageTranslator.handleChatPacket) would:
-/// 1. Look up the ChatType from registry using chat_type ID
-/// 2. Apply the ChatType's decoration with SENDER, CONTENT, TARGET parameters
-/// 3. Use proper translatable component formatting
-///
-/// For now, we use a simplified chat format: "<sender> message"
+/// Uses the ChatType registry to properly format messages according to server-defined
+/// chat types (regular chat, whispers, emotes, announcements, etc.).
 pub struct JavaDisguisedChatTranslator;
 
 impl PacketTranslator<ClientboundDisguisedChatPacket> for JavaDisguisedChatTranslator {
@@ -36,15 +33,32 @@ impl PacketTranslator<ClientboundDisguisedChatPacket> for JavaDisguisedChatTrans
         // Convert message content from JSON component
         let message_content = convert_message(&packet.message, &locale);
 
-        // Format as chat message
-        // The Java implementation uses ChatType decorations, but we simplify to "<sender> message"
-        // Common chat types:
-        // - chat.type.text: "<%s> %s" (standard chat)
-        // - chat.type.announcement: "[%s] %s" (announcements)
-        // - chat.type.emote: "* %s %s" (emotes)
-        //
-        // Full implementation would look up chat_type in registry and apply proper formatting
-        let formatted_message = format!("<{}> {}", sender_name, message_content);
+        // Convert target name if present
+        let target_name = packet
+            .target_name
+            .as_ref()
+            .map(|t| convert_message(t, &locale))
+            .unwrap_or_default();
+
+        // Format message using ChatType decoration from registry
+        let formatted_message = {
+            let registry = session.registry_cache().read();
+            if let Some(chat_type) = registry.chat_type_by_id(packet.chat_type) {
+                // Apply chat decoration formatting
+                format_with_decoration(
+                    &chat_type.chat.translation_key,
+                    &chat_type.chat.parameters,
+                    &sender_name,
+                    &message_content,
+                    &target_name,
+                    &locale,
+                )
+            } else {
+                // Fallback: simple format if chat type not found
+                tracing::debug!("Chat type {} not found in registry, using fallback format", packet.chat_type);
+                format!("<{}> {}", sender_name, message_content)
+            }
+        };
 
         let xuid = session.xuid().unwrap_or_default();
 
@@ -65,5 +79,79 @@ impl PacketTranslator<ClientboundDisguisedChatPacket> for JavaDisguisedChatTrans
         );
 
         session.send_packet(&text_packet);
+    }
+}
+
+/// Format a message using a chat decoration pattern
+///
+/// Chat decorations use translation keys like "chat.type.text" which translate to
+/// patterns like "<%s> %s". The parameters specify which values to substitute:
+/// - SENDER: The sender's display name
+/// - CONTENT: The message content
+/// - TARGET: The target's name (for whispers/team messages)
+fn format_with_decoration(
+    translation_key: &str,
+    parameters: &[ChatDecorationParameter],
+    sender: &str,
+    content: &str,
+    target: &str,
+    locale: &str,
+) -> String {
+    // Get the translation pattern (e.g., "<%s> %s" for "chat.type.text")
+    let pattern = get_translation(translation_key, locale);
+
+    // If no translation found, use the translation key as-is or fallback
+    if pattern == translation_key {
+        // No translation - use fallback format based on parameter count
+        return match parameters.len() {
+            0 => content.to_string(),
+            1 => format!("{}", get_param_value(parameters.first(), sender, content, target)),
+            2 => format!(
+                "{} {}",
+                get_param_value(parameters.first(), sender, content, target),
+                get_param_value(parameters.get(1), sender, content, target)
+            ),
+            _ => format!(
+                "{} {} {}",
+                get_param_value(parameters.first(), sender, content, target),
+                get_param_value(parameters.get(1), sender, content, target),
+                get_param_value(parameters.get(2), sender, content, target)
+            ),
+        };
+    }
+
+    // Build arguments list in order specified by parameters
+    let args: Vec<&str> = parameters
+        .iter()
+        .map(|p| match p {
+            ChatDecorationParameter::Sender => sender,
+            ChatDecorationParameter::Content => content,
+            ChatDecorationParameter::Target => target,
+        })
+        .collect();
+
+    // Substitute %s placeholders in order
+    let mut result = pattern.to_string();
+    for arg in args {
+        if let Some(pos) = result.find("%s") {
+            result.replace_range(pos..pos + 2, arg);
+        }
+    }
+
+    result
+}
+
+/// Get the value for a parameter
+fn get_param_value<'a>(
+    param: Option<&ChatDecorationParameter>,
+    sender: &'a str,
+    content: &'a str,
+    target: &'a str,
+) -> &'a str {
+    match param {
+        Some(ChatDecorationParameter::Sender) => sender,
+        Some(ChatDecorationParameter::Content) => content,
+        Some(ChatDecorationParameter::Target) => target,
+        None => "",
     }
 }

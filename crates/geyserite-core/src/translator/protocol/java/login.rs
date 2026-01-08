@@ -80,8 +80,18 @@ impl PacketTranslator<ClientboundLoginPacket> for JavaLoginTranslator {
                 session.fast_switch_dimension(fake_dim);
             }
 
-            // Remove all boss bars from the entity cache
-            session.entity_cache().write().remove_all_boss_bars();
+            // Remove all boss bars and re-add after dimension change
+            // Boss bars need to be re-created after respawn/dimension change
+            {
+                let cache = session.boss_bar_cache();
+                let uuids: Vec<uuid::Uuid> = cache.read().uuids();
+                for uuid in &uuids {
+                    if let Some(bar) = cache.read().get(uuid) {
+                        bar.remove(session);
+                    }
+                }
+            }
+            // Boss bars will be re-added by update_all after respawn completes
 
             // Reset player entity attributes and metadata
             session.player_entity().reset_attributes();

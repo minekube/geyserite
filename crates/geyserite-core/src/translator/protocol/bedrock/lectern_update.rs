@@ -5,6 +5,7 @@
 //!
 //! Handles lectern page turns from Bedrock clients.
 
+use crate::inventory::ContainerType;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -26,32 +27,49 @@ pub struct ServerboundLecternUpdatePacket {
 }
 
 /// Translator for Bedrock lectern update packets
+///
+/// Used to translate moving pages, or closing the inventory.
 pub struct BedrockLecternUpdateTranslator;
 
 impl PacketTranslator<ServerboundLecternUpdatePacket> for BedrockLecternUpdateTranslator {
     fn translate(&self, session: &GeyserSession, packet: ServerboundLecternUpdatePacket) {
-        // Get the current open container (lectern)
-        let container_id = session.open_container_id();
-        if container_id < 0 {
-            tracing::debug!("Lectern update but no container open");
-            return;
+        // Get the open inventory holder
+        let inventory_guard = session.open_inventory();
+        let holder = match inventory_guard.as_ref() {
+            Some(h) => h,
+            None => {
+                tracing::debug!("Lectern update but no inventory open");
+                return;
+            }
+        };
+
+        // Verify it's a lectern
+        {
+            let inventory = holder.inventory();
+            if inventory.container_type() != Some(ContainerType::Lectern) {
+                tracing::debug!("Expected lectern but it wasn't open!");
+                return;
+            }
         }
 
-        // In a full implementation, we'd track the current page in a LecternContainer
-        // and compare with the new page to determine direction.
-        // For now, use a simplified approach.
+        let java_id = holder.java_id();
+        let current_bedrock_page = holder.inventory().lectern_page();
+        let is_virtual = holder.inventory().is_virtual_lectern();
 
         // Button IDs for lectern:
         // 1 = previous page
         // 2 = next page
-        // 3 = take book (drop_book)
 
-        if packet.drop_book {
-            // Take book from lectern - close the container
-            session.send_container_close(container_id);
-            session.set_open_container_id(-1);
+        if current_bedrock_page == packet.page as i32 {
+            // Same page means Bedrock is closing the window
+            // Close the container
+            drop(inventory_guard); // Release the lock before closing
+
+            session.send_container_close(java_id);
+            session.close_inventory();
+
             tracing::debug!(
-                "Take book from lectern at ({}, {}, {})",
+                "Lectern closed at ({}, {}, {})",
                 packet.block_x,
                 packet.block_y,
                 packet.block_z
@@ -60,32 +78,46 @@ impl PacketTranslator<ServerboundLecternUpdatePacket> for BedrockLecternUpdateTr
             // Page turn - each Bedrock "page" represents two Java pages
             // (like opening a book and seeing left + right page)
             let new_java_page = (packet.page as i32) * 2;
+            let current_java_page = current_bedrock_page * 2;
 
-            // In a full implementation, we'd compare with the current page
-            // and send the appropriate number of button clicks.
-            // For now, just log the turn request.
-            //
-            // The Java implementation sends multiple button clicks to move pages:
-            // - Button 2 (next) for each page forward
-            // - Button 1 (prev) for each page backward
-            //
-            // Since we don't track current page, we can't reliably turn pages.
-            // In a full implementation:
-            // let current_page = lectern_container.current_bedrock_page();
-            // if new_java_page > current_page * 2 {
-            //     for _ in 0..(new_java_page - current_page * 2) {
-            //         session.send_container_button_click(container_id, 2); // next
-            //     }
-            // } else if new_java_page < current_page * 2 {
-            //     for _ in 0..(current_page * 2 - new_java_page) {
-            //         session.send_container_button_click(container_id, 1); // prev
-            //     }
-            // }
+            // For virtual lecterns (from player inventory), just update the property
+            // since there's no actual lectern block to interact with
+            if is_virtual {
+                holder.update_property(session, 0, new_java_page);
+                holder.inventory_mut().set_lectern_page(packet.page as i32);
+                tracing::debug!(
+                    "Virtual lectern page turn to {} (java page {})",
+                    packet.page,
+                    new_java_page
+                );
+                return;
+            }
+
+            // Send button clicks to navigate to the new page
+            // Java has the option to specify exact page numbers by adding 100 to the number,
+            // but buttonId is a byte when transmitted over the network so this stops at 128.
+            // Instead, we send individual clicks.
+            if new_java_page > current_java_page {
+                // Moving forward
+                for _ in current_java_page..new_java_page {
+                    session.send_container_button_click(java_id, 2); // next page
+                }
+            } else {
+                // Moving backward
+                for _ in new_java_page..current_java_page {
+                    session.send_container_button_click(java_id, 1); // previous page
+                }
+            }
+
+            // Update tracked page
+            holder.inventory_mut().set_lectern_page(packet.page as i32);
 
             tracing::debug!(
-                "Lectern page turn to {}/{} (java page {}) at ({}, {}, {})",
+                "Lectern page turn from {} to {}/{} (java {} -> {}) at ({}, {}, {})",
+                current_bedrock_page,
                 packet.page,
                 packet.total_pages,
+                current_java_page,
                 new_java_page,
                 packet.block_x,
                 packet.block_y,

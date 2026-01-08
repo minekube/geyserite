@@ -51,6 +51,7 @@ pub enum ContainerSlotType {
     AnvilMaterial,
     AnvilResult,
 
+    SmithingTableTemplate,
     SmithingTableInput,
     SmithingTableMaterial,
     SmithingTableResult,
@@ -90,7 +91,13 @@ pub enum ContainerSlotType {
     TradeIngredient2,
     TradeResult,
 
+    Trade2Ingredient1,
+    Trade2Ingredient2,
+    Trade2Result,
+
     Barrel,
+
+    ShulkerBox,
 
     CrafterLevelEntity,
 }
@@ -134,6 +141,7 @@ impl ContainerSlotType {
             Self::EnchantingInput => 33,
             Self::EnchantingMaterial => 34,
             Self::Offhand => 45,
+            Self::ShulkerBox => 30,
             // Other slots - use container as default
             _ => 1,
         }

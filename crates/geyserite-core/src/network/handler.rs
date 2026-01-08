@@ -25,10 +25,12 @@ use bedrock_protocol_rs::packet::{
     TextPacket, CommandRequestPacket, RequestChunkRadiusPacket,
     PacketViolationWarningPacket, RespawnPacket, ShowCreditsPacket,
     EmoteListPacket, AnimatePacket, PlayerAuthInputPacket, SetTitlePacket, TitleType,
+    PositionTrackingDBClientRequestPacket,
     // Traits
     VersionedPacket,
 };
 
+use crate::geyser::Geyser;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::translator::protocol::bedrock::{
@@ -36,6 +38,7 @@ use crate::translator::protocol::bedrock::{
     BedrockCommandRequestTranslator,
     BedrockEmoteListTranslator,
     BedrockPacketViolationWarningTranslator,
+    BedrockPositionTrackingDbClientRequestTranslator,
     BedrockRequestChunkRadiusTranslator,
     BedrockRespawnTranslator,
     BedrockShowCreditsTranslator,
@@ -58,6 +61,7 @@ mod packet_ids {
     pub const PLAYER_AUTH_INPUT: u32 = 144;
     pub const EMOTE_LIST: u32 = 152;
     pub const PACKET_VIOLATION_WARNING: u32 = 156;
+    pub const POSITION_TRACKING_DB_CLIENT_REQUEST: u32 = 154;
     pub const REQUEST_NETWORK_SETTINGS: u32 = 193;
 }
 
@@ -233,7 +237,7 @@ impl PacketHandler {
     ///
     /// Based on UpstreamPacketHandler.handle(LoginPacket)
     async fn handle_login(&mut self, packet: LoginPacket) -> PacketResult {
-        use crate::auth::{parse_login_chain, parse_client_data};
+        use crate::auth::{parse_login_chain, parse_client_data, verify_jwt_chain};
 
         // Check that network settings were requested first
         if !self.network_settings_requested {
@@ -282,9 +286,75 @@ impl PacketHandler {
             client_data.device_os.display_name()
         );
 
+        // Online mode check: require valid Xbox Live authentication
+        // Get auth_type from config to determine if Xbox Live auth is required
+        let validate_bedrock_login = Geyser::try_instance()
+            .map(|g| g.config().auth_type.requires_xbox_auth())
+            .unwrap_or(false);
+
+        if validate_bedrock_login {
+            // Perform full cryptographic chain verification using ECDSA P-384
+            // This verifies that:
+            // 1. The first JWT is signed by Mojang's root public key
+            // 2. Each subsequent JWT is signed by the public key from the previous JWT
+            // 3. The chain contains a certificateAuthority marker (Xbox Live authenticated)
+            match verify_jwt_chain(&auth_chain.chain) {
+                Ok(true) => {
+                    debug!(
+                        "Player {} authenticated via Xbox Live (chain verified)",
+                        auth_chain.identity.display_name
+                    );
+                }
+                Ok(false) => {
+                    warn!(
+                        "Player {} rejected: Xbox Live authentication required (chain valid but no certificateAuthority)",
+                        auth_chain.identity.display_name
+                    );
+                    self.session.close("disconnectionScreen.notAuthenticated").await;
+                    return PacketResult::Disconnect;
+                }
+                Err(e) => {
+                    warn!(
+                        "Player {} rejected: JWT chain verification failed: {}",
+                        auth_chain.identity.display_name,
+                        e
+                    );
+                    self.session.close("disconnectionScreen.notAuthenticated").await;
+                    return PacketResult::Disconnect;
+                }
+            }
+        } else if !auth_chain.xbox_authed {
+            // Offline mode: just log that the player isn't Xbox authenticated
+            debug!(
+                "Player {} connecting without Xbox Live authentication (offline mode)",
+                auth_chain.identity.display_name
+            );
+        }
+
         // Store auth and client data in session
-        self.session.set_auth_chain_data(auth_chain);
-        self.session.set_client_data(client_data);
+        self.session.set_auth_chain_data(auth_chain.clone());
+        self.session.set_client_data(client_data.clone());
+
+        // Process player skin via SkinManager
+        // This converts the Bedrock skin and optionally uploads it via WebSocket
+        if let Some(geyser) = Geyser::try_instance() {
+            let skin_manager = geyser.skin_manager().read();
+            // Join the chain JWTs into a single string
+            let chain_str = auth_chain.chain.join(".");
+            let success = skin_manager.handle_player_join(
+                auth_chain.identity.uuid,
+                &auth_chain.identity.display_name,
+                &client_data,
+                Some(chain_str),
+                Some(auth_chain.client_data_jwt.clone()),
+                None, // Original client data JSON not available here
+            );
+            tracing::debug!(
+                "Processed skin for player {}: success={}",
+                auth_chain.identity.display_name,
+                success
+            );
+        }
 
         // Send PlayStatus LOGIN_SUCCESS
         let play_status = PlayStatusPacket {
@@ -451,6 +521,11 @@ impl PacketHandler {
             packet_ids::ANIMATE => {
                 if let Ok(pkt) = AnimatePacket::deserialize(&mut data, self.protocol_version) {
                     BedrockAnimateTranslator.translate(&self.session, pkt);
+                }
+            }
+            packet_ids::POSITION_TRACKING_DB_CLIENT_REQUEST => {
+                if let Ok(pkt) = PositionTrackingDBClientRequestPacket::deserialize(&mut data, self.protocol_version) {
+                    BedrockPositionTrackingDbClientRequestTranslator.translate(&self.session, pkt);
                 }
             }
             _ => {

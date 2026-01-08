@@ -13,7 +13,10 @@ use bedrock_protocol_rs::packet::{
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// Level event type from Java
+// Re-export protocol packet for java_handler
+pub use geyserite_protocol_java::packets::ClientboundLevelEventPacket;
+
+/// Level event type from Java (parsed from event_id and data)
 #[derive(Debug, Clone)]
 pub enum LevelEvent {
     /// Play jukebox song
@@ -77,23 +80,69 @@ pub enum LevelEvent {
     AnimationVaultDeactivate,
     /// Vault eject item
     AnimationVaultEjectItem,
+    /// Trial spawner detect player
+    ParticlesTrialSpawnerDetectPlayer { detected_players: i32 },
+    /// Trial spawner detect player (ominous)
+    ParticlesTrialSpawnerDetectPlayerOminous { detected_players: i32 },
+    /// Trial spawner become ominous
+    ParticlesTrialSpawnerBecomeOminous,
+    /// Trial spawner spawn mob at position
+    ParticlesTrialSpawnerSpawnMobAt { is_ominous: bool },
+    /// Trial spawner spawn
+    ParticlesTrialSpawnerSpawn { is_ominous: bool },
+    /// Trial spawner spawn item
+    ParticlesTrialSpawnerSpawnItem,
+    /// Trial spawner eject item animation
+    AnimationTrialSpawnerEjectItem,
     /// Unknown event
     Unknown { event_id: i32, data: i32 },
 }
 
-/// Java level event packet
-#[derive(Debug, Clone)]
-pub struct ClientboundLevelEventPacket {
-    /// Event type
-    pub event: LevelEvent,
-    /// Position X
-    pub x: i32,
-    /// Position Y
-    pub y: i32,
-    /// Position Z
-    pub z: i32,
-    /// Whether to broadcast globally
-    pub broadcast: bool,
+impl LevelEvent {
+    /// Parse a LevelEvent from event ID and data
+    pub fn from_id_and_data(event_id: i32, data: i32) -> Self {
+        match event_id {
+            1010 => Self::SoundPlayJukeboxSong { record_id: data },
+            1011 => Self::SoundStopJukeboxSong,
+            2001 => Self::ParticlesDestroyBlock { block_state: data },
+            2000 => Self::ParticlesShootSmoke { direction: data },
+            2010 => Self::ParticlesShootWhiteSmoke { direction: data },
+            2002 => Self::ParticlesPotionSplash { potion_id: data },
+            2007 => Self::ParticlesPotionSplash { potion_id: data }, // Instant potion splash
+            2003 => Self::ParticlesEyeOfEnderDeath,
+            2004 => Self::ParticlesMobblockSpawn,
+            1505 => Self::ParticlesPlantGrowth { particle_count: data },
+            2006 => Self::ParticlesDragonFireballSplash { has_sound: data == 1 },
+            2008 => Self::ParticlesDragonBlockBreak,
+            2009 => Self::ParticlesWaterEvaporating,
+            3000 => Self::AnimationEndGatewaySpawn,
+            3002 => Self::ParticlesElectricSpark,
+            1500 => Self::ComposterFill { success: data > 0 },
+            1501 => Self::LavaFizz,
+            1502 => Self::RedstoneTorchBurnout,
+            1503 => Self::EndPortalFrameFill,
+            1504 => Self::DripstoneDrip,
+            3003 => Self::ParticlesWaxOn,
+            3004 => Self::ParticlesWaxOff,
+            3005 => Self::ParticlesScrape,
+            3006 => Self::ParticlesSculkCharge { charge: data, facing: 0 }, // facing not used in raw form
+            3007 => Self::ParticlesSculkShriek,
+            3008 => Self::ParticlesBrushComplete,
+            3009 => Self::ParticlesEggCrack,
+            3018 => Self::AnimationSpawnCobweb,
+            3015 => Self::AnimationVaultActivate,
+            3016 => Self::AnimationVaultDeactivate,
+            3017 => Self::AnimationVaultEjectItem,
+            3013 => Self::ParticlesTrialSpawnerDetectPlayer { detected_players: data },
+            3019 => Self::ParticlesTrialSpawnerDetectPlayerOminous { detected_players: data },
+            3020 => Self::ParticlesTrialSpawnerBecomeOminous,
+            3012 => Self::ParticlesTrialSpawnerSpawnMobAt { is_ominous: data == 1 },
+            3011 => Self::ParticlesTrialSpawnerSpawn { is_ominous: data == 1 },
+            3021 => Self::ParticlesTrialSpawnerSpawnItem,
+            3014 => Self::AnimationTrialSpawnerEjectItem,
+            _ => Self::Unknown { event_id, data },
+        }
+    }
 }
 
 
@@ -109,7 +158,10 @@ impl PacketTranslator<ClientboundLevelEventPacket> for JavaLevelEventTranslator 
             packet.z as f32 + 0.5,
         );
 
-        let (event_id, event_data, adjusted_pos) = match &packet.event {
+        // Parse the event from the raw event_id and data
+        let event = LevelEvent::from_id_and_data(packet.event_id, packet.data);
+
+        let (event_id, event_data, adjusted_pos) = match &event {
             LevelEvent::ParticlesDestroyBlock { block_state } => {
                 // Map Java block state to Bedrock block ID for break particles
                 let bedrock_id = java_to_bedrock_block(*block_state);
@@ -208,6 +260,42 @@ impl PacketTranslator<ClientboundLevelEventPacket> for JavaLevelEventTranslator 
             }
             LevelEvent::AnimationVaultEjectItem => {
                 (level_events::ANIMATION_VAULT_EJECT_ITEM, 0, pos)
+            }
+            LevelEvent::AnimationTrialSpawnerEjectItem => {
+                (level_events::PARTICLE_TRIAL_SPAWNER_EJECTING, 0, pos)
+            }
+            LevelEvent::ParticlesTrialSpawnerDetectPlayer { detected_players } => {
+                // Position adjustment to match Java
+                let adjusted = Vector3f::new(pos.x - 0.5, pos.y - 0.75, pos.z - 0.5);
+                (level_events::PARTICLE_TRIAL_SPAWNER_DETECTION, *detected_players, adjusted)
+            }
+            LevelEvent::ParticlesTrialSpawnerDetectPlayerOminous { detected_players } => {
+                // Ominous detection
+                let adjusted = Vector3f::new(pos.x - 0.5, pos.y - 0.75, pos.z - 0.5);
+                // Spawn ominous particles since Bedrock has a bug with this
+                spawn_ominous_trial_spawner_particles(session, pos);
+                (level_events::PARTICLE_TRIAL_SPAWNER_DETECTION_CHARGED, *detected_players, adjusted)
+            }
+            LevelEvent::ParticlesTrialSpawnerBecomeOminous => {
+                let adjusted = Vector3f::new(pos.x - 0.5, pos.y - 0.5, pos.z - 0.5);
+                // Spawn ominous particles since Bedrock has a bug with this
+                spawn_ominous_trial_spawner_particles(session, pos);
+                (level_events::PARTICLE_TRIAL_SPAWNER_BECOME_CHARGED, 0, adjusted)
+            }
+            LevelEvent::ParticlesTrialSpawnerSpawnMobAt { is_ominous } => {
+                // 0 = orange flames, 1 = blue flames for ominous
+                let data = if *is_ominous { 1 } else { 0 };
+                (level_events::PARTICLE_TRIAL_SPAWNER_SPAWNING, data, pos)
+            }
+            LevelEvent::ParticlesTrialSpawnerSpawn { is_ominous } => {
+                // Play spawn sound with random pitch
+                let pitch = 0.8 + (rand::random::<f32>() * 0.3);
+                play_sound_with_pitch(session, "trial_spawner.spawn_mob", pos, 1.0, pitch);
+                let data = if *is_ominous { 1 } else { 0 };
+                (level_events::PARTICLE_TRIAL_SPAWNER_SPAWNING, data, pos)
+            }
+            LevelEvent::ParticlesTrialSpawnerSpawnItem => {
+                (level_events::PARTICLE_TRIAL_SPAWNER_EJECTING, 0, pos)
             }
             LevelEvent::ParticlesBrushComplete => {
                 // Play brush completed sound event
@@ -464,53 +552,51 @@ impl Default for JavaLevelEventTranslator {
 /// Play jukebox song at a position
 ///
 /// Sends a PlaySoundPacket and a "Now Playing" text popup to the client.
+/// Uses the jukebox song registry to look up the sound event and description.
 fn play_jukebox_song(
     session: &GeyserSession,
     record_id: i32,
     x: i32,
     y: i32,
     z: i32,
-    broadcast: bool,
+    _broadcast: bool,
 ) {
     let pos_x = x as f32 + 0.5;
     let pos_y = y as f32 + 0.5;
     let pos_z = z as f32 + 0.5;
 
-    // TODO: Look up the actual sound name from the jukebox song registry
-    // For now, use a basic record sound mapping based on record ID
-    // Bedrock uses record.* sound names for music discs
-    let sound_name = match record_id {
-        0 => "record.13",
-        1 => "record.cat",
-        2 => "record.blocks",
-        3 => "record.chirp",
-        4 => "record.far",
-        5 => "record.mall",
-        6 => "record.mellohi",
-        7 => "record.stal",
-        8 => "record.strad",
-        9 => "record.ward",
-        10 => "record.11",
-        11 => "record.wait",
-        12 => "record.otherside",
-        13 => "record.5",
-        14 => "record.pigstep",
-        15 => "record.relic",
-        16 => "record.creator",
-        17 => "record.creator_music_box",
-        18 => "record.precipice",
-        _ => {
-            tracing::debug!("Unknown record ID: {}", record_id);
-            "record.cat"
-        }
+    // Look up the jukebox song from the registry
+    let registry_cache = session.registry_cache();
+    let cache = registry_cache.read();
+    let jukebox_song = cache.jukebox_song_by_id(record_id);
+
+    let (sound_name, song_description) = if let Some(song) = jukebox_song {
+        // Use registry data to get the sound and description
+        // Convert sound event to Bedrock format (minecraft:music_disc.cat -> record.cat)
+        let bedrock_sound = translate_jukebox_sound(&song.sound_event);
+        let description = if song.description.is_empty() {
+            // Fallback to sound event name if no description
+            song.sound_event.clone()
+        } else {
+            song.description.clone()
+        };
+        (bedrock_sound, description)
+    } else {
+        // Fallback to hardcoded mappings for unknown registry IDs
+        tracing::debug!("Unknown jukebox record_id: {}, using fallback", record_id);
+        let (sound, desc) = fallback_jukebox_data(record_id);
+        (sound.to_string(), desc.to_string())
     };
 
+    // Drop the registry cache lock before sending packets
+    drop(cache);
+
     // Store the active record in the world cache so we can stop it later
-    session.world_cache().add_active_record(x, y, z, sound_name.to_string());
+    session.world_cache().add_active_record(x, y, z, sound_name.clone());
 
     // Send the sound - new packet uses world coordinates directly
     let sound_packet = PlaySoundPacket {
-        sound: sound_name.to_string(),
+        sound: sound_name.clone(),
         position: Vector3f::new(pos_x, pos_y, pos_z),
         volume: 4.0, // Jukeboxes have large volume range
         pitch: 1.0,
@@ -518,38 +604,13 @@ fn play_jukebox_song(
 
     session.send_packet(&sound_packet);
 
-    // Show "Now Playing" text popup
-    // Bedrock uses JUKEBOX_POPUP type for this
-    let song_name = match record_id {
-        0 => "C418 - 13",
-        1 => "C418 - cat",
-        2 => "C418 - blocks",
-        3 => "C418 - chirp",
-        4 => "C418 - far",
-        5 => "C418 - mall",
-        6 => "C418 - mellohi",
-        7 => "C418 - stal",
-        8 => "C418 - strad",
-        9 => "C418 - ward",
-        10 => "C418 - 11",
-        11 => "C418 - wait",
-        12 => "Lena Raine - otherside",
-        13 => "Samuel Åberg - 5",
-        14 => "Lena Raine - Pigstep",
-        15 => "Aaron Cherof - Relic",
-        16 => "Lena Raine - Creator",
-        17 => "Lena Raine - Creator (Music Box)",
-        18 => "Aaron Cherof - Precipice",
-        _ => "Unknown Record",
-    };
-
     // Send "Now Playing" text packet
     let text_packet = TextPacket {
         text_type: TextType::JukeboxPopup,
         needs_translation: true,
         source_name: String::new(),
         message: "record.nowPlaying".to_string(),
-        parameters: vec![song_name.to_string()],
+        parameters: vec![song_description.clone()],
         xuid: String::new(),
         platform_chat_id: String::new(),
         filtered_message: String::new(),
@@ -558,9 +619,51 @@ fn play_jukebox_song(
     session.send_packet(&text_packet);
 
     tracing::debug!(
-        "Playing jukebox song {} at ({}, {}, {}), broadcast={}",
-        sound_name, x, y, z, broadcast
+        "Playing jukebox song '{}' ({}) at ({}, {}, {})",
+        sound_name, song_description, x, y, z
     );
+}
+
+/// Translate Java sound event to Bedrock record sound name
+///
+/// Java uses "minecraft:music_disc.13", Bedrock uses "record.13"
+fn translate_jukebox_sound(java_sound: &str) -> String {
+    // Remove minecraft: prefix if present
+    let sound = java_sound.strip_prefix("minecraft:").unwrap_or(java_sound);
+
+    // Convert music_disc.X to record.X
+    if let Some(disc_name) = sound.strip_prefix("music_disc.") {
+        return format!("record.{}", disc_name);
+    }
+
+    // Fallback: try to use as-is with record. prefix
+    format!("record.{}", sound)
+}
+
+/// Fallback jukebox data for unknown registry IDs
+fn fallback_jukebox_data(record_id: i32) -> (&'static str, &'static str) {
+    match record_id {
+        0 => ("record.13", "C418 - 13"),
+        1 => ("record.cat", "C418 - cat"),
+        2 => ("record.blocks", "C418 - blocks"),
+        3 => ("record.chirp", "C418 - chirp"),
+        4 => ("record.far", "C418 - far"),
+        5 => ("record.mall", "C418 - mall"),
+        6 => ("record.mellohi", "C418 - mellohi"),
+        7 => ("record.stal", "C418 - stal"),
+        8 => ("record.strad", "C418 - strad"),
+        9 => ("record.ward", "C418 - ward"),
+        10 => ("record.11", "C418 - 11"),
+        11 => ("record.wait", "C418 - wait"),
+        12 => ("record.otherside", "Lena Raine - otherside"),
+        13 => ("record.5", "Samuel Åberg - 5"),
+        14 => ("record.pigstep", "Lena Raine - Pigstep"),
+        15 => ("record.relic", "Aaron Cherof - Relic"),
+        16 => ("record.creator", "Lena Raine - Creator"),
+        17 => ("record.creator_music_box", "Lena Raine - Creator (Music Box)"),
+        18 => ("record.precipice", "Aaron Cherof - Precipice"),
+        _ => ("record.13", "Unknown Record"),
+    }
 }
 
 /// Stop jukebox song at a position
@@ -586,6 +689,40 @@ fn stop_jukebox_song(session: &GeyserSession, x: i32, y: i32, z: i32) {
     }
 }
 
+/// Play a sound with custom volume and pitch
+fn play_sound_with_pitch(session: &GeyserSession, sound: &str, pos: Vector3f, volume: f32, pitch: f32) {
+    let sound_packet = PlaySoundPacket {
+        sound: sound.to_string(),
+        position: pos,
+        volume,
+        pitch,
+    };
+    session.send_packet(&sound_packet);
+}
+
+/// Spawn ominous trial spawner particles
+///
+/// This is needed because Bedrock has a bug where the particles don't spawn
+/// for ominous trial spawner detection. See MCPE-181465.
+fn spawn_ominous_trial_spawner_particles(session: &GeyserSession, pos: Vector3f) {
+    use bedrock_protocol_rs::packet::SpawnParticleEffectPacket;
+
+    // Get dimension ID from session (0=overworld, 1=nether, 2=end)
+    let dimension_id = session.bedrock_dimension() as u8;
+
+    let adjusted = Vector3f::new(pos.x - 0.5, pos.y - 0.75, pos.z - 0.5);
+
+    let particle_packet = SpawnParticleEffectPacket {
+        dimension_id,
+        unique_entity_id: -1,
+        position: adjusted,
+        identifier: "minecraft:trial_spawner_detection_ominous".to_string(),
+        molang_variables_json: None,
+    };
+
+    session.send_packet(&particle_packet);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -599,17 +736,41 @@ mod tests {
 
     #[test]
     fn test_packet_creation() {
+        // Create packet with raw event_id (2001 = ParticlesDestroyBlock)
         let packet = ClientboundLevelEventPacket {
-            event: LevelEvent::ParticlesDestroyBlock { block_state: 1 },
+            event_id: 2001,
             x: 100,
             y: 64,
             z: 200,
+            data: 1, // block_state
             broadcast: false,
         };
 
         assert_eq!(packet.x, 100);
-        if let LevelEvent::ParticlesDestroyBlock { block_state } = packet.event {
+
+        // Parse and verify event
+        let event = LevelEvent::from_id_and_data(packet.event_id, packet.data);
+        if let LevelEvent::ParticlesDestroyBlock { block_state } = event {
             assert_eq!(block_state, 1);
+        } else {
+            panic!("Expected ParticlesDestroyBlock");
         }
+    }
+
+    #[test]
+    fn test_event_parsing() {
+        // Test various event IDs
+        assert!(matches!(
+            LevelEvent::from_id_and_data(1010, 5),
+            LevelEvent::SoundPlayJukeboxSong { record_id: 5 }
+        ));
+        assert!(matches!(
+            LevelEvent::from_id_and_data(1011, 0),
+            LevelEvent::SoundStopJukeboxSong
+        ));
+        assert!(matches!(
+            LevelEvent::from_id_and_data(3000, 0),
+            LevelEvent::AnimationEndGatewaySpawn
+        ));
     }
 }

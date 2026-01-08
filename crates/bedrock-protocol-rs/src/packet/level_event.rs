@@ -208,6 +208,13 @@ pub mod level_events {
 
     // Dragon events
     pub const PARTICLE_DRAGON_DESTROY_BLOCK: i32 = 2027;
+
+    // Trial spawner events
+    pub const PARTICLE_TRIAL_SPAWNER_DETECTION: i32 = 3620;
+    pub const PARTICLE_TRIAL_SPAWNER_DETECTION_CHARGED: i32 = 3621;
+    pub const PARTICLE_TRIAL_SPAWNER_BECOME_CHARGED: i32 = 3622;
+    pub const PARTICLE_TRIAL_SPAWNER_SPAWNING: i32 = 3623;
+    pub const PARTICLE_TRIAL_SPAWNER_EJECTING: i32 = 3624;
 }
 
 #[cfg(test)]

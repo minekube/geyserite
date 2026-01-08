@@ -10,6 +10,7 @@ use std::collections::HashMap;
 
 use uuid::Uuid;
 
+use crate::inventory::{GeyserStonecutterData, ItemStackData};
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -159,15 +160,20 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
         let mut stonecutter_count = 0;
         for (input_id, recipes) in &stonecutter_by_input {
             for (button_id, recipe) in recipes.iter().enumerate() {
-                let output_item = match &recipe.recipe {
+                let (output_item, output_data) = match &recipe.recipe {
                     RecipeSlotDisplay::Item { item_id } => {
-                        ItemData::new(*item_id, 1, 0)
+                        (ItemData::new(*item_id, 1, 0), Some(ItemStackData::new(*item_id, 1)))
                     }
                     RecipeSlotDisplay::ItemStack { item_id, count, .. } => {
-                        ItemData::new(*item_id, (*count).min(255) as u8, 0)
+                        (
+                            ItemData::new(*item_id, (*count).min(255) as u8, 0),
+                            Some(ItemStackData::new(*item_id, *count)),
+                        )
                     }
                     _ => continue,
                 };
+
+                let recipe_net_id = net_id;
 
                 // Create shapeless recipe for stonecutter
                 let mut stonecutter_recipe = RecipeData::default();
@@ -175,18 +181,22 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
                 stonecutter_recipe.recipe_id = format!("stonecutter_{}_{}", input_id, button_id);
                 stonecutter_recipe.tag = "stonecutter".to_string();
                 stonecutter_recipe.uuid = Uuid::new_v4();
-                stonecutter_recipe.net_id = net_id;
+                stonecutter_recipe.net_id = recipe_net_id;
                 stonecutter_recipe.inputs = vec![ItemData::new(*input_id, 1, 0)];
                 stonecutter_recipe.outputs = vec![output_item];
                 net_id += 1;
                 stonecutter_count += 1;
 
                 crafting_packet.crafting_data.push(stonecutter_recipe);
+
+                // Store stonecutter recipe in cache for later lookup when crafting
+                // The button_id is the button index in the stonecutter UI
+                session.recipe_cache().add_stonecutter_recipe(
+                    recipe_net_id as i32,
+                    GeyserStonecutterData::new(button_id as i32, output_data),
+                );
             }
         }
-
-        // Store stonecutter recipe mappings in session for later use
-        // (when player uses stonecutter, we need to look up which recipe was selected)
 
         // Update session's recipe net ID
         session.set_last_recipe_net_id(net_id as i32);

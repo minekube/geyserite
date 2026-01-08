@@ -36,11 +36,11 @@ impl BlockEntityTranslator for SkullBlockEntityTranslator {
             // The profile data contains the skin texture URL that Bedrock needs
             // to display custom player heads as entities
 
-            // For now, we just handle the basic skull rotation and animation
-            // Full custom skull support requires:
-            // 1. Parsing the profile compound for UUID and textures
-            // 2. Fetching the skin from Mojang's servers
-            // 3. Creating a SkullPlayerEntity to display the custom head
+            // Current: Basic skull rotation and animation are handled
+            // Custom skull textures require SkullCache integration:
+            // 1. Parse profile compound for UUID and textures
+            // 2. Fetch skin from Mojang's servers
+            // 3. Create SkullPlayerEntity to display custom head
 
             // Profile handling (logged for debugging)
             if let Some(nbtx::Value::Compound(profile)) = compound.get("profile") {

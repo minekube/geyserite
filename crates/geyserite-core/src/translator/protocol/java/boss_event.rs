@@ -8,80 +8,11 @@
 use crate::session::cache::BossBar;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
-use uuid::Uuid;
 
-/// Boss event action types
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BossEventAction {
-    Add,
-    Remove,
-    UpdateHealth,
-    UpdateTitle,
-    UpdateStyle,
-    UpdateFlags,
-}
-
-impl BossEventAction {
-    /// Convert from Java ordinal
-    pub fn from_ordinal(ordinal: i32) -> Option<Self> {
-        match ordinal {
-            0 => Some(Self::Add),
-            1 => Some(Self::Remove),
-            2 => Some(Self::UpdateHealth),
-            3 => Some(Self::UpdateTitle),
-            4 => Some(Self::UpdateStyle),
-            5 => Some(Self::UpdateFlags),
-            _ => None,
-        }
-    }
-}
-
-/// Boss bar color
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(i32)]
-pub enum BossBarColor {
-    Pink = 0,
-    Blue = 1,
-    Red = 2,
-    Green = 3,
-    Yellow = 4,
-    Purple = 5,
-    White = 6,
-}
-
-impl BossBarColor {
-    pub fn from_ordinal(ordinal: i32) -> Self {
-        match ordinal {
-            0 => Self::Pink,
-            1 => Self::Blue,
-            2 => Self::Red,
-            3 => Self::Green,
-            4 => Self::Yellow,
-            5 => Self::Purple,
-            6 => Self::White,
-            _ => Self::Pink,
-        }
-    }
-}
-
-/// Java boss event packet
-#[derive(Debug, Clone)]
-pub struct ClientboundBossEventPacket {
-    /// Boss bar UUID
-    pub uuid: Uuid,
-    /// Action type
-    pub action: BossEventAction,
-    /// Title (for ADD and UPDATE_TITLE)
-    pub title: Option<String>,
-    /// Health percentage 0.0-1.0 (for ADD and UPDATE_HEALTH)
-    pub health: Option<f32>,
-    /// Color (for ADD and UPDATE_STYLE)
-    pub color: Option<i32>,
-    /// Overlay/division (for ADD and UPDATE_STYLE)
-    pub overlay: Option<i32>,
-    /// Flags (for ADD and UPDATE_FLAGS) - darken sky, play music, create fog
-    pub flags: Option<u8>,
-}
+// Re-export protocol packet and types for java_handler
+pub use geyserite_protocol_java::packets::clientbound::{
+    BossBarColor, BossBarDivision, BossEventAction, ClientboundBossEventPacket,
+};
 
 /// Translator for Java boss event packets
 pub struct JavaBossEventTranslator;
@@ -147,9 +78,13 @@ impl PacketTranslator<ClientboundBossEventPacket> for JavaBossEventTranslator {
                 }
             }
             BossEventAction::UpdateFlags => {
-                // TODO: Handle flag updates (darken sky, play music, create fog)
-                // For now, we don't handle these as they're not commonly used
-                tracing::trace!("Boss bar flag update for {:?}: {:?}", packet.uuid, packet.flags);
+                let flags = packet.flags.unwrap_or(0);
+                let cache = session.boss_bar_cache();
+                if let Some(mut boss_bar) = cache.read().get(&packet.uuid) {
+                    boss_bar.update_flags(flags, session);
+                    cache.write().add(packet.uuid, boss_bar);
+                }
+                tracing::trace!("Boss bar flag update for {:?}: flags={}", packet.uuid, flags);
             }
         }
     }
@@ -170,6 +105,7 @@ impl Default for JavaBossEventTranslator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use uuid::Uuid;
 
     #[test]
     fn test_action_from_ordinal() {

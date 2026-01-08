@@ -9,6 +9,8 @@
 //! - Handling skin geometry data
 
 use base64::{Engine, engine::general_purpose::STANDARD};
+use image::{ImageBuffer, ImageFormat, Rgba};
+use std::io::Cursor;
 
 /// Skin texture data
 #[derive(Debug, Clone)]
@@ -71,21 +73,24 @@ impl SkinTexture {
 
     /// Get skin data as PNG bytes
     ///
-    /// Note: This requires an image encoding library to properly encode.
-    /// For now, returns raw RGBA data. A proper implementation would
-    /// use the `image` crate to encode as PNG.
+    /// Encodes the raw RGBA skin data as a PNG image suitable for
+    /// uploading to Minecraft servers.
     pub fn to_png(&self) -> Result<Vec<u8>, SkinError> {
-        // TODO: Use image crate to properly encode as PNG
-        // For now, return a simple PNG with raw data
-        // This is a placeholder - real implementation needs image crate
-
         if !self.is_valid() {
             return Err(SkinError::InvalidSize);
         }
 
-        // Placeholder: return raw RGBA data
-        // In real implementation: image::RgbaImage::from_raw() -> encode_png()
-        Ok(self.data.clone())
+        // Create image from raw RGBA data
+        let img: ImageBuffer<Rgba<u8>, Vec<u8>> =
+            ImageBuffer::from_raw(self.width, self.height, self.data.clone())
+                .ok_or(SkinError::EncodeError)?;
+
+        // Encode as PNG into a byte buffer
+        let mut png_data = Cursor::new(Vec::new());
+        img.write_to(&mut png_data, ImageFormat::Png)
+            .map_err(|_| SkinError::EncodeError)?;
+
+        Ok(png_data.into_inner())
     }
 }
 
@@ -99,6 +104,27 @@ impl CapeTexture {
     pub fn is_valid(&self) -> bool {
         let expected_size = (self.width * self.height * 4) as usize;
         self.data.len() == expected_size
+    }
+
+    /// Get cape data as PNG bytes
+    ///
+    /// Encodes the raw RGBA cape data as a PNG image.
+    pub fn to_png(&self) -> Result<Vec<u8>, SkinError> {
+        if !self.is_valid() {
+            return Err(SkinError::InvalidSize);
+        }
+
+        // Create image from raw RGBA data
+        let img: ImageBuffer<Rgba<u8>, Vec<u8>> =
+            ImageBuffer::from_raw(self.width, self.height, self.data.clone())
+                .ok_or(SkinError::EncodeError)?;
+
+        // Encode as PNG into a byte buffer
+        let mut png_data = Cursor::new(Vec::new());
+        img.write_to(&mut png_data, ImageFormat::Png)
+            .map_err(|_| SkinError::EncodeError)?;
+
+        Ok(png_data.into_inner())
     }
 }
 

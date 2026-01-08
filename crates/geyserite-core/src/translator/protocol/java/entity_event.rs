@@ -198,12 +198,154 @@ impl PacketTranslator<ClientboundEntityEventPacket> for JavaEntityEventTranslato
                 EntityEventType::WitchDrinkPotion
             }
             JavaEntityEvent::SheepGrazeOrTntCartExplode => {
-                // TODO: Check entity type - sheep eat grass, TNT cart explodes
-                EntityEventType::EatGrass
+                // Check entity type - sheep eat grass, TNT cart explodes
+                let entity_cache = session.entity_cache().read();
+                if let Some(entity) = entity_cache.get_entity_by_geyser_id(geyser_id) {
+                    let entity_type = entity.bedrock_entity_type();
+                    drop(entity_cache);
+                    if entity_type == "minecraft:sheep" {
+                        EntityEventType::EatGrass
+                    } else if entity_type == "minecraft:tnt_minecart" {
+                        EntityEventType::PrimeTntMinecart
+                    } else {
+                        return;
+                    }
+                } else {
+                    return;
+                }
             }
             JavaEntityEvent::TotemOfUndyingMakeSound => {
-                // TODO: Complex handling with inventory workaround
-                tracing::debug!("Totem of undying event not fully implemented");
+                use bedrock_protocol_rs::packet::{
+                    InventoryContentPacket, PlaySoundPacket, Vector3f as SoundVector3f,
+                };
+                use rand::Rng;
+
+                // Bedrock will not play the spinning animation without the item in the hand
+                // Fixes https://github.com/GeyserMC/Geyser/issues/2446
+                // If the player's inventory was full, they won't be holding the totem anymore,
+                // so we need to temporarily send a fake totem to their offhand.
+
+                // Check if we need the workaround
+                let totem_item_workaround = {
+                    let inv = session.player_inventory().read();
+                    !inv.is_holding_totem(session.item_mappings())
+                };
+
+                if totem_item_workaround {
+                    // Send fake totem to offhand (container ID 119)
+                    let totem_item = session.item_mappings().get_totem_item_data();
+                    let offhand_packet = InventoryContentPacket::with_contents(
+                        119, // ContainerId::Offhand
+                        vec![totem_item],
+                    );
+                    session.send_packet(&offhand_packet);
+                }
+
+                // Play totem sound with random pitch
+                let entity_cache = session.entity_cache().read();
+                if let Some(entity) = entity_cache.get_entity_by_geyser_id(geyser_id) {
+                    let pos = entity.position();
+                    drop(entity_cache);
+
+                    let mut rng = rand::thread_rng();
+                    let pitch = 1.0_f32 + (rng.gen::<f32>() * 0.1) - 0.05;
+
+                    let sound_packet = PlaySoundPacket::new(
+                        "random.totem",
+                        SoundVector3f::new(pos.x, pos.y, pos.z),
+                        1.0,
+                        pitch,
+                    );
+                    session.send_packet(&sound_packet);
+
+                    // Send consume totem event
+                    // This must be sent AFTER we've ensured a totem is in the hand
+                    let event_packet = EntityEventPacket {
+                        runtime_entity_id: geyser_id,
+                        event_type: EntityEventType::ConsumeTotem,
+                        data: 0,
+                    };
+                    session.send_packet(&event_packet);
+
+                    // Reset the offhand to its actual contents
+                    if totem_item_workaround {
+                        // Get the actual offhand item and send it
+                        let offhand_item = {
+                            let inv = session.player_inventory().read();
+                            crate::translator::item::ItemTranslator::translate_to_bedrock(
+                                session,
+                                inv.offhand(),
+                            )
+                        };
+                        let reset_packet = InventoryContentPacket::with_contents(
+                            119, // ContainerId::Offhand
+                            vec![offhand_item.to_item_data()],
+                        );
+                        session.send_packet(&reset_packet);
+                    }
+                }
+                return;
+            }
+
+            // Equipment break events - play break sound
+            JavaEntityEvent::LivingEquipmentBreakMainHand |
+            JavaEntityEvent::LivingEquipmentBreakOffHand |
+            JavaEntityEvent::LivingEquipmentBreakHead |
+            JavaEntityEvent::LivingEquipmentBreakChest |
+            JavaEntityEvent::LivingEquipmentBreakLegs |
+            JavaEntityEvent::LivingEquipmentBreakFeet |
+            JavaEntityEvent::LivingEquipmentBreakBody => {
+                use bedrock_protocol_rs::packet::{LevelSoundEventPacket, sound_events};
+                let entity_cache = session.entity_cache().read();
+                if let Some(entity) = entity_cache.get_entity_by_geyser_id(geyser_id) {
+                    let pos = entity.position();
+                    drop(entity_cache);
+                    let sound_packet = LevelSoundEventPacket::at(
+                        sound_events::BREAK,
+                        pos.x,
+                        pos.y,
+                        pos.z,
+                    ).with_extra_data(-1);
+                    session.send_packet(&sound_packet);
+                }
+                return;
+            }
+
+            // Villager sweat - send water splash particles
+            JavaEntityEvent::VillagerSweat => {
+                use bedrock_protocol_rs::packet::{LevelEventPacket, Vector3f};
+                const PARTICLE_TYPE_WATER_SPLASH: i32 = 0x4000; // ParticleType.WATER_SPLASH
+                let entity_cache = session.entity_cache().read();
+                if let Some(entity) = entity_cache.get_entity_by_geyser_id(geyser_id) {
+                    let pos = entity.position();
+                    // Add entity height for particle position
+                    let height = 1.95_f32; // Approximate villager height
+                    drop(entity_cache);
+                    let particle_packet = LevelEventPacket::new(
+                        PARTICLE_TYPE_WATER_SPLASH,
+                        Vector3f::new(pos.x, pos.y + height, pos.z),
+                        0,
+                    );
+                    session.send_packet(&particle_packet);
+                }
+                return;
+            }
+
+            // Zombie villager cure - play remedy sound
+            JavaEntityEvent::ZombieVillagerCure => {
+                use bedrock_protocol_rs::packet::{LevelSoundEventPacket, sound_events};
+                let entity_cache = session.entity_cache().read();
+                if let Some(entity) = entity_cache.get_entity_by_geyser_id(geyser_id) {
+                    let pos = entity.position();
+                    drop(entity_cache);
+                    let sound_packet = LevelSoundEventPacket::at(
+                        sound_events::REMEDY,
+                        pos.x,
+                        pos.y,
+                        pos.z,
+                    ).with_extra_data(-1);
+                    session.send_packet(&sound_packet);
+                }
                 return;
             }
 
@@ -211,7 +353,6 @@ impl PacketTranslator<ClientboundEntityEventPacket> for JavaEntityEventTranslato
             JavaEntityEvent::SquidResetRotation |
             JavaEntityEvent::TippedArrowEmitParticles |
             JavaEntityEvent::RabbitJumpOrMinecartSpawnerDelayReset |
-            JavaEntityEvent::ZombieVillagerCure |
             JavaEntityEvent::MobEmitSmoke |
             JavaEntityEvent::GuardianMakeSound |
             JavaEntityEvent::LivingShieldBlock |
@@ -220,17 +361,9 @@ impl PacketTranslator<ClientboundEntityEventPacket> for JavaEntityEventTranslato
             JavaEntityEvent::ArmorStandHit |
             JavaEntityEvent::DolphinHappy |
             JavaEntityEvent::RavagerStunned |
-            JavaEntityEvent::VillagerSweat |
             JavaEntityEvent::PlayerEmitCloud |
             JavaEntityEvent::FoxEating |
             JavaEntityEvent::LivingTeleport |
-            JavaEntityEvent::LivingEquipmentBreakMainHand |
-            JavaEntityEvent::LivingEquipmentBreakOffHand |
-            JavaEntityEvent::LivingEquipmentBreakHead |
-            JavaEntityEvent::LivingEquipmentBreakChest |
-            JavaEntityEvent::LivingEquipmentBreakLegs |
-            JavaEntityEvent::LivingEquipmentBreakFeet |
-            JavaEntityEvent::LivingEquipmentBreakBody |
             JavaEntityEvent::HoneyBlockSlide |
             JavaEntityEvent::HoneyBlockLand |
             JavaEntityEvent::PlayerSwapSameItem |

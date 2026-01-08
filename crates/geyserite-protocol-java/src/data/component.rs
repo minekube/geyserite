@@ -8,6 +8,7 @@
 //! item-specific data.
 
 use std::collections::HashMap;
+use bytes::{Buf, Bytes};
 
 /// Type ID for data components
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -92,7 +93,148 @@ pub enum DataComponentType {
     Lock = 76,
     ContainerLoot = 77,
     BreakSound = 78,
-    VaultConfig = 79,
+    // Entity variant components (for mob spawn eggs/buckets)
+    VillagerVariant = 79,
+    WolfVariant = 80,
+    WolfSoundVariant = 81,
+    WolfCollar = 82,
+    FoxVariant = 83,
+    SalmonSize = 84,
+    ParrotVariant = 85,
+    TropicalFishPattern = 86,
+    TropicalFishBaseColor = 87,
+    TropicalFishPatternColor = 88,
+    MooshroomVariant = 89,
+    RabbitVariant = 90,
+    PigVariant = 91,
+    CowVariant = 92,
+    ChickenVariant = 93,
+    ZombieNautilusVariant = 94,
+    FrogVariant = 95,
+    HorseVariant = 96,
+    PaintingVariant = 97,
+    LlamaVariant = 98,
+    AxolotlVariant = 99,
+    CatVariant = 100,
+    CatCollar = 101,
+    SheepColor = 102,
+    ShulkerColor = 103,
+}
+
+impl DataComponentType {
+    /// Get the component type from its numeric ID
+    pub fn from_id(id: i32) -> Option<Self> {
+        match id {
+            0 => Some(Self::CustomData),
+            1 => Some(Self::MaxStackSize),
+            2 => Some(Self::MaxDamage),
+            3 => Some(Self::Damage),
+            4 => Some(Self::Unbreakable),
+            5 => Some(Self::UseEffects),
+            6 => Some(Self::CustomName),
+            7 => Some(Self::MinimumAttackCharge),
+            8 => Some(Self::DamageType),
+            9 => Some(Self::ItemName),
+            10 => Some(Self::ItemModel),
+            11 => Some(Self::Lore),
+            12 => Some(Self::Rarity),
+            13 => Some(Self::Enchantments),
+            14 => Some(Self::CanPlaceOn),
+            15 => Some(Self::CanBreak),
+            16 => Some(Self::AttributeModifiers),
+            17 => Some(Self::CustomModelData),
+            18 => Some(Self::TooltipDisplay),
+            19 => Some(Self::RepairCost),
+            20 => Some(Self::CreativeSlotLock),
+            21 => Some(Self::EnchantmentGlintOverride),
+            22 => Some(Self::IntangibleProjectile),
+            23 => Some(Self::Food),
+            24 => Some(Self::Consumable),
+            25 => Some(Self::UseRemainder),
+            26 => Some(Self::UseCooldown),
+            27 => Some(Self::DamageResistant),
+            28 => Some(Self::Tool),
+            29 => Some(Self::Weapon),
+            30 => Some(Self::AttackRange),
+            31 => Some(Self::Enchantable),
+            32 => Some(Self::Equippable),
+            33 => Some(Self::Repairable),
+            34 => Some(Self::Glider),
+            35 => Some(Self::TooltipStyle),
+            36 => Some(Self::DeathProtection),
+            37 => Some(Self::BlocksAttacks),
+            38 => Some(Self::PiercingWeapon),
+            39 => Some(Self::KineticWeapon),
+            40 => Some(Self::SwingAnimation),
+            41 => Some(Self::StoredEnchantments),
+            42 => Some(Self::DyedColor),
+            43 => Some(Self::MapColor),
+            44 => Some(Self::MapId),
+            45 => Some(Self::MapDecorations),
+            46 => Some(Self::MapPostProcessing),
+            47 => Some(Self::ChargedProjectiles),
+            48 => Some(Self::BundleContents),
+            49 => Some(Self::PotionContents),
+            50 => Some(Self::PotionDurationScale),
+            51 => Some(Self::SuspiciousStewEffects),
+            52 => Some(Self::WritableBookContent),
+            53 => Some(Self::WrittenBookContent),
+            54 => Some(Self::Trim),
+            55 => Some(Self::DebugStickState),
+            56 => Some(Self::EntityData),
+            57 => Some(Self::BucketEntityData),
+            58 => Some(Self::BlockEntityData),
+            59 => Some(Self::Instrument),
+            60 => Some(Self::ProvidesTrimMaterial),
+            61 => Some(Self::OminousBottleAmplifier),
+            62 => Some(Self::JukeboxPlayable),
+            63 => Some(Self::ProvidesBannerPatterns),
+            64 => Some(Self::Recipes),
+            65 => Some(Self::LodestoneTracker),
+            66 => Some(Self::FireworkExplosion),
+            67 => Some(Self::Fireworks),
+            68 => Some(Self::Profile),
+            69 => Some(Self::NoteBlockSound),
+            70 => Some(Self::BannerPatterns),
+            71 => Some(Self::BaseColor),
+            72 => Some(Self::PotDecorations),
+            73 => Some(Self::Container),
+            74 => Some(Self::BlockState),
+            75 => Some(Self::Bees),
+            76 => Some(Self::Lock),
+            77 => Some(Self::ContainerLoot),
+            78 => Some(Self::BreakSound),
+            79 => Some(Self::VillagerVariant),
+            80 => Some(Self::WolfVariant),
+            81 => Some(Self::WolfSoundVariant),
+            82 => Some(Self::WolfCollar),
+            83 => Some(Self::FoxVariant),
+            84 => Some(Self::SalmonSize),
+            85 => Some(Self::ParrotVariant),
+            86 => Some(Self::TropicalFishPattern),
+            87 => Some(Self::TropicalFishBaseColor),
+            88 => Some(Self::TropicalFishPatternColor),
+            89 => Some(Self::MooshroomVariant),
+            90 => Some(Self::RabbitVariant),
+            91 => Some(Self::PigVariant),
+            92 => Some(Self::CowVariant),
+            93 => Some(Self::ChickenVariant),
+            94 => Some(Self::ZombieNautilusVariant),
+            95 => Some(Self::FrogVariant),
+            96 => Some(Self::HorseVariant),
+            97 => Some(Self::PaintingVariant),
+            98 => Some(Self::LlamaVariant),
+            99 => Some(Self::AxolotlVariant),
+            100 => Some(Self::CatVariant),
+            101 => Some(Self::CatCollar),
+            102 => Some(Self::SheepColor),
+            103 => Some(Self::ShulkerColor),
+            _ => None,
+        }
+    }
+
+    /// Total number of known component types
+    pub const COUNT: usize = 104;
 }
 
 /// A collection of data components attached to an item
@@ -126,6 +268,8 @@ pub enum DataComponentValue {
     WrittenBookContent(WrittenBookContent),
     /// Resolvable profile (player head)
     Profile(ResolvableProfile),
+    /// Equippable item data
+    Equippable(Equippable),
     /// Unit type (marker component with no data)
     Unit,
     /// Raw bytes for unknown components
@@ -197,6 +341,35 @@ pub struct ResolvableProfile {
     pub name: Option<String>,
     pub uuid: Option<uuid::Uuid>,
     pub properties: Vec<ProfileProperty>,
+}
+
+/// Equipment slot for equippable items
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/entity/EquipmentSlot.java
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(i32)]
+pub enum EquipmentSlot {
+    MainHand = 0,
+    OffHand = 1,
+    Boots = 2,
+    Leggings = 3,
+    Chestplate = 4,
+    Helmet = 5,
+    Body = 6,
+    Saddle = 7,
+}
+
+/// Equippable component data
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/Equippable.java
+#[derive(Debug, Clone)]
+pub struct Equippable {
+    pub slot: EquipmentSlot,
+    pub dispensable: bool,
+    pub swappable: bool,
+    pub damage_on_hurt: bool,
+    pub equip_on_interact: bool,
+    pub can_be_sheared: bool,
 }
 
 /// A property in a player profile (like textures)
@@ -289,6 +462,19 @@ impl DataComponents {
         }
     }
 
+    /// Get equippable component
+    pub fn get_equippable(&self) -> Option<&Equippable> {
+        match self.get(DataComponentType::Equippable)? {
+            DataComponentValue::Equippable(e) => Some(e),
+            _ => None,
+        }
+    }
+
+    /// Set equippable component
+    pub fn set_equippable(&mut self, equippable: Equippable) {
+        self.put(DataComponentType::Equippable, DataComponentValue::Equippable(equippable));
+    }
+
     /// Set custom name
     pub fn set_custom_name(&mut self, name: String) {
         self.put(DataComponentType::CustomName, DataComponentValue::TextComponent(name));
@@ -328,6 +514,1246 @@ impl DataComponents {
     pub fn is_empty(&self) -> bool {
         self.components.is_empty()
     }
+}
+
+// ============================================================================
+// Component Reading Functions
+// ============================================================================
+
+/// Error type for component reading
+#[derive(Debug)]
+pub enum ComponentReadError {
+    /// Buffer too short
+    BufferTooShort,
+    /// Unknown component type
+    UnknownComponentType(i32),
+    /// Invalid component data
+    InvalidData(String),
+}
+
+impl std::fmt::Display for ComponentReadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::BufferTooShort => write!(f, "Buffer too short"),
+            Self::UnknownComponentType(id) => write!(f, "Unknown component type: {}", id),
+            Self::InvalidData(msg) => write!(f, "Invalid component data: {}", msg),
+        }
+    }
+}
+
+impl std::error::Error for ComponentReadError {}
+
+/// Read a VarInt from the buffer
+fn read_varint(buf: &mut Bytes) -> Result<i32, ComponentReadError> {
+    let mut value: i32 = 0;
+    let mut position: u32 = 0;
+
+    loop {
+        if !buf.has_remaining() {
+            return Err(ComponentReadError::BufferTooShort);
+        }
+        let byte = buf.get_u8();
+        value |= ((byte & 0x7F) as i32) << position;
+
+        if byte & 0x80 == 0 {
+            break;
+        }
+
+        position += 7;
+        if position >= 32 {
+            return Err(ComponentReadError::InvalidData("VarInt too large".to_string()));
+        }
+    }
+
+    Ok(value)
+}
+
+/// Read a string from the buffer
+fn read_string(buf: &mut Bytes) -> Result<String, ComponentReadError> {
+    let length = read_varint(buf)? as usize;
+    if buf.remaining() < length {
+        return Err(ComponentReadError::BufferTooShort);
+    }
+    let bytes = buf.copy_to_bytes(length);
+    String::from_utf8(bytes.to_vec())
+        .map_err(|e| ComponentReadError::InvalidData(format!("Invalid UTF-8: {}", e)))
+}
+
+/// Skip NBT data in the buffer (reads tag type byte and skips payload)
+pub fn skip_nbt(buf: &mut Bytes) -> Result<(), ComponentReadError> {
+    if !buf.has_remaining() {
+        return Err(ComponentReadError::BufferTooShort);
+    }
+    let tag_type = buf.get_u8();
+    skip_nbt_payload(buf, tag_type)
+}
+
+/// Skip NBT payload based on tag type (does not read the tag type byte itself)
+pub fn skip_nbt_payload(buf: &mut Bytes, tag_type: u8) -> Result<(), ComponentReadError> {
+    match tag_type {
+        0 => Ok(()), // TAG_End
+        1 => { // TAG_Byte
+            if !buf.has_remaining() {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(1);
+            Ok(())
+        }
+        2 => { // TAG_Short
+            if buf.remaining() < 2 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(2);
+            Ok(())
+        }
+        3 => { // TAG_Int
+            if buf.remaining() < 4 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(4);
+            Ok(())
+        }
+        4 => { // TAG_Long
+            if buf.remaining() < 8 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(8);
+            Ok(())
+        }
+        5 => { // TAG_Float
+            if buf.remaining() < 4 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(4);
+            Ok(())
+        }
+        6 => { // TAG_Double
+            if buf.remaining() < 8 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(8);
+            Ok(())
+        }
+        7 => { // TAG_Byte_Array
+            if buf.remaining() < 4 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let length = buf.get_i32() as usize;
+            if buf.remaining() < length {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(length);
+            Ok(())
+        }
+        8 => { // TAG_String
+            if buf.remaining() < 2 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let length = buf.get_u16() as usize;
+            if buf.remaining() < length {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(length);
+            Ok(())
+        }
+        9 => { // TAG_List
+            if buf.remaining() < 5 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let element_type = buf.get_u8();
+            let length = buf.get_i32() as usize;
+            for _ in 0..length {
+                skip_nbt_payload(buf, element_type)?;
+            }
+            Ok(())
+        }
+        10 => { // TAG_Compound
+            loop {
+                if !buf.has_remaining() {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                let child_type = buf.get_u8();
+                if child_type == 0 {
+                    break; // TAG_End
+                }
+                // Skip name
+                if buf.remaining() < 2 {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                let name_length = buf.get_u16() as usize;
+                if buf.remaining() < name_length {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                buf.advance(name_length);
+                // Skip value
+                skip_nbt_payload(buf, child_type)?;
+            }
+            Ok(())
+        }
+        11 => { // TAG_Int_Array
+            if buf.remaining() < 4 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let length = buf.get_i32() as usize;
+            if buf.remaining() < length * 4 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(length * 4);
+            Ok(())
+        }
+        12 => { // TAG_Long_Array
+            if buf.remaining() < 4 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let length = buf.get_i32() as usize;
+            if buf.remaining() < length * 8 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(length * 8);
+            Ok(())
+        }
+        _ => Err(ComponentReadError::InvalidData(format!("Unknown NBT tag type: {}", tag_type))),
+    }
+}
+
+/// Skip a resource location (namespace:path string)
+fn skip_resource_location(buf: &mut Bytes) -> Result<(), ComponentReadError> {
+    let _ = read_string(buf)?;
+    Ok(())
+}
+
+/// Skip a text component (JSON string)
+fn skip_text_component(buf: &mut Bytes) -> Result<(), ComponentReadError> {
+    // Text components are NBT-encoded in newer protocol versions
+    skip_nbt(buf)
+}
+
+/// Skip a holder set (either tag or list of IDs)
+fn skip_holder_set(buf: &mut Bytes) -> Result<(), ComponentReadError> {
+    let size = read_varint(buf)?;
+    if size == 0 {
+        // It's a tag reference
+        skip_resource_location(buf)?;
+    } else {
+        // It's a list of holder IDs (size - 1 entries)
+        for _ in 0..(size - 1) {
+            let _ = read_varint(buf)?;
+        }
+    }
+    Ok(())
+}
+
+/// Skip a sound reference
+fn skip_sound(buf: &mut Bytes) -> Result<(), ComponentReadError> {
+    let is_direct = read_varint(buf)? == 0;
+    if is_direct {
+        // Custom sound with full data
+        skip_resource_location(buf)?; // sound ID
+        if buf.remaining() < 4 {
+            return Err(ComponentReadError::BufferTooShort);
+        }
+        let has_range = buf.get_u8() != 0;
+        if has_range {
+            if buf.remaining() < 4 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(4); // range float
+        }
+    }
+    // Otherwise it's just a registry ID which was already read as varint
+    Ok(())
+}
+
+/// Skip an optional item stack (recursive structure)
+fn skip_optional_item_stack(buf: &mut Bytes) -> Result<(), ComponentReadError> {
+    let count = read_varint(buf)?;
+    if count <= 0 {
+        return Ok(());
+    }
+    let _ = read_varint(buf)?; // item_id
+    skip_data_component_patch(buf)
+}
+
+/// Skip a data component patch (list of components)
+pub fn skip_data_component_patch(buf: &mut Bytes) -> Result<(), ComponentReadError> {
+    let non_null_count = read_varint(buf)? as usize;
+    let null_count = read_varint(buf)? as usize;
+
+    // Skip non-null components
+    for _ in 0..non_null_count {
+        let component_id = read_varint(buf)?;
+        skip_component_value(buf, component_id)?;
+    }
+
+    // Null components are just type IDs to remove
+    for _ in 0..null_count {
+        let _ = read_varint(buf)?;
+    }
+
+    Ok(())
+}
+
+/// Skip a component value based on its type ID
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponentTypes.java
+///
+/// This function properly consumes all bytes for the component type so that
+/// subsequent components can be read correctly.
+pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), ComponentReadError> {
+    match component_id {
+        // Unit types (no data)
+        4 | 20 | 34 => { // Unbreakable, CreativeSlotLock, Glider
+            Ok(())
+        }
+
+        // IntangibleProjectile - reads empty NBT
+        22 => {
+            skip_nbt(buf)
+        }
+
+        // VarInt types
+        // Note: 93, 94, 97 are excluded as they have special Holder handling
+        1 | 2 | 3 | 12 | 19 | 31 | 44 | 46 | 61 | 71 |
+        79..=92 | 95 | 96 | 98..=101 | 102 | 103 => {
+            let _ = read_varint(buf)?;
+            Ok(())
+        }
+
+        // Raw Int types (4 bytes)
+        42 | 43 => { // DyedColor, MapColor
+            if buf.remaining() < 4 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(4);
+            Ok(())
+        }
+
+        // Float types
+        7 | 50 => { // MinimumAttackCharge, PotionDurationScale
+            if buf.remaining() < 4 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(4);
+            Ok(())
+        }
+
+        // Boolean types
+        21 => { // EnchantmentGlintOverride
+            if !buf.has_remaining() {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(1);
+            Ok(())
+        }
+
+        // NBT/CompoundTag types
+        0 | 45 | 55 | 57 | 76 | 77 => { // CustomData, MapDecorations, DebugStickState, BucketEntityData, Lock, ContainerLoot
+            skip_nbt(buf)
+        }
+
+        // ResourceLocation types
+        10 | 27 | 35 | 63 | 69 => { // ItemModel, DamageResistant, TooltipStyle, ProvidesBannerPatterns, NoteBlockSound
+            skip_resource_location(buf)
+        }
+
+        // Text component types
+        6 | 9 => { // CustomName, ItemName
+            skip_text_component(buf)
+        }
+
+        // Lore - list of text components
+        11 => {
+            let count = read_varint(buf)? as usize;
+            for _ in 0..count {
+                skip_text_component(buf)?;
+            }
+            Ok(())
+        }
+
+        // UseEffects
+        5 => {
+            if buf.remaining() < 6 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(1 + 1 + 4); // canSprint + interactVibrations + speedMultiplier
+            Ok(())
+        }
+
+        // DamageType - Holder<Key>
+        8 => {
+            if !buf.has_remaining() {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let is_id = buf.get_u8() != 0;
+            if is_id {
+                let _ = read_varint(buf)?;
+            } else {
+                skip_resource_location(buf)?;
+            }
+            Ok(())
+        }
+
+        // Enchantments, StoredEnchantments
+        13 | 41 => {
+            let count = read_varint(buf)? as usize;
+            for _ in 0..count {
+                let _ = read_varint(buf)?; // enchantment ID
+                let _ = read_varint(buf)?; // level
+            }
+            Ok(())
+        }
+
+        // AdventureModePredicate (CanPlaceOn, CanBreak)
+        14 | 15 => {
+            let predicate_count = read_varint(buf)? as usize;
+            for _ in 0..predicate_count {
+                // BlockPredicate
+                // Optional HolderSet
+                if !buf.has_remaining() {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                let has_blocks = buf.get_u8() != 0;
+                if has_blocks {
+                    skip_holder_set(buf)?;
+                }
+                // Optional properties list
+                if !buf.has_remaining() {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                let has_properties = buf.get_u8() != 0;
+                if has_properties {
+                    let prop_count = read_varint(buf)? as usize;
+                    for _ in 0..prop_count {
+                        let _ = read_string(buf)?; // name
+                        if !buf.has_remaining() {
+                            return Err(ComponentReadError::BufferTooShort);
+                        }
+                        let is_exact = buf.get_u8() != 0;
+                        if is_exact {
+                            let _ = read_string(buf)?; // value
+                        } else {
+                            let _ = read_string(buf)?; // min
+                            let _ = read_string(buf)?; // max
+                        }
+                    }
+                }
+                // Optional NBT
+                if !buf.has_remaining() {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                let has_nbt = buf.get_u8() != 0;
+                if has_nbt {
+                    skip_nbt(buf)?;
+                }
+                // DataComponentMatchers
+                skip_data_component_matchers(buf)?;
+            }
+            Ok(())
+        }
+
+        // AttributeModifiers
+        16 => {
+            let modifier_count = read_varint(buf)? as usize;
+            for _ in 0..modifier_count {
+                let _ = read_varint(buf)?; // attribute ID
+                // AttributeModifier
+                skip_resource_location(buf)?; // ID
+                if buf.remaining() < 8 {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                buf.advance(8); // amount (double)
+                let _ = read_varint(buf)?; // operation
+                let _ = read_varint(buf)?; // slot
+            }
+            Ok(())
+        }
+
+        // CustomModelData
+        17 => {
+            // List of floats
+            let float_count = read_varint(buf)? as usize;
+            if buf.remaining() < float_count * 4 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(float_count * 4);
+            // List of booleans
+            let bool_count = read_varint(buf)? as usize;
+            if buf.remaining() < bool_count {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(bool_count);
+            // List of strings
+            let string_count = read_varint(buf)? as usize;
+            for _ in 0..string_count {
+                let _ = read_string(buf)?;
+            }
+            // List of colors (int)
+            let color_count = read_varint(buf)? as usize;
+            if buf.remaining() < color_count * 4 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(color_count * 4);
+            Ok(())
+        }
+
+        // TooltipDisplay
+        18 => {
+            if !buf.has_remaining() {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(1); // hideTooltip
+            let hidden_count = read_varint(buf)? as usize;
+            for _ in 0..hidden_count {
+                let _ = read_varint(buf)?; // component type ID
+            }
+            Ok(())
+        }
+
+        // Food
+        23 => {
+            let _ = read_varint(buf)?; // nutrition
+            if buf.remaining() < 4 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(4); // saturation (float)
+            if !buf.has_remaining() {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(1); // canAlwaysEat
+            Ok(())
+        }
+
+        // Consumable
+        24 => {
+            if buf.remaining() < 4 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(4); // consumeSeconds (float)
+            let _ = read_varint(buf)?; // animation
+            skip_sound(buf)?; // sound
+            if !buf.has_remaining() {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(1); // hasConsumeParticles
+            // List of consume effects
+            let effect_count = read_varint(buf)? as usize;
+            for _ in 0..effect_count {
+                skip_consume_effect(buf)?;
+            }
+            Ok(())
+        }
+
+        // UseRemainder
+        25 => {
+            skip_optional_item_stack(buf)
+        }
+
+        // UseCooldown
+        26 => {
+            if buf.remaining() < 4 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(4); // seconds (float)
+            // Optional cooldown group
+            if !buf.has_remaining() {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let has_group = buf.get_u8() != 0;
+            if has_group {
+                skip_resource_location(buf)?;
+            }
+            Ok(())
+        }
+
+        // Tool
+        28 => {
+            let rule_count = read_varint(buf)? as usize;
+            for _ in 0..rule_count {
+                skip_holder_set(buf)?; // blocks
+                // Optional speed
+                if !buf.has_remaining() {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                let has_speed = buf.get_u8() != 0;
+                if has_speed {
+                    if buf.remaining() < 4 {
+                        return Err(ComponentReadError::BufferTooShort);
+                    }
+                    buf.advance(4);
+                }
+                // Optional correctForDrops
+                if !buf.has_remaining() {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                let has_correct = buf.get_u8() != 0;
+                if has_correct {
+                    buf.advance(1);
+                }
+            }
+            if buf.remaining() < 5 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(4); // defaultMiningSpeed (float)
+            let _ = read_varint(buf)?; // damagePerBlock
+            if !buf.has_remaining() {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(1); // canDestroyBlocksInCreative
+            Ok(())
+        }
+
+        // Weapon
+        29 => {
+            let _ = read_varint(buf)?; // damagePerAttack
+            if !buf.has_remaining() {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(1); // disableBlockingForSeconds
+            Ok(())
+        }
+
+        // AttackRange
+        30 => {
+            if buf.remaining() < 8 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(8); // attackRange + attackRangeMelee
+            Ok(())
+        }
+
+        // Equippable
+        32 => {
+            let _ = read_varint(buf)?; // slot
+            skip_sound(buf)?; // equipSound
+            // Optional model
+            if !buf.has_remaining() {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let has_model = buf.get_u8() != 0;
+            if has_model {
+                skip_resource_location(buf)?;
+            }
+            // Optional cameraOverlay
+            if !buf.has_remaining() {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let has_overlay = buf.get_u8() != 0;
+            if has_overlay {
+                skip_resource_location(buf)?;
+            }
+            // Optional allowedEntities
+            if !buf.has_remaining() {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let has_allowed = buf.get_u8() != 0;
+            if has_allowed {
+                skip_holder_set(buf)?;
+            }
+            if buf.remaining() < 5 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(5); // dispensable + swappable + damageOnHurt + equipOnInteract + canBeSheared
+            Ok(())
+        }
+
+        // Repairable
+        33 => {
+            skip_holder_set(buf)
+        }
+
+        // DeathProtection - list of consume effects
+        36 => {
+            let count = read_varint(buf)? as usize;
+            for _ in 0..count {
+                skip_consume_effect(buf)?;
+            }
+            Ok(())
+        }
+
+        // BlocksAttacks
+        37 => {
+            if buf.remaining() < 4 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(4); // blockDelaySeconds (float)
+            if buf.remaining() < 4 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(4); // disableCooldownScale (float)
+            // DamageReduction list
+            let reduction_count = read_varint(buf)? as usize;
+            for _ in 0..reduction_count {
+                if buf.remaining() < 8 {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                buf.advance(8); // horizontalBlockingAngle + base
+                if !buf.has_remaining() {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                let has_factor = buf.get_u8() != 0;
+                if has_factor {
+                    if buf.remaining() < 4 {
+                        return Err(ComponentReadError::BufferTooShort);
+                    }
+                    buf.advance(4);
+                }
+                // Optional HolderSet
+                if !buf.has_remaining() {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                let has_type = buf.get_u8() != 0;
+                if has_type {
+                    skip_holder_set(buf)?;
+                }
+            }
+            // ItemDamageFunction
+            if buf.remaining() < 4 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(4); // thresholdBase
+            if !buf.has_remaining() {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let has_threshold_factor = buf.get_u8() != 0;
+            if has_threshold_factor {
+                if buf.remaining() < 4 {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                buf.advance(4);
+            }
+            // Optional blockedSound
+            if !buf.has_remaining() {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let has_sound = buf.get_u8() != 0;
+            if has_sound {
+                skip_sound(buf)?;
+            }
+            // Optional disabledSound
+            if !buf.has_remaining() {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let has_disabled_sound = buf.get_u8() != 0;
+            if has_disabled_sound {
+                skip_sound(buf)?;
+            }
+            // bypassedBy Optional HolderSet
+            if !buf.has_remaining() {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let has_bypassed = buf.get_u8() != 0;
+            if has_bypassed {
+                skip_holder_set(buf)?;
+            }
+            Ok(())
+        }
+
+        // PiercingWeapon
+        38 => {
+            // Optional HolderSet
+            if !buf.has_remaining() {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let has_holder_set = buf.get_u8() != 0;
+            if has_holder_set {
+                skip_holder_set(buf)?;
+            }
+            Ok(())
+        }
+
+        // KineticWeapon
+        39 => {
+            if buf.remaining() < 4 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(4); // damagePerSpeedTick
+            Ok(())
+        }
+
+        // SwingAnimation
+        40 => {
+            if buf.remaining() < 4 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(4); // speedFactor
+            Ok(())
+        }
+
+        // ChargedProjectiles, BundleContents, Container - list of ItemStack
+        47 | 48 | 73 => {
+            let count = read_varint(buf)? as usize;
+            for _ in 0..count {
+                skip_optional_item_stack(buf)?;
+            }
+            Ok(())
+        }
+
+        // PotionContents
+        49 => {
+            // Optional potion ID
+            if !buf.has_remaining() {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let has_potion = buf.get_u8() != 0;
+            if has_potion {
+                let _ = read_varint(buf)?;
+            }
+            // Optional custom color
+            if !buf.has_remaining() {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let has_color = buf.get_u8() != 0;
+            if has_color {
+                if buf.remaining() < 4 {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                buf.advance(4);
+            }
+            // Custom effects list
+            let effect_count = read_varint(buf)? as usize;
+            for _ in 0..effect_count {
+                skip_mob_effect_instance(buf)?;
+            }
+            // Optional custom name
+            if !buf.has_remaining() {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let has_name = buf.get_u8() != 0;
+            if has_name {
+                let _ = read_string(buf)?;
+            }
+            Ok(())
+        }
+
+        // SuspiciousStewEffects
+        51 => {
+            let count = read_varint(buf)? as usize;
+            for _ in 0..count {
+                let _ = read_varint(buf)?; // effect ID
+                let _ = read_varint(buf)?; // duration
+            }
+            Ok(())
+        }
+
+        // WritableBookContent
+        52 => {
+            let page_count = read_varint(buf)? as usize;
+            for _ in 0..page_count {
+                let _ = read_string(buf)?; // raw
+                // Optional filtered
+                if !buf.has_remaining() {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                let has_filtered = buf.get_u8() != 0;
+                if has_filtered {
+                    let _ = read_string(buf)?;
+                }
+            }
+            Ok(())
+        }
+
+        // WrittenBookContent
+        53 => {
+            // Title filterable
+            let _ = read_string(buf)?;
+            if !buf.has_remaining() {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let has_filtered_title = buf.get_u8() != 0;
+            if has_filtered_title {
+                let _ = read_string(buf)?;
+            }
+            // Author
+            let _ = read_string(buf)?;
+            // Generation
+            let _ = read_varint(buf)?;
+            // Pages (filterable text components)
+            let page_count = read_varint(buf)? as usize;
+            for _ in 0..page_count {
+                skip_text_component(buf)?; // raw
+                if !buf.has_remaining() {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                let has_filtered = buf.get_u8() != 0;
+                if has_filtered {
+                    skip_text_component(buf)?;
+                }
+            }
+            // Resolved
+            if !buf.has_remaining() {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(1);
+            Ok(())
+        }
+
+        // Trim
+        54 => {
+            // Holder<TrimMaterial>
+            let material_id = read_varint(buf)?;
+            if material_id == 0 {
+                // Custom trim material
+                skip_resource_location(buf)?; // assetName
+                let _ = read_varint(buf)?; // ingredient
+                if buf.remaining() < 4 {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                buf.advance(4); // itemModelIndex
+                // override armor materials map
+                let override_count = read_varint(buf)? as usize;
+                for _ in 0..override_count {
+                    let _ = read_varint(buf)?; // armor type
+                    let _ = read_string(buf)?; // asset name
+                }
+                skip_text_component(buf)?; // description
+            }
+            // Holder<TrimPattern>
+            let pattern_id = read_varint(buf)?;
+            if pattern_id == 0 {
+                // Custom trim pattern
+                skip_resource_location(buf)?; // assetId
+                let _ = read_varint(buf)?; // templateItem
+                skip_text_component(buf)?; // description
+                if !buf.has_remaining() {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                buf.advance(1); // decal
+            }
+            Ok(())
+        }
+
+        // EntityData
+        56 => {
+            // TypedEntityData<EntityType>
+            let _ = read_varint(buf)?; // entity type
+            skip_nbt(buf) // data
+        }
+
+        // BlockEntityData
+        58 => {
+            // TypedEntityData<BlockEntityType>
+            let _ = read_varint(buf)?; // block entity type
+            skip_nbt(buf) // data
+        }
+
+        // Instrument
+        59 => {
+            // Holder<Instrument>
+            let holder_id = read_varint(buf)?;
+            if holder_id == 0 {
+                // Custom instrument
+                skip_sound(buf)?; // soundEvent
+                if buf.remaining() < 4 {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                buf.advance(4); // useDuration (float)
+                if buf.remaining() < 4 {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                buf.advance(4); // range (float)
+                skip_text_component(buf)?; // description
+            }
+            Ok(())
+        }
+
+        // ProvidesTrimMaterial
+        60 => {
+            skip_resource_location(buf)
+        }
+
+        // JukeboxPlayable
+        62 => {
+            // Holder<JukeboxSong>
+            let holder_id = read_varint(buf)?;
+            if holder_id == 0 {
+                // Custom song
+                skip_sound(buf)?; // soundEvent
+                skip_text_component(buf)?; // description
+                if buf.remaining() < 8 {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                buf.advance(8); // lengthInSeconds (float) + comparatorOutput (int)
+            }
+            Ok(())
+        }
+
+        // Recipes (NbtList)
+        64 => {
+            skip_nbt(buf)
+        }
+
+        // LodestoneTracker
+        65 => {
+            // Optional GlobalPos
+            if !buf.has_remaining() {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let has_target = buf.get_u8() != 0;
+            if has_target {
+                skip_resource_location(buf)?; // dimension
+                if buf.remaining() < 8 {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                buf.advance(8); // position (long)
+            }
+            // tracked
+            if !buf.has_remaining() {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(1);
+            Ok(())
+        }
+
+        // FireworkExplosion
+        66 => {
+            let _ = read_varint(buf)?; // shape
+            // Colors (int array)
+            let color_count = read_varint(buf)? as usize;
+            if buf.remaining() < color_count * 4 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(color_count * 4);
+            // Fade colors
+            let fade_count = read_varint(buf)? as usize;
+            if buf.remaining() < fade_count * 4 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(fade_count * 4);
+            // hasTrail + hasTwinkle
+            if buf.remaining() < 2 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(2);
+            Ok(())
+        }
+
+        // Fireworks
+        67 => {
+            let _ = read_varint(buf)?; // flightDuration
+            let explosion_count = read_varint(buf)? as usize;
+            for _ in 0..explosion_count {
+                skip_component_value(buf, 66)?; // FireworkExplosion
+            }
+            Ok(())
+        }
+
+        // Profile
+        68 => {
+            // Optional name
+            if !buf.has_remaining() {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let has_name = buf.get_u8() != 0;
+            if has_name {
+                let _ = read_string(buf)?;
+            }
+            // Optional UUID
+            if !buf.has_remaining() {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let has_uuid = buf.get_u8() != 0;
+            if has_uuid {
+                if buf.remaining() < 16 {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                buf.advance(16);
+            }
+            // Properties list
+            let prop_count = read_varint(buf)? as usize;
+            for _ in 0..prop_count {
+                let _ = read_string(buf)?; // name
+                let _ = read_string(buf)?; // value
+                // Optional signature
+                if !buf.has_remaining() {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                let has_sig = buf.get_u8() != 0;
+                if has_sig {
+                    let _ = read_string(buf)?;
+                }
+            }
+            Ok(())
+        }
+
+        // BannerPatterns
+        70 => {
+            let count = read_varint(buf)? as usize;
+            for _ in 0..count {
+                // Holder<BannerPattern>
+                let holder_id = read_varint(buf)?;
+                if holder_id == 0 {
+                    // Custom pattern
+                    skip_resource_location(buf)?; // assetId
+                    let _ = read_string(buf)?; // translationKey
+                }
+                let _ = read_varint(buf)?; // color
+            }
+            Ok(())
+        }
+
+        // PotDecorations
+        72 => {
+            let count = read_varint(buf)? as usize;
+            for _ in 0..count {
+                let _ = read_varint(buf)?;
+            }
+            Ok(())
+        }
+
+        // BlockState
+        74 => {
+            let prop_count = read_varint(buf)? as usize;
+            for _ in 0..prop_count {
+                let _ = read_string(buf)?; // name
+                let _ = read_string(buf)?; // value
+            }
+            Ok(())
+        }
+
+        // Bees
+        75 => {
+            let count = read_varint(buf)? as usize;
+            for _ in 0..count {
+                skip_nbt(buf)?; // entityData
+                let _ = read_varint(buf)?; // ticksInHive
+                let _ = read_varint(buf)?; // minTicksInHive
+            }
+            Ok(())
+        }
+
+        // BreakSound
+        78 => {
+            skip_sound(buf)
+        }
+
+        // ChickenVariant, ZombieNautilusVariant - Holder<Key>
+        93 | 94 => {
+            let holder_id = read_varint(buf)?;
+            if holder_id == 0 {
+                skip_resource_location(buf)?;
+            }
+            Ok(())
+        }
+
+        // PaintingVariant - Holder<PaintingVariant>
+        97 => {
+            let holder_id = read_varint(buf)?;
+            if holder_id == 0 {
+                // Custom painting
+                let _ = read_varint(buf)?; // width
+                let _ = read_varint(buf)?; // height
+                skip_resource_location(buf)?; // assetId
+                // Optional title
+                if !buf.has_remaining() {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                let has_title = buf.get_u8() != 0;
+                if has_title {
+                    skip_text_component(buf)?;
+                }
+                // Optional author
+                if !buf.has_remaining() {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                let has_author = buf.get_u8() != 0;
+                if has_author {
+                    skip_text_component(buf)?;
+                }
+            }
+            Ok(())
+        }
+
+        // Unknown component - cannot skip properly
+        _ => {
+            Err(ComponentReadError::UnknownComponentType(component_id))
+        }
+    }
+}
+
+/// Skip a consume effect
+fn skip_consume_effect(buf: &mut Bytes) -> Result<(), ComponentReadError> {
+    let effect_type = read_varint(buf)?;
+    match effect_type {
+        0 => { // ApplyStatusEffects
+            let count = read_varint(buf)? as usize;
+            for _ in 0..count {
+                skip_mob_effect_instance(buf)?;
+            }
+            if buf.remaining() < 4 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(4); // probability (float)
+        }
+        1 => { // RemoveStatusEffects
+            skip_holder_set(buf)?;
+        }
+        2 => { // ClearAllStatusEffects
+            // No data
+        }
+        3 => { // TeleportRandomly
+            if buf.remaining() < 4 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            buf.advance(4); // diameter (float)
+        }
+        4 => { // PlaySound
+            skip_sound(buf)?;
+        }
+        _ => {
+            return Err(ComponentReadError::InvalidData(format!("Unknown consume effect type: {}", effect_type)));
+        }
+    }
+    Ok(())
+}
+
+/// Skip a mob effect instance
+fn skip_mob_effect_instance(buf: &mut Bytes) -> Result<(), ComponentReadError> {
+    let _ = read_varint(buf)?; // effect ID
+    skip_mob_effect_details(buf)
+}
+
+/// Skip mob effect details
+fn skip_mob_effect_details(buf: &mut Bytes) -> Result<(), ComponentReadError> {
+    let _ = read_varint(buf)?; // amplifier
+    let _ = read_varint(buf)?; // duration
+    if buf.remaining() < 2 {
+        return Err(ComponentReadError::BufferTooShort);
+    }
+    buf.advance(2); // ambient + showParticles
+    if !buf.has_remaining() {
+        return Err(ComponentReadError::BufferTooShort);
+    }
+    buf.advance(1); // showIcon
+    // Optional hidden effect (recursive)
+    if !buf.has_remaining() {
+        return Err(ComponentReadError::BufferTooShort);
+    }
+    let has_hidden = buf.get_u8() != 0;
+    if has_hidden {
+        skip_mob_effect_details(buf)?;
+    }
+    Ok(())
+}
+
+/// Skip data component matchers
+fn skip_data_component_matchers(buf: &mut Bytes) -> Result<(), ComponentReadError> {
+    // Exact matchers (component patch)
+    let exact_count = read_varint(buf)? as usize;
+    for _ in 0..exact_count {
+        let component_id = read_varint(buf)?;
+        skip_component_value(buf, component_id)?;
+    }
+    // Partial matchers (NBT predicates)
+    let partial_count = read_varint(buf)? as usize;
+    for _ in 0..partial_count {
+        if !buf.has_remaining() {
+            return Err(ComponentReadError::BufferTooShort);
+        }
+        buf.advance(1); // isPredicate
+        let _ = read_varint(buf)?; // component ID
+        skip_nbt(buf)?; // NBT predicate
+    }
+    Ok(())
 }
 
 #[cfg(test)]

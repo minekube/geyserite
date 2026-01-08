@@ -8,14 +8,8 @@
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// Java reset score packet
-#[derive(Debug, Clone)]
-pub struct ClientboundResetScorePacket {
-    /// Score owner (player name or entity name)
-    pub owner: String,
-    /// Objective name (None means reset from all objectives)
-    pub objective: Option<String>,
-}
+// Re-export protocol packet for java_handler
+pub use geyserite_protocol_java::packets::ClientboundResetScorePacket;
 
 /// Translator for Java reset score packets
 pub struct JavaResetScoreTranslator;

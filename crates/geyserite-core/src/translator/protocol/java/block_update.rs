@@ -9,7 +9,10 @@
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// A block position entry
+// Re-export protocol types for use by java_handler
+pub use geyserite_protocol_java::packets::ClientboundBlockUpdatePacket;
+
+/// A block position entry (internal type for update logic)
 #[derive(Debug, Clone, Copy)]
 pub struct BlockPosition {
     pub x: i32,
@@ -21,22 +24,28 @@ impl BlockPosition {
     pub fn new(x: i32, y: i32, z: i32) -> Self {
         Self { x, y, z }
     }
+
+    /// Convert from protocol BlockPos
+    pub fn from_protocol(pos: &geyserite_protocol_java::packets::BlockPos) -> Self {
+        Self {
+            x: pos.x,
+            y: pos.y,
+            z: pos.z,
+        }
+    }
 }
 
-/// A block state entry containing position and block ID
-#[derive(Debug, Clone)]
+/// A block change entry used in section updates
+#[derive(Debug, Clone, Copy)]
 pub struct BlockEntry {
-    /// Block position
     pub position: BlockPosition,
-    /// Java block state ID
     pub block: i32,
 }
 
-/// Packet for updating a single block
-#[derive(Debug, Clone)]
-pub struct ClientboundBlockUpdatePacket {
-    /// The block entry containing position and new state
-    pub entry: BlockEntry,
+impl BlockEntry {
+    pub fn new(position: BlockPosition, block: i32) -> Self {
+        Self { position, block }
+    }
 }
 
 /// Translator for Java block update packets
@@ -44,7 +53,7 @@ pub struct JavaBlockUpdateTranslator;
 
 impl PacketTranslator<ClientboundBlockUpdatePacket> for JavaBlockUpdateTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundBlockUpdatePacket) {
-        let pos = &packet.entry.position;
+        let pos = BlockPosition::from_protocol(&packet.entry.position);
         let java_block_state = packet.entry.block;
 
         tracing::trace!(
@@ -52,30 +61,44 @@ impl PacketTranslator<ClientboundBlockUpdatePacket> for JavaBlockUpdateTranslato
             pos.x, pos.y, pos.z, java_block_state
         );
 
-        // Update the chunk cache with the new block state
-        {
-            let mut chunk_cache = session.chunk_cache().write();
-            chunk_cache.set_block_at(pos.x, pos.y, pos.z, java_block_state);
-        }
-
-        // Convert Java block state to Bedrock block ID
-        let bedrock_block_id = java_to_bedrock_block(java_block_state);
-
-        // Send UpdateBlockPacket to Bedrock client (layer 0 - main block)
-        send_update_block_packet(session, pos, bedrock_block_id);
-
-        // Send waterlogged layer update (layer 1 - liquid)
-        // This handles waterlogged blocks by placing water in the liquid layer
-        send_waterlogged_update(session, pos, java_block_state);
+        // Update block using shared logic
+        update_block(session, &pos, java_block_state);
 
         // Check for block place sound
         // This is needed because Bedrock expects the client to play sounds
         // but Java servers don't send them for player-placed blocks
-        check_place_sound(session, &packet);
+        check_place_sound(session, &pos, java_block_state);
 
         // Check for block interaction sounds
-        check_interact_sound(session, &packet);
+        check_interact_sound(session, &pos, java_block_state);
     }
+}
+
+/// Update a block at the given position
+///
+/// This is the core block update logic shared between single block updates
+/// and section block updates. It:
+/// 1. Updates the chunk cache with the new block state
+/// 2. Sends the main block layer update to Bedrock
+/// 3. Sends the waterlogged layer update if applicable
+///
+/// Based on Java Geyser's WorldCache.updateServerCorrectBlockState() -> ChunkUtils.updateBlock()
+pub fn update_block(session: &GeyserSession, pos: &BlockPosition, java_block_state: i32) {
+    // Update the chunk cache with the new block state
+    {
+        let mut chunk_cache = session.chunk_cache().write();
+        chunk_cache.set_block_at(pos.x, pos.y, pos.z, java_block_state);
+    }
+
+    // Convert Java block state to Bedrock block ID
+    let bedrock_block_id = java_to_bedrock_block(java_block_state);
+
+    // Send UpdateBlockPacket to Bedrock client (layer 0 - main block)
+    send_update_block_packet(session, pos, bedrock_block_id);
+
+    // Send waterlogged layer update (layer 1 - liquid)
+    // This handles waterlogged blocks by placing water in the liquid layer
+    send_waterlogged_update(session, pos, java_block_state);
 }
 
 /// Convert Java block state ID to Bedrock block runtime ID
@@ -151,7 +174,7 @@ fn send_waterlogged_update(
 /// generate them client-side when we detect the block placement.
 ///
 /// Based on JavaBlockUpdateTranslator.checkPlaceSound()
-fn check_place_sound(session: &GeyserSession, packet: &ClientboundBlockUpdatePacket) {
+fn check_place_sound(session: &GeyserSession, pos: &BlockPosition, java_block_state: i32) {
     use bedrock_protocol_rs::packet::{
         sound_events, Vector3f, LevelSoundEventPacket,
     };
@@ -159,11 +182,9 @@ fn check_place_sound(session: &GeyserSession, packet: &ClientboundBlockUpdatePac
     // Check if we have a pending block place
     let last_place_pos = session.last_block_place_position();
     let last_place_pos = match last_place_pos {
-        Some(pos) => pos,
+        Some(p) => p,
         None => return,
     };
-
-    let pos = &packet.entry.position;
 
     // Check if the position matches
     if last_place_pos.0 != pos.x || last_place_pos.1 != pos.y || last_place_pos.2 != pos.z {
@@ -175,14 +196,39 @@ fn check_place_sound(session: &GeyserSession, packet: &ClientboundBlockUpdatePac
     let last_item_id = session.last_block_placed_item_id();
 
     // Get the item ID from the placed block state
-    // For now, we'll do a simplified check - just verify we had an item recorded
-    let placed_item_matches = if let Some(_held_item_id) = last_item_id {
-        // In a full implementation, we would:
-        // 1. Look up the block state -> block type mapping
-        // 2. Get the block's item form
-        // 3. Compare the Java item ID
-        // For now, assume a match if we have both positions matching
-        true
+    // Check if the held item matches the placed block's item form
+    let placed_item_matches = if let Some(held_item_id) = last_item_id {
+        // Look up the block state to get its item form
+        // Based on Java: BlockState.of(block).block().asItem()
+        use crate::registry::BlockRegistries;
+        if let Some(mappings) = BlockRegistries::get_default_mappings() {
+            // Get the block's item ID from its block state
+            // The block's item form typically has the same base identifier
+            let bedrock_block = mappings.get_bedrock_block(java_block_state);
+            let block_id = &bedrock_block.identifier;
+
+            // Extract the base block name without properties
+            let base_name = if let Some(bracket_pos) = block_id.find('[') {
+                &block_id[..bracket_pos]
+            } else {
+                block_id.as_str()
+            };
+
+            // Get the item mapping for this block
+            // Most blocks have an item with the same identifier
+            if let Some(item_mappings) = crate::registry::ItemRegistries::get_default_mappings() {
+                if let Some(item) = item_mappings.get_by_identifier(base_name) {
+                    item.java_id == held_item_id
+                } else {
+                    // No item mapping found, assume match for common blocks
+                    true
+                }
+            } else {
+                true
+            }
+        } else {
+            true
+        }
     } else {
         false
     };
@@ -194,7 +240,7 @@ fn check_place_sound(session: &GeyserSession, packet: &ClientboundBlockUpdatePac
     }
 
     // Get the Bedrock block ID for the sound extra data
-    let bedrock_block_id = java_to_bedrock_block(packet.entry.block);
+    let bedrock_block_id = java_to_bedrock_block(java_block_state);
 
     // Send the place sound packet
     let sound_packet = LevelSoundEventPacket {
@@ -227,7 +273,7 @@ fn check_place_sound(session: &GeyserSession, packet: &ClientboundBlockUpdatePac
 /// Some blocks (like doors, trapdoors, buttons) make sounds when interacted with.
 ///
 /// Based on JavaBlockUpdateTranslator.checkInteract() and BlockSoundInteractionTranslator
-fn check_interact_sound(session: &GeyserSession, packet: &ClientboundBlockUpdatePacket) {
+fn check_interact_sound(session: &GeyserSession, pos: &BlockPosition, java_block_state: i32) {
     use bedrock_protocol_rs::packet::{Vector3f, LevelSoundEventPacket};
 
     // Check if player is interacting
@@ -236,7 +282,6 @@ fn check_interact_sound(session: &GeyserSession, packet: &ClientboundBlockUpdate
     }
 
     let last_interact_pos = session.last_interaction_block_position();
-    let pos = &packet.entry.position;
 
     // Check if the position matches
     if last_interact_pos.0 != pos.x || last_interact_pos.1 != pos.y || last_interact_pos.2 != pos.z
@@ -247,13 +292,9 @@ fn check_interact_sound(session: &GeyserSession, packet: &ClientboundBlockUpdate
     // Clear interaction state
     session.set_interacting(false);
 
-    // Determine what sound to play based on block type
-    // This is a simplified version - full implementation would use block state registry
-    let java_block_state = packet.entry.block;
-
     // Get the sound to play based on the block type
     // In Java, this is handled by BlockSoundInteractionTranslator implementations
-    // For now, we use common patterns from block state IDs
+    // We parse block state properties (open, powered) from the block identifier
     let sound = get_interaction_sound(java_block_state);
 
     if let Some(sound_id) = sound {
@@ -279,6 +320,30 @@ fn check_interact_sound(session: &GeyserSession, packet: &ClientboundBlockUpdate
     }
 }
 
+/// Parse block state properties from a block identifier
+///
+/// Block identifiers can contain properties in brackets, e.g.:
+/// "minecraft:oak_door[facing=north,half=upper,hinge=left,open=true,powered=false]"
+///
+/// Returns a HashMap of property name -> value pairs.
+fn parse_block_properties(identifier: &str) -> std::collections::HashMap<&str, &str> {
+    let mut properties = std::collections::HashMap::new();
+
+    // Find the properties section in brackets
+    if let Some(start) = identifier.find('[') {
+        if let Some(end) = identifier.find(']') {
+            let props_str = &identifier[start + 1..end];
+            for prop in props_str.split(',') {
+                if let Some((key, value)) = prop.split_once('=') {
+                    properties.insert(key.trim(), value.trim());
+                }
+            }
+        }
+    }
+
+    properties
+}
+
 /// Get the interaction sound for a block state
 ///
 /// Returns the sound event ID to play, or None if no sound should be played.
@@ -301,24 +366,52 @@ fn get_interaction_sound(java_block_state: i32) -> Option<u32> {
     };
 
     // If we have a block identifier, check what sound to play
-    if let Some(id) = block_identifier {
-        // Check for openable blocks (doors, trapdoors, fence gates)
-        if id.contains("door") && !id.contains("trapdoor") {
-            // Regular doors
-            // In a full implementation, we'd check the "open" property to determine
-            // if it's opening or closing. For now, return DOOR_OPEN.
-            return Some(sound_events::DOOR_OPEN);
-        }
-        if id.contains("trapdoor") {
-            return Some(sound_events::TRAPDOOR_OPEN);
-        }
-        if id.contains("fence_gate") {
-            return Some(sound_events::FENCE_GATE_OPEN);
+    if let Some(ref id) = block_identifier {
+        // Skip iron doors/trapdoors - they don't make these sounds
+        if id.contains("iron_door") || id.contains("iron_trapdoor") {
+            return None;
         }
 
+        // Parse block properties to check "open" state
+        let properties = parse_block_properties(id);
+        let is_open = properties.get("open").map(|v| *v == "true").unwrap_or(false);
+
+        // Check for openable blocks (doors, trapdoors, fence gates)
+        // Based on OpenableSoundInteractionTranslator
+        if id.contains("_door") && !id.contains("trapdoor") {
+            // Regular doors
+            return Some(if is_open {
+                sound_events::DOOR_OPEN
+            } else {
+                sound_events::DOOR_CLOSE
+            });
+        }
+        if id.contains("trapdoor") {
+            return Some(if is_open {
+                sound_events::TRAPDOOR_OPEN
+            } else {
+                sound_events::TRAPDOOR_CLOSE
+            });
+        }
+        if id.contains("fence_gate") {
+            return Some(if is_open {
+                sound_events::FENCE_GATE_OPEN
+            } else {
+                sound_events::FENCE_GATE_CLOSE
+            });
+        }
+
+        // Parse "powered" property for levers and buttons
+        let is_powered = properties.get("powered").map(|v| *v == "true").unwrap_or(false);
+
         // Levers and buttons use POWER_ON/POWER_OFF
+        // Based on LeverSoundInteractionTranslator and ButtonSoundInteractionTranslator
         if id.contains("lever") || id.contains("button") {
-            return Some(sound_events::POWER_ON);
+            return Some(if is_powered {
+                sound_events::POWER_ON
+            } else {
+                sound_events::POWER_OFF
+            });
         }
     }
 
@@ -353,5 +446,35 @@ mod tests {
     #[test]
     fn test_java_to_bedrock_air() {
         assert_eq!(java_to_bedrock_block(0), 0);
+    }
+
+    #[test]
+    fn test_parse_block_properties_empty() {
+        let props = parse_block_properties("minecraft:stone");
+        assert!(props.is_empty());
+    }
+
+    #[test]
+    fn test_parse_block_properties_single() {
+        let props = parse_block_properties("minecraft:lever[powered=true]");
+        assert_eq!(props.get("powered"), Some(&"true"));
+    }
+
+    #[test]
+    fn test_parse_block_properties_multiple() {
+        let props = parse_block_properties(
+            "minecraft:oak_door[facing=north,half=upper,hinge=left,open=true,powered=false]"
+        );
+        assert_eq!(props.get("facing"), Some(&"north"));
+        assert_eq!(props.get("half"), Some(&"upper"));
+        assert_eq!(props.get("hinge"), Some(&"left"));
+        assert_eq!(props.get("open"), Some(&"true"));
+        assert_eq!(props.get("powered"), Some(&"false"));
+    }
+
+    #[test]
+    fn test_parse_block_properties_open_false() {
+        let props = parse_block_properties("minecraft:iron_trapdoor[open=false]");
+        assert_eq!(props.get("open"), Some(&"false"));
     }
 }

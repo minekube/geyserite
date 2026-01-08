@@ -96,30 +96,45 @@ impl PacketTranslator<ServerboundInteractPacket> for BedrockInteractTranslator {
                 session.set_steering_left(false);
                 session.set_steering_right(false);
 
-                // The Bedrock client dismounts on its end. The server may not agree.
-                // If server doesn't acknowledge, we need to remount the player.
-                // This is handled by setting a flag and checking after a timeout.
-                session.set_should_send_sneak(true);
+                // Check if player is currently in a vehicle
+                if let Some(vehicle_geyser_id) = player.vehicle_geyser_id() {
+                    session.set_should_send_sneak(true);
 
-                // TODO: Schedule a future to check if server acknowledged dismount
-                // If not, send SetEntityLinkPacket to re-mount the player
+                    // Schedule a check after 1 second to see if server acknowledged dismount.
+                    // The Bedrock client dismounts on its end. If the server doesn't agree
+                    // (doesn't send a SetPassengers packet removing us), we re-mount.
+                    session.schedule_dismount_check(vehicle_geyser_id);
 
-                tracing::debug!("Leave vehicle {}", packet.target_runtime_entity_id);
+                    tracing::debug!("Leave vehicle {} (scheduled remount check)", vehicle_geyser_id);
+                } else {
+                    tracing::debug!("Leave vehicle but not currently in one");
+                }
             }
             InteractAction::Mouseover => {
                 // Client is looking at entity - update interactive tag
+                // Handle the buttons for mobile - "Mount", etc; and suggestions for console - "ZL: Mount", etc
                 if packet.target_runtime_entity_id != 0 {
-                    // Set the mouseover entity for interactive tag updates
-                    drop(entity_cache); // Release read lock before write
-                    session.set_mouseover_entity(Some(packet.target_runtime_entity_id));
+                    // Look up the entity being looked at
+                    let interact_entity = entity_cache.get_entity_by_geyser_id(packet.target_runtime_entity_id);
+                    drop(entity_cache); // Release read lock
 
-                    // TODO: Update interactive tag text on the entity
-                    // entity.update_interactive_tag();
+                    session.set_mouseover_entity(interact_entity.as_ref().map(|_| packet.target_runtime_entity_id));
+
+                    if let Some(entity) = interact_entity {
+                        // Update the interactive tag text
+                        entity.update_interactive_tag(session);
+                    }
                 } else {
                     // No longer looking at any entity
-                    session.set_mouseover_entity(None);
-                    // Clear interactive tag text
-                    // player.clear_interact_text(session);
+                    drop(entity_cache); // Release read lock
+
+                    let prev_mouseover = session.mouseover_entity();
+                    if prev_mouseover.is_some() {
+                        // Clear interactive tag text
+                        session.set_mouseover_entity(None);
+                        session.player_entity().set_interact_text("");
+                        session.update_player_metadata();
+                    }
                 }
             }
             InteractAction::OpenInventory => {
@@ -127,13 +142,38 @@ impl PacketTranslator<ServerboundInteractPacket> for BedrockInteractTranslator {
                 // Check if we're riding something with an inventory
                 if let Some(vehicle_geyser_id) = player.vehicle_geyser_id() {
                     // Check entity type to determine what inventory to open
-                    // For horses, send OpenVehicleInventory
-                    session.send_player_command(PlayerState::OpenVehicleInventory);
-                    tracing::debug!("Open vehicle inventory (vehicle {})", vehicle_geyser_id);
+                    // This is for horses, llamas, chest boats, etc.
+                    // First check if the entity cache has the vehicle (need it for type checking)
+                    let entity_cache = session.entity_cache().read();
+                    if let Some(vehicle) = entity_cache.get_entity_by_geyser_id(vehicle_geyser_id) {
+                        let entity_type = vehicle.bedrock_entity_type();
+                        drop(entity_cache);
+
+                        // Horses, donkeys, mules, llamas, chest boats have openable inventories
+                        let has_inventory = entity_type.contains("horse")
+                            || entity_type.contains("donkey")
+                            || entity_type.contains("mule")
+                            || entity_type.contains("llama")
+                            || entity_type.contains("chest_boat");
+
+                        if has_inventory {
+                            session.send_player_command(PlayerState::OpenVehicleInventory);
+                            tracing::debug!("Open vehicle inventory (vehicle {} type {})", vehicle_geyser_id, entity_type);
+                        } else {
+                            tracing::trace!("Vehicle {} has no inventory (type {})", vehicle_geyser_id, entity_type);
+                        }
+                    } else {
+                        drop(entity_cache);
+                        // Vehicle not in cache but player thinks they're in one
+                        session.send_player_command(PlayerState::OpenVehicleInventory);
+                        tracing::debug!("Open vehicle inventory (vehicle {} not in cache)", vehicle_geyser_id);
+                    }
                 } else {
-                    // Not riding anything - this might be opening player inventory
-                    // TODO: Open player inventory screen
-                    tracing::debug!("Open inventory (not in vehicle)");
+                    // Not riding anything - player is opening their inventory
+                    // On Bedrock, the player inventory is always accessible via the inventory button,
+                    // there's no need to send any packet to Java - the Java server doesn't track
+                    // when the player opens their own inventory screen.
+                    tracing::trace!("Player opened inventory (no vehicle - client-side only)");
                 }
             }
             InteractAction::NpcOpen => {

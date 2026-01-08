@@ -3,13 +3,20 @@
 //! Based on MCProtocolLib's codec system.
 //! Handles packet framing, compression, and encryption.
 
+use aes::Aes128;
 use bytes::{Buf, BufMut, Bytes, BytesMut};
+use cfb8::{Decryptor, Encryptor};
+use cipher::{BlockEncryptMut, BlockDecryptMut, KeyIvInit};
 use flate2::read::{ZlibDecoder, ZlibEncoder};
 use flate2::Compression;
 use std::io::Read;
 
 use crate::error::{JavaProtocolError, Result};
 use crate::packet::{read_varint, write_varint, varint_size, RawPacket};
+
+/// Type aliases for AES-128/CFB8 ciphers
+type Aes128Cfb8Enc = Encryptor<Aes128>;
+type Aes128Cfb8Dec = Decryptor<Aes128>;
 
 /// Minimum packet size to compress (default: 256 bytes)
 pub const DEFAULT_COMPRESSION_THRESHOLD: i32 = 256;
@@ -23,12 +30,16 @@ pub const MAX_PACKET_SIZE: usize = 2 * 1024 * 1024;
 /// - Packet framing (length prefix)
 /// - Optional compression (zlib)
 /// - Optional encryption (AES/CFB8)
+///
+/// The Java protocol uses AES-128 in CFB8 mode for encryption.
+/// The 16-byte shared secret is used as both the key and the IV.
 pub struct PacketCodec {
     /// Compression threshold (-1 = disabled)
     compression_threshold: i32,
-    /// Whether encryption is enabled
-    encryption_enabled: bool,
-    // TODO: Add encryption state (AES cipher)
+    /// Encryption cipher for encoding (server->client or client->server depending on direction)
+    encryptor: Option<Aes128Cfb8Enc>,
+    /// Decryption cipher for decoding
+    decryptor: Option<Aes128Cfb8Dec>,
 }
 
 impl PacketCodec {
@@ -36,7 +47,8 @@ impl PacketCodec {
     pub fn new() -> Self {
         Self {
             compression_threshold: -1,
-            encryption_enabled: false,
+            encryptor: None,
+            decryptor: None,
         }
     }
 
@@ -50,17 +62,29 @@ impl PacketCodec {
         self.compression_threshold >= 0
     }
 
-    /// Enable encryption
+    /// Enable encryption with the given shared secret
     ///
-    /// TODO: Take encryption key and initialize cipher
-    pub fn enable_encryption(&mut self, _shared_secret: &[u8]) {
-        self.encryption_enabled = true;
-        // TODO: Initialize AES/CFB8 cipher
+    /// The shared secret must be exactly 16 bytes and is used as both
+    /// the AES-128 key and the CFB8 initialization vector.
+    ///
+    /// Based on MCProtocolLib's TcpPacketEncryptor/TcpPacketDecryptor.
+    pub fn enable_encryption(&mut self, shared_secret: &[u8]) {
+        assert!(
+            shared_secret.len() == 16,
+            "Shared secret must be 16 bytes for AES-128"
+        );
+
+        // The shared secret is used as both key and IV (per Minecraft protocol spec)
+        let key: &[u8; 16] = shared_secret.try_into().unwrap();
+        let iv: &[u8; 16] = shared_secret.try_into().unwrap();
+
+        self.encryptor = Some(Aes128Cfb8Enc::new(key.into(), iv.into()));
+        self.decryptor = Some(Aes128Cfb8Dec::new(key.into(), iv.into()));
     }
 
     /// Check if encryption is enabled
     pub fn is_encryption_enabled(&self) -> bool {
-        self.encryption_enabled
+        self.encryptor.is_some()
     }
 
     /// Encode a raw packet to bytes
@@ -74,7 +98,7 @@ impl PacketCodec {
     /// - Packet Length (VarInt): length of (Data Length + compressed data)
     /// - Data Length (VarInt): uncompressed length (0 if not compressed)
     /// - Data: compressed or uncompressed packet data
-    pub fn encode(&self, packet: &RawPacket) -> Result<Bytes> {
+    pub fn encode(&mut self, packet: &RawPacket) -> Result<Bytes> {
         let mut buf = BytesMut::new();
 
         if self.is_compression_enabled() {
@@ -83,7 +107,15 @@ impl PacketCodec {
             self.encode_uncompressed(packet, &mut buf)?;
         }
 
-        // TODO: Encrypt if enabled
+        // Encrypt if enabled
+        // CFB8 has a block size of 1 byte, so we encrypt byte by byte
+        if let Some(ref mut encryptor) = self.encryptor {
+            for byte in buf.iter_mut() {
+                let mut block = cipher::generic_array::GenericArray::from([*byte]);
+                encryptor.encrypt_block_mut(&mut block);
+                *byte = block[0];
+            }
+        }
 
         Ok(buf.freeze())
     }
@@ -142,13 +174,30 @@ impl PacketCodec {
     /// Decode a packet from bytes
     ///
     /// Returns the decoded packet and remaining bytes, or None if incomplete.
+    ///
+    /// Note: Decryption is applied to the input buffer in-place. For streaming
+    /// decryption, the caller should provide already-decrypted data or call
+    /// `decrypt_in_place` on incoming bytes before calling decode.
     pub fn decode(&self, buf: &mut BytesMut) -> Result<Option<RawPacket>> {
-        // TODO: Decrypt if enabled
-
         if self.is_compression_enabled() {
             self.decode_compressed(buf)
         } else {
             self.decode_uncompressed(buf)
+        }
+    }
+
+    /// Decrypt incoming data in-place
+    ///
+    /// Call this on raw bytes received from the network before passing to decode.
+    /// The cipher maintains state across calls for streaming decryption.
+    pub fn decrypt_in_place(&mut self, data: &mut [u8]) {
+        // CFB8 has a block size of 1 byte, so we decrypt byte by byte
+        if let Some(ref mut decryptor) = self.decryptor {
+            for byte in data.iter_mut() {
+                let mut block = cipher::generic_array::GenericArray::from([*byte]);
+                decryptor.decrypt_block_mut(&mut block);
+                *byte = block[0];
+            }
         }
     }
 

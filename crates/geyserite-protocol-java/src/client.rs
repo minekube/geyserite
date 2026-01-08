@@ -107,7 +107,7 @@ impl JavaClient {
     }
 
     /// Send a raw packet to the server
-    pub async fn send_raw(&self, packet: &RawPacket) -> Result<()> {
+    pub async fn send_raw(&mut self, packet: &RawPacket) -> Result<()> {
         let stream = self.stream.as_ref().ok_or({
             JavaProtocolError::ConnectionClosed
         })?;

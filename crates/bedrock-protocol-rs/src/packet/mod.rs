@@ -83,6 +83,7 @@ mod player_fog;
 mod player_hotbar;
 mod player_list;
 mod player_auth_input;
+mod player_enchant_options;
 mod player_location;
 mod player_skin;
 mod player_start_item_cooldown;
@@ -99,6 +100,7 @@ mod remove_volume_entity;
 mod respawn;
 mod request_chunk_radius;
 mod request_network_settings;
+mod request_permissions;
 mod resource_pack_client_response;
 mod resource_pack_stack;
 mod script_custom_event;
@@ -146,6 +148,7 @@ mod update_adventure_settings;
 mod update_attributes;
 mod update_block;
 mod update_client_input_locks;
+mod update_equip;
 mod update_soft_enum;
 mod update_trade;
 
@@ -247,11 +250,16 @@ pub use player_action::{PlayerActionPacket, PlayerActionType};
 pub use player_armor_damage::{PlayerArmorDamageFlag, PlayerArmorDamagePacket};
 pub use player_fog::PlayerFogPacket;
 pub use player_hotbar::{ContainerId, PlayerHotbarPacket};
-pub use player_list::{PlayerListPacket, PlayerListAction, PlayerListEntry};
+pub use player_list::{
+    PlayerListPacket, PlayerListAction, PlayerListEntry,
+    SerializedSkin as PlayerListSkin, AnimationData as PlayerListAnimationData,
+    PersonaPieceData as PlayerListPersonaPieceData, PersonaPieceTintData as PlayerListPersonaPieceTintData,
+};
 pub use player_auth_input::{
     ClientPlayMode, InputInteractionModel, InputMode, ItemUseTriggerType, ItemUseTransaction,
     PlayerAuthInputData, PlayerAuthInputPacket, PlayerBlockActionData,
 };
+pub use player_enchant_options::{EnchantData, EnchantOptionData, PlayerEnchantOptionsPacket};
 pub use player_location::{PlayerLocationPacket, PlayerLocationType};
 pub use player_skin::{
     AnimatedTextureType, AnimationData, AnimationExpressionType, ImageData,
@@ -269,6 +277,7 @@ pub use remove_volume_entity::RemoveVolumeEntityPacket;
 pub use respawn::{RespawnPacket, RespawnState};
 pub use request_chunk_radius::RequestChunkRadiusPacket;
 pub use request_network_settings::RequestNetworkSettingsPacket;
+pub use request_permissions::{RequestPlayerPermission, RequestPermissionsPacket};
 pub use resource_pack_client_response::{ResourcePackClientResponsePacket, ResourcePackResponse};
 pub use resource_pack_stack::{ResourcePackStackPacket, ResourcePackStackEntry, ExperimentData as StackExperimentData};
 pub use resource_pack_data_info::{ResourcePackDataInfoPacket, ResourcePackType};
@@ -327,6 +336,7 @@ pub use update_client_input_locks::{UpdateClientInputLocksPacket, input_locks};
 pub use update_soft_enum::{
     CommandEnumConstraint, CommandEnumData, SoftEnumUpdateType, UpdateSoftEnumPacket,
 };
+pub use update_equip::UpdateEquipPacket;
 pub use update_trade::{TradeContainerType, UpdateTradePacket};
 
 use std::any::Any;
@@ -450,6 +460,7 @@ pub enum BedrockPacketType {
     Emote = 138,
     NetworkSettings = 143,
     PlayerAuthInput = 144,
+    PlayerEnchantOptions = 146,
     EmoteList = 152,
     PositionTrackingDBClientRequest = 154,
     PacketViolationWarning = 156,

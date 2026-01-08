@@ -434,6 +434,16 @@ impl SessionPlayerEntity {
         result
     }
 
+    /// Set the interactive tag text displayed when another entity is targeted
+    ///
+    /// This is sent via entity metadata to the Bedrock client.
+    /// Bedrock entity data ID 37 = INTERACT_TEXT
+    pub fn set_interact_text(&self, text: &str) {
+        use bedrock_protocol_rs::types::EntityDataValue;
+        // INTERACT_TEXT is entity data ID 37
+        self.base.set_entity_data(37, EntityDataValue::String(text.to_string()));
+    }
+
     /// Update bounding box for Bedrock
     ///
     /// Sends bounding box update - required since Bedrock 1.19.40 after respawn
@@ -465,6 +475,22 @@ impl Entity for SessionPlayerEntity {
 
     fn bedrock_entity_type(&self) -> &'static str {
         "minecraft:player"
+    }
+
+    fn is_living_entity(&self) -> bool {
+        true
+    }
+
+    fn health(&self) -> f32 {
+        SessionPlayerEntity::health(self)
+    }
+
+    fn max_health(&self) -> f32 {
+        SessionPlayerEntity::max_health(self)
+    }
+
+    fn set_max_health(&self, max_health: f32) {
+        SessionPlayerEntity::set_max_health(self, max_health);
     }
 }
 
@@ -648,4 +674,19 @@ impl Entity for PlayerEntity {
     fn bedrock_entity_type(&self) -> &'static str {
         "minecraft:player"
     }
+
+    fn is_living_entity(&self) -> bool {
+        true
+    }
+
+    /// Override team_identifier for players to return the username
+    ///
+    /// Ported from: Java's PlayerEntity.teamIdentifier() which returns getUsername().
+    /// For players, the team identifier is the player's username, not their UUID.
+    fn team_identifier(&self) -> Option<String> {
+        self.username()
+    }
+
+    // Note: Health tracking for other players is handled via the entity cache
+    // when receiving SetEntityData packets with health values.
 }

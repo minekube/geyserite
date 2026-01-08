@@ -94,20 +94,43 @@ impl PacketTranslator<ClientboundUpdateMobEffectPacket> for JavaUpdateMobEffectT
         // See: https://github.com/GeyserMC/Geyser/issues/5347
         // See: https://github.com/GeyserMC/Geyser/issues/5388
         if is_player {
-            match packet.effect {
-                Effect::Absorption => {
-                    // Send absorption attribute update
-                    tracing::debug!("Would send ABSORPTION attribute update for effect");
-                    // TODO: session.player_entity().attributes().get(GeyserAttributeType::Absorption)
-                    // and send UpdateAttributesPacket
+            use crate::entity::player::AttributeType;
+            use bedrock_protocol_rs::packet::{
+                AttributeData as BedrockAttributeData, UpdateAttributesPacket,
+            };
+
+            let attr_type = match packet.effect {
+                Effect::Absorption => Some(AttributeType::Absorption),
+                Effect::Speed => Some(AttributeType::MovementSpeed),
+                _ => None,
+            };
+
+            if let Some(attr_type) = attr_type {
+                let player = session.player_entity();
+                let attrs = player.attributes();
+
+                if let Some(attr_data) = attrs.get(&attr_type) {
+                    let bedrock_attr = BedrockAttributeData::new(
+                        attr_type.bedrock_name(),
+                        attr_data.min,
+                        attr_data.max,
+                        attr_data.current,
+                        attr_type.default_value(),
+                    );
+
+                    let update_packet = UpdateAttributesPacket::new(player.geyser_id())
+                        .add_attribute(bedrock_attr)
+                        .with_tick(session.world_cache().world_ticks() as u64);
+
+                    session.send_packet(&update_packet);
+
+                    tracing::debug!(
+                        "Sent {} attribute update for effect {:?}: current={}",
+                        attr_type.bedrock_name(),
+                        packet.effect,
+                        attr_data.current
+                    );
                 }
-                Effect::Speed => {
-                    // Send movement speed attribute update
-                    tracing::debug!("Would send MOVEMENT_SPEED attribute update for effect");
-                    // TODO: session.player_entity().attributes().get(GeyserAttributeType::MovementSpeed)
-                    // and send UpdateAttributesPacket
-                }
-                _ => {}
             }
         }
     }

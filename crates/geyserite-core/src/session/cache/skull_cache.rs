@@ -208,6 +208,23 @@ impl SkullCache {
         self.skulls.get_mut(position)
     }
 
+    /// Get all skull positions in a specific chunk
+    ///
+    /// Returns positions of skulls whose block coordinates fall within the given chunk.
+    /// A chunk is 16x16 blocks in X/Z coordinates.
+    pub fn positions_in_chunk(&self, chunk_x: i32, chunk_z: i32) -> Vec<BlockPos> {
+        self.skulls
+            .keys()
+            .filter(|pos| {
+                // Convert block position to chunk position
+                let pos_chunk_x = pos.x >> 4; // Same as pos.x / 16 but handles negatives correctly
+                let pos_chunk_z = pos.z >> 4;
+                pos_chunk_x == chunk_x && pos_chunk_z == chunk_z
+            })
+            .copied()
+            .collect()
+    }
+
     /// Update the player's position for distance culling
     pub fn update_player_position(&mut self, x: f32, y: f32, z: f32) {
         // Don't recalculate for small movements

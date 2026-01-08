@@ -26,6 +26,8 @@ pub struct WaypointData {
     pub waypoint_type: WaypointType,
     /// Optional player UUID
     pub uuid: Option<uuid::Uuid>,
+    /// Optional color (ARGB format from Java's Icon)
+    pub color: Option<u32>,
 }
 
 /// Waypoint types
@@ -83,14 +85,25 @@ impl PacketTranslator<ClientboundTrackedWaypointPacket> for JavaTrackedWaypointT
         }
 
         // Convert packet waypoint to cache waypoint
-        let cache_waypoint = packet.waypoint.map(|wp| Waypoint {
-            id: wp.id,
-            uuid: wp.uuid,
-            waypoint_type: wp.waypoint_type.to_cache_type(),
-            x: wp.x,
-            y: wp.y,
-            z: wp.z,
-            color: WaypointColor::default(),
+        let cache_waypoint = packet.waypoint.map(|wp| {
+            // Convert optional ARGB color to WaypointColor
+            let color = wp.color.map(|argb| {
+                WaypointColor {
+                    r: ((argb >> 16) & 0xFF) as u8,
+                    g: ((argb >> 8) & 0xFF) as u8,
+                    b: (argb & 0xFF) as u8,
+                }
+            }).unwrap_or_default();
+
+            Waypoint {
+                id: wp.id,
+                uuid: wp.uuid,
+                waypoint_type: wp.waypoint_type.to_cache_type(),
+                x: wp.x,
+                y: wp.y,
+                z: wp.z,
+                color,
+            }
         });
 
         // Handle waypoint through the waypoint cache
@@ -125,6 +138,7 @@ mod tests {
                 z: 0.0,
                 waypoint_type: WaypointType::Player,
                 uuid: None,
+                color: Some(0xFFFF0000), // Red
             }),
         };
         assert!(packet.waypoint.is_some());

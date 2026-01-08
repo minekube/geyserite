@@ -150,7 +150,10 @@ pub struct LivingEntity {
     /// Equipment slots
     equipment: RwLock<HashMap<EquipmentSlot, GeyserItemStack>>,
 
-    /// Whether the entity is at max frozen ticks (shaking)
+    /// Whether the entity is at max frozen ticks (shaking effect)
+    /// Set via entity metadata when frozen ticks reach max.
+    /// Synced to Bedrock via EntityFlag.SHAKING in setFreezeTicksField.
+    #[allow(dead_code)]
     is_max_frozen_state: RwLock<bool>,
 
     /// Base scale (for baby variants, etc.)
@@ -284,9 +287,25 @@ impl LivingEntity {
     }
 
     /// Set saddle
+    ///
+    /// Based on Java's LivingEntity.setSaddle()
     pub fn set_saddle(&self, stack: GeyserItemStack) {
+        // Check if item is equippable in saddle slot
+        let saddled = !stack.is_empty() && stack.is_equippable_in(EquipmentSlot::Saddle);
+
+        // Store the item
         self.equipment.write().insert(EquipmentSlot::Saddle, stack);
-        // TODO: Update SADDLED flag based on whether stack has equippable component
+
+        // Update the SADDLED flag
+        self.update_saddled(saddled);
+    }
+
+    /// Update the SADDLED flag
+    ///
+    /// Based on Java's LivingEntity.updateSaddled()
+    fn update_saddled(&self, saddled: bool) {
+        use super::base::EntityFlag;
+        self.base.set_flag(EntityFlag::Saddled, saddled);
     }
 
     /// Set main hand
@@ -315,18 +334,35 @@ impl LivingEntity {
     }
 
     /// Update armor on Bedrock client
+    ///
+    /// Handles banner helmet swap: in Java Edition, illager captains wear
+    /// banners in the helmet slot, but in Bedrock Edition, banners are
+    /// displayed in the chestplate slot.
     pub fn update_armor(&self, session: &GeyserSession) {
         if !self.base.is_valid() {
             return;
         }
 
-        let helmet = self.get_item_in_slot(EquipmentSlot::Helmet);
-        let chestplate = self.get_item_in_slot(EquipmentSlot::Chestplate);
+        let mut helmet = self.get_item_in_slot(EquipmentSlot::Helmet);
+        let mut chestplate = self.get_item_in_slot(EquipmentSlot::Chestplate);
         let leggings = self.get_item_in_slot(EquipmentSlot::Leggings);
         let boots = self.get_item_in_slot(EquipmentSlot::Boots);
         let body = self.get_item_in_slot(EquipmentSlot::Body);
 
-        // TODO: Handle banner helmet swap for Java->Bedrock
+        // Handle banner helmet swap for Java->Bedrock
+        // If an entity has a banner on them, it will be in the helmet slot in Java
+        // but the chestplate spot in Bedrock
+        let helmet_is_banner = session.tag_cache().is_banner(helmet.java_id());
+        let chestplate_is_banner = session.tag_cache().is_banner(chestplate.java_id());
+
+        if chestplate.is_empty() && helmet_is_banner {
+            // Move banner from helmet to chestplate
+            chestplate = helmet;
+            helmet = GeyserItemStack::EMPTY;
+        } else if chestplate_is_banner {
+            // Prevent chestplate banners from showing erroneously
+            chestplate = GeyserItemStack::EMPTY;
+        }
 
         send_mob_armor_equipment(
             session,
@@ -417,6 +453,18 @@ impl Entity for LivingEntity {
     fn update_off_hand(&self, session: &GeyserSession) {
         LivingEntity::update_off_hand(self, session);
     }
+
+    fn health(&self) -> f32 {
+        LivingEntity::health(self)
+    }
+
+    fn max_health(&self) -> f32 {
+        LivingEntity::max_health(self)
+    }
+
+    fn set_max_health(&self, max_health: f32) {
+        LivingEntity::set_max_health(self, max_health);
+    }
 }
 
 /// Send MobArmorEquipmentPacket to Bedrock client with full item translation
@@ -471,6 +519,7 @@ fn send_mob_equipment_off_hand(session: &GeyserSession, runtime_id: u64, item: &
 ///
 /// This uses a simplified translation approach since we don't have session context.
 /// For proper translation with NBT data, use ItemTranslator with a GeyserSession.
+#[allow(dead_code)]
 fn item_to_item_data(item: &GeyserItemStack) -> bedrock_protocol_rs::packet::ItemData {
     use bedrock_protocol_rs::packet::ItemData;
 

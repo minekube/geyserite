@@ -19,15 +19,10 @@ pub struct BedrockItemStackRequestTranslator;
 impl PacketTranslator<ItemStackRequestPacket> for BedrockItemStackRequestTranslator {
     fn translate(&self, session: &GeyserSession, packet: ItemStackRequestPacket) {
         // The item stack request system is the modern inventory transaction system.
-        // In Geyser Java, this delegates to InventoryHolder.translateRequests() which
-        // uses a ClickPlan to simulate Java inventory clicks.
-        //
-        // For now, we process basic actions and send success responses.
-        // A full implementation would:
-        // 1. Get the current InventoryHolder from session
-        // 2. Call holder.translateRequests(requests)
-        // 3. The translator builds a ClickPlan for complex operations
-        // 4. ClickPlan sends ServerboundContainerClickPacket to Java
+        // Java Geyser delegates to InventoryHolder.translateRequests() which uses
+        // a ClickPlan for complex operations. Our implementation directly handles
+        // each action type and sends Java ServerboundContainerClickPackets via
+        // session methods (handle_inventory_take, handle_inventory_place, etc.).
 
         for request in &packet.requests {
             let request_id = request.request_id;
@@ -44,7 +39,8 @@ impl PacketTranslator<ItemStackRequestPacket> for BedrockItemStackRequestTransla
                 match action {
                     ItemStackRequestAction::Take { count, source, destination } => {
                         // Taking items from a slot to cursor
-                        // In a full implementation: map container/slot to Java, send ClickContainerPacket
+                        // Full implementation would use InventoryHolder.translateRequests()
+                        // to build a ClickPlan and send ServerboundContainerClickPacket
                         tracing::trace!(
                             "Take {} items from container {:?} slot {} -> container {:?} slot {}",
                             count,
@@ -53,7 +49,6 @@ impl PacketTranslator<ItemStackRequestPacket> for BedrockItemStackRequestTransla
                             destination.container_name,
                             destination.slot
                         );
-                        // TODO: Get inventory holder, translate slots, send Java click
                         session.handle_inventory_take(
                             *count,
                             format!("{:?}", source.container_name),

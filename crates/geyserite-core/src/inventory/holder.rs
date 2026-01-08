@@ -123,13 +123,14 @@ impl InventoryHolder {
 
     /// Update a container property (furnace progress, brewing stand fuel, etc.)
     ///
-    /// Based on Java's Inventory.setProperty() method.
-    /// Properties are things like cook time, fuel level, etc.
-    pub fn update_property(&self, property: i32, value: i32) {
+    /// Based on Java's InventoryHolder.updateProperty() method.
+    /// Stores the property value and delegates to the translator to send
+    /// the appropriate Bedrock packet.
+    pub fn update_property(&self, session: &GeyserSession, property: i32, value: i32) {
         let mut inventory = self.inventory.write();
         inventory.set_property(property, value);
-        // TODO: Send property update packet to Bedrock client
-        // The translator should handle this based on the inventory type
+        // Delegate to the translator to send the property update packet
+        self.translator.update_property(session, &mut inventory, property, value);
     }
 
     /// Get a container property

@@ -44,14 +44,14 @@ pub trait InventoryTranslator: Send + Sync {
     }
 
     /// Whether the inventory requires a delay before opening
-    fn requires_opening_delay(&self, session: &GeyserSession, inventory: &Inventory) -> bool {
+    fn requires_opening_delay(&self, _session: &GeyserSession, _inventory: &Inventory) -> bool {
         false
     }
 
     /// Whether a new inventory can reuse the previous one
     fn can_reuse_inventory(
         &self,
-        session: &GeyserSession,
+        _session: &GeyserSession,
         inventory: &Inventory,
         previous: &Inventory,
     ) -> bool {
@@ -266,19 +266,141 @@ impl InventoryTranslator for BaseInventoryTranslator {
 /// Block-based inventory translator for inventories that need a block holder
 pub struct BlockInventoryTranslator {
     base: BaseInventoryTranslator,
-    /// The block type to use for fake blocks
-    holder_block: i32,
+    /// The Bedrock block runtime ID to use for fake blocks
+    holder_block_runtime_id: u32,
     /// Container type to send to Bedrock
     bedrock_container_type: u8,
 }
 
 impl BlockInventoryTranslator {
-    pub fn new(size: usize, holder_block: i32, bedrock_container_type: u8) -> Self {
+    pub fn new(size: usize, holder_block_runtime_id: u32, bedrock_container_type: u8) -> Self {
         Self {
             base: BaseInventoryTranslator::new(size),
-            holder_block,
+            holder_block_runtime_id,
             bedrock_container_type,
         }
+    }
+
+    /// Find an available world space for a fake block
+    ///
+    /// Tries to place above the player first, then below.
+    /// Returns None if no suitable position is found.
+    fn find_available_world_space(&self, session: &GeyserSession) -> Option<(i32, i32, i32)> {
+        let player_pos = session.player_entity().base().position();
+        let player_x = player_pos.x as i32;
+        let player_y = player_pos.y as i32;
+        let player_z = player_pos.z as i32;
+
+        // Get dimension bounds
+        let dimension = session.bedrock_dimension();
+        let (min_y, max_y) = match dimension {
+            0 => (0, 255),           // Overworld (old)
+            1 => (0, 127),           // Nether
+            2 => (0, 255),           // End
+            _ => (-64, 319),         // Modern overworld with extended height
+        };
+
+        // Try above player first
+        let above_y = player_y + 3;
+        if above_y >= min_y && above_y < max_y {
+            if self.can_use_world_space(session, player_x, above_y, player_z) {
+                return Some((player_x, above_y, player_z));
+            }
+        }
+
+        // Try below player
+        let below_y = player_y - 4;
+        if below_y >= min_y && below_y < max_y {
+            if self.can_use_world_space(session, player_x, below_y, player_z) {
+                return Some((player_x, below_y, player_z));
+            }
+        }
+
+        None
+    }
+
+    /// Check if a position can be used for a fake block
+    ///
+    /// Avoids positions with block entities since they need complex restoration.
+    fn can_use_world_space(&self, session: &GeyserSession, x: i32, y: i32, z: i32) -> bool {
+        let chunk_cache = session.chunk_cache().read();
+        let block_state = chunk_cache.get_block_at(x, y, z);
+        // Simple check - if block state is 0 (air) it's safe
+        // More complex checks would verify it's not a block entity
+        block_state == 0
+    }
+
+    /// Send a fake block to the client at the given position
+    fn send_fake_block(&self, session: &GeyserSession, pos: (i32, i32, i32)) {
+        use bedrock_protocol_rs::packet::UpdateBlockPacket;
+
+        let packet = UpdateBlockPacket::with_flag_all_priority(
+            pos.0,
+            pos.1,
+            pos.2,
+            self.holder_block_runtime_id,
+        );
+        session.send_packet(&packet);
+    }
+
+    /// Send custom name for the fake block
+    fn send_block_custom_name(&self, session: &GeyserSession, pos: (i32, i32, i32), title: &str) {
+        use bedrock_protocol_rs::packet::{BlockEntityDataPacket, BlockPosition};
+        use std::collections::HashMap;
+
+        let mut nbt_data: HashMap<String, nbtx::Value> = HashMap::new();
+        nbt_data.insert("x".to_string(), nbtx::Value::Int(pos.0));
+        nbt_data.insert("y".to_string(), nbtx::Value::Int(pos.1));
+        nbt_data.insert("z".to_string(), nbtx::Value::Int(pos.2));
+        nbt_data.insert("CustomName".to_string(), nbtx::Value::String(title.to_string()));
+
+        let compound = nbtx::Value::Compound(nbt_data);
+        let nbt_bytes = match nbtx::to_net_bytes(&compound) {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                tracing::error!("Failed to serialize block entity NBT: {}", e);
+                return;
+            }
+        };
+
+        let packet = BlockEntityDataPacket {
+            block_position: BlockPosition::new(pos.0, pos.1 as u32, pos.2),
+            data: nbt_bytes,
+        };
+        session.send_packet(&packet);
+    }
+
+    /// Reset a fake block back to air (or the real block)
+    fn reset_block(&self, session: &GeyserSession, pos: (i32, i32, i32)) {
+        use bedrock_protocol_rs::packet::UpdateBlockPacket;
+
+        // Get the real block from chunk cache
+        let real_block = {
+            let chunk_cache = session.chunk_cache().read();
+            chunk_cache.get_block_at(pos.0, pos.1, pos.2)
+        };
+
+        // Convert Java block state to Bedrock runtime ID using block registry
+        let bedrock_runtime_id: u32 = if real_block == 0 {
+            0 // Air
+        } else {
+            // Use block registry to get the Bedrock runtime ID
+            crate::registry::BlockRegistries::get_default_mappings()
+                .map(|mappings| {
+                    mappings.get_by_java_id(real_block)
+                        .map(|m| m.bedrock_runtime_id as u32)
+                        .unwrap_or(0)
+                })
+                .unwrap_or(0) // Fallback to air if mapping not found
+        };
+
+        let packet = UpdateBlockPacket::with_flag_all_priority(
+            pos.0,
+            pos.1,
+            pos.2,
+            bedrock_runtime_id,
+        );
+        session.send_packet(&packet);
     }
 }
 
@@ -293,21 +415,82 @@ impl InventoryTranslator for BlockInventoryTranslator {
     }
 
     fn prepare_inventory(&self, session: &GeyserSession, inventory: &mut Inventory) -> bool {
-        // TODO: Check if there's a real block we can use
-        // For now, create a fake block above the player
-        // This would set inventory.set_holder_position(...)
+        // Find an available world space for the fake block
+        let position = match self.find_available_world_space(session) {
+            Some(pos) => pos,
+            None => {
+                tracing::warn!("Could not find available world space for inventory");
+                return false;
+            }
+        };
+
+        // Send the fake block to the client
+        self.send_fake_block(session, position);
+
+        // Set the custom name for the block
+        self.send_block_custom_name(session, position, inventory.title());
+
+        // Store the position in the inventory
+        inventory.set_holder_position(position);
+        inventory.set_using_real_block(false);
+
+        tracing::debug!(
+            "Prepared fake block inventory at {:?} for {}",
+            position,
+            inventory.title()
+        );
+
         true
     }
 
     fn open_inventory(&self, session: &GeyserSession, inventory: &mut Inventory) {
-        // TODO: Send ContainerOpenPacket to Bedrock
+        use bedrock_protocol_rs::packet::{ContainerOpenPacket, ContainerType as BedrockContainerType};
+
+        // Get the holder position
+        let pos = inventory.holder_position();
+
+        // Convert bedrock container type
+        let container_type = BedrockContainerType::from_id(self.bedrock_container_type as i8)
+            .unwrap_or(BedrockContainerType::Container);
+
+        // Send ContainerOpenPacket to Bedrock
+        let packet = ContainerOpenPacket::for_block(
+            inventory.bedrock_id() as i8,
+            container_type,
+            pos.0,
+            pos.1,
+            pos.2,
+        );
+        session.send_packet(&packet);
+
         inventory.set_displayed(true);
+        tracing::debug!(
+            "Opened block inventory {} at {:?}",
+            inventory.bedrock_id(),
+            pos
+        );
     }
 
     fn close_inventory(&self, session: &GeyserSession, inventory: &mut Inventory, force: bool) {
-        // TODO: Remove fake block if we created one
-        // TODO: Send ContainerClosePacket to Bedrock
+        use bedrock_protocol_rs::packet::ContainerClosePacket;
+
+        // Send ContainerClosePacket to Bedrock
+        if force || inventory.is_displayed() {
+            let packet = ContainerClosePacket::server_close(inventory.bedrock_id() as i8);
+            session.send_packet(&packet);
+        }
+
+        // Reset the fake block back to the real block
+        if !inventory.is_using_real_block() {
+            let pos = inventory.holder_position();
+            if pos != (0, 0, 0) {
+                self.reset_block(session, pos);
+                tracing::debug!("Reset fake block at {:?}", pos);
+            }
+        }
+
         inventory.set_displayed(false);
+        tracing::debug!("Closed block inventory {}", inventory.bedrock_id());
     }
 
     fn update_property(&self, session: &GeyserSession, inventory: &mut Inventory, key: i32, value: i32) {

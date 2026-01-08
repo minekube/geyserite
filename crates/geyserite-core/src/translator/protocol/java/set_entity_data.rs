@@ -10,13 +10,66 @@
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// A single metadata entry from Java
+// Re-export protocol packet for java_handler
+pub use geyserite_protocol_java::packets::ClientboundSetEntityDataPacket;
+
+/// A single metadata entry from Java (internal representation)
 #[derive(Debug, Clone)]
 pub struct EntityMetadata {
     /// The metadata ID (index in the entity's metadata array)
     pub id: i32,
     /// The metadata type (determines how to interpret the value)
     pub metadata_type: MetadataType,
+}
+
+impl EntityMetadata {
+    /// Convert from protocol packet entry
+    pub fn from_protocol(entry: &geyserite_protocol_java::packets::EntityMetadataEntry) -> Self {
+        use geyserite_protocol_java::packets::EntityMetadataValue;
+
+        let metadata_type = match &entry.value {
+            EntityMetadataValue::Byte(v) => MetadataType::Byte(*v),
+            EntityMetadataValue::Int(v) => MetadataType::Int(*v),
+            EntityMetadataValue::Long(v) => MetadataType::Long(*v),
+            EntityMetadataValue::Float(v) => MetadataType::Float(*v),
+            EntityMetadataValue::String(v) => MetadataType::String(v.clone()),
+            EntityMetadataValue::Component(v) => MetadataType::TextComponent(v.clone()),
+            EntityMetadataValue::OptionalComponent(v) => MetadataType::OptionalTextComponent(v.clone()),
+            EntityMetadataValue::Boolean(v) => MetadataType::Boolean(*v),
+            EntityMetadataValue::BlockPos { x, y, z } => MetadataType::Position { x: *x, y: *y, z: *z },
+            EntityMetadataValue::OptionalBlockPos(v) => MetadataType::OptionalPosition(*v),
+            EntityMetadataValue::Direction(v) => MetadataType::Direction(*v),
+            EntityMetadataValue::OptionalUuid(v) => MetadataType::OptionalUuid(*v),
+            EntityMetadataValue::BlockState(v) => MetadataType::BlockState(*v),
+            EntityMetadataValue::OptionalBlockState(v) => MetadataType::OptionalBlockState(*v),
+            EntityMetadataValue::VillagerData { villager_type, profession, level } => {
+                MetadataType::VillagerData {
+                    villager_type: *villager_type,
+                    profession: *profession,
+                    level: *level,
+                }
+            }
+            EntityMetadataValue::OptionalUnsignedInt(v) => {
+                MetadataType::OptionalUnsignedInt(v.map(|x| x as u32))
+            }
+            EntityMetadataValue::Pose(v) => MetadataType::Pose(*v),
+            EntityMetadataValue::Variant(v) => MetadataType::Int(*v), // Cat/Wolf/Frog variants etc
+            EntityMetadataValue::Vector3 { x, y, z } => MetadataType::Vector3f { x: *x, y: *y, z: *z },
+            EntityMetadataValue::Quaternion { x, y, z, w } => {
+                MetadataType::Quaternionf { x: *x, y: *y, z: *z, w: *w }
+            }
+            EntityMetadataValue::OptionalGlobalPos(v) => {
+                MetadataType::OptionalGlobalPos(v.clone())
+            }
+            EntityMetadataValue::Rotations { x, y, z } => MetadataType::Vector3f { x: *x, y: *y, z: *z },
+            _ => MetadataType::Int(0), // Fallback for unhandled types
+        };
+
+        Self {
+            id: entry.id as i32,
+            metadata_type,
+        }
+    }
 }
 
 /// Types of metadata values
@@ -82,15 +135,6 @@ pub enum MetadataType {
     Quaternionf { x: f32, y: f32, z: f32, w: f32 },
 }
 
-/// Packet containing entity metadata updates
-#[derive(Debug, Clone)]
-pub struct ClientboundSetEntityDataPacket {
-    /// The entity ID being updated
-    pub entity_id: i32,
-    /// The metadata entries to update
-    pub metadata: Vec<EntityMetadata>,
-}
-
 /// Translator for Java entity data packets
 pub struct JavaSetEntityDataTranslator;
 
@@ -109,13 +153,12 @@ impl PacketTranslator<ClientboundSetEntityDataPacket> for JavaSetEntityDataTrans
             }
         };
 
-        // Process each metadata entry
-        for metadata in &packet.metadata {
-            // The full implementation would:
-            // 1. Look up the metadata translator for this entity type and metadata ID
-            // 2. Convert the Java value to Bedrock format
-            // 3. Store in the entity's Bedrock metadata
-            //
+        // Get the Java entity type for entity-specific metadata translation
+        let entity_type = entity.java_entity_type();
+
+        // Convert protocol entries to internal representation and process each
+        for entry in &packet.metadata {
+            let metadata = EntityMetadata::from_protocol(entry);
             // Common metadata includes:
             // - ID 0: Entity flags (on fire, crouching, sprinting, swimming, invisible, glowing, elytra flying)
             // - ID 1: Air supply
@@ -125,7 +168,13 @@ impl PacketTranslator<ClientboundSetEntityDataPacket> for JavaSetEntityDataTrans
             // - ID 5: No gravity
             // - ID 6: Pose
             // - ID 7: Ticks frozen
-            translate_metadata(session, &entity, metadata);
+            // - ID 8+: Entity-type specific (handled by ENTITY_METADATA_REGISTRY)
+            if let Some(java_type) = entity_type {
+                translate_metadata(session, &entity, java_type, &metadata);
+            } else {
+                // Fall back to common metadata only
+                translate_metadata_common(session, &entity, &metadata);
+            }
         }
 
         // After all metadata is processed, send SetEntityDataPacket to the Bedrock client
@@ -155,13 +204,32 @@ impl PacketTranslator<ClientboundSetEntityDataPacket> for JavaSetEntityDataTrans
 ///
 /// This is where the actual Java -> Bedrock conversion happens.
 /// Each entity type may handle the same metadata ID differently.
+///
+/// The translation proceeds in two phases:
+/// 1. Check if there's an entity-type-specific translator registered
+/// 2. Fall back to common metadata handling for base IDs (0-7)
 fn translate_metadata(
-    _session: &GeyserSession,
+    session: &GeyserSession,
     entity: &std::sync::Arc<dyn crate::entity::Entity>,
+    entity_type: crate::entity::JavaEntityType,
     metadata: &EntityMetadata,
 ) {
-    use crate::entity::EntityFlag;
+    use crate::entity::{EntityFlag, ENTITY_METADATA_REGISTRY};
 
+    // Handle special cases that require session access (e.g., sound effects)
+    handle_session_dependent_metadata(session, entity.as_ref(), entity_type, metadata);
+
+    // First, try entity-type-specific translator
+    if let Some(translator) = ENTITY_METADATA_REGISTRY.get(entity_type, metadata.id) {
+        translator(entity.as_ref(), &metadata.metadata_type);
+        // Don't return - still process common metadata for IDs 0-7
+        // Entity-specific translators are additive, not exclusive
+        if metadata.id >= 8 {
+            return; // Only entity-specific for IDs >= 8
+        }
+    }
+
+    // Common metadata (all entities)
     match metadata.id {
         0 => {
             // Entity flags byte
@@ -174,6 +242,12 @@ fn translate_metadata(
                     entity.entity_id(),
                     *flags as u8
                 );
+            }
+        }
+        1 => {
+            // Air supply (short)
+            if let MetadataType::Int(air) = metadata.metadata_type {
+                entity.base().set_air_supply(air as i16);
             }
         }
         2 => {
@@ -221,6 +295,12 @@ fn translate_metadata(
                 entity.base().set_flag(EntityFlag::Swimming, false);
                 entity.base().set_flag(EntityFlag::Sneaking, false);
                 entity.base().set_flag(EntityFlag::Gliding, false);
+                entity.base().set_flag(EntityFlag::Croaking, false);
+                entity.base().set_flag(EntityFlag::Sitting, false);
+                entity.base().set_flag(EntityFlag::Roaring, false);
+                entity.base().set_flag(EntityFlag::Sniffing, false);
+                entity.base().set_flag(EntityFlag::Emerging, false);
+                entity.base().set_flag(EntityFlag::Digging, false);
 
                 match pose {
                     0 => {} // STANDING - default state
@@ -244,14 +324,143 @@ fn translate_metadata(
                 tracing::trace!("Entity {} pose: {}", entity.entity_id(), pose);
             }
         }
+        7 => {
+            // Ticks frozen (in powdered snow)
+            if let MetadataType::Int(ticks) = metadata.metadata_type {
+                // Calculate freezing effect strength (0-140 ticks = 0.0-1.0)
+                let strength = (ticks as f32 / 140.0).clamp(0.0, 1.0);
+                entity.base().set_freezing_effect_strength(strength);
+            }
+        }
         _ => {
-            // Entity-specific metadata - would be handled by entity definition translators
+            // Entity-specific metadata not handled by registry
             tracing::trace!(
-                "Entity {} metadata ID {} not handled (entity-specific)",
+                "Entity {} metadata ID {} not handled (no translator registered)",
                 entity.entity_id(),
                 metadata.id
             );
         }
+    }
+}
+
+/// Translate common metadata (IDs 0-7) for entities without a known Java type
+///
+/// This is a fallback for entities that don't implement java_entity_type().
+fn translate_metadata_common(
+    _session: &GeyserSession,
+    entity: &std::sync::Arc<dyn crate::entity::Entity>,
+    metadata: &EntityMetadata,
+) {
+    use crate::entity::EntityFlag;
+
+    match metadata.id {
+        0 => {
+            if let MetadataType::Byte(flags) = &metadata.metadata_type {
+                entity.base().set_from_java_flags(*flags);
+            }
+        }
+        1 => {
+            if let MetadataType::Int(air) = metadata.metadata_type {
+                entity.base().set_air_supply(air as i16);
+            }
+        }
+        2 => {
+            match &metadata.metadata_type {
+                MetadataType::OptionalTextComponent(Some(ref name)) => {
+                    entity.base().set_nametag(name.clone());
+                    entity.base().set_flag(EntityFlag::CanShowName, true);
+                }
+                MetadataType::OptionalTextComponent(None) => {
+                    entity.base().set_nametag(String::new());
+                    entity.base().set_flag(EntityFlag::CanShowName, false);
+                }
+                _ => {}
+            }
+        }
+        3 => {
+            if let MetadataType::Boolean(visible) = metadata.metadata_type {
+                entity.base().set_flag(EntityFlag::AlwaysShowName, visible);
+            }
+        }
+        4 => {
+            if let MetadataType::Boolean(silent) = metadata.metadata_type {
+                entity.base().set_silent(silent);
+                entity.base().set_flag(EntityFlag::Silent, silent);
+            }
+        }
+        5 => {
+            if let MetadataType::Boolean(no_gravity) = metadata.metadata_type {
+                entity.base().set_flag(EntityFlag::HasGravity, !no_gravity);
+            }
+        }
+        6 => {
+            if let MetadataType::Pose(pose) = metadata.metadata_type {
+                // Reset pose-related flags first
+                entity.base().set_flag(EntityFlag::Sleeping, false);
+                entity.base().set_flag(EntityFlag::Swimming, false);
+                entity.base().set_flag(EntityFlag::Sneaking, false);
+                entity.base().set_flag(EntityFlag::Gliding, false);
+
+                match pose {
+                    0 => {}
+                    1 => entity.base().set_flag(EntityFlag::Gliding, true),
+                    2 => entity.base().set_flag(EntityFlag::Sleeping, true),
+                    3 => entity.base().set_flag(EntityFlag::Swimming, true),
+                    5 => entity.base().set_flag(EntityFlag::Sneaking, true),
+                    _ => {}
+                }
+            }
+        }
+        7 => {
+            if let MetadataType::Int(ticks) = metadata.metadata_type {
+                let strength = (ticks as f32 / 140.0).clamp(0.0, 1.0);
+                entity.base().set_freezing_effect_strength(strength);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Handle metadata that requires session access for side effects
+///
+/// Some metadata translations need to send additional packets (e.g., sounds)
+/// which require session access. These are handled here before the regular
+/// metadata translation.
+fn handle_session_dependent_metadata(
+    session: &GeyserSession,
+    entity: &dyn crate::entity::Entity,
+    entity_type: crate::entity::JavaEntityType,
+    metadata: &EntityMetadata,
+) {
+    use crate::entity::JavaEntityType;
+    use bedrock_protocol_rs::packet::LevelSoundEventPacket;
+
+    match (entity_type, metadata.id) {
+        // Enderman screaming (ID 17) - plays the STARE sound
+        (JavaEntityType::Enderman, 17) => {
+            if let MetadataType::Boolean(screaming) = &metadata.metadata_type {
+                if *screaming {
+                    use bedrock_protocol_rs::packet::Vector3f;
+                    let pos = entity.position();
+                    let packet = LevelSoundEventPacket {
+                        sound: 92, // STARE sound event
+                        position: Vector3f::new(pos.x, pos.y, pos.z),
+                        extra_data: -1,
+                        identifier: "minecraft:enderman".to_string(),
+                        baby_sound: false,
+                        relative_volume_disabled: false,
+                        entity_unique_id: entity.geyser_id() as i64,
+                    };
+                    session.send_packet(&packet);
+                    tracing::trace!(
+                        "Playing STARE sound for enderman {} at {:?}",
+                        entity.entity_id(),
+                        pos
+                    );
+                }
+            }
+        }
+        _ => {}
     }
 }
 
@@ -269,8 +478,6 @@ impl Default for JavaSetEntityDataTranslator {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn test_entity_flags_parsing() {
         // Test flag byte parsing

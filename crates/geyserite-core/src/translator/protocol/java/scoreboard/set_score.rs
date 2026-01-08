@@ -8,18 +8,8 @@
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// Java set score packet
-#[derive(Debug, Clone)]
-pub struct ClientboundSetScorePacket {
-    /// Score owner (player name or entity name)
-    pub owner: String,
-    /// Objective name
-    pub objective: String,
-    /// Score value
-    pub value: i32,
-    /// Custom display text (optional)
-    pub display: Option<String>,
-}
+// Re-export protocol packet for java_handler
+pub use geyserite_protocol_java::packets::ClientboundSetScorePacket;
 
 /// Translator for Java set score packets
 pub struct JavaSetScoreTranslator;
@@ -87,6 +77,7 @@ mod tests {
             objective: "kills".to_string(),
             value: 10,
             display: None,
+            number_format: None,
         };
 
         assert_eq!(packet.owner, "Player1");
@@ -101,6 +92,7 @@ mod tests {
             objective: "health".to_string(),
             value: 20,
             display: Some("❤❤❤❤❤❤❤❤❤❤".to_string()),
+            number_format: None,
         };
 
         assert!(packet.display.is_some());

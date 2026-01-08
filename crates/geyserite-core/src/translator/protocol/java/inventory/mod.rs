@@ -23,7 +23,7 @@ pub mod set_player_inventory;
 // Re-exports
 pub use container_close::{ClientboundContainerClosePacket, JavaContainerCloseTranslator};
 pub use container_set_content::{
-    ClientboundContainerSetContentPacket, JavaContainerSetContentTranslator, JavaItemStack,
+    ClientboundContainerSetContentPacket, JavaContainerSetContentTranslator,
 };
 pub use container_set_data::{
     container_properties, ClientboundContainerSetDataPacket, JavaContainerSetDataTranslator,

@@ -54,6 +54,10 @@ pub enum JavaProtocolError {
     /// Unknown packet ID received
     #[error("Unknown packet ID: 0x{0:02X}")]
     UnknownPacket(i32),
+
+    /// Invalid packet data
+    #[error("Invalid packet: {0}")]
+    InvalidPacket(String),
 }
 
 /// Result type for Java protocol operations

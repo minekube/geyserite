@@ -122,7 +122,7 @@ impl SwingSource {
 /// ## Version History
 /// - v291: Base format (action, runtime_entity_id, [rowing_time if row action])
 /// - v859: Added data field after runtime_entity_id
-/// - v897: Added swing_source field (not yet implemented in serialization)
+/// - v898: Added swing_source field (optional string, written if not None)
 ///
 /// Ported from: org/cloudburstmc/protocol/bedrock/packet/AnimatePacket.java
 #[derive(Debug, Clone, Default)]
@@ -182,7 +182,15 @@ impl VersionedPacket for AnimatePacket {
             buf.write_float_le(self.rowing_time);
         }
 
-        // TODO: v897+ swing_source (needs string serialization for the name)
+        // v898+: swing_source field (optional - written as string if not None)
+        // Note: v897 in CloudburstMC maps to v898 serializer
+        if version >= 898 {
+            let has_swing_source = self.swing_source != SwingSource::None;
+            buf.write_bool(has_swing_source);
+            if has_swing_source {
+                buf.write_string(self.swing_source.name());
+            }
+        }
 
         Ok(())
     }
@@ -208,14 +216,25 @@ impl VersionedPacket for AnimatePacket {
             0.0
         };
 
-        // TODO: v897+ swing_source
+        // v898+: swing_source field (optional - read as string if present)
+        let swing_source = if version >= 898 {
+            let has_swing_source = buf.read_bool()?;
+            if has_swing_source {
+                let name = buf.read_string()?;
+                SwingSource::from_name(&name).unwrap_or(SwingSource::None)
+            } else {
+                SwingSource::None
+            }
+        } else {
+            SwingSource::None
+        };
 
         Ok(Self {
             action,
             runtime_entity_id,
             rowing_time,
             data,
-            swing_source: SwingSource::None,
+            swing_source,
         })
     }
 }
@@ -325,5 +344,36 @@ mod tests {
         assert_eq!(decoded.runtime_entity_id, 999);
         assert!((decoded.data - 1.0).abs() < f32::EPSILON);
         assert!((decoded.rowing_time - 1.5).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn test_v898_swing_source() {
+        let mut original = AnimatePacket::swing_arm(12345);
+        original.swing_source = SwingSource::Attack;
+
+        let mut buf = BytesMut::new();
+        original.serialize(&mut buf, 898).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = AnimatePacket::deserialize(&mut read_buf, 898).unwrap();
+
+        assert_eq!(decoded.action, AnimateAction::SwingArm);
+        assert_eq!(decoded.runtime_entity_id, 12345);
+        assert_eq!(decoded.swing_source, SwingSource::Attack);
+    }
+
+    #[test]
+    fn test_v898_swing_source_none() {
+        let original = AnimatePacket::swing_arm(12345);
+        // swing_source defaults to None
+
+        let mut buf = BytesMut::new();
+        original.serialize(&mut buf, 898).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = AnimatePacket::deserialize(&mut read_buf, 898).unwrap();
+
+        assert_eq!(decoded.action, AnimateAction::SwingArm);
+        assert_eq!(decoded.swing_source, SwingSource::None);
     }
 }

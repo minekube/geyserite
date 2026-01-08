@@ -163,6 +163,28 @@ impl JavaEntityType {
             None
         }
     }
+
+    /// Check if this entity type is a horse-like entity (AbstractHorseEntity in Java)
+    ///
+    /// These entities cause issues when motion packets are sent while a player is riding them.
+    pub fn is_horse_like(&self) -> bool {
+        matches!(
+            self,
+            JavaEntityType::Horse
+                | JavaEntityType::Donkey
+                | JavaEntityType::Mule
+                | JavaEntityType::SkeletonHorse
+                | JavaEntityType::ZombieHorse
+                | JavaEntityType::Llama
+                | JavaEntityType::TraderLlama
+                | JavaEntityType::Camel
+        )
+    }
+
+    /// Check if this is an Item entity
+    pub fn is_item(&self) -> bool {
+        matches!(self, JavaEntityType::Item)
+    }
 }
 
 /// Entity definition - maps Java entity to Bedrock properties

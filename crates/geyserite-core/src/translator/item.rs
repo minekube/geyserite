@@ -450,6 +450,8 @@ pub struct ItemMappings {
     java_to_bedrock: HashMap<i32, ItemMapping>,
     /// Bedrock runtime ID -> Java ID
     bedrock_to_java: HashMap<i32, i32>,
+    /// Java identifier -> Java ID (for fast lookups by name)
+    identifier_to_java: HashMap<String, i32>,
 }
 
 impl ItemMappings {
@@ -458,12 +460,20 @@ impl ItemMappings {
         Self {
             java_to_bedrock: HashMap::new(),
             bedrock_to_java: HashMap::new(),
+            identifier_to_java: HashMap::new(),
         }
     }
 
     /// Get the mapping for a Java item ID
     pub fn get_mapping(&self, java_id: i32) -> Option<&ItemMapping> {
         self.java_to_bedrock.get(&java_id)
+    }
+
+    /// Get the mapping for an item by its Java identifier
+    pub fn get_by_identifier(&self, identifier: &str) -> Option<&ItemMapping> {
+        self.identifier_to_java
+            .get(identifier)
+            .and_then(|java_id| self.java_to_bedrock.get(java_id))
     }
 
     /// Get the Java ID for a Bedrock runtime ID
@@ -475,8 +485,47 @@ impl ItemMappings {
     pub fn add(&mut self, mapping: ItemMapping) {
         let java_id = mapping.java_id;
         let bedrock_id = mapping.bedrock_runtime_id;
+        let identifier = mapping.java_identifier.clone();
         self.java_to_bedrock.insert(java_id, mapping);
         self.bedrock_to_java.insert(bedrock_id, java_id);
+        self.identifier_to_java.insert(identifier, java_id);
+    }
+
+    /// Check if a Java item ID is an elytra
+    pub fn is_elytra(&self, java_id: i32) -> bool {
+        if let Some(mapping) = self.java_to_bedrock.get(&java_id) {
+            mapping.java_identifier == "minecraft:elytra"
+        } else {
+            false
+        }
+    }
+
+    /// Check if the given Java item ID is a totem of undying
+    pub fn is_totem_of_undying(&self, java_id: i32) -> bool {
+        if let Some(mapping) = self.java_to_bedrock.get(&java_id) {
+            mapping.java_identifier == "minecraft:totem_of_undying"
+        } else {
+            false
+        }
+    }
+
+    /// Get Bedrock ItemData for a totem of undying
+    ///
+    /// Returns a single totem item for use in inventory workarounds.
+    /// Used by the totem animation workaround when the player's inventory was full.
+    pub fn get_totem_item_data(&self) -> bedrock_protocol_rs::packet::ItemData {
+        if let Some(mapping) = self.get_by_identifier("minecraft:totem_of_undying") {
+            bedrock_protocol_rs::packet::ItemData::new(
+                mapping.bedrock_runtime_id,
+                1,  // count
+                0,  // damage
+            )
+        } else {
+            // Fallback: create with hardcoded Bedrock runtime ID for totem
+            // This shouldn't normally be needed if mappings are loaded
+            tracing::warn!("Totem of undying mapping not found, using fallback");
+            bedrock_protocol_rs::packet::ItemData::air()
+        }
     }
 }
 

@@ -8,20 +8,9 @@ use crate::registry::Registries;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-use super::container_set_content::JavaItemStack;
-
-/// Packet for setting a single slot in a container
-#[derive(Debug, Clone)]
-pub struct ClientboundContainerSetSlotPacket {
-    /// The container ID
-    pub container_id: i32,
-    /// The state ID for this inventory update
-    pub state_id: i32,
-    /// The slot to update
-    pub slot: i32,
-    /// The new item for this slot
-    pub item: JavaItemStack,
-}
+// Re-export protocol packet for java_handler
+pub use geyserite_protocol_java::packets::ClientboundContainerSetSlotPacket;
+pub use geyserite_protocol_java::packets::ItemStackJava;
 
 /// Translator for Java container set slot packets
 pub struct JavaContainerSetSlotTranslator;
@@ -52,7 +41,7 @@ impl PacketTranslator<ClientboundContainerSetSlotPacket> for JavaContainerSetSlo
         let mut item = convert_item_stack(&packet.item);
 
         // Initialize bundle data if this is a bundle item
-        let is_bundle = Registries::instance().is_bundle_item(packet.item.id);
+        let is_bundle = Registries::instance().is_bundle_item(packet.item.item_id);
         session.bundle_cache().write().initialize(&mut item, is_bundle);
 
         holder.set_item(slot, item);
@@ -66,11 +55,11 @@ impl PacketTranslator<ClientboundContainerSetSlotPacket> for JavaContainerSetSlo
 }
 
 /// Convert a Java ItemStack to GeyserItemStack
-fn convert_item_stack(java_item: &JavaItemStack) -> GeyserItemStack {
-    if java_item.amount <= 0 || java_item.id == 0 {
+fn convert_item_stack(java_item: &ItemStackJava) -> GeyserItemStack {
+    if java_item.is_empty() {
         GeyserItemStack::EMPTY
     } else {
-        GeyserItemStack::from_item_stack(java_item.id, java_item.amount)
+        GeyserItemStack::from_item_stack(java_item.item_id, java_item.count)
     }
 }
 

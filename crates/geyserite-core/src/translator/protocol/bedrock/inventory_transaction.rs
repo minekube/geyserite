@@ -219,7 +219,7 @@ impl PacketTranslator<ServerboundInventoryTransactionPacket>
                                 held_slot,
                                 drop_count
                             );
-                            // TODO: session.drop_item_from_slot(drop_slot, drop_all);
+                            session.drop_item_from_slot(drop_slot, drop_all);
                         } else {
                             // Dropping from currently held slot - use PlayerAction
                             // Check if we have an item in hand
@@ -228,21 +228,21 @@ impl PacketTranslator<ServerboundInventoryTransactionPacket>
                                 return;
                             }
 
-                            // TODO: Implement drop functionality
-                            // - Send DROP_ITEM or DROP_ITEM_STACK action to Java server
-                            // - Update local inventory state (clear or decrement item count)
+                            // Send DROP_ITEM or DROP_ITEM_STACK action to Java server
                             tracing::debug!(
                                 "Drop item from held slot requested, drop_all={}",
                                 drop_all
                             );
+                            session.drop_held_item(drop_all);
                         }
                     }
                 }
             }
             TransactionType::Mismatch => {
-                // Client is out of sync, request inventory resync
-                // In a full implementation, we'd resend the player's inventory to resync
-                tracing::debug!("Inventory mismatch - client requesting resync");
+                // Client is out of sync. The Java implementation of Geyser simply ignores
+                // mismatch packets (does nothing / break). The client-server synchronization
+                // is handled through other mechanisms like slot updates and full inventory sends.
+                tracing::trace!("Inventory mismatch packet received (no action needed)");
             }
             TransactionType::ItemUse => {
                 if let Some(data) = &packet.item_use_data {

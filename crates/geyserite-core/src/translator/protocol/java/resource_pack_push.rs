@@ -6,10 +6,11 @@
 //! Handles resource pack push requests from the Java server.
 //! Since Bedrock uses a different resource pack system, we respond to avoid timeout issues.
 
-use uuid::Uuid;
-
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
+
+// Re-export protocol packet for java_handler
+pub use geyserite_protocol_java::packets::ClientboundResourcePackPushPacket;
 
 /// Resource pack status responses
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,21 +33,6 @@ pub enum ResourcePackStatus {
     Discarded,
     /// Pack successfully loaded
     SuccessfullyLoaded,
-}
-
-/// Java resource pack push packet
-#[derive(Debug, Clone)]
-pub struct ClientboundResourcePackPushPacket {
-    /// Resource pack UUID
-    pub id: Uuid,
-    /// Resource pack URL
-    pub url: String,
-    /// Resource pack hash
-    pub hash: String,
-    /// Whether the pack is required
-    pub required: bool,
-    /// Optional prompt message
-    pub prompt: Option<String>,
 }
 
 /// Translator for Java resource pack push packets
@@ -108,6 +94,7 @@ impl Default for JavaResourcePackPushTranslator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use uuid::Uuid;
 
     #[test]
     fn test_packet_creation() {

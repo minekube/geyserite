@@ -178,22 +178,81 @@ fn send_play_sound_packet(
 }
 
 /// Send a LevelEventPacket for a sound (used for some special sounds)
+///
+/// Maps the event name to a Bedrock level event ID and sends the packet.
 fn send_level_event_packet(
     session: &GeyserSession,
     event_name: &str,
     position: vek::Vec3<f32>,
 ) {
-    // LevelEvent sounds are less common - this is a simplified implementation
-    // In practice, you'd map event_name to LevelEvent enum variants
-    tracing::debug!(
-        "[LevelEvent] Sending level event {} at {:?}",
-        event_name,
-        position
-    );
+    use bedrock_protocol_rs::packet::{level_events, LevelEventPacket, Vector3f};
 
-    // TODO: Implement full LevelEvent packet support
-    // For now, fall back to PlaySound
-    send_play_sound_packet(session, event_name, position, 1.0, 1.0);
+    // Map event name to Bedrock level event ID
+    let event_id = match event_name.to_uppercase().replace('.', "_").as_str() {
+        // Particle events
+        "PARTICLE_DESTROY_BLOCK" | "DESTROY_BLOCK" => level_events::PARTICLE_DESTROY_BLOCK,
+        "PARTICLE_CRACK_BLOCK" | "PUNCH_BLOCK" => level_events::PARTICLE_CRACK_BLOCK,
+        "PARTICLE_EVAPORATE" | "EVAPORATE" => level_events::PARTICLE_EVAPORATE,
+        "PARTICLE_EVAPORATE_WATER" => level_events::PARTICLE_EVAPORATE_WATER,
+        "PARTICLE_EYE_OF_ENDER_DEATH" => level_events::PARTICLE_EYE_OF_ENDER_DEATH,
+        "PARTICLE_MOB_BLOCK_SPAWN" => level_events::PARTICLE_MOB_BLOCK_SPAWN,
+        "PARTICLE_CROP_GROWTH" | "BONE_MEAL" => level_events::PARTICLE_CROP_GROWTH,
+        "PARTICLE_SHOOT" | "SMOKE" => level_events::PARTICLE_SHOOT,
+        "PARTICLE_POTION_SPLASH" => level_events::PARTICLE_POTION_SPLASH,
+        "PARTICLE_EXPLOSION" | "EXPLOSION" => level_events::PARTICLE_EXPLOSION,
+        "PARTICLE_DRAGON_DESTROY_BLOCK" => level_events::PARTICLE_DRAGON_DESTROY_BLOCK,
+        "PARTICLE_WAX_ON" => level_events::PARTICLE_WAX_ON,
+        "PARTICLE_WAX_OFF" => level_events::PARTICLE_WAX_OFF,
+        "PARTICLE_SCRAPE" => level_events::PARTICLE_SCRAPE,
+        "PARTICLE_ELECTRIC_SPARK" => level_events::PARTICLE_ELECTRIC_SPARK,
+        "PARTICLE_DRIPSTONE_DRIP" => level_events::PARTICLE_DRIPSTONE_DRIP,
+        // Animation events
+        "ANIMATION_SPAWN_COBWEB" => level_events::ANIMATION_SPAWN_COBWEB,
+        "ANIMATION_VAULT_ACTIVATE" => level_events::ANIMATION_VAULT_ACTIVATE,
+        "ANIMATION_VAULT_DEACTIVATE" => level_events::ANIMATION_VAULT_DEACTIVATE,
+        "ANIMATION_VAULT_EJECT_ITEM" => level_events::ANIMATION_VAULT_EJECT_ITEM,
+        // Trial spawner events
+        "PARTICLE_TRIAL_SPAWNER_DETECTION" => level_events::PARTICLE_TRIAL_SPAWNER_DETECTION,
+        "PARTICLE_TRIAL_SPAWNER_DETECTION_CHARGED" => level_events::PARTICLE_TRIAL_SPAWNER_DETECTION_CHARGED,
+        "PARTICLE_TRIAL_SPAWNER_BECOME_CHARGED" => level_events::PARTICLE_TRIAL_SPAWNER_BECOME_CHARGED,
+        "PARTICLE_TRIAL_SPAWNER_SPAWNING" => level_events::PARTICLE_TRIAL_SPAWNER_SPAWNING,
+        "PARTICLE_TRIAL_SPAWNER_EJECTING" => level_events::PARTICLE_TRIAL_SPAWNER_EJECTING,
+        // Sound events
+        "SOUND_DOOR_OPEN" | "DOOR_OPEN" => level_events::SOUND_DOOR_OPEN,
+        "SOUND_CLICK" | "CLICK" => level_events::SOUND_CLICK,
+        "SOUND_CLICK_FAIL" => level_events::SOUND_CLICK_FAIL,
+        "SOUND_LAUNCH" | "LAUNCH" => level_events::SOUND_LAUNCH,
+        "SOUND_FIZZ" | "FIZZ" => level_events::SOUND_FIZZ,
+        "SOUND_FUSE" | "FUSE" => level_events::SOUND_FUSE,
+        "SOUND_ANVIL_USED" | "ANVIL_USE" => level_events::SOUND_ANVIL_USED,
+        "SOUND_ANVIL_LAND" | "ANVIL_LAND" => level_events::SOUND_ANVIL_LAND,
+        "SOUND_ANVIL_BROKEN" | "ANVIL_BREAK" => level_events::SOUND_ANVIL_BROKEN,
+        "SOUND_BLAZE_FIREBALL" | "BLAZE_FIREBALL" => level_events::SOUND_BLAZE_FIREBALL,
+        "SOUND_GHAST_FIREBALL" | "GHAST_FIREBALL" => level_events::SOUND_GHAST_FIREBALL,
+        "SOUND_GHAST_WARNING" | "GHAST_WARN" => level_events::SOUND_GHAST_WARNING,
+        "SOUND_ENDERMAN_TELEPORT" | "ENDERMAN_TELEPORT" => level_events::SOUND_ENDERMAN_TELEPORT,
+        "SOUND_TOTEM_USED" | "TOTEM" => level_events::SOUND_TOTEM_USED,
+        _ => {
+            // Unknown event - fall back to PlaySound
+            tracing::debug!(
+                "[LevelEvent] Unknown event '{}' at {:?}, falling back to PlaySound",
+                event_name,
+                position
+            );
+            send_play_sound_packet(session, event_name, position, 1.0, 1.0);
+            return;
+        }
+    };
+
+    let pos = Vector3f::new(position.x, position.y, position.z);
+    let packet = LevelEventPacket {
+        event_type: event_id,
+        position: pos,
+        data: 0,
+    };
+
+    session.send_packet(&packet);
+    tracing::trace!("[LevelEvent] Sent event {} at {:?}", event_name, position);
 }
 
 /// Send a LevelSoundEventPacket to the Bedrock client

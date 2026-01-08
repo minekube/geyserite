@@ -80,23 +80,27 @@ impl BedrockModalFormResponseTranslator {
 
     /// Handle response to an internal form (e.g., settings, advancements)
     fn handle_internal_form_response(&self, session: &GeyserSession, packet: &ModalFormResponsePacket) {
-        if packet.is_cancelled() {
+        // Use the form cache to handle the response
+        let response_data = if packet.is_cancelled() {
             tracing::debug!(
                 "Form {} was cancelled (reason: {:?})",
                 packet.form_id,
                 packet.cancel_reason
             );
-            return;
-        }
-
-        if let Some(ref response) = packet.form_data {
+            None
+        } else {
             tracing::debug!(
                 "Form {} response: {}",
                 packet.form_id,
-                response
+                packet.form_data.as_deref().unwrap_or("(none)")
             );
-            // TODO: Handle internal form responses via FormCache
-            // This would involve parsing the response and calling the appropriate handler
+            packet.form_data.as_deref()
+        };
+
+        // Dispatch to the form cache - it will call the registered handler
+        let handled = session.form_cache().handle_response(packet.form_id, response_data);
+        if !handled {
+            tracing::trace!("Form {} had no registered handler", packet.form_id);
         }
     }
 }

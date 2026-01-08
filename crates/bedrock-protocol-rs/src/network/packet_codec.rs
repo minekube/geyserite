@@ -19,7 +19,7 @@ pub enum CompressionAlgorithm {
     /// Zlib/Deflate compression (header byte 0x00)
     #[default]
     Zlib,
-    /// Snappy compression (header byte 0x01) - not yet implemented
+    /// Snappy compression (header byte 0x01)
     Snappy,
 }
 
@@ -112,10 +112,13 @@ impl PacketCodec {
                     Ok(result.freeze())
                 }
                 CompressionAlgorithm::Snappy => {
-                    // Snappy not implemented yet, fall back to no compression
-                    let mut result = BytesMut::with_capacity(1 + batch.len());
-                    result.put_u8(CompressionAlgorithm::None.header_byte());
-                    result.put_slice(&batch);
+                    let compressed = snap::raw::Encoder::new()
+                        .compress_vec(&batch)
+                        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+
+                    let mut result = BytesMut::with_capacity(1 + compressed.len());
+                    result.put_u8(CompressionAlgorithm::Snappy.header_byte());
+                    result.put_slice(&compressed);
                     Ok(result.freeze())
                 }
                 CompressionAlgorithm::None => unreachable!(),
@@ -157,10 +160,10 @@ impl PacketCodec {
                 Bytes::from(decompressed)
             }
             CompressionAlgorithm::Snappy => {
-                return Err(std::io::Error::new(
-                    std::io::ErrorKind::Unsupported,
-                    "Snappy compression not implemented",
-                ));
+                let decompressed = snap::raw::Decoder::new()
+                    .decompress_vec(data.as_ref())
+                    .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+                Bytes::from(decompressed)
             }
         };
 
@@ -214,7 +217,7 @@ mod tests {
     }
 
     #[test]
-    fn test_encode_decode_compressed() {
+    fn test_encode_decode_compressed_zlib() {
         let codec = PacketCodec {
             compression: CompressionAlgorithm::Zlib,
             compression_threshold: 0, // Always compress
@@ -230,5 +233,51 @@ mod tests {
 
         assert_eq!(decoded.len(), 1);
         assert_eq!(decoded[0].as_ref(), packet_data.as_slice());
+    }
+
+    #[test]
+    fn test_encode_decode_compressed_snappy() {
+        let codec = PacketCodec {
+            compression: CompressionAlgorithm::Snappy,
+            compression_threshold: 0, // Always compress
+            compression_level: 0, // Not used for Snappy
+        };
+
+        // Create a larger packet to test compression
+        let packet_data: Vec<u8> = (0..256).map(|i| (i % 256) as u8).collect();
+        let packets = vec![Bytes::from(packet_data.clone())];
+
+        let encoded = codec.encode_batch(&packets).unwrap();
+
+        // Verify it has the Snappy header byte
+        assert_eq!(encoded[0], 0x01);
+
+        let decoded = codec.decode_batch(encoded).unwrap();
+
+        assert_eq!(decoded.len(), 1);
+        assert_eq!(decoded[0].as_ref(), packet_data.as_slice());
+    }
+
+    #[test]
+    fn test_snappy_multiple_packets() {
+        let codec = PacketCodec {
+            compression: CompressionAlgorithm::Snappy,
+            compression_threshold: 0,
+            compression_level: 0,
+        };
+
+        let packets = vec![
+            Bytes::from_static(&[0x01, 0x02, 0x03, 0x04, 0x05]),
+            Bytes::from_static(&[0x10, 0x20, 0x30]),
+            Bytes::from_static(&[0xAA, 0xBB, 0xCC, 0xDD]),
+        ];
+
+        let encoded = codec.encode_batch(&packets).unwrap();
+        let decoded = codec.decode_batch(encoded).unwrap();
+
+        assert_eq!(decoded.len(), 3);
+        assert_eq!(decoded[0].as_ref(), &[0x01, 0x02, 0x03, 0x04, 0x05]);
+        assert_eq!(decoded[1].as_ref(), &[0x10, 0x20, 0x30]);
+        assert_eq!(decoded[2].as_ref(), &[0xAA, 0xBB, 0xCC, 0xDD]);
     }
 }

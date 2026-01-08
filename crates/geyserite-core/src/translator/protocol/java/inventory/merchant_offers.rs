@@ -82,8 +82,38 @@ pub struct JavaMerchantOffersTranslator;
 
 impl PacketTranslator<ClientboundMerchantOffersPacket> for JavaMerchantOffersTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundMerchantOffersPacket) {
-        // For now, we build the trade packet even without full inventory validation
-        // TODO: Proper inventory holder check when MerchantContainer is implemented
+        // Validate we have a merchant inventory open
+        let open_inv = session.open_inventory();
+        let Some(ref holder) = *open_inv else {
+            tracing::debug!("No open inventory for merchant offers");
+            return;
+        };
+
+        // Check it's a merchant container with matching Java ID
+        {
+            let inv = holder.inventory();
+            let is_merchant = inv.container_type() == Some(crate::inventory::ContainerType::Merchant);
+            let id_matches = inv.java_id() == packet.container_id;
+            if !is_merchant || !id_matches {
+                tracing::debug!(
+                    "Open inventory is not a merchant container or ID mismatch (expected {}, got {})",
+                    packet.container_id,
+                    inv.java_id()
+                );
+                return;
+            }
+        }
+
+        // Check if inventory is pending (waiting for previous close)
+        // If pending, the merchant offers will be handled when the close completes
+        if holder.is_pending() {
+            tracing::debug!("Merchant inventory is pending, deferring offers packet");
+            // Store pending offers would go here if we add that field to the inventory
+            return;
+        }
+
+        // Drop the read guard before calling open_merchant
+        drop(open_inv);
 
         tracing::debug!(
             "Received {} trade offers for villager level {}",
@@ -101,10 +131,38 @@ impl PacketTranslator<ClientboundMerchantOffersPacket> for JavaMerchantOffersTra
         // Max trade tier: 4 for regular villagers, 0 for wandering traders
         let max_trade_tier = if packet.show_progress { 4 } else { 0 };
 
-        // TODO: Update villager entity metadata when entity tracking is implemented:
-        //   - TRADE_TIER (trade_tier)
-        //   - MAX_TRADE_TIER (max_trade_tier)
-        //   - TRADE_EXPERIENCE (villager_xp)
+        // Update villager entity metadata via EntityDataTypes
+        // Java Geyser sets TRADE_TIER, MAX_TRADE_TIER, and TRADE_EXPERIENCE
+        {
+            use bedrock_protocol_rs::packet::SetEntityDataPacket;
+            use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue};
+
+            let open_inv = session.open_inventory();
+            if let Some(ref holder) = *open_inv {
+                let villager_id = holder.inventory().holder_id();
+                if villager_id > 0 {
+                    // Build metadata map with trade info
+                    let mut metadata = EntityDataMap::new();
+                    metadata.entries.insert(
+                        entity_data_id::TRADE_TIER,
+                        EntityDataValue::Int(trade_tier),
+                    );
+                    metadata.entries.insert(
+                        entity_data_id::MAX_TRADE_TIER,
+                        EntityDataValue::Int(max_trade_tier),
+                    );
+                    metadata.entries.insert(
+                        entity_data_id::TRADE_EXPERIENCE,
+                        EntityDataValue::Int(packet.villager_xp),
+                    );
+
+                    // Send SetEntityDataPacket for the villager
+                    let packet = SetEntityDataPacket::new(villager_id as u64)
+                        .with_metadata(metadata);
+                    session.send_packet(&packet);
+                }
+            }
+        }
 
         // Build trade recipes as NBT
         let add_extra_trade = packet.show_progress && packet.villager_level < 5;

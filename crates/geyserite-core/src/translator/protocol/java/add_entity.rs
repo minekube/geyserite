@@ -78,6 +78,12 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
             return;
         }
 
+        // Handle Item Frames - they're entities in Java but block entities in Bedrock
+        if entity_type == JavaEntityType::ItemFrame || entity_type == JavaEntityType::GlowItemFrame {
+            Self::spawn_item_frame(session, &packet, entity_type == JavaEntityType::GlowItemFrame);
+            return;
+        }
+
         // Get next Geyser entity ID
         let geyser_id = session.entity_cache().read().next_entity_id();
 
@@ -86,7 +92,7 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
             packet.entity_id,
             geyser_id,
             packet.uuid,
-            definition.identifier.to_string(),
+            definition.identifier,
             position,
             motion,
             packet.yaw,
@@ -94,11 +100,8 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
             packet.head_yaw,
         ));
 
-        // Handle HangingEntity direction (ItemFrame, GlowItemFrame, Painting)
-        if matches!(
-            entity_type,
-            JavaEntityType::ItemFrame | JavaEntityType::GlowItemFrame | JavaEntityType::Painting
-        ) {
+        // Handle HangingEntity direction (Painting - item frames handled separately)
+        if entity_type == JavaEntityType::Painting {
             if let ObjectData::Direction(direction) = &packet.data {
                 entity.set_hanging_direction(*direction);
             }
@@ -179,7 +182,8 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
 /// A cached entity with type information
 pub struct CachedEntityWithType {
     base: EntityBase,
-    entity_type: String,
+    /// The Bedrock entity type identifier (e.g. "minecraft:zombie")
+    entity_type: &'static str,
     /// For hanging entities (item frames, paintings): direction they face
     hanging_direction: parking_lot::RwLock<Option<Direction>>,
     /// For falling blocks: block state ID
@@ -191,7 +195,7 @@ impl CachedEntityWithType {
         java_id: i32,
         geyser_id: u64,
         uuid: uuid::Uuid,
-        entity_type: String,
+        entity_type: &'static str,
         position: Vec3f,
         motion: Vec3f,
         yaw: f32,
@@ -212,8 +216,8 @@ impl CachedEntityWithType {
         }
     }
 
-    pub fn entity_type_name(&self) -> &str {
-        &self.entity_type
+    pub fn entity_type_name(&self) -> &'static str {
+        self.entity_type
     }
 
     /// Set the hanging direction for item frames and paintings
@@ -243,9 +247,7 @@ impl Entity for CachedEntityWithType {
     }
 
     fn bedrock_entity_type(&self) -> &'static str {
-        // We can't return the dynamic string, so return a placeholder
-        // The actual type is stored in entity_type field
-        "minecraft:entity"
+        self.entity_type
     }
 }
 
@@ -364,7 +366,7 @@ impl JavaAddEntityTranslator {
             packet.entity_id,
             geyser_id,
             packet.uuid,
-            "minecraft:item".to_string(),
+            "minecraft:item",
             position,
             motion,
             packet.yaw,
@@ -373,7 +375,7 @@ impl JavaAddEntityTranslator {
         ));
 
         {
-            let mut cache = session.entity_cache().write();
+            let cache = session.entity_cache().write();
             cache.spawn_entity(entity);
         }
 
@@ -434,7 +436,7 @@ impl JavaAddEntityTranslator {
             packet.entity_id,
             geyser_id,
             packet.uuid,
-            definition.identifier.to_string(),
+            definition.identifier,
             position,
             motion,
             packet.yaw,
@@ -488,5 +490,64 @@ impl JavaAddEntityTranslator {
         );
 
         true
+    }
+
+    /// Spawn an item frame as a block entity
+    ///
+    /// Item frames are entities in Java but block entities in Bedrock.
+    /// We create an ItemFrameEntity and add it to the item frame cache.
+    fn spawn_item_frame(
+        session: &GeyserSession,
+        packet: &ClientboundAddEntityPacket,
+        is_glow: bool,
+    ) {
+        use crate::entity::item_frame::{BlockPos, ItemFrameEntity};
+        use geyserite_protocol_java::packets::clientbound::Direction;
+
+        // Get the direction from object data
+        let direction = match &packet.data {
+            ObjectData::Direction(dir) => *dir,
+            _ => {
+                tracing::warn!(
+                    "Item frame {} has no direction data: {:?}",
+                    packet.entity_id,
+                    packet.data
+                );
+                Direction::South // Default to South if no direction
+            }
+        };
+
+        let position = Vec3f::new(packet.x as f32, packet.y as f32, packet.z as f32);
+        let geyser_id = session.entity_cache().read().next_entity_id();
+
+        // Create the item frame entity
+        let item_frame = Arc::new(ItemFrameEntity::new(
+            geyser_id,
+            packet.entity_id,
+            packet.uuid,
+            position,
+            is_glow,
+        ));
+
+        // Set the direction
+        item_frame.set_direction(direction);
+
+        // Add to item frame cache
+        let block_pos = BlockPos::from_position(position);
+        {
+            let mut cache = session.item_frame_cache().write();
+            cache.insert(block_pos, item_frame.clone());
+        }
+
+        // Spawn the item frame (sends block update packets)
+        item_frame.spawn(session);
+
+        tracing::debug!(
+            "Spawned {} item frame {} at {:?} facing {:?}",
+            if is_glow { "glow" } else { "regular" },
+            packet.entity_id,
+            block_pos,
+            direction
+        );
     }
 }

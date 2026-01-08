@@ -11,12 +11,16 @@
 //! - Click/ClickPlan: Inventory action simulation
 //! - InventoryHolder: Combines inventory with translator
 
+pub mod banner;
 pub mod click;
 pub mod container;
+pub mod enchantment;
 pub mod holder;
 pub mod inventory;
 pub mod item_stack;
 pub mod player_inventory;
+pub mod potion;
+pub mod recipe;
 pub mod slot;
 
 // Re-exports for convenience
@@ -29,7 +33,14 @@ pub use holder::InventoryHolder;
 pub use inventory::{ContainerType, Inventory};
 pub use item_stack::{can_stack, Enchantment, GeyserItemStack, ItemComponents};
 pub use player_inventory::PlayerInventory;
+pub use potion::Potion;
+pub use recipe::{
+    GeyserRecipe, GeyserShapedRecipe, GeyserShapelessRecipe, GeyserSmithingRecipe,
+    GeyserStonecutterData, ItemStackData, RecipeCache, RecipeData, SlotDisplay,
+};
 pub use slot::{
     BedrockContainerName, BedrockContainerSlot, ContainerSlotType, JavaSlotResult, SlotType,
     bedrock_to_java_container_slot, bedrock_to_java_player_slot,
 };
+pub use enchantment::BedrockEnchantment;
+pub use banner::{BannerPattern, get_loom_button_index, NO_ITEM_REQUIRED_PATTERNS};

@@ -66,20 +66,50 @@ fn translate_sign_side(
 }
 
 /// Parse a JSON text component to plain text
+///
+/// Handles Java text components which can be:
+/// - Plain string: "Hello"
+/// - JSON object: {"text":"Hello","color":"red"}
+/// - JSON array: ["Hello"," ","World"]
+/// - Nested: {"text":"","extra":[{"text":"Hello"}]}
 fn parse_text_component(json: &str) -> String {
-    // Simple extraction - in full implementation would parse JSON
-    // For now, just extract the "text" field if it looks like JSON
-    if json.starts_with('{') {
-        // Try to find "text":"..." pattern
-        if let Some(start) = json.find("\"text\":\"") {
-            let start = start + 8;
-            if let Some(end) = json[start..].find('"') {
-                return json[start..start + end].to_string();
-            }
-        }
-        // Fallback - return empty or the raw JSON
-        String::new()
+    // Try to parse as JSON
+    if let Ok(value) = serde_json::from_str::<serde_json::Value>(json) {
+        extract_text_from_component(&value)
     } else {
+        // Not valid JSON, return as-is (it's plain text)
         json.to_string()
+    }
+}
+
+/// Recursively extract plain text from a JSON text component
+fn extract_text_from_component(value: &serde_json::Value) -> String {
+    match value {
+        serde_json::Value::String(s) => s.clone(),
+        serde_json::Value::Object(obj) => {
+            let mut result = String::new();
+
+            // Get the "text" field
+            if let Some(serde_json::Value::String(text)) = obj.get("text") {
+                result.push_str(text);
+            }
+
+            // Get "extra" array for nested components
+            if let Some(serde_json::Value::Array(extra)) = obj.get("extra") {
+                for item in extra {
+                    result.push_str(&extract_text_from_component(item));
+                }
+            }
+
+            result
+        }
+        serde_json::Value::Array(arr) => {
+            // Array of components - concatenate them
+            arr.iter()
+                .map(extract_text_from_component)
+                .collect::<Vec<_>>()
+                .join("")
+        }
+        _ => String::new(),
     }
 }

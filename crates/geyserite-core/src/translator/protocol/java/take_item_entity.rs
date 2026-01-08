@@ -10,16 +10,8 @@
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// Packet for when an entity picks up an item entity or experience orb
-#[derive(Debug, Clone)]
-pub struct ClientboundTakeItemEntityPacket {
-    /// The entity ID of the item/orb being collected
-    pub collected_entity_id: i32,
-    /// The entity ID of the entity picking up the item
-    pub collector_entity_id: i32,
-    /// How many items were picked up (for item entities)
-    pub amount: i32,
-}
+// Re-export protocol packet for java_handler
+pub use geyserite_protocol_java::packets::ClientboundTakeItemEntityPacket;
 
 /// Translator for Java take item entity packets
 pub struct JavaTakeItemEntityTranslator;
@@ -65,7 +57,7 @@ impl PacketTranslator<ClientboundTakeItemEntityPacket> for JavaTakeItemEntityTra
         let collected_position = collected.position();
 
         // Check if this is an experience orb pickup
-        // TODO: Add proper ExpOrbEntity type check when entity types are implemented
+        // ExpOrbEntity returns "minecraft:xp_orb" from bedrock_entity_type()
         let is_exp_orb = collected.bedrock_entity_type() == "minecraft:xp_orb";
 
         if is_exp_orb {
@@ -121,11 +113,11 @@ mod tests {
         let packet = ClientboundTakeItemEntityPacket {
             collected_entity_id: 100,
             collector_entity_id: 1,
-            amount: 5,
+            item_count: 5,
         };
 
         assert_eq!(packet.collected_entity_id, 100);
         assert_eq!(packet.collector_entity_id, 1);
-        assert_eq!(packet.amount, 5);
+        assert_eq!(packet.item_count, 5);
     }
 }

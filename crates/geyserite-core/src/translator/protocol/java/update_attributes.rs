@@ -9,10 +9,16 @@ use crate::entity::{BedrockAttribute, GeyserAttributeType};
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// Java attribute with modifiers
+// Re-export protocol packet for java_handler
+pub use geyserite_protocol_java::packets::{
+    AttributeModifierJava, ClientboundUpdateAttributesPacket, EntityAttribute,
+    ModifierOperation as ProtocolModifierOperation,
+};
+
+/// Java attribute with modifiers (for internal processing)
 #[derive(Debug, Clone)]
 pub struct JavaAttribute {
-    /// The attribute type (e.g., "minecraft:generic.max_health")
+    /// The attribute type
     pub attribute_type: JavaAttributeType,
     /// Base value
     pub base: f64,
@@ -90,6 +96,50 @@ pub enum JavaAttributeType {
 }
 
 impl JavaAttributeType {
+    /// Parse from registry ID (ordinal from MCProtocolLib AttributeType.Builtin)
+    /// IDs are based on the enum ordinal in:
+    /// org/geysermc/mcprotocollib/protocol/data/game/entity/attribute/AttributeType.java
+    pub fn from_registry_id(id: i32) -> Self {
+        match id {
+            0 => Self::Armor,
+            1 => Self::ArmorToughness,
+            2 => Self::AttackDamage,
+            3 => Self::AttackKnockback,
+            4 => Self::AttackSpeed,
+            5 => Self::BlockBreakSpeed,
+            6 => Self::BlockInteractionRange,
+            7 => Self::BurningTime,
+            // 8: CameraDistance (not handled yet)
+            9 => Self::ExplosionKnockbackResistance,
+            10 => Self::EntityInteractionRange,
+            11 => Self::FallDamageMultiplier,
+            12 => Self::FlyingSpeed,
+            13 => Self::FollowRange,
+            14 => Self::Gravity,
+            15 => Self::JumpStrength,
+            16 => Self::KnockbackResistance,
+            17 => Self::Luck,
+            // 18: MaxAbsorption (not handled yet)
+            19 => Self::MaxHealth,
+            20 => Self::MiningEfficiency,
+            21 => Self::MovementEfficiency,
+            22 => Self::MovementSpeed,
+            23 => Self::OxygenBonus,
+            24 => Self::SafeFallDistance,
+            25 => Self::Scale,
+            26 => Self::SneakingSpeed,
+            27 => Self::SpawnReinforcements,
+            28 => Self::StepHeight,
+            29 => Self::SubmergedMiningSpeed,
+            // 30: SweepingDamageRatio (not handled yet)
+            // 31: TemptRange (not handled yet)
+            32 => Self::WaterMovementEfficiency,
+            // 33: WaypointTransmitRange (not handled yet)
+            // 34: WaypointReceiveRange (not handled yet)
+            _ => Self::Unknown,
+        }
+    }
+
     /// Parse from Java attribute identifier string
     pub fn from_identifier(id: &str) -> Self {
         match id {
@@ -190,15 +240,6 @@ pub struct AttributeModifier {
     pub operation: ModifierOperation,
 }
 
-/// Java update attributes packet
-#[derive(Debug, Clone)]
-pub struct ClientboundUpdateAttributesPacket {
-    /// The entity ID
-    pub entity_id: i32,
-    /// Attributes to update
-    pub attributes: Vec<JavaAttribute>,
-}
-
 /// Translator for Java update attributes packets
 pub struct JavaUpdateAttributesTranslator;
 
@@ -230,10 +271,34 @@ impl PacketTranslator<ClientboundUpdateAttributesPacket> for JavaUpdateAttribute
             return;
         }
 
+        // Convert protocol attributes to internal JavaAttribute format
+        let java_attrs: Vec<JavaAttribute> = packet
+            .attributes
+            .iter()
+            .map(|attr| JavaAttribute {
+                attribute_type: JavaAttributeType::from_registry_id(attr.attribute_id),
+                base: attr.value,
+                modifiers: attr
+                    .modifiers
+                    .iter()
+                    .map(|m| AttributeModifier {
+                        // Protocol uses string ID now instead of UUID
+                        id: uuid::Uuid::nil(), // Modifiers identified by string in protocol
+                        amount: m.amount,
+                        operation: match m.operation {
+                            ProtocolModifierOperation::Add => ModifierOperation::Add,
+                            ProtocolModifierOperation::MultiplyBase => ModifierOperation::MultiplyBase,
+                            ProtocolModifierOperation::MultiplyTotal => ModifierOperation::MultiplyTotal,
+                        },
+                    })
+                    .collect(),
+            })
+            .collect();
+
         // Convert Java attributes to Bedrock attributes
         let mut bedrock_attributes: Vec<BedrockAttribute> = Vec::new();
 
-        for java_attr in &packet.attributes {
+        for java_attr in &java_attrs {
             // Check if this attribute maps to a Bedrock attribute
             if let Some(geyser_type) = java_attr.attribute_type.to_geyser_type() {
                 let value = java_attr.calculate_value() as f32;
@@ -243,12 +308,18 @@ impl PacketTranslator<ClientboundUpdateAttributesPacket> for JavaUpdateAttribute
                         // Max health needs special handling
                         // Since 1.18.0, setting max health to 0 or below causes entity death on Bedrock
                         let max_health = value.max(1.0);
-                        // TODO: Update entity's max_health and create proper health attribute
+
+                        // Update entity's max_health
+                        entity.set_max_health(max_health);
+
+                        // Get current health from entity (clamped to new max if needed)
+                        let current_health = entity.health().min(max_health);
+
                         bedrock_attributes.push(BedrockAttribute::new(
                             geyser_type.bedrock_identifier(),
                             0.0,
                             max_health,
-                            max_health, // Current health (should be from entity state)
+                            current_health.ceil(), // Round up so Bedrock doesn't think entity is dead
                             max_health,
                         ));
                     }
@@ -396,5 +467,33 @@ mod tests {
             Some(GeyserAttributeType::MovementSpeed)
         );
         assert_eq!(JavaAttributeType::Armor.to_geyser_type(), None);
+    }
+
+    #[test]
+    fn test_from_registry_id() {
+        // Test known attribute IDs (ordinals from MCProtocolLib AttributeType.Builtin)
+        assert_eq!(JavaAttributeType::from_registry_id(0), JavaAttributeType::Armor);
+        assert_eq!(JavaAttributeType::from_registry_id(2), JavaAttributeType::AttackDamage);
+        assert_eq!(JavaAttributeType::from_registry_id(19), JavaAttributeType::MaxHealth);
+        assert_eq!(JavaAttributeType::from_registry_id(22), JavaAttributeType::MovementSpeed);
+        assert_eq!(JavaAttributeType::from_registry_id(25), JavaAttributeType::Scale);
+        // Unknown ID
+        assert_eq!(JavaAttributeType::from_registry_id(999), JavaAttributeType::Unknown);
+    }
+
+    #[test]
+    fn test_protocol_packet_creation() {
+        // Test creating protocol packet
+        let packet = ClientboundUpdateAttributesPacket {
+            entity_id: 42,
+            attributes: vec![EntityAttribute {
+                attribute_id: 19, // MaxHealth
+                value: 20.0,
+                modifiers: vec![],
+            }],
+        };
+        assert_eq!(packet.entity_id, 42);
+        assert_eq!(packet.attributes.len(), 1);
+        assert_eq!(packet.attributes[0].attribute_id, 19);
     }
 }

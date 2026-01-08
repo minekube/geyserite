@@ -19,6 +19,12 @@ use geyserite_protocol_java::packets::serverbound::{
     ServerboundCookieResponsePacket, ServerboundAcceptTeleportationPacket,
     ServerboundMovePlayerPosPacket, ServerboundMovePlayerPosRotPacket,
     ServerboundMovePlayerRotPacket, ServerboundChunkBatchReceivedPacket,
+    ServerboundAcceptCodeOfConductPacket, ServerboundCustomPayloadPacket,
+    ServerboundResourcePackResponsePacket, ResourcePackResponseStatus,
+    ServerboundPlayerActionPacket, PlayerActionStatus, Direction,
+    ServerboundInteractPacket, ServerboundContainerClosePacket,
+    ServerboundPlayerCommandPacket, PlayerState,
+    ServerboundPlayerAbilitiesPacket, ServerboundSetCarriedItemPacket,
 };
 use tokio::sync::Mutex;
 use tracing::{debug, info};
@@ -59,7 +65,7 @@ impl DownstreamSession {
     ///
     /// Based on DownstreamSession.sendPacket() in Java
     pub async fn send_packet(&self, packet: &RawPacket) -> Result<(), JavaProtocolError> {
-        let client = self.client.lock().await;
+        let mut client = self.client.lock().await;
         if !client.is_connected() {
             return Err(JavaProtocolError::ConnectionClosed);
         }
@@ -258,6 +264,104 @@ impl DownstreamSession {
         let mut buf = BytesMut::new();
         packet.encode(&mut buf);
         let raw = RawPacket::new(ServerboundChunkBatchReceivedPacket::PACKET_ID, buf.freeze());
+        self.send_packet(&raw).await
+    }
+
+    /// Send accept code of conduct response
+    ///
+    /// Used by JavaCodeOfConductTranslator to acknowledge acceptance of
+    /// the server's code of conduct. This is a configuration-phase packet.
+    ///
+    /// Ported from: GeyserSession.sendDownstreamConfigurationPacket(ServerboundAcceptCodeOfConductPacket.INSTANCE)
+    pub async fn send_accept_code_of_conduct(&self) -> Result<(), JavaProtocolError> {
+        let mut buf = BytesMut::new();
+        ServerboundAcceptCodeOfConductPacket::INSTANCE.encode(&mut buf);
+        let raw = RawPacket::new(ServerboundAcceptCodeOfConductPacket::PACKET_ID, buf.freeze());
+        self.send_packet(&raw).await
+    }
+
+    /// Send custom payload (plugin message)
+    ///
+    /// Used for brand identification, mod channels, etc.
+    pub async fn send_custom_payload(&self, channel: String, data: Vec<u8>) -> Result<(), JavaProtocolError> {
+        let packet = ServerboundCustomPayloadPacket::new(channel, data);
+        let mut buf = BytesMut::new();
+        packet.encode(&mut buf);
+        let raw = RawPacket::new(ServerboundCustomPayloadPacket::PACKET_ID, buf.freeze());
+        self.send_packet(&raw).await
+    }
+
+    /// Send resource pack response
+    ///
+    /// Used to respond to server resource pack requests
+    pub async fn send_resource_pack_response(&self, pack_id: uuid::Uuid, status: ResourcePackResponseStatus) -> Result<(), JavaProtocolError> {
+        let packet = ServerboundResourcePackResponsePacket::new(pack_id, status);
+        let mut buf = BytesMut::new();
+        packet.encode(&mut buf);
+        let raw = RawPacket::new(ServerboundResourcePackResponsePacket::PACKET_ID, buf.freeze());
+        self.send_packet(&raw).await
+    }
+
+    /// Send player action (digging, item drop, etc.)
+    pub async fn send_player_action(&self, status: PlayerActionStatus, x: i32, y: i32, z: i32, face: Direction, sequence: i32) -> Result<(), JavaProtocolError> {
+        let packet = ServerboundPlayerActionPacket::new(status, x, y, z, face, sequence);
+        let mut buf = BytesMut::new();
+        packet.encode(&mut buf);
+        let raw = RawPacket::new(ServerboundPlayerActionPacket::PACKET_ID, buf.freeze());
+        self.send_packet(&raw).await
+    }
+
+    /// Send interact packet (interact with entity)
+    pub async fn send_interact(&self, entity_id: i32, hand: Hand, sneaking: bool) -> Result<(), JavaProtocolError> {
+        let packet = ServerboundInteractPacket::interact(entity_id, hand, sneaking);
+        let mut buf = BytesMut::new();
+        packet.encode(&mut buf);
+        let raw = RawPacket::new(ServerboundInteractPacket::PACKET_ID, buf.freeze());
+        self.send_packet(&raw).await
+    }
+
+    /// Send attack packet (attack entity)
+    pub async fn send_attack(&self, entity_id: i32, sneaking: bool) -> Result<(), JavaProtocolError> {
+        let packet = ServerboundInteractPacket::attack(entity_id, sneaking);
+        let mut buf = BytesMut::new();
+        packet.encode(&mut buf);
+        let raw = RawPacket::new(ServerboundInteractPacket::PACKET_ID, buf.freeze());
+        self.send_packet(&raw).await
+    }
+
+    /// Send container close
+    pub async fn send_container_close(&self, container_id: i32) -> Result<(), JavaProtocolError> {
+        let packet = ServerboundContainerClosePacket::new(container_id);
+        let mut buf = BytesMut::new();
+        packet.encode(&mut buf);
+        let raw = RawPacket::new(ServerboundContainerClosePacket::PACKET_ID, buf.freeze());
+        self.send_packet(&raw).await
+    }
+
+    /// Send player command (sneak, sprint, etc.)
+    pub async fn send_player_command(&self, entity_id: i32, action: PlayerState) -> Result<(), JavaProtocolError> {
+        let packet = ServerboundPlayerCommandPacket::new(entity_id, action);
+        let mut buf = BytesMut::new();
+        packet.encode(&mut buf);
+        let raw = RawPacket::new(ServerboundPlayerCommandPacket::PACKET_ID, buf.freeze());
+        self.send_packet(&raw).await
+    }
+
+    /// Send player abilities (flying state)
+    pub async fn send_player_abilities(&self, flying: bool) -> Result<(), JavaProtocolError> {
+        let packet = ServerboundPlayerAbilitiesPacket::new(flying);
+        let mut buf = BytesMut::new();
+        packet.encode(&mut buf);
+        let raw = RawPacket::new(ServerboundPlayerAbilitiesPacket::PACKET_ID, buf.freeze());
+        self.send_packet(&raw).await
+    }
+
+    /// Send set carried item (hotbar selection)
+    pub async fn send_set_carried_item(&self, slot: i16) -> Result<(), JavaProtocolError> {
+        let packet = ServerboundSetCarriedItemPacket::new(slot);
+        let mut buf = BytesMut::new();
+        packet.encode(&mut buf);
+        let raw = RawPacket::new(ServerboundSetCarriedItemPacket::PACKET_ID, buf.freeze());
         self.send_packet(&raw).await
     }
 }

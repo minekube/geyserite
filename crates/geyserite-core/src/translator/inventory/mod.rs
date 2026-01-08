@@ -10,27 +10,57 @@
 //! - CraftingInventoryTranslator: Crafting table
 //! - And many more specialized containers
 
+pub mod anvil;
 pub mod base;
+pub mod beacon;
+pub mod brewing;
 pub mod bundle;
+pub mod cartography;
+pub mod crafter;
+pub mod crafting;
+pub mod enchanting;
+pub mod furnace;
+pub mod generic3x3;
+pub mod grindstone;
+pub mod hopper;
+pub mod lectern;
+pub mod loom;
+pub mod merchant;
+pub mod mount;
+pub mod player;
+pub mod shulker;
+pub mod smithing;
+pub mod stonecutter;
 
 // Re-exports
+pub use anvil::AnvilInventoryTranslator;
 pub use base::{
     BaseInventoryTranslator, BlockInventoryTranslator, InventoryTranslator,
     InventoryTranslatorRegistry, ItemStackRequestSlotData, PLAYER_INVENTORY_OFFSET,
     PLAYER_INVENTORY_SIZE,
 };
+pub use beacon::BeaconInventoryTranslator;
+pub use brewing::BrewingInventoryTranslator;
 pub use bundle::{handle_bundle_request, is_bundle_item, is_bundle_slot};
-
-// TODO: Port individual inventory translators
-// pub mod chest;
-// pub mod furnace;
-// pub mod crafting;
-// pub mod anvil;
-// pub mod beacon;
-// pub mod brewing;
-// pub mod enchanting;
-// pub mod merchant;
-// pub mod player;
+pub use cartography::CartographyInventoryTranslator;
+pub use crafter::CrafterInventoryTranslator;
+pub use crafting::CraftingInventoryTranslator;
+pub use enchanting::EnchantingInventoryTranslator;
+pub use furnace::FurnaceInventoryTranslator;
+pub use generic3x3::Generic3x3InventoryTranslator;
+pub use grindstone::GrindstoneInventoryTranslator;
+pub use hopper::HopperInventoryTranslator;
+pub use lectern::LecternInventoryTranslator;
+pub use loom::LoomInventoryTranslator;
+pub use merchant::MerchantInventoryTranslator;
+pub use mount::{
+    ChestedHorseInventoryTranslator, DonkeyInventoryTranslator, LlamaInventoryTranslator,
+    MountInventoryTranslator,
+};
+pub use player::PlayerInventoryTranslator;
+pub use shulker::ShulkerInventoryTranslator;
+pub use smithing::SmithingInventoryTranslator;
+pub use stonecutter::StonecutterInventoryTranslator;
 
 /// Initialize the inventory translator registry with all translators
 pub fn init_registry() -> InventoryTranslatorRegistry {
@@ -39,7 +69,7 @@ pub fn init_registry() -> InventoryTranslatorRegistry {
 
     let mut registry = InventoryTranslatorRegistry::new();
 
-    // Chest translators
+    // Chest translators (use generic BlockInventoryTranslator)
     registry.register(
         ContainerType::Generic9x1,
         Arc::new(BlockInventoryTranslator::new(9, 0, 0)),
@@ -65,68 +95,89 @@ pub fn init_registry() -> InventoryTranslatorRegistry {
         Arc::new(BlockInventoryTranslator::new(54, 0, 0)),
     );
 
-    // Furnace translators
+    // Furnace translators (specialized for furnace slot types)
     registry.register(
         ContainerType::Furnace,
-        Arc::new(BlockInventoryTranslator::new(3, 0, 2)),
+        Arc::new(FurnaceInventoryTranslator::new()),
     );
     registry.register(
         ContainerType::BlastFurnace,
-        Arc::new(BlockInventoryTranslator::new(3, 0, 2)),
+        Arc::new(FurnaceInventoryTranslator::blast_furnace()),
     );
     registry.register(
         ContainerType::Smoker,
-        Arc::new(BlockInventoryTranslator::new(3, 0, 2)),
+        Arc::new(FurnaceInventoryTranslator::smoker()),
     );
 
-    // Other containers
+    // Crafting table (specialized with 3x3 grid)
+    registry.register(
+        ContainerType::Crafting,
+        Arc::new(CraftingInventoryTranslator::new()),
+    );
+
+    // Hopper (specialized for LEVEL_ENTITY slot type)
+    registry.register(
+        ContainerType::Hopper,
+        Arc::new(HopperInventoryTranslator::new()),
+    );
+
+    // Specialized inventory translators
     registry.register(
         ContainerType::Anvil,
-        Arc::new(BlockInventoryTranslator::new(3, 0, 5)),
+        Arc::new(AnvilInventoryTranslator::new()),
     );
     registry.register(
         ContainerType::Beacon,
-        Arc::new(BlockInventoryTranslator::new(1, 0, 13)),
+        Arc::new(BeaconInventoryTranslator::new()),
     );
     registry.register(
         ContainerType::BrewingStand,
-        Arc::new(BlockInventoryTranslator::new(5, 0, 10)),
-    );
-    registry.register(
-        ContainerType::Crafting,
-        Arc::new(BlockInventoryTranslator::new(10, 0, 1)),
+        Arc::new(BrewingInventoryTranslator::new()),
     );
     registry.register(
         ContainerType::Enchantment,
-        Arc::new(BlockInventoryTranslator::new(2, 0, 12)),
+        Arc::new(EnchantingInventoryTranslator::new()),
     );
-    registry.register(
-        ContainerType::Hopper,
-        Arc::new(BlockInventoryTranslator::new(5, 0, 8)),
-    );
+    // Shulker box uses specialized translator for proper slot types
     registry.register(
         ContainerType::ShulkerBox,
-        Arc::new(BlockInventoryTranslator::new(27, 0, 0)),
+        Arc::new(ShulkerInventoryTranslator::new()),
     );
     registry.register(
         ContainerType::Grindstone,
-        Arc::new(BlockInventoryTranslator::new(3, 0, 26)),
+        Arc::new(GrindstoneInventoryTranslator::new()),
     );
     registry.register(
         ContainerType::Loom,
-        Arc::new(BlockInventoryTranslator::new(4, 0, 9)),
+        Arc::new(LoomInventoryTranslator::new()),
     );
     registry.register(
         ContainerType::Stonecutter,
-        Arc::new(BlockInventoryTranslator::new(2, 0, 20)),
+        Arc::new(StonecutterInventoryTranslator::new()),
     );
     registry.register(
         ContainerType::Cartography,
-        Arc::new(BlockInventoryTranslator::new(3, 0, 22)),
+        Arc::new(CartographyInventoryTranslator::new()),
     );
     registry.register(
         ContainerType::Smithing,
-        Arc::new(BlockInventoryTranslator::new(4, 0, 21)),
+        Arc::new(SmithingInventoryTranslator::new()),
+    );
+    registry.register(
+        ContainerType::Generic3x3,
+        Arc::new(Generic3x3InventoryTranslator::new()),
+    );
+    registry.register(
+        ContainerType::Crafter3x3,
+        Arc::new(CrafterInventoryTranslator::new()),
+    );
+    registry.register(
+        ContainerType::Merchant,
+        Arc::new(MerchantInventoryTranslator::new()),
+    );
+    registry.register(
+        ContainerType::Lectern,
+        Arc::new(LecternInventoryTranslator::new()),
     );
 
     registry

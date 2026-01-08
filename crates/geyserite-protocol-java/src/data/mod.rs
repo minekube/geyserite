@@ -4,20 +4,32 @@
 //! Link: https://github.com/GeyserMC/MCProtocolLib/tree/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/data
 
 pub mod chunk;
+pub mod command;
 pub mod component;
 mod effect;
 pub mod level;
+pub mod particle;
 mod resource_key;
 mod sound;
 
 pub use chunk::{BitStorage, ChunkSection, DataPalette, PaletteType};
+pub use command::{
+    CommandNode, CommandParser, CommandProperties, CommandType,
+    StringParserType, SuggestionType,
+};
 pub use component::{
     DataComponentType, DataComponents, DataComponentValue,
     Enchantment, Filterable, ItemEnchantments,
     WritableBookContent, WrittenBookContent,
     ResolvableProfile, ProfileProperty,
+    Equippable, EquipmentSlot,
+    // Component reading functions
+    ComponentReadError, skip_component_value, skip_data_component_patch,
+    // NBT skipping functions
+    skip_nbt, skip_nbt_payload,
 };
 pub use effect::Effect;
 pub use level::{BlockEntityInfo, BlockEntityType, HeightmapTypes, LightUpdateData};
+pub use particle::{BlockParticleInfo, Particle, ParticleData, ParticleType, WeightedList};
 pub use resource_key::ResourceKey;
 pub use sound::{Sound, SoundCategory};

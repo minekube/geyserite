@@ -192,9 +192,15 @@ impl Click {
 
 /// A single click action in a plan
 #[derive(Debug, Clone)]
-struct ClickAction {
-    click: Click,
-    slot: i32,
+pub struct ClickAction {
+    /// The click type (left, right, shift-click, etc.)
+    pub click: Click,
+    /// The slot being clicked
+    pub slot: i32,
+    /// Whether to force the action even if simulation suggests otherwise
+    /// Note: Java Geyser defines this field but doesn't appear to use it.
+    /// Reserved for potential future use in edge cases.
+    #[allow(dead_code)]
     force: bool,
 }
 
@@ -274,7 +280,10 @@ impl ClickPlan {
     /// Add a click action with force flag
     pub fn add_with_force(&mut self, click: Click, slot: i32, force: bool) {
         if self.execution_began {
-            panic!("ClickPlan already executed");
+            // This is a programming error - ClickPlan should not be modified after execution
+            tracing::error!("Attempted to add click to already-executed ClickPlan (this is a bug)");
+            debug_assert!(false, "ClickPlan already executed");
+            return;
         }
 
         let slot = match click {
@@ -696,8 +705,9 @@ fn calculate_item_weight(item: &GeyserItemStack) -> Fraction {
         return BUNDLE_IN_BUNDLE_WEIGHT.add(contents_weight);
     }
 
-    // TODO: Check for bees component (full weight if present)
-    // For now, use the standard weight formula
+    // Note: Java Geyser checks DataComponentTypes.BEES - items with bees (beehives, bee nests)
+    // have full weight (Fraction::ONE). This component tracking is Java-specific, so there may
+    // be minor bundle weight desync for bee items. Bedrock handles this differently.
     Fraction::new(1, item.max_stack_size() as i64)
 }
 

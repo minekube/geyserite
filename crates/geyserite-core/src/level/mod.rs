@@ -4,7 +4,16 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/level
 
 pub mod bedrock_dimension;
+pub mod block;
 pub mod chunk;
+pub mod game_rule;
+pub mod physics;
 
 pub use bedrock_dimension::BedrockDimension;
+pub use block::{
+    contains_water, get_slipperiness, get_water_height, get_water_level, is_waterlogged,
+    DEFAULT_SLIPPERINESS, WATER_LEVEL_FULL, WATER_LEVEL_MAX, WATER_LEVEL_NONE,
+};
 pub use chunk::{BlockStorage, GeyserChunkSection};
+pub use game_rule::{GameRule, GameRuleType};
+pub use physics::{BoundingBox, CollisionManager};

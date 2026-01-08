@@ -24,18 +24,111 @@ pub struct PendingBookEdit {
 /// Cache for book edit rate limiting
 ///
 /// Used to batch book edit packets to avoid rate limiting on Java servers.
+/// Also maintains the running page list for the currently edited book.
 #[derive(Debug, Default)]
 pub struct BookEditCache {
     /// The pending book edit packet to send
     packet: Option<PendingBookEdit>,
     /// Timestamp of the last book update sent to the server
     last_book_update: Option<Instant>,
+    /// The current page list for the book being edited
+    /// This is maintained across edits until the book is signed or the player
+    /// switches to a different book. Updated by apply_edit().
+    current_pages: Vec<String>,
+    /// The slot of the book currently being edited
+    current_book_slot: Option<i32>,
+}
+
+/// Book edit action type
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BookEditAction {
+    ReplacePage,
+    AddPage,
+    DeletePage,
+    SwapPages,
+    Sign,
 }
 
 impl BookEditCache {
     /// Create a new book edit cache
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Apply a book edit action and return the updated page list
+    ///
+    /// This maintains the running page list for proper delete/swap operations.
+    /// The returned pages should be sent in the PendingBookEdit.
+    pub fn apply_edit(
+        &mut self,
+        slot: i32,
+        action: BookEditAction,
+        page_index: usize,
+        secondary_page_index: usize,
+        text: String,
+    ) -> Vec<String> {
+        // If switching to a different book, reset the pages
+        if self.current_book_slot != Some(slot) {
+            self.current_pages.clear();
+            self.current_book_slot = Some(slot);
+        }
+
+        match action {
+            BookEditAction::ReplacePage => {
+                // Expand pages list if necessary
+                while self.current_pages.len() <= page_index {
+                    self.current_pages.push(String::new());
+                }
+                self.current_pages[page_index] = text;
+            }
+            BookEditAction::AddPage => {
+                // Expand pages list if necessary
+                while self.current_pages.len() < page_index {
+                    self.current_pages.push(String::new());
+                }
+                // Insert at the specified position
+                if page_index <= self.current_pages.len() {
+                    self.current_pages.insert(page_index, text);
+                } else {
+                    self.current_pages.push(text);
+                }
+            }
+            BookEditAction::DeletePage => {
+                if page_index < self.current_pages.len() {
+                    self.current_pages.remove(page_index);
+                }
+            }
+            BookEditAction::SwapPages => {
+                if page_index < self.current_pages.len()
+                    && secondary_page_index < self.current_pages.len()
+                {
+                    self.current_pages.swap(page_index, secondary_page_index);
+                }
+            }
+            BookEditAction::Sign => {
+                // Don't modify pages for signing - they stay as-is
+            }
+        }
+
+        // Remove trailing empty pages (Java behavior)
+        while !self.current_pages.is_empty()
+            && self.current_pages.last().map_or(false, |p| p.is_empty())
+        {
+            self.current_pages.pop();
+        }
+
+        self.current_pages.clone()
+    }
+
+    /// Get the current page list
+    pub fn current_pages(&self) -> &[String] {
+        &self.current_pages
+    }
+
+    /// Clear the book edit state (e.g., when book is signed or player closes it)
+    pub fn clear_book(&mut self) {
+        self.current_pages.clear();
+        self.current_book_slot = None;
     }
 
     /// Set the pending book edit packet

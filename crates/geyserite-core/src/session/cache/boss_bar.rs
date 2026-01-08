@@ -117,6 +117,50 @@ impl BossBar {
         session.send_packet(&packet);
     }
 
+    /// Update the flags (darken sky, play music, create fog)
+    ///
+    /// Note: Bedrock only supports darken_sky. Play music and create fog
+    /// are Java-only features that cannot be translated.
+    /// Flags:
+    /// - 0x1 = darken sky (supported)
+    /// - 0x2 = play music (not supported on Bedrock)
+    /// - 0x4 = create fog (not supported on Bedrock)
+    pub fn update_flags(&mut self, flags: u8, session: &GeyserSession) {
+        let darken_sky = if flags & 0x1 != 0 { 1 } else { 0 };
+
+        // Only update if darken_sky changed
+        if self.darken_sky != darken_sky {
+            self.darken_sky = darken_sky;
+
+            // Re-send the full boss bar with updated darken_sky
+            // Bedrock doesn't have a dedicated "update flags" action,
+            // so we need to use UpdateProperties or resend the bar
+            use bedrock_protocol_rs::packet::{BossEventAction, BossEventPacket};
+
+            let packet = BossEventPacket {
+                boss_unique_entity_id: self.entity_id as i64,
+                action: BossEventAction::UpdateProperties,
+                player_unique_entity_id: 0,
+                title: String::new(),
+                filtered_title: String::new(),
+                health_percentage: 0.0,
+                darken_sky: darken_sky as i16,
+                color: self.color as u32,
+                overlay: self.overlay as u32,
+            };
+
+            session.send_packet(&packet);
+        }
+
+        // Log unsupported flags
+        if flags & 0x2 != 0 {
+            tracing::trace!("Boss bar play music flag ignored (not supported on Bedrock)");
+        }
+        if flags & 0x4 != 0 {
+            tracing::trace!("Boss bar create fog flag ignored (not supported on Bedrock)");
+        }
+    }
+
     /// Remove the boss bar
     pub fn remove(&self, session: &GeyserSession) {
         use bedrock_protocol_rs::packet::BossEventPacket;

@@ -78,12 +78,10 @@ impl PacketTranslator<SetPlayerInventoryOptionsPacket>
         // This should ensure that we never send these packets when the player inventory is opened
         // while in creative - Java edition can't craft in the 2x2 grid in creative,
         // and subsequently doesn't have a recipe book
-        if session.game_mode() == 1 {
-            // 1 = Creative
-            // TODO: Check if player inventory is the currently open inventory
-            // if session.player_inventory_holder() == session.inventory_holder() {
-            //     return;
-            // }
+        if session.game_mode() == 1 && session.is_player_inventory_open() {
+            // In creative mode with player inventory open, don't send recipe book settings
+            // as Java doesn't have recipe book for the 2x2 crafting grid in creative
+            return;
         }
 
         let filtered = packet.filtering;

@@ -1,184 +1,286 @@
-//! Skin manager for handling skin uploads and conversions
+//! Skin manager for building Bedrock skin packets
 //!
 //! Ported from: org/geysermc/geyser/skin/SkinManager.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/skin/SkinManager.java
 //!
-//! This module handles:
-//! - Converting Bedrock skins to Java format
-//! - Uploading skins to texture servers
-//! - Managing the skin upload lifecycle
+//! Handles building Bedrock player list entries and skin packets.
 
-use std::sync::Arc;
 use uuid::Uuid;
 
-use super::cache::SkullCache;
-use super::provider::{SkinProvider, SkinProfile};
-use super::texture::{SkinTexture, SkinError, convert_bedrock_skin_to_java};
+use bedrock_protocol_rs::packet::{
+    PlayerSkinPacket as BedrockPlayerSkinPacket,
+    SerializedSkin as BedrockSerializedSkin,
+    ImageData,
+};
+
+use super::provider::{skin_provider, BedrockSkinInfo};
+use super::types::{Cape, GameProfileData, Skin, SkinData, SkinGeometry};
 use crate::auth::ClientData;
+use crate::session::GeyserSession;
 
-/// Result of a skin upload operation
-#[derive(Debug, Clone)]
-pub struct SkinUploadResult {
-    /// The generated texture URL
-    pub texture_url: Option<String>,
-    /// Whether the upload was successful
-    pub success: bool,
-    /// Error message if upload failed
-    pub error: Option<String>,
-}
+/// Default geometry JSON for player skins
+const DEFAULT_GEOMETRY: &str = include_str!("../../resources/bedrock/geometries/geo.json");
 
-impl SkinUploadResult {
-    /// Create a successful upload result
-    pub fn success(url: String) -> Self {
-        Self {
-            texture_url: Some(url),
-            success: true,
-            error: None,
-        }
-    }
-
-    /// Create a failed upload result
-    pub fn failure(error: String) -> Self {
-        Self {
-            texture_url: None,
-            success: false,
-            error: Some(error),
-        }
-    }
-
-    /// Create a result for when upload is not needed
-    pub fn not_needed() -> Self {
-        Self {
-            texture_url: None,
-            success: true,
-            error: None,
-        }
-    }
-}
-
-/// Skin manager for handling skin operations
+/// Skin manager for building skin packets
+///
+/// Handles skin caching, processing, and optional WebSocket upload
+/// for Floodgate skin synchronization.
 pub struct SkinManager {
-    /// Skin provider for fetching/caching profiles
-    provider: Arc<SkinProvider>,
-    /// Skull cache for block skins
-    skull_cache: Arc<SkullCache>,
-    /// Whether skin uploads are enabled
-    uploads_enabled: bool,
+    /// Whether the WebSocket uploader is enabled
+    uploader_enabled: bool,
 }
 
 impl SkinManager {
-    /// Create a new skin manager
+    /// Create a new SkinManager without WebSocket uploader
     pub fn new() -> Self {
         Self {
-            provider: Arc::new(SkinProvider::new()),
-            skull_cache: Arc::new(SkullCache::new()),
-            uploads_enabled: true, // Default to enabled
+            uploader_enabled: false,
         }
     }
 
-    /// Create with custom provider and cache
-    pub fn with_components(provider: Arc<SkinProvider>, skull_cache: Arc<SkullCache>) -> Self {
+    /// Create a new SkinManager with WebSocket uploader enabled
+    pub fn with_uploader() -> Self {
         Self {
-            provider,
-            skull_cache,
-            uploads_enabled: true,
+            uploader_enabled: true,
         }
     }
 
-    /// Get the skin provider
-    pub fn provider(&self) -> &Arc<SkinProvider> {
-        &self.provider
-    }
-
-    /// Get the skull cache
-    pub fn skull_cache(&self) -> &Arc<SkullCache> {
-        &self.skull_cache
-    }
-
-    /// Set whether uploads are enabled
-    pub fn set_uploads_enabled(&mut self, enabled: bool) {
-        self.uploads_enabled = enabled;
-    }
-
-    /// Convert Bedrock client data skin to Java format
-    ///
-    /// This extracts the skin data from ClientData and converts it to
-    /// a SkinTexture that can be uploaded or cached.
-    pub fn convert_client_skin(&self, client_data: &ClientData) -> Result<SkinTexture, SkinError> {
-        let skin = &client_data.skin;
-
-        if skin.skin_data.is_empty() {
-            return Err(SkinError::InvalidSize);
+    /// Close the WebSocket uploader if it's running
+    pub fn close_uploader(&self) {
+        if self.uploader_enabled {
+            // Would call FloodgateSkinUploader::close() if uploader field was stored.
+            // Currently uploader_enabled is just a flag - uploader is separate.
+            tracing::debug!("Closing skin uploader");
         }
-
-        convert_bedrock_skin_to_java(
-            &skin.skin_data,
-            skin.skin_image_width,
-            skin.skin_image_height,
-            &skin.arm_size,
-        )
     }
 
-    /// Handle a player joining with their Bedrock skin
+    /// Handle a player joining - processes their skin data
     ///
-    /// This should be called when a player joins to process their skin.
-    /// The skin will be converted and optionally uploaded.
+    /// Called when a Bedrock player completes login to store their skin.
     pub fn handle_player_join(
         &self,
-        uuid: Uuid,
+        player_uuid: Uuid,
         username: &str,
         client_data: &ClientData,
-    ) -> SkinUploadResult {
-        // Try to convert the skin
-        let skin_texture = match self.convert_client_skin(client_data) {
-            Ok(skin) => skin,
-            Err(e) => {
-                tracing::warn!("Failed to convert skin for {}: {}", username, e);
-                return SkinUploadResult::failure(format!("Skin conversion failed: {}", e));
-            }
-        };
+        _chain_data: Option<String>,
+        _client_data_jwt: Option<String>,
+        _original_json: Option<String>,
+    ) -> bool {
+        let skin = &client_data.skin;
 
-        // Create a basic profile (will be enhanced when upload is implemented)
-        let profile = SkinProfile::new(uuid, username.to_string());
-        self.provider.cache_profile(profile);
-
-        tracing::debug!(
-            "Processed skin for {} ({}x{}, slim: {})",
-            username,
-            skin_texture.width,
-            skin_texture.height,
-            skin_texture.slim
+        // Store the Bedrock skin for later use
+        Self::handle_bedrock_skin(
+            player_uuid,
+            &skin.skin_id,
+            &skin.skin_data,
+            &skin.cape_id,
+            &skin.cape_data,
+            skin.skin_resource_patch.as_bytes(),
+            skin.geometry_data.as_bytes(),
+            skin.persona_skin,
         );
 
-        // TODO: Implement actual skin upload to a texture server
-        // For now, just return success without a URL
-        // In full implementation, this would:
-        // 1. Encode skin as PNG
-        // 2. Upload to MineSkin or similar service
-        // 3. Return the texture URL
+        tracing::debug!(
+            "Handled skin for player {}: skin_id={}, persona={}",
+            username,
+            skin.skin_id,
+            skin.persona_skin
+        );
 
-        SkinUploadResult::not_needed()
+        true
     }
 
-    /// Resolve a skin profile from NBT data (for skulls)
+    /// Build a serialized skin for Bedrock
     ///
-    /// This parses the profile from skull NBT and returns the skin profile.
-    pub fn resolve_skull_profile(
-        &self,
-        profile_nbt: &std::collections::HashMap<String, nbtx::Value>,
-    ) -> Option<SkinProfile> {
-        self.provider.parse_profile_from_nbt(profile_nbt)
+    /// Creates a SerializedSkin structure suitable for PlayerListPacket entries.
+    pub fn build_serialized_skin(
+        skin_id: &str,
+        skin: &Skin,
+        cape: &Cape,
+        geometry: &SkinGeometry,
+        game_version: &str,
+    ) -> SerializedSkin {
+        let geometry_data = if geometry.geometry_data().is_empty() {
+            DEFAULT_GEOMETRY.to_string()
+        } else {
+            geometry.geometry_data().to_string()
+        };
+
+        SerializedSkin {
+            skin_id: skin_id.to_string(),
+            skin_resource_patch: geometry.geometry_name().to_string(),
+            skin_data: skin.skin_data().to_vec(),
+            skin_width: calculate_skin_width(skin.skin_data()),
+            skin_height: calculate_skin_height(skin.skin_data()),
+            cape_data: cape.cape_data().to_vec(),
+            cape_width: if cape.cape_data().is_empty() { 0 } else { 64 },
+            cape_height: if cape.cape_data().is_empty() { 0 } else { 32 },
+            cape_id: cape.cape_id().to_string(),
+            geometry_data,
+            geometry_data_engine_version: game_version.to_string(),
+            full_skin_id: skin_id.to_string(),
+            premium: true,
+            trusted: true,
+        }
     }
 
-    /// Get a cached profile by UUID
-    pub fn get_cached_profile(&self, uuid: &Uuid) -> Option<SkinProfile> {
-        self.provider.get_profile(uuid)
+    /// Build a player list entry from cached skin data
+    pub fn build_cached_entry(
+        session: &GeyserSession,
+        player_uuid: Uuid,
+        username: &str,
+        geyser_id: u64,
+        textures_property: Option<&str>,
+    ) -> PlayerListEntry {
+        let provider = skin_provider();
+
+        // Try to get skin data from textures property
+        let profile_data = textures_property.and_then(GameProfileData::from_textures_property);
+
+        let (skin, cape, geometry) = match profile_data {
+            Some(data) => {
+                let cached_skin = provider.get_cached_skin(&data.skin_url);
+                let cached_cape = data.cape_url.as_ref().and_then(|url| provider.get_cached_cape(url));
+                let geo = if data.is_alex {
+                    SkinGeometry::slim()
+                } else {
+                    SkinGeometry::wide()
+                };
+
+                (cached_skin, cached_cape, geo)
+            }
+            None => (None, None, SkinGeometry::wide()),
+        };
+
+        // Fall back to defaults if needed
+        let bedrock_info = get_bedrock_skin_info(session, player_uuid);
+        let fallback = provider.determine_fallback_skin_data(player_uuid, bedrock_info);
+
+        let final_skin = skin.unwrap_or(fallback.skin);
+        let final_cape = cape.unwrap_or(fallback.cape);
+        let final_geometry = geometry;
+
+        // Get XUID for Xbox profile pictures
+        let xuid = get_player_xuid(session, player_uuid);
+
+        // Use the player UUID directly (auth UUID would be the same for the player)
+        let entry_uuid = player_uuid;
+
+        // Get game version from client data or use default
+        let game_version = session
+            .client_data()
+            .map(|cd| cd.game_version.clone())
+            .unwrap_or_else(|| "1.21.0".to_string());
+
+        let serialized_skin = Self::build_serialized_skin(
+            final_skin.texture_url(),
+            &final_skin,
+            &final_cape,
+            &final_geometry,
+            &game_version,
+        );
+
+        PlayerListEntry {
+            uuid: entry_uuid,
+            name: username.to_string(),
+            entity_id: geyser_id,
+            skin: serialized_skin,
+            xuid,
+            platform_chat_id: String::new(),
+            is_teacher: false,
+            trusted_skin: true,
+        }
     }
 
-    /// Clear all cached data
-    pub fn clear(&self) {
-        self.provider.clear();
-        self.skull_cache.clear();
+    /// Handle Bedrock client skin data
+    ///
+    /// Stores the skin/cape/geometry from a Bedrock player's login for later use.
+    pub fn handle_bedrock_skin(
+        player_uuid: Uuid,
+        skin_id: &str,
+        skin_data: &[u8],
+        cape_id: &str,
+        cape_data: &[u8],
+        geometry_name: &[u8],
+        geometry_data: &[u8],
+        is_persona: bool,
+    ) {
+        let provider = skin_provider();
+
+        // Only store non-persona skins that fit in Bedrock's size limits
+        if skin_data.len() <= (128 * 128 * 4) && !is_persona {
+            provider.store_bedrock_skin(skin_id.to_string(), skin_data.to_vec());
+            provider.store_bedrock_geometry(
+                player_uuid,
+                geometry_name.to_vec(),
+                geometry_data.to_vec(),
+            );
+        }
+
+        if !cape_id.is_empty() {
+            provider.store_bedrock_cape(cape_id.to_string(), cape_data.to_vec());
+        }
+
+        tracing::debug!(
+            "Stored Bedrock skin for player {}: skin_id={}, cape_id={}, persona={}",
+            player_uuid,
+            skin_id,
+            cape_id,
+            is_persona
+        );
+    }
+
+    /// Request and send skin packet for a player entity
+    pub async fn request_and_handle_skin(
+        session: &GeyserSession,
+        player_uuid: Uuid,
+        _username: &str,
+        _geyser_id: u64,
+        textures_property: Option<&str>,
+    ) -> Option<SkinData> {
+        let provider = skin_provider();
+        let bedrock_info = get_bedrock_skin_info(session, player_uuid);
+
+        let skin_data = provider
+            .request_skin_data(player_uuid, textures_property, bedrock_info)
+            .await;
+
+        // Get game version from client data
+        let game_version = session
+            .client_data()
+            .map(|cd| cd.game_version.clone())
+            .unwrap_or_else(|| "1.21.0".to_string());
+
+        // Build the internal skin representation
+        let internal_skin = Self::build_serialized_skin(
+            skin_data.skin.texture_url(),
+            &skin_data.skin,
+            &skin_data.cape,
+            &skin_data.geometry,
+            &game_version,
+        );
+
+        // Convert to bedrock-protocol-rs types and send
+        let bedrock_skin = convert_to_bedrock_skin(&internal_skin, &game_version);
+        let bedrock_packet = BedrockPlayerSkinPacket {
+            uuid: player_uuid,
+            skin: bedrock_skin,
+            new_skin_name: skin_data.skin.texture_url().to_string(),
+            old_skin_name: String::new(),
+            trusted_skin: true,
+        };
+
+        session.send_packet(&bedrock_packet);
+
+        Some(skin_data)
+    }
+
+    /// Create an offline player UUID from username
+    ///
+    /// Uses UUID v3 (MD5 hash-based) with DNS namespace, matching Java's behavior.
+    pub fn create_offline_player_uuid(username: &str) -> Uuid {
+        let input = format!("OfflinePlayer:{}", username);
+        Uuid::new_v3(&Uuid::NAMESPACE_DNS, input.as_bytes())
     }
 }
 
@@ -188,106 +290,191 @@ impl Default for SkinManager {
     }
 }
 
+/// Calculate skin width from data length
+fn calculate_skin_width(data: &[u8]) -> u32 {
+    let pixels = data.len() / 4; // RGBA = 4 bytes per pixel
+    match pixels {
+        4096 => 64,
+        2048 => 64,
+        16384 => 128,
+        8192 => 128,
+        _ => 64, // Default
+    }
+}
+
+/// Calculate skin height from data length
+fn calculate_skin_height(data: &[u8]) -> u32 {
+    let pixels = data.len() / 4;
+    match pixels {
+        4096 => 64,
+        2048 => 32,
+        16384 => 128,
+        8192 => 64,
+        _ => 64, // Default
+    }
+}
+
+/// Get Bedrock skin info for fallback lookups
+///
+/// For Bedrock players connected through this server, returns their original
+/// skin/cape IDs. Requires SessionManager lookup by UUID.
+/// Java Geyser: session.getGeyser().getSessionManager().getByUuid(player_uuid)
+fn get_bedrock_skin_info(_session: &GeyserSession, _player_uuid: Uuid) -> Option<BedrockSkinInfo> {
+    // SessionManager lookup would check if this player has an active Bedrock session
+    // and return their skin/cape IDs from the session's client data.
+    None
+}
+
+/// Get XUID for a player (for Xbox profile pictures)
+fn get_player_xuid(session: &GeyserSession, player_uuid: Uuid) -> String {
+    // If this is the session's own player, use their XUID
+    if session.player_uuid() == player_uuid {
+        return session.xuid().unwrap_or_default().to_string();
+    }
+
+    // For UUID version 0 (Bedrock players), extract XUID from least significant bits
+    if player_uuid.get_version_num() == 0 {
+        return ((player_uuid.as_u128() as u64) as i64).to_string();
+    }
+
+    String::new()
+}
+
+/// Convert internal SerializedSkin to bedrock-protocol-rs BedrockSerializedSkin
+fn convert_to_bedrock_skin(skin: &SerializedSkin, game_version: &str) -> BedrockSerializedSkin {
+    BedrockSerializedSkin {
+        skin_id: skin.skin_id.clone(),
+        play_fab_id: String::new(),
+        skin_resource_patch: skin.skin_resource_patch.clone(),
+        skin_data: ImageData::new(
+            skin.skin_width as i32,
+            skin.skin_height as i32,
+            skin.skin_data.clone(),
+        ),
+        animations: Vec::new(),
+        cape_data: ImageData::new(
+            skin.cape_width as i32,
+            skin.cape_height as i32,
+            skin.cape_data.clone(),
+        ),
+        geometry_data: skin.geometry_data.clone(),
+        geometry_data_engine_version: game_version.to_string(),
+        animation_data: String::new(),
+        premium: skin.premium,
+        persona: false,
+        cape_on_classic: false,
+        primary_user: true,
+        cape_id: skin.cape_id.clone(),
+        full_skin_id: skin.full_skin_id.clone(),
+        arm_size: String::from("wide"),
+        skin_color: String::new(),
+        persona_pieces: Vec::new(),
+        tint_colors: Vec::new(),
+        overriding_player_appearance: false,
+    }
+}
+
+/// Serialized skin data for Bedrock
+#[derive(Debug, Clone)]
+pub struct SerializedSkin {
+    /// Skin ID
+    pub skin_id: String,
+    /// Skin resource patch (geometry name JSON)
+    pub skin_resource_patch: String,
+    /// Raw skin image data (RGBA)
+    pub skin_data: Vec<u8>,
+    /// Skin width
+    pub skin_width: u32,
+    /// Skin height
+    pub skin_height: u32,
+    /// Cape image data (RGBA)
+    pub cape_data: Vec<u8>,
+    /// Cape width
+    pub cape_width: u32,
+    /// Cape height
+    pub cape_height: u32,
+    /// Cape ID
+    pub cape_id: String,
+    /// Geometry data JSON
+    pub geometry_data: String,
+    /// Geometry engine version
+    pub geometry_data_engine_version: String,
+    /// Full skin ID
+    pub full_skin_id: String,
+    /// Whether this is a premium skin
+    pub premium: bool,
+    /// Whether this is a trusted skin
+    pub trusted: bool,
+}
+
+/// Player list entry for Bedrock
+#[derive(Debug, Clone)]
+pub struct PlayerListEntry {
+    /// Player UUID
+    pub uuid: Uuid,
+    /// Player name
+    pub name: String,
+    /// Entity ID
+    pub entity_id: u64,
+    /// Serialized skin
+    pub skin: SerializedSkin,
+    /// Xbox User ID
+    pub xuid: String,
+    /// Platform chat ID
+    pub platform_chat_id: String,
+    /// Whether player is a teacher
+    pub is_teacher: bool,
+    /// Whether the skin is trusted
+    pub trusted_skin: bool,
+}
+
+/// Player skin packet for updating skins
+#[derive(Debug, Clone)]
+pub struct PlayerSkinPacket {
+    /// Player UUID
+    pub uuid: Uuid,
+    /// Old skin name
+    pub old_skin_name: String,
+    /// New skin name
+    pub new_skin_name: String,
+    /// Serialized skin
+    pub skin: SerializedSkin,
+    /// Whether the skin is trusted
+    pub trusted_skin: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::auth::{SkinData, DeviceOS, InputMode, UIProfile};
 
-    fn create_test_client_data() -> ClientData {
-        // Create minimal valid skin data (64x64)
-        let skin_data = vec![128u8; 64 * 64 * 4];
+    #[test]
+    fn test_calculate_skin_dimensions() {
+        // 64x64 skin
+        let data_64x64 = vec![0u8; 64 * 64 * 4];
+        assert_eq!(calculate_skin_width(&data_64x64), 64);
+        assert_eq!(calculate_skin_height(&data_64x64), 64);
 
-        ClientData {
-            device_os: DeviceOS::Win10,
-            device_model: "Test".to_string(),
-            device_id: "test-id".to_string(),
-            game_version: "1.21.0".to_string(),
-            language_code: "en_US".to_string(),
-            current_input_mode: InputMode::Keyboard,
-            default_input_mode: InputMode::Keyboard,
-            ui_profile: UIProfile::Classic,
-            gui_scale: 0,
-            skin: SkinData {
-                skin_id: "test-skin".to_string(),
-                skin_data,
-                skin_image_width: 64,
-                skin_image_height: 64,
-                arm_size: "wide".to_string(),
-                ..Default::default()
-            },
-            server_address: String::new(),
-            self_signed_id: String::new(),
-            compatible_with_client_side_chunk_gen: false,
-        }
+        // 128x128 skin
+        let data_128x128 = vec![0u8; 128 * 128 * 4];
+        assert_eq!(calculate_skin_width(&data_128x128), 128);
+        assert_eq!(calculate_skin_height(&data_128x128), 128);
+
+        // 64x32 cape
+        let data_64x32 = vec![0u8; 64 * 32 * 4];
+        assert_eq!(calculate_skin_width(&data_64x32), 64);
+        assert_eq!(calculate_skin_height(&data_64x32), 32);
     }
 
     #[test]
-    fn test_skin_manager_creation() {
-        let manager = SkinManager::new();
-        assert!(manager.provider().get_profile(&Uuid::new_v4()).is_none());
-    }
+    fn test_offline_player_uuid() {
+        let uuid1 = SkinManager::create_offline_player_uuid("TestPlayer");
+        let uuid2 = SkinManager::create_offline_player_uuid("TestPlayer");
+        let uuid3 = SkinManager::create_offline_player_uuid("DifferentPlayer");
 
-    #[test]
-    fn test_convert_client_skin() {
-        let manager = SkinManager::new();
-        let client_data = create_test_client_data();
+        // Same username should get same UUID
+        assert_eq!(uuid1, uuid2);
 
-        let result = manager.convert_client_skin(&client_data);
-        assert!(result.is_ok());
-
-        let skin = result.unwrap();
-        assert_eq!(skin.width, 64);
-        assert_eq!(skin.height, 64);
-        assert!(!skin.slim);
-    }
-
-    #[test]
-    fn test_convert_slim_skin() {
-        let manager = SkinManager::new();
-        let mut client_data = create_test_client_data();
-        client_data.skin.arm_size = "slim".to_string();
-
-        let result = manager.convert_client_skin(&client_data);
-        assert!(result.is_ok());
-        assert!(result.unwrap().slim);
-    }
-
-    #[test]
-    fn test_handle_player_join() {
-        let manager = SkinManager::new();
-        let client_data = create_test_client_data();
-        let uuid = Uuid::new_v4();
-
-        let result = manager.handle_player_join(uuid, "TestPlayer", &client_data);
-        assert!(result.success);
-
-        // Profile should be cached
-        let cached = manager.get_cached_profile(&uuid);
-        assert!(cached.is_some());
-        assert_eq!(cached.unwrap().username, "TestPlayer");
-    }
-
-    #[test]
-    fn test_invalid_skin_data() {
-        let manager = SkinManager::new();
-        let mut client_data = create_test_client_data();
-        client_data.skin.skin_data = vec![]; // Empty = invalid
-
-        let result = manager.convert_client_skin(&client_data);
-        assert!(result.is_err());
-    }
-
-    #[test]
-    fn test_clear_cache() {
-        let manager = SkinManager::new();
-        let uuid = Uuid::new_v4();
-
-        // Add some data
-        manager.provider.cache_profile(SkinProfile::new(uuid, "Test".to_string()));
-        assert!(manager.get_cached_profile(&uuid).is_some());
-
-        // Clear
-        manager.clear();
-        assert!(manager.get_cached_profile(&uuid).is_none());
+        // Different username should get different UUID
+        assert_ne!(uuid1, uuid3);
     }
 }

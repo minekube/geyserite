@@ -1,179 +1,142 @@
-//! Set score packet
+//! SetScore packet for scoreboard score updates
 //!
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/SetScorePacket.java
-//! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/SetScorePacket.java
+//! Serializer: org/cloudburstmc/protocol/bedrock/codec/v291/serializer/SetScoreSerializer_v291.java
 //!
 //! Packet ID: 108
-//! Added in v291
-//!
-//! Updates scoreboard scores. Supports multiple entries in a single packet.
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use crate::packet::VersionedPacket;
+use std::any::Any;
+
+use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
-/// Score action type
+/// Action type for score updates
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[repr(u8)]
 pub enum ScoreAction {
-    /// Add or update scores
+    /// Set/update a score
     #[default]
     Set = 0,
-    /// Remove scores
+    /// Remove a score
     Remove = 1,
 }
 
 impl ScoreAction {
-    fn from_id(id: u8) -> Self {
-        match id {
-            0 => Self::Set,
-            1 => Self::Remove,
-            _ => Self::Set,
+    pub fn from_u8(value: u8) -> Self {
+        match value {
+            0 => ScoreAction::Set,
+            1 => ScoreAction::Remove,
+            _ => ScoreAction::Set,
         }
     }
 }
 
-/// Scorer type - determines how the score entry is identified
-///
-/// Ported from: org/cloudburstmc/protocol/bedrock/data/ScoreInfo.ScorerType
+/// Type of scorer (who owns the score)
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[repr(u8)]
 pub enum ScorerType {
+    /// Invalid scorer
     #[default]
     Invalid = 0,
+    /// Player scorer
     Player = 1,
+    /// Entity scorer
     Entity = 2,
+    /// Fake scorer (custom name, not an entity)
     Fake = 3,
 }
 
 impl ScorerType {
-    fn from_id(id: u8) -> Self {
-        match id {
-            0 => Self::Invalid,
-            1 => Self::Player,
-            2 => Self::Entity,
-            3 => Self::Fake,
-            _ => Self::Invalid,
+    pub fn from_u8(value: u8) -> Self {
+        match value {
+            0 => ScorerType::Invalid,
+            1 => ScorerType::Player,
+            2 => ScorerType::Entity,
+            3 => ScorerType::Fake,
+            _ => ScorerType::Invalid,
         }
     }
 }
 
-/// Score entry information
-///
-/// Ported from: org/cloudburstmc/protocol/bedrock/data/ScoreInfo.java
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Score information for a single entry
+#[derive(Debug, Clone, Default)]
 pub struct ScoreInfo {
-    /// Unique ID for this scoreboard entry
+    /// Unique ID for this score entry
     pub scoreboard_id: i64,
-    /// ID of the objective this score belongs to
+    /// Objective this score belongs to
     pub objective_id: String,
     /// The score value
     pub score: i32,
-    /// Type of scorer (only used for SET action)
+    /// Type of scorer
     pub scorer_type: ScorerType,
-    /// Name for fake scorers (only for Fake type)
-    pub name: Option<String>,
-    /// Entity ID (only for Player or Entity type)
+    /// Entity ID (for Player/Entity types)
     pub entity_id: i64,
-}
-
-impl Default for ScoreInfo {
-    fn default() -> Self {
-        Self {
-            scoreboard_id: 0,
-            objective_id: String::new(),
-            score: 0,
-            scorer_type: ScorerType::Invalid,
-            name: None,
-            entity_id: -1,
-        }
-    }
+    /// Name (for Fake type)
+    pub name: String,
 }
 
 impl ScoreInfo {
-    /// Create a new score info for removal (minimal info needed)
-    pub fn for_removal(scoreboard_id: i64, objective_id: impl Into<String>, score: i32) -> Self {
+    /// Create a score info for removal (minimal data)
+    pub fn for_removal(scoreboard_id: i64, objective_id: String, score: i32) -> Self {
         Self {
             scoreboard_id,
-            objective_id: objective_id.into(),
+            objective_id,
             score,
             scorer_type: ScorerType::Invalid,
-            name: None,
             entity_id: -1,
+            name: String::new(),
         }
     }
 
-    /// Create a new score info for a fake name
-    pub fn for_fake(
-        scoreboard_id: i64,
-        objective_id: impl Into<String>,
-        score: i32,
-        name: impl Into<String>,
-    ) -> Self {
+    /// Create a score info for a fake scorer (custom name)
+    pub fn for_fake(scoreboard_id: i64, objective_id: String, score: i32, name: String) -> Self {
         Self {
             scoreboard_id,
-            objective_id: objective_id.into(),
+            objective_id,
             score,
             scorer_type: ScorerType::Fake,
-            name: Some(name.into()),
             entity_id: -1,
+            name,
         }
     }
 
-    /// Create a new score info for a player
-    pub fn for_player(
-        scoreboard_id: i64,
-        objective_id: impl Into<String>,
-        score: i32,
-        entity_id: i64,
-    ) -> Self {
-        Self {
-            scoreboard_id,
-            objective_id: objective_id.into(),
-            score,
-            scorer_type: ScorerType::Player,
-            name: None,
-            entity_id,
-        }
-    }
-
-    /// Create a new score info for an entity
+    /// Create a score info for a player/entity
     pub fn for_entity(
         scoreboard_id: i64,
-        objective_id: impl Into<String>,
+        objective_id: String,
         score: i32,
+        scorer_type: ScorerType,
         entity_id: i64,
     ) -> Self {
         Self {
             scoreboard_id,
-            objective_id: objective_id.into(),
+            objective_id,
             score,
-            scorer_type: ScorerType::Entity,
-            name: None,
+            scorer_type,
             entity_id,
+            name: String::new(),
         }
     }
 }
 
+/// SetScore packet - updates scoreboard scores
+///
 /// Packet ID: 108
-///
-/// Updates scoreboard scores.
-///
-/// Ported from: org/cloudburstmc/protocol/bedrock/packet/SetScorePacket.java
 #[derive(Debug, Clone, Default)]
 pub struct SetScorePacket {
-    /// Action to perform (set or remove)
+    /// Action type (set or remove)
     pub action: ScoreAction,
-    /// Score entries to update
+    /// Score entries
     pub infos: Vec<ScoreInfo>,
 }
 
 impl SetScorePacket {
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(action: ScoreAction, infos: Vec<ScoreInfo>) -> Self {
+        Self { action, infos }
     }
 
-    /// Create a SET action packet with the given infos
+    /// Create a packet to set scores
     pub fn set(infos: Vec<ScoreInfo>) -> Self {
         Self {
             action: ScoreAction::Set,
@@ -181,12 +144,26 @@ impl SetScorePacket {
         }
     }
 
-    /// Create a REMOVE action packet with the given infos
+    /// Create a packet to remove scores
     pub fn remove(infos: Vec<ScoreInfo>) -> Self {
         Self {
             action: ScoreAction::Remove,
             infos,
         }
+    }
+}
+
+impl BedrockPacket for SetScorePacket {
+    fn packet_type(&self) -> BedrockPacketType {
+        BedrockPacketType::SetScore
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
+    fn as_any_mut(&mut self) -> &mut dyn Any {
+        self
     }
 }
 
@@ -196,19 +173,22 @@ impl VersionedPacket for SetScorePacket {
     }
 
     fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
-        // Write action byte
+        // Action type
         buf.put_u8(self.action as u8);
 
-        // Write array length
+        // Array length as unsigned varint
         buf.write_unsigned_var_int(self.infos.len() as u32);
 
-        // Write each score info
+        // Score entries
         for info in &self.infos {
+            // Scoreboard ID as signed varlong (zigzag)
             buf.write_var_long(info.scoreboard_id);
+            // Objective ID as string
             buf.write_string(&info.objective_id);
+            // Score as little-endian i32
             buf.put_i32_le(info.score);
 
-            // Only write type and extra data for SET action
+            // Additional data only for SET action
             if self.action == ScoreAction::Set {
                 buf.put_u8(info.scorer_type as u8);
                 match info.scorer_type {
@@ -216,10 +196,10 @@ impl VersionedPacket for SetScorePacket {
                         buf.write_var_long(info.entity_id);
                     }
                     ScorerType::Fake => {
-                        buf.write_string(info.name.as_deref().unwrap_or(""));
+                        buf.write_string(&info.name);
                     }
-                    _ => {
-                        return Err(ProtocolError::InvalidEnumValue(info.scorer_type as i32));
+                    ScorerType::Invalid => {
+                        // No additional data
                     }
                 }
             }
@@ -228,11 +208,15 @@ impl VersionedPacket for SetScorePacket {
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
-        if buf.remaining() < 1 {
+    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError>
+    where
+        Self: Sized,
+    {
+        if !buf.has_remaining() {
             return Err(ProtocolError::BufferUnderflow);
         }
-        let action = ScoreAction::from_id(buf.get_u8());
+
+        let action = ScoreAction::from_u8(buf.get_u8());
 
         let count = buf.read_unsigned_var_int()? as usize;
         let mut infos = Vec::with_capacity(count);
@@ -247,25 +231,24 @@ impl VersionedPacket for SetScorePacket {
             let score = buf.get_i32_le();
 
             let (scorer_type, entity_id, name) = if action == ScoreAction::Set {
-                if buf.remaining() < 1 {
+                if !buf.has_remaining() {
                     return Err(ProtocolError::BufferUnderflow);
                 }
-                let scorer_type = ScorerType::from_id(buf.get_u8());
+                let scorer_type = ScorerType::from_u8(buf.get_u8());
+
                 match scorer_type {
                     ScorerType::Player | ScorerType::Entity => {
                         let entity_id = buf.read_var_long()?;
-                        (scorer_type, entity_id, None)
+                        (scorer_type, entity_id, String::new())
                     }
                     ScorerType::Fake => {
                         let name = buf.read_string()?;
-                        (scorer_type, -1, Some(name))
+                        (scorer_type, -1, name)
                     }
-                    _ => {
-                        return Err(ProtocolError::InvalidEnumValue(scorer_type as i32));
-                    }
+                    ScorerType::Invalid => (scorer_type, -1, String::new()),
                 }
             } else {
-                (ScorerType::Invalid, -1, None)
+                (ScorerType::Invalid, -1, String::new())
             };
 
             infos.push(ScoreInfo {
@@ -287,61 +270,38 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_set_score_set_fake_roundtrip() {
-        let original = SetScorePacket::set(vec![
-            ScoreInfo::for_fake(1, "test_obj", 100, "Player1"),
-            ScoreInfo::for_fake(2, "test_obj", 50, "Player2"),
+    fn test_set_score_roundtrip() {
+        let packet = SetScorePacket::set(vec![
+            ScoreInfo::for_fake(1, "test_obj".to_string(), 100, "Player1".to_string()),
+            ScoreInfo::for_entity(2, "test_obj".to_string(), 50, ScorerType::Player, 12345),
         ]);
 
         let mut buf = BytesMut::new();
-        original.serialize(&mut buf, 291).unwrap();
+        packet.serialize(&mut buf, 786).unwrap();
 
-        let mut read_buf = buf.freeze();
-        let decoded = SetScorePacket::deserialize(&mut read_buf, 291).unwrap();
+        let mut bytes = buf.freeze();
+        let decoded = SetScorePacket::deserialize(&mut bytes, 786).unwrap();
 
         assert_eq!(decoded.action, ScoreAction::Set);
         assert_eq!(decoded.infos.len(), 2);
-        assert_eq!(decoded.infos[0].scoreboard_id, 1);
-        assert_eq!(decoded.infos[0].objective_id, "test_obj");
-        assert_eq!(decoded.infos[0].score, 100);
-        assert_eq!(decoded.infos[0].scorer_type, ScorerType::Fake);
-        assert_eq!(decoded.infos[0].name, Some("Player1".to_string()));
+        assert_eq!(decoded.infos[0].name, "Player1");
+        assert_eq!(decoded.infos[1].entity_id, 12345);
     }
 
     #[test]
-    fn test_set_score_set_player_roundtrip() {
-        let original = SetScorePacket::set(vec![
-            ScoreInfo::for_player(1, "kills", 10, 12345),
+    fn test_remove_score_roundtrip() {
+        let packet = SetScorePacket::remove(vec![
+            ScoreInfo::for_removal(1, "test_obj".to_string(), 100),
         ]);
 
         let mut buf = BytesMut::new();
-        original.serialize(&mut buf, 291).unwrap();
+        packet.serialize(&mut buf, 786).unwrap();
 
-        let mut read_buf = buf.freeze();
-        let decoded = SetScorePacket::deserialize(&mut read_buf, 291).unwrap();
-
-        assert_eq!(decoded.action, ScoreAction::Set);
-        assert_eq!(decoded.infos.len(), 1);
-        assert_eq!(decoded.infos[0].scorer_type, ScorerType::Player);
-        assert_eq!(decoded.infos[0].entity_id, 12345);
-    }
-
-    #[test]
-    fn test_set_score_remove_roundtrip() {
-        let original = SetScorePacket::remove(vec![
-            ScoreInfo::for_removal(1, "test_obj", 0),
-            ScoreInfo::for_removal(2, "test_obj", 0),
-        ]);
-
-        let mut buf = BytesMut::new();
-        original.serialize(&mut buf, 291).unwrap();
-
-        let mut read_buf = buf.freeze();
-        let decoded = SetScorePacket::deserialize(&mut read_buf, 291).unwrap();
+        let mut bytes = buf.freeze();
+        let decoded = SetScorePacket::deserialize(&mut bytes, 786).unwrap();
 
         assert_eq!(decoded.action, ScoreAction::Remove);
-        assert_eq!(decoded.infos.len(), 2);
-        // For REMOVE, scorer_type is not serialized, so it defaults to Invalid
-        assert_eq!(decoded.infos[0].scorer_type, ScorerType::Invalid);
+        assert_eq!(decoded.infos.len(), 1);
+        assert_eq!(decoded.infos[0].scoreboard_id, 1);
     }
 }

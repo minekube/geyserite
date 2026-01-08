@@ -12,36 +12,28 @@ use crate::translator::level::block::{
 };
 use crate::translator::PacketTranslator;
 
-/// Java block entity data packet
-#[derive(Debug, Clone)]
-pub struct ClientboundBlockEntityDataPacket {
-    /// Block position X
-    pub x: i32,
-    /// Block position Y
-    pub y: i32,
-    /// Block position Z
-    pub z: i32,
-    /// Block entity type ID
-    pub block_entity_type: u8,
-    /// NBT data (optional)
-    pub nbt: Option<nbtx::Value>,
-}
+// Re-export protocol packet for java_handler
+pub use geyserite_protocol_java::packets::ClientboundBlockEntityDataPacket;
 
 /// Translator for Java block entity data packets
 pub struct JavaBlockEntityDataTranslator;
 
 impl PacketTranslator<ClientboundBlockEntityDataPacket> for JavaBlockEntityDataTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundBlockEntityDataPacket) {
+        let x = packet.position.x;
+        let y = packet.position.y;
+        let z = packet.position.z;
+
         // Get the block entity type
-        let block_entity_type = match BlockEntityType::from_id(packet.block_entity_type) {
+        let block_entity_type = match BlockEntityType::from_id(packet.block_entity_type as u8) {
             Some(t) => t,
             None => {
                 tracing::debug!(
                     "Unknown block entity type {} at ({}, {}, {})",
                     packet.block_entity_type,
-                    packet.x,
-                    packet.y,
-                    packet.z
+                    x,
+                    y,
+                    z
                 );
                 return;
             }
@@ -49,11 +41,25 @@ impl PacketTranslator<ClientboundBlockEntityDataPacket> for JavaBlockEntityDataT
 
         tracing::trace!(
             "Block entity data at ({}, {}, {}): {:?}",
-            packet.x,
-            packet.y,
-            packet.z,
+            x,
+            y,
+            z,
             block_entity_type
         );
+
+        // Parse NBT from raw bytes (Java uses big-endian NBT)
+        let nbt = if packet.nbt.is_empty() {
+            None
+        } else {
+            let mut cursor = std::io::Cursor::new(&packet.nbt);
+            match nbtx::from_be_bytes::<nbtx::Value, _>(&mut cursor) {
+                Ok(value) => Some(value),
+                Err(e) => {
+                    tracing::debug!("Failed to parse block entity NBT: {}", e);
+                    None
+                }
+            }
+        };
 
         // Get the translator for this block entity type
         let translator = get_block_entity_translator(block_entity_type);
@@ -61,38 +67,43 @@ impl PacketTranslator<ClientboundBlockEntityDataPacket> for JavaBlockEntityDataT
         // Get the current block state at this position from chunk cache
         let block_state = {
             let chunk_cache = session.chunk_cache().read();
-            chunk_cache.get_block_at(packet.x, packet.y, packet.z)
+            chunk_cache.get_block_at(x, y, z)
         };
 
         // Build the Bedrock block entity NBT
         let mut builder = BlockEntityNbtBuilder::new(
             block_entity_type,
-            packet.x,
-            packet.y,
-            packet.z,
+            x,
+            y,
+            z,
         );
 
         // Let the translator add type-specific fields
-        translator.translate_tag(packet.nbt.as_ref(), block_state, &mut builder);
+        translator.translate_tag(nbt.as_ref(), block_state, &mut builder);
 
         // Send the block entity data to the Bedrock client
         send_block_entity_data(session, &builder);
 
         // Handle special cases
 
+        // Decorated pot: cache sherds for later wobble animations
+        if block_entity_type == BlockEntityType::DecoratedPot {
+            handle_decorated_pot(session, x, y, z, nbt.as_ref());
+        }
+
         // Command block: Open UI if player is in creative with sufficient permissions
         if block_entity_type == BlockEntityType::CommandBlock {
-            handle_command_block(session, &packet);
+            handle_command_block(session, x, y, z, nbt.as_ref());
         }
 
         // Structure block: Handle structure loading
         if block_entity_type == BlockEntityType::StructureBlock {
-            handle_structure_block(session, &packet);
+            handle_structure_block(session, x, y, z, nbt.as_ref());
         }
 
         // Custom skulls
         if block_entity_type == BlockEntityType::Skull {
-            handle_custom_skull(session, &packet, block_state);
+            handle_custom_skull(session, x, y, z, nbt.as_ref(), block_state);
         }
     }
 }
@@ -169,6 +180,49 @@ fn convert_nbt_value(value: &crate::translator::level::block::NbtValue) -> nbtx:
     }
 }
 
+/// Handle decorated pot special case
+///
+/// Caches the sherd identifiers from the decorated pot NBT so they can be used
+/// later when sending wobble animations (via BlockEventPacket).
+///
+/// Based on Java's DecoratedPotBlockEntityTranslator which stores sherds in the session cache.
+fn handle_decorated_pot(session: &GeyserSession, x: i32, y: i32, z: i32, nbt: Option<&nbtx::Value>) {
+    // Extract sherds list from NBT
+    let sherds = match nbt {
+        Some(nbtx::Value::Compound(map)) => {
+            match map.get("sherds") {
+                Some(nbtx::Value::List(list)) => {
+                    list.iter()
+                        .filter_map(|v| {
+                            if let nbtx::Value::String(s) = v {
+                                Some(s.clone())
+                            } else {
+                                None
+                            }
+                        })
+                        .collect::<Vec<String>>()
+                }
+                _ => Vec::new(),
+            }
+        }
+        _ => Vec::new(),
+    };
+
+    // Only cache if we have sherds
+    if sherds.is_empty() {
+        return;
+    }
+
+    tracing::trace!(
+        "Caching decorated pot sherds at ({}, {}, {}): {:?}",
+        x, y, z, sherds
+    );
+
+    // Store in block entity cache
+    let pos = (x, y, z);
+    session.block_entity_cache().write().set_decorated_pot_sherds(&pos, sherds);
+}
+
 /// Handle command block special case
 ///
 /// Opens the command block UI if the player is in creative mode with OP level >= 2
@@ -176,7 +230,7 @@ fn convert_nbt_value(value: &crate::translator::level::block::NbtValue) -> nbtx:
 ///
 /// Based on Java's condition check:
 /// `session.getOpPermissionLevel() >= 2 && session.getGameMode() == GameMode.CREATIVE && packet.getNbt().size() > 5`
-fn handle_command_block(session: &GeyserSession, packet: &ClientboundBlockEntityDataPacket) {
+fn handle_command_block(session: &GeyserSession, x: i32, y: i32, z: i32, nbt: Option<&nbtx::Value>) {
     use bedrock_protocol_rs::packet::{ContainerOpenPacket, ContainerType};
 
     // Check if player is in creative mode (game mode 1)
@@ -192,8 +246,8 @@ fn handle_command_block(session: &GeyserSession, packet: &ClientboundBlockEntity
     }
 
     // Check if NBT has sufficient data (more than 5 entries usually means it's been set up)
-    if let Some(ref nbt) = packet.nbt {
-        if let nbtx::Value::Compound(map) = nbt {
+    if let Some(nbt_value) = nbt {
+        if let nbtx::Value::Compound(map) = nbt_value {
             if map.len() <= 5 {
                 return;
             }
@@ -206,18 +260,18 @@ fn handle_command_block(session: &GeyserSession, packet: &ClientboundBlockEntity
 
     tracing::debug!(
         "Opening command block UI at ({}, {}, {})",
-        packet.x,
-        packet.y,
-        packet.z
+        x,
+        y,
+        z
     );
 
     // Send ContainerOpenPacket to open the command block UI
     let open_packet = ContainerOpenPacket {
         id: 1, // Command block uses container ID 1
         container_type: ContainerType::CommandBlock,
-        block_position_x: packet.x,
-        block_position_y: packet.y,
-        block_position_z: packet.z,
+        block_position_x: x,
+        block_position_y: y,
+        block_position_z: z,
         unique_entity_id: -1, // Not an entity container
     };
 
@@ -250,14 +304,14 @@ pub enum Rotation {
 /// 3. Send structure data to Bedrock client
 ///
 /// This allows the Bedrock client to properly show the structure bounds.
-fn handle_structure_block(session: &GeyserSession, packet: &ClientboundBlockEntityDataPacket) {
+fn handle_structure_block(session: &GeyserSession, x: i32, y: i32, z: i32, nbt: Option<&nbtx::Value>) {
     // Must be in creative mode
     if session.game_mode() != 1 {
         return;
     }
 
     // Check if this position matches our cached structure block
-    let pos = (packet.x, packet.y, packet.z);
+    let pos = (x, y, z);
     {
         let cache = session.structure_block_cache().read();
         if cache.current_structure_block() != Some(pos) {
@@ -266,12 +320,12 @@ fn handle_structure_block(session: &GeyserSession, packet: &ClientboundBlockEnti
     }
 
     // Must have NBT with sufficient data
-    let nbt = match &packet.nbt {
+    let nbt_value = match nbt {
         Some(n) => n,
         None => return,
     };
 
-    let map = match nbt {
+    let map = match nbt_value {
         nbtx::Value::Compound(m) if m.len() > 5 => m,
         _ => return,
     };
@@ -495,14 +549,17 @@ fn send_structure_data(session: &GeyserSession, size: (i32, i32, i32), name: &st
 /// When the Java server sends a skull with a custom profile, we need to:
 /// 1. Check if custom skulls are enabled in preferences
 /// 2. Extract the profile data from NBT
-/// 3. Resolve the skin texture (may be async if username lookup needed)
-/// 4. Send UpdateBlockPacket with custom skull block definition
+/// 3. Add skull to cache and spawn entity if within distance
+/// 4. Send PlayerListPacket and AddPlayerPacket to render the skull
 ///
 /// Based on Java's SkullBlockEntityTranslator.translateSkull()
 fn handle_custom_skull(
     session: &GeyserSession,
-    packet: &ClientboundBlockEntityDataPacket,
-    _block_state: i32,
+    x: i32,
+    y: i32,
+    z: i32,
+    nbt: Option<&nbtx::Value>,
+    block_state: i32,
 ) {
     // Check if custom skulls are enabled in preferences
     {
@@ -513,12 +570,12 @@ fn handle_custom_skull(
     }
 
     // Must have NBT with profile data
-    let nbt = match &packet.nbt {
+    let nbt_value = match nbt {
         Some(n) => n,
         None => return,
     };
 
-    let map = match nbt {
+    let map = match nbt_value {
         nbtx::Value::Compound(m) => m,
         _ => return,
     };
@@ -574,33 +631,108 @@ fn handle_custom_skull(
         }
     });
 
-    // Add skull to the cache
+    // Add skull to the cache and get entity ID
     use crate::session::cache::BlockPos;
-    let pos = BlockPos::new(packet.x, packet.y, packet.z);
+    use crate::entity::skull::SkullPlayerEntity;
 
-    {
+    let pos = BlockPos::new(x, y, z);
+
+    // Check if we can spawn more skull entities
+    let (entity_id, should_spawn) = {
         let mut skull_cache = session.skull_cache().write();
-        skull_cache.put_skull(pos, skull_uuid, textures.clone(), _block_state);
-    }
+
+        // Add skull to cache
+        skull_cache.put_skull(pos, skull_uuid, textures.clone(), block_state);
+
+        // Check if we can spawn an entity
+        if skull_cache.can_spawn_entity() {
+            let entity_id = skull_cache.get_next_entity_id();
+            skull_cache.assign_entity(&pos, entity_id);
+            (entity_id, true)
+        } else {
+            (0, false)
+        }
+    };
 
     tracing::debug!(
-        "Custom skull added to cache at ({}, {}, {}), uuid={:?}, has_textures={}",
-        packet.x,
-        packet.y,
-        packet.z,
+        "Custom skull at ({}, {}, {}), uuid={:?}, has_textures={}, spawn={}",
+        x,
+        y,
+        z,
         skull_uuid,
-        textures.is_some()
+        textures.is_some(),
+        should_spawn
     );
 
-    // TODO: Full skull entity spawning requires:
-    // 1. SkinManager to resolve/upload textures
-    // 2. PlayerListPacket to add skull entity for skin loading
-    // 3. AddPlayer packet to spawn the skull entity
-    // 4. SetEntityData for metadata (scale, height, width, invisible)
-    // 5. MoveEntityAbsolute for positioning
+    if !should_spawn {
+        return;
+    }
+
+    // Determine placement type from block state
+    // This is a simplified check - full implementation would use block registry
+    let placement = determine_skull_placement(block_state);
+
+    // Create and spawn the skull entity
+    let mut skull_entity = SkullPlayerEntity::new(entity_id, (x, y, z));
+    skull_entity.update_skull(skull_uuid, textures, placement);
+
+    // Make visible immediately (simplified - full impl would wait for skin load)
+    skull_entity.visible = true;
+
+    // Spawn the entity
+    skull_entity.spawn_entity(session);
+}
+
+/// Determine skull placement from block state
+///
+/// Block states for skulls follow a pattern:
+/// - Floor skulls (player_head, zombie_head, etc.): have `rotation` property (0-15)
+/// - Wall skulls (player_wall_head, etc.): have `facing` property (north/south/east/west)
+///
+/// In Java Geyser, this is done by checking `blockState.block() instanceof WallSkullBlock`
+/// and then reading the appropriate property. Without the full block registry populated,
+/// we use a heuristic based on block state patterns.
+///
+/// Future improvement: When BlockRegistries is populated with full block type data,
+/// this can use proper block type lookup instead of the heuristic:
+/// ```ignore
+/// let block_mapping = BlockRegistries::java_blocks().get(block_state);
+/// if block_mapping.identifier.contains("wall") { ... }
+/// ```
+fn determine_skull_placement(block_state: i32) -> crate::entity::skull::SkullPlacement {
+    use crate::entity::skull::{SkullPlacement, WallDirection};
+
+    // Minecraft block state encoding for skulls:
+    // Each skull type (player_head, zombie_head, etc.) has floor and wall variants.
+    // Floor skulls have 16 states (rotation 0-15)
+    // Wall skulls have 4 states (facing: north=0, south=1, west=2, east=3)
     //
-    // For now, skulls are tracked in cache but not rendered as entities.
-    // This allows future skin manager integration.
+    // Block state IDs are assigned sequentially per block type.
+    // Within a skull type, floor variants (16 states) come before wall variants (4 states).
+    //
+    // Since we don't have the block registry to determine which specific skull type this is,
+    // we use a heuristic: if the state offset (within its 20-state group) is >= 16,
+    // it's likely a wall skull.
+
+    // Get the low 5 bits which represent the variant within a skull type's states
+    let variant = block_state & 0x1F; // 20 states per skull type, but use 32 for safety
+
+    if variant >= 16 && variant < 20 {
+        // Wall skull variant (states 16-19 within the skull type)
+        let facing = variant - 16;
+        let direction = match facing {
+            0 => WallDirection::North,
+            1 => WallDirection::South,
+            2 => WallDirection::West,
+            _ => WallDirection::East,
+        };
+        SkullPlacement::Wall { direction }
+    } else {
+        // Floor skull with rotation (states 0-15)
+        // The rotation value is the variant directly
+        let rotation = (variant as u8) % 16;
+        SkullPlacement::Floor { rotation }
+    }
 }
 
 impl JavaBlockEntityDataTranslator {
@@ -618,20 +750,19 @@ impl Default for JavaBlockEntityDataTranslator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use geyserite_protocol_java::packets::BlockPos;
 
     #[test]
     fn test_packet_creation() {
         let packet = ClientboundBlockEntityDataPacket {
-            x: 100,
-            y: 64,
-            z: -50,
+            position: BlockPos::new(100, 64, -50),
             block_entity_type: 1, // Chest
-            nbt: None,
+            nbt: vec![],
         };
 
-        assert_eq!(packet.x, 100);
-        assert_eq!(packet.y, 64);
-        assert_eq!(packet.z, -50);
+        assert_eq!(packet.position.x, 100);
+        assert_eq!(packet.position.y, 64);
+        assert_eq!(packet.position.z, -50);
         assert_eq!(packet.block_entity_type, 1);
     }
 

@@ -89,8 +89,8 @@ impl PacketTranslator<ClientboundContainerSetDataPacket> for JavaContainerSetDat
                 return;
             }
 
-            // Update the property
-            holder.update_property(packet.property, packet.value);
+            // Update the property and send to Bedrock client
+            holder.update_property(session, packet.property, packet.value);
 
             tracing::trace!(
                 "Container {} property {} = {}",

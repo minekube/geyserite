@@ -6,13 +6,13 @@
 //! Handles book editing from Bedrock clients.
 //! Uses a BookEditCache to rate-limit updates and avoid server kicks.
 
-use crate::session::cache::PendingBookEdit;
+use crate::session::cache::{BookEditAction, PendingBookEdit};
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// Book edit action
+/// Bedrock book edit action (from the packet)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BookEditAction {
+pub enum ServerboundBookEditAction {
     /// Replace a page
     ReplacePage,
     /// Add a page
@@ -29,7 +29,7 @@ pub enum BookEditAction {
 #[derive(Debug, Clone)]
 pub struct ServerboundBookEditPacket {
     /// Action type
-    pub action: BookEditAction,
+    pub action: ServerboundBookEditAction,
     /// Inventory slot containing book
     pub inventory_slot: u8,
     /// Page index (for page operations)
@@ -79,24 +79,32 @@ impl PacketTranslator<ServerboundBookEditPacket> for BedrockBookEditTranslator {
         // Get held slot for the book
         let held_slot = session.held_item_slot();
 
-        // In a full implementation, we'd get the current book pages from player inventory
-        // and maintain the page list in a cache. For now, we'll build pages as best we can.
-
         // Convert Bedrock formatting to plain text (strip formatting codes)
         let plain_text = convert_to_plain_text(&packet.text);
 
+        // Convert to cache action type
+        let cache_action = match packet.action {
+            ServerboundBookEditAction::ReplacePage => BookEditAction::ReplacePage,
+            ServerboundBookEditAction::AddPage => BookEditAction::AddPage,
+            ServerboundBookEditAction::DeletePage => BookEditAction::DeletePage,
+            ServerboundBookEditAction::SwapPages => BookEditAction::SwapPages,
+            ServerboundBookEditAction::Sign => BookEditAction::Sign,
+        };
+
+        // Apply the edit to the cache and get the updated page list
+        let pages = session.book_edit_cache().write().apply_edit(
+            held_slot,
+            cache_action,
+            page,
+            packet.secondary_page_index as usize,
+            plain_text.clone(),
+        );
+
         match packet.action {
-            BookEditAction::ReplacePage | BookEditAction::AddPage => {
-                // Build a pages list with just this page
-                // In a full implementation, we'd maintain the full page list in inventory
-                let mut pages = vec![String::new(); page + 1];
-                pages[page] = plain_text;
-
-                // Remove trailing empty pages
-                while !pages.is_empty() && pages.last().map_or(false, |p| p.is_empty()) {
-                    pages.pop();
-                }
-
+            ServerboundBookEditAction::ReplacePage
+            | ServerboundBookEditAction::AddPage
+            | ServerboundBookEditAction::DeletePage
+            | ServerboundBookEditAction::SwapPages => {
                 // Queue the update in the cache (rate-limited)
                 let pending = PendingBookEdit {
                     slot: held_slot,
@@ -106,44 +114,13 @@ impl PacketTranslator<ServerboundBookEditPacket> for BedrockBookEditTranslator {
                 session.book_edit_cache().write().set_packet(pending);
 
                 tracing::debug!(
-                    "Book edit queued: {} page {} ({} chars)",
-                    if packet.action == BookEditAction::ReplacePage {
-                        "replace"
-                    } else {
-                        "add"
-                    },
+                    "Book edit queued: {:?} page {} ({} chars)",
+                    packet.action,
                     page,
                     packet.text.len()
                 );
             }
-            BookEditAction::DeletePage => {
-                // Full implementation requires:
-                // 1. Get book item from player inventory: session.player_inventory().item_in_hand()
-                // 2. Extract WritableBookContent from item's data components
-                // 3. Remove the page at index 'page' from the pages list
-                // 4. Update the item's components with new pages list
-                // 5. Update local inventory copy
-                // 6. Queue update via book_edit_cache
-                tracing::debug!(
-                    "Book edit: delete page {} (requires item component system)",
-                    page
-                );
-            }
-            BookEditAction::SwapPages => {
-                // Full implementation requires:
-                // 1. Get book item from player inventory
-                // 2. Extract WritableBookContent from item's data components
-                // 3. Swap pages at indices 'page' and 'secondary_page_index'
-                // 4. Update the item's components with new pages list
-                // 5. Update local inventory copy
-                // 6. Queue update via book_edit_cache
-                tracing::debug!(
-                    "Book edit: swap pages {} and {} (requires item component system)",
-                    page,
-                    packet.secondary_page_index
-                );
-            }
-            BookEditAction::Sign => {
+            ServerboundBookEditAction::Sign => {
                 // Validate title length
                 let title = convert_to_plain_text(&packet.title);
                 if title.len() > MAXIMUM_TITLE_LENGTH {
@@ -155,17 +132,19 @@ impl PacketTranslator<ServerboundBookEditPacket> for BedrockBookEditTranslator {
                     return;
                 }
 
-                // When signing, we need to send the packet immediately
-                // In a full implementation, we'd get all pages from inventory
+                // When signing, send the full page list with title
                 let pending = PendingBookEdit {
                     slot: held_slot,
-                    pages: vec![], // Would be full page list in full implementation
+                    pages,
                     title: Some(title.clone()),
                 };
                 session.book_edit_cache().write().set_packet(pending);
 
                 // Force send immediately since there won't be more edits after signing
                 session.check_book_edit_for_send();
+
+                // Clear the book state since it's been signed
+                session.book_edit_cache().write().clear_book();
 
                 tracing::debug!("Book signed: \"{}\" by {}", title, packet.author);
             }
@@ -175,10 +154,10 @@ impl PacketTranslator<ServerboundBookEditPacket> for BedrockBookEditTranslator {
 
 /// Convert Bedrock formatting codes to plain text
 ///
-/// In a full implementation, this would strip § formatting codes and
-/// convert Bedrock-specific formatting to Java format.
+/// Strips § formatting codes from text. Java Edition doesn't support
+/// formatting codes in book text, so they need to be removed.
 fn convert_to_plain_text(text: &str) -> String {
-    // Simple implementation: remove § formatting codes
+    // Remove § formatting codes (each § followed by a color/format character)
     let mut result = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
 
@@ -213,7 +192,7 @@ mod tests {
     #[test]
     fn test_sign_book() {
         let packet = ServerboundBookEditPacket {
-            action: BookEditAction::Sign,
+            action: ServerboundBookEditAction::Sign,
             inventory_slot: 0,
             page_index: 0,
             secondary_page_index: 0,
@@ -223,7 +202,7 @@ mod tests {
             author: "Player".to_string(),
             xuid: "123".to_string(),
         };
-        assert_eq!(packet.action, BookEditAction::Sign);
+        assert_eq!(packet.action, ServerboundBookEditAction::Sign);
     }
 
     #[test]

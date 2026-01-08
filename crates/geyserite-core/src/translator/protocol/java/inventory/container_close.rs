@@ -6,12 +6,8 @@
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// Packet for closing a container window
-#[derive(Debug, Clone)]
-pub struct ClientboundContainerClosePacket {
-    /// The container ID to close
-    pub container_id: i32,
-}
+// Re-export protocol packet for java_handler
+pub use geyserite_protocol_java::packets::ClientboundContainerClosePacket;
 
 /// Translator for Java container close packets
 pub struct JavaContainerCloseTranslator;

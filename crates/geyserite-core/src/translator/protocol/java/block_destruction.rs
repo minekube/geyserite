@@ -9,46 +9,8 @@
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// Block break stage (0-9, or -1 for reset)
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BlockBreakStage {
-    /// Reset the block break animation
-    Reset,
-    /// Stage 0-9 of block breaking
-    Stage(u8),
-}
-
-impl BlockBreakStage {
-    pub fn from_id(id: i32) -> Self {
-        if id < 0 || id > 9 {
-            BlockBreakStage::Reset
-        } else {
-            BlockBreakStage::Stage(id as u8)
-        }
-    }
-
-    pub fn ordinal(&self) -> i32 {
-        match self {
-            BlockBreakStage::Reset => -1,
-            BlockBreakStage::Stage(s) => *s as i32,
-        }
-    }
-}
-
-/// Java block destruction packet
-///
-/// Sent when a player is breaking a block to show the break animation to other players.
-#[derive(Debug, Clone)]
-pub struct ClientboundBlockDestructionPacket {
-    /// Entity ID of the player breaking the block
-    pub entity_id: i32,
-    /// Block position
-    pub x: i32,
-    pub y: i32,
-    pub z: i32,
-    /// Break stage (0-9 for progress, -1 or >9 for reset)
-    pub stage: BlockBreakStage,
-}
+// Re-export protocol packet and types for java_handler
+pub use geyserite_protocol_java::packets::{BlockBreakStage, ClientboundBlockDestructionPacket};
 
 /// Bedrock level event types for block breaking
 mod level_event {
@@ -67,7 +29,11 @@ impl PacketTranslator<ClientboundBlockDestructionPacket> for JavaBlockDestructio
     fn translate(&self, session: &GeyserSession, packet: ClientboundBlockDestructionPacket) {
         use bedrock_protocol_rs::packet::{LevelEventPacket, Vector3f};
 
-        let position = Vector3f::new(packet.x as f32, packet.y as f32, packet.z as f32);
+        let position = Vector3f::new(
+            packet.position.x as f32,
+            packet.position.y as f32,
+            packet.position.z as f32,
+        );
 
         if packet.stage == BlockBreakStage::Reset {
             // Stop the break animation
@@ -76,10 +42,10 @@ impl PacketTranslator<ClientboundBlockDestructionPacket> for JavaBlockDestructio
             return;
         }
 
-        let stage = match packet.stage {
-            BlockBreakStage::Stage(s) => s as i32,
-            BlockBreakStage::Reset => return,
-        };
+        let stage = packet.stage.ordinal();
+        if stage < 0 {
+            return; // Reset was already handled above
+        }
 
         // Calculate break speed for Bedrock
         // Bedrock expects a total time in the data field
@@ -106,9 +72,9 @@ impl PacketTranslator<ClientboundBlockDestructionPacket> for JavaBlockDestructio
 
         tracing::trace!(
             "Block destruction at ({}, {}, {}): stage {} -> event {}",
-            packet.x,
-            packet.y,
-            packet.z,
+            packet.position.x,
+            packet.position.y,
+            packet.position.z,
             stage,
             event_type
         );
@@ -130,13 +96,13 @@ impl Default for JavaBlockDestructionTranslator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use geyserite_protocol_java::packets::BlockPos;
 
     #[test]
     fn test_block_break_stage() {
-        assert_eq!(BlockBreakStage::from_id(0), BlockBreakStage::Stage(0));
-        assert_eq!(BlockBreakStage::from_id(5), BlockBreakStage::Stage(5));
-        assert_eq!(BlockBreakStage::from_id(9), BlockBreakStage::Stage(9));
-        assert_eq!(BlockBreakStage::from_id(-1), BlockBreakStage::Reset);
+        assert_eq!(BlockBreakStage::from_id(0), BlockBreakStage::Stage1);
+        assert_eq!(BlockBreakStage::from_id(5), BlockBreakStage::Stage6);
+        assert_eq!(BlockBreakStage::from_id(9), BlockBreakStage::Stage10);
         assert_eq!(BlockBreakStage::from_id(10), BlockBreakStage::Reset);
     }
 
@@ -144,10 +110,8 @@ mod tests {
     fn test_packet_creation() {
         let packet = ClientboundBlockDestructionPacket {
             entity_id: 123,
-            x: 100,
-            y: 64,
-            z: 200,
-            stage: BlockBreakStage::Stage(3),
+            position: BlockPos::new(100, 64, 200),
+            stage: BlockBreakStage::Stage4,
         };
 
         assert_eq!(packet.entity_id, 123);

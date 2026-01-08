@@ -131,11 +131,13 @@ impl PistonCache {
     /// Tick the piston cache
     ///
     /// Updates all active piston animations and player collisions.
-    pub fn tick(&mut self) {
+    /// Returns (should_send_movement, should_send_motion) to indicate if the caller
+    /// should send player movement/motion packets.
+    pub fn tick(&mut self) -> (bool, bool) {
         self.reset_player_movement();
 
         if self.pistons.is_empty() {
-            return;
+            return (false, false);
         }
 
         // Update piston movement
@@ -143,11 +145,30 @@ impl PistonCache {
             piston.update_progress();
         }
 
-        // TODO: Push player based on collisions
-        // TODO: Send player movement packets
+        // Determine if we need to send player packets
+        // Player movement is sent when there's displacement but no motion (pushed by piston)
+        let send_movement = !self.is_displacement_zero() && self.is_motion_zero();
+        // Player motion is sent when there's motion (bounced off slime block)
+        let send_motion = !self.is_motion_zero();
 
         // Remove completed pistons after delay
         self.pistons.retain(|_, piston| !piston.can_be_removed());
+
+        (send_movement, send_motion)
+    }
+
+    /// Check if player displacement is zero
+    fn is_displacement_zero(&self) -> bool {
+        self.player_displacement.0.abs() < f64::EPSILON
+            && self.player_displacement.1.abs() < f64::EPSILON
+            && self.player_displacement.2.abs() < f64::EPSILON
+    }
+
+    /// Check if player motion is zero
+    fn is_motion_zero(&self) -> bool {
+        self.player_motion.0.abs() < f32::EPSILON
+            && self.player_motion.1.abs() < f32::EPSILON
+            && self.player_motion.2.abs() < f32::EPSILON
     }
 
     /// Reset player movement state for this tick
@@ -257,6 +278,82 @@ impl PistonCache {
         self.moving_blocks.clear();
         self.reset_player_movement();
     }
+
+    /// Compute collision offset for a moving block
+    ///
+    /// Based on PistonCache.computeCollisionOffset()
+    /// Returns the new maximum distance the bounding box can travel without
+    /// colliding with the tested moving block.
+    pub fn compute_collision_offset(
+        &self,
+        block_pos: (i32, i32, i32),
+        axis: Axis,
+        offset: f64,
+    ) -> f64 {
+        if let Some(piston_pos) = self.moving_blocks.get(&block_pos) {
+            if let Some(piston) = self.pistons.get(piston_pos) {
+                // Calculate the block's current position based on piston progress
+                let movement = piston.get_movement();
+                let progress = piston.progress as f64;
+
+                // Block starts at block_pos and moves toward block_pos + movement
+                let current_x = block_pos.0 as f64 + movement.0 as f64 * progress;
+                let current_y = block_pos.1 as f64 + movement.1 as f64 * progress;
+                let current_z = block_pos.2 as f64 + movement.2 as f64 * progress;
+
+                // Return reduced offset based on block position
+                match axis {
+                    Axis::X => {
+                        if offset > 0.0 {
+                            offset.min(current_x - 0.5 - offset)
+                        } else {
+                            offset.max(current_x + 1.5 - offset)
+                        }
+                    }
+                    Axis::Y => {
+                        if offset > 0.0 {
+                            offset.min(current_y - 0.5 - offset)
+                        } else {
+                            offset.max(current_y + 1.5 - offset)
+                        }
+                    }
+                    Axis::Z => {
+                        if offset > 0.0 {
+                            offset.min(current_z - 0.5 - offset)
+                        } else {
+                            offset.max(current_z + 1.5 - offset)
+                        }
+                    }
+                }
+            } else {
+                offset
+            }
+        } else {
+            offset
+        }
+    }
+
+    /// Check if a bounding box would collide with a moving block at the given position
+    ///
+    /// Based on PistonCache.checkCollision()
+    pub fn check_collision(&self, block_pos: (i32, i32, i32)) -> bool {
+        if let Some(piston_pos) = self.moving_blocks.get(&block_pos) {
+            if let Some(piston) = self.pistons.get(piston_pos) {
+                // The block is being moved by this piston
+                // Check if the piston movement is in progress
+                return !piston.is_done();
+            }
+        }
+        false
+    }
+}
+
+/// Axis for collision calculations
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Axis {
+    X,
+    Y,
+    Z,
 }
 
 impl Default for PistonCache {

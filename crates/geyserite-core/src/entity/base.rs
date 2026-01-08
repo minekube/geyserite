@@ -259,6 +259,30 @@ pub struct EntityBase {
 
     /// Whether any metadata fields have changed (for dirty tracking)
     metadata_dirty: AtomicBool,
+
+    /// Extra entity data for entity-specific metadata (COLOR, VARIANT, etc.)
+    /// This is used for metadata that isn't tracked as a regular field.
+    extra_entity_data: RwLock<std::collections::HashMap<u32, bedrock_protocol_rs::types::EntityDataValue>>,
+
+    /// Vehicle this entity is riding (Geyser entity ID)
+    /// Set when entity mounts another entity.
+    vehicle: RwLock<Option<u64>>,
+
+    /// List of passengers riding this entity (Geyser entity IDs)
+    /// Tracked for proper dismount handling - we need to know previous passengers
+    /// to send EntityLinkType::Remove when they dismount.
+    passengers: RwLock<Vec<u64>>,
+}
+
+impl std::fmt::Debug for EntityBase {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EntityBase")
+            .field("entity_id", &self.entity_id.load(Ordering::Relaxed))
+            .field("geyser_id", &self.geyser_id)
+            .field("uuid", &*self.uuid.read())
+            .field("position", &*self.position.read())
+            .finish_non_exhaustive()
+    }
 }
 
 impl EntityBase {
@@ -293,6 +317,9 @@ impl EntityBase {
             nametag_always_show: AtomicBool::new(false),
             freezing_effect_strength: RwLock::new(0.0),
             metadata_dirty: AtomicBool::new(false),
+            extra_entity_data: RwLock::new(std::collections::HashMap::new()),
+            vehicle: RwLock::new(None),
+            passengers: RwLock::new(Vec::new()),
         }
     }
 
@@ -351,6 +378,26 @@ impl EntityBase {
 
     pub fn is_silent(&self) -> bool {
         self.silent.load(Ordering::Acquire)
+    }
+
+    /// Get the vehicle this entity is riding (Geyser ID)
+    pub fn vehicle(&self) -> Option<u64> {
+        *self.vehicle.read()
+    }
+
+    /// Set the vehicle this entity is riding
+    pub fn set_vehicle(&self, vehicle_id: Option<u64>) {
+        *self.vehicle.write() = vehicle_id;
+    }
+
+    /// Get the list of passengers riding this entity (Geyser IDs)
+    pub fn passengers(&self) -> Vec<u64> {
+        self.passengers.read().clone()
+    }
+
+    /// Set the list of passengers riding this entity
+    pub fn set_passengers(&self, passengers: Vec<u64>) {
+        *self.passengers.write() = passengers;
     }
 
     // Setters
@@ -487,6 +534,25 @@ impl EntityBase {
     /// Clear metadata dirty flag
     pub fn clear_metadata_dirty(&self) {
         self.metadata_dirty.store(false, Ordering::Release);
+    }
+
+    /// Mark metadata as dirty (changed)
+    pub fn mark_metadata_dirty(&self) {
+        self.metadata_dirty.store(true, Ordering::Release);
+    }
+
+    /// Set an entity data value
+    ///
+    /// This is used for entity-specific metadata that isn't tracked as a regular field.
+    /// Common IDs: VARIANT (2), COLOR (3), MARK_VARIANT (43), etc.
+    pub fn set_entity_data(&self, id: u32, value: bedrock_protocol_rs::types::EntityDataValue) {
+        self.extra_entity_data.write().insert(id, value);
+        self.mark_metadata_dirty();
+    }
+
+    /// Get an entity data value
+    pub fn get_entity_data(&self, id: u32) -> Option<bedrock_protocol_rs::types::EntityDataValue> {
+        self.extra_entity_data.read().get(&id).cloned()
     }
 
     /// Set rotation (yaw, pitch, head_yaw)
@@ -717,6 +783,11 @@ impl EntityBase {
             data.entries.insert(120, EntityDataValue::Float(freezing));
         }
 
+        // Include extra entity data (COLOR, VARIANT, etc.)
+        for (id, value) in self.extra_entity_data.read().iter() {
+            data.entries.insert(*id, value.clone());
+        }
+
         // Extended flags (flags 64+) are combined with the main flags in EntityDataMap
 
         data
@@ -724,10 +795,9 @@ impl EntityBase {
 
     /// Build only the dirty (changed) entity data
     ///
-    /// This is more efficient as it only sends what changed
+    /// This is more efficient as it only sends what changed.
+    /// Currently returns all data; proper implementation would track individual field changes.
     pub fn build_dirty_entity_data(&self) -> bedrock_protocol_rs::types::EntityDataMap {
-        // For now, just return all data and clear dirty flag
-        // A full implementation would track which fields changed
         let data = self.build_entity_data();
         self.clear_flags_dirty();
         data
@@ -797,6 +867,33 @@ pub trait Entity: Send + Sync {
     /// Get entity type identifier for Bedrock
     fn bedrock_entity_type(&self) -> &'static str {
         "minecraft:entity"
+    }
+
+    /// Get the Java entity type
+    ///
+    /// Returns the JavaEntityType for this entity, used for entity-specific
+    /// metadata translation. Returns None if the entity type is not known.
+    fn java_entity_type(&self) -> Option<super::JavaEntityType> {
+        None
+    }
+
+    /// Get the team identifier for this entity
+    ///
+    /// Ported from: Java's Entity.teamIdentifier() method.
+    /// For non-player entities, this is the UUID string.
+    /// For players, this should be overridden to return the username.
+    ///
+    /// Returns None if the entity has no UUID (e.g., some special entities).
+    /// Entities without a team identifier cannot appear in scoreboards.
+    fn team_identifier(&self) -> Option<String> {
+        // Default implementation: use UUID string (for non-player entities)
+        let uuid = self.base().uuid();
+        // Only return if UUID is not nil (all zeros)
+        if uuid.is_nil() {
+            None
+        } else {
+            Some(uuid.to_string())
+        }
     }
 
     /// Called when the entity is spawned
@@ -931,6 +1028,102 @@ pub trait Entity: Send + Sync {
     /// Check if this entity is a living entity (supports equipment, health, etc.)
     fn is_living_entity(&self) -> bool {
         false
+    }
+
+    /// Get the current health of this entity
+    ///
+    /// Returns 0.0 for non-living entities.
+    fn health(&self) -> f32 {
+        0.0
+    }
+
+    /// Get the max health of this entity
+    ///
+    /// Returns 0.0 for non-living entities.
+    fn max_health(&self) -> f32 {
+        0.0
+    }
+
+    /// Set the max health of this entity
+    ///
+    /// Does nothing for non-living entities.
+    fn set_max_health(&self, _max_health: f32) {
+        // Default: no-op for non-living entities
+    }
+
+    // ==================== Tickable Entity Support ====================
+
+    /// Whether this entity requires per-tick updates
+    ///
+    /// Entities that need physics simulation (items, projectiles) or
+    /// periodic updates should override this to return true.
+    fn is_tickable(&self) -> bool {
+        false
+    }
+
+    /// Called every tick regardless of frozen state
+    ///
+    /// Used for updating things that are always client-side updated on Java,
+    /// regardless of if the server is frozen or not.
+    /// Only called if `is_tickable()` returns true.
+    fn draw_tick(&self, _session: &crate::session::GeyserSession) {
+        // Default no-op
+    }
+
+    /// Called each game tick when the game is not frozen
+    ///
+    /// Only called if `is_tickable()` returns true.
+    fn tick(&self, _session: &crate::session::GeyserSession) {
+        // Default no-op
+    }
+
+    // ==================== Interactive Tags ====================
+
+    /// Update the interactive tag displayed to the Bedrock client when looking at this entity
+    ///
+    /// This is called when the client sends a MOUSEOVER interact action.
+    /// Ported from: Java's Entity.updateInteractiveTag()
+    fn update_interactive_tag(&self, session: &crate::session::GeyserSession) {
+        use crate::util::InteractiveTag;
+        use geyserite_protocol_java::packets::serverbound::Hand;
+
+        let mut tag = InteractiveTag::None;
+
+        // Try both hands to find an applicable interaction
+        for hand in [Hand::MainHand, Hand::OffHand] {
+            tag = self.test_interaction(session, hand);
+            if tag != InteractiveTag::None {
+                break;
+            }
+        }
+
+        // Set the INTERACT_TEXT on the player entity (Bedrock entity data ID 37)
+        session.player_entity().set_interact_text(tag.value());
+        session.update_player_metadata();
+    }
+
+    /// Test what interaction tag should be shown for the given hand
+    ///
+    /// Should mirror the logic of `interact()` without any side effects.
+    /// Entity subclasses override this to provide their specific interactions.
+    ///
+    /// Ported from: Java's Entity.testInteraction(Hand)
+    fn test_interaction(
+        &self,
+        _session: &crate::session::GeyserSession,
+        _hand: geyserite_protocol_java::packets::serverbound::Hand,
+    ) -> crate::util::InteractiveTag {
+        // Default: no special interaction
+        // Living entities override this for leash/feed/tame/etc.
+        crate::util::InteractiveTag::None
+    }
+
+    /// Check if this entity is alive (can be interacted with)
+    ///
+    /// For living entities, this checks health > 0.
+    /// For non-living entities, default to true if valid.
+    fn is_alive(&self) -> bool {
+        self.is_valid()
     }
 }
 

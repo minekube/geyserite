@@ -33,7 +33,7 @@ pub mod game_event;
 pub mod hurt_animation;
 pub mod initialize_border;
 pub mod keep_alive;
-pub mod level_chunk;
+pub mod level_chunk_with_light;
 pub mod level_event;
 pub mod level_particles;
 pub mod login;
@@ -78,7 +78,7 @@ pub mod system_chat;
 pub mod teleport_entity;
 pub mod ticking_state;
 pub mod ticking_step;
-pub mod transfer;
+pub mod transfer_packet;
 pub mod update_attributes;
 pub mod update_mob_effect;
 pub mod update_tags;
@@ -111,7 +111,7 @@ pub mod move_minecart;
 pub mod move_vehicle;
 pub mod registry_data;
 pub mod resource_pack_push;
-pub mod show_dialog_configuration;
+pub mod show_dialogue_configuration;
 pub mod show_dialog_game;
 pub mod store_cookie;
 pub mod tracked_waypoint;
@@ -126,7 +126,7 @@ pub use code_of_conduct::{ClientboundCodeOfConductPacket, JavaCodeOfConductTrans
 pub use block_destruction::{
     BlockBreakStage, ClientboundBlockDestructionPacket, JavaBlockDestructionTranslator,
 };
-pub use block_event::{BlockEventType, ClientboundBlockEventPacket, JavaBlockEventTranslator};
+pub use block_event::{ClientboundBlockEventPacket, JavaBlockEventTranslator};
 pub use animate::JavaAnimateTranslator;
 pub use change_difficulty::JavaChangeDifficultyTranslator;
 pub use chunk_batch_finished::JavaChunkBatchFinishedTranslator;
@@ -141,7 +141,7 @@ pub use game_event::{JavaGameEventTranslator, GameEvent, GameEventPacket, JavaGa
 pub use hurt_animation::JavaHurtAnimationTranslator;
 pub use initialize_border::JavaInitializeBorderTranslator;
 pub use keep_alive::JavaKeepAliveTranslator;
-pub use level_chunk::JavaLevelChunkWithLightTranslator;
+pub use level_chunk_with_light::JavaLevelChunkWithLightTranslator;
 pub use level_event::{ClientboundLevelEventPacket, JavaLevelEventTranslator, LevelEvent};
 pub use level_particles::{
     ClientboundLevelParticlesPacket, JavaLevelParticlesTranslator, ParticleType,
@@ -174,7 +174,8 @@ pub use set_default_spawn_position::JavaSetDefaultSpawnPositionTranslator;
 pub use set_entity_link::JavaSetEntityLinkTranslator;
 pub use set_entity_motion::JavaSetEntityMotionTranslator;
 pub use set_equipment::{
-    ClientboundSetEquipmentPacket, EquipmentEntry, JavaSetEquipmentTranslator,
+    ClientboundSetEquipmentPacket, EquipmentEntryJava, EquipmentSlotJava, ItemStackJava,
+    JavaSetEquipmentTranslator,
 };
 pub use set_experience::JavaSetExperienceTranslator;
 pub use set_health::JavaSetHealthTranslator;
@@ -190,7 +191,7 @@ pub use system_chat::JavaSystemChatTranslator;
 pub use teleport_entity::JavaTeleportEntityTranslator;
 pub use ticking_state::JavaTickingStateTranslator;
 pub use ticking_step::JavaTickingStepTranslator;
-pub use transfer::{ClientboundTransferPacket, JavaTransferTranslator};
+pub use transfer_packet::JavaTransferPacketTranslator;
 pub use update_attributes::{
     AttributeModifier, ClientboundUpdateAttributesPacket, JavaAttribute, JavaAttributeType,
     JavaUpdateAttributesTranslator, ModifierOperation,
@@ -201,14 +202,12 @@ pub use set_passengers::{ClientboundSetPassengersPacket, JavaSetPassengersTransl
 pub use block_entity_data::{ClientboundBlockEntityDataPacket, JavaBlockEntityDataTranslator};
 pub use take_item_entity::{ClientboundTakeItemEntityPacket, JavaTakeItemEntityTranslator};
 pub use boss_event::{
-    BossBarColor, BossEventAction, ClientboundBossEventPacket, JavaBossEventTranslator,
+    BossBarColor, BossBarDivision, BossEventAction, ClientboundBossEventPacket, JavaBossEventTranslator,
 };
 pub use set_entity_data::{
     ClientboundSetEntityDataPacket, EntityMetadata, JavaSetEntityDataTranslator, MetadataType,
 };
-pub use block_update::{
-    BlockEntry, BlockPosition, ClientboundBlockUpdatePacket, JavaBlockUpdateTranslator,
-};
+pub use block_update::{BlockPosition, ClientboundBlockUpdatePacket, JavaBlockUpdateTranslator};
 pub use section_blocks_update::{
     ClientboundSectionBlocksUpdatePacket, JavaSectionBlocksUpdateTranslator,
 };
@@ -216,7 +215,8 @@ pub use sound_entity::{ClientboundSoundEntityPacket, JavaSoundEntityTranslator};
 // Re-export Sound types for convenience
 pub use geyserite_protocol_java::data::{Sound, SoundCategory};
 pub use player_chat::{
-    ChatTypeInfo, ClientboundPlayerChatPacket, JavaPlayerChatTranslator,
+    ChatFilterType, ChatTypeHolder, ClientboundPlayerChatPacket, JavaPlayerChatTranslator,
+    MessageSignature,
 };
 pub use entity_position_sync::{
     ClientboundEntityPositionSyncPacket, JavaEntityPositionSyncTranslator,
@@ -233,9 +233,7 @@ pub use update_advancements::{
 pub use server_links::{
     ClientboundServerLinksPacket, JavaServerLinksTranslator, ServerLink, ServerLinkType,
 };
-pub use custom_payload::{
-    ClientboundCustomPayloadPacket, JavaCustomPayloadTranslator, ResourceLocation,
-};
+pub use custom_payload::{ClientboundCustomPayloadPacket, JavaCustomPayloadTranslator};
 pub use finish_configuration::{
     ClientboundFinishConfigurationPacket, JavaFinishConfigurationTranslator,
 };
@@ -253,12 +251,12 @@ pub use recipe_book_remove::{ClientboundRecipeBookRemovePacket, JavaRecipeBookRe
 pub use select_known_packs::{
     ClientboundSelectKnownPacksPacket, JavaSelectKnownPacksTranslator, KnownPack,
 };
-pub use commands::{
-    ClientboundCommandsPacket, CommandNode, CommandParser, CommandProperties, JavaCommandsTranslator,
-    StringType,
-};
+pub use commands::JavaCommandsTranslator;
+// Re-export types from geyserite-protocol-java for convenience
+pub use geyserite_protocol_java::data::{CommandNode, CommandParser, CommandProperties};
+pub use geyserite_protocol_java::packets::ClientboundCommandsPacket;
 pub use registry_data::{
-    ClientboundRegistryDataPacket, JavaRegistryDataTranslator, RegistryEntry, RegistryValue,
+    ClientboundRegistryDataPacket, JavaRegistryDataTranslator, RegistryEntry,
 };
 pub use update_recipes::{
     ClientboundUpdateRecipesPacket, ItemCost, JavaUpdateRecipesTranslator, RecipeInput,
@@ -274,15 +272,13 @@ pub use store_cookie::{ClientboundStoreCookiePacket, JavaStoreCookieTranslator};
 pub use map_item_data::{
     ClientboundMapItemDataPacket, JavaMapItemDataTranslator, MapData, MapIcon, MapIconType,
 };
-pub use move_minecart::{
-    ClientboundMoveMinecartPacket, JavaMoveMinecartTranslator, MinecartLerpStep,
-};
+pub use move_minecart::{ClientboundMoveMinecartPacket, JavaMoveMinecartTranslator, MinecartStep};
 pub use move_vehicle::{ClientboundMoveVehiclePacket, JavaMoveVehicleTranslator};
 pub use show_dialog_game::{
-    ClientboundShowDialogGamePacket, DialogData, DialogOption, JavaShowDialogGameTranslator,
+    ClientboundShowDialogGamePacket, DialogData, DialogButtonData, JavaShowDialogGameTranslator,
 };
-pub use show_dialog_configuration::{
-    ClientboundShowDialogConfigurationPacket, JavaShowDialogConfigurationTranslator,
+pub use show_dialogue_configuration::{
+    ClientboundShowDialogConfigurationPacket, JavaShowDialogueConfigurationTranslator,
 };
 pub use tracked_waypoint::{
     ClientboundTrackedWaypointPacket, JavaTrackedWaypointTranslator, WaypointData, WaypointType,
@@ -307,7 +303,7 @@ pub use inventory::{
     ClientboundOpenScreenPacket, ClientboundSetCursorItemPacket,
     ClientboundSetPlayerInventoryPacket, CursorItemStack, Hand, InventoryItemStack,
     JavaContainerCloseTranslator, JavaContainerSetContentTranslator, JavaContainerSetDataTranslator,
-    JavaContainerSetSlotTranslator, JavaItemStack, JavaMerchantOffersTranslator,
+    JavaContainerSetSlotTranslator, JavaMerchantOffersTranslator,
     JavaMountScreenOpenTranslator, JavaOpenBookTranslator, JavaOpenScreenTranslator,
     JavaSetCursorItemTranslator, JavaSetPlayerInventoryTranslator, TradeItemStack, VillagerItemCost,
     VillagerTrade, HORSE_ARMORS, NAUTILUS_ARMORS,

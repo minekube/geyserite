@@ -9,6 +9,10 @@
 use uuid::Uuid;
 
 use super::base::Vec3f;
+use crate::session::GeyserSession;
+
+// Use player_list's SerializedSkin (aliased as PlayerListSkin) which is what PlayerListEntry expects
+use bedrock_protocol_rs::packet::PlayerListSkin as SerializedSkin;
 
 /// Wall skull direction for positioning
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -163,6 +167,192 @@ impl SkullPlayerEntity {
     /// Mark the skin as loaded and make entity visible
     pub fn on_skin_loaded(&mut self) {
         self.visible = true;
+    }
+
+    /// Spawn the skull entity in the world
+    ///
+    /// Sends:
+    /// 1. PlayerListPacket (ADD) - to register the player for skin loading
+    /// 2. AddPlayerPacket - to spawn the entity
+    pub fn spawn_entity(&mut self, session: &GeyserSession) {
+        use bedrock_protocol_rs::packet::{
+            AddPlayerPacket, PlayerListPacket, PlayerListEntry,
+        };
+        use bedrock_protocol_rs::types::{EntityDataMap, EntityDataValue};
+
+        if self.spawned {
+            return;
+        }
+
+        // Build metadata for the skull entity
+        let mut metadata = EntityDataMap::default();
+
+        // SCALE = 1.08 (slightly larger to account for block position)
+        metadata.entries.insert(38, EntityDataValue::Float(1.08));
+        // HEIGHT = 0.001 (tiny so it doesn't cast shadow)
+        metadata.entries.insert(53, EntityDataValue::Float(0.001));
+        // WIDTH = 0.001 (tiny so it doesn't block interactions)
+        metadata.entries.insert(54, EntityDataValue::Float(0.001));
+
+        // FLAGS: CAN_SHOW_NAME = false, INVISIBLE = true
+        let mut flags: u64 = 0;
+        // Set INVISIBLE flag (bit 5)
+        flags |= 1 << 5;
+        metadata.entries.insert(0, EntityDataValue::Long(flags as i64));
+
+        // Build skin data (will be updated when actual skin is resolved)
+        let skin = self.build_default_skin();
+
+        // Create player list entry
+        let entry = PlayerListEntry {
+            uuid: self.entity_uuid,
+            entity_id: self.entity_id as i64,
+            name: String::new(), // Skull entities have no name
+            xuid: String::new(),
+            platform_chat_id: String::new(),
+            build_platform: 0,
+            skin,
+            teacher: false,
+            host: false,
+            sub_client: false,
+            trusted_skin: true,
+        };
+
+        // Send PlayerListPacket to add the player (for skin loading)
+        let player_list = PlayerListPacket::add(vec![entry]);
+        session.send_packet(&player_list);
+
+        // Create and send AddPlayerPacket
+        let mut add_player = AddPlayerPacket::new(
+            self.entity_uuid,
+            String::new(), // No username for skulls
+            self.entity_id,
+        );
+        add_player.position = (
+            self.entity_position.x,
+            self.entity_position.y,
+            self.entity_position.z,
+        );
+        add_player.rotation = (0.0, self.rotation, self.rotation);
+        add_player.metadata = metadata;
+
+        session.send_packet(&add_player);
+
+        self.spawned = true;
+
+        tracing::trace!(
+            "Spawned skull entity {} at ({}, {}, {})",
+            self.entity_id,
+            self.entity_position.x,
+            self.entity_position.y,
+            self.entity_position.z
+        );
+    }
+
+    /// Despawn the skull entity from the world
+    pub fn despawn_entity(&mut self, session: &GeyserSession) {
+        use bedrock_protocol_rs::packet::{PlayerListPacket, RemoveEntityPacket};
+
+        if !self.spawned {
+            return;
+        }
+
+        // Remove entity from the world
+        let remove = RemoveEntityPacket {
+            unique_entity_id: self.entity_id as i64,
+        };
+        session.send_packet(&remove);
+
+        // Remove from player list
+        let player_list = PlayerListPacket::remove(vec![self.entity_uuid]);
+        session.send_packet(&player_list);
+
+        self.spawned = false;
+
+        tracing::trace!("Despawned skull entity {}", self.entity_id);
+    }
+
+    /// Update the skull entity position/rotation (without respawning)
+    pub fn move_absolute(&self, session: &GeyserSession) {
+        use bedrock_protocol_rs::packet::{MoveEntityAbsolutePacket, Vector3f};
+
+        if !self.spawned {
+            return;
+        }
+
+        let packet = MoveEntityAbsolutePacket {
+            runtime_entity_id: self.entity_id,
+            position: Vector3f::new(
+                self.entity_position.x,
+                self.entity_position.y,
+                self.entity_position.z,
+            ),
+            rotation: Vector3f::new(0.0, self.rotation, self.rotation),
+            on_ground: false,
+            teleported: false,
+            force_move: false,
+        };
+
+        session.send_packet(&packet);
+    }
+
+    /// Update metadata to make entity visible/invisible
+    pub fn update_visibility(&self, session: &GeyserSession) {
+        use bedrock_protocol_rs::packet::SetEntityDataPacket;
+        use bedrock_protocol_rs::types::{EntityDataMap, EntityDataValue};
+
+        if !self.spawned {
+            return;
+        }
+
+        let mut metadata = EntityDataMap::default();
+        let mut flags: u64 = 0;
+        if !self.visible {
+            // Set INVISIBLE flag (bit 5)
+            flags |= 1 << 5;
+        }
+        metadata.entries.insert(0, EntityDataValue::Long(flags as i64));
+
+        let packet = SetEntityDataPacket::new(self.entity_id)
+            .with_metadata(metadata);
+
+        session.send_packet(&packet);
+    }
+
+    /// Build a default skin for the skull entity
+    ///
+    /// This creates minimal skin data for initial spawn. The skin will be updated
+    /// asynchronously when the player head's texture is resolved from Mojang's servers.
+    /// See: SkullBlockEntityTranslator.translateSkull() in Java Geyser.
+    fn build_default_skin(&self) -> SerializedSkin {
+        // Minimal skin data - actual texture loaded async via SkinManager
+        SerializedSkin {
+            skin_id: format!("skull_{}", self.entity_uuid),
+            play_fab_id: String::new(),
+            skin_resource_patch: r#"{"geometry":{"default":"geometry.humanoid.custom"}}"#.to_string(),
+            skin_width: 64,
+            skin_height: 64,
+            // 64x64 RGBA = 16384 bytes, fill with default skin color
+            skin_data: vec![0xFF; 64 * 64 * 4],
+            animations: Vec::new(),
+            cape_width: 0,
+            cape_height: 0,
+            cape_data: Vec::new(),
+            geometry_data: String::new(),
+            geometry_data_engine_version: String::new(),
+            animation_data: String::new(),
+            cape_id: String::new(),
+            full_skin_id: format!("skull_{}", self.entity_uuid),
+            arm_size: "wide".to_string(),
+            skin_color: "#0".to_string(),
+            persona_pieces: Vec::new(),
+            tint_colors: Vec::new(),
+            premium: false,
+            persona: false,
+            cape_on_classic: false,
+            primary_user: false,
+            override_arm_size: false,
+        }
     }
 }
 

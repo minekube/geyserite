@@ -29,7 +29,15 @@ pub struct BedrockListener {
     /// Server name shown in server list
     pub server_name: String,
     /// Enable proxy protocol (HAProxy)
+    #[serde(default)]
     pub enable_proxy_protocol: bool,
+    /// Whitelisted IPs for proxy protocol (CIDR notation supported)
+    ///
+    /// When enable_proxy_protocol is true and this list is non-empty,
+    /// only connections from these IPs/subnets will be accepted.
+    /// Example: ["127.0.0.1", "10.0.0.0/8", "192.168.1.0/24"]
+    #[serde(default)]
+    pub proxy_protocol_whitelist: Vec<String>,
 }
 
 impl Default for BedrockListener {
@@ -40,6 +48,7 @@ impl Default for BedrockListener {
             motd2: "".to_string(),
             server_name: "Geyserite".to_string(),
             enable_proxy_protocol: false,
+            proxy_protocol_whitelist: Vec::new(),
         }
     }
 }

@@ -8,12 +8,8 @@
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// Java block changed ack packet
-#[derive(Debug, Clone)]
-pub struct ClientboundBlockChangedAckPacket {
-    /// Prediction sequence number being acknowledged
-    pub sequence: i32,
-}
+// Re-export protocol packet for java_handler
+pub use geyserite_protocol_java::packets::ClientboundBlockChangedAckPacket;
 
 /// Translator for Java block changed ack packets
 pub struct JavaBlockChangedAckTranslator;

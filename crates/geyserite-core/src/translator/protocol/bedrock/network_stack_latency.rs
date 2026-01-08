@@ -58,7 +58,7 @@ impl PacketTranslator<NetworkStackLatencyPacket> for BedrockNetworkStackLatencyT
         // This is used for form image loading and pending inventory opening
 
         // Check if there's a pending inventory to open
-        if session.pending_bedrock_inventory_id() != -1 {
+        if session.pending_or_current_bedrock_inventory_id() != -1 {
             // Open the pending inventory
             session.open_pending_inventory();
         } else {

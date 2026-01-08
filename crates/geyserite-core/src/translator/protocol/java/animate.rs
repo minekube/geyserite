@@ -5,7 +5,10 @@
 //!
 //! Handles entity animation events like arm swings, leaving bed, and critical hits.
 
-use bedrock_protocol_rs::packet::{AnimateAction, AnimateEntityPacket, AnimatePacket, EntityEventPacket, EntityEventType};
+use bedrock_protocol_rs::packet::{
+    AnimateAction, AnimateEntityPacket, AnimatePacket, EntityEventPacket, EntityEventType,
+    SpawnParticleEffectPacket, Vector3f,
+};
 
 use geyserite_protocol_java::packets::clientbound::{Animation, ClientboundAnimatePacket};
 
@@ -107,16 +110,15 @@ impl PacketTranslator<ClientboundAnimatePacket> for JavaAnimateTranslator {
                 animate_packet.data = 15.0;
                 session.send_packet(&animate_packet);
 
-                // TODO: Spawn custom particle effect "geyseropt:enchanted_hit_multiple"
-                // This requires SpawnParticleEffectPacket attached to the entity
-                // let particle_packet = SpawnParticleEffectPacket {
-                //     identifier: "geyseropt:enchanted_hit_multiple".to_string(),
-                //     dimension_id: session.dimension_id(),
-                //     position: Vector3f::ZERO,
-                //     unique_entity_id: geyser_id as i64,
-                //     molang_variables_json: None,
-                // };
-                // session.send_packet(&particle_packet);
+                // Spawn custom particle effect "geyseropt:enchanted_hit_multiple"
+                // This particle is defined in the GeyserOptionalPack resource pack
+                let particle_packet = SpawnParticleEffectPacket::attached_to_entity(
+                    session.bedrock_dimension() as u8,
+                    geyser_id as i64,
+                    Vector3f::new(0.0, 0.0, 0.0),
+                    "geyseropt:enchanted_hit_multiple",
+                );
+                session.send_packet(&particle_packet);
             }
             Animation::LeaveBed => {
                 let animate_packet = AnimatePacket {

@@ -10,23 +10,9 @@ use crate::inventory::GeyserItemStack;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// Equipment entry from Java protocol
-#[derive(Debug, Clone)]
-pub struct EquipmentEntry {
-    /// The equipment slot
-    pub slot: EquipmentSlot,
-    /// The item stack
-    pub item: GeyserItemStack,
-}
-
-/// Java set equipment packet
-#[derive(Debug, Clone)]
-pub struct ClientboundSetEquipmentPacket {
-    /// The entity ID
-    pub entity_id: i32,
-    /// Equipment entries
-    pub equipment: Vec<EquipmentEntry>,
-}
+// Re-export protocol packet for java_handler
+pub use geyserite_protocol_java::packets::ClientboundSetEquipmentPacket;
+pub use geyserite_protocol_java::packets::{EquipmentEntryJava, EquipmentSlotJava, ItemStackJava};
 
 /// Translator for Java set equipment packets
 pub struct JavaSetEquipmentTranslator;
@@ -62,16 +48,28 @@ impl PacketTranslator<ClientboundSetEquipmentPacket> for JavaSetEquipmentTransla
 
         // Process each equipment entry
         for entry in &packet.equipment {
-            // Store the equipment in the entity
-            entity.set_equipment_slot(entry.slot, entry.item.clone());
+            // Convert protocol slot to our internal EquipmentSlot
+            let slot = convert_equipment_slot(entry.slot);
 
-            match entry.slot {
-                EquipmentSlot::Helmet
-                | EquipmentSlot::Chestplate
+            // Convert protocol ItemStack to GeyserItemStack
+            let item = convert_item_stack(&entry.item);
+
+            // Store the equipment in the entity
+            entity.set_equipment_slot(slot, item);
+
+            match slot {
+                EquipmentSlot::Helmet => {
+                    // Note: Java Geyser uses FakeHeadProvider to swap player skins when wearing
+                    // player heads with profiles. For PlayerEntity + Items.PLAYER_HEAD + non-null
+                    // profile: FakeHeadProvider.setHead() swaps the player's skin to the head's
+                    // texture. Otherwise: FakeHeadProvider.restoreOriginalSkin() reverts.
+                    // See: skin/provider/fake_head.rs for future implementation.
+                    armor_updated = true;
+                }
+                EquipmentSlot::Chestplate
                 | EquipmentSlot::Leggings
                 | EquipmentSlot::Boots
                 | EquipmentSlot::Body => {
-                    // TODO: Handle player head with profile for fake head
                     armor_updated = true;
                 }
                 EquipmentSlot::Saddle => {
@@ -110,6 +108,33 @@ impl PacketTranslator<ClientboundSetEquipmentPacket> for JavaSetEquipmentTransla
     }
 }
 
+/// Convert protocol equipment slot to internal equipment slot
+fn convert_equipment_slot(slot: EquipmentSlotJava) -> EquipmentSlot {
+    match slot {
+        EquipmentSlotJava::MainHand => EquipmentSlot::MainHand,
+        EquipmentSlotJava::OffHand => EquipmentSlot::OffHand,
+        EquipmentSlotJava::Boots => EquipmentSlot::Boots,
+        EquipmentSlotJava::Leggings => EquipmentSlot::Leggings,
+        EquipmentSlotJava::Chestplate => EquipmentSlot::Chestplate,
+        EquipmentSlotJava::Helmet => EquipmentSlot::Helmet,
+        EquipmentSlotJava::Body => EquipmentSlot::Body,
+        EquipmentSlotJava::Saddle => EquipmentSlot::Saddle,
+    }
+}
+
+/// Convert protocol item stack to GeyserItemStack
+fn convert_item_stack(item: &ItemStackJava) -> GeyserItemStack {
+    if item.is_empty() {
+        // Empty item stack - use item ID 0 (air) with count 0
+        GeyserItemStack::new(0, 0)
+    } else {
+        // Create a basic item stack from the protocol data
+        // Full implementation would also copy DataComponents (enchantments, damage, lore, etc.)
+        // via ItemTranslator.translateToBedrock() for proper item display
+        GeyserItemStack::new(item.item_id, item.count)
+    }
+}
+
 impl JavaSetEquipmentTranslator {
     pub fn new() -> Self {
         Self
@@ -128,36 +153,45 @@ mod tests {
 
     #[test]
     fn test_equipment_slot_conversion() {
-        assert_eq!(
-            EquipmentSlot::from_java_ordinal(0),
-            Some(EquipmentSlot::MainHand)
-        );
-        assert_eq!(
-            EquipmentSlot::from_java_ordinal(5),
-            Some(EquipmentSlot::Helmet)
-        );
-        assert_eq!(
-            EquipmentSlot::from_java_ordinal(6),
-            Some(EquipmentSlot::Body)
-        );
-        assert_eq!(
-            EquipmentSlot::from_java_ordinal(7),
-            Some(EquipmentSlot::Saddle)
-        );
+        assert_eq!(convert_equipment_slot(EquipmentSlotJava::MainHand), EquipmentSlot::MainHand);
+        assert_eq!(convert_equipment_slot(EquipmentSlotJava::Helmet), EquipmentSlot::Helmet);
+        assert_eq!(convert_equipment_slot(EquipmentSlotJava::Body), EquipmentSlot::Body);
+        assert_eq!(convert_equipment_slot(EquipmentSlotJava::Saddle), EquipmentSlot::Saddle);
+    }
+
+    #[test]
+    fn test_item_stack_conversion() {
+        let empty = ItemStackJava::empty();
+        let converted = convert_item_stack(&empty);
+        assert_eq!(converted.amount(), 0);
+
+        let item = ItemStackJava {
+            item_id: 310,
+            count: 1,
+            component_data: vec![],
+        };
+        let converted = convert_item_stack(&item);
+        assert!(converted.amount() > 0);
+        assert_eq!(converted.java_id(), 310);
+        assert_eq!(converted.amount(), 1);
     }
 
     #[test]
     fn test_packet_creation() {
         let packet = ClientboundSetEquipmentPacket {
             entity_id: 123,
-            equipment: vec![EquipmentEntry {
-                slot: EquipmentSlot::Helmet,
-                item: GeyserItemStack::new(310, 1), // Diamond helmet
+            equipment: vec![EquipmentEntryJava {
+                slot: EquipmentSlotJava::Helmet,
+                item: ItemStackJava {
+                    item_id: 310,
+                    count: 1,
+                    component_data: vec![],
+                },
             }],
         };
 
         assert_eq!(packet.entity_id, 123);
         assert_eq!(packet.equipment.len(), 1);
-        assert_eq!(packet.equipment[0].slot, EquipmentSlot::Helmet);
+        assert_eq!(packet.equipment[0].slot, EquipmentSlotJava::Helmet);
     }
 }

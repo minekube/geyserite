@@ -8,26 +8,9 @@
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// Java explode packet
-#[derive(Debug, Clone)]
-pub struct ClientboundExplodePacket {
-    /// Explosion center X
-    pub x: f64,
-    /// Explosion center Y
-    pub y: f64,
-    /// Explosion center Z
-    pub z: f64,
-    /// Explosion power/radius
-    pub power: f32,
-    /// Player knockback X (if affected)
-    pub knockback_x: Option<f32>,
-    /// Player knockback Y (if affected)
-    pub knockback_y: Option<f32>,
-    /// Player knockback Z (if affected)
-    pub knockback_z: Option<f32>,
-    /// Block positions destroyed (optional, for particle effects)
-    pub destroyed_blocks: Vec<(i32, i32, i32)>,
-}
+// Re-export protocol packet and types for java_handler
+pub use geyserite_protocol_java::packets::ClientboundExplodePacket;
+pub use geyserite_protocol_java::data::{Particle, ParticleData, ParticleType, Sound, BlockParticleInfo, WeightedList};
 
 /// Translator for Java explode packets
 pub struct JavaExplodeTranslator;
@@ -35,16 +18,16 @@ pub struct JavaExplodeTranslator;
 impl PacketTranslator<ClientboundExplodePacket> for JavaExplodeTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundExplodePacket) {
         use bedrock_protocol_rs::packet::{
-            LevelEventGenericPacket, LevelEventPacket, SetEntityMotionPacket, Vector3f,
+            LevelEventGenericPacket, SetEntityMotionPacket, Vector3f,
             level_events,
         };
 
         // Build NBT data for the explosion event
         let nbt = nbtx::Value::Compound(
             [
-                ("originX".to_string(), nbtx::Value::Float(packet.x as f32)),
-                ("originY".to_string(), nbtx::Value::Float(packet.y as f32)),
-                ("originZ".to_string(), nbtx::Value::Float(packet.z as f32)),
+                ("originX".to_string(), nbtx::Value::Float(packet.center_x as f32)),
+                ("originY".to_string(), nbtx::Value::Float(packet.center_y as f32)),
+                ("originZ".to_string(), nbtx::Value::Float(packet.center_z as f32)),
             ]
             .into_iter()
             .collect(),
@@ -64,21 +47,37 @@ impl PacketTranslator<ClientboundExplodePacket> for JavaExplodeTranslator {
             .with_tag(nbt_bytes);
         session.send_packet(&level_event);
 
+        // Note: As of Bedrock 1.21, packet.explosion_particle can be used with
+        // JavaLevelParticlesTranslator.createParticle() for custom particle effects.
+        // See: JavaExplodeTranslator.java for particle handling in Java Geyser.
+
         // Play explosion sound
         // Random pitch between 0.56 and 0.84 (Java formula: (1.0 + (rand - rand) * 0.2) * 0.7)
         let mut rng = rand::thread_rng();
         let rand1: f32 = rand::Rng::gen(&mut rng);
         let rand2: f32 = rand::Rng::gen(&mut rng);
-        let _pitch = (1.0 + (rand1 - rand2) * 0.2) * 0.7;
+        let pitch = (1.0 + (rand1 - rand2) * 0.2) * 0.7;
 
-        // TODO: Use proper sound system
-        // For now, we'll use a LevelEvent for the explosion sound
-        let position = Vector3f::new(packet.x as f32, packet.y as f32, packet.z as f32);
-        let sound_event = LevelEventPacket::new(level_events::PARTICLE_DENY_BLOCK, position, 0);
-        session.send_packet(&sound_event);
+        // Play explosion sound using LevelSoundEventPacket
+        // Note: Java Geyser uses SoundUtils.playSound with packet.explosion_sound for proper
+        // sound mapping to Bedrock sound events. Currently uses hardcoded EXPLODE sound.
+        let position = Vector3f::new(packet.center_x as f32, packet.center_y as f32, packet.center_z as f32);
+        let sound_packet = bedrock_protocol_rs::packet::LevelSoundEventPacket {
+            sound: bedrock_protocol_rs::packet::sound_events::EXPLODE,
+            position: position.clone(),
+            extra_data: -1,
+            identifier: ":".to_string(),
+            baby_sound: false,
+            relative_volume_disabled: false,
+            entity_unique_id: 0,
+        };
+        // Note: Bedrock doesn't support custom pitch per sound - the sound plays at normal pitch
+        // The pitch calculation is kept for potential future use with a more advanced sound system
+        let _ = pitch; // Acknowledge unused but calculated value
+        session.send_packet(&sound_packet);
 
         // Apply knockback to player if present
-        if let (Some(kx), Some(ky), Some(kz)) = (packet.knockback_x, packet.knockback_y, packet.knockback_z) {
+        if let Some((kx, ky, kz)) = packet.player_knockback {
             use crate::entity::Entity;
             use crate::entity::Vec3f;
 
@@ -86,9 +85,9 @@ impl PacketTranslator<ClientboundExplodePacket> for JavaExplodeTranslator {
             let player_entity = session.player_entity();
             let current_motion = player_entity.motion();
             let new_motion = Vec3f::new(
-                current_motion.x + kx,
-                current_motion.y + ky,
-                current_motion.z + kz,
+                current_motion.x + kx as f32,
+                current_motion.y + ky as f32,
+                current_motion.z + kz as f32,
             );
 
             // Update player entity motion
@@ -108,12 +107,12 @@ impl PacketTranslator<ClientboundExplodePacket> for JavaExplodeTranslator {
         }
 
         tracing::trace!(
-            "Explosion at ({}, {}, {}) power {} destroyed {} blocks",
-            packet.x,
-            packet.y,
-            packet.z,
-            packet.power,
-            packet.destroyed_blocks.len()
+            "Explosion at ({}, {}, {}) radius {} block_count {}",
+            packet.center_x,
+            packet.center_y,
+            packet.center_z,
+            packet.radius,
+            packet.block_count
         );
     }
 }
@@ -137,33 +136,35 @@ mod tests {
     #[test]
     fn test_packet_creation() {
         let packet = ClientboundExplodePacket {
-            x: 100.0,
-            y: 64.0,
-            z: 200.0,
-            power: 4.0,
-            knockback_x: Some(0.5),
-            knockback_y: Some(0.3),
-            knockback_z: Some(-0.2),
-            destroyed_blocks: vec![(100, 64, 200), (101, 64, 200)],
+            center_x: 100.0,
+            center_y: 64.0,
+            center_z: 200.0,
+            radius: 4.0,
+            block_count: 10,
+            player_knockback: Some((0.5, 0.3, -0.2)),
+            explosion_particle: Particle::new(ParticleType::Explosion),
+            explosion_sound: Sound::Builtin(0), // explosion sound
+            block_particles: WeightedList::new(),
         };
 
-        assert_eq!(packet.power, 4.0);
-        assert_eq!(packet.destroyed_blocks.len(), 2);
+        assert_eq!(packet.radius, 4.0);
+        assert!(packet.player_knockback.is_some());
     }
 
     #[test]
     fn test_no_knockback() {
         let packet = ClientboundExplodePacket {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-            power: 2.0,
-            knockback_x: None,
-            knockback_y: None,
-            knockback_z: None,
-            destroyed_blocks: vec![],
+            center_x: 0.0,
+            center_y: 0.0,
+            center_z: 0.0,
+            radius: 2.0,
+            block_count: 0,
+            player_knockback: None,
+            explosion_particle: Particle::new(ParticleType::Explosion),
+            explosion_sound: Sound::Builtin(0),
+            block_particles: WeightedList::new(),
         };
 
-        assert!(packet.knockback_x.is_none());
+        assert!(packet.player_knockback.is_none());
     }
 }

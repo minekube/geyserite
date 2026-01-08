@@ -105,6 +105,39 @@ pub struct Score {
     pub display: Option<String>,
 }
 
+/// Team formatting information returned when an entity joins a team
+///
+/// Used to update entity nametags with team prefix/suffix formatting.
+#[derive(Debug, Clone)]
+pub struct TeamFormattingInfo {
+    /// Team prefix
+    pub prefix: String,
+    /// Team suffix
+    pub suffix: String,
+    /// Team color (Bedrock chat color index)
+    pub color: i32,
+    /// Name tag visibility rule
+    pub name_tag_visibility: NameTagVisibility,
+}
+
+impl TeamFormattingInfo {
+    /// Format a name with team prefix and suffix
+    ///
+    /// Ported from: Java's Team.displayName(String score).
+    /// Applies team color and prefix/suffix to create the final display name.
+    pub fn format_name(&self, name: &str) -> String {
+        let chat_color = chat_color_for(self.color);
+        let reset = "§r";
+
+        // Most sidebar plugins use reset color - skip double reset in that case
+        if chat_color == reset {
+            format!("{}{}{}", self.prefix, name, self.suffix)
+        } else {
+            format!("{}{}{}{}{}{}{}{}", chat_color, self.prefix, reset, chat_color, name, reset, chat_color, self.suffix)
+        }
+    }
+}
+
 /// A team
 #[derive(Debug, Clone)]
 pub struct Team {
@@ -118,8 +151,13 @@ pub struct Team {
     pub suffix: String,
     /// Team color
     pub color: i32,
-    /// Team members
+    /// Team members (player names or entity UUIDs)
     pub members: Vec<String>,
+    /// Managed entity IDs (Geyser runtime IDs of spawned entities in this team)
+    ///
+    /// Ported from: Java's Team.managedEntities list.
+    /// Tracks actual entity instances so we can update their nametags when team changes.
+    pub managed_entity_ids: std::collections::HashSet<u64>,
     /// Name tag visibility
     pub name_tag_visibility: NameTagVisibility,
     /// Collision rule
@@ -135,9 +173,68 @@ impl Team {
             suffix: String::new(),
             color: 15, // White
             members: Vec::new(),
+            managed_entity_ids: std::collections::HashSet::new(),
             name_tag_visibility: NameTagVisibility::Always,
             collision_rule: CollisionRule::Always,
         }
+    }
+
+    /// Check if a team identifier (player name or entity UUID) is a member of this team
+    pub fn contains_member(&self, identifier: &str) -> bool {
+        self.members.contains(&identifier.to_string())
+    }
+
+    /// Add a managed entity ID
+    pub fn add_managed_entity(&mut self, geyser_id: u64) {
+        self.managed_entity_ids.insert(geyser_id);
+    }
+
+    /// Remove a managed entity ID
+    pub fn remove_managed_entity(&mut self, geyser_id: u64) {
+        self.managed_entity_ids.remove(&geyser_id);
+    }
+
+    /// Format a score/name with team prefix and suffix
+    ///
+    /// Ported from: Java's Team.displayName(String score).
+    /// Applies team color and prefix/suffix to create the final display name.
+    ///
+    /// Format: `chatColor + prefix + reset + chatColor + score + reset + chatColor + suffix`
+    pub fn format_display_name(&self, score: &str) -> String {
+        let chat_color = chat_color_for(self.color);
+        let reset = "§r";
+
+        // Most sidebar plugins use reset color - skip double reset in that case
+        if chat_color == reset {
+            format!("{}{}{}", self.prefix, score, self.suffix)
+        } else {
+            format!("{}{}{}{}{}{}{}{}", chat_color, self.prefix, reset, chat_color, score, reset, chat_color, self.suffix)
+        }
+    }
+}
+
+/// Get chat color code for a team color
+///
+/// Based on Java's ChatColor.chatColorFor()
+fn chat_color_for(color: i32) -> &'static str {
+    match color {
+        0 => "§0",  // Black
+        1 => "§4",  // Dark Red
+        2 => "§2",  // Dark Green
+        3 => "§6",  // Gold
+        4 => "§1",  // Dark Blue
+        5 => "§5",  // Dark Purple
+        6 => "§3",  // Dark Aqua
+        7 => "§7",  // Gray
+        8 => "§8",  // Dark Gray
+        9 => "§9",  // Blue
+        10 => "§a", // Green
+        11 => "§b", // Aqua
+        12 => "§c", // Red
+        13 => "§d", // Light Purple
+        14 => "§e", // Yellow
+        15 => "§f", // White
+        _ => "§r",  // Reset
     }
 }
 
@@ -375,6 +472,117 @@ impl Scoreboard {
         self.player_to_team.read().get(player).cloned()
     }
 
+    /// Called when an entity is spawned
+    ///
+    /// Ported from: Java's Scoreboard.entityRegistered(Entity entity).
+    /// Registers the entity with its team if it has one.
+    ///
+    /// Parameters:
+    /// - `team_identifier`: The entity's team identifier (usually UUID string for non-players)
+    /// - `geyser_id`: The entity's Geyser runtime ID
+    ///
+    /// Returns: Team formatting info if the entity was registered with a team
+    pub fn entity_registered(&self, team_identifier: Option<&str>, geyser_id: u64) -> Option<TeamFormattingInfo> {
+        if let Some(identifier) = team_identifier {
+            if let Some(team_name) = self.player_to_team.read().get(identifier).cloned() {
+                // Entity is in a team, add to managed entities
+                if let Some(team) = self.teams.write().get_mut(&team_name) {
+                    team.add_managed_entity(geyser_id);
+                    tracing::trace!(
+                        "Entity {} registered with team {}",
+                        geyser_id,
+                        team_name
+                    );
+                    // Return team formatting info for entity nametag update
+                    return Some(TeamFormattingInfo {
+                        prefix: team.prefix.clone(),
+                        suffix: team.suffix.clone(),
+                        color: team.color,
+                        name_tag_visibility: team.name_tag_visibility,
+                    });
+                }
+            }
+        }
+        None
+    }
+
+    /// Called when an entity is removed
+    ///
+    /// Ported from: Java's Scoreboard.entityRemoved(Entity entity).
+    /// Removes the entity from its team's managed entities.
+    ///
+    /// Parameters:
+    /// - `team_identifier`: The entity's team identifier (usually UUID string for non-players)
+    /// - `geyser_id`: The entity's Geyser runtime ID
+    pub fn entity_removed(&self, team_identifier: Option<&str>, geyser_id: u64) {
+        if let Some(identifier) = team_identifier {
+            if let Some(team_name) = self.player_to_team.read().get(identifier).cloned() {
+                if let Some(team) = self.teams.write().get_mut(&team_name) {
+                    team.remove_managed_entity(geyser_id);
+                    tracing::trace!(
+                        "Entity {} removed from team {}",
+                        geyser_id,
+                        team_name
+                    );
+                }
+            }
+        }
+    }
+
+    /// Called when a player entity is registered
+    ///
+    /// Ported from: Java's Scoreboard.playerRegistered(PlayerEntity player).
+    /// Notifies display slots of the new player (for list/belowname displays).
+    ///
+    /// Parameters:
+    /// - `username`: The player's username
+    /// - `geyser_id`: The player's Geyser runtime ID
+    pub fn player_registered(&self, username: &str, geyser_id: u64) {
+        // If player is in a team, add to managed entities
+        if let Some(team_name) = self.player_to_team.read().get(username).cloned() {
+            if let Some(team) = self.teams.write().get_mut(&team_name) {
+                team.add_managed_entity(geyser_id);
+                tracing::trace!(
+                    "Player {} registered with team {}",
+                    username,
+                    team_name
+                );
+            }
+        }
+
+        // Note: Java Geyser calls DisplaySlot.playerRegistered() for PlayerlistDisplaySlot
+        // and BelownameDisplaySlot to add new player scores to the display. This requires
+        // porting the DisplaySlot trait hierarchy from scoreboard/display/slot/.
+        // See: SidebarDisplaySlot, PlayerlistDisplaySlot, BelownameDisplaySlot in Java.
+    }
+
+    /// Called when a player entity is removed
+    ///
+    /// Ported from: Java's Scoreboard.playerRemoved(PlayerEntity player).
+    /// Notifies display slots of the removed player.
+    ///
+    /// Parameters:
+    /// - `username`: The player's username
+    /// - `geyser_id`: The player's Geyser runtime ID
+    pub fn player_removed(&self, username: &str, geyser_id: u64) {
+        // If player is in a team, remove from managed entities
+        if let Some(team_name) = self.player_to_team.read().get(username).cloned() {
+            if let Some(team) = self.teams.write().get_mut(&team_name) {
+                team.remove_managed_entity(geyser_id);
+                tracing::trace!(
+                    "Player {} removed from team {}",
+                    username,
+                    team_name
+                );
+            }
+        }
+
+        // Note: Java Geyser calls DisplaySlot.playerRemoved() for PlayerlistDisplaySlot
+        // and BelownameDisplaySlot to remove player scores from the display. This requires
+        // porting the DisplaySlot trait hierarchy from scoreboard/display/slot/.
+        // See: SidebarDisplaySlot, PlayerlistDisplaySlot, BelownameDisplaySlot in Java.
+    }
+
     /// Called when the scoreboard is updated - sends packets to Bedrock
     ///
     /// Sends SetScorePacket and SetDisplayObjectivePacket for all active display slots.
@@ -408,9 +616,9 @@ impl Scoreboard {
                     .map(|(idx, (owner, score))| {
                         ScoreInfo::for_fake(
                             idx as i64 + 1,
-                            &objective.name,
+                            objective.name.clone(),
                             score.value,
-                            score.display.as_ref().unwrap_or(owner),
+                            score.display.as_ref().unwrap_or(owner).clone(),
                         )
                     })
                     .collect();

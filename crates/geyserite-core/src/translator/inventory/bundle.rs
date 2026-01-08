@@ -191,7 +191,13 @@ fn handle_place_into_bundle(
         plan.add(Click::LeftBundleFromCursor, source_slot);
         plan.begin_execution();
 
-        // TODO: Execute the click plan via Java packets
+        // Execute the click plan via Java packets
+        let clicks = plan.planned_clicks();
+        let player_inv = session.player_inventory().read();
+        let state_id = player_inv.state_id();
+        drop(player_inv);
+        session.execute_click_plan(0, state_id, &clicks, plan.desired_bundle_slot());
+
         tracing::debug!(
             "Bundle insert from cursor: {} items at slot {}",
             count,
@@ -254,7 +260,13 @@ fn handle_place_into_bundle(
 
         plan.begin_execution();
 
-        // TODO: Execute the click plan via Java packets
+        // Execute the click plan via Java packets
+        let clicks = plan.planned_clicks();
+        let player_inv = session.player_inventory().read();
+        let state_id = player_inv.state_id();
+        drop(player_inv);
+        session.execute_click_plan(0, state_id, &clicks, plan.desired_bundle_slot());
+
         tracing::debug!(
             "Bundle insert: {} items from slot {} into bundle at slot {}",
             count,
@@ -313,6 +325,13 @@ fn handle_take_from_bundle(
         plan.add(Click::RightBundle, dest_java_slot);
         plan.begin_execution();
 
+        // Execute the click plan via Java packets
+        let clicks = plan.planned_clicks();
+        let player_inv = session.player_inventory().read();
+        let state_id = player_inv.state_id();
+        drop(player_inv);
+        session.execute_click_plan(0, state_id, &clicks, plan.desired_bundle_slot());
+
         tracing::debug!(
             "Bundle extract from cursor bundle slot {} to slot {}",
             java_slot,
@@ -365,6 +384,13 @@ fn handle_take_from_bundle(
         }
 
         plan.begin_execution();
+
+        // Execute the click plan via Java packets
+        let clicks = plan.planned_clicks();
+        let player_inv = session.player_inventory().read();
+        let state_id = player_inv.state_id();
+        drop(player_inv);
+        session.execute_click_plan(0, state_id, &clicks, plan.desired_bundle_slot());
 
         tracing::debug!(
             "Bundle extract from slot {} bundle slot {} to {}",

@@ -50,8 +50,8 @@ impl PacketTranslator<ClientboundSetCursorItemPacket> for JavaSetCursorItemTrans
         // Set the cursor item in player inventory
         session.player_inventory().write().set_cursor(new_item);
 
-        // TODO: Update the cursor display on Bedrock
-        // TODO: InventoryUtils::update_cursor(session);
+        // Update the cursor display on Bedrock
+        session.update_cursor();
 
         if let Some(ref item) = packet.contents {
             tracing::debug!(

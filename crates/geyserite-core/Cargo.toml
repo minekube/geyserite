@@ -44,6 +44,8 @@ rand.workspace = true
 bitflags = "2.4"
 base64 = "0.22"
 md-5.workspace = true
+p384.workspace = true
+ecdsa.workspace = true
 
 # Bedrock protocol - CloudburstMC/Protocol port
 bedrock-protocol-rs.workspace = true
@@ -54,3 +56,13 @@ nbtx.workspace = true
 
 # Java protocol
 geyserite-protocol-java.workspace = true
+
+# WebSocket for skin uploads
+tokio-tungstenite.workspace = true
+
+# Image processing for skins
+image = "0.25"
+reqwest = { version = "0.12", features = ["json"] }
+
+[dev-dependencies]
+serial_test = "3.0"

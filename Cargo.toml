@@ -56,7 +56,7 @@ hashbrown = "0.15"
 indexmap = { version = "2.1", features = ["serde"] }
 
 # Utilities
-uuid = { version = "1.6", features = ["v4", "serde"] }
+uuid = { version = "1.6", features = ["v3", "v4", "serde"] }
 bytes = "1.5"
 async-trait = "0.1"
 once_cell = "1.19"
@@ -69,6 +69,11 @@ flate2 = "1.0"
 
 # Cryptography
 md-5 = "0.10"
+p384 = "0.13"
+ecdsa = { version = "0.16", features = ["verifying"] }
+
+# WebSocket
+tokio-tungstenite = { version = "0.24", features = ["native-tls"] }
 
 # Internal crates
 geyserite-api = { path = "crates/geyserite-api" }

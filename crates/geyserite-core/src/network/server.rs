@@ -13,6 +13,7 @@ use tokio::sync::mpsc;
 use tracing::{debug, error, info, warn};
 
 use crate::config::GeyserConfig;
+use crate::util::cidr::{CIDRMatcher, parse_cidr_list};
 use super::protocol::{DEFAULT_BEDROCK_PROTOCOL, DEFAULT_BEDROCK_VERSION};
 
 /// Server name used in ping responses
@@ -46,6 +47,9 @@ pub struct GeyserServer {
 
     /// Whether to log player IP addresses
     log_player_ips: bool,
+
+    /// Pre-parsed CIDR matchers for proxy protocol IP whitelist
+    proxy_whitelist_matchers: Vec<CIDRMatcher>,
 }
 
 impl GeyserServer {
@@ -53,10 +57,20 @@ impl GeyserServer {
     ///
     /// Based on GeyserServer constructor in Java:
     /// - Sets up the listener configuration
+    /// - Parses proxy whitelist CIDR addresses
     /// - Prepares for binding (but doesn't bind yet)
     pub fn new(config: Arc<GeyserConfig>, log_player_ips: bool) -> Self {
         let address = config.bedrock.address;
         let broadcast_port = address.port(); // Use bind port by default
+
+        // Parse proxy protocol whitelist addresses into CIDR matchers
+        let proxy_whitelist_matchers = parse_cidr_list(&config.bedrock.proxy_protocol_whitelist);
+        if !proxy_whitelist_matchers.is_empty() {
+            info!(
+                "Loaded {} proxy protocol whitelist entries",
+                proxy_whitelist_matchers.len()
+            );
+        }
 
         Self {
             listener: None,
@@ -67,6 +81,7 @@ impl GeyserServer {
             running: RwLock::new(false),
             connection_tx: None,
             log_player_ips,
+            proxy_whitelist_matchers,
         }
     }
 
@@ -172,8 +187,32 @@ impl GeyserServer {
     /// - Fires ConnectionRequestEvent
     /// - Logs connection attempt
     fn on_connection_request(&self, address: &SocketAddr) -> bool {
-        // TODO: Check IP whitelist if proxy protocol is enabled
-        // TODO: Fire ConnectionRequestEvent
+        use geyserite_api::{Cancellable, ConnectionRequestEvent, EventBus};
+        use crate::geyser::Geyser;
+        use crate::util::cidr::matches_any;
+
+        // Check HAProxy whitelist if proxy protocol is enabled
+        // Java: if config.useHaproxyProtocol() && !allowedProxyIPs.isEmpty()
+        //       check if address matches whitelistedIPsMatchers (CIDRMatcher list)
+        if self.config.bedrock.enable_proxy_protocol && !self.proxy_whitelist_matchers.is_empty() {
+            if !matches_any(&self.proxy_whitelist_matchers, &address.ip()) {
+                self.connection_attempts.fetch_add(1, Ordering::Relaxed);
+                debug!(
+                    "Rejecting connection from {} - not in proxy protocol whitelist",
+                    address
+                );
+                return false;
+            }
+        }
+
+        // Fire ConnectionRequestEvent
+        let event = ConnectionRequestEvent::new(*address, None); // No proxy support yet
+        Geyser::instance().event_bus().fire(&event);
+
+        if event.is_cancelled() {
+            debug!("Connection request from {} was cancelled by event handler", address);
+            return false;
+        }
 
         if self.log_player_ips {
             debug!("Connection request from {}", address);

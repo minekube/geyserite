@@ -107,11 +107,17 @@ impl PacketTranslator<ServerboundMovePlayerPacket> for BedrockMovePlayerTranslat
 
         // Handle vehicle movement separately
         if packet.riding_runtime_entity_id != 0 {
-            // Player is riding - vehicle movement is handled differently
-            // TODO: Send vehicle move packet instead
+            // Player is riding - send vehicle movement packet
+            let x = packet.x as f64;
+            let y = packet.y as f64;
+            let z = packet.z as f64;
+
+            session.send_vehicle_move(x, y, z, packet.yaw, packet.pitch, packet.on_ground);
+
             tracing::trace!(
-                "Vehicle movement: riding entity {}",
-                packet.riding_runtime_entity_id
+                "Vehicle movement: riding entity {}, pos=({:.2}, {:.2}, {:.2})",
+                packet.riding_runtime_entity_id,
+                x, y, z
             );
             return;
         }

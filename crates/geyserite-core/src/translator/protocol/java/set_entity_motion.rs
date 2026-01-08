@@ -35,10 +35,25 @@ impl PacketTranslator<ClientboundSetEntityMotionPacket> for JavaSetEntityMotionT
         );
         entity.set_motion(motion);
 
-        // TODO: Handle special cases from Java:
-        // - Skip for horses being ridden (teleports back the player)
-        // - Skip for ItemEntity (client doesn't care)
-        // These require entity type checking which we'll add with LivingEntity types
+        // Check if this is a horse-like entity that the player is riding
+        // Horses for some reason teleport back when a SetEntityMotionPacket is sent while
+        // a player is riding on them. Java clients seem to ignore it anyways.
+        if let Some(entity_type) = entity.java_entity_type() {
+            if entity_type.is_horse_like() {
+                if let Some(vehicle_id) = session.player_entity().vehicle() {
+                    if vehicle_id == entity.geyser_id() {
+                        // Player is riding this horse - skip the motion packet
+                        return;
+                    }
+                }
+            }
+
+            // Don't bother sending entity motion packets for items
+            // since the client doesn't seem to care
+            if entity_type.is_item() {
+                return;
+            }
+        }
 
         // Send Bedrock packet
         let motion_packet = SetEntityMotionPacket::with_tick(

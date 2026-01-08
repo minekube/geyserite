@@ -16,7 +16,9 @@ use super::player_inventory::PlayerInventory;
 pub struct Container {
     /// The container's own slots
     inventory: Inventory,
-    /// Reference to player inventory (not owned)
+    /// Offset where player inventory slots start in the container's slot mapping
+    /// Used by InventoryTranslator.javaSlotToBedrock() for combined views.
+    #[allow(dead_code)]
     player_inventory_offset: usize,
     /// Container size (excluding player inventory)
     container_size: usize,
@@ -215,6 +217,56 @@ impl AnvilContainer {
     pub fn set_level_cost(&mut self, cost: i32) {
         self.level_cost = cost;
     }
+
+    /// Check and process a rename from the Bedrock client
+    ///
+    /// Ported from: AnvilContainer.checkForRename() in Java Geyser.
+    ///
+    /// This method:
+    /// 1. Stores the rename text
+    /// 2. Compares with the input item's original name
+    /// 3. Sends the appropriate rename packet to Java server
+    /// 4. Returns the corrected rename text for the Bedrock client
+    ///
+    /// # Arguments
+    /// * `session` - The session (for sending packets and getting locale)
+    /// * `rename` - The new name from the Bedrock client
+    ///
+    /// # Returns
+    /// The corrected rename text to send back to Bedrock
+    pub fn check_for_rename(&mut self, rename: &str) -> String {
+        use crate::translator::text::MessageTranslator;
+
+        // Store the new name
+        self.rename_text = Some(rename.to_string());
+
+        // Get the input item (slot 0) to check original name
+        let input_item = self.container.inventory.get_item(0);
+
+        // Get the original item name (from custom_name component)
+        // Compare plain text versions to ignore formatting differences
+        let original_name = input_item
+            .custom_name()
+            .map(|name| MessageTranslator::convert_to_plain_text(name))
+            .unwrap_or_default();
+
+        let plain_new_name = MessageTranslator::convert_to_plain_text(rename);
+
+        // Note: The ServerboundRenameItemPacket is sent from the filter_text translator,
+        // which calls this method and then sends the packet. This method just processes
+        // the text and determines the correct rename string to send back to Bedrock.
+
+        if original_name != plain_new_name {
+            // Different name - use plain text version
+            plain_new_name
+        } else {
+            // Same name - restore original formatting
+            input_item
+                .custom_name()
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| rename.to_string())
+        }
+    }
 }
 
 /// Enchanting container
@@ -392,26 +444,27 @@ impl MerchantContainer {
 }
 
 /// Lectern container
+///
+/// Ported from: org/geysermc/geyser/inventory/LecternContainer.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/LecternContainer.java
 pub struct LecternContainer {
     container: Container,
-    /// Current page
-    current_page: i32,
-    /// Total pages
-    total_pages: i32,
-    /// Book title
-    book_title: Option<String>,
-    /// Book author
-    book_author: Option<String>,
+    /// Current Bedrock page (0-indexed)
+    current_bedrock_page: i32,
+    /// Block entity NBT tag for the lectern
+    block_entity_tag: Option<nbtx::Value>,
+    /// Whether the book is from the player's inventory (virtual lectern)
+    /// rather than an actual lectern block in the world
+    is_book_in_player_inventory: bool,
 }
 
 impl LecternContainer {
     pub fn new(java_id: i32, title: String) -> Self {
         Self {
             container: Container::new(java_id, 1, ContainerType::Lectern, title),
-            current_page: 0,
-            total_pages: 0,
-            book_title: None,
-            book_author: None,
+            current_bedrock_page: 0,
+            block_entity_tag: None,
+            is_book_in_player_inventory: false,
         }
     }
 
@@ -423,36 +476,46 @@ impl LecternContainer {
         &mut self.container
     }
 
-    pub fn current_page(&self) -> i32 {
-        self.current_page
+    /// Get the current Bedrock page (0-indexed)
+    pub fn current_bedrock_page(&self) -> i32 {
+        self.current_bedrock_page
     }
 
-    pub fn set_current_page(&mut self, page: i32) {
-        self.current_page = page;
+    /// Set the current Bedrock page
+    pub fn set_current_bedrock_page(&mut self, page: i32) {
+        self.current_bedrock_page = page;
     }
 
-    pub fn total_pages(&self) -> i32 {
-        self.total_pages
+    /// Get the block entity tag
+    pub fn block_entity_tag(&self) -> Option<&nbtx::Value> {
+        self.block_entity_tag.as_ref()
     }
 
-    pub fn set_total_pages(&mut self, pages: i32) {
-        self.total_pages = pages;
+    /// Set the block entity tag
+    pub fn set_block_entity_tag(&mut self, tag: Option<nbtx::Value>) {
+        self.block_entity_tag = tag;
     }
 
-    pub fn book_title(&self) -> Option<&str> {
-        self.book_title.as_deref()
+    /// Check if the book is from the player's inventory (virtual lectern)
+    pub fn is_book_in_player_inventory(&self) -> bool {
+        self.is_book_in_player_inventory
     }
 
-    pub fn set_book_title(&mut self, title: Option<String>) {
-        self.book_title = title;
+    /// Set the virtual lectern book from player's inventory
+    ///
+    /// This is used ONLY once to set the book of a fake lectern in JavaOpenBookTranslator.
+    /// The book comes from the player's inventory rather than an actual lectern block.
+    pub fn set_virtual_lectern_book(&mut self, book: GeyserItemStack) {
+        self.is_book_in_player_inventory = true;
+        self.container.set_container_item(0, book);
     }
 
-    pub fn book_author(&self) -> Option<&str> {
-        self.book_author.as_deref()
-    }
-
-    pub fn set_book_author(&mut self, author: Option<String>) {
-        self.book_author = author;
+    /// Whether to send a Java container close packet
+    ///
+    /// Virtual lecterns (from player inventory) don't need close confirmation
+    /// since there's no actual lectern block involved.
+    pub fn should_confirm_container_close(&self) -> bool {
+        !self.is_book_in_player_inventory
     }
 }
 

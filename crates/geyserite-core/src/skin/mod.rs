@@ -1,23 +1,24 @@
-//! Skin management module
+//! Skin handling and management
 //!
 //! Ported from: org/geysermc/geyser/skin/
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/skin
 //!
 //! This module handles:
-//! - Converting Bedrock skins to Java-compatible format
-//! - Uploading skins to texture servers
-//! - Skull caching for player heads
-//! - Skin resolution from profiles
-//! - Skull skin building for player head blocks
+//! - Skin/cape data types and caching
+//! - Downloading and processing Java player skins
+//! - Converting between Java and Bedrock skin formats
+//! - Building Bedrock skin packets
 
-mod cache;
-mod manager;
-mod provider;
-mod skull_skin;
-mod texture;
+pub mod cache;
+pub mod manager;
+pub mod provided;
+pub mod provider;
+pub mod skull_skin;
+pub mod texture;
+pub mod types;
+pub mod uploader;
 
-pub use cache::{SkullCache, SkullData, CachedSkull};
-pub use manager::{SkinManager, SkinUploadResult};
-pub use provider::{SkinProvider, SkinProfile};
-pub use skull_skin::{SkullSkinManager, SkullType, FallbackSkin, SKULL_GEOMETRY_NAME};
-pub use texture::{SkinTexture, SkinGeometry, convert_bedrock_skin_to_java};
+pub use types::{Cape, Skin, SkinData, SkinGeometry, SkinAndCape, GameProfileData};
+pub use provider::SkinProvider;
+pub use manager::SkinManager;
+pub use provided::ProvidedSkins;

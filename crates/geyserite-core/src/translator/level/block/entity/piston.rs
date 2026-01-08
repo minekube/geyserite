@@ -5,12 +5,15 @@
 //!
 //! Note: This is a simplified translator for piston arm NBT data.
 //! The full PistonBlockEntity in Geyser is a complex state machine that handles:
-//! - Piston movement animation
-//! - Attached block tracking
-//! - Player collision and pushing
-//! - Moving block entity creation
+//! - Piston movement animation (tracks progress 0.0-1.0 over 3 ticks)
+//! - Attached block tracking (blocks being pushed/pulled)
+//! - Player collision and pushing (updates player position during piston movement)
+//! - Moving block entity creation (visual moving blocks)
 //!
-//! TODO: Implement full PistonCache and PistonBlockEntity state machine
+//! For full piston animation support, implement PistonCache (session cache that tracks
+//! active pistons) and extend this to a full state machine. See:
+//! - PistonBlockEntity.java in Java Geyser for the state machine
+//! - PistonCache.java for session-level piston tracking
 
 use super::{BlockEntityNbtBuilder, BlockEntityTranslator};
 
@@ -27,10 +30,11 @@ pub enum PistonDirection {
 
 impl PistonDirection {
     /// Parse direction from block state identifier
-    pub fn from_block_state(block_state: i32) -> Self {
-        // Try to extract facing from block state
-        // In a full implementation, this would use the block registry
-        // For now, default to Up
+    ///
+    /// Note: Full implementation would extract facing from block registry state properties.
+    /// Currently defaults to Up as a fallback.
+    #[allow(dead_code)]
+    pub fn from_block_state(_block_state: i32) -> Self {
         Self::Up
     }
 
@@ -50,6 +54,7 @@ impl PistonDirection {
 
 /// Piston state
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)]
 pub enum PistonState {
     /// Fully retracted (0)
     Retracted = 0,
@@ -83,8 +88,7 @@ impl BlockEntityTranslator for PistonBlockEntityTranslator {
         let mut state: i8 = PistonState::Retracted as i8;
         let mut progress: f32 = 0.0;
         let mut last_progress: f32 = 0.0;
-        let mut sticky: bool = false;
-        let mut new_state: i8 = 0;
+        let new_state: i8 = 0;
 
         // Parse Java NBT if present
         if let Some(nbtx::Value::Compound(compound)) = java_nbt {
@@ -109,8 +113,7 @@ impl BlockEntityTranslator for PistonBlockEntityTranslator {
             }
         }
 
-        // Check if block state indicates extended piston
-        // In a full implementation, parse this from the block registry
+        // Check if block state indicates extended piston (uses block registry)
         let is_extended = is_piston_extended(block_state);
         if is_extended {
             state = PistonState::Extended as i8;
@@ -119,7 +122,7 @@ impl BlockEntityTranslator for PistonBlockEntityTranslator {
         }
 
         // Check if sticky piston from block state
-        sticky = is_sticky_piston(block_state);
+        let sticky = is_sticky_piston(block_state);
 
         // Build Bedrock NBT
         // State: 0=retracted, 1=extending, 2=extended, 3=retracting

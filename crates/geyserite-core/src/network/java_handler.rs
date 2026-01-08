@@ -1,9 +1,15 @@
 //! Java (downstream) packet handler - handles packets from Java server
 //!
+//! Ported from: org/geysermc/geyser/session/GeyserSession.java (packet dispatch)
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/GeyserSession.java
+//!
 //! This module handles packets received from the Java server and dispatches
 //! them to the appropriate translators for conversion to Bedrock format.
 //!
 //! Packet IDs are looked up from the MINECRAFT_CODEC registry, not hardcoded.
+//!
+//! Note: This is a Rust-specific design. Java Geyser dispatches packets via
+//! MCProtocolLib's Session.callPacketReceived() which triggers registered handlers.
 
 use std::sync::Arc;
 
@@ -21,24 +27,43 @@ use crate::translator::protocol::java::{
     GameEvent, GameEventPacket, JavaGameMode, WinGameValue,
     JavaAddEntityTranslator,
     JavaAnimateTranslator,
+    JavaAwardStatsTranslator,
+    JavaBlockChangedAckTranslator,
+    JavaBlockDestructionTranslator,
+    JavaBlockEntityDataTranslator,
+    JavaBlockEventTranslator,
+    JavaBlockUpdateTranslator,
+    JavaBossEventTranslator,
     JavaChangeDifficultyTranslator,
     JavaChunkBatchFinishedTranslator,
     JavaClearTitlesTranslator,
+    JavaCommandsTranslator,
+    JavaCooldownTranslator,
+    JavaCustomPayloadTranslator,
     JavaDamageEventTranslator,
+    JavaEntityPositionSyncTranslator,
+    JavaLevelEventTranslator,
+    JavaLevelParticlesTranslator,
     JavaDisconnectTranslator,
     JavaDisguisedChatTranslator,
     JavaEntityEventTranslator,
+    JavaExplodeTranslator,
     JavaForgetLevelChunkTranslator,
     JavaGameEventTranslator,
     JavaHurtAnimationTranslator,
     JavaInitializeBorderTranslator,
     JavaKeepAliveTranslator,
     JavaLoginTranslator,
+    JavaMapItemDataTranslator,
     JavaMoveEntityPosRotTranslator,
     JavaMoveEntityPosTranslator,
     JavaMoveEntityRotTranslator,
+    JavaMoveMinecartTranslator,
+    JavaMoveVehicleTranslator,
+    JavaOpenSignEditorTranslator,
     JavaPingTranslator,
     JavaPlayerAbilitiesTranslator,
+    JavaPlayerChatTranslator,
     JavaPlayerCombatKillTranslator,
     JavaPlayerInfoRemoveTranslator,
     JavaPlayerInfoUpdateTranslator,
@@ -49,7 +74,11 @@ use crate::translator::protocol::java::{
     JavaRemoveMobEffectTranslator,
     JavaRespawnTranslator,
     JavaRotateHeadTranslator,
+    JavaSectionBlocksUpdateTranslator,
     JavaSetActionBarTextTranslator,
+    JavaSetEntityDataTranslator,
+    JavaSetEquipmentTranslator,
+    JavaSetPassengersTranslator,
     JavaSetBorderCenterTranslator,
     JavaSetBorderLerpSizeTranslator,
     JavaSetBorderSizeTranslator,
@@ -67,14 +96,46 @@ use crate::translator::protocol::java::{
     JavaSetTimeTranslator,
     JavaSetTitleTextTranslator,
     JavaSetTitlesAnimationTranslator,
+    JavaSoundEntityTranslator,
     JavaSoundTranslator,
     JavaStopSoundTranslator,
     JavaSystemChatTranslator,
+    JavaResourcePackPushTranslator,
+    JavaSelectAdvancementsTabTranslator,
+    JavaTakeItemEntityTranslator,
     JavaTeleportEntityTranslator,
     JavaTickingStateTranslator,
     JavaTickingStepTranslator,
+    JavaTransferPacketTranslator,
+    JavaUpdateAttributesTranslator,
     JavaUpdateMobEffectTranslator,
     JavaUpdateTagsTranslator,
+    JavaStartConfigurationTranslator,
+    JavaClearDialogTranslator,
+    JavaShowDialogGameTranslator,
+    JavaRecipeBookAddTranslator,
+    JavaRecipeBookRemoveTranslator,
+    JavaUpdateAdvancementsTranslator,
+    JavaUpdateRecipesTranslator,
+};
+use crate::translator::protocol::java::scoreboard::{
+    JavaResetScoreTranslator,
+    JavaSetDisplayObjectiveTranslator,
+    JavaSetObjectiveTranslator,
+    JavaSetPlayerTeamTranslator,
+    JavaSetScoreTranslator,
+};
+use crate::translator::protocol::java::inventory::{
+    JavaContainerCloseTranslator,
+    JavaContainerSetContentTranslator,
+    JavaContainerSetDataTranslator,
+    JavaContainerSetSlotTranslator,
+    JavaMerchantOffersTranslator,
+    JavaMountScreenOpenTranslator,
+    JavaOpenBookTranslator,
+    JavaOpenScreenTranslator,
+    JavaSetCursorItemTranslator,
+    JavaSetPlayerInventoryTranslator,
 };
 
 /// Handles packets from the Java server
@@ -115,10 +176,18 @@ impl JavaPacketHandler {
             self.handle_add_entity(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundAnimatePacket>() {
             self.handle_animate(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundAwardStatsPacket>() {
+            self.handle_award_stats(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundBlockChangedAckPacket>() {
+            self.handle_block_changed_ack(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundBlockDestructionPacket>() {
+            self.handle_block_destruction(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundKeepAlivePacket>() {
             self.handle_keep_alive(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundLoginPacket>() {
             self.handle_login(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundMapItemDataPacket>() {
+            self.handle_map_item_data(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundPingPacket>() {
             self.handle_ping(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundChangeDifficultyPacket>() {
@@ -131,6 +200,8 @@ impl JavaPacketHandler {
             self.handle_system_chat(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundDisconnectPacket>() {
             self.handle_disconnect(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundExplodePacket>() {
+            self.handle_explode(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundForgetLevelChunkPacket>() {
             self.handle_forget_level_chunk(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundLevelChunkWithLightPacket>() {
@@ -147,16 +218,26 @@ impl JavaPacketHandler {
             self.handle_respawn(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundPlayerAbilitiesPacket>() {
             self.handle_player_abilities(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundPlayerChatPacket>() {
+            self.handle_player_chat(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundPlayerPositionPacket>() {
             self.handle_player_position(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundPlayerRotationPacket>() {
             self.handle_player_rotation(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundRecipeBookAddPacket>() {
+            self.handle_recipe_book_add(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundRecipeBookRemovePacket>() {
+            self.handle_recipe_book_remove(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundMoveEntityPosPacket>() {
             self.handle_move_entity_pos(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundMoveEntityPosRotPacket>() {
             self.handle_move_entity_pos_rot(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundMoveMinecartPacket>() {
+            self.handle_move_minecart(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundMoveEntityRotPacket>() {
             self.handle_move_entity_rot(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundMoveVehiclePacket>() {
+            self.handle_move_vehicle(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundSetEntityMotionPacket>() {
             self.handle_set_entity_motion(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundSetExperiencePacket>() {
@@ -171,6 +252,8 @@ impl JavaPacketHandler {
             self.handle_remove_mob_effect(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundUpdateMobEffectPacket>() {
             self.handle_update_mob_effect(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundUpdateRecipesPacket>() {
+            self.handle_update_recipes(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundSetTitleTextPacket>() {
             self.handle_set_title_text(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundSetSubtitleTextPacket>() {
@@ -217,6 +300,8 @@ impl JavaPacketHandler {
             self.handle_set_border_warning_distance(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundUpdateTagsPacket>() {
             self.handle_update_tags(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundSoundEntityPacket>() {
+            self.handle_sound_entity(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundSoundPacket>() {
             self.handle_sound(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundStopSoundPacket>() {
@@ -227,6 +312,84 @@ impl JavaPacketHandler {
             self.handle_set_entity_link(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundTeleportEntityPacket>() {
             self.handle_teleport_entity(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundTransferPacket>() {
+            self.handle_transfer(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundUpdateAdvancementsPacket>() {
+            self.handle_update_advancements(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundBlockUpdatePacket>() {
+            self.handle_block_update(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundBlockEntityDataPacket>() {
+            self.handle_block_entity_data(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundBlockEventPacket>() {
+            self.handle_block_event(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundBossEventPacket>() {
+            self.handle_boss_event(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundLevelEventPacket>() {
+            self.handle_level_event(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundLevelParticlesPacket>() {
+            self.handle_level_particles(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundEntityPositionSyncPacket>() {
+            self.handle_entity_position_sync(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundSectionBlocksUpdatePacket>() {
+            self.handle_section_blocks_update(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetEntityDataPacket>() {
+            self.handle_set_entity_data(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetEquipmentPacket>() {
+            self.handle_set_equipment(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetPassengersPacket>() {
+            self.handle_set_passengers(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundTakeItemEntityPacket>() {
+            self.handle_take_item_entity(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundContainerClosePacket>() {
+            self.handle_container_close(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundContainerSetContentPacket>() {
+            self.handle_container_set_content(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundContainerSetSlotPacket>() {
+            self.handle_container_set_slot(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundCooldownPacket>() {
+            self.handle_cooldown(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundCustomPayloadPacket>() {
+            self.handle_custom_payload(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundOpenScreenPacket>() {
+            self.handle_open_screen(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundOpenSignEditorPacket>() {
+            self.handle_open_sign_editor(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundUpdateAttributesPacket>() {
+            self.handle_update_attributes(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundResetScorePacket>() {
+            self.handle_reset_score(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetDisplayObjectivePacket>() {
+            self.handle_set_display_objective(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetObjectivePacket>() {
+            self.handle_set_objective(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetScorePacket>() {
+            self.handle_set_score(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetPlayerTeamPacket>() {
+            self.handle_set_player_team(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundResourcePackPushPacket>() {
+            self.handle_resource_pack_push(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundSelectAdvancementsTabPacket>() {
+            self.handle_select_advancements_tab(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundCommandsPacket>() {
+            self.handle_commands(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundContainerSetDataPacket>() {
+            self.handle_container_set_data(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundOpenBookPacket>() {
+            self.handle_open_book(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetCursorItemPacket>() {
+            self.handle_set_cursor_item(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetPlayerInventoryPacket>() {
+            self.handle_set_player_inventory(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundStartConfigurationPacket>() {
+            self.handle_start_configuration(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundMountScreenOpenPacket>() {
+            self.handle_mount_screen_open(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundMerchantOffersPacket>() {
+            self.handle_merchant_offers(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundClearDialogPacket>() {
+            self.handle_clear_dialog(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundShowDialogGamePacket>() {
+            self.handle_show_dialog_game(&mut data);
         } else {
             // Unknown or unhandled packet
             debug!("Unhandled Java packet ID: 0x{:02X}", id);
@@ -253,6 +416,13 @@ impl JavaPacketHandler {
         match ClientboundLoginPacket::deserialize(data) {
             Ok(pkt) => JavaLoginTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode Login packet: {}", e),
+        }
+    }
+
+    fn handle_map_item_data(&self, data: &mut Bytes) {
+        match ClientboundMapItemDataPacket::deserialize(data) {
+            Ok(pkt) => JavaMapItemDataTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode MapItemData packet: {}", e),
         }
     }
 
@@ -370,6 +540,13 @@ impl JavaPacketHandler {
         }
     }
 
+    fn handle_player_chat(&self, data: &mut Bytes) {
+        match ClientboundPlayerChatPacket::deserialize(data) {
+            Ok(pkt) => JavaPlayerChatTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode PlayerChat packet: {}", e),
+        }
+    }
+
     fn handle_player_position(&self, data: &mut Bytes) {
         match ClientboundPlayerPositionPacket::deserialize(data) {
             Ok(pkt) => JavaPlayerPositionTranslator.translate(&self.session, pkt),
@@ -398,10 +575,24 @@ impl JavaPacketHandler {
         }
     }
 
+    fn handle_move_minecart(&self, data: &mut Bytes) {
+        match ClientboundMoveMinecartPacket::deserialize(data) {
+            Ok(pkt) => JavaMoveMinecartTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode MoveMinecart packet: {}", e),
+        }
+    }
+
     fn handle_move_entity_rot(&self, data: &mut Bytes) {
         match ClientboundMoveEntityRotPacket::deserialize(data) {
             Ok(pkt) => JavaMoveEntityRotTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode MoveEntityRot packet: {}", e),
+        }
+    }
+
+    fn handle_move_vehicle(&self, data: &mut Bytes) {
+        match ClientboundMoveVehiclePacket::deserialize(data) {
+            Ok(pkt) => JavaMoveVehicleTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode MoveVehicle packet: {}", e),
         }
     }
 
@@ -508,6 +699,13 @@ impl JavaPacketHandler {
         }
     }
 
+    fn handle_explode(&self, data: &mut Bytes) {
+        match ClientboundExplodePacket::deserialize(data) {
+            Ok(pkt) => JavaExplodeTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode Explode packet: {}", e),
+        }
+    }
+
     fn handle_forget_level_chunk(&self, data: &mut Bytes) {
         match ClientboundForgetLevelChunkPacket::deserialize(data) {
             Ok(pkt) => JavaForgetLevelChunkTranslator.translate(&self.session, pkt),
@@ -521,7 +719,7 @@ impl JavaPacketHandler {
                 use crate::level::bedrock_dimension::BedrockDimension;
                 use crate::registry::BlockRegistries;
                 use crate::session::cache::ChunkPosition;
-                use crate::translator::protocol::java::level_chunk::JavaLevelChunkWithLightTranslator;
+                use crate::translator::protocol::java::level_chunk_with_light::JavaLevelChunkWithLightTranslator;
                 use std::collections::HashSet;
 
                 // Get dimension info
@@ -555,14 +753,13 @@ impl JavaPacketHandler {
                     .into_iter()
                     .collect();
 
-                // Biome lookup: Java biome palette ID -> Bedrock biome ID
-                // Java chunks use a palette system where IDs reference registry entries
-                // For now we pass through IDs directly since most biomes share the same ID
-                // between Java and Bedrock. Full implementation would lookup from
-                // BiomeIdentifiers using the biome name from registry.
+                // Biome lookup: Java biome registry ID -> Bedrock biome ID
+                // Uses the RegistryCache which was populated during the configuration phase
+                // from the server's registry data. This maps biome identifiers like
+                // "minecraft:plains" to their corresponding Bedrock biome IDs.
+                let registry_cache = self.session.registry_cache().read();
                 let biome_lookup = |java_id: i32| -> i32 {
-                    // Clamp to valid Bedrock biome ID range
-                    java_id.clamp(0, 255)
+                    registry_cache.bedrock_biome_id(java_id)
                 };
 
                 // Translate the chunk
@@ -677,6 +874,13 @@ impl JavaPacketHandler {
         }
     }
 
+    fn handle_block_destruction(&self, data: &mut Bytes) {
+        match ClientboundBlockDestructionPacket::deserialize(data) {
+            Ok(pkt) => JavaBlockDestructionTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode BlockDestruction packet: {}", e),
+        }
+    }
+
     fn handle_damage_event(&self, data: &mut Bytes) {
         match ClientboundDamageEventPacket::deserialize(data) {
             Ok(pkt) => JavaDamageEventTranslator.translate(&self.session, pkt),
@@ -744,6 +948,13 @@ impl JavaPacketHandler {
         }
     }
 
+    fn handle_sound_entity(&self, data: &mut Bytes) {
+        match ClientboundSoundEntityPacket::deserialize(data) {
+            Ok(pkt) => JavaSoundEntityTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode SoundEntity packet: {}", e),
+        }
+    }
+
     fn handle_sound(&self, data: &mut Bytes) {
         match ClientboundSoundPacket::deserialize(data) {
             Ok(pkt) => JavaSoundTranslator.translate(&self.session, pkt),
@@ -777,5 +988,643 @@ impl JavaPacketHandler {
             Ok(pkt) => JavaTeleportEntityTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode TeleportEntity packet: {}", e),
         }
+    }
+
+    fn handle_transfer(&self, data: &mut Bytes) {
+        match ClientboundTransferPacket::deserialize(data) {
+            Ok(pkt) => JavaTransferPacketTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode Transfer packet: {}", e),
+        }
+    }
+
+    // === Block update packet handlers ===
+
+    fn handle_block_update(&self, data: &mut Bytes) {
+        match ClientboundBlockUpdatePacket::deserialize(data) {
+            Ok(pkt) => JavaBlockUpdateTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode BlockUpdate packet: {}", e),
+        }
+    }
+
+    fn handle_block_entity_data(&self, data: &mut Bytes) {
+        match ClientboundBlockEntityDataPacket::deserialize(data) {
+            Ok(pkt) => JavaBlockEntityDataTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode BlockEntityData packet: {}", e),
+        }
+    }
+
+    fn handle_block_event(&self, data: &mut Bytes) {
+        match ClientboundBlockEventPacket::deserialize(data) {
+            Ok(pkt) => JavaBlockEventTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode BlockEvent packet: {}", e),
+        }
+    }
+
+    fn handle_section_blocks_update(&self, data: &mut Bytes) {
+        match ClientboundSectionBlocksUpdatePacket::deserialize(data) {
+            Ok(pkt) => JavaSectionBlocksUpdateTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode SectionBlocksUpdate packet: {}", e),
+        }
+    }
+
+    fn handle_set_entity_data(&self, data: &mut Bytes) {
+        match ClientboundSetEntityDataPacket::deserialize(data) {
+            Ok(pkt) => JavaSetEntityDataTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode SetEntityData packet: {}", e),
+        }
+    }
+
+    fn handle_set_equipment(&self, data: &mut Bytes) {
+        match ClientboundSetEquipmentPacket::deserialize(data) {
+            Ok(pkt) => JavaSetEquipmentTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode SetEquipment packet: {}", e),
+        }
+    }
+
+    fn handle_set_passengers(&self, data: &mut Bytes) {
+        match ClientboundSetPassengersPacket::deserialize(data) {
+            Ok(pkt) => JavaSetPassengersTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode SetPassengers packet: {}", e),
+        }
+    }
+
+    fn handle_take_item_entity(&self, data: &mut Bytes) {
+        match ClientboundTakeItemEntityPacket::deserialize(data) {
+            Ok(pkt) => JavaTakeItemEntityTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode TakeItemEntity packet: {}", e),
+        }
+    }
+
+    fn handle_container_close(&self, data: &mut Bytes) {
+        match ClientboundContainerClosePacket::deserialize(data) {
+            Ok(pkt) => JavaContainerCloseTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode ContainerClose packet: {}", e),
+        }
+    }
+
+    fn handle_container_set_content(&self, data: &mut Bytes) {
+        match ClientboundContainerSetContentPacket::deserialize(data) {
+            Ok(pkt) => JavaContainerSetContentTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode ContainerSetContent packet: {}", e),
+        }
+    }
+
+    fn handle_container_set_slot(&self, data: &mut Bytes) {
+        match ClientboundContainerSetSlotPacket::deserialize(data) {
+            Ok(pkt) => JavaContainerSetSlotTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode ContainerSetSlot packet: {}", e),
+        }
+    }
+
+    fn handle_open_screen(&self, data: &mut Bytes) {
+        match ClientboundOpenScreenPacket::deserialize(data) {
+            Ok(pkt) => JavaOpenScreenTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode OpenScreen packet: {}", e),
+        }
+    }
+
+    fn handle_open_sign_editor(&self, data: &mut Bytes) {
+        match ClientboundOpenSignEditorPacket::deserialize(data) {
+            Ok(pkt) => JavaOpenSignEditorTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode OpenSignEditor packet: {}", e),
+        }
+    }
+
+    fn handle_cooldown(&self, data: &mut Bytes) {
+        match ClientboundCooldownPacket::deserialize(data) {
+            Ok(pkt) => JavaCooldownTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode Cooldown packet: {}", e),
+        }
+    }
+
+    fn handle_custom_payload(&self, data: &mut Bytes) {
+        match ClientboundCustomPayloadPacket::deserialize(data) {
+            Ok(pkt) => JavaCustomPayloadTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode CustomPayload packet: {}", e),
+        }
+    }
+
+    fn handle_boss_event(&self, data: &mut Bytes) {
+        match ClientboundBossEventPacket::deserialize(data) {
+            Ok(pkt) => JavaBossEventTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode BossEvent packet: {}", e),
+        }
+    }
+
+    fn handle_level_event(&self, data: &mut Bytes) {
+        match ClientboundLevelEventPacket::deserialize(data) {
+            Ok(pkt) => JavaLevelEventTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode LevelEvent packet: {}", e),
+        }
+    }
+
+    fn handle_level_particles(&self, data: &mut Bytes) {
+        match ClientboundLevelParticlesPacket::deserialize(data) {
+            Ok(pkt) => JavaLevelParticlesTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode LevelParticles packet: {}", e),
+        }
+    }
+
+    fn handle_entity_position_sync(&self, data: &mut Bytes) {
+        match ClientboundEntityPositionSyncPacket::deserialize(data) {
+            Ok(pkt) => JavaEntityPositionSyncTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode EntityPositionSync packet: {}", e),
+        }
+    }
+
+    fn handle_update_attributes(&self, data: &mut Bytes) {
+        match ClientboundUpdateAttributesPacket::deserialize(data) {
+            Ok(pkt) => JavaUpdateAttributesTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode UpdateAttributes packet: {}", e),
+        }
+    }
+
+    // === Scoreboard packet handlers ===
+
+    fn handle_reset_score(&self, data: &mut Bytes) {
+        match ClientboundResetScorePacket::deserialize(data) {
+            Ok(pkt) => JavaResetScoreTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode ResetScore packet: {}", e),
+        }
+    }
+
+    fn handle_set_display_objective(&self, data: &mut Bytes) {
+        match ClientboundSetDisplayObjectivePacket::deserialize(data) {
+            Ok(pkt) => JavaSetDisplayObjectiveTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode SetDisplayObjective packet: {}", e),
+        }
+    }
+
+    fn handle_set_objective(&self, data: &mut Bytes) {
+        match ClientboundSetObjectivePacket::deserialize(data) {
+            Ok(pkt) => JavaSetObjectiveTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode SetObjective packet: {}", e),
+        }
+    }
+
+    fn handle_set_score(&self, data: &mut Bytes) {
+        match ClientboundSetScorePacket::deserialize(data) {
+            Ok(pkt) => JavaSetScoreTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode SetScore packet: {}", e),
+        }
+    }
+
+    fn handle_set_player_team(&self, data: &mut Bytes) {
+        match ClientboundSetPlayerTeamPacket::deserialize(data) {
+            Ok(pkt) => JavaSetPlayerTeamTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode SetPlayerTeam packet: {}", e),
+        }
+    }
+
+    fn handle_resource_pack_push(&self, data: &mut Bytes) {
+        match ClientboundResourcePackPushPacket::deserialize(data) {
+            Ok(pkt) => JavaResourcePackPushTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode ResourcePackPush packet: {}", e),
+        }
+    }
+
+    fn handle_select_advancements_tab(&self, data: &mut Bytes) {
+        match ClientboundSelectAdvancementsTabPacket::deserialize(data) {
+            Ok(pkt) => JavaSelectAdvancementsTabTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode SelectAdvancementsTab packet: {}", e),
+        }
+    }
+
+    fn handle_block_changed_ack(&self, data: &mut Bytes) {
+        match ClientboundBlockChangedAckPacket::deserialize(data) {
+            Ok(pkt) => JavaBlockChangedAckTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode BlockChangedAck packet: {}", e),
+        }
+    }
+
+    fn handle_award_stats(&self, data: &mut Bytes) {
+        match ClientboundAwardStatsPacket::deserialize(data) {
+            Ok(pkt) => JavaAwardStatsTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode AwardStats packet: {}", e),
+        }
+    }
+
+    fn handle_commands(&self, data: &mut Bytes) {
+        match ClientboundCommandsPacket::deserialize(data) {
+            Ok(pkt) => JavaCommandsTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode Commands packet: {}", e),
+        }
+    }
+
+    fn handle_container_set_data(&self, data: &mut Bytes) {
+        match ClientboundContainerSetDataPacket::deserialize(data) {
+            Ok(pkt) => {
+                // Convert protocol packet to translator's expected format
+                let translator_pkt = crate::translator::protocol::java::inventory::ClientboundContainerSetDataPacket {
+                    container_id: pkt.container_id,
+                    property: pkt.property,
+                    value: pkt.value,
+                };
+                JavaContainerSetDataTranslator.translate(&self.session, translator_pkt);
+            }
+            Err(e) => warn!("Failed to decode ContainerSetData packet: {}", e),
+        }
+    }
+
+    fn handle_open_book(&self, data: &mut Bytes) {
+        match ClientboundOpenBookPacket::deserialize(data) {
+            Ok(pkt) => {
+                // Convert protocol packet to translator's expected format
+                let hand = if pkt.hand == 0 {
+                    crate::translator::protocol::java::inventory::Hand::MainHand
+                } else {
+                    crate::translator::protocol::java::inventory::Hand::OffHand
+                };
+                let translator_pkt = crate::translator::protocol::java::inventory::ClientboundOpenBookPacket { hand };
+                JavaOpenBookTranslator.translate(&self.session, translator_pkt);
+            }
+            Err(e) => warn!("Failed to decode OpenBook packet: {}", e),
+        }
+    }
+
+    fn handle_set_cursor_item(&self, data: &mut Bytes) {
+        match ClientboundSetCursorItemPacket::deserialize(data) {
+            Ok(pkt) => {
+                // Convert protocol packet to translator's expected format
+                // The protocol packet has ItemStackJava, translator expects Option<CursorItemStack>
+                let contents = if pkt.item.item_id == 0 && pkt.item.count == 0 {
+                    None // Empty item
+                } else {
+                    Some(crate::translator::protocol::java::inventory::CursorItemStack {
+                        item_id: pkt.item.item_id,
+                        count: pkt.item.count,
+                        components: std::collections::HashMap::new(), // Component data not parsed yet
+                    })
+                };
+                let translator_pkt = crate::translator::protocol::java::inventory::ClientboundSetCursorItemPacket { contents };
+                JavaSetCursorItemTranslator.translate(&self.session, translator_pkt);
+            }
+            Err(e) => warn!("Failed to decode SetCursorItem packet: {}", e),
+        }
+    }
+
+    fn handle_set_player_inventory(&self, data: &mut Bytes) {
+        match ClientboundSetPlayerInventoryPacket::deserialize(data) {
+            Ok(pkt) => {
+                // Convert protocol packet to translator's expected format
+                // The protocol packet has ItemStackJava, translator expects Option<InventoryItemStack>
+                let contents = if pkt.item.item_id == 0 && pkt.item.count == 0 {
+                    None // Empty item
+                } else {
+                    Some(crate::translator::protocol::java::inventory::InventoryItemStack {
+                        item_id: pkt.item.item_id,
+                        count: pkt.item.count,
+                        components: std::collections::HashMap::new(), // Component data not parsed yet
+                    })
+                };
+                let translator_pkt = crate::translator::protocol::java::inventory::ClientboundSetPlayerInventoryPacket {
+                    slot: pkt.slot,
+                    contents,
+                };
+                JavaSetPlayerInventoryTranslator.translate(&self.session, translator_pkt);
+            }
+            Err(e) => warn!("Failed to decode SetPlayerInventory packet: {}", e),
+        }
+    }
+
+    fn handle_start_configuration(&self, data: &mut Bytes) {
+        match ClientboundStartConfigurationPacket::deserialize(data) {
+            Ok(_pkt) => {
+                // Convert protocol packet to translator's expected format
+                let translator_pkt = crate::translator::protocol::java::ClientboundStartConfigurationPacket;
+                JavaStartConfigurationTranslator.translate(&self.session, translator_pkt);
+            }
+            Err(e) => warn!("Failed to decode StartConfiguration packet: {}", e),
+        }
+    }
+
+    fn handle_mount_screen_open(&self, data: &mut Bytes) {
+        match ClientboundMountScreenOpenPacket::deserialize(data) {
+            Ok(pkt) => {
+                // Convert protocol packet to translator's expected format
+                let translator_pkt = crate::translator::protocol::java::inventory::ClientboundMountScreenOpenPacket {
+                    container_id: pkt.container_id,
+                    entity_id: pkt.entity_id,
+                    slot_count: pkt.slot_count,
+                };
+                JavaMountScreenOpenTranslator.translate(&self.session, translator_pkt);
+            }
+            Err(e) => warn!("Failed to decode MountScreenOpen packet: {}", e),
+        }
+    }
+
+    fn handle_merchant_offers(&self, data: &mut Bytes) {
+        match ClientboundMerchantOffersPacket::deserialize(data) {
+            Ok(pkt) => {
+                // Convert protocol packet offers to translator's format
+                let offers: Vec<crate::translator::protocol::java::inventory::VillagerTrade> = pkt
+                    .offers
+                    .into_iter()
+                    .map(|offer| {
+                        crate::translator::protocol::java::inventory::VillagerTrade {
+                            item_cost_a: Some(crate::translator::protocol::java::inventory::VillagerItemCost {
+                                item_id: offer.cost_a.item_id,
+                                count: offer.cost_a.count,
+                                components: std::collections::HashMap::new(),
+                            }),
+                            item_cost_b: offer.cost_b.map(|cost| {
+                                crate::translator::protocol::java::inventory::VillagerItemCost {
+                                    item_id: cost.item_id,
+                                    count: cost.count,
+                                    components: std::collections::HashMap::new(),
+                                }
+                            }),
+                            result: crate::translator::protocol::java::inventory::TradeItemStack {
+                                item_id: offer.result.item_id,
+                                count: offer.result.count,
+                                nbt: None,
+                            },
+                            uses: offer.uses,
+                            max_uses: offer.max_uses,
+                            xp: offer.xp,
+                            price_multiplier: offer.price_multiplier,
+                            special_price_diff: offer.special_price_diff,
+                            demand: offer.demand,
+                            out_of_stock: offer.out_of_stock,
+                        }
+                    })
+                    .collect();
+
+                let translator_pkt = crate::translator::protocol::java::inventory::ClientboundMerchantOffersPacket {
+                    container_id: pkt.container_id,
+                    offers,
+                    villager_level: pkt.villager_level,
+                    villager_xp: pkt.villager_xp,
+                    show_progress: pkt.show_progress,
+                    can_restock: pkt.can_restock,
+                };
+                JavaMerchantOffersTranslator.translate(&self.session, translator_pkt);
+            }
+            Err(e) => warn!("Failed to decode MerchantOffers packet: {}", e),
+        }
+    }
+
+    fn handle_clear_dialog(&self, data: &mut Bytes) {
+        match ClientboundClearDialogPacket::deserialize(data) {
+            Ok(_pkt) => {
+                let translator_pkt = crate::translator::protocol::java::clear_dialog::ClientboundClearDialogPacket;
+                JavaClearDialogTranslator.translate(&self.session, translator_pkt);
+            }
+            Err(e) => warn!("Failed to decode ClearDialog packet: {}", e),
+        }
+    }
+
+    fn handle_show_dialog_game(&self, data: &mut Bytes) {
+        match ClientboundShowDialogGamePacket::deserialize(data) {
+            Ok(pkt) => {
+                let buttons: Vec<crate::translator::protocol::java::show_dialog_game::DialogButtonData> = pkt
+                    .buttons
+                    .into_iter()
+                    .map(|b| crate::translator::protocol::java::show_dialog_game::DialogButtonData {
+                        text: b.text,
+                        id: b.id,
+                    })
+                    .collect();
+
+                let dialog_data = crate::translator::protocol::java::show_dialog_game::DialogData {
+                    dialog_type: pkt.dialog_type,
+                    title: pkt.title,
+                    body: pkt.body,
+                    buttons,
+                    can_close_with_escape: pkt.can_close_with_escape,
+                };
+
+                let translator_pkt = crate::translator::protocol::java::show_dialog_game::ClientboundShowDialogGamePacket {
+                    dialog: dialog_data,
+                };
+                JavaShowDialogGameTranslator.translate(&self.session, translator_pkt);
+            }
+            Err(e) => warn!("Failed to decode ShowDialogGame packet: {}", e),
+        }
+    }
+
+    // === Recipe and advancement packet handlers ===
+
+    fn handle_recipe_book_add(&self, data: &mut Bytes) {
+        use crate::translator::protocol::java::recipe_book_add::RecipeEntry;
+
+        match ClientboundRecipeBookAddPacket::deserialize(data) {
+            Ok(pkt) => {
+                // Convert protocol entries to translator entries
+                let entries: Vec<RecipeEntry> = pkt.entries.into_iter().map(|e| {
+                    let display = convert_recipe_display(&e.display);
+                    RecipeEntry {
+                        id: e.id,
+                        display,
+                    }
+                }).collect();
+
+                let translator_pkt = crate::translator::protocol::java::recipe_book_add::ClientboundRecipeBookAddPacket {
+                    replace: pkt.replace,
+                    entries,
+                };
+                JavaRecipeBookAddTranslator.translate(&self.session, translator_pkt);
+            }
+            Err(e) => warn!("Failed to decode RecipeBookAdd packet: {}", e),
+        }
+    }
+
+    fn handle_recipe_book_remove(&self, data: &mut Bytes) {
+        match ClientboundRecipeBookRemovePacket::deserialize(data) {
+            Ok(pkt) => {
+                let translator_pkt = crate::translator::protocol::java::recipe_book_remove::ClientboundRecipeBookRemovePacket {
+                    recipes: pkt.recipes,
+                };
+                JavaRecipeBookRemoveTranslator.translate(&self.session, translator_pkt);
+            }
+            Err(e) => warn!("Failed to decode RecipeBookRemove packet: {}", e),
+        }
+    }
+
+    fn handle_update_advancements(&self, data: &mut Bytes) {
+        use crate::translator::protocol::java::update_advancements::{
+            JavaAdvancement, JavaAdvancementDisplayData, JavaAdvancementType,
+        };
+        use std::collections::HashMap;
+
+        match ClientboundUpdateAdvancementsPacket::deserialize(data) {
+            Ok(pkt) => {
+                // Convert protocol advancements to translator advancements
+                let advancements: Vec<JavaAdvancement> = pkt.advancements.into_iter().map(|a| {
+                    let display_data = a.display.map(|d| {
+                        let advancement_type = match d.frame_type {
+                            1 => JavaAdvancementType::Challenge,
+                            2 => JavaAdvancementType::Goal,
+                            _ => JavaAdvancementType::Task,
+                        };
+                        JavaAdvancementDisplayData {
+                            title: d.title,
+                            description: d.description,
+                            hidden: (d.flags & 0x4) != 0,
+                            show_toast: (d.flags & 0x2) != 0,
+                            advancement_type,
+                        }
+                    });
+                    JavaAdvancement {
+                        id: a.id,
+                        parent_id: a.parent,
+                        display_data,
+                        requirements: a.requirements,
+                    }
+                }).collect();
+
+                // Convert progress
+                let progress: HashMap<String, HashMap<String, i64>> = pkt.progress.into_iter().map(|(adv_id, criteria)| {
+                    let criteria_map: HashMap<String, i64> = criteria.into_iter()
+                        .filter_map(|c| c.achieved.map(|ts| (c.criterion, ts)))
+                        .collect();
+                    (adv_id, criteria_map)
+                }).collect();
+
+                let translator_pkt = crate::translator::protocol::java::update_advancements::ClientboundUpdateAdvancementsPacket {
+                    reset: pkt.reset,
+                    advancements,
+                    removed_advancements: pkt.removed,
+                    progress,
+                };
+                JavaUpdateAdvancementsTranslator.translate(&self.session, translator_pkt);
+            }
+            Err(e) => warn!("Failed to decode UpdateAdvancements packet: {}", e),
+        }
+    }
+
+    fn handle_update_recipes(&self, data: &mut Bytes) {
+        use crate::translator::protocol::java::update_recipes::{SelectableRecipe, RecipeInput};
+        use std::collections::HashMap;
+
+        match ClientboundUpdateRecipesPacket::deserialize(data) {
+            Ok(pkt) => {
+                // Convert property sets to item sets
+                let item_sets: HashMap<String, Vec<i32>> = pkt.property_sets.into_iter()
+                    .map(|(name, entries)| {
+                        let items: Vec<i32> = entries.into_iter().map(|e| e.item_id).collect();
+                        (name, items)
+                    })
+                    .collect();
+
+                // Convert stonecutter recipes
+                let stonecutter_recipes: Vec<SelectableRecipe> = pkt.stonecutter_recipes.into_iter()
+                    .map(|r| {
+                        let input = match r.input {
+                            HolderSet::Direct(items) => RecipeInput::HolderSet { values: items },
+                            HolderSet::Tag(tag) => RecipeInput::Tag { tag },
+                        };
+                        let recipe = convert_slot_display_to_recipe(&r.result);
+                        SelectableRecipe { input, recipe }
+                    })
+                    .collect();
+
+                let translator_pkt = crate::translator::protocol::java::update_recipes::ClientboundUpdateRecipesPacket {
+                    item_sets,
+                    stonecutter_recipes,
+                };
+                JavaUpdateRecipesTranslator.translate(&self.session, translator_pkt);
+            }
+            Err(e) => warn!("Failed to decode UpdateRecipes packet: {}", e),
+        }
+    }
+}
+
+/// Convert protocol recipe display to translator recipe display
+fn convert_recipe_display(display: &RecipeDisplayData) -> crate::translator::protocol::java::recipe_book_add::RecipeDisplay {
+    use crate::translator::protocol::java::recipe_book_add::RecipeDisplay;
+
+    match display {
+        RecipeDisplayData::Shaped { width, height, ingredients, result, .. } => {
+            let ing_vecs: Vec<Vec<i32>> = ingredients.iter()
+                .map(|slot| extract_item_ids(slot))
+                .collect();
+            let (result_id, result_count) = extract_result(result);
+            RecipeDisplay::CraftingShaped {
+                width: *width,
+                height: *height,
+                ingredients: ing_vecs,
+                result: result_id,
+                result_count,
+            }
+        }
+        RecipeDisplayData::Shapeless { ingredients, result, .. } => {
+            let ing_vecs: Vec<Vec<i32>> = ingredients.iter()
+                .map(|slot| extract_item_ids(slot))
+                .collect();
+            let (result_id, result_count) = extract_result(result);
+            RecipeDisplay::CraftingShapeless {
+                ingredients: ing_vecs,
+                result: result_id,
+                result_count,
+            }
+        }
+        RecipeDisplayData::Furnace { ingredient, result, .. } => {
+            let input = extract_item_ids(ingredient).first().copied().unwrap_or(0);
+            let (result_id, _) = extract_result(result);
+            RecipeDisplay::Furnace { input, result: result_id }
+        }
+        RecipeDisplayData::Stonecutter { .. } => RecipeDisplay::Stonecutter,
+        RecipeDisplayData::Smithing { template, base, addition, result, .. } => {
+            RecipeDisplay::Smithing {
+                template: extract_item_ids(template),
+                base: extract_item_ids(base),
+                addition: extract_item_ids(addition),
+                result: extract_item_ids(result).first().copied().unwrap_or(0),
+                is_trim: false,
+            }
+        }
+    }
+}
+
+/// Extract item IDs from a slot display
+fn extract_item_ids(slot: &SlotDisplayData) -> Vec<i32> {
+    match slot {
+        SlotDisplayData::Empty => vec![],
+        SlotDisplayData::AnyFuel => vec![],
+        SlotDisplayData::Item(id) => vec![*id],
+        SlotDisplayData::ItemStack { item_id, .. } => vec![*item_id],
+        SlotDisplayData::Tag(_) => vec![],
+        SlotDisplayData::SmithingTrim { .. } => vec![],
+        SlotDisplayData::WithRemainder { input, .. } => extract_item_ids(input),
+        SlotDisplayData::Composite(options) => {
+            options.iter().flat_map(|o| extract_item_ids(o)).collect()
+        }
+    }
+}
+
+/// Extract result item ID and count from a slot display
+fn extract_result(slot: &SlotDisplayData) -> (i32, i32) {
+    match slot {
+        SlotDisplayData::Item(id) => (*id, 1),
+        SlotDisplayData::ItemStack { item_id, count, .. } => (*item_id, *count),
+        SlotDisplayData::Composite(options) => {
+            options.first().map(|o| extract_result(o)).unwrap_or((0, 1))
+        }
+        _ => (0, 1),
+    }
+}
+
+/// Convert protocol slot display to translator recipe slot display
+fn convert_slot_display_to_recipe(slot: &SlotDisplayData) -> crate::translator::protocol::java::update_recipes::RecipeSlotDisplay {
+    use crate::translator::protocol::java::update_recipes::RecipeSlotDisplay;
+
+    match slot {
+        SlotDisplayData::Empty => RecipeSlotDisplay::Empty,
+        SlotDisplayData::Item(id) => RecipeSlotDisplay::Item { item_id: *id },
+        SlotDisplayData::ItemStack { item_id, count, .. } => {
+            RecipeSlotDisplay::ItemStack {
+                item_id: *item_id,
+                count: *count,
+                components: std::collections::HashMap::new(),
+            }
+        }
+        SlotDisplayData::Tag(tag) => RecipeSlotDisplay::Tag { tag: tag.clone() },
+        SlotDisplayData::Composite(options) => {
+            RecipeSlotDisplay::Composite {
+                options: options.iter().map(|o| convert_slot_display_to_recipe(o)).collect()
+            }
+        }
+        _ => RecipeSlotDisplay::Empty,
     }
 }

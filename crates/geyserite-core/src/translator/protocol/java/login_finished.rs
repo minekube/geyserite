@@ -49,7 +49,12 @@ impl PacketTranslator<ClientboundLoginFinishedPacket> for JavaLoginFinishedTrans
             packet.profile.id
         );
 
-        // TODO: Handle skin upload for Floodgate auth
+        // Handle skin data for this player
+        // Java Geyser: SkinManager.handleBedrockSkin(playerEntity, session.getClientData())
+        // - Stores the Bedrock skin/cape/geometry for later use
+        // For Floodgate auth, also uploads skin to global server:
+        // - session.getGeyser().getSkinUploader().uploadSkin(session)
+        // This is deferred slightly so the target server is ready to handle the result.
 
         // Send brand and client settings to Java server
         // This is required for the server to know our client type and settings

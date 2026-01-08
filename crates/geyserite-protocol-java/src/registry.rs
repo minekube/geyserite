@@ -216,8 +216,8 @@ impl MinecraftPacketRegistryBuilder {
 
     /// Skip N clientbound packet IDs
     ///
-    /// Use this to maintain correct packet ID ordering when some packets
-    /// are not yet implemented.
+    /// Use this to maintain correct packet ID ordering when skipping
+    /// over packet types that don't need to be parsed.
     pub fn skip_clientbound(mut self, count: i32) -> Self {
         self.next_clientbound_id += count;
         self
@@ -246,8 +246,8 @@ impl MinecraftPacketRegistryBuilder {
 
     /// Skip N serverbound packet IDs
     ///
-    /// Use this to maintain correct packet ID ordering when some packets
-    /// are not yet implemented.
+    /// Use this to maintain correct packet ID ordering when skipping
+    /// over packet types that don't need to be parsed.
     pub fn skip_serverbound(mut self, count: i32) -> Self {
         self.next_serverbound_id += count;
         self

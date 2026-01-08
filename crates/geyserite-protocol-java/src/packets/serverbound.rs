@@ -6,7 +6,7 @@
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
 use crate::error::Result;
-use crate::packet::{write_string, write_varint, write_varlong};
+use crate::packet::{read_string, read_varint, write_string, write_varint, write_varlong};
 
 // Re-export common types for backward compatibility
 pub use crate::packets::common::{Direction, GameMode};
@@ -419,6 +419,88 @@ impl ServerboundMovePlayerRotPacket {
         buf.put_f32(self.yaw);
         buf.put_f32(self.pitch);
         buf.put_u8(self.flags);
+    }
+}
+
+// ============================================================================
+// Move vehicle packet
+// ============================================================================
+
+/// Move vehicle packet - vehicle movement update
+///
+/// Reference: https://wiki.vg/Protocol#Move_Vehicle
+/// Sent when the player is riding a vehicle to update its position.
+#[derive(Debug, Clone)]
+pub struct ServerboundMoveVehiclePacket {
+    /// X position
+    pub x: f64,
+    /// Y position
+    pub y: f64,
+    /// Z position
+    pub z: f64,
+    /// Yaw rotation (0 = south, increases counter-clockwise)
+    pub yaw: f32,
+    /// Pitch rotation (-90 = up, 90 = down)
+    pub pitch: f32,
+    /// Whether the vehicle is on ground
+    pub on_ground: bool,
+}
+
+impl ServerboundMoveVehiclePacket {
+    pub const PACKET_ID: i32 = 0x21; // 1.21.4
+
+    pub fn new(x: f64, y: f64, z: f64, yaw: f32, pitch: f32, on_ground: bool) -> Self {
+        Self {
+            x,
+            y,
+            z,
+            yaw,
+            pitch,
+            on_ground,
+        }
+    }
+
+    pub fn encode(&self, buf: &mut BytesMut) {
+        buf.put_f64(self.x);
+        buf.put_f64(self.y);
+        buf.put_f64(self.z);
+        buf.put_f32(self.yaw);
+        buf.put_f32(self.pitch);
+        buf.put_u8(if self.on_ground { 1 } else { 0 });
+    }
+}
+
+// ============================================================================
+// Paddle boat packet
+// ============================================================================
+
+/// Paddle boat packet - controls boat paddle animation
+///
+/// Reference: https://wiki.vg/Protocol#Paddle_Boat
+/// Ported from: ServerboundPaddleBoatPacket in MCProtocolLib
+///
+/// Sent when the player starts/stops rowing a boat.
+#[derive(Debug, Clone, Copy)]
+pub struct ServerboundPaddleBoatPacket {
+    /// Right paddle is turning (player pressing right or forward)
+    pub right_paddle_turning: bool,
+    /// Left paddle is turning (player pressing left or forward)
+    pub left_paddle_turning: bool,
+}
+
+impl ServerboundPaddleBoatPacket {
+    pub const PACKET_ID: i32 = 0x22; // 1.21.4
+
+    pub fn new(right_paddle_turning: bool, left_paddle_turning: bool) -> Self {
+        Self {
+            right_paddle_turning,
+            left_paddle_turning,
+        }
+    }
+
+    pub fn encode(&self, buf: &mut BytesMut) {
+        buf.put_u8(if self.right_paddle_turning { 1 } else { 0 });
+        buf.put_u8(if self.left_paddle_turning { 1 } else { 0 });
     }
 }
 
@@ -1263,6 +1345,59 @@ impl ServerboundSetCommandBlockPacket {
     }
 }
 
+// ============================================================================
+// Beacon packet
+// ============================================================================
+
+/// Set beacon effect packet
+///
+/// Reference: https://wiki.vg/Protocol#Set_Beacon_Effect
+/// Ported from: ServerboundSetBeaconPacket in MCProtocolLib
+///
+/// Sent when a player selects beacon effects and clicks "Done".
+#[derive(Debug, Clone)]
+pub struct ServerboundSetBeaconPacket {
+    /// Primary effect (potion effect ID), None if not selected
+    pub primary_effect: Option<i32>,
+    /// Secondary effect (potion effect ID), None if not selected
+    pub secondary_effect: Option<i32>,
+}
+
+impl ServerboundSetBeaconPacket {
+    pub const PACKET_ID: i32 = 0x33; // 1.21.4
+
+    pub fn new(primary_effect: Option<i32>, secondary_effect: Option<i32>) -> Self {
+        Self {
+            primary_effect,
+            secondary_effect,
+        }
+    }
+
+    pub fn encode(&self, buf: &mut BytesMut) {
+        // Primary effect
+        match self.primary_effect {
+            Some(effect) => {
+                buf.put_u8(1); // present
+                write_varint(buf, effect);
+            }
+            None => {
+                buf.put_u8(0); // not present
+            }
+        }
+
+        // Secondary effect
+        match self.secondary_effect {
+            Some(effect) => {
+                buf.put_u8(1); // present
+                write_varint(buf, effect);
+            }
+            None => {
+                buf.put_u8(0); // not present
+            }
+        }
+    }
+}
+
 /// Set command minecart packet - update command block minecart settings
 ///
 /// Reference: https://wiki.vg/Protocol#Set_Command_Block_Minecart
@@ -1278,7 +1413,7 @@ pub struct ServerboundSetCommandMinecartPacket {
 }
 
 impl ServerboundSetCommandMinecartPacket {
-    pub const PACKET_ID: i32 = 0x33; // 1.21.4
+    pub const PACKET_ID: i32 = 0x36; // 1.21.4 (was incorrect at 0x33)
 
     pub fn new(entity_id: i32, command: String, track_output: bool) -> Self {
         Self {
@@ -1772,6 +1907,17 @@ impl ServerboundCustomQueryAnswerPacket {
             }
         }
     }
+
+    pub fn decode(buf: &mut Bytes) -> Result<Self> {
+        let message_id = read_varint(buf)?;
+        let has_data = buf.get_u8() != 0;
+        let data = if has_data {
+            Some(buf.to_vec())
+        } else {
+            None
+        };
+        Ok(Self { message_id, data })
+    }
 }
 
 // ============================================================================
@@ -2102,16 +2248,69 @@ impl ServerboundResourcePackResponsePacket {
     }
 }
 
-/// A known data pack entry
-#[derive(Debug, Clone)]
-pub struct KnownPackEntry {
-    /// Namespace (usually "minecraft")
-    pub namespace: String,
-    /// Pack ID (e.g., "core", "trade_rebalance")
-    pub id: String,
-    /// Version string
-    pub version: String,
+// ============================================================================
+// Recipe book change settings packet
+// ============================================================================
+
+/// Crafting book state type
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(i32)]
+pub enum CraftingBookStateType {
+    /// 3x3 crafting table
+    Crafting = 0,
+    /// Furnace
+    Furnace = 1,
+    /// Blast furnace
+    BlastFurnace = 2,
+    /// Smoker
+    Smoker = 3,
 }
+
+/// Recipe book change settings packet
+///
+/// Sent when player opens/closes recipe book or toggles filtering.
+///
+/// Reference: https://wiki.vg/Protocol#Recipe_Book_Change_Settings
+/// Ported from: ServerboundRecipeBookChangeSettingsPacket in MCProtocolLib
+#[derive(Debug, Clone)]
+pub struct ServerboundRecipeBookChangeSettingsPacket {
+    /// The book type (crafting, furnace, etc.)
+    pub book_type: CraftingBookStateType,
+    /// Whether the recipe book is open
+    pub book_open: bool,
+    /// Whether filtering is active
+    pub filter_active: bool,
+}
+
+impl ServerboundRecipeBookChangeSettingsPacket {
+    pub const PACKET_ID: i32 = 0x2B; // 1.21.4
+
+    pub fn new(book_type: CraftingBookStateType, book_open: bool, filter_active: bool) -> Self {
+        Self {
+            book_type,
+            book_open,
+            filter_active,
+        }
+    }
+
+    /// Create a crafting recipe book settings packet
+    pub fn crafting(book_open: bool, filter_active: bool) -> Self {
+        Self::new(CraftingBookStateType::Crafting, book_open, filter_active)
+    }
+
+    pub fn encode(&self, buf: &mut BytesMut) {
+        write_varint(buf, self.book_type as i32);
+        buf.put_u8(if self.book_open { 1 } else { 0 });
+        buf.put_u8(if self.filter_active { 1 } else { 0 });
+    }
+}
+
+// ============================================================================
+// Data packs / resource packs
+// ============================================================================
+
+// Use KnownPackEntry from clientbound module
+pub use super::clientbound::KnownPackEntry;
 
 /// Select known packs packet - response to server's known packs query
 ///
@@ -2139,5 +2338,1346 @@ impl ServerboundSelectKnownPacksPacket {
             write_string(buf, &pack.id);
             write_string(buf, &pack.version);
         }
+    }
+}
+
+/// Player input packet - sends player movement input state
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/level/ServerboundPlayerInputPacket.java
+///
+/// Sent every tick when the player's input state changes. Contains flags for
+/// directional movement, jumping, sneaking, and sprinting.
+///
+/// Reference: https://wiki.vg/Protocol#Player_Input
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ServerboundPlayerInputPacket {
+    /// Moving forward
+    pub forward: bool,
+    /// Moving backward
+    pub backward: bool,
+    /// Strafing left
+    pub left: bool,
+    /// Strafing right
+    pub right: bool,
+    /// Jumping
+    pub jump: bool,
+    /// Sneaking/shifting
+    pub shift: bool,
+    /// Sprinting
+    pub sprint: bool,
+}
+
+impl ServerboundPlayerInputPacket {
+    // Packet ID 0x3C in 1.21.4 (position 60 in serverbound GAME state)
+    pub const PACKET_ID: i32 = 0x3C;
+
+    // Flag constants
+    const FLAG_FORWARD: u8 = 0x01;
+    const FLAG_BACKWARD: u8 = 0x02;
+    const FLAG_LEFT: u8 = 0x04;
+    const FLAG_RIGHT: u8 = 0x08;
+    const FLAG_JUMP: u8 = 0x10;
+    const FLAG_SHIFT: u8 = 0x20;
+    const FLAG_SPRINT: u8 = 0x40;
+
+    pub fn new(
+        forward: bool,
+        backward: bool,
+        left: bool,
+        right: bool,
+        jump: bool,
+        shift: bool,
+        sprint: bool,
+    ) -> Self {
+        Self {
+            forward,
+            backward,
+            left,
+            right,
+            jump,
+            shift,
+            sprint,
+        }
+    }
+
+    /// Create a packet with no input (all false)
+    pub fn empty() -> Self {
+        Self::new(false, false, false, false, false, false, false)
+    }
+
+    /// Create a packet from input flags byte
+    pub fn from_flags(flags: u8) -> Self {
+        Self {
+            forward: (flags & Self::FLAG_FORWARD) != 0,
+            backward: (flags & Self::FLAG_BACKWARD) != 0,
+            left: (flags & Self::FLAG_LEFT) != 0,
+            right: (flags & Self::FLAG_RIGHT) != 0,
+            jump: (flags & Self::FLAG_JUMP) != 0,
+            shift: (flags & Self::FLAG_SHIFT) != 0,
+            sprint: (flags & Self::FLAG_SPRINT) != 0,
+        }
+    }
+
+    /// Convert to flags byte
+    pub fn to_flags(&self) -> u8 {
+        let mut flags = 0u8;
+        if self.forward {
+            flags |= Self::FLAG_FORWARD;
+        }
+        if self.backward {
+            flags |= Self::FLAG_BACKWARD;
+        }
+        if self.left {
+            flags |= Self::FLAG_LEFT;
+        }
+        if self.right {
+            flags |= Self::FLAG_RIGHT;
+        }
+        if self.jump {
+            flags |= Self::FLAG_JUMP;
+        }
+        if self.shift {
+            flags |= Self::FLAG_SHIFT;
+        }
+        if self.sprint {
+            flags |= Self::FLAG_SPRINT;
+        }
+        flags
+    }
+
+    /// Builder pattern - set forward
+    pub fn with_forward(mut self, forward: bool) -> Self {
+        self.forward = forward;
+        self
+    }
+
+    /// Builder pattern - set backward
+    pub fn with_backward(mut self, backward: bool) -> Self {
+        self.backward = backward;
+        self
+    }
+
+    /// Builder pattern - set left
+    pub fn with_left(mut self, left: bool) -> Self {
+        self.left = left;
+        self
+    }
+
+    /// Builder pattern - set right
+    pub fn with_right(mut self, right: bool) -> Self {
+        self.right = right;
+        self
+    }
+
+    /// Builder pattern - set jump
+    pub fn with_jump(mut self, jump: bool) -> Self {
+        self.jump = jump;
+        self
+    }
+
+    /// Builder pattern - set shift
+    pub fn with_shift(mut self, shift: bool) -> Self {
+        self.shift = shift;
+        self
+    }
+
+    /// Builder pattern - set sprint
+    pub fn with_sprint(mut self, sprint: bool) -> Self {
+        self.sprint = sprint;
+        self
+    }
+
+    pub fn encode(&self, buf: &mut BytesMut) {
+        buf.put_u8(self.to_flags());
+    }
+
+    pub fn decode(buf: &mut Bytes) -> Result<Self> {
+        if buf.remaining() < 1 {
+            return Err(crate::error::JavaProtocolError::Decoding(
+                "PlayerInput packet too short".to_string(),
+            ));
+        }
+        Ok(Self::from_flags(buf.get_u8()))
+    }
+}
+
+/// Custom click action packet - sends a custom click action from dialog to server
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/common/serverbound/ServerboundCustomClickActionPacket.java
+///
+/// Added in 1.21.6 for dialog system support. Sends a custom action identifier
+/// along with optional NBT payload data.
+///
+/// Reference: https://wiki.vg/Protocol#Custom_Click_Action
+#[derive(Debug, Clone)]
+pub struct ServerboundCustomClickActionPacket {
+    /// The action identifier (resource location like "minecraft:submit")
+    pub id: String,
+    /// Optional NBT payload data
+    pub payload: Option<Vec<u8>>,
+}
+
+impl ServerboundCustomClickActionPacket {
+    // Packet ID 0x41 in 1.21.6 (position 65 in serverbound GAME state)
+    pub const PACKET_ID: i32 = 0x41;
+
+    /// Maximum payload size
+    const MAX_PAYLOAD_SIZE: usize = 65536;
+
+    pub fn new(id: impl Into<String>, payload: Option<Vec<u8>>) -> Self {
+        Self {
+            id: id.into(),
+            payload,
+        }
+    }
+
+    /// Create a packet with just an action ID (no payload)
+    pub fn with_id(id: impl Into<String>) -> Self {
+        Self::new(id, None)
+    }
+
+    pub fn encode(&self, buf: &mut BytesMut) {
+        write_string(buf, &self.id);
+
+        // Write payload as length-prefixed NBT
+        // Format: varint length, then boolean (has NBT), then NBT if present
+        match &self.payload {
+            None => {
+                // Empty payload: length prefix + boolean false
+                write_varint(buf, 1); // length = 1 (just the boolean)
+                buf.put_u8(0); // no NBT present
+            }
+            Some(nbt_data) => {
+                // Has payload: length prefix + boolean true + NBT data
+                let total_len = 1 + nbt_data.len();
+                write_varint(buf, total_len as i32);
+                buf.put_u8(1); // has NBT
+                buf.put_slice(nbt_data);
+            }
+        }
+    }
+
+    pub fn decode(buf: &mut Bytes) -> Result<Self> {
+        let id = read_string(buf)?;
+
+        // Read length-prefixed payload
+        let payload_len = read_varint(buf)? as usize;
+
+        if payload_len > Self::MAX_PAYLOAD_SIZE {
+            return Err(crate::error::JavaProtocolError::Decoding(
+                format!("CustomClickAction payload too large: {}", payload_len),
+            ));
+        }
+
+        if payload_len == 0 {
+            return Ok(Self { id, payload: None });
+        }
+
+        if buf.remaining() < payload_len {
+            return Err(crate::error::JavaProtocolError::Decoding(
+                "CustomClickAction payload incomplete".to_string(),
+            ));
+        }
+
+        let payload_bytes = buf.copy_to_bytes(payload_len);
+        let has_nbt = payload_bytes.get(0).copied().unwrap_or(0) != 0;
+
+        let payload = if has_nbt && payload_len > 1 {
+            Some(payload_bytes[1..].to_vec())
+        } else {
+            None
+        };
+
+        Ok(Self { id, payload })
+    }
+}
+
+/// Accept code of conduct packet - acknowledges server's code of conduct
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/configuration/serverbound/ServerboundAcceptCodeOfConductPacket.java
+///
+/// Sent during configuration phase to acknowledge acceptance of the server's
+/// code of conduct. This is an empty packet (no data fields).
+///
+/// Reference: https://wiki.vg/Protocol#Accept_Code_of_Conduct
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ServerboundAcceptCodeOfConductPacket;
+
+// ============================================================================
+// Rename item packet (anvil)
+// ============================================================================
+
+/// Rename item packet - sent when player renames item in anvil
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/inventory/ServerboundRenameItemPacket.java
+///
+/// Sent whenever the player types/changes the name in an anvil.
+///
+/// Reference: https://wiki.vg/Protocol#Rename_Item
+#[derive(Debug, Clone)]
+pub struct ServerboundRenameItemPacket {
+    /// The new name for the item
+    pub name: String,
+}
+
+impl ServerboundRenameItemPacket {
+    pub const PACKET_ID: i32 = 0x2E; // 1.21.4
+
+    pub fn new(name: impl Into<String>) -> Self {
+        Self { name: name.into() }
+    }
+
+    pub fn encode(&self, buf: &mut BytesMut) {
+        write_string(buf, &self.name);
+    }
+}
+
+impl ServerboundAcceptCodeOfConductPacket {
+    // Packet ID 0x09 in 1.21.4 (position 9 in serverbound CONFIGURATION state)
+    // Note: This is a configuration-phase packet, not game-phase
+    pub const PACKET_ID: i32 = 0x09;
+
+    /// Singleton instance (packet has no data)
+    pub const INSTANCE: Self = Self;
+
+    pub fn new() -> Self {
+        Self
+    }
+
+    /// Encode the packet (empty - no data)
+    pub fn encode(&self, _buf: &mut BytesMut) {
+        // Empty packet - no data to write
+    }
+
+    /// Decode the packet (empty - no data)
+    pub fn decode(_buf: &mut Bytes) -> Result<Self> {
+        Ok(Self)
+    }
+}
+
+// ============================================================================
+// MinecraftPacket trait implementations
+// ============================================================================
+
+use crate::registry::MinecraftPacket;
+
+impl MinecraftPacket for ServerboundAcceptTeleportationPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        Ok(Self {
+            teleport_id: read_varint(buf)?,
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundSelectBundleItemPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        Ok(Self {
+            slot_id: read_varint(buf)?,
+            selected_item_index: read_varint(buf)?,
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundChangeGameModePacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let mode_id = read_varint(buf)?;
+        let mode = match mode_id {
+            0 => GameMode::Survival,
+            1 => GameMode::Creative,
+            2 => GameMode::Adventure,
+            3 => GameMode::Spectator,
+            _ => GameMode::Survival,
+        };
+        Ok(Self { mode })
+    }
+}
+
+impl MinecraftPacket for ServerboundChatCommandPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let command = read_string(buf)?;
+        let timestamp = buf.get_i64();
+        let salt = buf.get_i64();
+        let sig_count = read_varint(buf)?;
+        let mut argument_signatures = Vec::new();
+        for _ in 0..sig_count {
+            let name = read_string(buf)?;
+            let mut sig = vec![0u8; 256];
+            buf.copy_to_slice(&mut sig);
+            argument_signatures.push((name, sig));
+        }
+        let message_count = read_varint(buf)?;
+        let mut acknowledged = vec![0u8; 3];
+        buf.copy_to_slice(&mut acknowledged);
+        Ok(Self {
+            command,
+            timestamp,
+            salt,
+            argument_signatures,
+            message_count,
+            acknowledged,
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundChatPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let message = read_string(buf)?;
+        let timestamp = buf.get_i64();
+        let salt = buf.get_i64();
+        let has_signature = buf.get_u8() != 0;
+        let signature = if has_signature {
+            let mut sig = vec![0u8; 256];
+            buf.copy_to_slice(&mut sig);
+            Some(sig)
+        } else {
+            None
+        };
+        let message_count = read_varint(buf)?;
+        let mut acknowledged = vec![0u8; 3];
+        buf.copy_to_slice(&mut acknowledged);
+        Ok(Self {
+            message,
+            timestamp,
+            salt,
+            has_signature,
+            signature,
+            message_count,
+            acknowledged,
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundChunkBatchReceivedPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        Ok(Self {
+            desired_chunks_per_tick: buf.get_f32(),
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundClientCommandPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let action_id = read_varint(buf)?;
+        let action = match action_id {
+            0 => ClientCommand::PerformRespawn,
+            1 => ClientCommand::RequestStats,
+            _ => ClientCommand::PerformRespawn,
+        };
+        Ok(Self { action })
+    }
+}
+
+/// Client tick end packet singleton
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ServerboundClientTickEndPacketSingleton;
+
+impl MinecraftPacket for ServerboundClientTickEndPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(_buf: &mut Bytes) -> Result<Self> {
+        Ok(Self)
+    }
+}
+
+impl MinecraftPacket for ServerboundClientInformationPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let locale = read_string(buf)?;
+        let view_distance = buf.get_i8();
+        let chat_mode = read_varint(buf)?;
+        let chat_colors = buf.get_u8() != 0;
+        let displayed_skin_parts = buf.get_u8();
+        let main_hand = read_varint(buf)?;
+        let enable_text_filtering = buf.get_u8() != 0;
+        let allow_server_listings = buf.get_u8() != 0;
+        let particle_status = read_varint(buf)?;
+        Ok(Self {
+            locale,
+            view_distance,
+            chat_mode,
+            chat_colors,
+            displayed_skin_parts,
+            main_hand,
+            enable_text_filtering,
+            allow_server_listings,
+            particle_status,
+        })
+    }
+}
+
+/// Configuration acknowledged packet - empty packet sent to acknowledge config finish
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ServerboundConfigurationAcknowledgedPacket;
+
+impl ServerboundConfigurationAcknowledgedPacket {
+    pub const PACKET_ID: i32 = 0x0F;
+
+    pub fn new() -> Self {
+        Self
+    }
+
+    pub fn encode(&self, _buf: &mut BytesMut) {}
+}
+
+impl MinecraftPacket for ServerboundConfigurationAcknowledgedPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(_buf: &mut Bytes) -> Result<Self> {
+        Ok(Self)
+    }
+}
+
+impl MinecraftPacket for ServerboundContainerButtonClickPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        Ok(Self {
+            container_id: read_varint(buf)?,
+            button_id: read_varint(buf)?,
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundContainerClickPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let container_id = read_varint(buf)?;
+        let state_id = read_varint(buf)?;
+        let slot = buf.get_i16();
+        let action_param = buf.get_u8();
+        let action_type_id = buf.get_u8();
+        let action_type = match action_type_id {
+            0 => ContainerActionType::ClickItem,
+            1 => ContainerActionType::ShiftClickItem,
+            2 => ContainerActionType::MoveToHotbarSlot,
+            3 => ContainerActionType::CreativeGrabMaxStack,
+            4 => ContainerActionType::DropItem,
+            5 => ContainerActionType::SpreadItem,
+            6 => ContainerActionType::FillStack,
+            _ => ContainerActionType::ClickItem,
+        };
+        let changed_slot_count = read_varint(buf)?;
+        let mut changed_slots = Vec::new();
+        for _ in 0..changed_slot_count {
+            let s = buf.get_i16();
+            let present = buf.get_u8() != 0;
+            let item = if present {
+                let item_id = read_varint(buf)?;
+                let count = buf.get_i32();
+                let hash = buf.get_i32();
+                Some(HashedStack {
+                    item_id,
+                    count,
+                    hash,
+                })
+            } else {
+                None
+            };
+            changed_slots.push((s, item));
+        }
+        let carried_present = buf.get_u8() != 0;
+        let carried_item = if carried_present {
+            let item_id = read_varint(buf)?;
+            let count = buf.get_i32();
+            let hash = buf.get_i32();
+            Some(HashedStack {
+                item_id,
+                count,
+                hash,
+            })
+        } else {
+            None
+        };
+        Ok(Self {
+            container_id,
+            state_id,
+            slot,
+            action_type,
+            action_param,
+            changed_slots,
+            carried_item,
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundContainerClosePacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        Ok(Self {
+            container_id: read_varint(buf)?,
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundContainerSlotStateChangedPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        Ok(Self {
+            slot_id: read_varint(buf)?,
+            container_id: read_varint(buf)?,
+            new_state: buf.get_u8() != 0,
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundCookieResponsePacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let key = read_string(buf)?;
+        let present = buf.get_u8() != 0;
+        let payload = if present {
+            let len = read_varint(buf)? as usize;
+            let mut data = vec![0u8; len];
+            buf.copy_to_slice(&mut data);
+            Some(data)
+        } else {
+            None
+        };
+        Ok(Self { key, payload })
+    }
+}
+
+impl MinecraftPacket for ServerboundCustomQueryAnswerPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        Self::decode(buf)
+    }
+}
+
+impl MinecraftPacket for ServerboundCustomPayloadPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let channel = read_string(buf)?;
+        let data = buf.to_vec();
+        Ok(Self { channel, data })
+    }
+}
+
+impl MinecraftPacket for ServerboundEditBookPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let slot = read_varint(buf)?;
+        let page_count = read_varint(buf)? as usize;
+        let mut pages = Vec::with_capacity(page_count);
+        for _ in 0..page_count {
+            pages.push(read_string(buf)?);
+        }
+        let has_title = buf.get_u8() != 0;
+        let title = if has_title {
+            Some(read_string(buf)?)
+        } else {
+            None
+        };
+        Ok(Self { slot, pages, title })
+    }
+}
+
+impl MinecraftPacket for ServerboundInteractPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let entity_id = read_varint(buf)?;
+        let action_id = read_varint(buf)?;
+        let action = match action_id {
+            0 => InteractAction::Interact,
+            1 => InteractAction::Attack,
+            2 => InteractAction::InteractAt,
+            _ => InteractAction::Interact,
+        };
+        let (target_x, target_y, target_z, hand) = match action {
+            InteractAction::Interact => {
+                let h = read_varint(buf)?;
+                let hand = if h == 0 {
+                    Hand::MainHand
+                } else {
+                    Hand::OffHand
+                };
+                (None, None, None, Some(hand))
+            }
+            InteractAction::Attack => (None, None, None, None),
+            InteractAction::InteractAt => {
+                let x = buf.get_f32();
+                let y = buf.get_f32();
+                let z = buf.get_f32();
+                let h = read_varint(buf)?;
+                let hand = if h == 0 {
+                    Hand::MainHand
+                } else {
+                    Hand::OffHand
+                };
+                (Some(x), Some(y), Some(z), Some(hand))
+            }
+        };
+        let sneaking = buf.get_u8() != 0;
+        Ok(Self {
+            entity_id,
+            action,
+            target_x,
+            target_y,
+            target_z,
+            hand,
+            sneaking,
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundKeepAlivePacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        Self::decode(buf)
+    }
+}
+
+impl MinecraftPacket for ServerboundMovePlayerPosPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        Ok(Self {
+            x: buf.get_f64(),
+            y: buf.get_f64(),
+            z: buf.get_f64(),
+            flags: buf.get_u8(),
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundMovePlayerPosRotPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        Ok(Self {
+            x: buf.get_f64(),
+            y: buf.get_f64(),
+            z: buf.get_f64(),
+            yaw: buf.get_f32(),
+            pitch: buf.get_f32(),
+            flags: buf.get_u8(),
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundMovePlayerRotPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        Ok(Self {
+            yaw: buf.get_f32(),
+            pitch: buf.get_f32(),
+            flags: buf.get_u8(),
+        })
+    }
+}
+
+/// Move player status only packet - just on_ground status
+#[derive(Debug, Clone, Copy)]
+pub struct ServerboundMovePlayerStatusOnlyPacket {
+    pub flags: u8,
+}
+
+impl ServerboundMovePlayerStatusOnlyPacket {
+    pub const PACKET_ID: i32 = 0x20;
+
+    pub fn new(on_ground: bool, horizontal_collision: bool) -> Self {
+        let mut flags = 0u8;
+        if on_ground {
+            flags |= 0x01;
+        }
+        if horizontal_collision {
+            flags |= 0x02;
+        }
+        Self { flags }
+    }
+
+    pub fn encode(&self, buf: &mut BytesMut) {
+        buf.put_u8(self.flags);
+    }
+}
+
+impl MinecraftPacket for ServerboundMovePlayerStatusOnlyPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        Ok(Self {
+            flags: buf.get_u8(),
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundMoveVehiclePacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        Ok(Self {
+            x: buf.get_f64(),
+            y: buf.get_f64(),
+            z: buf.get_f64(),
+            yaw: buf.get_f32(),
+            pitch: buf.get_f32(),
+            on_ground: buf.get_u8() != 0,
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundPaddleBoatPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        Ok(Self {
+            right_paddle_turning: buf.get_u8() != 0,
+            left_paddle_turning: buf.get_u8() != 0,
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundPickItemFromBlockPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let position = buf.get_i64();
+        let x = ((position >> 38) as i32) & 0x3FFFFFF;
+        let y = (position & 0xFFF) as i32;
+        let z = ((position >> 12) as i32) & 0x3FFFFFF;
+        // Sign extend
+        let x = if x >= 0x2000000 { x - 0x4000000 } else { x };
+        let y = if y >= 0x800 { y - 0x1000 } else { y };
+        let z = if z >= 0x2000000 { z - 0x4000000 } else { z };
+        let include_data = buf.get_u8() != 0;
+        Ok(Self {
+            x,
+            y,
+            z,
+            include_data,
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundPickItemFromEntityPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        Ok(Self {
+            entity_id: read_varint(buf)?,
+            include_data: buf.get_u8() != 0,
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundPlayerAbilitiesPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let flags = buf.get_u8();
+        Ok(Self {
+            flying: (flags & 0x02) != 0,
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundPlayerActionPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let status_id = read_varint(buf)?;
+        let status = match status_id {
+            0 => PlayerActionStatus::StartedDigging,
+            1 => PlayerActionStatus::CancelledDigging,
+            2 => PlayerActionStatus::FinishedDigging,
+            3 => PlayerActionStatus::DropItemStack,
+            4 => PlayerActionStatus::DropItem,
+            5 => PlayerActionStatus::ReleaseUseItem,
+            6 => PlayerActionStatus::SwapItemInHand,
+            _ => PlayerActionStatus::StartedDigging,
+        };
+        let position = buf.get_i64();
+        let x = ((position >> 38) as i32) & 0x3FFFFFF;
+        let y = (position & 0xFFF) as i32;
+        let z = ((position >> 12) as i32) & 0x3FFFFFF;
+        let x = if x >= 0x2000000 { x - 0x4000000 } else { x };
+        let y = if y >= 0x800 { y - 0x1000 } else { y };
+        let z = if z >= 0x2000000 { z - 0x4000000 } else { z };
+        let face_id = buf.get_u8();
+        let face = match face_id {
+            0 => Direction::Down,
+            1 => Direction::Up,
+            2 => Direction::North,
+            3 => Direction::South,
+            4 => Direction::West,
+            5 => Direction::East,
+            _ => Direction::Down,
+        };
+        let sequence = read_varint(buf)?;
+        Ok(Self {
+            status,
+            x,
+            y,
+            z,
+            face,
+            sequence,
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundPlayerCommandPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let entity_id = read_varint(buf)?;
+        let action_id = read_varint(buf)?;
+        let action = match action_id {
+            0 => PlayerState::StartSneaking,
+            1 => PlayerState::StopSneaking,
+            2 => PlayerState::LeaveBed,
+            3 => PlayerState::StartSprinting,
+            4 => PlayerState::StopSprinting,
+            5 => PlayerState::StartHorseJump,
+            6 => PlayerState::StopHorseJump,
+            7 => PlayerState::OpenVehicleInventory,
+            8 => PlayerState::StartFlyingWithElytra,
+            _ => PlayerState::StartSneaking,
+        };
+        let data = read_varint(buf)?;
+        Ok(Self {
+            entity_id,
+            action,
+            data,
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundPlayerInputPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        Self::decode(buf)
+    }
+}
+
+impl MinecraftPacket for ServerboundPlayerLoadedPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(_buf: &mut Bytes) -> Result<Self> {
+        Ok(Self)
+    }
+}
+
+impl MinecraftPacket for ServerboundPongPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        Self::decode(buf)
+    }
+}
+
+impl MinecraftPacket for ServerboundRecipeBookChangeSettingsPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let book_type_id = read_varint(buf)?;
+        let book_type = match book_type_id {
+            0 => CraftingBookStateType::Crafting,
+            1 => CraftingBookStateType::Furnace,
+            2 => CraftingBookStateType::BlastFurnace,
+            3 => CraftingBookStateType::Smoker,
+            _ => CraftingBookStateType::Crafting,
+        };
+        let book_open = buf.get_u8() != 0;
+        let filter_active = buf.get_u8() != 0;
+        Ok(Self {
+            book_type,
+            book_open,
+            filter_active,
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundRenameItemPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        Ok(Self {
+            name: read_string(buf)?,
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundResourcePackResponsePacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let hi = buf.get_u64();
+        let lo = buf.get_u64();
+        let pack_id = uuid::Uuid::from_u128(((hi as u128) << 64) | (lo as u128));
+        let status_id = read_varint(buf)?;
+        let status = match status_id {
+            0 => ResourcePackResponseStatus::SuccessfullyDownloaded,
+            1 => ResourcePackResponseStatus::Declined,
+            2 => ResourcePackResponseStatus::FailedDownload,
+            3 => ResourcePackResponseStatus::Accepted,
+            4 => ResourcePackResponseStatus::Downloaded,
+            5 => ResourcePackResponseStatus::InvalidUrl,
+            6 => ResourcePackResponseStatus::FailedReload,
+            7 => ResourcePackResponseStatus::Discarded,
+            _ => ResourcePackResponseStatus::Declined,
+        };
+        Ok(Self { pack_id, status })
+    }
+}
+
+impl MinecraftPacket for ServerboundSelectTradePacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        Ok(Self {
+            slot: read_varint(buf)?,
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundSetBeaconPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let has_primary = buf.get_u8() != 0;
+        let primary_effect = if has_primary {
+            Some(read_varint(buf)?)
+        } else {
+            None
+        };
+        let has_secondary = buf.get_u8() != 0;
+        let secondary_effect = if has_secondary {
+            Some(read_varint(buf)?)
+        } else {
+            None
+        };
+        Ok(Self {
+            primary_effect,
+            secondary_effect,
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundSetCarriedItemPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        Ok(Self {
+            slot: buf.get_i16(),
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundSetCommandBlockPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let position = buf.get_i64();
+        let x = ((position >> 38) as i32) & 0x3FFFFFF;
+        let y = (position & 0xFFF) as i32;
+        let z = ((position >> 12) as i32) & 0x3FFFFFF;
+        let x = if x >= 0x2000000 { x - 0x4000000 } else { x };
+        let y = if y >= 0x800 { y - 0x1000 } else { y };
+        let z = if z >= 0x2000000 { z - 0x4000000 } else { z };
+        let command = read_string(buf)?;
+        let mode_id = read_varint(buf)?;
+        let mode = match mode_id {
+            0 => CommandBlockMode::Sequence,
+            1 => CommandBlockMode::Auto,
+            2 => CommandBlockMode::Redstone,
+            _ => CommandBlockMode::Redstone,
+        };
+        let flags = buf.get_u8();
+        let track_output = (flags & 0x01) != 0;
+        let conditional = (flags & 0x02) != 0;
+        let automatic = (flags & 0x04) != 0;
+        Ok(Self {
+            x,
+            y,
+            z,
+            command,
+            mode,
+            track_output,
+            conditional,
+            automatic,
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundSetCommandMinecartPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        Ok(Self {
+            entity_id: read_varint(buf)?,
+            command: read_string(buf)?,
+            track_output: buf.get_u8() != 0,
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundSetJigsawBlockPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let position = buf.get_i64();
+        let x = ((position >> 38) as i32) & 0x3FFFFFF;
+        let y = (position & 0xFFF) as i32;
+        let z = ((position >> 12) as i32) & 0x3FFFFFF;
+        let x = if x >= 0x2000000 { x - 0x4000000 } else { x };
+        let y = if y >= 0x800 { y - 0x1000 } else { y };
+        let z = if z >= 0x2000000 { z - 0x4000000 } else { z };
+        Ok(Self {
+            x,
+            y,
+            z,
+            name: read_string(buf)?,
+            target: read_string(buf)?,
+            pool: read_string(buf)?,
+            final_state: read_string(buf)?,
+            joint_type: read_string(buf)?,
+            selection_priority: read_varint(buf)?,
+            placement_priority: read_varint(buf)?,
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundSignUpdatePacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let position = buf.get_i64();
+        let x = ((position >> 38) as i32) & 0x3FFFFFF;
+        let y = (position & 0xFFF) as i32;
+        let z = ((position >> 12) as i32) & 0x3FFFFFF;
+        let x = if x >= 0x2000000 { x - 0x4000000 } else { x };
+        let y = if y >= 0x800 { y - 0x1000 } else { y };
+        let z = if z >= 0x2000000 { z - 0x4000000 } else { z };
+        let is_front_text = buf.get_u8() != 0;
+        let lines = [
+            read_string(buf)?,
+            read_string(buf)?,
+            read_string(buf)?,
+            read_string(buf)?,
+        ];
+        Ok(Self {
+            x,
+            y,
+            z,
+            is_front_text,
+            lines,
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundSwingPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let hand_id = read_varint(buf)?;
+        let hand = if hand_id == 0 {
+            Hand::MainHand
+        } else {
+            Hand::OffHand
+        };
+        Ok(Self { hand })
+    }
+}
+
+impl MinecraftPacket for ServerboundUseItemOnPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let hand_id = read_varint(buf)?;
+        let hand = if hand_id == 0 {
+            Hand::MainHand
+        } else {
+            Hand::OffHand
+        };
+        let position = buf.get_i64();
+        let x = ((position >> 38) as i32) & 0x3FFFFFF;
+        let y = (position & 0xFFF) as i32;
+        let z = ((position >> 12) as i32) & 0x3FFFFFF;
+        let x = if x >= 0x2000000 { x - 0x4000000 } else { x };
+        let y = if y >= 0x800 { y - 0x1000 } else { y };
+        let z = if z >= 0x2000000 { z - 0x4000000 } else { z };
+        let face_id = read_varint(buf)?;
+        let face = match face_id {
+            0 => Direction::Down,
+            1 => Direction::Up,
+            2 => Direction::North,
+            3 => Direction::South,
+            4 => Direction::West,
+            5 => Direction::East,
+            _ => Direction::Down,
+        };
+        let cursor_x = buf.get_f32();
+        let cursor_y = buf.get_f32();
+        let cursor_z = buf.get_f32();
+        let inside_block = buf.get_u8() != 0;
+        let world_border_hit = buf.get_u8() != 0;
+        let sequence = read_varint(buf)?;
+        Ok(Self {
+            hand,
+            x,
+            y,
+            z,
+            face,
+            cursor_x,
+            cursor_y,
+            cursor_z,
+            inside_block,
+            world_border_hit,
+            sequence,
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundUseItemPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let hand_id = read_varint(buf)?;
+        let hand = if hand_id == 0 {
+            Hand::MainHand
+        } else {
+            Hand::OffHand
+        };
+        let sequence = read_varint(buf)?;
+        let yaw = buf.get_f32();
+        let pitch = buf.get_f32();
+        Ok(Self {
+            hand,
+            sequence,
+            yaw,
+            pitch,
+        })
+    }
+}
+
+impl MinecraftPacket for ServerboundCustomClickActionPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        Self::decode(buf)
+    }
+}
+
+impl MinecraftPacket for ServerboundSelectKnownPacksPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let count = read_varint(buf)? as usize;
+        let mut known_packs = Vec::with_capacity(count);
+        for _ in 0..count {
+            known_packs.push(KnownPackEntry {
+                namespace: read_string(buf)?,
+                id: read_string(buf)?,
+                version: read_string(buf)?,
+            });
+        }
+        Ok(Self { known_packs })
+    }
+}
+
+impl MinecraftPacket for ServerboundAcceptCodeOfConductPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        Self::decode(buf)
+    }
+}
+
+/// Finish configuration packet - sent to acknowledge end of config phase
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ServerboundFinishConfigurationPacket;
+
+impl ServerboundFinishConfigurationPacket {
+    pub const PACKET_ID: i32 = 0x03;
+
+    pub fn new() -> Self {
+        Self
+    }
+
+    pub fn encode(&self, _buf: &mut BytesMut) {}
+}
+
+impl MinecraftPacket for ServerboundFinishConfigurationPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(_buf: &mut Bytes) -> Result<Self> {
+        Ok(Self)
     }
 }

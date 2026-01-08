@@ -5,30 +5,13 @@
 //!
 //! This translator handles sounds played at entity positions.
 
-use geyserite_protocol_java::data::{Sound, SoundCategory};
-
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::util::sound::play_sound;
 
-/// Java sound entity packet
-///
-/// Plays a sound at a specific entity's position.
-#[derive(Debug, Clone)]
-pub struct ClientboundSoundEntityPacket {
-    /// The entity ID
-    pub entity_id: i32,
-    /// Sound to play
-    pub sound: Sound,
-    /// Sound category
-    pub category: SoundCategory,
-    /// Volume (0.0 to 1.0)
-    pub volume: f32,
-    /// Pitch (0.5 to 2.0)
-    pub pitch: f32,
-    /// Random seed for sound variation
-    pub seed: i64,
-}
+// Re-export protocol packet and types for java_handler
+pub use geyserite_protocol_java::packets::ClientboundSoundEntityPacket;
+pub use geyserite_protocol_java::data::{Sound, SoundCategory};
 
 /// Translator for Java sound entity packets
 pub struct JavaSoundEntityTranslator;
@@ -77,12 +60,12 @@ mod tests {
     #[test]
     fn test_packet_creation() {
         let packet = ClientboundSoundEntityPacket {
-            entity_id: 123,
             sound: Sound::Custom {
                 name: "minecraft:entity.pig.ambient".to_string(),
                 range: None,
             },
             category: SoundCategory::Neutral,
+            entity_id: 123,
             volume: 1.0,
             pitch: 1.0,
             seed: 12345,

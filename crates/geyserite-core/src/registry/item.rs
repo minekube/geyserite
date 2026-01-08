@@ -50,6 +50,17 @@ impl ItemRegistries {
         &REGISTRY
     }
 
+    /// Get item mappings for a specific protocol version
+    pub fn get_mappings(protocol_version: i32) -> Option<ItemMappings> {
+        Self::items().get(protocol_version)
+    }
+
+    /// Get item mappings for the default protocol version
+    pub fn get_default_mappings() -> Option<ItemMappings> {
+        use super::DEFAULT_BEDROCK_PROTOCOL;
+        Self::get_mappings(DEFAULT_BEDROCK_PROTOCOL)
+    }
+
     /// Load all item registries
     ///
     /// This should be called during Geyser initialization.

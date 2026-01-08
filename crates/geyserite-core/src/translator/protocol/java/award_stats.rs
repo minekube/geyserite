@@ -10,61 +10,31 @@ use std::collections::HashMap;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// Statistic category
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum StatisticCategory {
-    /// Blocks mined
-    Mined,
-    /// Items crafted
-    Crafted,
-    /// Items used
-    Used,
-    /// Items broken
-    Broken,
-    /// Items picked up
-    PickedUp,
-    /// Items dropped
-    Dropped,
-    /// Entities killed
-    Killed,
-    /// Killed by entities
-    KilledBy,
-    /// Custom statistics
-    Custom,
-}
-
-/// A statistic entry
-#[derive(Debug, Clone)]
-pub struct Statistic {
-    /// The category
-    pub category: StatisticCategory,
-    /// The statistic ID (item/block/entity ID or custom stat ID)
-    pub stat_id: i32,
-    /// The value
-    pub value: i32,
-}
-
-/// Java award stats packet
-#[derive(Debug, Clone)]
-pub struct ClientboundAwardStatsPacket {
-    /// Statistics map: (category, stat_id) -> value
-    pub statistics: HashMap<(StatisticCategory, i32), i32>,
-}
+// Re-export protocol types for java_handler
+pub use geyserite_protocol_java::packets::{
+    ClientboundAwardStatsPacket, Statistic, StatisticCategory,
+};
 
 /// Translator for Java award stats packets
 pub struct JavaAwardStatsTranslator;
 
 impl PacketTranslator<ClientboundAwardStatsPacket> for JavaAwardStatsTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundAwardStatsPacket) {
+        // Convert protocol statistics to session format
+        // Both use StatisticCategory from the protocol crate (re-exported via util::statistics)
+        let session_stats: HashMap<(StatisticCategory, i32), i32> = packet
+            .statistics
+            .into_iter()
+            .map(|(stat, value)| ((stat.category, stat.stat_id), value))
+            .collect();
+
         // Update session statistics
-        session.update_statistics(packet.statistics);
+        session.update_statistics(session_stats);
 
         // If the player was waiting for statistics (opened stats menu), show it
         if session.is_waiting_for_statistics() {
             session.set_waiting_for_statistics(false);
-            // TODO: Build and send statistics form to player
-            // StatisticsUtils::build_and_send_statistics_menu(session);
-            tracing::debug!("Statistics received, would show menu");
+            crate::util::statistics::build_and_send_statistics_menu(session);
         }
 
         tracing::trace!("Updated player statistics");
@@ -86,11 +56,18 @@ impl Default for JavaAwardStatsTranslator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashMap;
 
     #[test]
     fn test_packet_creation() {
         let mut stats = HashMap::new();
-        stats.insert((StatisticCategory::Custom, 1), 100);
+        stats.insert(
+            Statistic {
+                category: StatisticCategory::Custom,
+                stat_id: 1,
+            },
+            100,
+        );
 
         let packet = ClientboundAwardStatsPacket { statistics: stats };
         assert_eq!(packet.statistics.len(), 1);
@@ -98,6 +75,6 @@ mod tests {
 
     #[test]
     fn test_statistic_category() {
-        assert_ne!(StatisticCategory::Mined, StatisticCategory::Crafted);
+        assert_ne!(StatisticCategory::BreakBlock, StatisticCategory::CraftItem);
     }
 }

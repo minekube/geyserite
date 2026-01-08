@@ -8,14 +8,8 @@
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// Java cooldown packet
-#[derive(Debug, Clone)]
-pub struct ClientboundCooldownPacket {
-    /// The cooldown group identifier (e.g., "minecraft:shield")
-    pub cooldown_group: String,
-    /// Duration of the cooldown in ticks
-    pub cooldown_ticks: i32,
-}
+// Re-export protocol packet for java_handler
+pub use geyserite_protocol_java::packets::ClientboundCooldownPacket;
 
 /// Translator for Java cooldown packets
 pub struct JavaCooldownTranslator;

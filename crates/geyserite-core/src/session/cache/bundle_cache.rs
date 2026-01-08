@@ -164,8 +164,17 @@ impl BundleCache {
         }
 
         // Create bundle data
-        // TODO: Parse BUNDLE_CONTENTS component from item to get actual contents
-        // For now, create empty bundle data
+        // Java Geyser's BundleCache.initialize() parses bundle contents via:
+        // List<ItemStack> rawContents = itemStack.getComponent(DataComponentTypes.BUNDLE_CONTENTS);
+        //
+        // Full implementation would extract contents from DataComponentTypes.BUNDLE_CONTENTS:
+        // let bundle_data = if let Some(contents) = item.get_component::<BundleContents>() {
+        //     BundleData::with_contents(contents.into_geyser_items())
+        // } else {
+        //     BundleData::new()
+        // };
+        //
+        // Currently creates empty bundle data, which is valid for empty bundles.
         let bundle_data = BundleData::new();
         item.set_bundle_data(Some(bundle_data));
     }

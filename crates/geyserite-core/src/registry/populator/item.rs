@@ -9,9 +9,10 @@
 use std::collections::HashMap;
 use crate::registry::types::ItemMapping;
 use crate::translator::item::ItemMappings;
+use serde::Deserialize;
 
 /// Bedrock runtime item state from JSON
-#[derive(Debug, Clone, serde::Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BedrockItemState {
     /// Item name (e.g., "minecraft:stone")
@@ -26,12 +27,52 @@ pub struct BedrockItemState {
     pub component_based: bool,
 }
 
+/// Java item entry from items.json
+///
+/// Maps a Java item identifier to its Bedrock equivalent.
+/// Note: JSON uses mixed case - snake_case for bedrock_identifier/bedrock_data,
+/// camelCase for firstBlockRuntimeId/lastBlockRuntimeId
+#[derive(Debug, Clone, Deserialize)]
+pub struct JavaItemEntry {
+    /// Bedrock item identifier (e.g., "minecraft:stone")
+    pub bedrock_identifier: String,
+    /// Bedrock data/damage value (for old-style data values)
+    #[serde(default)]
+    pub bedrock_data: i32,
+    /// First block runtime ID (for block items)
+    #[serde(rename = "firstBlockRuntimeId")]
+    #[serde(default)]
+    pub first_block_runtime_id: i32,
+    /// Last block runtime ID (for block items with multiple states)
+    #[serde(rename = "lastBlockRuntimeId")]
+    #[serde(default)]
+    pub last_block_runtime_id: i32,
+    /// Stack size (if non-standard)
+    #[serde(rename = "stackSize")]
+    #[serde(default)]
+    pub stack_size: Option<i32>,
+    /// Tool type (for tool items)
+    #[serde(rename = "toolType")]
+    #[serde(default)]
+    pub tool_type: Option<String>,
+    /// Tool tier (for tool items)
+    #[serde(rename = "toolTier")]
+    #[serde(default)]
+    pub tool_tier: Option<String>,
+    /// Is this item block (if not set, determined by runtime IDs)
+    #[serde(rename = "isBlock")]
+    #[serde(default)]
+    pub is_block: Option<bool>,
+}
+
 /// Item mappings builder
 pub struct ItemMappingsBuilder {
     /// Bedrock item states
     bedrock_states: Vec<BedrockItemState>,
     /// Bedrock name to runtime ID
     bedrock_name_to_id: HashMap<String, i32>,
+    /// Java item entries from items.json (java identifier -> entry)
+    java_items: HashMap<String, JavaItemEntry>,
 }
 
 impl ItemMappingsBuilder {
@@ -40,6 +81,7 @@ impl ItemMappingsBuilder {
         Self {
             bedrock_states: Vec::new(),
             bedrock_name_to_id: HashMap::new(),
+            java_items: HashMap::new(),
         }
     }
 
@@ -57,40 +99,80 @@ impl ItemMappingsBuilder {
         Ok(())
     }
 
+    /// Load Java item mappings from JSON
+    ///
+    /// The items.json file maps Java item identifiers to their Bedrock equivalents.
+    pub fn load_java_items(&mut self, json: &str) -> Result<(), String> {
+        let items: HashMap<String, JavaItemEntry> = serde_json::from_str(json)
+            .map_err(|e| format!("Failed to parse items.json: {}", e))?;
+
+        self.java_items = items;
+        tracing::info!("Loaded {} Java item mappings", self.java_items.len());
+        Ok(())
+    }
+
     /// Build item mappings from loaded data
     ///
-    /// This creates a basic mapping where Java items map to Bedrock items
-    /// by identifier (e.g., "minecraft:stone" -> "minecraft:stone").
-    ///
-    /// For items that exist in Java but not Bedrock (or vice versa),
-    /// fallback mappings are used.
+    /// Uses items.json for proper Java->Bedrock mappings. Falls back to
+    /// identity mapping (same identifier) if items.json wasn't loaded.
     pub fn build(&self) -> ItemMappings {
         let mut mappings = ItemMappings::new();
 
-        // Create basic identity mappings for common items
-        // In a full implementation, this would be driven by a proper
-        // Java -> Bedrock item mapping file
+        // If we have Java items loaded from items.json, use those
+        if !self.java_items.is_empty() {
+            let mut java_id = 0;
+            for (java_identifier, entry) in &self.java_items {
+                // Get Bedrock runtime ID from the bedrock_identifier
+                let bedrock_id = self.bedrock_name_to_id
+                    .get(&entry.bedrock_identifier)
+                    .copied()
+                    .unwrap_or(0); // Air as fallback
 
-        for (java_id, java_identifier) in COMMON_JAVA_ITEMS.iter().enumerate() {
-            let bedrock_id = self.bedrock_name_to_id
-                .get(*java_identifier)
-                .copied()
-                .unwrap_or(0); // Air as fallback
+                // Determine if this is a block item
+                let is_block = entry.is_block.unwrap_or(entry.first_block_runtime_id > 0);
 
-            let mapping = ItemMapping {
-                java_id: java_id as i32,
-                bedrock_runtime_id: bedrock_id,
-                bedrock_identifier: java_identifier.to_string(),
-                java_identifier: java_identifier.to_string(),
-                stack_size: get_stack_size(java_identifier),
-                is_block: is_block_item(java_identifier),
-                default_block_state_id: 0, // Default to 0, proper state set by block registry
-            };
+                // Get stack size - use entry value or calculate from identifier
+                let stack_size = entry.stack_size.unwrap_or_else(|| get_stack_size(java_identifier));
 
-            mappings.add(mapping);
+                let mapping = ItemMapping {
+                    java_id,
+                    bedrock_runtime_id: bedrock_id,
+                    bedrock_identifier: entry.bedrock_identifier.clone(),
+                    java_identifier: java_identifier.clone(),
+                    stack_size,
+                    is_block,
+                    default_block_state_id: entry.first_block_runtime_id,
+                };
+
+                mappings.add(mapping);
+                java_id += 1;
+            }
+
+            tracing::info!("Built {} item mappings from items.json", self.java_items.len());
+        } else {
+            // Fallback to common items list
+            for (java_id, java_identifier) in COMMON_JAVA_ITEMS.iter().enumerate() {
+                let bedrock_id = self.bedrock_name_to_id
+                    .get(*java_identifier)
+                    .copied()
+                    .unwrap_or(0); // Air as fallback
+
+                let mapping = ItemMapping {
+                    java_id: java_id as i32,
+                    bedrock_runtime_id: bedrock_id,
+                    bedrock_identifier: java_identifier.to_string(),
+                    java_identifier: java_identifier.to_string(),
+                    stack_size: get_stack_size(java_identifier),
+                    is_block: is_block_item(java_identifier),
+                    default_block_state_id: 0,
+                };
+
+                mappings.add(mapping);
+            }
+
+            tracing::info!("Built {} item mappings from fallback list", COMMON_JAVA_ITEMS.len());
         }
 
-        tracing::info!("Built {} item mappings", COMMON_JAVA_ITEMS.len());
         mappings
     }
 
@@ -142,10 +224,11 @@ fn is_block_item(identifier: &str) -> bool {
     )
 }
 
-/// Common Java items (subset for basic functionality)
+/// Common Java items fallback list
 ///
-/// In a full implementation, this would be loaded from the Java item registry
-/// or a mapping file. For now, we include the most common items.
+/// This is only used if items.json cannot be loaded. The primary path
+/// loads all items from resources/mappings/items.json which maps Java
+/// identifiers to Bedrock equivalents.
 static COMMON_JAVA_ITEMS: &[&str] = &[
     "minecraft:air",
     "minecraft:stone",
@@ -372,10 +455,13 @@ static COMMON_JAVA_ITEMS: &[&str] = &[
 pub fn populate_item_mappings() -> Result<ItemMappings, String> {
     let mut builder = ItemMappingsBuilder::new();
 
-    // Try to load runtime item states from embedded resource
-    // Path is relative to workspace root: resources/mappings/runtime_item_states.json
-    let json = include_str!("../../../../../resources/mappings/runtime_item_states.json");
-    builder.load_bedrock_states(json)?;
+    // Load Bedrock runtime item states (maps item names to runtime IDs)
+    let runtime_states_json = include_str!("../../../../../resources/mappings/runtime_item_states.json");
+    builder.load_bedrock_states(runtime_states_json)?;
+
+    // Load Java item mappings (maps Java identifiers to Bedrock identifiers)
+    let items_json = include_str!("../../../../../resources/mappings/items.json");
+    builder.load_java_items(items_json)?;
 
     Ok(builder.build())
 }
@@ -397,5 +483,31 @@ mod tests {
         assert!(is_block_item("minecraft:stone"));
         assert!(is_block_item("minecraft:dirt"));
         assert!(!is_block_item("minecraft:diamond_sword"));
+    }
+
+    #[test]
+    fn test_populate_item_mappings() {
+        let mappings = populate_item_mappings().expect("Failed to populate item mappings");
+
+        // Try to find some common items
+        let stone = mappings.get_by_identifier("minecraft:stone");
+        assert!(stone.is_some(), "Stone should be in item mappings");
+        if let Some(stone) = stone {
+            println!("Stone: java_id={}, bedrock_id={}", stone.java_id, stone.bedrock_runtime_id);
+        }
+
+        let diamond = mappings.get_by_identifier("minecraft:diamond");
+        assert!(diamond.is_some(), "Diamond should be in item mappings");
+        if let Some(diamond) = diamond {
+            println!("Diamond: java_id={}, bedrock_id={}", diamond.java_id, diamond.bedrock_runtime_id);
+        }
+
+        let sword = mappings.get_by_identifier("minecraft:diamond_sword");
+        assert!(sword.is_some(), "Diamond sword should be in item mappings");
+        if let Some(sword) = sword {
+            println!("Diamond sword: java_id={}, bedrock_id={}", sword.java_id, sword.bedrock_runtime_id);
+        }
+
+        println!("Item mappings populated successfully");
     }
 }

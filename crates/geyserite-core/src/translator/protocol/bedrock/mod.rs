@@ -35,6 +35,7 @@ pub mod player_action;
 pub mod player_auth_input;
 pub mod position_tracking_db_client_request;
 pub mod request_chunk_radius;
+pub mod request_permissions;
 pub mod respawn;
 pub mod server_settings_request;
 pub mod set_default_game_type;
@@ -98,7 +99,7 @@ pub use entity_pick_request::{
 pub use entity_event::BedrockEntityEventTranslator;
 
 // Book/text translators
-pub use book_edit::{BedrockBookEditTranslator, BookEditAction, ServerboundBookEditPacket};
+pub use book_edit::{BedrockBookEditTranslator, ServerboundBookEditAction, ServerboundBookEditPacket};
 pub use filter_text::{BedrockFilterTextTranslator, ServerboundFilterTextPacket};
 pub use lectern_update::{BedrockLecternUpdateTranslator, ServerboundLecternUpdatePacket};
 

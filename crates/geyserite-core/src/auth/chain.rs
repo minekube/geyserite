@@ -10,8 +10,16 @@
 //! Each JWT has header.payload.signature format where payload is base64-encoded JSON.
 
 use serde::Deserialize;
-use base64::{Engine, engine::general_purpose::STANDARD_NO_PAD};
+use base64::{Engine, engine::general_purpose::STANDARD_NO_PAD, engine::general_purpose::URL_SAFE_NO_PAD};
 use uuid::Uuid;
+use p384::ecdsa::{Signature, VerifyingKey, signature::Verifier};
+use p384::elliptic_curve::sec1::FromEncodedPoint;
+use p384::EncodedPoint;
+
+/// Mojang's root public key for Xbox Live authentication
+/// This is the base64-encoded X.509 SubjectPublicKeyInfo for the ECDSA P-384 key
+/// Used to verify the first JWT in the authentication chain
+const MOJANG_ROOT_PUBLIC_KEY: &str = "MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE8ELkixyLcwlZryUQcu1TvPOmI2B7vX83ndnWRUaXm74wFfa5f/lwQNTfrLVHa2PmenpGI6JhIMUJaWZrjmMj90NoKNFSNBuKdm8rYiXsfaz3K36x/1U26HpG0ZxK/V1V";
 
 /// Parsed authentication chain data from LoginPacket
 #[derive(Debug, Clone)]
@@ -42,6 +50,7 @@ pub struct IdentityData {
 /// JWT payload structure for identity claims
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
 struct JwtPayload {
     /// Extra data containing identity info
     #[serde(default)]
@@ -60,6 +69,7 @@ struct JwtPayload {
 /// Extra data in JWT containing player identity
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
+#[allow(dead_code)]
 struct ExtraData {
     /// Xbox User ID
     #[serde(default, rename = "XUID")]
@@ -288,6 +298,181 @@ pub enum AuthError {
     EmptyChain,
     #[error("Xbox authentication failed: {0}")]
     XboxAuthFailed(String),
+    #[error("Signature verification failed: {0}")]
+    SignatureInvalid(String),
+}
+
+/// JWT header structure
+#[derive(Debug, Deserialize)]
+#[allow(dead_code)]
+struct JwtHeader {
+    /// Algorithm (should be "ES384" for ECDSA P-384)
+    #[serde(default)]
+    alg: Option<String>,
+    /// Key ID (optional)
+    #[serde(default)]
+    kid: Option<String>,
+    /// X.509 URL (optional)
+    #[serde(default)]
+    x5u: Option<String>,
+}
+
+/// Verify the entire JWT chain cryptographically
+///
+/// This verifies that:
+/// 1. The first JWT is signed by Mojang's root public key
+/// 2. Each subsequent JWT is signed by the public key from the previous JWT
+///
+/// # Arguments
+/// * `chain` - The JWT chain to verify
+///
+/// # Returns
+/// * `Ok(true)` if the chain is valid and Xbox authenticated
+/// * `Ok(false)` if the chain cannot be verified (offline mode)
+/// * `Err(...)` if verification fails due to invalid signatures
+pub fn verify_jwt_chain(chain: &[String]) -> Result<bool, AuthError> {
+    if chain.is_empty() {
+        return Err(AuthError::EmptyChain);
+    }
+
+    // Start with Mojang's root public key
+    let mut current_key = parse_public_key(MOJANG_ROOT_PUBLIC_KEY)?;
+    let mut has_certificate_authority = false;
+
+    for (i, jwt) in chain.iter().enumerate() {
+        // Verify this JWT with the current key
+        if !verify_jwt_signature(jwt, &current_key)? {
+            return Err(AuthError::SignatureInvalid(format!(
+                "JWT {} signature verification failed", i
+            )));
+        }
+
+        // Extract the public key for the next JWT
+        let payload = decode_jwt_payload(jwt)?;
+
+        // Check for certificate authority marker
+        if payload.certificate_authority == Some(true) {
+            has_certificate_authority = true;
+        }
+
+        // Get the next public key from this JWT's payload
+        if let Some(ref key_b64) = payload.identity_public_key {
+            current_key = parse_public_key(key_b64)?;
+        }
+    }
+
+    Ok(has_certificate_authority)
+}
+
+/// Verify a JWT's signature using ECDSA P-384
+fn verify_jwt_signature(jwt: &str, public_key: &VerifyingKey) -> Result<bool, AuthError> {
+    let parts: Vec<&str> = jwt.split('.').collect();
+    if parts.len() != 3 {
+        return Err(AuthError::InvalidJwt("JWT must have 3 parts".to_string()));
+    }
+
+    // The signed data is header.payload (without the signature)
+    let signed_data = format!("{}.{}", parts[0], parts[1]);
+
+    // Decode the signature (base64url)
+    let signature_bytes = URL_SAFE_NO_PAD.decode(parts[2])
+        .map_err(|e| AuthError::InvalidJwt(format!("Signature base64 decode failed: {}", e)))?;
+
+    // Parse as ECDSA signature (P-384 uses 96 bytes: r=48, s=48)
+    let signature = Signature::from_slice(&signature_bytes)
+        .map_err(|e| AuthError::SignatureInvalid(format!("Invalid signature format: {}", e)))?;
+
+    // Verify the signature
+    match public_key.verify(signed_data.as_bytes(), &signature) {
+        Ok(()) => Ok(true),
+        Err(_) => Ok(false),
+    }
+}
+
+/// Parse a base64-encoded public key into a VerifyingKey
+fn parse_public_key(key_b64: &str) -> Result<VerifyingKey, AuthError> {
+    // Decode base64
+    let key_der = STANDARD_NO_PAD.decode(key_b64)
+        .or_else(|_| STANDARD_NO_PAD.decode(key_b64.trim()))
+        .map_err(|e| AuthError::InvalidJwt(format!("Public key base64 decode failed: {}", e)))?;
+
+    // The key is in X.509 SubjectPublicKeyInfo format
+    // For ECDSA P-384, this is:
+    // - SEQUENCE (outer)
+    //   - SEQUENCE (algorithm identifier)
+    //     - OID (1.2.840.10045.2.1 = ecPublicKey)
+    //     - OID (1.3.132.0.34 = secp384r1)
+    //   - BIT STRING (public key point)
+    //
+    // The raw public key point starts after the header (typically 23 bytes for P-384)
+
+    // Extract the public key point from SPKI format
+    // The structure is: SEQUENCE { AlgorithmIdentifier, BIT STRING { point } }
+    // For P-384, the point is 97 bytes (0x04 + 48 bytes X + 48 bytes Y)
+
+    let point_bytes = extract_ec_point_from_spki(&key_der)?;
+
+    // Parse as uncompressed point (0x04 prefix + coordinates)
+    let encoded_point = EncodedPoint::from_bytes(&point_bytes)
+        .map_err(|e| AuthError::InvalidJwt(format!("Invalid EC point: {:?}", e)))?;
+
+    // Convert to verifying key
+    let public_key = p384::PublicKey::from_encoded_point(&encoded_point);
+
+    if public_key.is_some().into() {
+        Ok(VerifyingKey::from(public_key.unwrap()))
+    } else {
+        Err(AuthError::InvalidJwt("Failed to parse public key".to_string()))
+    }
+}
+
+/// Extract the EC point bytes from an X.509 SubjectPublicKeyInfo structure
+fn extract_ec_point_from_spki(der: &[u8]) -> Result<Vec<u8>, AuthError> {
+    // Simple DER parser for SPKI structure
+    // We need to find the BIT STRING at the end containing the EC point
+
+    if der.len() < 26 {
+        return Err(AuthError::InvalidJwt("SPKI too short".to_string()));
+    }
+
+    // Check for SEQUENCE tag
+    if der[0] != 0x30 {
+        return Err(AuthError::InvalidJwt("Expected SEQUENCE".to_string()));
+    }
+
+    // For P-384 SPKI, the structure is typically 120 bytes:
+    // - SEQUENCE header (4 bytes)
+    // - AlgorithmIdentifier SEQUENCE (~20 bytes)
+    // - BIT STRING header (4 bytes)
+    // - Point data (97 bytes: 0x04 + 48 + 48)
+
+    // Find the BIT STRING by looking for 0x03 tag followed by length
+    let mut i = 0;
+    while i < der.len() - 2 {
+        if der[i] == 0x03 { // BIT STRING tag
+            let len_byte = der[i + 1];
+            let (content_start, content_len) = if len_byte < 0x80 {
+                (i + 2, len_byte as usize)
+            } else if len_byte == 0x81 {
+                (i + 3, der[i + 2] as usize)
+            } else {
+                return Err(AuthError::InvalidJwt("Unsupported DER length encoding".to_string()));
+            };
+
+            if content_start + content_len <= der.len() {
+                // Skip the unused bits byte (should be 0x00)
+                let point_start = content_start + 1;
+                let point_len = content_len - 1;
+
+                if point_start + point_len <= der.len() {
+                    return Ok(der[point_start..point_start + point_len].to_vec());
+                }
+            }
+        }
+        i += 1;
+    }
+
+    Err(AuthError::InvalidJwt("Could not find EC point in SPKI".to_string()))
 }
 
 #[cfg(test)]
@@ -333,5 +518,12 @@ mod tests {
 
         let uuid3 = offline_uuid("OtherPlayer");
         assert_ne!(uuid1, uuid3); // Different names = different UUIDs
+    }
+
+    #[test]
+    fn test_parse_mojang_public_key() {
+        // Test that we can parse Mojang's root public key
+        let result = parse_public_key(MOJANG_ROOT_PUBLIC_KEY);
+        assert!(result.is_ok(), "Failed to parse Mojang's public key: {:?}", result.err());
     }
 }

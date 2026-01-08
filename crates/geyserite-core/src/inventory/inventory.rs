@@ -75,6 +75,40 @@ impl ContainerType {
             Self::Lectern => 1,
         }
     }
+
+    /// Get ContainerType from Java container type registry ID
+    ///
+    /// Registry ordering from Minecraft 1.21.4 (protocol 774)
+    pub fn from_id(id: i32) -> Option<Self> {
+        match id {
+            0 => Some(Self::Generic9x1),
+            1 => Some(Self::Generic9x2),
+            2 => Some(Self::Generic9x3),
+            3 => Some(Self::Generic9x4),
+            4 => Some(Self::Generic9x5),
+            5 => Some(Self::Generic9x6),
+            6 => Some(Self::Generic3x3),
+            7 => Some(Self::Crafter3x3),
+            8 => Some(Self::Anvil),
+            9 => Some(Self::Beacon),
+            10 => Some(Self::BlastFurnace),
+            11 => Some(Self::BrewingStand),
+            12 => Some(Self::Crafting),
+            13 => Some(Self::Enchantment),
+            14 => Some(Self::Furnace),
+            15 => Some(Self::Grindstone),
+            16 => Some(Self::Hopper),
+            17 => Some(Self::Lectern),
+            18 => Some(Self::Loom),
+            19 => Some(Self::Merchant),
+            20 => Some(Self::ShulkerBox),
+            21 => Some(Self::Smithing),
+            22 => Some(Self::Smoker),
+            23 => Some(Self::Cartography),
+            24 => Some(Self::Stonecutter),
+            _ => None,
+        }
+    }
 }
 
 /// Base inventory that stores items
@@ -103,6 +137,14 @@ pub struct Inventory {
     holder_id: i64,
     /// Whether this inventory is currently displayed
     displayed: bool,
+    /// Current Bedrock page (for lecterns only, 0-indexed)
+    /// Each Bedrock page represents 2 Java pages (like an open book showing left+right)
+    lectern_page: i32,
+    /// Whether the lectern book is from player inventory (virtual lectern)
+    /// rather than an actual lectern block
+    is_virtual_lectern: bool,
+    /// Whether using a real block (vs a fake block spawned by Geyser)
+    using_real_block: bool,
 }
 
 impl Inventory {
@@ -145,6 +187,9 @@ impl Inventory {
             holder_position: (0, 0, 0),
             holder_id: -1,
             displayed: false,
+            lectern_page: 0,
+            is_virtual_lectern: false,
+            using_real_block: false,
         }
     }
 
@@ -298,6 +343,49 @@ impl Inventory {
     /// Clear all properties
     pub fn clear_properties(&mut self) {
         self.properties.clear();
+    }
+
+    // ========== Lectern-specific methods ==========
+    // These are only meaningful when container_type is Some(ContainerType::Lectern)
+
+    /// Get the current Bedrock page for a lectern (0-indexed)
+    ///
+    /// Each Bedrock page represents 2 Java pages (like an open book showing left+right pages).
+    pub fn lectern_page(&self) -> i32 {
+        self.lectern_page
+    }
+
+    /// Set the current Bedrock page for a lectern
+    pub fn set_lectern_page(&mut self, page: i32) {
+        self.lectern_page = page;
+    }
+
+    /// Check if this is a virtual lectern (book from player inventory)
+    ///
+    /// Virtual lecterns don't have a real lectern block - the book comes from
+    /// the player's inventory instead.
+    pub fn is_virtual_lectern(&self) -> bool {
+        self.is_virtual_lectern
+    }
+
+    /// Set this as a virtual lectern (book from player inventory)
+    pub fn set_virtual_lectern(&mut self, is_virtual: bool) {
+        self.is_virtual_lectern = is_virtual;
+    }
+
+    /// Check if this inventory is a lectern
+    pub fn is_lectern(&self) -> bool {
+        self.container_type == Some(ContainerType::Lectern)
+    }
+
+    /// Check if using a real block (vs a fake block spawned by Geyser)
+    pub fn is_using_real_block(&self) -> bool {
+        self.using_real_block
+    }
+
+    /// Set whether using a real block
+    pub fn set_using_real_block(&mut self, using: bool) {
+        self.using_real_block = using;
     }
 }
 

@@ -61,6 +61,22 @@ impl BlockRegistries {
         &REGISTRY
     }
 
+    /// Water block levels (Java block state ID -> level 0-15)
+    ///
+    /// Level 0 = source, 1-7 = flowing, 8-15 = falling (8 = falling source, 9-15 = falling flow)
+    pub fn water_levels() -> &'static MappedRegistry<i32, i32> {
+        static REGISTRY: Lazy<MappedRegistry<i32, i32>> = Lazy::new(MappedRegistry::new);
+        &REGISTRY
+    }
+
+    /// Lava block levels (Java block state ID -> level 0-15)
+    ///
+    /// Level 0 = source, 1-7 = flowing, 8-15 = falling (8 = falling source, 9-15 = falling flow)
+    pub fn lava_levels() -> &'static MappedRegistry<i32, i32> {
+        static REGISTRY: Lazy<MappedRegistry<i32, i32>> = Lazy::new(MappedRegistry::new);
+        &REGISTRY
+    }
+
     /// Get block mappings for a specific protocol version
     pub fn get_mappings(protocol_version: i32) -> Option<BlockMappings> {
         Self::blocks().get(protocol_version)
@@ -97,11 +113,12 @@ impl BlockRegistries {
 
         tracing::info!("Block registries initialized (skeleton - awaiting full data load)");
 
-        // TODO: Load block mappings from block_palette.*.nbt files
-        // This requires:
-        // 1. Reading NBT data from Geyser's resource files
-        // 2. Parsing block state definitions
-        // 3. Building Java->Bedrock mappings
-        // 4. Building Bedrock->Java mappings
+        // Note: Full block mappings require loading from resources/blocks/*.json and
+        // block_palette.*.nbt files. This involves:
+        // 1. Reading NBT data from Geyser's resource files (block_palette.nbt)
+        // 2. Parsing block state definitions from blocks.json
+        // 3. Building Java->Bedrock mappings (java_to_bedrock Vec)
+        // 4. Building Bedrock->Java mappings (bedrock_to_java HashMap)
+        // See: BlockRegistryPopulator.java in Java Geyser for full loading logic.
     }
 }

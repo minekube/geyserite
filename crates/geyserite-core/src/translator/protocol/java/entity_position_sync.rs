@@ -9,33 +9,8 @@
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// Java entity position sync packet
-///
-/// Used for authoritative position synchronization, typically for vehicles
-/// or when the server needs to correct entity positions.
-#[derive(Debug, Clone)]
-pub struct ClientboundEntityPositionSyncPacket {
-    /// The entity ID
-    pub id: i32,
-    /// X position
-    pub x: f64,
-    /// Y position
-    pub y: f64,
-    /// Z position
-    pub z: f64,
-    /// Velocity X
-    pub velocity_x: f64,
-    /// Velocity Y
-    pub velocity_y: f64,
-    /// Velocity Z
-    pub velocity_z: f64,
-    /// Yaw rotation
-    pub yaw: f32,
-    /// Pitch rotation
-    pub pitch: f32,
-    /// Whether the entity is on ground
-    pub on_ground: bool,
-}
+// Re-export protocol packet for java_handler
+pub use geyserite_protocol_java::packets::ClientboundEntityPositionSyncPacket;
 
 /// Translator for Java entity position sync packets
 pub struct JavaEntityPositionSyncTranslator;

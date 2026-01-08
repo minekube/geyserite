@@ -42,6 +42,7 @@ pub struct ClientData {
 /// Operating system of the client device
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[repr(i32)]
+#[allow(non_camel_case_types)]
 pub enum DeviceOS {
     #[default]
     Unknown = 0,

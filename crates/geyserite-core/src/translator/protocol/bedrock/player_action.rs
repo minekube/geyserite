@@ -119,18 +119,47 @@ impl PacketTranslator<ServerboundPlayerActionPacket> for BedrockPlayerActionTran
                 tracing::debug!("Dimension change acknowledged");
             }
             PlayerActionType::DimensionChangeRequestOrCreativeDestroyBlock => {
-                // Creative mode block destruction or getting book from lectern
+                // Creative mode block destruction or getting book from lectern/item from item frame
                 // This was added in Bedrock 1.20.70
-                // Check if it's a lectern with book or an item frame
-                // For now, log and handle block destruction
+                //
+                // Ported from: BedrockActionTranslator.java handleCreativeBlockBreak()
+
+                let x = packet.block_position.x;
+                let y = packet.block_position.y;
+                let z = packet.block_position.z;
+
+                // First check if this is a lectern - try to retrieve book
+                if session.is_lectern_with_book(x, y, z) {
+                    session.try_retrieve_lectern_book(x, y, z);
+                    tracing::debug!("Creative mode lectern book retrieval at ({}, {}, {})", x, y, z);
+                    return;
+                }
+
+                // Check for item frame entities at this position
+                // Item frames are entities, not blocks, so we need to send an attack
+                // interaction instead of a block destroy
+                {
+                    use crate::entity::Entity;
+                    use geyserite_protocol_java::packets::serverbound::{Hand, InteractAction};
+
+                    let block_pos = crate::entity::item_frame::BlockPos::new(x, y, z);
+                    if let Some(frame) = session.item_frame_cache().read().get(&block_pos) {
+                        // Found an item frame - send attack interaction to Java server
+                        let entity_id = frame.base().entity_id();
+                        session.send_entity_interact(entity_id, InteractAction::Attack, Hand::MainHand);
+                        tracing::debug!(
+                            "Creative attack on item frame entity {} at ({}, {}, {})",
+                            entity_id, x, y, z
+                        );
+                        return;
+                    }
+                }
+
+                // No item frame found, just log the block interaction
                 tracing::debug!(
                     "Creative destroy block at ({}, {}, {})",
-                    packet.block_position.x,
-                    packet.block_position.y,
-                    packet.block_position.z
+                    x, y, z
                 );
-                // TODO: Check if lectern with book, if so send UseItemOnPacket
-                // TODO: Check if item frame, if so send InteractPacket with ATTACK
             }
             PlayerActionType::StartSneak => {
                 session.send_player_command(PlayerState::StartSneaking);
@@ -218,9 +247,33 @@ impl PacketTranslator<ServerboundPlayerActionPacket> for BedrockPlayerActionTran
                 tracing::trace!("Stop breaking block");
             }
             PlayerActionType::ContinueBreak => {
-                // Progress indicator - send to Java for timing
-                // TODO: Send block break progress
-                tracing::trace!("Crack break progress");
+                // Progress indicator - update visual break progress on Bedrock client
+                // The Java server already knows about the break from START_DIGGING
+                // We just need to send the visual update
+                use bedrock_protocol_rs::packet::{LevelEventPacket, Vector3f, level_events};
+
+                let position = Vector3f::new(
+                    packet.block_position.x as f32,
+                    packet.block_position.y as f32,
+                    packet.block_position.z as f32,
+                );
+
+                // Send block update break event
+                // The data field is (65535 / totalTicksToBreak) but we don't track break time
+                // Use a reasonable default speed that will work for most blocks
+                let update_packet = LevelEventPacket::new(
+                    level_events::BLOCK_UPDATE_BREAK,
+                    position,
+                    65535 / 20, // Roughly 1 second break time as default
+                );
+                session.send_packet(&update_packet);
+
+                tracing::trace!(
+                    "Block break progress at ({}, {}, {})",
+                    packet.block_position.x,
+                    packet.block_position.y,
+                    packet.block_position.z
+                );
             }
             PlayerActionType::Jump => {
                 // Used for statistics tracking, but not critical

@@ -8,6 +8,7 @@
 
 use std::collections::HashMap;
 
+use crate::inventory::BedrockEnchantment;
 use crate::registry::BiomeIdentifiers;
 
 /// A dimension type definition from the server
@@ -142,6 +143,41 @@ pub struct DamageType {
     pub message_id: String,
 }
 
+/// Parameters for chat type decoration
+///
+/// These specify which components are used as arguments for the translation key.
+/// Ported from: org.geysermc.mcprotocollib.protocol.data.game.chat.ChatTypeDecoration.Parameter
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ChatDecorationParameter {
+    /// The message content
+    Content,
+    /// The sender's name
+    Sender,
+    /// The target's name (for whispers)
+    Target,
+}
+
+impl ChatDecorationParameter {
+    /// Parse from string (as sent in registry data)
+    pub fn from_str(s: &str) -> Option<Self> {
+        match s.to_lowercase().as_str() {
+            "content" => Some(Self::Content),
+            "sender" => Some(Self::Sender),
+            "target" => Some(Self::Target),
+            _ => None,
+        }
+    }
+}
+
+/// A chat type decoration (formatting pattern)
+#[derive(Debug, Clone, Default)]
+pub struct ChatDecoration {
+    /// Translation key (e.g., "chat.type.text" = "<%s> %s")
+    pub translation_key: String,
+    /// Parameters used as arguments for the translation
+    pub parameters: Vec<ChatDecorationParameter>,
+}
+
 /// A chat type definition
 #[derive(Debug, Clone)]
 pub struct ChatType {
@@ -149,10 +185,10 @@ pub struct ChatType {
     pub id: String,
     /// Registry ID
     pub registry_id: i32,
-    /// Chat decoration translation key
-    pub chat_translation_key: String,
-    /// Narration decoration translation key
-    pub narration_translation_key: String,
+    /// Chat decoration (for display)
+    pub chat: ChatDecoration,
+    /// Narration decoration (for accessibility)
+    pub narration: ChatDecoration,
 }
 
 /// A trim pattern definition
@@ -196,6 +232,25 @@ pub struct EnchantmentData {
     pub max_level: i32,
     /// Description key
     pub description: String,
+    /// Corresponding Bedrock enchantment (if one exists)
+    ///
+    /// Some Java enchantments don't exist in Bedrock Edition.
+    pub bedrock_enchantment: Option<BedrockEnchantment>,
+}
+
+/// A jukebox song definition
+///
+/// Ported from: org/geysermc/geyser/level/JukeboxSong.java
+#[derive(Debug, Clone)]
+pub struct JukeboxSong {
+    /// Song identifier (e.g., "minecraft:13")
+    pub id: String,
+    /// Registry ID
+    pub registry_id: i32,
+    /// Sound event identifier (e.g., "minecraft:music_disc.13")
+    pub sound_event: String,
+    /// Description text (e.g., "C418 - 13")
+    pub description: String,
 }
 
 /// Registry cache storing server-sent registry data
@@ -235,6 +290,11 @@ pub struct RegistryCache {
     enchantments: HashMap<String, EnchantmentData>,
     /// Enchantments by registry ID
     enchantments_by_id: HashMap<i32, String>,
+
+    /// Jukebox songs by identifier
+    jukebox_songs: HashMap<String, JukeboxSong>,
+    /// Jukebox songs by registry ID
+    jukebox_songs_by_id: HashMap<i32, String>,
 }
 
 impl RegistryCache {
@@ -259,6 +319,8 @@ impl RegistryCache {
         self.trim_materials_by_id.clear();
         self.enchantments.clear();
         self.enchantments_by_id.clear();
+        self.jukebox_songs.clear();
+        self.jukebox_songs_by_id.clear();
     }
 
     // ==================== Dimension Types ====================
@@ -442,6 +504,8 @@ impl RegistryCache {
         for (id, registry_id, mut enchant) in entries {
             enchant.id = id.clone();
             enchant.registry_id = registry_id;
+            // Look up corresponding Bedrock enchantment by Java identifier
+            enchant.bedrock_enchantment = BedrockEnchantment::from_java_identifier(&id);
             self.enchantments_by_id.insert(registry_id, id.clone());
             self.enchantments.insert(id, enchant);
         }
@@ -458,6 +522,49 @@ impl RegistryCache {
         self.enchantments_by_id
             .get(&id)
             .and_then(|name| self.enchantments.get(name))
+    }
+
+    /// Get the Bedrock enchantment ID for a Java registry ID
+    ///
+    /// Returns -1 if no Bedrock equivalent exists, matching Java Geyser behavior.
+    /// Used by the enchanting table translator.
+    pub fn bedrock_enchantment_id(&self, java_registry_id: i32) -> i32 {
+        self.enchantment_by_id(java_registry_id)
+            .and_then(|e| e.bedrock_enchantment)
+            .map(|e| e.id() as i32)
+            .unwrap_or(-1)
+    }
+
+    // ==================== Jukebox Songs ====================
+
+    /// Load jukebox songs from registry entries
+    pub fn load_jukebox_songs(&mut self, entries: Vec<(String, i32, JukeboxSong)>) {
+        self.jukebox_songs.clear();
+        self.jukebox_songs_by_id.clear();
+        for (id, registry_id, mut song) in entries {
+            song.id = id.clone();
+            song.registry_id = registry_id;
+            self.jukebox_songs_by_id.insert(registry_id, id.clone());
+            self.jukebox_songs.insert(id, song);
+        }
+        tracing::debug!("Loaded {} jukebox songs", self.jukebox_songs.len());
+    }
+
+    /// Get a jukebox song by identifier
+    pub fn jukebox_song(&self, id: &str) -> Option<&JukeboxSong> {
+        self.jukebox_songs.get(id)
+    }
+
+    /// Get a jukebox song by registry ID
+    pub fn jukebox_song_by_id(&self, id: i32) -> Option<&JukeboxSong> {
+        self.jukebox_songs_by_id
+            .get(&id)
+            .and_then(|name| self.jukebox_songs.get(name))
+    }
+
+    /// Get all jukebox songs
+    pub fn jukebox_songs(&self) -> &HashMap<String, JukeboxSong> {
+        &self.jukebox_songs
     }
 }
 

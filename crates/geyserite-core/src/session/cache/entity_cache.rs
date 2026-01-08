@@ -6,43 +6,80 @@
 //! Each session has its own EntityCache to handle entities that may only
 //! be visible to that player (e.g., vanished players).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use parking_lot::RwLock;
 use uuid::Uuid;
 
-use crate::entity::{Entity, EntityBase, PlayerEntity, Vec3f};
+use crate::entity::{Entity, EntityBase, JavaEntityType, PlayerEntity, Vec3f};
+use crate::session::GeyserSession;
 
 /// A generic cached entity that can represent any entity type
 pub struct CachedEntity {
     /// The underlying entity base
     base: EntityBase,
-    /// Entity type identifier
-    entity_type: String,
+    /// Entity type identifier (string for Bedrock)
+    bedrock_type: &'static str,
+    /// Java entity type (for metadata translation)
+    java_type: Option<JavaEntityType>,
 }
 
 impl CachedEntity {
     /// Create a new cached entity
-    pub fn new(geyser_id: u64, entity_type: impl Into<String>) -> Self {
+    pub fn new(geyser_id: u64, bedrock_type: &'static str) -> Self {
         Self {
             base: EntityBase::new(geyser_id),
-            entity_type: entity_type.into(),
+            bedrock_type,
+            java_type: None,
         }
     }
 
     /// Create with position
-    pub fn with_position(geyser_id: u64, entity_type: impl Into<String>, position: Vec3f) -> Self {
+    pub fn with_position(geyser_id: u64, bedrock_type: &'static str, position: Vec3f) -> Self {
         Self {
             base: EntityBase::with_position(geyser_id, position),
-            entity_type: entity_type.into(),
+            bedrock_type,
+            java_type: None,
         }
     }
 
-    /// Get entity type
-    pub fn entity_type(&self) -> &str {
-        &self.entity_type
+    /// Create with Java entity type
+    pub fn with_java_type(
+        geyser_id: u64,
+        bedrock_type: &'static str,
+        java_type: JavaEntityType,
+    ) -> Self {
+        Self {
+            base: EntityBase::new(geyser_id),
+            bedrock_type,
+            java_type: Some(java_type),
+        }
+    }
+
+    /// Create with position and Java entity type
+    pub fn with_position_and_type(
+        geyser_id: u64,
+        bedrock_type: &'static str,
+        position: Vec3f,
+        java_type: JavaEntityType,
+    ) -> Self {
+        Self {
+            base: EntityBase::with_position(geyser_id, position),
+            bedrock_type,
+            java_type: Some(java_type),
+        }
+    }
+
+    /// Get entity type (Bedrock identifier)
+    pub fn entity_type(&self) -> &'static str {
+        self.bedrock_type
+    }
+
+    /// Set the Java entity type (for metadata translation)
+    pub fn set_java_type(&mut self, java_type: JavaEntityType) {
+        self.java_type = Some(java_type);
     }
 }
 
@@ -52,9 +89,11 @@ impl Entity for CachedEntity {
     }
 
     fn bedrock_entity_type(&self) -> &'static str {
-        // We can't return a reference to self.entity_type due to lifetime issues
-        // This is a simplified version - in production we'd use an enum
-        "minecraft:entity"
+        self.bedrock_type
+    }
+
+    fn java_entity_type(&self) -> Option<JavaEntityType> {
+        self.java_type
     }
 }
 
@@ -75,8 +114,20 @@ pub struct EntityCache {
     /// Player entities by UUID (for player list)
     player_entities: RwLock<HashMap<Uuid, Arc<PlayerEntity>>>,
 
+    /// IDs of entities that need per-tick updates
+    ///
+    /// Ported from: Java's EntityCache.tickableEntities list
+    /// Entities are added when spawned if is_tickable() returns true.
+    tickable_entity_ids: RwLock<HashSet<u64>>,
+
     /// Next Geyser entity ID (atomic for thread safety)
     next_geyser_id: AtomicU64,
+
+    /// The vehicle the player is currently riding (Geyser ID)
+    ///
+    /// Ported from: Java's PlayerEntity.vehicle field
+    /// Set when player mounts a vehicle via SetPassengersPacket
+    player_vehicle_geyser_id: RwLock<Option<u64>>,
 }
 
 impl EntityCache {
@@ -86,9 +137,23 @@ impl EntityCache {
             java_to_geyser_id: RwLock::new(HashMap::new()),
             geyser_to_java_id: RwLock::new(HashMap::new()),
             player_entities: RwLock::new(HashMap::new()),
+            tickable_entity_ids: RwLock::new(HashSet::new()),
             // Start at 2 - 1 is reserved for the session player
             next_geyser_id: AtomicU64::new(2),
+            player_vehicle_geyser_id: RwLock::new(None),
         }
+    }
+
+    /// Get the Geyser ID of the vehicle the player is currently riding
+    pub fn player_vehicle_geyser_id(&self) -> Option<u64> {
+        *self.player_vehicle_geyser_id.read()
+    }
+
+    /// Set the vehicle the player is riding
+    ///
+    /// Called when the player mounts/dismounts a vehicle
+    pub fn set_player_vehicle(&self, vehicle_id: Option<u64>) {
+        *self.player_vehicle_geyser_id.write() = vehicle_id;
     }
 
     /// Generate a new Geyser entity ID
@@ -118,11 +183,55 @@ impl EntityCache {
 
     /// Spawn an entity - caches it and marks as valid
     ///
-    /// Returns true if the entity was spawned
+    /// Returns true if the entity was spawned.
+    /// If the entity is tickable, it's added to the tick list.
+    ///
+    /// Note: This version does NOT register with the scoreboard. Use
+    /// `spawn_entity_with_scoreboard` when you have access to the scoreboard.
     pub fn spawn_entity(&self, entity: Arc<dyn Entity>) -> bool {
+        self.spawn_entity_with_scoreboard(entity, None)
+    }
+
+    /// Spawn an entity with optional scoreboard registration
+    ///
+    /// Ported from: Java's EntityCache.spawnEntity() which also calls scoreboard.entityRegistered().
+    /// If a scoreboard is provided, the entity is registered for team tracking.
+    ///
+    /// Returns true if the entity was spawned.
+    pub fn spawn_entity_with_scoreboard(
+        &self,
+        entity: Arc<dyn Entity>,
+        scoreboard: Option<&super::scoreboard::Scoreboard>,
+    ) -> bool {
         if self.cache_entity(entity.clone()) {
-            // TODO: Register with scoreboard
+            // Register with scoreboard for team tracking (before spawn for metadata combining)
+            if let Some(sb) = scoreboard {
+                if let Some(team_info) = sb.entity_registered(
+                    entity.team_identifier().as_deref(),
+                    entity.geyser_id(),
+                ) {
+                    // Update entity nametag with team formatting before spawn
+                    // so the formatted name is included in the initial metadata
+                    let base_name = entity.base().nametag();
+                    if !base_name.is_empty() {
+                        let formatted_name = team_info.format_name(&base_name);
+                        entity.base().set_nametag(formatted_name);
+                        tracing::trace!(
+                            "Applied team formatting to entity {}: {}",
+                            entity.geyser_id(),
+                            base_name
+                        );
+                    }
+                }
+            }
+
             entity.spawn();
+
+            // If entity is tickable, add to tick list
+            if entity.is_tickable() {
+                self.tickable_entity_ids.write().insert(entity.geyser_id());
+            }
+
             true
         } else {
             false
@@ -130,20 +239,64 @@ impl EntityCache {
     }
 
     /// Remove an entity by Java ID
+    ///
+    /// Note: This version does NOT unregister from the scoreboard. Use
+    /// `remove_entity_by_java_id_with_scoreboard` when you have access to the scoreboard.
     pub fn remove_entity_by_java_id(&self, java_id: i32) -> Option<Arc<dyn Entity>> {
+        self.remove_entity_by_java_id_with_scoreboard(java_id, None)
+    }
+
+    /// Remove an entity by Java ID with optional scoreboard unregistration
+    ///
+    /// Ported from: Java's EntityCache.removeEntity() which also calls scoreboard.entityRemoved().
+    pub fn remove_entity_by_java_id_with_scoreboard(
+        &self,
+        java_id: i32,
+        scoreboard: Option<&super::scoreboard::Scoreboard>,
+    ) -> Option<Arc<dyn Entity>> {
         let geyser_id = self.java_to_geyser_id.write().remove(&java_id)?;
         self.geyser_to_java_id.write().remove(&geyser_id);
         let entity = self.entities.write().remove(&geyser_id)?;
         entity.despawn();
+
+        // Unregister from scoreboard
+        if let Some(sb) = scoreboard {
+            sb.entity_removed(entity.team_identifier().as_deref(), geyser_id);
+        }
+
+        // Remove from tickable list if present
+        self.tickable_entity_ids.write().remove(&geyser_id);
+
         Some(entity)
     }
 
     /// Remove an entity by Geyser ID
+    ///
+    /// Note: This version does NOT unregister from the scoreboard. Use
+    /// `remove_entity_by_geyser_id_with_scoreboard` when you have access to the scoreboard.
     pub fn remove_entity_by_geyser_id(&self, geyser_id: u64) -> Option<Arc<dyn Entity>> {
+        self.remove_entity_by_geyser_id_with_scoreboard(geyser_id, None)
+    }
+
+    /// Remove an entity by Geyser ID with optional scoreboard unregistration
+    pub fn remove_entity_by_geyser_id_with_scoreboard(
+        &self,
+        geyser_id: u64,
+        scoreboard: Option<&super::scoreboard::Scoreboard>,
+    ) -> Option<Arc<dyn Entity>> {
         let java_id = self.geyser_to_java_id.write().remove(&geyser_id)?;
         self.java_to_geyser_id.write().remove(&java_id);
         let entity = self.entities.write().remove(&geyser_id)?;
         entity.despawn();
+
+        // Unregister from scoreboard
+        if let Some(sb) = scoreboard {
+            sb.entity_removed(entity.team_identifier().as_deref(), geyser_id);
+        }
+
+        // Remove from tickable list if present
+        self.tickable_entity_ids.write().remove(&geyser_id);
+
         Some(entity)
     }
 
@@ -191,15 +344,46 @@ impl EntityCache {
     ///
     /// This stores the player in both the general entity cache and the
     /// player-specific cache for UUID lookup.
+    ///
+    /// Note: This version does NOT register with the scoreboard. Use
+    /// `add_player_entity_with_scoreboard` when you have access to the scoreboard.
     pub fn add_player_entity(&self, player: Arc<PlayerEntity>) {
+        self.add_player_entity_with_scoreboard(player, None);
+    }
+
+    /// Add a player entity to the cache with optional scoreboard registration
+    ///
+    /// Ported from: Java's EntityCache.addPlayerEntity() which also calls scoreboard.playerRegistered().
+    pub fn add_player_entity_with_scoreboard(
+        &self,
+        player: Arc<PlayerEntity>,
+        scoreboard: Option<&super::scoreboard::Scoreboard>,
+    ) {
         let uuid = player.uuid();
         let geyser_id = player.geyser_id();
+
+        // Check if player already exists (putIfAbsent behavior)
+        {
+            let players = self.player_entities.read();
+            if players.contains_key(&uuid) {
+                return;
+            }
+        }
 
         // Add to player entities map
         self.player_entities.write().insert(uuid, player.clone());
 
         // Also add to general entity map for ID lookups
-        self.entities.write().insert(geyser_id, player as Arc<dyn Entity>);
+        self.entities
+            .write()
+            .insert(geyser_id, player.clone() as Arc<dyn Entity>);
+
+        // Register with scoreboard for team tracking
+        if let Some(sb) = scoreboard {
+            if let Some(username) = player.username() {
+                sb.player_registered(&username, geyser_id);
+            }
+        }
     }
 
     /// Get a player entity by UUID
@@ -210,12 +394,33 @@ impl EntityCache {
     /// Remove a player entity by UUID
     ///
     /// Returns the removed player entity if found.
+    ///
+    /// Note: This version does NOT unregister from the scoreboard. Use
+    /// `remove_player_entity_with_scoreboard` when you have access to the scoreboard.
     pub fn remove_player_entity(&self, uuid: &Uuid) -> Option<Arc<PlayerEntity>> {
+        self.remove_player_entity_with_scoreboard(uuid, None)
+    }
+
+    /// Remove a player entity by UUID with optional scoreboard unregistration
+    ///
+    /// Ported from: Java's EntityCache.removePlayerEntity() which also calls scoreboard.playerRemoved().
+    pub fn remove_player_entity_with_scoreboard(
+        &self,
+        uuid: &Uuid,
+        scoreboard: Option<&super::scoreboard::Scoreboard>,
+    ) -> Option<Arc<PlayerEntity>> {
         let player = self.player_entities.write().remove(uuid)?;
         let geyser_id = player.geyser_id();
 
         // Also remove from general entity map
         self.entities.write().remove(&geyser_id);
+
+        // Unregister from scoreboard
+        if let Some(sb) = scoreboard {
+            if let Some(username) = player.username() {
+                sb.player_removed(&username, geyser_id);
+            }
+        }
 
         // Don't remove from ID mappings - the entity wasn't spawned via cache_entity
         // The player entity spawning happens separately from the general entity spawn flow
@@ -249,6 +454,7 @@ impl EntityCache {
         self.java_to_geyser_id.write().clear();
         self.geyser_to_java_id.write().clear();
         self.player_entities.write().clear();
+        self.tickable_entity_ids.write().clear();
     }
 
     /// Clear only player entities (used during configuration phase transition)
@@ -307,6 +513,9 @@ impl EntityCache {
                 let java_id = entity.entity_id();
                 self.java_to_geyser_id.write().remove(&java_id);
                 self.geyser_to_java_id.write().remove(&geyser_id);
+
+                // Remove from tickable list
+                self.tickable_entity_ids.write().remove(&geyser_id);
             }
         }
 
@@ -314,18 +523,45 @@ impl EntityCache {
     }
 
     /// Remove all boss bars
+    ///
+    /// Note: Boss bars are now managed by BossBarCache, not EntityCache.
+    /// Use session.boss_bar_cache() to access boss bars.
+    #[deprecated(note = "Use BossBarCache instead")]
     pub fn remove_all_boss_bars(&self) {
-        // TODO: Implement boss bar removal when boss bars are added
+        // Boss bars are now managed by BossBarCache
+        // This method is kept for backwards compatibility
     }
 
     /// Tick all tickable entities
     ///
-    /// Currently a no-op. Entity ticking would be needed for:
-    /// - ItemFrame/Painting visibility updates
-    /// - Armor stand pose animations
-    /// Most entities are updated via Java protocol packets rather than ticking.
-    pub fn tick(&self) {
-        // No-op: entity updates come from Java server packets
+    /// Ported from: Java's GeyserSession.tick() entity loop
+    /// Called each game tick to update tickable entities like items and projectiles.
+    ///
+    /// Parameters:
+    /// - `session`: The session reference for sending packets
+    /// - `game_should_update`: Whether the game is not frozen (tick() is called)
+    pub fn tick_entities(&self, session: &GeyserSession, game_should_update: bool) {
+        // Get tickable entity IDs (copy to avoid holding lock during tick)
+        let tickable_ids: Vec<u64> = self.tickable_entity_ids.read().iter().copied().collect();
+
+        // Tick each entity
+        let entities = self.entities.read();
+        for geyser_id in tickable_ids {
+            if let Some(entity) = entities.get(&geyser_id) {
+                // draw_tick() is called every tick regardless of frozen state
+                entity.draw_tick(session);
+
+                // tick() is only called when game is not frozen
+                if game_should_update {
+                    entity.tick(session);
+                }
+            }
+        }
+    }
+
+    /// Get the number of tickable entities
+    pub fn tickable_count(&self) -> usize {
+        self.tickable_entity_ids.read().len()
     }
 }
 

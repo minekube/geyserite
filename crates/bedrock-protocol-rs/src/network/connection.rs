@@ -243,8 +243,21 @@ impl Connection {
     }
 
     /// Close the connection with a disconnect reason
-    pub async fn disconnect(&self, _reason: &str) {
-        // TODO: Send disconnect packet before closing
+    pub async fn disconnect(&self, reason: &str) {
+        use crate::packet::{DisconnectFailReason, DisconnectPacket};
+
+        // Send disconnect packet before closing
+        let disconnect = DisconnectPacket {
+            reason: DisconnectFailReason::Kicked,
+            message_skipped: false,
+            kick_message: reason.to_string(),
+            filtered_message: String::new(),
+        };
+
+        if let Err(e) = self.send(&disconnect).await {
+            debug!("Failed to send disconnect packet: {:?}", e);
+        }
+
         self.close().await;
     }
 

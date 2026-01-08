@@ -16,134 +16,61 @@ use bedrock_protocol_rs::packet::{
     MapOrigin,
 };
 
-/// Map icon types from Java
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MapIconType {
-    /// White arrow (player)
-    WhiteArrow = 0,
-    /// Green arrow
-    GreenArrow = 1,
-    /// Red arrow
-    RedArrow = 2,
-    /// Blue arrow
-    BlueArrow = 3,
-    /// White cross
-    WhiteCross = 4,
-    /// Red pointer
-    RedPointer = 5,
-    /// White circle
-    WhiteCircle = 6,
-    /// Small white circle
-    SmallWhiteCircle = 7,
-    /// Mansion
-    Mansion = 8,
-    /// Monument
-    Monument = 9,
-    /// Banner white
-    BannerWhite = 10,
-    /// Other icon type
-    Other = 255,
-}
+// Re-export protocol packet and types for java_handler
+pub use geyserite_protocol_java::packets::{
+    ClientboundMapItemDataPacket, MapData, MapIcon, MapIconType,
+};
 
-impl MapIconType {
-    /// Convert from Java icon type ID
-    pub fn from_id(id: i32) -> Self {
-        match id {
-            0 => Self::WhiteArrow,
-            1 => Self::GreenArrow,
-            2 => Self::RedArrow,
-            3 => Self::BlueArrow,
-            4 => Self::WhiteCross,
-            5 => Self::RedPointer,
-            6 => Self::WhiteCircle,
-            7 => Self::SmallWhiteCircle,
-            8 => Self::Mansion,
-            9 => Self::Monument,
-            10 => Self::BannerWhite,
-            _ => Self::Other,
-        }
-    }
-
-    /// Convert to Bedrock decoration type ID
-    pub fn to_bedrock_id(&self) -> u8 {
-        match self {
-            Self::WhiteArrow => 0,  // MarkerWhite
-            Self::GreenArrow => 1,  // MarkerGreen
-            Self::RedArrow => 2,    // MarkerRed
-            Self::BlueArrow => 3,   // MarkerBlue
-            Self::WhiteCross => 4,  // XWhite
-            Self::RedPointer => 5,  // TriangleRed
-            Self::WhiteCircle => 6, // SquareWhite
-            Self::SmallWhiteCircle => 7, // SmallSquareWhite
-            Self::Mansion => 8,     // Mansion
-            Self::Monument => 9,    // Monument
-            Self::BannerWhite => 0, // MarkerWhite
-            Self::Other => 0,       // MarkerWhite
-        }
-    }
-
-    /// Get ARGB color for this icon type
-    pub fn to_argb(&self) -> u32 {
-        match self {
-            Self::WhiteArrow => 0xFFFFFFFF,  // White
-            Self::GreenArrow => 0xFF00FF00,  // Green
-            Self::RedArrow => 0xFFFF0000,    // Red
-            Self::BlueArrow => 0xFF0000FF,   // Blue
-            Self::WhiteCross => 0xFFFFFFFF,  // White
-            Self::RedPointer => 0xFFFF0000,  // Red
-            Self::WhiteCircle => 0xFFFFFFFF, // White
-            Self::SmallWhiteCircle => 0xFFFFFFFF,
-            Self::Mansion => 0xFFFF5500,     // Orange-brown
-            Self::Monument => 0xFF00FFFF,   // Cyan
-            Self::BannerWhite => 0xFFFFFFFF,
-            Self::Other => 0xFFFFFFFF,
-        }
+/// Convert MapIconType to Bedrock decoration type ID
+fn icon_type_to_bedrock_id(icon_type: MapIconType) -> u8 {
+    match icon_type {
+        MapIconType::WhiteArrow => 0,  // MarkerWhite
+        MapIconType::GreenArrow => 1,  // MarkerGreen
+        MapIconType::RedArrow => 2,    // MarkerRed
+        MapIconType::BlueArrow => 3,   // MarkerBlue
+        MapIconType::WhiteCross => 4,  // XWhite
+        MapIconType::RedPointer => 5,  // TriangleRed
+        MapIconType::WhiteCircle => 6, // SquareWhite
+        MapIconType::SmallWhiteCircle => 7, // SmallSquareWhite
+        MapIconType::Mansion => 8,     // Mansion
+        MapIconType::Temple => 9,      // Monument
+        MapIconType::WhiteBanner => 0, // MarkerWhite
+        _ => 0, // Default to MarkerWhite for other banner types and new icons
     }
 }
 
-/// A map icon/decoration
-#[derive(Debug, Clone)]
-pub struct MapIcon {
-    /// Icon type
-    pub icon_type: MapIconType,
-    /// X position on map (-128 to 127)
-    pub x: i8,
-    /// Z position on map (-128 to 127)
-    pub z: i8,
-    /// Rotation (0-15)
-    pub rotation: i8,
-    /// Optional display name
-    pub display_name: Option<String>,
-}
-
-/// Map pixel data
-#[derive(Debug, Clone)]
-pub struct MapData {
-    /// X offset
-    pub x: i32,
-    /// Y offset
-    pub y: i32,
-    /// Width of data
-    pub columns: i32,
-    /// Height of data
-    pub rows: i32,
-    /// Color data (palette indices)
-    pub data: Vec<u8>,
-}
-
-/// Java map item data packet
-#[derive(Debug, Clone)]
-pub struct ClientboundMapItemDataPacket {
-    /// Map ID
-    pub map_id: i32,
-    /// Map scale (0-4)
-    pub scale: i8,
-    /// Whether the map is locked
-    pub locked: bool,
-    /// Map icons
-    pub icons: Vec<MapIcon>,
-    /// Optional map data (pixel colors)
-    pub data: Option<MapData>,
+/// Get ARGB color for an icon type
+fn icon_type_to_argb(icon_type: MapIconType) -> u32 {
+    match icon_type {
+        MapIconType::WhiteArrow => 0xFFFFFFFF,  // White
+        MapIconType::GreenArrow => 0xFF00FF00,  // Green
+        MapIconType::RedArrow => 0xFFFF0000,    // Red
+        MapIconType::BlueArrow => 0xFF0000FF,   // Blue
+        MapIconType::WhiteCross => 0xFFFFFFFF,  // White
+        MapIconType::RedPointer => 0xFFFF0000,  // Red
+        MapIconType::WhiteCircle => 0xFFFFFFFF, // White
+        MapIconType::SmallWhiteCircle => 0xFFFFFFFF,
+        MapIconType::Mansion => 0xFFFF5500,    // Orange-brown
+        MapIconType::Temple => 0xFF00FFFF,     // Cyan
+        MapIconType::TreasureMarker => 0xFFFF0000, // Red
+        MapIconType::WhiteBanner => 0xFFFFFFFF,
+        MapIconType::OrangeBanner => 0xFFFF8000,
+        MapIconType::MagentaBanner => 0xFFFF00FF,
+        MapIconType::LightBlueBanner => 0xFF00AAFF,
+        MapIconType::YellowBanner => 0xFFFFFF00,
+        MapIconType::LimeBanner => 0xFF00FF00,
+        MapIconType::PinkBanner => 0xFFFF88AA,
+        MapIconType::GrayBanner => 0xFF808080,
+        MapIconType::LightGrayBanner => 0xFFC0C0C0,
+        MapIconType::CyanBanner => 0xFF00FFFF,
+        MapIconType::PurpleBanner => 0xFF8800FF,
+        MapIconType::BlueBanner => 0xFF0000FF,
+        MapIconType::BrownBanner => 0xFF804000,
+        MapIconType::GreenBanner => 0xFF008000,
+        MapIconType::RedBanner => 0xFFFF0000,
+        MapIconType::BlackBanner => 0xFF000000,
+        _ => 0xFFFFFFFF, // Default white for villages and other new icons
+    }
 }
 
 /// Translator for Java map item data packets
@@ -166,10 +93,10 @@ impl PacketTranslator<ClientboundMapItemDataPacket> for JavaMapItemDataTranslato
 
         // Process map pixel data if present
         if let Some(ref data) = packet.data {
-            bedrock_packet.x_offset = data.x;
-            bedrock_packet.y_offset = data.y;
-            bedrock_packet.width = data.columns;
-            bedrock_packet.height = data.rows;
+            bedrock_packet.x_offset = data.x as i32;
+            bedrock_packet.y_offset = data.y as i32;
+            bedrock_packet.width = data.columns as i32;
+            bedrock_packet.height = data.rows as i32;
 
             // Convert Java map colors (palette indices) to ABGR colors for Bedrock
             bedrock_packet.colors = data
@@ -192,8 +119,8 @@ impl PacketTranslator<ClientboundMapItemDataPacket> for JavaMapItemDataTranslato
         // Process map icons/decorations
         // Bedrock needs an entity id to display an icon
         for (id, icon) in packet.icons.iter().enumerate() {
-            let bedrock_icon_type = icon.icon_type.to_bedrock_id();
-            let icon_color = icon.icon_type.to_argb();
+            let bedrock_icon_type = icon_type_to_bedrock_id(icon.icon_type);
+            let icon_color = icon_type_to_argb(icon.icon_type);
 
             // Add tracked object for this decoration
             bedrock_packet.tracked_objects.push(

@@ -8,6 +8,7 @@
 
 use geyserite_api::GeyserConnection;
 use crate::session::GeyserSession;
+use crate::text::MinecraftLocale;
 
 /// Minecraft color code escape character (section sign)
 pub const COLOR_ESCAPE: char = '\u{00A7}';
@@ -108,13 +109,13 @@ fn component_to_string(value: &serde_json::Value, locale: &str) -> String {
             if let Some(serde_json::Value::String(text)) = obj.get("text") {
                 result.push_str(text);
             } else if let Some(serde_json::Value::String(key)) = obj.get("translate") {
-                // Handle translatable components
-                // In a full implementation, this would look up translations
-                // For now, just use the key or fallback
+                // Handle translatable components - look up from MinecraftLocale
+                // and substitute "with" arguments, falling back to explicit "fallback" if provided
                 if let Some(serde_json::Value::String(fallback)) = obj.get("fallback") {
+                    // Explicit fallback takes priority (used when server knows translation may be missing)
                     result.push_str(fallback);
                 } else {
-                    // Try to format with "with" arguments if present
+                    // Look up translation from MinecraftLocale with argument substitution
                     let formatted = format_translate_key(key, obj.get("with"), locale);
                     result.push_str(&formatted);
                 }
@@ -142,66 +143,70 @@ fn component_to_string(value: &serde_json::Value, locale: &str) -> String {
 /// Handles patterns like "disconnect.timeout" -> "Connection timed out"
 /// or "commands.message.display.incoming" with %s placeholders
 fn format_translate_key(key: &str, with: Option<&serde_json::Value>, locale: &str) -> String {
-    // Common translation keys
-    // TODO: Full implementation would load from language files (resources/languages/*.json)
-    // and support all locales with fallback to en_US. See Geyser's MinecraftLocale.java
-    let base_text = match key {
-        // Disconnect messages
-        "disconnect.timeout" => "Connection timed out",
-        "disconnect.endOfStream" => "End of stream",
-        "disconnect.overflow" => "Buffer overflow",
-        "disconnect.genericReason" => "Disconnected",
-        "disconnect.loginFailed" => "Login failed",
-        "disconnect.kicked" => "Kicked by an operator",
-        "disconnect.disconnected" => "Disconnected",
-        "multiplayer.disconnect.banned" => "You are banned from this server",
-        "multiplayer.disconnect.kicked" => "Kicked by an operator",
-        "multiplayer.disconnect.flying" => "Flying is not enabled on this server",
-        "multiplayer.disconnect.invalid_entity_attacked" => "Attacking an invalid entity",
-        "multiplayer.disconnect.server_shutdown" => "Server closed",
-        "multiplayer.disconnect.not_whitelisted" => "You are not whitelisted on this server",
-        "multiplayer.disconnect.server_full" => "The server is full!",
-        "multiplayer.disconnect.outdated_client" => "Outdated client!",
-        "multiplayer.disconnect.outdated_server" => "Outdated server!",
-        "multiplayer.disconnect.incompatible" => "Incompatible client!",
-        "multiplayer.disconnect.duplicate_login" => "You logged in from another location",
+    // First try to get from the loaded Minecraft locale
+    let base_text = if let Some(translated) = MinecraftLocale::get_locale_string_if_present(key, locale) {
+        translated
+    } else {
+        // Fall back to common hardcoded keys for critical messages
+        // (useful when locale files haven't been loaded yet)
+        match key {
+            // Disconnect messages
+            "disconnect.timeout" => "Connection timed out".to_string(),
+            "disconnect.endOfStream" => "End of stream".to_string(),
+            "disconnect.overflow" => "Buffer overflow".to_string(),
+            "disconnect.genericReason" => "Disconnected".to_string(),
+            "disconnect.loginFailed" => "Login failed".to_string(),
+            "disconnect.kicked" => "Kicked by an operator".to_string(),
+            "disconnect.disconnected" => "Disconnected".to_string(),
+            "multiplayer.disconnect.banned" => "You are banned from this server".to_string(),
+            "multiplayer.disconnect.kicked" => "Kicked by an operator".to_string(),
+            "multiplayer.disconnect.flying" => "Flying is not enabled on this server".to_string(),
+            "multiplayer.disconnect.invalid_entity_attacked" => "Attacking an invalid entity".to_string(),
+            "multiplayer.disconnect.server_shutdown" => "Server closed".to_string(),
+            "multiplayer.disconnect.not_whitelisted" => "You are not whitelisted on this server".to_string(),
+            "multiplayer.disconnect.server_full" => "The server is full!".to_string(),
+            "multiplayer.disconnect.outdated_client" => "Outdated client!".to_string(),
+            "multiplayer.disconnect.outdated_server" => "Outdated server!".to_string(),
+            "multiplayer.disconnect.incompatible" => "Incompatible client!".to_string(),
+            "multiplayer.disconnect.duplicate_login" => "You logged in from another location".to_string(),
 
-        // Death messages
-        "death.attack.player" => "%s was slain by %s",
-        "death.attack.mob" => "%s was slain by %s",
-        "death.attack.arrow" => "%s was shot by %s",
-        "death.attack.explosion" => "%s was blown up by %s",
-        "death.attack.explosion.player" => "%s was blown up by %s",
-        "death.attack.fall" => "%s hit the ground too hard",
-        "death.attack.outOfWorld" => "%s fell out of the world",
-        "death.attack.drown" => "%s drowned",
-        "death.attack.lava" => "%s tried to swim in lava",
-        "death.attack.onFire" => "%s burned to death",
-        "death.attack.inFire" => "%s went up in flames",
-        "death.attack.starve" => "%s starved to death",
-        "death.attack.cactus" => "%s was pricked to death",
-        "death.attack.generic" => "%s died",
-        "death.fell.accident.generic" => "%s fell from a high place",
+            // Death messages
+            "death.attack.player" => "%s was slain by %s".to_string(),
+            "death.attack.mob" => "%s was slain by %s".to_string(),
+            "death.attack.arrow" => "%s was shot by %s".to_string(),
+            "death.attack.explosion" => "%s was blown up by %s".to_string(),
+            "death.attack.explosion.player" => "%s was blown up by %s".to_string(),
+            "death.attack.fall" => "%s hit the ground too hard".to_string(),
+            "death.attack.outOfWorld" => "%s fell out of the world".to_string(),
+            "death.attack.drown" => "%s drowned".to_string(),
+            "death.attack.lava" => "%s tried to swim in lava".to_string(),
+            "death.attack.onFire" => "%s burned to death".to_string(),
+            "death.attack.inFire" => "%s went up in flames".to_string(),
+            "death.attack.starve" => "%s starved to death".to_string(),
+            "death.attack.cactus" => "%s was pricked to death".to_string(),
+            "death.attack.generic" => "%s died".to_string(),
+            "death.fell.accident.generic" => "%s fell from a high place".to_string(),
 
-        // Chat messages
-        "chat.type.text" => "<%s> %s",
-        "chat.type.announcement" => "[%s] %s",
-        "chat.type.emote" => "* %s %s",
-        "commands.message.display.incoming" => "%s whispers to you: %s",
-        "commands.message.display.outgoing" => "You whisper to %s: %s",
-        "sleep.skipping_night" => "Sleeping through the night",
+            // Chat messages
+            "chat.type.text" => "<%s> %s".to_string(),
+            "chat.type.announcement" => "[%s] %s".to_string(),
+            "chat.type.emote" => "* %s %s".to_string(),
+            "commands.message.display.incoming" => "%s whispers to you: %s".to_string(),
+            "commands.message.display.outgoing" => "You whisper to %s: %s".to_string(),
+            "sleep.skipping_night" => "Sleeping through the night".to_string(),
 
-        // Game events
-        "multiplayer.player.joined" => "%s joined the game",
-        "multiplayer.player.left" => "%s left the game",
+            // Game events
+            "multiplayer.player.joined" => "%s joined the game".to_string(),
+            "multiplayer.player.left" => "%s left the game".to_string(),
 
-        // If not found, use the key itself
-        _ => key,
+            // If not found, use the key itself
+            _ => key.to_string(),
+        }
     };
 
     // If we have "with" arguments, substitute them
     if let Some(serde_json::Value::Array(args)) = with {
-        let mut result = base_text.to_string();
+        let mut result = base_text;
         for (i, arg) in args.iter().enumerate() {
             let arg_str = component_to_string(arg, locale);
             // Replace %s or %1$s style placeholders
@@ -211,7 +216,7 @@ fn format_translate_key(key: &str, with: Option<&serde_json::Value>, locale: &st
         }
         result
     } else {
-        base_text.to_string()
+        base_text
     }
 }
 
@@ -276,6 +281,29 @@ pub fn convert_message_or_default(message: Option<&str>, locale: &str) -> String
         Some(msg) if !msg.is_empty() => convert_message(msg, locale),
         _ => " ".to_string(), // Empty space for truly empty titles
     }
+}
+
+/// Get a translation for a translation key
+///
+/// Returns the translated string for the given key and locale.
+/// If no translation is found, returns the key itself.
+///
+/// This is used for simple translation lookups where no argument
+/// substitution is needed (the caller handles that separately).
+pub fn get_translation(key: &str, locale: &str) -> String {
+    MinecraftLocale::get_locale_string_if_present(key, locale).unwrap_or_else(|| {
+        // Common chat type translations (fallbacks for when locale isn't loaded)
+        match key {
+            "chat.type.text" => "<%s> %s".to_string(),
+            "chat.type.announcement" => "[%s] %s".to_string(),
+            "chat.type.emote" => "* %s %s".to_string(),
+            "chat.type.team.text" => "<%s> [%s] %s".to_string(),
+            "chat.type.team.sent" => "-> %s: %s".to_string(),
+            "commands.message.display.incoming" => "%s whispers to you: %s".to_string(),
+            "commands.message.display.outgoing" => "You whisper to %s: %s".to_string(),
+            _ => key.to_string(),
+        }
+    })
 }
 
 /// Convert a message with legacy formatting codes to plain text
@@ -359,9 +387,15 @@ pub fn normalize_space(string: &str) -> String {
 ///
 /// Returns true if the message exceeds the maximum allowed length.
 /// If too long, sends a localized warning message to the player.
+///
+/// Based on Java's MessageTranslator.isTooLong() which uses:
+/// GeyserLocale.getPlayerLocaleString("geyser.chat.too_long", session.locale())
+///
+/// Java Geyser uses GeyserLocale.getPlayerLocaleString("geyser.chat.too_long", session.locale())
+/// for proper localization. Currently uses English hardcoded message.
 pub fn is_too_long(message: &str, session: &GeyserSession) -> bool {
     if message.len() > MAX_MESSAGE_LENGTH {
-        // TODO: Use proper localization
+        // GeyserLocale.getPlayerLocaleString() returns localized message from language files
         let warning = format!(
             "Your message is too long! ({} > {} characters)",
             message.len(),
@@ -428,6 +462,13 @@ impl MessageTranslator {
 
         // Use the existing convert_message function
         convert_message(json, "en_US")
+    }
+
+    /// Convert a message to plain text by stripping formatting codes
+    ///
+    /// Delegates to the standalone `convert_to_plain_text` function.
+    pub fn convert_to_plain_text(message: &str) -> String {
+        convert_to_plain_text(message)
     }
 }
 

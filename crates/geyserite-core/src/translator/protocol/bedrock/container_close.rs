@@ -98,9 +98,9 @@ impl PacketTranslator<ContainerClosePacket> for BedrockContainerCloseTranslator 
             if let Some(ref holder) = *holder {
                 // Check if this is a merchant inventory (always uses -1)
                 // or if we need to retry opening the virtual inventory
-                let holder_bedrock_id = holder.java_id(); // TODO: Use bedrock_id once added
+                let holder_bedrock_id = holder.bedrock_id();
 
-                if session.pending_bedrock_inventory_id() == holder_bedrock_id {
+                if session.pending_or_current_bedrock_inventory_id() == holder_bedrock_id {
                     // Virtual inventory was rejected, try to reopen
                     let attempts = session.get_container_open_attempts();
                     if attempts < 7 {
@@ -120,7 +120,7 @@ impl PacketTranslator<ContainerClosePacket> for BedrockContainerCloseTranslator 
         }
 
         // Reset pending/current bedrock inventory ID
-        session.set_pending_bedrock_inventory_id(-1);
+        session.set_pending_or_current_bedrock_inventory_id(-1);
 
         // Close the inventory holder if the IDs match
         drop(holder); // Release the read lock before calling close
