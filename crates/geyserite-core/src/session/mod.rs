@@ -11,9 +11,11 @@ mod session;
 
 pub use manager::SessionManager;
 pub use pending_auth::{
-    AuthenticationResult, AuthenticationTask, AuthTaskState, MsaDeviceCode,
+    AuthenticationResult, AuthenticationTask, AuthTaskState,
     PendingMicrosoftAuthentication,
 };
+// MsaDeviceCode is now in auth::microsoft
+pub use crate::auth::microsoft::MsaDeviceCode;
 pub use session::{CustomFormElement, FormButton, FormButtonImage, GeyserSession, InventoryHolderRef};
 
 // Re-export dialog types for convenience

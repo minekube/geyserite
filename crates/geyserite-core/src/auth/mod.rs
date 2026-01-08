@@ -20,6 +20,17 @@ pub use client_data::{
     SkinData, SkinAnimation, PersonaPiece, PieceTintColor, parse_client_data,
 };
 pub use microsoft::{
-    MicrosoftAuth, MicrosoftAuthError, MinecraftAuthResult, DeviceCodeResponse,
-    xsts_error_message, GEYSER_CLIENT_ID,
+    // Core types
+    MicrosoftAuthClient, MicrosoftAuthError, MsaApplicationConfig,
+    // Token types
+    MsaToken, MsaDeviceCode, XblUserToken, XblXstsToken, XblDeviceToken,
+    MinecraftToken, MinecraftProfile,
+    // High-level auth manager
+    JavaAuthManager,
+    // Traits
+    Expirable,
+    // Functions
+    authenticate_device_code, xsts_error_message,
+    // Constants
+    GEYSER_CLIENT_ID, SCOPE_OFFLINE_ACCESS, SCOPE_NO_OFFLINE_ACCESS,
 };

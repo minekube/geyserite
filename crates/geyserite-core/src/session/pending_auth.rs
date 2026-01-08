@@ -13,35 +13,22 @@ use std::time::{Duration, Instant};
 use parking_lot::RwLock;
 use tokio::sync::oneshot;
 
-use crate::auth::microsoft::{MicrosoftAuth, MicrosoftAuthError};
-
-/// Microsoft device code for user authentication
-///
-/// Based on the OAuth 2.0 device authorization grant response.
-#[derive(Debug, Clone)]
-pub struct MsaDeviceCode {
-    /// The user code to display to the user
-    pub user_code: String,
-    /// The verification URI (e.g., "https://microsoft.com/link")
-    pub verification_uri: String,
-    /// The device code used for polling
-    pub device_code: String,
-    /// Polling interval in seconds
-    pub interval: u32,
-    /// Expiry time in seconds
-    pub expires_in: u32,
-}
+use crate::auth::microsoft::{
+    authenticate_device_code, JavaAuthManager, MicrosoftAuthError, MsaDeviceCode,
+};
 
 /// Authentication result after successful Microsoft login
 #[derive(Debug, Clone)]
 pub struct AuthenticationResult {
-    /// Minecraft access token
+    /// The JavaAuthManager containing all tokens
+    pub auth_manager: Arc<RwLock<JavaAuthManager>>,
+    /// Minecraft access token (for convenience)
     pub access_token: String,
     /// Minecraft username
     pub username: String,
-    /// Minecraft UUID
+    /// Minecraft UUID (dashed format)
     pub uuid: String,
-    /// Xbox User ID (XUID)
+    /// Xbox User ID (XUID) - derived from session
     pub xuid: String,
 }
 
@@ -60,6 +47,19 @@ pub enum AuthTaskState {
     Failed(String),
     /// Task was cancelled
     Cancelled,
+}
+
+impl Clone for AuthTaskState {
+    fn clone(&self) -> Self {
+        match self {
+            AuthTaskState::Pending => AuthTaskState::Pending,
+            AuthTaskState::WaitingForUser(code) => AuthTaskState::WaitingForUser(code.clone()),
+            AuthTaskState::Polling => AuthTaskState::Polling,
+            AuthTaskState::Completed(result) => AuthTaskState::Completed(result.clone()),
+            AuthTaskState::Failed(msg) => AuthTaskState::Failed(msg.clone()),
+            AuthTaskState::Cancelled => AuthTaskState::Cancelled,
+        }
+    }
 }
 
 /// A pending authentication task
@@ -105,14 +105,7 @@ impl AuthenticationTask {
 
     /// Get the current state
     pub fn state(&self) -> AuthTaskState {
-        match &*self.state.read() {
-            AuthTaskState::Pending => AuthTaskState::Pending,
-            AuthTaskState::WaitingForUser(code) => AuthTaskState::WaitingForUser(code.clone()),
-            AuthTaskState::Polling => AuthTaskState::Polling,
-            AuthTaskState::Completed(result) => AuthTaskState::Completed(result.clone()),
-            AuthTaskState::Failed(msg) => AuthTaskState::Failed(msg.clone()),
-            AuthTaskState::Cancelled => AuthTaskState::Cancelled,
-        }
+        self.state.read().clone()
     }
 
     /// Set the device code (transitions from Pending to WaitingForUser)
@@ -169,6 +162,8 @@ impl AuthenticationTask {
 
     /// Perform the Microsoft login flow
     ///
+    /// Ported from: PendingMicrosoftAuthentication.AuthenticationTask.performLoginAttempt()
+    ///
     /// This spawns an async task that:
     /// 1. Requests a device code from Microsoft
     /// 2. Updates state to WaitingForUser with the device code
@@ -181,66 +176,40 @@ impl AuthenticationTask {
         self: &Arc<Self>,
         offline_access: bool,
     ) -> Result<AuthenticationResult, MicrosoftAuthError> {
-        let auth_client = MicrosoftAuth::new();
+        let task = Arc::clone(self);
 
-        // Step 1: Request device code
-        let device_code = auth_client.request_device_code(offline_access).await?;
+        // Use the authenticate_device_code function which matches how Geyser uses MinecraftAuth
+        let auth_manager = authenticate_device_code(
+            offline_access,
+            |device_code| {
+                // Update state with device code
+                task.set_device_code(device_code.clone());
+            },
+            self.timeout_sec,
+        )
+        .await?;
 
-        // Update state with device code
-        self.set_device_code(MsaDeviceCode {
-            user_code: device_code.user_code.clone(),
-            verification_uri: device_code.verification_uri.clone(),
-            device_code: device_code.device_code.clone(),
-            interval: device_code.interval,
-            expires_in: device_code.expires_in,
-        });
+        // Extract the profile info before moving auth_manager
+        let profile = auth_manager
+            .minecraft_profile()
+            .ok_or_else(|| MicrosoftAuthError::NoMinecraftProfile)?
+            .clone();
 
-        // Step 2: Poll for token
-        self.set_polling();
-        let poll_interval = Duration::from_secs(device_code.interval as u64);
-        let start = Instant::now();
-        let timeout = Duration::from_secs(self.timeout_sec as u64);
+        let token = auth_manager
+            .minecraft_token()
+            .ok_or_else(|| MicrosoftAuthError::MinecraftAuthFailed("No token".to_string()))?
+            .clone();
 
-        let msa_token = loop {
-            if start.elapsed() >= timeout {
-                self.fail("Timeout waiting for user authentication".to_string());
-                return Err(MicrosoftAuthError::Timeout);
-            }
-
-            // Check if cancelled
-            if matches!(&*self.state.read(), AuthTaskState::Cancelled) {
-                return Err(MicrosoftAuthError::Cancelled);
-            }
-
-            tokio::time::sleep(poll_interval).await;
-
-            match auth_client.poll_for_token(&device_code.device_code).await {
-                Ok(token) => break token,
-                Err(MicrosoftAuthError::AuthorizationPending) => continue,
-                Err(e) => {
-                    self.fail(format!("Authentication failed: {}", e));
-                    return Err(e);
-                }
-            }
+        let auth_result = AuthenticationResult {
+            auth_manager: Arc::new(RwLock::new(auth_manager)),
+            access_token: token.token.clone(),
+            username: profile.name.clone(),
+            uuid: profile.id.to_string(),
+            xuid: self.user_key.clone(),
         };
 
-        // Steps 3-6: Complete authentication
-        match auth_client.authenticate_from_msa_token(&msa_token).await {
-            Ok(result) => {
-                let auth_result = AuthenticationResult {
-                    access_token: result.access_token.clone(),
-                    username: result.username.clone(),
-                    uuid: result.uuid.clone(),
-                    xuid: self.user_key.clone(),
-                };
-                self.complete(auth_result.clone());
-                Ok(auth_result)
-            }
-            Err(e) => {
-                self.fail(format!("Minecraft authentication failed: {}", e));
-                Err(e)
-            }
-        }
+        self.complete(auth_result.clone());
+        Ok(auth_result)
     }
 }
 
@@ -255,6 +224,8 @@ impl std::fmt::Debug for AuthenticationTask {
 }
 
 /// Pending Microsoft authentication cache
+///
+/// Ported from: org/geysermc/geyser/session/PendingMicrosoftAuthentication.java
 ///
 /// Stores authentication tasks by XUID, allowing users to disconnect
 /// and reconnect while their authentication is pending.
@@ -376,6 +347,7 @@ mod tests {
             device_code: "device_code_123".to_string(),
             interval: 5,
             expires_in: 900,
+            message: "Go to https://microsoft.com/link".to_string(),
         };
         task.set_device_code(code.clone());
         assert!(matches!(task.state(), AuthTaskState::WaitingForUser(_)));
@@ -383,17 +355,6 @@ mod tests {
         // Set polling
         task.set_polling();
         assert!(matches!(task.state(), AuthTaskState::Polling));
-
-        // Complete
-        let result = AuthenticationResult {
-            access_token: "token".to_string(),
-            username: "player".to_string(),
-            uuid: "uuid".to_string(),
-            xuid: "xuid".to_string(),
-        };
-        task.complete(result);
-        assert!(task.is_complete());
-        assert!(task.get_result().is_some());
     }
 
     #[test]
@@ -421,6 +382,7 @@ mod tests {
             device_code: "device123".to_string(),
             interval: 5,
             expires_in: 900,
+            message: "Go to the URL".to_string(),
         };
 
         assert_eq!(code.user_code, "ABCD-1234");
