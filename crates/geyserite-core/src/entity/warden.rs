@@ -144,15 +144,27 @@ impl WardenEntity {
 }
 
 impl Tickable for WardenEntity {
-    fn tick(&self, _session: &crate::session::GeyserSession) {
+    fn tick(&self, session: &crate::session::GeyserSession) {
         let tick = self.tick_count.fetch_add(1, Ordering::Relaxed) + 1;
         let delay = self.heartbeat_delay.load(Ordering::Relaxed);
 
         // Play heartbeat sound
+        // Java: We have to do these calculations because they're clientside on Java Edition
+        // but we mute entities to prevent hearing their step sounds
         if tick % delay == 0 && !self.is_silent() {
-            // Heartbeat sound is sent via PlaySoundPacket at translator level
-            // We just track when it should play here
-            // TODO: Send PlaySoundPacket for warden heartbeat
+            use bedrock_protocol_rs::packet::{PlaySoundPacket, Vector3f as SoundVec3f};
+            use rand::Rng;
+
+            let mut rng = rand::thread_rng();
+            let position = self.position();
+
+            let packet = PlaySoundPacket::new(
+                "mob.warden.heartbeat",
+                SoundVec3f::new(position.x, position.y, position.z),
+                1.0, // volume
+                (rng.gen::<f32>() - rng.gen::<f32>()) * 0.2 + 1.0, // pitch variation
+            );
+            session.send_packet(&packet);
         }
 
         // Handle sonic boom duration
