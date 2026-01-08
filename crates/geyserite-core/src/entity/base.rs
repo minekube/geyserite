@@ -181,6 +181,11 @@ pub enum EntityFlag {
     PushTowardsClosestSpace = 109,
     Searching = 113,
     Crawling = 114,
+    // Flags 115-117 are reserved/unused
+    BodyRotationBlocked = 118,
+    RenderWhenInvisible = 119,
+    // Flag 120 is reserved/unused
+    Collidable = 121,
 }
 
 /// Base entity data shared by all entity types

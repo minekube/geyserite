@@ -33,6 +33,7 @@ pub mod animal;
 pub mod area_effect_cloud;
 pub mod arrow;
 pub mod base;
+pub mod breeze;
 pub mod definitions;
 pub mod display;
 pub mod ender_crystal;
@@ -44,6 +45,7 @@ pub mod exp_orb;
 pub mod fireball;
 pub mod falling_block;
 pub mod flying;
+pub mod giant;
 pub mod golem;
 pub mod guardian;
 pub mod item;
@@ -54,18 +56,28 @@ pub mod living;
 pub mod metadata;
 pub mod mob;
 pub mod monster;
+pub mod more_animals;
 pub mod painting;
+pub mod piglin;
 pub mod player;
+pub mod raid;
+pub mod shulker;
 pub mod skeleton;
 pub mod skull;
 pub mod slime;
 pub mod throwable;
 pub mod tnt;
+pub mod vex;
 pub mod vehicle;
+pub mod warden;
 pub mod water;
+pub mod zoglin;
 pub mod wither;
 pub mod wither_skull;
 pub mod zombie;
+pub mod tameable;
+pub mod horse;
+pub mod farm;
 
 pub use ambient::{AmbientEntity, BatEntity};
 pub use area_effect_cloud::AreaEffectCloudEntity;
@@ -101,9 +113,30 @@ pub use painting::{HangingDirection, PaintingEntity, PaintingType, painting_type
 pub use item_frame::{BlockPos as ItemFrameBlockPos, HeldItem, ItemFrameEntity, is_item_frame};
 pub use display::{DisplayBaseEntity, InteractionEntity, TextDisplayEntity};
 pub use enderman::EndermanEntity;
+pub use more_animals::{
+    BeeEntity, FoxEntity, GoatEntity, PandaEntity, PandaGene, RabbitEntity, SheepEntity,
+};
 pub use skeleton::{AbstractSkeletonEntity, BoggedEntity, SkeletonEntity, StrayEntity, WitherSkeletonEntity};
 pub use slime::{MagmaCubeEntity, SlimeEntity};
 pub use water::{AbstractFishEntity, PufferFishEntity, TropicalFishEntity, WaterEntity};
 pub use wither::WitherEntity;
 pub use wither_skull::WitherSkullEntity;
+pub use breeze::{BreezeEntity, Pose as BreezePose};
+pub use giant::GiantEntity;
+pub use piglin::{BasePiglinEntity, PiglinBruteEntity, PiglinEntity};
+pub use raid::{
+    AbstractIllagerEntity, EvokerEntity, IllusionerEntity, PillagerEntity,
+    RaidParticipantEntity, RavagerEntity, SpellcasterIllagerEntity,
+    VindicatorEntity, WitchEntity,
+};
+pub use shulker::{Direction as ShulkerDirection, ShulkerEntity};
+pub use vex::VexEntity;
+pub use warden::{WardenEntity, WardenPose};
+pub use zoglin::ZoglinEntity;
 pub use zombie::{DrownedEntity, HuskEntity, RegularZombieEntity, ZombieEntity, ZombieVillagerEntity, ZombifiedPiglinEntity};
+pub use tameable::{CatEntity, CatVariant, ParrotEntity, TameableEntity, WolfEntity, WolfVariant};
+pub use horse::{
+    AbstractHorseEntity, CamelEntity, DonkeyEntity, HorseEntity, LlamaEntity, MuleEntity,
+    SkeletonHorseEntity, TraderLlamaEntity, ZombieHorseEntity, CAMEL_SITTING_HEIGHT_DIFFERENCE,
+};
+pub use farm::{ChickenEntity, CowEntity, MooshroomEntity, MooshroomVariant, PigEntity, TemperatureVariant};
