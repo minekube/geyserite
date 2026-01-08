@@ -1,14 +1,19 @@
 //! Microsoft OAuth authentication for Minecraft Java Edition
 //!
+//! Ported from: org/geysermc/geyser/util/LoginEncryptionUtils.java (auth flow)
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/LoginEncryptionUtils.java
+//!
+//! Note: Geyser Java uses the external MinecraftAuth library. This Rust implementation
+//! follows the same Microsoft Authentication Scheme documented at:
+//! - https://wiki.vg/Microsoft_Authentication_Scheme
+//! - https://minecraft.wiki/w/Microsoft_authentication
+//!
 //! Implements the Microsoft Authentication Scheme for Minecraft:
 //! 1. Microsoft OAuth device code flow
 //! 2. Xbox Live token exchange
 //! 3. XSTS token exchange
 //! 4. Minecraft token exchange
 //! 5. Minecraft profile fetch
-//!
-//! Based on: https://wiki.vg/Microsoft_Authentication_Scheme
-//! And: https://minecraft.wiki/w/Microsoft_authentication
 
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
