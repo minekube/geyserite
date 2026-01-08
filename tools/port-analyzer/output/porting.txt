@@ -1,11 +1,11 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-08T21:22:02.613Z
+Generated: 2026-01-08T21:48:34.926Z
 
 SUMMARY:
 ----------------------------------------
-Files missing headers:    1
+Files missing headers:    0
 Unimplemented macros:     16
   - unimplemented!():     13
   - todo!():              3
@@ -20,15 +20,6 @@ Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
   - With Rust port ref:   168 (27%)
   - No Rust port found:   464
-
-================================================================================
-📋 FILES MISSING "Ported from:" HEADERS (1)
-================================================================================
-
-Per CLAUDE.md, every ported file should have a header like:
-  //! Ported from: org/geysermc/geyser/path/to/File.java
-
-  ❌ crates/geyserite-core/src/auth/microsoft.rs
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -920,7 +911,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   LightningEntity.java → crates/geyserite-core/src/entity/lightning.rs
   LivingEntity.java → crates/geyserite-core/src/entity/living.rs
   LodestoneCache.java → crates/geyserite-core/src/session/cache/lodestone_cache.rs
-  LoginEncryptionUtils.java → crates/geyserite-core/src/util/login_encryption.rs
+  LoginEncryptionUtils.java → crates/geyserite-core/src/auth/microsoft.rs
   MagmaCubeEntity.java → crates/geyserite-core/src/entity/slime.rs
   MathUtils.java → crates/geyserite-core/src/util/math.rs
   MessageTranslator.java → crates/geyserite-core/src/translator/text.rs

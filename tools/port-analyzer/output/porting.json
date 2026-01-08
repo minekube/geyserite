@@ -1,7 +1,7 @@
 {
-  "generated": "2026-01-08T21:22:02.614Z",
+  "generated": "2026-01-08T21:48:34.927Z",
   "stats": {
-    "missingHeaders": 1,
+    "missingHeaders": 0,
     "macroCallsTotal": 16,
     "unimplementedMacros": 13,
     "todoMacros": 3,
@@ -13,12 +13,7 @@
     "javaFilesPorted": 168,
     "javaFilesMissing": 464
   },
-  "missingHeaders": [
-    {
-      "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "reason": "Missing 'Ported from:' header - cannot trace back to Java source"
-    }
-  ],
+  "missingHeaders": [],
   "macroCalls": [
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
@@ -5177,8 +5172,8 @@
     {
       "javaFile": "LoginEncryptionUtils",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/LoginEncryptionUtils.java",
-      "rustFile": "login_encryption",
-      "rustPath": "crates/geyserite-core/src/util/login_encryption.rs",
+      "rustFile": "microsoft",
+      "rustPath": "crates/geyserite-core/src/auth/microsoft.rs",
       "ported": true
     },
     {

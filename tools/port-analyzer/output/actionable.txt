@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-08T21:22:02.608Z
+Generated: 2026-01-08T21:48:34.921Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
@@ -911,8 +911,8 @@ BY SEVERITY:
    L 393 [UNUSED_ARG] Unused parameter _b64 in function parse_public_key - may indicate missing port
 
 📁 crates/geyserite-core/src/auth/microsoft.rs
-   L 271 [UNUSED_ARG] Unused parameter _id in function with_client_id - may indicate missing port
-   L 587 [UNUSED_ARG] Unused parameter _code in function xsts_error_message - may indicate missing port
+   L 276 [UNUSED_ARG] Unused parameter _id in function with_client_id - may indicate missing port
+   L 592 [UNUSED_ARG] Unused parameter _code in function xsts_error_message - may indicate missing port
 
 📁 crates/geyserite-core/src/command/defaults/advanced_tooltips.rs
    L  50 [UNUSED_ARG] Unused parameter _args in function execute - may indicate missing port

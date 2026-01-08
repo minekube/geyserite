@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-08T21:22:02.610Z",
+  "generated": "2026-01-08T21:48:34.923Z",
   "stats": {
     "total": 1962,
     "todos": 16,
@@ -6022,7 +6022,7 @@
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 271,
+      "line": 276,
       "type": "line",
       "content": "Unused parameter _id in function with_client_id - may indicate missing port",
       "category": "underscore_arg",
@@ -6030,7 +6030,7 @@
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 587,
+      "line": 592,
       "type": "line",
       "content": "Unused parameter _code in function xsts_error_message - may indicate missing port",
       "category": "underscore_arg",
