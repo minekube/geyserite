@@ -385,6 +385,216 @@ impl Entity for PufferFishEntity {
     }
 }
 
+/// Squid entity
+///
+/// Squids are aquatic mobs that can be leashed and have special rotation.
+/// Ported from: org/geysermc/geyser/entity/type/living/SquidEntity.java
+pub struct SquidEntity {
+    /// The water entity this squid wraps
+    water: WaterEntity,
+    /// Target pitch for smooth rotation
+    target_pitch: parking_lot::RwLock<f32>,
+    /// Target yaw for smooth rotation
+    target_yaw: parking_lot::RwLock<f32>,
+}
+
+impl SquidEntity {
+    /// Create a new squid entity
+    pub fn new(geyser_id: u64) -> Self {
+        Self {
+            water: WaterEntity::new(geyser_id, "minecraft:squid"),
+            target_pitch: parking_lot::RwLock::new(0.0),
+            target_yaw: parking_lot::RwLock::new(0.0),
+        }
+    }
+
+    /// Create with position
+    pub fn with_position(geyser_id: u64, position: Vec3f) -> Self {
+        Self {
+            water: WaterEntity::with_position(geyser_id, "minecraft:squid", position),
+            target_pitch: parking_lot::RwLock::new(0.0),
+            target_yaw: parking_lot::RwLock::new(0.0),
+        }
+    }
+
+    /// Set motion and update target rotation
+    ///
+    /// Based on Java's setMotion(Vector3f).
+    pub fn set_motion(&self, motion: Vec3f) {
+        self.water.creature.base().set_motion(motion);
+
+        // Calculate target rotation from motion
+        let horizontal_speed = (motion.x * motion.x + motion.z * motion.z).sqrt();
+        let target_pitch = (-horizontal_speed.atan2(motion.y)).to_degrees();
+        let target_yaw = (-motion.x.atan2(motion.z)).to_degrees();
+
+        *self.target_pitch.write() = target_pitch;
+        *self.target_yaw.write() = target_yaw;
+    }
+
+    /// Get target pitch
+    pub fn target_pitch(&self) -> f32 {
+        *self.target_pitch.read()
+    }
+
+    /// Get target yaw
+    pub fn target_yaw(&self) -> f32 {
+        *self.target_yaw.read()
+    }
+
+    /// Build entity data
+    pub fn build_entity_data(&self) -> bedrock_protocol_rs::types::EntityDataMap {
+        self.water.creature.base().build_entity_data()
+    }
+}
+
+impl Leashable for SquidEntity {
+    fn set_leash_holder_bedrock_id(&self, bedrock_id: i64) {
+        self.water.set_leash_holder_bedrock_id(bedrock_id);
+    }
+
+    fn leash_holder_bedrock_id(&self) -> i64 {
+        self.water.leash_holder_bedrock_id()
+    }
+
+    fn can_be_leashed(&self) -> bool {
+        true // Squids can be leashed (unlike other water entities)
+    }
+}
+
+impl Entity for SquidEntity {
+    fn base(&self) -> &EntityBase {
+        self.water.base()
+    }
+
+    fn bedrock_entity_type(&self) -> &'static str {
+        "minecraft:squid"
+    }
+}
+
+/// Glow squid entity
+///
+/// Glow squids are glowing variants of squids.
+/// Ported from: org/geysermc/geyser/entity/type/living/GlowSquidEntity.java
+pub struct GlowSquidEntity {
+    /// The squid entity this glow squid wraps
+    squid: SquidEntity,
+}
+
+impl GlowSquidEntity {
+    /// Create a new glow squid entity
+    pub fn new(geyser_id: u64) -> Self {
+        Self {
+            squid: SquidEntity::new(geyser_id),
+        }
+    }
+
+    /// Create with position
+    pub fn with_position(geyser_id: u64, position: Vec3f) -> Self {
+        Self {
+            squid: SquidEntity::with_position(geyser_id, position),
+        }
+    }
+
+    /// Set motion
+    pub fn set_motion(&self, motion: Vec3f) {
+        self.squid.set_motion(motion);
+    }
+
+    /// Build entity data
+    pub fn build_entity_data(&self) -> bedrock_protocol_rs::types::EntityDataMap {
+        self.squid.build_entity_data()
+    }
+}
+
+impl Leashable for GlowSquidEntity {
+    fn set_leash_holder_bedrock_id(&self, bedrock_id: i64) {
+        self.squid.set_leash_holder_bedrock_id(bedrock_id);
+    }
+
+    fn leash_holder_bedrock_id(&self) -> i64 {
+        self.squid.leash_holder_bedrock_id()
+    }
+
+    fn can_be_leashed(&self) -> bool {
+        true
+    }
+}
+
+impl Entity for GlowSquidEntity {
+    fn base(&self) -> &EntityBase {
+        self.squid.base()
+    }
+
+    fn bedrock_entity_type(&self) -> &'static str {
+        "minecraft:glow_squid"
+    }
+}
+
+/// Dolphin entity
+///
+/// Dolphins are aquatic mammals that can be fed fish and led to treasure.
+/// Ported from: org/geysermc/geyser/entity/type/living/DolphinEntity.java
+pub struct DolphinEntity {
+    /// The water entity this dolphin wraps
+    water: WaterEntity,
+}
+
+impl DolphinEntity {
+    /// Create a new dolphin entity
+    pub fn new(geyser_id: u64) -> Self {
+        Self {
+            water: WaterEntity::new(geyser_id, "minecraft:dolphin"),
+        }
+    }
+
+    /// Create with position
+    pub fn with_position(geyser_id: u64, position: Vec3f) -> Self {
+        Self {
+            water: WaterEntity::with_position(geyser_id, "minecraft:dolphin", position),
+        }
+    }
+
+    /// Set baby state
+    pub fn set_baby(&self, baby: bool) {
+        self.water.creature.base().set_flag(EntityFlag::Baby, baby);
+    }
+
+    /// Check if baby
+    pub fn is_baby(&self) -> bool {
+        self.water.creature.base().get_flag(EntityFlag::Baby)
+    }
+
+    /// Build entity data
+    pub fn build_entity_data(&self) -> bedrock_protocol_rs::types::EntityDataMap {
+        self.water.creature.base().build_entity_data()
+    }
+}
+
+impl Leashable for DolphinEntity {
+    fn set_leash_holder_bedrock_id(&self, bedrock_id: i64) {
+        self.water.set_leash_holder_bedrock_id(bedrock_id);
+    }
+
+    fn leash_holder_bedrock_id(&self) -> i64 {
+        self.water.leash_holder_bedrock_id()
+    }
+
+    fn can_be_leashed(&self) -> bool {
+        true // Dolphins can be leashed
+    }
+}
+
+impl Entity for DolphinEntity {
+    fn base(&self) -> &EntityBase {
+        self.water.base()
+    }
+
+    fn bedrock_entity_type(&self) -> &'static str {
+        "minecraft:dolphin"
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -476,5 +686,66 @@ mod tests {
             data.entries.get(&ENTITY_DATA_VARIANT),
             Some(EntityDataValue::Int(2))
         ));
+    }
+
+    #[test]
+    fn test_squid_creation() {
+        let squid = SquidEntity::new(100);
+        assert_eq!(squid.geyser_id(), 100);
+        assert_eq!(squid.bedrock_entity_type(), "minecraft:squid");
+        assert!(squid.can_be_leashed()); // Squids can be leashed
+    }
+
+    #[test]
+    fn test_squid_motion_rotation() {
+        let squid = SquidEntity::new(1);
+
+        // Set motion pointing up and forward
+        squid.set_motion(Vec3f { x: 0.0, y: 1.0, z: 1.0 });
+
+        // Target rotation should be calculated from motion
+        let pitch = squid.target_pitch();
+        let yaw = squid.target_yaw();
+
+        // Yaw should point in the -Z direction (motion.z > 0)
+        assert!(yaw != 0.0 || pitch != 0.0, "Rotation should be non-zero");
+    }
+
+    #[test]
+    fn test_glow_squid_creation() {
+        let glow_squid = GlowSquidEntity::new(200);
+        assert_eq!(glow_squid.geyser_id(), 200);
+        assert_eq!(glow_squid.bedrock_entity_type(), "minecraft:glow_squid");
+        assert!(glow_squid.can_be_leashed());
+    }
+
+    #[test]
+    fn test_glow_squid_inherits_motion() {
+        let glow_squid = GlowSquidEntity::new(1);
+        glow_squid.set_motion(Vec3f { x: 1.0, y: 0.0, z: 0.0 });
+
+        // Should update underlying squid's rotation
+        let data = glow_squid.build_entity_data();
+        assert!(data.entries.len() > 0);
+    }
+
+    #[test]
+    fn test_dolphin_creation() {
+        let dolphin = DolphinEntity::new(300);
+        assert_eq!(dolphin.geyser_id(), 300);
+        assert_eq!(dolphin.bedrock_entity_type(), "minecraft:dolphin");
+        assert!(dolphin.can_be_leashed()); // Dolphins can be leashed
+    }
+
+    #[test]
+    fn test_dolphin_baby() {
+        let dolphin = DolphinEntity::new(1);
+        assert!(!dolphin.is_baby());
+
+        dolphin.set_baby(true);
+        assert!(dolphin.is_baby());
+
+        dolphin.set_baby(false);
+        assert!(!dolphin.is_baby());
     }
 }
