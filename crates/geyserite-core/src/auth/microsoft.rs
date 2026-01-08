@@ -25,10 +25,12 @@ pub const GEYSER_CLIENT_ID: &str = "204cefd1-4818-4de1-b98d-513fae875d88";
 /// Microsoft OAuth tenant for consumer accounts (required for Xbox Live)
 pub const MS_TENANT: &str = "consumers";
 
-/// Scope for Xbox Live authentication (required)
-pub const XBOX_LIVE_SCOPE: &str = "XboxLive.signin offline_access";
+/// Scope for Xbox Live authentication with offline access (allows refresh tokens)
+/// Ported from: MsaConstants.SCOPE_OFFLINE_ACCESS
+pub const XBOX_LIVE_SCOPE: &str = "XboxLive.signin XboxLive.offline_access";
 
 /// Scope without offline access
+/// Ported from: MsaConstants.SCOPE_NO_OFFLINE_ACCESS
 pub const XBOX_LIVE_SCOPE_NO_OFFLINE: &str = "XboxLive.signin";
 
 /// Microsoft device code endpoint
@@ -53,9 +55,9 @@ pub const XBOX_LIVE_AUTH_URL: &str = "https://user.auth.xboxlive.com/user/authen
 /// XSTS token endpoint
 pub const XSTS_AUTH_URL: &str = "https://xsts.auth.xboxlive.com/xsts/authorize";
 
-/// Minecraft authentication endpoint
-pub const MINECRAFT_AUTH_URL: &str =
-    "https://api.minecraftservices.com/authentication/login_with_xbox";
+/// Minecraft authentication endpoint (launcher login)
+/// Ported from: MinecraftLauncherLoginRequest.java
+pub const MINECRAFT_AUTH_URL: &str = "https://api.minecraftservices.com/launcher/login";
 
 /// Minecraft profile endpoint
 pub const MINECRAFT_PROFILE_URL: &str = "https://api.minecraftservices.com/minecraft/profile";
@@ -197,11 +199,12 @@ pub struct XstsErrorResponse {
     pub message: String,
 }
 
-/// Minecraft authentication request
+/// Minecraft launcher login request
+/// Ported from: MinecraftLauncherLoginRequest.java
 #[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
 struct MinecraftAuthRequest {
-    identity_token: String,
+    platform: String,
+    xtoken: String,
 }
 
 /// Minecraft authentication response
@@ -349,6 +352,8 @@ impl MicrosoftAuth {
     }
 
     /// Step 3: Exchange Microsoft access token for Xbox Live token
+    ///
+    /// Ported from: XblUserAuthenticateRequest.java
     pub async fn authenticate_xbox_live(
         &self,
         msa_access_token: &str,
@@ -357,6 +362,7 @@ impl MicrosoftAuth {
             properties: XboxLiveProperties {
                 auth_method: "RPS".to_string(),
                 site_name: "user.auth.xboxlive.com".to_string(),
+                // MinecraftAuth uses "d=" for non-title client IDs (like Geyser's)
                 rps_ticket: format!("d={}", msa_access_token),
             },
             relying_party: "http://auth.xboxlive.com".to_string(),
@@ -368,6 +374,8 @@ impl MicrosoftAuth {
             .post(XBOX_LIVE_AUTH_URL)
             .header("Content-Type", "application/json")
             .header("Accept", "application/json")
+            // Required by MinecraftAuth - XblUserAuthenticateRequest.java
+            .header("x-xbl-contract-version", "1")
             .json(&request)
             .send()
             .await?;
@@ -381,6 +389,9 @@ impl MicrosoftAuth {
     }
 
     /// Step 4: Exchange Xbox Live token for XSTS token
+    ///
+    /// Ported from: XblXstsAuthorizeRequest.java
+    /// Uses JAVA_XSTS_RELYING_PARTY from XblConstants.java
     pub async fn authenticate_xsts(
         &self,
         xbox_live_token: &str,
@@ -390,6 +401,7 @@ impl MicrosoftAuth {
                 sandbox_id: "RETAIL".to_string(),
                 user_tokens: vec![xbox_live_token.to_string()],
             },
+            // XblConstants.JAVA_XSTS_RELYING_PARTY
             relying_party: "rp://api.minecraftservices.com/".to_string(),
             token_type: "JWT".to_string(),
         };
@@ -399,6 +411,8 @@ impl MicrosoftAuth {
             .post(XSTS_AUTH_URL)
             .header("Content-Type", "application/json")
             .header("Accept", "application/json")
+            // Required by MinecraftAuth - XblXstsAuthorizeRequest.java
+            .header("x-xbl-contract-version", "1")
             .json(&request)
             .send()
             .await?;
@@ -415,14 +429,20 @@ impl MicrosoftAuth {
     }
 
     /// Step 5: Exchange XSTS token for Minecraft access token
+    ///
+    /// Ported from: MinecraftLauncherLoginRequest.java
     pub async fn authenticate_minecraft(
         &self,
         user_hash: &str,
         xsts_token: &str,
     ) -> Result<MinecraftAuthResponse, MicrosoftAuthError> {
-        let identity_token = format!("XBL3.0 x={};{}", user_hash, xsts_token);
+        // XblXstsToken.getAuthorizationHeader() format
+        let xtoken = format!("XBL3.0 x={};{}", user_hash, xsts_token);
 
-        let request = MinecraftAuthRequest { identity_token };
+        let request = MinecraftAuthRequest {
+            platform: "PC_LAUNCHER".to_string(),
+            xtoken,
+        };
 
         let response = self
             .client
@@ -442,6 +462,8 @@ impl MicrosoftAuth {
     }
 
     /// Step 6: Get Minecraft profile
+    ///
+    /// Ported from: MinecraftProfileRequest.java
     pub async fn get_minecraft_profile(
         &self,
         access_token: &str,
