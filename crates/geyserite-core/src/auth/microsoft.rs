@@ -1,12 +1,11 @@
 //! Microsoft OAuth authentication for Minecraft Java Edition
 //!
-//! Ported from: org/geysermc/geyser/util/LoginEncryptionUtils.java (auth flow)
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/LoginEncryptionUtils.java
+//! Ported from: net/raphimc/minecraftauth/msa/service/impl/DeviceCodeMsaAuthService.java
+//! Link: https://github.com/RaphiMC/MinecraftAuth/blob/main/src/main/java/net/raphimc/minecraftauth/msa/service/impl/DeviceCodeMsaAuthService.java
 //!
-//! Note: Geyser Java uses the external MinecraftAuth library. This Rust implementation
-//! follows the same Microsoft Authentication Scheme documented at:
-//! - https://wiki.vg/Microsoft_Authentication_Scheme
-//! - https://minecraft.wiki/w/Microsoft_authentication
+//! Also references:
+//! - net/raphimc/minecraftauth/xbl/ - Xbox Live authentication
+//! - net/raphimc/minecraftauth/java/ - Minecraft Java token exchange
 //!
 //! Implements the Microsoft Authentication Scheme for Minecraft:
 //! 1. Microsoft OAuth device code flow
