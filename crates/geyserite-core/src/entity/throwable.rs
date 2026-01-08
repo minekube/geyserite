@@ -368,6 +368,191 @@ impl Entity for ThrowableEntity {
     }
 }
 
+/// Fishing hook entity
+///
+/// Ported from: org/geysermc/geyser/entity/type/FishingHookEntity.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/entity/type/FishingHookEntity.java
+///
+/// The fishing bobber projectile cast by a fishing rod.
+/// Tracks owner and hooked entity, handles splash sounds and physics.
+pub struct FishingHookEntity {
+    /// Base throwable entity
+    throwable: ThrowableEntity,
+    /// Whether something has been hooked
+    hooked: std::sync::atomic::AtomicBool,
+    /// Whether the hook is currently in water
+    in_water: std::sync::atomic::AtomicBool,
+    /// The bedrock entity ID of the player who owns this hook
+    bedrock_owner_id: u64,
+    /// The bedrock entity ID of the hooked entity (0 if none)
+    bedrock_target_id: std::sync::atomic::AtomicU64,
+}
+
+impl FishingHookEntity {
+    /// Create a new fishing hook entity
+    pub fn new(geyser_id: u64, owner_bedrock_id: u64) -> Self {
+        use std::sync::atomic::AtomicBool;
+        use std::sync::atomic::AtomicU64;
+        use bedrock_protocol_rs::types::EntityDataValue;
+
+        let throwable = ThrowableEntity::new(geyser_id, JavaEntityType::FishingBobber);
+
+        // Set owner entity data
+        const ENTITY_DATA_OWNER_EID: u32 = 53; // EntityDataTypes.OWNER_EID
+        throwable.base.set_entity_data(ENTITY_DATA_OWNER_EID, EntityDataValue::Long(owner_bedrock_id as i64));
+
+        // Set large bounding box to silence Bedrock splash sound (handled manually)
+        const ENTITY_DATA_HEIGHT: u32 = 55;
+        throwable.base.set_entity_data(ENTITY_DATA_HEIGHT, EntityDataValue::Float(128.0));
+
+        Self {
+            throwable,
+            hooked: AtomicBool::new(false),
+            in_water: AtomicBool::new(false),
+            bedrock_owner_id: owner_bedrock_id,
+            bedrock_target_id: AtomicU64::new(0),
+        }
+    }
+
+    /// Create with position
+    pub fn with_position(geyser_id: u64, owner_bedrock_id: u64, position: Vec3f) -> Self {
+        let entity = Self::new(geyser_id, owner_bedrock_id);
+        entity.throwable.base.set_position(position);
+        *entity.throwable.last_java_position.write() = position;
+        entity
+    }
+
+    /// Get the owner's bedrock entity ID
+    pub fn bedrock_owner_id(&self) -> u64 {
+        self.bedrock_owner_id
+    }
+
+    /// Get the hooked entity's bedrock entity ID
+    pub fn bedrock_target_id(&self) -> u64 {
+        self.bedrock_target_id.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Check if something is hooked
+    pub fn is_hooked(&self) -> bool {
+        self.hooked.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Check if the hook is in water
+    pub fn in_water(&self) -> bool {
+        self.in_water.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Set the hooked entity from Java metadata
+    ///
+    /// Based on Java's setHookedEntity(IntEntityMetadata).
+    /// The entity ID in Java metadata is 1-indexed, so we subtract 1.
+    pub fn set_hooked_entity(&self, hooked_java_entity_id: Option<i32>, target_bedrock_id: Option<u64>) {
+        use bedrock_protocol_rs::types::EntityDataValue;
+        use std::sync::atomic::Ordering;
+
+        const ENTITY_DATA_TARGET_EID: u32 = 118; // EntityDataTypes.TARGET_EID
+
+        if let (Some(_java_id), Some(bedrock_id)) = (hooked_java_entity_id, target_bedrock_id) {
+            self.bedrock_target_id.store(bedrock_id, Ordering::Relaxed);
+            self.throwable.base.set_entity_data(ENTITY_DATA_TARGET_EID, EntityDataValue::Long(bedrock_id as i64));
+            self.hooked.store(true, Ordering::Relaxed);
+        } else {
+            self.hooked.store(false, Ordering::Relaxed);
+        }
+    }
+
+    /// Set the in-water state
+    pub fn set_in_water(&self, in_water: bool) {
+        self.in_water.store(in_water, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Get gravity for fishing hook
+    ///
+    /// Fishing hooks only have gravity when in air (not in water or on ground).
+    pub fn get_gravity(&self) -> f32 {
+        if !self.in_water.load(std::sync::atomic::Ordering::Relaxed)
+            && !self.throwable.base.is_on_ground()
+        {
+            0.03
+        } else {
+            0.0
+        }
+    }
+
+    /// Get drag for fishing hook
+    pub fn get_drag(&self) -> f32 {
+        0.92
+    }
+
+    /// Build entity data
+    pub fn build_entity_data(&self) -> bedrock_protocol_rs::types::EntityDataMap {
+        self.throwable.base.build_entity_data()
+    }
+}
+
+impl Tickable for FishingHookEntity {
+    fn tick(&self, session: &GeyserSession) {
+        use std::sync::atomic::Ordering;
+
+        if self.throwable.removed_in_void(session) {
+            return;
+        }
+
+        // If hooked, in water, or on ground - stop motion
+        if self.hooked.load(Ordering::Relaxed)
+            || (!self.throwable.is_in_water(session) && !self.throwable.base.is_on_ground())
+            || self.throwable.base.is_on_ground()
+        {
+            self.throwable.base.set_motion(Vec3f::zero());
+            return;
+        }
+
+        // Apply gravity
+        let motion = self.throwable.base.motion();
+        let gravity = self.get_gravity();
+        let new_motion = Vec3f::new(motion.x, motion.y - gravity, motion.z);
+
+        // Move entity
+        let position = self.throwable.base.position();
+        let new_pos = position.add(new_motion);
+        self.throwable.move_absolute_immediate(
+            session,
+            new_pos,
+            self.throwable.base.yaw(),
+            self.throwable.base.pitch(),
+            self.throwable.base.head_yaw(),
+            self.throwable.base.is_on_ground(),
+            false,
+        );
+
+        // Apply drag
+        let drag = self.get_drag();
+        self.throwable.base.set_motion(Vec3f::new(
+            new_motion.x * drag,
+            new_motion.y * drag,
+            new_motion.z * drag,
+        ));
+    }
+}
+
+impl Entity for FishingHookEntity {
+    fn base(&self) -> &EntityBase {
+        &self.throwable.base
+    }
+
+    fn bedrock_entity_type(&self) -> &'static str {
+        "minecraft:fishing_hook"
+    }
+
+    fn is_tickable(&self) -> bool {
+        true
+    }
+
+    fn tick(&self, session: &GeyserSession) {
+        Tickable::tick(self, session);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -394,5 +579,52 @@ mod tests {
 
         let pearl = ThrowableEntity::new(2, JavaEntityType::EnderPearl);
         assert_eq!(pearl.bedrock_entity_type(), "minecraft:ender_pearl");
+    }
+
+    #[test]
+    fn test_fishing_hook_creation() {
+        let hook = FishingHookEntity::new(100, 42);
+        assert_eq!(hook.geyser_id(), 100);
+        assert_eq!(hook.bedrock_owner_id(), 42);
+        assert_eq!(hook.bedrock_entity_type(), "minecraft:fishing_hook");
+        assert!(!hook.is_hooked());
+        assert!(!hook.in_water());
+    }
+
+    #[test]
+    fn test_fishing_hook_hooked_entity() {
+        let hook = FishingHookEntity::new(1, 42);
+
+        // Set hooked entity
+        hook.set_hooked_entity(Some(5), Some(200));
+        assert!(hook.is_hooked());
+        assert_eq!(hook.bedrock_target_id(), 200);
+
+        // Clear hooked entity
+        hook.set_hooked_entity(None, None);
+        assert!(!hook.is_hooked());
+    }
+
+    #[test]
+    fn test_fishing_hook_gravity() {
+        let hook = FishingHookEntity::new(1, 42);
+
+        // In air - has gravity
+        assert!((hook.get_gravity() - 0.03).abs() < 0.001);
+
+        // In water - no gravity
+        hook.set_in_water(true);
+        assert!((hook.get_gravity() - 0.0).abs() < 0.001);
+
+        // On ground - no gravity
+        hook.set_in_water(false);
+        hook.throwable.base.set_on_ground(true);
+        assert!((hook.get_gravity() - 0.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn test_fishing_hook_drag() {
+        let hook = FishingHookEntity::new(1, 42);
+        assert!((hook.get_drag() - 0.92).abs() < 0.001);
     }
 }

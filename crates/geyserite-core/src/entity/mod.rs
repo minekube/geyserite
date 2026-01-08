@@ -111,7 +111,7 @@ pub use living::{
 };
 pub use player::{AttributeData, AttributeType, PlayerEntity, SessionPlayerEntity, PLAYER_OFFSET};
 pub use skull::{SkullPlacement, SkullPlayerEntity, WallDirection};
-pub use throwable::{ThrowableEntity, Tickable};
+pub use throwable::{FishingHookEntity, ThrowableEntity, Tickable};
 pub use vehicle::{BoatEntity, BoatVariant, MinecartEntity, MinecartType};
 pub use mob::{InteractionResult, Leashable, MobEntity};
 pub use monster::{BlazeEntity, CreatureEntity, CreeperEntity, MonsterEntity, SpiderEntity};
