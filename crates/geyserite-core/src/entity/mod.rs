@@ -78,6 +78,9 @@ pub mod zombie;
 pub mod tameable;
 pub mod horse;
 pub mod farm;
+pub mod special_animals;
+pub mod remaining_animals;
+pub mod villager;
 
 pub use ambient::{AmbientEntity, BatEntity};
 pub use area_effect_cloud::AreaEffectCloudEntity;
@@ -140,3 +143,14 @@ pub use horse::{
     SkeletonHorseEntity, TraderLlamaEntity, ZombieHorseEntity, CAMEL_SITTING_HEIGHT_DIFFERENCE,
 };
 pub use farm::{ChickenEntity, CowEntity, MooshroomEntity, MooshroomVariant, PigEntity, TemperatureVariant};
+pub use special_animals::{
+    AxolotlEntity, AxolotlVariant, FrogEntity, FrogPose, FrogVariant,
+    SnifferEntity, SnifferState, StriderEntity, TurtleEntity,
+};
+pub use remaining_animals::{
+    ArmadilloEntity, ArmadilloState, HoglinEntity, OcelotEntity, PolarBearEntity,
+};
+pub use villager::{
+    AbstractMerchantEntity, AllayEntity, VillagerEntity, VillagerProfession,
+    VillagerRegion, WanderingTraderEntity,
+};

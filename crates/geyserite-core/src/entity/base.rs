@@ -179,6 +179,9 @@ pub enum EntityFlag {
     SonicBoom = 107,
     HasDashCooldown = 108,
     PushTowardsClosestSpace = 109,
+    Scenting = 110,
+    Rising = 111,
+    FeelingHappy = 112,
     Searching = 113,
     Crawling = 114,
     // Flags 115-117 are reserved/unused

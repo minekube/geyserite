@@ -53,6 +53,16 @@ pub enum AnimalFoodType {
     NetherFungi,
     /// Armadillo food (spider eyes)
     ArmadilloFood,
+    /// Frog food (slimeballs)
+    FrogFood,
+    /// Axolotl food (tropical fish buckets)
+    AxolotlFood,
+    /// Strider food (warped fungus)
+    StriderFood,
+    /// Turtle food (seagrass)
+    TurtleFood,
+    /// Sniffer food (torchflower seeds)
+    SnifferFood,
 }
 
 /// An animal entity that can be fed and bred
@@ -147,6 +157,11 @@ impl AnimalEntity {
                 java_id == 270 || java_id == 278
             }
             AnimalFoodType::ArmadilloFood => java_id == 1109, // spider_eye
+            AnimalFoodType::FrogFood => java_id == 1204, // slime_ball
+            AnimalFoodType::AxolotlFood => java_id == 1096, // tropical_fish bucket
+            AnimalFoodType::StriderFood => java_id == 278, // warped_fungus
+            AnimalFoodType::TurtleFood => java_id == 240, // seagrass (same as Seagrass)
+            AnimalFoodType::SnifferFood => java_id == 1340, // torchflower_seeds
         }
     }
 
