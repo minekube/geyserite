@@ -595,6 +595,68 @@ impl Entity for DolphinEntity {
     }
 }
 
+/// Tadpole entity
+///
+/// Tadpoles are baby frogs that can be fed to speed up growth.
+/// Ported from: org/geysermc/geyser/entity/type/living/TadpoleEntity.java
+pub struct TadpoleEntity {
+    /// The fish entity this tadpole wraps
+    fish: AbstractFishEntity,
+}
+
+impl TadpoleEntity {
+    /// Create a new tadpole entity
+    pub fn new(geyser_id: u64) -> Self {
+        Self {
+            fish: AbstractFishEntity::new(geyser_id, "minecraft:tadpole"),
+        }
+    }
+
+    /// Create with position
+    pub fn with_position(geyser_id: u64, position: Vec3f) -> Self {
+        Self {
+            fish: AbstractFishEntity::with_position(geyser_id, "minecraft:tadpole", position),
+        }
+    }
+
+    /// Check if an item is food for tadpoles (slime balls)
+    ///
+    /// Based on Java's isFood() which checks ItemTag.FROG_FOOD.
+    pub fn is_food(item_id: &str) -> bool {
+        // Tadpoles eat slime balls (FROG_FOOD tag)
+        item_id == "minecraft:slime_ball"
+    }
+
+    /// Build entity data
+    pub fn build_entity_data(&self) -> bedrock_protocol_rs::types::EntityDataMap {
+        self.fish.build_entity_data()
+    }
+}
+
+impl Leashable for TadpoleEntity {
+    fn set_leash_holder_bedrock_id(&self, bedrock_id: i64) {
+        self.fish.set_leash_holder_bedrock_id(bedrock_id);
+    }
+
+    fn leash_holder_bedrock_id(&self) -> i64 {
+        self.fish.leash_holder_bedrock_id()
+    }
+
+    fn can_be_leashed(&self) -> bool {
+        false // Tadpoles cannot be leashed
+    }
+}
+
+impl Entity for TadpoleEntity {
+    fn base(&self) -> &EntityBase {
+        self.fish.base()
+    }
+
+    fn bedrock_entity_type(&self) -> &'static str {
+        "minecraft:tadpole"
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -747,5 +809,20 @@ mod tests {
 
         dolphin.set_baby(false);
         assert!(!dolphin.is_baby());
+    }
+
+    #[test]
+    fn test_tadpole_creation() {
+        let tadpole = TadpoleEntity::new(400);
+        assert_eq!(tadpole.geyser_id(), 400);
+        assert_eq!(tadpole.bedrock_entity_type(), "minecraft:tadpole");
+        assert!(!tadpole.can_be_leashed()); // Tadpoles cannot be leashed
+    }
+
+    #[test]
+    fn test_tadpole_food() {
+        assert!(TadpoleEntity::is_food("minecraft:slime_ball"));
+        assert!(!TadpoleEntity::is_food("minecraft:wheat"));
+        assert!(!TadpoleEntity::is_food("minecraft:cod"));
     }
 }

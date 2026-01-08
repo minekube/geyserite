@@ -125,7 +125,7 @@ pub use more_animals::{
 };
 pub use skeleton::{AbstractSkeletonEntity, BoggedEntity, SkeletonEntity, StrayEntity, WitherSkeletonEntity};
 pub use slime::{MagmaCubeEntity, SlimeEntity};
-pub use water::{AbstractFishEntity, DolphinEntity, GlowSquidEntity, PufferFishEntity, SquidEntity, TropicalFishEntity, WaterEntity};
+pub use water::{AbstractFishEntity, DolphinEntity, GlowSquidEntity, PufferFishEntity, SquidEntity, TadpoleEntity, TropicalFishEntity, WaterEntity};
 pub use wither::WitherEntity;
 pub use wither_skull::WitherSkullEntity;
 pub use breeze::{BreezeEntity, Pose as BreezePose};
