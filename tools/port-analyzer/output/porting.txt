@@ -1,0 +1,983 @@
+================================================================================
+GEYSERITE PORTING PROGRESS REPORT
+================================================================================
+Generated: 2026-01-08T21:22:02.613Z
+
+SUMMARY:
+----------------------------------------
+Files missing headers:    1
+Unimplemented macros:     16
+  - unimplemented!():     13
+  - todo!():              3
+  - panic!("not impl"):   0
+
+Translator Progress:
+  - Java translators:     151
+  - Ported to Rust:       151 (100%)
+  - Missing:              0
+
+Java File Coverage (files with "Ported from:" references):
+  - Java Geyser files:    632
+  - With Rust port ref:   168 (27%)
+  - No Rust port found:   464
+
+================================================================================
+📋 FILES MISSING "Ported from:" HEADERS (1)
+================================================================================
+
+Per CLAUDE.md, every ported file should have a header like:
+  //! Ported from: org/geysermc/geyser/path/to/File.java
+
+  ❌ crates/geyserite-core/src/auth/microsoft.rs
+
+================================================================================
+🚧 UNIMPLEMENTED MACROS (16)
+================================================================================
+
+Code-level markers indicating incomplete implementation:
+
+📁 crates/bedrock/addon/src/behavior/mod.rs
+   L 176 unimplemented (no message)
+   L 183 unimplemented (no message)
+
+📁 crates/bedrock/addon/src/resource/mod.rs
+   L  48 unimplemented (no message)
+   L  55 unimplemented (no message)
+
+📁 crates/bedrock/nbtx/src/de.rs
+   L 402 todo          Obtain slice from cursor directly without copying to heap
+
+📁 crates/bedrock/server/src/login/mod.rs
+   L  17 todo          (no message)
+
+📁 crates/bedrock/server/src/server/mod.rs
+   L  31 todo          (no message)
+
+📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
+   L7888 unimplemented MerchantOffers serialize not needed for client
+   L7998 unimplemented ShowDialogGame serialize not needed for client
+   L8151 unimplemented RegistryData serialize not needed for client
+   L8272 unimplemented ServerLinks serialize not needed for client
+   L8331 unimplemented ShowDialogConfiguration serialize not needed for client
+   L8461 unimplemented RecipeBookAdd serialize not needed for client
+   L8613 unimplemented RecipeBookRemove serialize not needed for client
+   L8694 unimplemented UpdateAdvancements serialize not needed for client
+   L8835 unimplemented UpdateRecipes serialize not needed for client
+
+================================================================================
+📊 TRANSLATOR PORTING STATUS
+================================================================================
+
+✅ PORTED TRANSLATORS (151):
+----------------------------------------
+  BedrockAnimateTranslator → animate
+  BedrockBlockEntityDataTranslator → block_entity_data
+  BedrockBlockPickRequestTranslator → block_pick_request
+  BedrockBookEditTranslator → book_edit
+  BedrockCommandBlockUpdateTranslator → command_block_update
+  BedrockCommandRequestTranslator → command_request
+  BedrockContainerCloseTranslator → container_close
+  BedrockEmoteListTranslator → emote_list
+  BedrockEmoteTranslator → emote
+  BedrockEntityEventTranslator → entity_event
+  BedrockEntityPickRequestTranslator → entity_pick_request
+  BedrockFilterTextTranslator → filter_text
+  BedrockInteractTranslator → interact
+  BedrockInventoryTransactionTranslator → inventory_transaction
+  BedrockItemStackRequestTranslator → item_stack_request
+  BedrockLecternUpdateTranslator → lectern_update
+  BedrockLevelSoundEventTranslator → level_sound_event
+  BedrockMobEquipmentTranslator → mob_equipment
+  BedrockNetworkStackLatencyTranslator → network_stack_latency
+  BedrockPacketViolationWarningTranslator → packet_violation_warning
+  BedrockPlayerActionTranslator → player_action
+  BedrockPlayerAuthInputTranslator → player_auth_input
+  BedrockPositionTrackingDBClientRequestTranslator → position_tracking_db_client_request
+  BedrockRequestChunkRadiusTranslator → request_chunk_radius
+  BedrockRespawnTranslator → respawn
+  BedrockServerSettingsRequestTranslator → server_settings_request
+  BedrockSetDefaultGameTypeTranslator → set_default_game_type
+  BedrockSetDifficultyTranslator → set_difficulty
+  BedrockSetLocalPlayerAsInitializedTranslator → set_local_player_as_initialized
+  BedrockSetPlayerGameTypeTranslator → set_player_game_type
+  BedrockSetPlayerInventoryOptionsTranslator → set_player_inventory_options
+  BedrockShowCreditsTranslator → show_credits
+  BedrockStructureBlockUpdateTranslator → structure_block_update
+  BedrockStructureTemplateDataRequestTranslator → structure_template_data_request
+  BedrockTextTranslator → text
+  BedrockToggleCrafterSlotRequestTranslator → toggle_crafter_slot_request
+  JavaAddEntityTranslator → add_entity
+  JavaAnimateTranslator → animate
+  JavaAwardStatsTranslator → award_stats
+  JavaBlockChangedAckTranslator → block_changed_ack
+  JavaBlockDestructionTranslator → block_destruction
+  JavaBlockEntityDataTranslator → block_entity_data
+  JavaBlockEventTranslator → block_event
+  JavaBlockUpdateTranslator → block_update
+  JavaBossEventTranslator → boss_event
+  JavaChangeDifficultyTranslator → change_difficulty
+  JavaChunkBatchFinishedTranslator → chunk_batch_finished
+  JavaClearDialogTranslator → clear_dialog
+  JavaClearTitlesTranslator → clear_titles
+  JavaCodeOfConductTranslator → code_of_conduct
+  JavaCommandsTranslator → commands
+  JavaContainerCloseTranslator → container_close
+  JavaContainerSetContentTranslator → container_set_content
+  JavaContainerSetDataTranslator → container_set_data
+  JavaContainerSetSlotTranslator → container_set_slot
+  JavaCookieRequestTranslator → cookie_request
+  JavaCooldownTranslator → cooldown
+  JavaCustomPayloadTranslator → custom_payload
+  JavaCustomQueryTranslator → custom_query
+  JavaDamageEventTranslator → damage_event
+  JavaDisguisedChatTranslator → disguised_chat
+  JavaEntityEventTranslator → entity_event
+  JavaEntityPositionSyncTranslator → entity_position_sync
+  JavaExplodeTranslator → explode
+  JavaFinishConfigurationTranslator → finish_configuration
+  JavaForgetLevelChunkTranslator → forget_level_chunk
+  JavaGameEventTranslator → game_event
+  JavaInitializeBorderTranslator → initialize_border
+  JavaKeepAliveTranslator → keep_alive
+  JavaLevelChunkWithLightTranslator → level_chunk_with_light
+  JavaLevelEventTranslator → level_event
+  JavaLevelParticlesTranslator → level_particles
+  JavaLoginFinishedTranslator → login_finished
+  JavaLoginTranslator → login
+  JavaMapItemDataTranslator → map_item_data
+  JavaMerchantOffersTranslator → merchant_offers
+  JavaMountScreenOpenTranslator → mount_screen_open
+  JavaMoveEntityPosRotTranslator → move_entity_pos_rot
+  JavaMoveEntityPosTranslator → move_entity_pos
+  JavaMoveEntityRotTranslator → move_entity_rot
+  JavaMoveMinecartTranslator → move_minecart
+  JavaMoveVehicleTranslator → move_vehicle
+  JavaOpenBookTranslator → open_book
+  JavaOpenScreenTranslator → open_screen
+  JavaOpenSignEditorTranslator → open_sign_editor
+  JavaPingTranslator → ping
+  JavaPlayerAbilitiesTranslator → player_abilities
+  JavaPlayerChatTranslator → player_chat
+  JavaPlayerCombatKillTranslator → player_combat_kill
+  JavaPlayerInfoRemoveTranslator → player_info_remove
+  JavaPlayerInfoUpdateTranslator → player_info_update
+  JavaPlayerLookAtTranslator → player_look_at
+  JavaPlayerPositionTranslator → player_position
+  JavaPlayerRotationTranslator → player_rotation
+  JavaRecipeBookAddTranslator → recipe_book_add
+  JavaRecipeBookRemoveTranslator → recipe_book_remove
+  JavaRegistryDataTranslator → registry_data
+  JavaRemoveEntitiesTranslator → remove_entities
+  JavaRemoveMobEffectTranslator → remove_mob_effect
+  JavaRespawnTranslator → respawn
+  JavaRotateHeadTranslator → rotate_head
+  JavaSectionBlocksUpdateTranslator → section_blocks_update
+  JavaSelectAdvancementsTabTranslator → select_advancements_tab
+  JavaSelectKnownPacksTranslator → select_known_packs
+  JavaServerLinksTranslator → server_links
+  JavaSetActionBarTextTranslator → set_action_bar_text
+  JavaSetBorderCenterTranslator → set_border_center
+  JavaSetBorderLerpSizeTranslator → set_border_lerp_size
+  JavaSetBorderSizeTranslator → set_border_size
+  JavaSetBorderWarningDelayTranslator → set_border_warning_delay
+  JavaSetBorderWarningDistanceTranslator → set_border_warning_distance
+  JavaSetChunkCacheCenterTranslator → set_chunk_cache_center
+  JavaSetChunkCacheRadiusTranslator → set_chunk_cache_radius
+  JavaSetCursorItemTranslator → set_cursor_item
+  JavaSetDefaultSpawnPositionTranslator → set_default_spawn_position
+  JavaSetDisplayObjectiveTranslator → set_display_objective
+  JavaSetEntityDataTranslator → set_entity_data
+  JavaSetEntityLinkTranslator → set_entity_link
+  JavaSetEntityMotionTranslator → set_entity_motion
+  JavaSetEquipmentTranslator → set_equipment
+  JavaSetExperienceTranslator → set_experience
+  JavaSetHealthTranslator → set_health
+  JavaSetHeldSlotTranslator → set_held_slot
+  JavaSetObjectiveTranslator → set_objective
+  JavaSetPassengersTranslator → set_passengers
+  JavaSetPlayerInventoryTranslator → set_player_inventory
+  JavaSetPlayerTeamTranslator → set_player_team
+  JavaSetScoreTranslator → set_score
+  JavaSetSubtitleTextTranslator → set_subtitle_text
+  JavaSetTimeTranslator → set_time
+  JavaSetTitlesAnimationTranslator → set_titles_animation
+  JavaSetTitleTextTranslator → set_title_text
+  JavaShowDialogGameTranslator → show_dialog_game
+  JavaShowDialogueConfigurationTranslator → show_dialogue_configuration
+  JavaSoundEntityTranslator → sound_entity
+  JavaSoundTranslator → sound
+  JavaStartConfigurationTranslator → start_configuration
+  JavaStopSoundTranslator → stop_sound
+  JavaStoreCookieTranslator → store_cookie
+  JavaSystemChatTranslator → system_chat
+  JavaTakeItemEntityTranslator → take_item_entity
+  JavaTeleportEntityTranslator → teleport_entity
+  JavaTickingStateTranslator → ticking_state
+  JavaTickingStepTranslator → ticking_step
+  JavaTrackedWaypointTranslator → tracked_waypoint
+  JavaTransferPacketTranslator → transfer_packet
+  JavaUpdateAdvancementsTranslator → update_advancements
+  JavaUpdateAttributesTranslator → update_attributes
+  JavaUpdateMobEffectTranslator → update_mob_effect
+  JavaUpdateRecipesTranslator → update_recipes
+  JavaUpdateTagsTranslator → update_tags
+
+================================================================================
+📂 JAVA FILE COVERAGE
+================================================================================
+
+Java Geyser files and whether a Rust file references them with 'Ported from:'
+
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (464):
+----------------------------------------
+  📁 api/src/main/java/org/geysermc/geyser/api/
+     - GeyserApi.java
+  📁 api/src/main/java/org/geysermc/geyser/api/bedrock/camera/
+     - CameraData.java
+     - CameraEaseType.java
+     - CameraFade.java
+     - CameraPerspective.java
+     - CameraPosition.java
+     - CameraShake.java
+     - GuiElement.java
+  📁 api/src/main/java/org/geysermc/geyser/api/block/custom/
+     - CustomBlockData.java
+     - CustomBlockPermutation.java
+     - CustomBlockState.java
+     - NonVanillaCustomBlockData.java
+  📁 api/src/main/java/org/geysermc/geyser/api/block/custom/component/
+     - BoxComponent.java
+     - CustomBlockComponents.java
+     - GeometryComponent.java
+     - MaterialInstance.java
+     - PlacementConditions.java
+     - TransformationComponent.java
+  📁 api/src/main/java/org/geysermc/geyser/api/block/custom/nonvanilla/
+     - JavaBlockState.java
+     - JavaBoundingBox.java
+  📁 api/src/main/java/org/geysermc/geyser/api/block/custom/property/
+     - CustomBlockProperty.java
+     - PropertyType.java
+  📁 api/src/main/java/org/geysermc/geyser/api/command/
+     - Command.java
+     - CommandExecutor.java
+     - CommandSource.java
+  📁 api/src/main/java/org/geysermc/geyser/api/entity/
+     - EntityData.java
+  📁 api/src/main/java/org/geysermc/geyser/api/entity/property/
+     - BatchPropertyUpdater.java
+     - GeyserEntityProperty.java
+  📁 api/src/main/java/org/geysermc/geyser/api/entity/property/type/
+     - GeyserBooleanEntityProperty.java
+     - GeyserEnumEntityProperty.java
+     - GeyserFloatEntityProperty.java
+     - GeyserIntEntityProperty.java
+     - GeyserStringEnumProperty.java
+  📁 api/src/main/java/org/geysermc/geyser/api/entity/type/
+     - GeyserEntity.java
+  📁 api/src/main/java/org/geysermc/geyser/api/entity/type/player/
+     - GeyserPlayerEntity.java
+  📁 api/src/main/java/org/geysermc/geyser/api/event/
+     - EventBus.java
+     - EventRegistrar.java
+     - EventSubscriber.java
+     - ExtensionEventBus.java
+  📁 api/src/main/java/org/geysermc/geyser/api/event/bedrock/
+     - SessionAcceptCodeOfConductEvent.java
+     - SessionDisconnectEvent.java
+     - SessionLoadResourcePacksEvent.java
+     - SessionLoginEvent.java
+     - SessionSkinApplyEvent.java
+  📁 api/src/main/java/org/geysermc/geyser/api/event/connection/
+     - ConnectionEvent.java
+     - ConnectionRequestEvent.java
+     - GeyserBedrockPingEvent.java
+  📁 api/src/main/java/org/geysermc/geyser/api/event/java/
+     - ServerCodeOfConductEvent.java
+  📁 api/src/main/java/org/geysermc/geyser/api/event/lifecycle/
+     - GeyserDefineCommandsEvent.java
+     - GeyserDefineCustomBlocksEvent.java
+     - GeyserDefineCustomSkullsEvent.java
+     - GeyserDefineEntityPropertiesEvent.java
+     - GeyserDefineResourcePacksEvent.java
+     - GeyserLoadResourcePacksEvent.java
+     - GeyserPostInitializeEvent.java
+     - GeyserPostReloadEvent.java
+     - GeyserPreInitializeEvent.java
+     - GeyserPreReloadEvent.java
+     - GeyserRegisterPermissionCheckersEvent.java
+     - GeyserRegisterPermissionsEvent.java
+     - GeyserShutdownEvent.java
+  📁 api/src/main/java/org/geysermc/geyser/api/extension/
+     - Extension.java
+     - ExtensionLoader.java
+     - ExtensionManager.java
+  📁 api/src/main/java/org/geysermc/geyser/api/item/custom/
+     - CustomItemData.java
+     - CustomItemOptions.java
+     - CustomRenderOffsets.java
+     - NonVanillaCustomItemData.java
+  📁 api/src/main/java/org/geysermc/geyser/api/network/
+     - BedrockListener.java
+     - RemoteServer.java
+  📁 api/src/main/java/org/geysermc/geyser/api/pack/
+     - PackCodec.java
+     - PathPackCodec.java
+     - ResourcePack.java
+     - ResourcePackManifest.java
+     - UrlPackCodec.java
+  📁 api/src/main/java/org/geysermc/geyser/api/pack/exception/
+     - ResourcePackException.java
+  📁 api/src/main/java/org/geysermc/geyser/api/pack/option/
+     - PriorityOption.java
+     - ResourcePackOption.java
+     - SubpackOption.java
+     - UrlFallbackOption.java
+  📁 api/src/main/java/org/geysermc/geyser/api/permission/
+     - PermissionChecker.java
+  📁 api/src/main/java/org/geysermc/geyser/api/skin/
+     - Cape.java
+     - SkinData.java
+     - SkinGeometry.java
+  📁 api/src/main/java/org/geysermc/geyser/api/util/
+     - CreativeCategory.java
+     - Identifier.java
+     - MinecraftVersion.java
+     - PlatformType.java
+     - TriState.java
+  📁 bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/
+     - GeyserStandaloneDumpInfo.java
+     - GeyserStandaloneLogger.java
+  📁 core/src/main/java/org/geysermc/geyser/
+     - Constants.java
+     - GeyserLogger.java
+     - Permissions.java
+  📁 core/src/main/java/org/geysermc/geyser/command/defaults/
+     - ConnectionTestCommand.java
+     - CustomOptionsCommand.java
+     - DumpCommand.java
+     - ExtensionsCommand.java
+     - ListCommand.java
+     - QuickActionsCommand.java
+     - ReloadCommand.java
+     - StopCommand.java
+  📁 core/src/main/java/org/geysermc/geyser/command/standalone/
+     - StandaloneCloudCommandManager.java
+  📁 core/src/main/java/org/geysermc/geyser/configuration/
+     - ConfigLoader.java
+     - GeyserConfig.java
+     - GeyserCustomSkullConfiguration.java
+     - GeyserPluginConfig.java
+     - GeyserRemoteConfig.java
+  📁 core/src/main/java/org/geysermc/geyser/dump/
+     - BootstrapDumpInfo.java
+     - DumpInfo.java
+  📁 core/src/main/java/org/geysermc/geyser/entity/
+     - EntityDefinitions.java
+     - GeyserDirtyMetadata.java
+     - GeyserEntityData.java
+  📁 core/src/main/java/org/geysermc/geyser/entity/attribute/
+     - GeyserAttributeType.java
+  📁 core/src/main/java/org/geysermc/geyser/entity/factory/
+     - EntityFactory.java
+  📁 core/src/main/java/org/geysermc/geyser/entity/properties/
+     - GeyserEntityProperties.java
+     - GeyserEntityPropertyManager.java
+  📁 core/src/main/java/org/geysermc/geyser/entity/properties/type/
+     - BooleanProperty.java
+     - EnumProperty.java
+     - FloatProperty.java
+     - IntProperty.java
+     - PropertyType.java
+     - StringEnumProperty.java
+  📁 core/src/main/java/org/geysermc/geyser/entity/type/
+     - AbstractArrowEntity.java
+     - AbstractWindChargeEntity.java
+     - ArrowEntity.java
+     - BoatEntity.java
+     - ChestBoatEntity.java
+     - CommandBlockMinecartEntity.java
+     - FishingHookEntity.java
+     - FurnaceMinecartEntity.java
+     - HangingEntity.java
+     - InteractionEntity.java
+     - MinecartEntity.java
+     - SpawnerMinecartEntity.java
+     - TextDisplayEntity.java
+     - ThrowableEggEntity.java
+     - ThrowableItemEntity.java
+     - ThrownPotionEntity.java
+     - TridentEntity.java
+  📁 core/src/main/java/org/geysermc/geyser/entity/type/living/
+     - AllayEntity.java
+     - DolphinEntity.java
+     - GlowSquidEntity.java
+     - SquidEntity.java
+     - TadpoleEntity.java
+  📁 core/src/main/java/org/geysermc/geyser/entity/type/living/animal/
+     - ArmadilloEntity.java
+     - AxolotlEntity.java
+     - BeeEntity.java
+     - FoxEntity.java
+     - FrogEntity.java
+     - GoatEntity.java
+     - HappyGhastEntity.java
+     - HoglinEntity.java
+     - MooshroomEntity.java
+     - OcelotEntity.java
+     - PandaEntity.java
+     - PolarBearEntity.java
+     - RabbitEntity.java
+     - SheepEntity.java
+     - SnifferEntity.java
+     - StriderEntity.java
+     - TemperatureVariantAnimal.java
+     - TurtleEntity.java
+     - VariantHolder.java
+     - VariantIntHolder.java
+  📁 core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/
+     - ChickenEntity.java
+     - CowEntity.java
+     - PigEntity.java
+  📁 core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/
+     - AbstractHorseEntity.java
+     - CamelEntity.java
+     - CamelHuskEntity.java
+     - ChestedHorseEntity.java
+     - HorseEntity.java
+     - LlamaEntity.java
+     - SkeletonHorseEntity.java
+     - TraderLlamaEntity.java
+     - ZombieHorseEntity.java
+  📁 core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/
+     - AbstractNautilusEntity.java
+     - NautilusEntity.java
+     - ZombieNautilusEntity.java
+  📁 core/src/main/java/org/geysermc/geyser/entity/type/living/animal/tameable/
+     - CatEntity.java
+     - ParrotEntity.java
+     - TameableEntity.java
+     - WolfEntity.java
+  📁 core/src/main/java/org/geysermc/geyser/entity/type/living/merchant/
+     - AbstractMerchantEntity.java
+     - VillagerEntity.java
+  📁 core/src/main/java/org/geysermc/geyser/entity/type/living/monster/
+     - CreakingEntity.java
+     - EnderDragonPartEntity.java
+  📁 core/src/main/java/org/geysermc/geyser/entity/type/living/monster/raid/
+     - PillagerEntity.java
+     - RaidParticipantEntity.java
+     - RavagerEntity.java
+     - SpellcasterIllagerEntity.java
+     - VindicatorEntity.java
+  📁 core/src/main/java/org/geysermc/geyser/entity/type/player/
+     - AvatarEntity.java
+     - MannequinEntity.java
+     - PlayerEntity.java
+  📁 core/src/main/java/org/geysermc/geyser/entity/vehicle/
+     - BoatVehicleComponent.java
+     - BoostableVehicleComponent.java
+     - CamelVehicleComponent.java
+     - ClientVehicle.java
+     - HappyGhastVehicleComponent.java
+     - HorseVehicleComponent.java
+     - NautilusVehicleComponent.java
+     - VehicleComponent.java
+  📁 core/src/main/java/org/geysermc/geyser/erosion/
+     - AbstractGeyserboundPacketHandler.java
+     - ErosionCancellationException.java
+     - GeyserboundHandshakePacketHandler.java
+     - UnixSocketClientListener.java
+  📁 core/src/main/java/org/geysermc/geyser/event/
+     - GeyserEventRegistrar.java
+  📁 core/src/main/java/org/geysermc/geyser/event/type/
+     - GeyserBedrockPingEventImpl.java
+     - GeyserDefineCommandsEventImpl.java
+     - GeyserDefineResourcePacksEventImpl.java
+     - SessionDisconnectEventImpl.java
+  📁 core/src/main/java/org/geysermc/geyser/extension/
+     - GeyserExtensionManager.java
+  📁 core/src/main/java/org/geysermc/geyser/extension/command/
+     - GeyserExtensionCommand.java
+  📁 core/src/main/java/org/geysermc/geyser/impl/
+     - IdentifierImpl.java
+     - MinecraftVersionImpl.java
+  📁 core/src/main/java/org/geysermc/geyser/impl/camera/
+     - CameraDefinitions.java
+     - GeyserCameraData.java
+     - GeyserCameraFade.java
+     - GeyserCameraPosition.java
+  📁 core/src/main/java/org/geysermc/geyser/input/
+     - InputLocksFlag.java
+  📁 core/src/main/java/org/geysermc/geyser/inventory/
+     - BedrockContainerSlot.java
+     - CartographyContainer.java
+     - Generic9X3Container.java
+     - LecternContainer.java
+     - MerchantContainer.java
+  📁 core/src/main/java/org/geysermc/geyser/inventory/click/
+     - ClickPlan.java
+  📁 core/src/main/java/org/geysermc/geyser/inventory/holder/
+     - BlockInventoryHolder.java
+  📁 core/src/main/java/org/geysermc/geyser/inventory/item/
+     - DyeColor.java
+     - GeyserInstrument.java
+     - StoredItemMappings.java
+  📁 core/src/main/java/org/geysermc/geyser/inventory/recipe/
+     - GeyserRecipe.java
+     - GeyserShapedRecipe.java
+     - GeyserShapelessRecipe.java
+     - GeyserSmithingRecipe.java
+     - GeyserStonecutterData.java
+     - TrimRecipe.java
+  📁 core/src/main/java/org/geysermc/geyser/inventory/updater/
+     - UIInventoryUpdater.java
+  📁 core/src/main/java/org/geysermc/geyser/item/
+     - GeyserCustomItemData.java
+     - GeyserCustomItemOptions.java
+     - GeyserCustomMappingData.java
+     - GeyserNonVanillaCustomItemData.java
+     - Items.java
+     - TooltipOptions.java
+  📁 core/src/main/java/org/geysermc/geyser/item/components/
+     - Rarity.java
+  📁 core/src/main/java/org/geysermc/geyser/item/enchantment/
+     - Enchantment.java
+     - EnchantmentComponent.java
+  📁 core/src/main/java/org/geysermc/geyser/item/exception/
+     - InvalidCustomMappingsFileException.java
+  📁 core/src/main/java/org/geysermc/geyser/item/hashing/
+     - DataComponentHashers.java
+  📁 core/src/main/java/org/geysermc/geyser/item/type/
+     - ArmorItem.java
+     - ArrowItem.java
+     - AxolotlBucketItem.java
+     - BannerItem.java
+     - BlockItem.java
+     - BoatItem.java
+     - CompassItem.java
+     - CrossbowItem.java
+     - DecoratedPotItem.java
+     - DyeableArmorItem.java
+     - DyeItem.java
+     - EnchantedBookItem.java
+     - FilledMapItem.java
+     - FireworkRocketItem.java
+     - FireworkStarItem.java
+     - FishingRodItem.java
+     - GoatHornItem.java
+     - Item.java
+     - LightItem.java
+     - MapItem.java
+     - OminousBottleItem.java
+     - PlayerHeadItem.java
+     - PotionItem.java
+     - ShieldItem.java
+     - ShulkerBoxItem.java
+     - SpawnEggItem.java
+     - TippedArrowItem.java
+     - TropicalFishBucketItem.java
+     - WolfArmorItem.java
+     - WritableBookItem.java
+     - WrittenBookItem.java
+  📁 core/src/main/java/org/geysermc/geyser/level/
+     - FireworkColor.java
+     - GeyserAdvancement.java
+     - GeyserWorldManager.java
+     - JavaDimension.java
+     - JukeboxSong.java
+     - PaintingType.java
+     - WorldManager.java
+  📁 core/src/main/java/org/geysermc/geyser/level/block/
+     - Blocks.java
+     - Fluid.java
+     - GeyserCustomBlockComponents.java
+     - GeyserCustomBlockData.java
+     - GeyserCustomBlockState.java
+     - GeyserGeometryComponent.java
+     - GeyserJavaBlockState.java
+     - GeyserMaterialInstance.java
+     - GeyserNonVanillaCustomBlockData.java
+  📁 core/src/main/java/org/geysermc/geyser/level/block/property/
+     - BasicEnumProperty.java
+     - ChestType.java
+     - FrontAndTop.java
+     - IntegerProperty.java
+     - Properties.java
+     - Property.java
+  📁 core/src/main/java/org/geysermc/geyser/level/block/type/
+     - BannerBlock.java
+     - BedBlock.java
+     - Block.java
+     - BlockState.java
+     - ButtonBlock.java
+     - CauldronBlock.java
+     - ChestBlock.java
+     - DoorBlock.java
+     - FlowerPotBlock.java
+     - FurnaceBlock.java
+     - LecternBlock.java
+     - MovingPistonBlock.java
+     - PistonBlock.java
+     - SkullBlock.java
+     - TrapDoorBlock.java
+     - WallSkullBlock.java
+     - WaterBlock.java
+  📁 core/src/main/java/org/geysermc/geyser/level/chunk/
+     - GeyserChunk.java
+  📁 core/src/main/java/org/geysermc/geyser/level/chunk/bitarray/
+     - BitArray.java
+  📁 core/src/main/java/org/geysermc/geyser/level/physics/
+     - Axis.java
+     - Direction.java
+     - PistonBehavior.java
+  📁 core/src/main/java/org/geysermc/geyser/network/
+     - GeyserBedrockPeer.java
+  📁 core/src/main/java/org/geysermc/geyser/network/netty/
+     - LocalSession.java
+  📁 core/src/main/java/org/geysermc/geyser/network/netty/handler/
+     - RakConnectionRequestHandler.java
+     - RakGeyserRateLimiter.java
+     - RakPingHandler.java
+  📁 core/src/main/java/org/geysermc/geyser/network/netty/proxy/
+     - ProxyServerHandler.java
+  📁 core/src/main/java/org/geysermc/geyser/pack/
+     - GeyserResourcePack.java
+     - GeyserResourcePackManifest.java
+     - ResourcePackHolder.java
+     - SkullResourcePackManager.java
+  📁 core/src/main/java/org/geysermc/geyser/pack/option/
+     - GeyserPriorityOption.java
+     - GeyserSubpackOption.java
+     - GeyserUrlFallbackOption.java
+     - OptionHolder.java
+  📁 core/src/main/java/org/geysermc/geyser/pack/path/
+     - GeyserPathPackCodec.java
+  📁 core/src/main/java/org/geysermc/geyser/pack/url/
+     - GeyserUrlPackCodec.java
+  📁 core/src/main/java/org/geysermc/geyser/ping/
+     - GeyserLegacyPingPassthrough.java
+     - GeyserPingInfo.java
+     - IGeyserPingPassthrough.java
+  📁 core/src/main/java/org/geysermc/geyser/registry/
+     - ListRegistry.java
+  📁 core/src/main/java/org/geysermc/geyser/registry/loader/
+     - BiomeIdentifierRegistryLoader.java
+     - BlockEntityRegistryLoader.java
+     - CollisionRegistryLoader.java
+     - ParticleTypesRegistryLoader.java
+     - PotionMixRegistryLoader.java
+     - ProviderRegistryLoader.java
+     - RegistryLoader.java
+     - RegistryLoaders.java
+     - ResourcePackLoader.java
+     - SoundEventsRegistryLoader.java
+     - SoundRegistryLoader.java
+     - SoundTranslatorRegistryLoader.java
+  📁 core/src/main/java/org/geysermc/geyser/registry/mappings/
+     - MappingsConfigReader.java
+  📁 core/src/main/java/org/geysermc/geyser/registry/mappings/util/
+     - CustomBlockComponentsMapping.java
+     - CustomBlockMapping.java
+     - CustomBlockStateBuilderMapping.java
+     - CustomBlockStateMapping.java
+  📁 core/src/main/java/org/geysermc/geyser/registry/mappings/versions/
+     - MappingsReader.java
+     - MappingsReader_v1.java
+  📁 core/src/main/java/org/geysermc/geyser/registry/populator/
+     - CustomBlockRegistryPopulator.java
+     - CustomSkullRegistryPopulator.java
+     - DataComponentRegistryPopulator.java
+     - PacketRegistryPopulator.java
+     - TagRegistryPopulator.java
+  📁 core/src/main/java/org/geysermc/geyser/registry/provider/
+     - ProviderSupplier.java
+  📁 core/src/main/java/org/geysermc/geyser/registry/type/
+     - BlockMappings.java
+     - CustomSkull.java
+     - GeyserBedrockBlock.java
+     - GeyserMappingItem.java
+     - ItemMapping.java
+     - ItemMappings.java
+     - NonVanillaItemRegistration.java
+     - PaletteItem.java
+     - ParticleMapping.java
+     - SoundMapping.java
+     - UtilMappings.java
+  📁 core/src/main/java/org/geysermc/geyser/scoreboard/
+     - Objective.java
+     - ScoreboardUpdater.java
+     - ScoreReference.java
+     - Team.java
+     - UpdateType.java
+  📁 core/src/main/java/org/geysermc/geyser/scoreboard/display/score/
+     - BelownameDisplayScore.java
+     - PlayerlistDisplayScore.java
+     - SidebarDisplayScore.java
+  📁 core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/
+     - BelownameDisplaySlot.java
+     - DisplaySlot.java
+     - PlayerlistDisplaySlot.java
+     - SidebarDisplaySlot.java
+  📁 core/src/main/java/org/geysermc/geyser/session/
+     - SessionDisconnectListener.java
+  📁 core/src/main/java/org/geysermc/geyser/session/auth/
+     - BedrockClientData.java
+  📁 core/src/main/java/org/geysermc/geyser/session/cache/
+     - BlockBreakHandler.java
+     - InputCache.java
+     - TeleportCache.java
+  📁 core/src/main/java/org/geysermc/geyser/session/cache/registry/
+     - JavaRegistries.java
+     - JavaRegistry.java
+     - JavaRegistryKey.java
+     - JavaRegistryProvider.java
+     - RegistryEntryContext.java
+     - RegistryEntryData.java
+     - RegistryUnit.java
+     - SimpleJavaRegistry.java
+  📁 core/src/main/java/org/geysermc/geyser/session/cache/tags/
+     - BlockTag.java
+     - DialogTag.java
+     - GeyserHolderSet.java
+     - Tag.java
+  📁 core/src/main/java/org/geysermc/geyser/session/dialog/input/
+     - DialogInput.java
+     - ParsedInputs.java
+  📁 core/src/main/java/org/geysermc/geyser/skin/
+     - FakeHeadProvider.java
+  📁 core/src/main/java/org/geysermc/geyser/text/
+     - AsteriskSerializer.java
+     - ChatColor.java
+     - ChatDecoration.java
+     - DummyLegacyHoverEventSerializer.java
+     - MinecraftTranslationRegistry.java
+  📁 core/src/main/java/org/geysermc/geyser/translator/collision/
+     - BlockCollision.java
+     - CollisionRemapper.java
+     - OtherCollision.java
+     - ScaffoldingCollision.java
+     - SolidCollision.java
+  📁 core/src/main/java/org/geysermc/geyser/translator/entity/
+     - EntityMetadataTranslator.java
+  📁 core/src/main/java/org/geysermc/geyser/translator/inventory/chest/
+     - DoubleChestInventoryTranslator.java
+     - SingleChestInventoryTranslator.java
+  📁 core/src/main/java/org/geysermc/geyser/translator/inventory/furnace/
+     - BlastFurnaceInventoryTranslator.java
+     - FurnaceInventoryTranslator.java
+     - SmokerInventoryTranslator.java
+  📁 core/src/main/java/org/geysermc/geyser/translator/item/
+     - BedrockItemBuilder.java
+     - CustomItemTranslator.java
+  📁 core/src/main/java/org/geysermc/geyser/translator/level/block/entity/
+     - BedrockChunkWantsBlockEntityTag.java
+     - BlockEntity.java
+     - BlockEntityTranslator.java
+     - DoubleChestBlockEntityTranslator.java
+     - EmptyBlockEntityTranslator.java
+  📁 core/src/main/java/org/geysermc/geyser/translator/level/event/
+     - LevelEventTranslator.java
+     - PlaySoundEventTranslator.java
+     - SoundEventEventTranslator.java
+     - SoundLevelEventTranslator.java
+  📁 core/src/main/java/org/geysermc/geyser/translator/protocol/
+     - PacketTranslator.java
+     - Translator.java
+  📁 core/src/main/java/org/geysermc/geyser/translator/sound/
+     - SoundInteractionTranslator.java
+     - SoundTranslator.java
+  📁 core/src/main/java/org/geysermc/geyser/util/
+     - AssetUtils.java
+     - AttributeUtils.java
+     - BlockUtils.java
+     - CodeOfConductManager.java
+     - CpuUtils.java
+     - EntityUtils.java
+     - FileUtils.java
+     - GeyserIntegratedPackUtil.java
+     - InteractionResult.java
+     - ItemUtils.java
+     - JsonUtils.java
+     - LoopbackUtil.java
+     - NewsHandler.java
+     - PlayerListUtils.java
+     - PluginMessageUtils.java
+     - VersionCheckUtils.java
+     - WebUtils.java
+  📁 core/src/main/java/org/geysermc/geyser/util/metrics/
+     - MetricsPlatform.java
+     - ProvidedMetricsPlatform.java
+  📁 core/src/main/java/org/geysermc/geyser/util/thirdparty/
+     - Fraction.java
+
+✅ JAVA FILES WITH RUST PORT REFERENCE (168):
+----------------------------------------
+  AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
+  AbstractSkeletonEntity.java → crates/geyserite-core/src/entity/skeleton.rs
+  AdvancedTooltipsCommand.java → crates/geyserite-core/src/command/defaults/advanced_tooltips.rs
+  AdvancementsCache.java → crates/geyserite-core/src/session/cache/advancements.rs
+  AdvancementsCommand.java → crates/geyserite-core/src/command/defaults/advancements.rs
+  AgeableEntity.java → crates/geyserite-core/src/entity/animal.rs
+  AnimalEntity.java → crates/geyserite-core/src/entity/animal.rs
+  AreaEffectCloudEntity.java → crates/geyserite-core/src/entity/area_effect_cloud.rs
+  ArmorStandEntity.java → crates/geyserite-core/src/entity/armor_stand.rs
+  AuthData.java → crates/geyserite-core/src/auth/chain.rs
+  AuthType.java → crates/geyserite-core/src/config/mod.rs
+  BannerPattern.java → crates/geyserite-core/src/inventory/banner.rs
+  BasePiglinEntity.java → crates/geyserite-core/src/entity/piglin.rs
+  BatEntity.java → crates/geyserite-core/src/entity/ambient.rs
+  BedrockDimension.java → crates/geyserite-core/src/level/bedrock_dimension.rs
+  BedrockEnchantment.java → crates/geyserite-core/src/inventory/enchantment.rs
+  BedrockInventoryTransactionTranslator.java → crates/geyserite-core/src/translator/protocol/bedrock/inventory_transaction.rs
+  BiomeTranslator.java → crates/geyserite-core/src/translator/level/biome.rs
+  BitArrayVersion.java → crates/geyserite-core/src/level/chunk/bitarray/version.rs
+  BlazeEntity.java → crates/geyserite-core/src/entity/monster.rs
+  BlockEntityUtils.java → crates/geyserite-core/src/util/block_entity_utils.rs
+  BlockRegistries.java → crates/geyserite-core/src/registry/block.rs
+  BlockRegistryPopulator.java → crates/geyserite-core/src/registry/populator/block.rs
+  BlockStateValues.java → crates/geyserite-core/src/level/block/block_state_values.rs
+  BlockStorage.java → crates/geyserite-core/src/level/chunk/block_storage.rs
+  BoggedEntity.java → crates/geyserite-core/src/entity/skeleton.rs
+  BookEditCache.java → crates/geyserite-core/src/session/cache/book_edit.rs
+  BoundingBox.java → crates/geyserite-core/src/level/physics/bounding_box.rs
+  BreezeEntity.java → crates/geyserite-core/src/entity/breeze.rs
+  BuiltInDialog.java → crates/geyserite-core/src/session/dialog/built_in.rs
+  BundleCache.java → crates/geyserite-core/src/session/cache/bundle_cache.rs
+  BundleInventoryTranslator.java → crates/geyserite-core/src/translator/inventory/bundle.rs
+  ChunkCache.java → crates/geyserite-core/src/session/cache/chunk_cache.rs
+  ChunkUtils.java → crates/geyserite-core/src/util/chunk.rs
+  CIDRMatcher.java → crates/geyserite-core/src/util/cidr.rs
+  Click.java → crates/geyserite-core/src/inventory/click.rs
+  CollisionManager.java → crates/geyserite-core/src/level/physics/collision_manager.rs
+  CommandRegistry.java → crates/geyserite-core/src/command/registry.rs
+  Container.java → crates/geyserite-core/src/inventory/container.rs
+  CooldownUtils.java → crates/geyserite-core/src/util/cooldown_utils.rs
+  CopperGolemEntity.java → crates/geyserite-core/src/entity/golem.rs
+  CraftingInventoryTranslator.java → crates/geyserite-core/src/translator/inventory/crafting.rs
+  CreatureEntity.java → crates/geyserite-core/src/entity/monster.rs
+  CreeperEntity.java → crates/geyserite-core/src/entity/monster.rs
+  Dialog.java → crates/geyserite-core/src/session/dialog/dialog.rs
+  DialogAction.java → crates/geyserite-core/src/session/dialog/action.rs
+  DialogHolder.java → crates/geyserite-core/src/session/dialog/holder.rs
+  DialogManager.java → crates/geyserite-core/src/session/dialog/manager.rs
+  DimensionUtils.java → crates/geyserite-core/src/util/dimension.rs
+  DisplayBaseEntity.java → crates/geyserite-core/src/entity/display.rs
+  ElderGuardianEntity.java → crates/geyserite-core/src/entity/guardian.rs
+  EnderCrystalEntity.java → crates/geyserite-core/src/entity/ender_crystal.rs
+  EnderDragonEntity.java → crates/geyserite-core/src/entity/ender_dragon.rs
+  EnderEyeEntity.java → crates/geyserite-core/src/entity/ender_eye.rs
+  EndermanEntity.java → crates/geyserite-core/src/entity/enderman.rs
+  Entity.java → crates/geyserite-core/src/entity/base.rs
+  EntityCache.java → crates/geyserite-core/src/session/cache/entity_cache.rs
+  EntityDefinition.java → crates/geyserite-core/src/entity/metadata.rs
+  EntityEffectCache.java → crates/geyserite-core/src/session/cache/effect_cache.rs
+  EvokerFangsEntity.java → crates/geyserite-core/src/entity/evoker_fangs.rs
+  ExpOrbEntity.java → crates/geyserite-core/src/entity/exp_orb.rs
+  FallingBlockEntity.java → crates/geyserite-core/src/entity/falling_block.rs
+  FireballEntity.java → crates/geyserite-core/src/entity/fireball.rs
+  FireworkEntity.java → crates/geyserite-core/src/entity/firework.rs
+  FloodgateSkinUploader.java → crates/geyserite-core/src/skin/uploader.rs
+  FlyingEntity.java → crates/geyserite-core/src/entity/flying.rs
+  FormCache.java → crates/geyserite-core/src/session/cache/form_cache.rs
+  GameProtocol.java → crates/geyserite-core/src/network/protocol.rs
+  GameRule.java → crates/geyserite-core/src/level/game_rule.rs
+  GeyserBootstrap.java → crates/geyserite-core/src/bootstrap.rs
+  GeyserChunkSection.java → crates/geyserite-core/src/level/chunk/section.rs
+  GeyserCommand.java → crates/geyserite-core/src/command/geyser_command.rs
+  GeyserCommandSource.java → crates/geyserite-core/src/command/source.rs
+  GeyserConnection.java → crates/geyserite-api/src/connection.rs
+  GeyserEventBus.java → crates/geyserite-core/src/event/mod.rs
+  GeyserImpl.java → crates/geyserite-core/src/geyser.rs
+  GeyserItemStack.java → crates/geyserite-core/src/inventory/item_stack.rs
+  GeyserLocale.java → crates/geyserite-core/src/text/geyser_locale.rs
+  GeyserServer.java → crates/geyserite-core/src/network/server.rs
+  GeyserServerInitializer.java → crates/geyserite-core/src/network/connection_handler.rs
+  GeyserSession.java → crates/geyserite-core/src/session/cache/item_frame_cache.rs
+  GeyserStandaloneBootstrap.java → crates/geyserite-standalone/src/main.rs
+  GhastEntity.java → crates/geyserite-core/src/entity/flying.rs
+  GiantEntity.java → crates/geyserite-core/src/entity/giant.rs
+  GolemEntity.java → crates/geyserite-core/src/entity/golem.rs
+  GuardianEntity.java → crates/geyserite-core/src/entity/guardian.rs
+  HelpCommand.java → crates/geyserite-core/src/command/defaults/help.rs
+  InteractiveTag.java → crates/geyserite-core/src/util/interactive_tag.rs
+  Inventory.java → crates/geyserite-core/src/inventory/inventory.rs
+  InventoryHolder.java → crates/geyserite-core/src/inventory/holder.rs
+  InventoryHolder.java → crates/geyserite-core/src/inventory/holder.rs
+  InventoryTranslator.java → crates/geyserite-core/src/translator/inventory/base.rs
+  InventoryUtils.java → crates/geyserite-core/src/util/inventory_utils.rs
+  IronGolemEntity.java → crates/geyserite-core/src/entity/golem.rs
+  ItemEntity.java → crates/geyserite-core/src/entity/item.rs
+  ItemFrameEntity.java → crates/geyserite-core/src/entity/item_frame.rs
+  ItemRegistryPopulator.java → crates/geyserite-core/src/registry/populator/item.rs
+  ItemTag.java → crates/geyserite-core/src/session/cache/tag_cache.rs
+  ItemTranslator.java → crates/geyserite-core/src/translator/item.rs
+  JavaBlockDestructionTranslator.java → crates/geyserite-core/src/translator/protocol/java/block_destruction.rs
+  JavaMerchantOffersTranslator.java → crates/geyserite-core/src/translator/protocol/java/inventory/merchant_offers.rs
+  JavaOpenBookTranslator.java → crates/geyserite-core/src/translator/protocol/java/inventory/open_book.rs
+  Leashable.java → crates/geyserite-core/src/entity/mob.rs
+  LeashKnotEntity.java → crates/geyserite-core/src/entity/leash_knot.rs
+  LightningEntity.java → crates/geyserite-core/src/entity/lightning.rs
+  LivingEntity.java → crates/geyserite-core/src/entity/living.rs
+  LodestoneCache.java → crates/geyserite-core/src/session/cache/lodestone_cache.rs
+  LoginEncryptionUtils.java → crates/geyserite-core/src/util/login_encryption.rs
+  MagmaCubeEntity.java → crates/geyserite-core/src/entity/slime.rs
+  MathUtils.java → crates/geyserite-core/src/util/math.rs
+  MessageTranslator.java → crates/geyserite-core/src/translator/text.rs
+  MinecraftKey.java → crates/geyserite-core/src/util/minecraft_key.rs
+  MinecraftLocale.java → crates/geyserite-core/src/text/minecraft_locale.rs
+  MobEntity.java → crates/geyserite-core/src/entity/mob.rs
+  MonsterEntity.java → crates/geyserite-core/src/entity/monster.rs
+  OffhandCommand.java → crates/geyserite-core/src/command/defaults/offhand.rs
+  PaintingEntity.java → crates/geyserite-core/src/entity/painting.rs
+  PendingMicrosoftAuthentication.java → crates/geyserite-core/src/session/pending_auth.rs
+  PhantomEntity.java → crates/geyserite-core/src/entity/flying.rs
+  PiglinEntity.java → crates/geyserite-core/src/entity/piglin.rs
+  PingCommand.java → crates/geyserite-core/src/command/defaults/ping.rs
+  PistonBlockEntity.java → crates/geyserite-core/src/translator/level/block/entity/piston.rs
+  PistonCache.java → crates/geyserite-core/src/session/cache/piston_cache.rs
+  PlayerInventory.java → crates/geyserite-core/src/inventory/player_inventory.rs
+  Potion.java → crates/geyserite-core/src/inventory/potion.rs
+  PreferencesCache.java → crates/geyserite-core/src/session/cache/preferences.rs
+  ProvidedSkins.java → crates/geyserite-core/src/skin/provided.rs
+  PufferFishEntity.java → crates/geyserite-core/src/entity/water.rs
+  Registries.java → crates/geyserite-core/src/registry/entity.rs
+  RegistryCache.java → crates/geyserite-core/src/session/cache/registry.rs
+  Scoreboard.java → crates/geyserite-core/src/session/cache/scoreboard.rs
+  SessionManager.java → crates/geyserite-core/src/session/manager.rs
+  SessionPlayerEntity.java → crates/geyserite-core/src/entity/player.rs
+  SettingsCommand.java → crates/geyserite-core/src/command/defaults/settings.rs
+  SettingsUtils.java → crates/geyserite-core/src/util/settings_utils.rs
+  ShulkerEntity.java → crates/geyserite-core/src/entity/shulker.rs
+  SingletonBitArray.java → crates/geyserite-core/src/level/chunk/bitarray/singleton.rs
+  SkeletonEntity.java → crates/geyserite-core/src/entity/skeleton.rs
+  Skin.java → crates/geyserite-core/src/skin/types.rs
+  SkinManager.java → crates/geyserite-core/src/skin/manager.rs
+  SkinProvider.java → crates/geyserite-core/src/skin/texture.rs
+  SkullCache.java → crates/geyserite-core/src/session/cache/skull_cache.rs
+  SkullPlayerEntity.java → crates/geyserite-core/src/entity/skull.rs
+  SkullSkinManager.java → crates/geyserite-core/src/skin/skull_skin.rs
+  SlimeEntity.java → crates/geyserite-core/src/entity/slime.rs
+  SlotType.java → crates/geyserite-core/src/inventory/slot.rs
+  SnowGolemEntity.java → crates/geyserite-core/src/entity/golem.rs
+  SoundUtils.java → crates/geyserite-core/src/util/sound.rs
+  SpiderEntity.java → crates/geyserite-core/src/entity/monster.rs
+  StatisticsCommand.java → crates/geyserite-core/src/command/defaults/statistics.rs
+  StructureBlockCache.java → crates/geyserite-core/src/session/cache/structure_block.rs
+  TagCache.java → crates/geyserite-core/src/session/cache/tag_cache.rs
+  ThrowableEntity.java → crates/geyserite-core/src/entity/throwable.rs
+  Tickable.java → crates/geyserite-core/src/entity/throwable.rs
+  TNTEntity.java → crates/geyserite-core/src/entity/tnt.rs
+  TropicalFishEntity.java → crates/geyserite-core/src/entity/water.rs
+  VersionCommand.java → crates/geyserite-core/src/command/defaults/version.rs
+  VexEntity.java → crates/geyserite-core/src/entity/vex.rs
+  WardenEntity.java → crates/geyserite-core/src/entity/warden.rs
+  WaypointCache.java → crates/geyserite-core/src/session/cache/waypoint_cache.rs
+  WitherEntity.java → crates/geyserite-core/src/entity/wither.rs
+  WitherSkullEntity.java → crates/geyserite-core/src/entity/wither_skull.rs
+  WorldBorder.java → crates/geyserite-core/src/session/cache/world_border.rs
+  WorldCache.java → crates/geyserite-core/src/session/cache/world_cache.rs
+  ZoglinEntity.java → crates/geyserite-core/src/entity/zoglin.rs
+  ZombieEntity.java → crates/geyserite-core/src/entity/zombie.rs
+  ZombieVillagerEntity.java → crates/geyserite-core/src/entity/zombie.rs
+  ZombifiedPiglinEntity.java → crates/geyserite-core/src/entity/zombie.rs
