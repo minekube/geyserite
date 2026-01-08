@@ -51,7 +51,7 @@ jobs:
                   fetch-depth: 1
 
             - name: Run Claude Code
-              uses: anthropics/claude-code-action@1b8ee3b94104046d71fde52ec3557651ad8c0d71 # v1.0.29
+              uses: anthropics/claude-code-action@005436f51d0d8dbfd7a27c60e8a0cdd10d0e1eae # includes #801 fix
               with:
                   claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
                   additional_permissions: |
