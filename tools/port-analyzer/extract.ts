@@ -124,18 +124,22 @@ function parseArgs(): {
   geyserPath: string;
   verbose: boolean;
   isCustomTarget: boolean;
+  checkMode: boolean;
 } {
   const args = process.argv.slice(2);
   
   let targetDir: string | null = null;
   let outputDir: string | null = null;
   let verbose = false;
+  let checkMode = false;
   
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     
     if (arg === "--verbose" || arg === "-v") {
       verbose = true;
+    } else if (arg === "--check" || arg === "-c") {
+      checkMode = true;
     } else if (arg === "--target" || arg === "-t") {
       targetDir = args[++i];
     } else if (arg === "--output" || arg === "-o") {
@@ -147,11 +151,13 @@ Usage: bun run extract.ts [options]
 Options:
   -t, --target <dir>   Directory to analyze (default: ../../geyserite)
   -o, --output <dir>   Output directory (default: ./output, or /tmp/comment-extract-XXX if custom target)
+  -c, --check          Check mode: exit with code 1 if incomplete work remains (for CI)
   -v, --verbose        Show each file being scanned
   -h, --help           Show this help
 
 Examples:
   bun run extract.ts                              # Analyze geyserite, output to ./output
+  bun run extract.ts --check                      # CI mode: fail if port incomplete
   bun run extract.ts -t ../other-project          # Analyze other project, output to /tmp/...
   bun run extract.ts -t ../project -o ./my-output # Custom target and output
 `);
@@ -193,6 +199,7 @@ Examples:
     geyserPath: defaultGeyser,
     verbose,
     isCustomTarget,
+    checkMode,
   };
 }
 
@@ -2152,6 +2159,49 @@ async function main() {
   const stubsJsonPath = join(OUTPUT_DIR, "stubs.json");
   await writeFile(stubsJsonPath, JSON.stringify(stubsJson, null, 2), "utf-8");
   console.log(`💾 Stubs JSON: ${stubsJsonPath}`);
+
+  // Check mode: validate port completeness and exit with error if incomplete
+  if (CONFIG.checkMode) {
+    console.log("\n🔍 CHECK MODE: Validating port completeness...\n");
+    
+    const issues: string[] = [];
+    
+    // Check for actionable comments (TODOs, placeholders, etc.)
+    if (actionableComments.length > 0) {
+      issues.push(`❌ ${actionableComments.length} actionable comments (TODOs, placeholders, incomplete markers)`);
+    }
+    
+    // Check for stub functions
+    if (stubFunctions.length > 0) {
+      issues.push(`❌ ${stubFunctions.length} stub functions (silent None/Default returns)`);
+    }
+    
+    // Check for unimplemented/todo macros
+    const blockingMacros = macroCalls.filter(m => m.macro === "todo" || m.macro === "unimplemented");
+    if (blockingMacros.length > 0) {
+      issues.push(`❌ ${blockingMacros.length} todo!/unimplemented! macros`);
+    }
+    
+    // Check for files ready to port (work remaining)
+    if (readyToPort.length > 0) {
+      issues.push(`❌ ${readyToPort.length} Java files ready to port (dependencies met)`);
+    }
+    
+    // Check for missing ported file headers
+    if (missingHeaders.length > 0) {
+      issues.push(`❌ ${missingHeaders.length} Rust files missing "Ported from:" headers`);
+    }
+    
+    if (issues.length > 0) {
+      console.log("PORT INCOMPLETE:\n");
+      issues.forEach(issue => console.log(`  ${issue}`));
+      console.log("\nRun without --check to see full reports.");
+      process.exit(1);
+    } else {
+      console.log("✅ PORT COMPLETE: No issues found!");
+      process.exit(0);
+    }
+  }
 }
 
 main().catch(console.error);

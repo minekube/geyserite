@@ -2,25 +2,144 @@
 
 Rust port of [GeyserMC/Geyser](https://github.com/GeyserMC/Geyser) - a Minecraft Bedrock to Java Edition protocol translator.
 
-## Agent Responsibilities (CI-Launched)
+## Agent Startup Sequence (CI-Launched)
 
-When launched as a porting agent:
+When you spawn, run this sequence:
 
-1. **Run port-analyzer first** to understand current state
-2. **Check upstream/CLAUDE.md** to see if upstream has new commits to port
-3. **Pick work from dependencies.json** - prioritize high-impact files
-4. **Port completely** - no placeholders, no "for now we..."
-5. **Test your changes** - `cargo test` minimum, E2E if significant
-6. **Update port-analyzer output** after making progress
-7. **Never leave the codebase worse** - if you can't finish, don't start
+### Step 1: Check for new upstream commits (PRIMARY TRIGGER)
 
-### TODO Tracking
+```bash
+cd upstream/GeyserMC/Geyser && git fetch origin
+git log HEAD..origin/master --oneline
+```
 
-**The port is NOT complete until all of GeyserMC standalone is ported.** Track work with:
+**If new commits exist:** Follow `upstream/CLAUDE.md` workflow - port those commits first (they define what work matters).
 
-- `// TODO: <specific blocker>` - for things that can't be done yet
-- `tools/port-analyzer/output/` - for overall progress
-- Commit messages that reference what was ported
+**If no new commits:** Continue to Step 2.
+
+### Step 2: Run port-analyzer
+
+```bash
+cd tools/port-analyzer && bun install && bun run extract
+```
+
+### Step 3: Pick work
+
+```bash
+# High-priority files ready to port (all dependencies met)
+jq '.readyToPort | sort_by(-.priority) | .[0:5]' output/dependencies.json
+
+# Or fix existing stubs/TODOs
+jq '.stubs | .[0:5]' output/stubs.json
+```
+
+### Step 4: Port, test, commit
+
+1. Read the Java source in `upstream/GeyserMC/Geyser/`
+2. Port completely - no placeholders
+3. `cargo test --workspace`
+4. Commit with message: `port: <area> - <what>`
+
+### Step 5: Validate (hard constraint)
+
+```bash
+cd tools/port-analyzer && bun run extract --check
+```
+
+**This command exits with code 1 if port is incomplete.** Checks:
+
+- Actionable comments (TODOs, placeholders)
+- Stub functions (silent `None`/`Default` returns)
+- `todo!`/`unimplemented!` macros
+- Java files still needing port
+- Missing "Ported from:" headers
+
+**Success = exit code 0.** The port is complete when all checks pass.
+
+### Rules
+
+- **Port completely** - no placeholders, no "for now we..."
+- **Test your changes** - `cargo test` minimum
+- **Never leave worse** - if you can't finish, don't start
+
+### Integrity: Always Reference Java, Never Guess
+
+**The upstream Java source is the truth.** Before writing ANY Rust code:
+
+1. Find the Java file in `upstream/GeyserMC/Geyser/`
+2. Read and understand the Java implementation
+3. Port that logic exactly - don't invent, don't improve, don't guess
+
+**If you're unsure what code should do → read the Java source again.**
+
+### Never Implement from Web Specs
+
+**❌ WRONG:** Reading wiki.vg or minecraft.wiki and implementing from documentation.
+
+**✅ RIGHT:** Finding the actual Java library Geyser uses and porting that code.
+
+If Geyser uses an external library (check `gradle/libs.versions.toml`), that library's source code is the reference - NOT web documentation. Web specs can be outdated, incomplete, or wrong.
+
+**Example:** For Microsoft authentication, Geyser uses `RaphiMC/MinecraftAuth`. Port from `upstream/RaphiMC/MinecraftAuth/`, not wiki.vg specs.
+
+```bash
+# Find what libraries Geyser depends on
+grep -E "group.*name.*version" upstream/GeyserMC/Geyser/gradle/libs.versions.toml
+```
+
+**Critical dependencies are in `upstream/` submodules.** For utility libraries not included (adventure, math), clone if needed.
+
+### Integrity: No Gaming the Analyzer
+
+**If the analyzer flags something incorrectly (false positive):**
+
+- Fix the analyzer logic in `tools/port-analyzer/extract.ts`
+- Don't rename/remove comments just to pass
+
+**Never do this:**
+
+```rust
+// BAD: Renaming to avoid detection
+// was: // TODO: implement this
+// now: // Note: needs implementation  ← STILL INCOMPLETE, JUST HIDING IT
+```
+
+**Do this instead:**
+
+- If code IS complete but flagged → fix analyzer detection logic
+- If code is NOT complete → read Java source, actually complete it
+- If blocked → use `todo!("blocked on X")` which is a VALID flag
+
+### TODO Policy
+
+**TODOs are for blocking dependencies ONLY, not incomplete ports.**
+
+✅ Valid TODO (dependency doesn't exist yet):
+
+```rust
+// TODO: Blocked on EntityCache - need session.get_entity_by_java_id()
+```
+
+❌ Invalid TODO (incomplete port):
+
+```rust
+// TODO: implement this properly
+fn translate(...) { /* placeholder */ }
+```
+
+**Prefer compiler errors over silent stubs.** If something doesn't exist:
+
+1. **Best:** Don't create it - let callers fail to compile
+2. **If must compile:** Use `todo!("blocked on X")` - panics at runtime if called
+3. **Never:** Return `None`/`Ok(())`/`Default::default()` silently
+
+The port-analyzer `stubs.json` detects silent stubs - run it to find forgotten ones.
+
+**Use dependencies.json** to pick files whose dependencies are already ported:
+
+```bash
+jq '.readyToPort | sort_by(-.priority) | .[0:10]' tools/port-analyzer/output/dependencies.json
+```
 
 ## Quick Reference
 
@@ -75,7 +194,10 @@ grep -r "pattern" upstream/GeyserMC/Geyser/core/src/main/java/
 Every ported file needs:
 
 ```rust
+//! Short description of the module
+//!
 //! Ported from: org/geysermc/geyser/path/to/File.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/path/to/File.java
 ```
 
 ### 4. Run Port Analyzer
@@ -153,7 +275,10 @@ Ported from: GeyserMC/Geyser@<commit-sha>
 ### Translator Porting Pattern
 
 ```rust
+//! Translates Java Foo packets to Bedrock
+//!
 //! Ported from: org/geysermc/geyser/translator/protocol/java/JavaFooTranslator.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaFooTranslator.java
 
 use crate::session::GeyserSession;
 use geyserite_protocol_java::packet::FooPacket;

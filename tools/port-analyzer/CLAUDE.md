@@ -14,6 +14,24 @@ bun run extract
 
 **Run again after making porting progress** to verify and update state.
 
+## CI Validation Mode
+
+Use `--check` to validate port completeness (exits with code 1 if incomplete):
+
+```bash
+bun run extract --check
+```
+
+This checks:
+
+- ❌ Actionable comments (TODOs, placeholders, incomplete markers)
+- ❌ Stub functions (functions returning `None`/`Default::default()` silently)
+- ❌ `todo!`/`unimplemented!` macros
+- ❌ Java files still needing port
+- ❌ Rust files missing "Ported from:" headers
+
+**Exit code 0 = port complete. Exit code 1 = work remaining.**
+
 ## Output is Committed to VCS
 
 The `output/` directory is committed as a **checkpoint**:

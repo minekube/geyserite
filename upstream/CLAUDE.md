@@ -14,6 +14,7 @@ Each submodule tracks a branch (via `branch = <name>` in `.gitmodules`) but is *
 | `GeyserMC/MCProtocolLib`       | `master` | [GeyserMC/MCProtocolLib](https://github.com/GeyserMC/MCProtocolLib)             | Java Edition protocol implementation                     |
 | `GeyserMC/mappings`            | `master` | [GeyserMC/mappings](https://github.com/GeyserMC/mappings)                       | Block/item/entity mappings between Java and Bedrock      |
 | `CloudburstMC/Protocol`        | `3.0`    | [CloudburstMC/Protocol](https://github.com/CloudburstMC/Protocol)               | Bedrock Edition protocol implementation                  |
+| `RaphiMC/MinecraftAuth`        | `main`   | [RaphiMC/MinecraftAuth](https://github.com/RaphiMC/MinecraftAuth)               | Microsoft/Xbox authentication library                    |
 | `Mojang/bedrock-protocol-docs` | `main`   | [Mojang/bedrock-protocol-docs](https://github.com/Mojang/bedrock-protocol-docs) | Official Mojang Bedrock protocol documentation           |
 
 ## Usage for Porting
@@ -24,6 +25,22 @@ When porting code from Java to Rust:
 2. **Reference protocol details** in `MCProtocolLib` (Java) or `CloudburstMC/Protocol` (Bedrock)
 3. **Use mappings** from `GeyserMC/mappings` for cross-edition translation
 4. **Consult official docs** in `Mojang/bedrock-protocol-docs` for Bedrock packet structures
+
+## External Dependencies (Not Submodules)
+
+Some Geyser dependencies are utility libraries (not critical for porting). Clone if needed:
+
+| Library   | Repository                                                   | Used For        |
+| --------- | ------------------------------------------------------------ | --------------- |
+| adventure | [kyori/adventure](https://github.com/KyoriPowered/adventure) | Text components |
+| math      | [CloudburstMC/math](https://github.com/CloudburstMC/math)    | Math utilities  |
+
+**⚠️ NEVER implement from web specs (wiki.vg, minecraft.wiki).** Always find and read the actual Java library source code that Geyser uses.
+
+```bash
+# Check what libraries Geyser depends on
+grep -E "group.*name.*version" GeyserMC/Geyser/gradle/libs.versions.toml
+```
 
 ## Key Directories
 
