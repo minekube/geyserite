@@ -1,15 +1,20 @@
 [submodule "upstream/GeyserMC/Geyser"]
 	path = upstream/GeyserMC/Geyser
 	url = git@github.com:GeyserMC/Geyser.git
+	branch = master
 [submodule "upstream/CloudburstMC/Protocol"]
 	path = upstream/CloudburstMC/Protocol
 	url = git@github.com:CloudburstMC/Protocol.git
+	branch = 3.0
 [submodule "upstream/GeyserMC/MCProtocolLib"]
 	path = upstream/GeyserMC/MCProtocolLib
 	url = git@github.com:GeyserMC/MCProtocolLib.git
+	branch = master
 [submodule "upstream/GeyserMC/mappings"]
 	path = upstream/GeyserMC/mappings
 	url = git@github.com:GeyserMC/mappings.git
+	branch = master
 [submodule "upstream/Mojang/bedrock-protocol-docs"]
 	path = upstream/Mojang/bedrock-protocol-docs
 	url = git@github.com:Mojang/bedrock-protocol-docs.git
+	branch = main

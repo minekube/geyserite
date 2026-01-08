@@ -1,0 +1,264 @@
+# Upstream Source References
+
+This directory contains **read-only Git submodules** pinned to specific commits. These are the original Java/protocol implementations that Geyserite is being ported from.
+
+> ⚠️ **DO NOT MODIFY** files in this directory. They exist solely as reference material.
+
+## Submodules
+
+Each submodule tracks a branch (via `branch = <name>` in `.gitmodules`) but is **pinned to a specific commit**. The pin represents the last upstream commit that has been **verified ported** to Rust.
+
+| Path                           | Branch   | Repository                                                                      | Purpose                                                  |
+| ------------------------------ | -------- | ------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `GeyserMC/Geyser`              | `master` | [GeyserMC/Geyser](https://github.com/GeyserMC/Geyser)                           | Main Geyser proxy - the primary source for porting logic |
+| `GeyserMC/MCProtocolLib`       | `master` | [GeyserMC/MCProtocolLib](https://github.com/GeyserMC/MCProtocolLib)             | Java Edition protocol implementation                     |
+| `GeyserMC/mappings`            | `master` | [GeyserMC/mappings](https://github.com/GeyserMC/mappings)                       | Block/item/entity mappings between Java and Bedrock      |
+| `CloudburstMC/Protocol`        | `3.0`    | [CloudburstMC/Protocol](https://github.com/CloudburstMC/Protocol)               | Bedrock Edition protocol implementation                  |
+| `Mojang/bedrock-protocol-docs` | `main`   | [Mojang/bedrock-protocol-docs](https://github.com/Mojang/bedrock-protocol-docs) | Official Mojang Bedrock protocol documentation           |
+
+## Usage for Porting
+
+When porting code from Java to Rust:
+
+1. **Find the Java source** in `GeyserMC/Geyser` (main proxy logic)
+2. **Reference protocol details** in `MCProtocolLib` (Java) or `CloudburstMC/Protocol` (Bedrock)
+3. **Use mappings** from `GeyserMC/mappings` for cross-edition translation
+4. **Consult official docs** in `Mojang/bedrock-protocol-docs` for Bedrock packet structures
+
+## Key Directories
+
+### GeyserMC/Geyser
+
+- `core/src/main/java/org/geysermc/geyser/` - Main Geyser implementation
+- `core/.../translator/` - Packet translators (Java ↔ Bedrock)
+- `core/.../entity/` - Entity handling
+- `core/.../session/` - Session management
+
+### CloudburstMC/Protocol
+
+- `bedrock-codec/` - Bedrock packet codec
+- `bedrock-connection/` - Bedrock network layer
+
+### Mojang/bedrock-protocol-docs
+
+- `html/` - Protocol documentation as HTML
+- `dot/` - GraphViz diagrams of data structures
+
+## Syncing with Upstream (Fetch-Port-Verify-Update Loop)
+
+The submodule pin always represents **what has been ported to Rust**. Never update the pin before completing the port.
+
+### Primary Trigger: GeyserMC/Geyser
+
+**GeyserMC/Geyser is the central repo** - it imports the other Java repos as dependencies:
+
+- `CloudburstMC/Protocol` - Bedrock protocol (dependency in Geyser's `build.gradle.kts`)
+- `GeyserMC/MCProtocolLib` - Java protocol (dependency)
+- `GeyserMC/mappings` - Translation mappings (loaded at runtime)
+- `Mojang/bedrock-protocol-docs` - Reference only (not a Geyser dependency, just documentation)
+
+### Why Geyser-Driven, Not Dependency-Driven?
+
+**DO NOT port dependency updates (Protocol, MCProtocolLib, mappings) independently.**
+
+Even if `CloudburstMC/Protocol` has 50 new commits ahead of our pin, do NOT port them until Geyser actually uses them. Why?
+
+1. **Work-in-progress** - Upstream maintainers may be preparing features Geyser doesn't use yet
+2. **Breaking changes** - Protocol changes without corresponding Geyser changes may break the port
+3. **Wasted effort** - You might port code that Geyser never adopts or that gets refactored
+
+**The rule:** Geyser's dependency versions define what needs to be ported. The dependency submodules just provide the source code at the version Geyser requires.
+
+### Submodule Pins = Agent Memory (Stateless Design)
+
+The agent has no persistent memory between sessions. **The submodule pins ARE the memory:**
+
+| What agent needs to know      | Where to find it                     |
+| ----------------------------- | ------------------------------------ |
+| "What have I already ported?" | Current submodule pin (HEAD)         |
+| "What does Geyser need?"      | Geyser's `gradle/libs.versions.toml` |
+| "What's the gap to port?"     | Diff from pin to required version    |
+
+This is **stateless** - any agent can pick up where another left off just by reading the repo state.
+
+### The Complete Porting Algorithm
+
+When triggered by new Geyser commits:
+
+```
+1. FETCH Geyser upstream (don't checkout)
+
+2. For each unported Geyser commit (oldest first):
+
+   a. CHECK: Does this commit change dependency versions?
+      Look at: gradle/libs.versions.toml, build.gradle.kts
+
+   b. If YES (dependency bump detected):
+      - Identify which dependency and what version Geyser now requires
+      - Compare: our pin vs required version
+      - If pin < required:
+        → STOP: Port the dependency gap FIRST
+        → Then return to this Geyser commit
+
+   c. PORT the Geyser commit to Rust
+
+   d. TEST the Rust implementation
+
+   e. COMMIT Rust changes (reference upstream commit)
+
+   f. UPDATE Geyser submodule pin
+
+   g. If dependencies were bumped, UPDATE those pins too
+      (all pins move together in one commit)
+```
+
+### Example: Geyser Bumps Protocol Version
+
+```
+Current state:
+  - Geyser pin:   @ abc123 (ported)
+  - Protocol pin: @ def456 (ported)
+
+New Geyser commit xyz789:
+  - Changes gradle/libs.versions.toml
+  - Protocol version: 3.0.5 → 3.1.0
+  - Uses new Protocol.sendFoo() method
+
+Agent workflow:
+  1. Fetch Geyser, see commit xyz789
+  2. Detect: Protocol bumped to 3.1.0
+  3. Check: Protocol pin def456 is < 3.1.0 tag
+  4. STOP Geyser porting
+  5. Find Protocol commits from def456..3.1.0
+  6. Port those Protocol changes to Rust first
+  7. Return to Geyser commit xyz789
+  8. Port it (now Protocol.sendFoo() exists in Rust)
+  9. Commit: bump both Geyser AND Protocol pins together
+```
+
+### Detecting Dependency Version Requirements
+
+```bash
+# Check if Geyser's dependency versions changed
+cd upstream/GeyserMC/Geyser
+git fetch origin
+git diff HEAD..origin/master -- gradle/libs.versions.toml build.gradle.kts
+```
+
+If dependency versions changed, identify which upstream repo is affected and port it first.
+
+### Quick Status Check
+
+```bash
+# Fetch all upstreams and see how far behind each submodule is
+cd /path/to/geyserite
+for dir in upstream/*/*; do
+  [ -d "$dir/.git" ] || continue
+  SUBMODULE_PATH=$(echo "$dir" | sed 's|^\./||')
+  BRANCH=$(git config -f .gitmodules submodule."$SUBMODULE_PATH".branch)
+  echo "=== $dir (tracking $BRANCH) ==="
+  (cd "$dir" && git fetch origin 2>/dev/null && \
+   echo "$(git rev-list --count HEAD..origin/$BRANCH 2>/dev/null || echo 0) commits behind")
+done
+```
+
+Or check a single submodule:
+
+```bash
+# Set the submodule you want to check (examples below)
+#   SUBMODULE=upstream/GeyserMC/Geyser
+#   SUBMODULE=upstream/CloudburstMC/Protocol
+#   SUBMODULE=upstream/Mojang/bedrock-protocol-docs
+SUBMODULE=upstream/<Org>/<Repo>
+
+cd $SUBMODULE
+git fetch origin
+
+# Get the tracked branch from .gitmodules (e.g., master, 3.0, main)
+BRANCH=$(git config -f "$(git rev-parse --show-toplevel)/.gitmodules" submodule."$SUBMODULE".branch)
+
+git log HEAD..origin/$BRANCH --oneline    # Commits not yet ported
+git diff --stat HEAD..origin/$BRANCH      # Files changed (your "to-do list")
+```
+
+### Step 1: Fetch (DO NOT checkout)
+
+```bash
+# Pick the submodule to sync
+SUBMODULE=upstream/<Org>/<Repo>
+
+cd $SUBMODULE
+git fetch origin
+
+# Get tracked branch (each submodule may track a different branch)
+BRANCH=$(git config -f "$(git rev-parse --show-toplevel)/.gitmodules" submodule."$SUBMODULE".branch)
+
+# See unported commits
+git log HEAD..origin/$BRANCH --oneline
+
+# See what changed in specific files
+git diff HEAD..origin/$BRANCH -- path/to/file.java
+```
+
+> **Why fetch, not pull?** Fetch downloads commits without changing your working directory.
+> This lets you compare old vs new Java code side-by-side while porting.
+
+### Step 2: Port to Rust
+
+While the submodule remains at the old commit:
+
+1. **Read the diff** - understand what changed in Java
+2. **Implement in Rust** - make equivalent changes in `crates/`
+3. **Test** - run `cargo test` and integration tests
+4. **Commit Rust changes** - with message referencing the upstream commit
+
+```bash
+# Example: porting commit abc123 from an upstream repo
+git commit -m "port: implement X from <Org>/<Repo>@abc123
+
+Ported from upstream commit abc123:
+- Added foo handling
+- Fixed bar edge case
+"
+```
+
+### Step 3: Update Pin (Only After Verified Port)
+
+Once Rust port is complete and tests pass:
+
+```bash
+SUBMODULE=upstream/<Org>/<Repo>
+
+cd $SUBMODULE
+git checkout <ported-commit-sha>   # Move to the commit you just ported
+cd "$(git rev-parse --show-toplevel)"
+git add $SUBMODULE
+git commit -m "upstream: bump <Org>/<Repo> to <short-sha>
+
+Ported changes:
+- <list what was ported>
+"
+```
+
+### Why This Workflow?
+
+| Principle           | Benefit                                                             |
+| ------------------- | ------------------------------------------------------------------- |
+| **Pin = Ported**    | The submodule commit is proof of what's been ported                 |
+| **Diff = To-Do**    | `git diff HEAD..origin/$BRANCH` shows remaining work                |
+| **Fetch, not Pull** | Compare old/new Java side-by-side during porting                    |
+| **Branch tracking** | `git submodule update --remote` available when ready to pull latest |
+
+### Checking Port Debt
+
+To see how many commits behind your Rust port is:
+
+```bash
+SUBMODULE=upstream/<Org>/<Repo>
+
+cd $SUBMODULE
+git fetch origin
+BRANCH=$(git config -f "$(git rev-parse --show-toplevel)/.gitmodules" submodule."$SUBMODULE".branch)
+git rev-list --count HEAD..origin/$BRANCH
+# Output: 42  (meaning 42 commits need porting)
+```

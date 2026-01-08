@@ -1,0 +1,166 @@
+# Port Analyzer - Agent Guide
+
+This tool provides **porting intelligence** for the Geyserite project. Use it to understand the current state of the Java → Rust port and find work to do.
+
+## When to Run
+
+**Run this tool FIRST when starting porting work.** It gives you current state:
+
+```bash
+cd tools/port-analyzer
+bun install   # first time only
+bun run extract
+```
+
+**Run again after making porting progress** to verify and update state.
+
+## Output is Committed to VCS
+
+The `output/` directory is committed as a **checkpoint**:
+
+- Shows "last known state" from previous porting session
+- Provides quick reference without running the tool
+- **Always re-run for fresh data** when doing porting work
+
+After porting, commit the updated output:
+
+```bash
+git add tools/port-analyzer/output/
+git commit -m "port-analyzer: update porting status"
+```
+
+## Quick Start
+
+This generates reports in `output/`:
+
+- `actionable.json` - TODOs, placeholders, skips, incomplete markers
+- `porting.json` - Missing headers, unimplemented macros, translator status
+- `dependencies.json` - Dependency graph for prioritizing work
+- `stubs.json` - Functions with empty/placeholder implementations
+
+## Finding Work
+
+### Get highest-priority files to port
+
+Files that many other files depend on - porting these unblocks more work:
+
+```bash
+jq '.readyToPort | sort_by(-.priority) | .[0:10]' output/dependencies.json
+```
+
+### Get files with no dependencies (easiest to port)
+
+```bash
+jq '.readyToPort | map(select(.importedBy | length == 0))' output/dependencies.json
+```
+
+### Get blocked files and what they're waiting on
+
+```bash
+jq '.blocked | .[0:10]' output/dependencies.json
+```
+
+### Get missing translators
+
+```bash
+jq '.translators | map(select(.ported == false))' output/porting.json
+```
+
+### Get high-severity actionable items
+
+```bash
+jq '.items | map(select(.severity == "high"))' output/actionable.json
+```
+
+### Get stub functions needing real implementation
+
+```bash
+jq '.stubs | map(select(.severity == "high"))' output/stubs.json
+```
+
+## Understanding the Output
+
+### dependencies.json
+
+| Field          | Meaning                                                     |
+| -------------- | ----------------------------------------------------------- |
+| `readyToPort`  | Files where all Java dependencies are already ported        |
+| `blocked`      | Files waiting on unported dependencies                      |
+| `priority`     | Number of files that import this one (higher = more impact) |
+| `unportedDeps` | List of dependencies blocking this file                     |
+
+### porting.json
+
+| Field              | Meaning                                             |
+| ------------------ | --------------------------------------------------- |
+| `missingHeaders`   | Rust files without `//! Ported from:` header        |
+| `macroCalls`       | `unimplemented!()`, `todo!()`, `panic!("not impl")` |
+| `translators`      | Java → Rust translator comparison                   |
+| `javaFileCoverage` | Which Java files have Rust ports                    |
+
+### actionable.json
+
+| Severity  | Meaning                                                          |
+| --------- | ---------------------------------------------------------------- |
+| 🔴 high   | `TODO`, `FIXME`, "In a full implementation...", "For now, we..." |
+| 🟡 medium | "skip for now", "placeholder", "stub", `_unused` args            |
+| 🟢 low    | `NOTE`, `WARNING`, `XXX`                                         |
+
+### stubs.json
+
+| Stub Type             | Meaning                                                  |
+| --------------------- | -------------------------------------------------------- |
+| `empty`               | Function body is empty                                   |
+| `default_return`      | Returns `None`, `Ok(())`, `Default::default()`, etc.     |
+| `panic_unimplemented` | Body is just `panic!()` / `todo!()` / `unimplemented!()` |
+
+## Workflow for Porting
+
+1. **Run analyzer** to get current state:
+
+   ```bash
+   bun run extract
+   ```
+
+2. **Check ready-to-port files**:
+
+   ```bash
+   jq '.readyToPort | sort_by(-.priority) | .[0:5]' output/dependencies.json
+   ```
+
+3. **Pick a file and port it** following the root `CLAUDE.md` guidelines
+
+4. **Re-run analyzer** to verify:
+   ```bash
+   bun run extract
+   ```
+
+## Integration with Upstream Submodules
+
+This tool uses the upstream Java source from `upstream/GeyserMC/Geyser` (the submodule) for comparison. It:
+
+- Compares Java translators against Rust ports
+- Tracks which Java files have `//! Ported from:` references
+- Builds dependency graphs from Java import statements
+
+When you update upstream submodules, re-run the analyzer to see new work.
+
+## Filtering by Crate/Directory
+
+### Analyze only geyserite-core
+
+```bash
+jq '.items | map(select(.file | startswith("crates/geyserite-core")))' output/actionable.json
+```
+
+### Find stubs in translators
+
+```bash
+jq '.stubs | map(select(.file | contains("translator")))' output/stubs.json
+```
+
+### Find TODOs in session code
+
+```bash
+jq '.items | map(select(.file | contains("session")))' output/actionable.json
+```
