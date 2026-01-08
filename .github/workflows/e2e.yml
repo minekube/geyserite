@@ -1,0 +1,154 @@
+name: E2E Tests
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  e2e:
+    name: End-to-End Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-action@stable
+        with:
+          components: clippy
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build Geyserite
+        run: cargo build -p geyserite-standalone --release
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install E2E dependencies
+        working-directory: e2e
+        run: bun install
+
+      - name: Start Paper server (Docker Compose)
+        working-directory: e2e
+        run: |
+          docker compose up -d paper
+          echo "Waiting for Paper server to be healthy..."
+          # Wait for container health check to pass
+          timeout 180 bash -c 'until docker compose ps paper | grep -q "healthy"; do sleep 5; echo "Waiting..."; done'
+          echo "Paper server is ready!"
+
+      - name: Start Geyserite proxy
+        run: |
+          ./target/release/geyserite-standalone --config e2e/fixtures/config/test-config.yml &
+          echo "Waiting for Geyserite to start..."
+          sleep 10
+        env:
+          RUST_LOG: info
+
+      - name: Run E2E tests
+        working-directory: e2e
+        run: bun test tests/connection.test.ts
+        env:
+          GEYSERITE_HOST: localhost
+          GEYSERITE_PORT: 19132
+          PAPER_HOST: localhost
+          PAPER_PORT: 25565
+
+      - name: Collect logs on failure
+        if: failure()
+        working-directory: e2e
+        run: |
+          echo "=== Docker Compose Logs ==="
+          docker compose logs paper
+          echo "=== Container Status ==="
+          docker compose ps
+
+      - name: Stop containers
+        if: always()
+        working-directory: e2e
+        run: docker compose down
+
+  e2e-floodgate:
+    name: E2E Tests (Floodgate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: e2e  # Only run if basic tests pass
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-action@stable
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build Geyserite
+        run: cargo build -p geyserite-standalone --release
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install E2E dependencies
+        working-directory: e2e
+        run: bun install
+
+      - name: Start Paper+Floodgate server (Docker Compose)
+        working-directory: e2e
+        run: |
+          docker compose up -d paper-floodgate
+          echo "Waiting for Paper+Floodgate server to be healthy..."
+          # Floodgate needs extra time to download and initialize
+          timeout 240 bash -c 'until docker compose ps paper-floodgate | grep -q "healthy"; do sleep 5; echo "Waiting..."; done'
+          echo "Paper+Floodgate server is ready!"
+
+      - name: Start Geyserite proxy (Floodgate mode)
+        run: |
+          ./target/release/geyserite-standalone --config e2e/fixtures/config/test-config-floodgate.yml &
+          echo "Waiting for Geyserite to start..."
+          sleep 10
+        env:
+          RUST_LOG: info
+
+      - name: Run Floodgate E2E tests
+        working-directory: e2e
+        run: bun test tests/floodgate.test.ts
+        env:
+          GEYSERITE_FLOODGATE_HOST: localhost
+          GEYSERITE_FLOODGATE_PORT: 19133
+          PAPER_FLOODGATE_HOST: localhost
+          PAPER_FLOODGATE_PORT: 25566
+
+      - name: Collect logs on failure
+        if: failure()
+        working-directory: e2e
+        run: |
+          echo "=== Docker Compose Logs ==="
+          docker compose logs paper-floodgate
+          echo "=== Container Status ==="
+          docker compose ps
+
+      - name: Stop containers
+        if: always()
+        working-directory: e2e
+        run: docker compose down

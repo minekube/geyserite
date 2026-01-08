@@ -1,0 +1,26 @@
+# Geyserite configuration for E2E testing (Floodgate mode)
+# Connects to Paper server with Floodgate plugin
+
+bedrock:
+  address: 0.0.0.0:19133
+  motd1: "Geyserite E2E Test (Floodgate)"
+  motd2: "Testing Mode"
+  server_name: "GeyseriteE2E-Floodgate"
+  enable_proxy_protocol: false
+
+remote:
+  address: 127.0.0.1
+  port: 25566
+  auth_type: Floodgate  # Floodgate authentication
+
+gameplay:
+  allow_third_party_capes: true
+  allow_third_party_ears: true
+  show_coordinates: true
+  disable_bedrock_scaffolding: false
+
+advanced:
+  debug_mode: true
+  max_players: 20
+  scoreboard_packet_threshold: 20
+  dump_packets: false
