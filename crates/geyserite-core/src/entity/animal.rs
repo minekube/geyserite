@@ -179,6 +179,7 @@ impl AnimalEntity {
     }
 
     /// Handle animal-specific interaction
+    #[allow(dead_code)] // TODO: Wire up to entity interaction system
     fn animal_interact(
         &self,
         session: &GeyserSession,
@@ -200,6 +201,7 @@ impl AnimalEntity {
     }
 
     /// Play the baby animal feed event
+    #[allow(dead_code)] // Called by animal_interact
     fn play_baby_feed_event(&self, session: &GeyserSession) {
         use bedrock_protocol_rs::packet::{EntityEventPacket, EntityEventType};
 

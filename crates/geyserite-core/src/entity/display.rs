@@ -103,6 +103,7 @@ pub struct TextDisplayEntity {
     /// The rendered text
     text: RwLock<String>,
     /// Position offset for this entity definition
+    #[allow(dead_code)] // TODO: Use in text positioning
     offset: f32,
 }
 
