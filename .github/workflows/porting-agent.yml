@@ -1,0 +1,360 @@
+name: Porting Agent
+
+on:
+    schedule:
+        # Run daily at 6 AM UTC
+        - cron: "0 6 * * *"
+    workflow_dispatch:
+        inputs:
+            create_pr:
+                description: "Create PR instead of pushing to main"
+                required: false
+                default: true
+                type: boolean
+            force_run:
+                description: "Run agent even if no upstream changes"
+                required: false
+                default: false
+                type: boolean
+
+# Prevent concurrent runs
+concurrency:
+    group: porting-agent
+    cancel-in-progress: false
+
+env:
+    CARGO_TERM_COLOR: always
+    RUST_BACKTRACE: 1
+
+jobs:
+    # ============================================================================
+    # Pre-checks: Can skip agent entirely if nothing to do
+    # ============================================================================
+    pre-checks:
+        name: Pre-flight Checks
+        runs-on: ubuntu-latest
+        outputs:
+            has_upstream_changes: ${{ steps.check-upstream.outputs.has_changes }}
+            port_already_complete: ${{ steps.check-port.outputs.complete }}
+            should_run_agent: ${{ steps.decide.outputs.run }}
+        steps:
+            - name: Checkout
+              uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+              with:
+                  submodules: recursive
+                  fetch-depth: 0
+
+            - name: Check for upstream Geyser changes
+              id: check-upstream
+              run: |
+                  cd upstream/GeyserMC/Geyser
+                  git fetch origin master --quiet
+
+                  CURRENT=$(git rev-parse HEAD)
+                  LATEST=$(git rev-parse origin/master)
+
+                  if [ "$CURRENT" != "$LATEST" ]; then
+                    echo "has_changes=true" >> $GITHUB_OUTPUT
+                    echo "::notice::Upstream Geyser has new commits: $CURRENT -> $LATEST"
+                    git log --oneline $CURRENT..$LATEST | head -10
+                  else
+                    echo "has_changes=false" >> $GITHUB_OUTPUT
+                    echo "::notice::Upstream Geyser is up to date at $CURRENT"
+                  fi
+
+            - name: Setup Bun
+              uses: oven-sh/setup-bun@b7a1c7ccf290d58743029c4f6903da283811b979 # v2.1.0
+
+            - name: Check if port is already complete
+              id: check-port
+              run: |
+                  cd tools/port-analyzer
+                  bun install --frozen-lockfile
+
+                  if bun run extract --check 2>&1; then
+                    echo "complete=true" >> $GITHUB_OUTPUT
+                    echo "::notice::Port is already complete!"
+                  else
+                    echo "complete=false" >> $GITHUB_OUTPUT
+                    echo "::notice::Port has remaining work"
+                  fi
+
+            - name: Decide whether to run agent
+              id: decide
+              run: |
+                  FORCE="${{ inputs.force_run }}"
+                  HAS_CHANGES="${{ steps.check-upstream.outputs.has_changes }}"
+                  COMPLETE="${{ steps.check-port.outputs.complete }}"
+
+                  if [ "$COMPLETE" == "true" ]; then
+                    echo "run=false" >> $GITHUB_OUTPUT
+                    echo "::notice::Skipping agent - port already complete"
+                  elif [ "$HAS_CHANGES" == "true" ] || [ "$FORCE" == "true" ]; then
+                    echo "run=true" >> $GITHUB_OUTPUT
+                    echo "::notice::Running agent"
+                  else
+                    echo "run=false" >> $GITHUB_OUTPUT
+                    echo "::notice::Skipping agent - no upstream changes and force_run not set"
+                  fi
+
+    # ============================================================================
+    # Agent: Run Claude Code to do porting work (NO push permissions)
+    # ============================================================================
+    agent:
+        name: Run Porting Agent
+        needs: pre-checks
+        if: needs.pre-checks.outputs.should_run_agent == 'true'
+        runs-on: ubuntu-latest
+        timeout-minutes: 60
+        # Note: No contents:write - agent cannot push
+        outputs:
+            has_commits: ${{ steps.check-commits.outputs.has_commits }}
+            commit_count: ${{ steps.check-commits.outputs.commit_count }}
+        steps:
+            - name: Checkout
+              uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+              with:
+                  submodules: recursive
+                  fetch-depth: 0
+
+            - name: Install Rust toolchain
+              uses: actions-rust-lang/setup-rust-toolchain@1780873c7b576612439a134613cc4cc74ce5538c # v1.15.2
+              with:
+                  components: clippy
+
+            - name: Setup Bun
+              uses: oven-sh/setup-bun@b7a1c7ccf290d58743029c4f6903da283811b979 # v2.1.0
+
+            - name: Install port-analyzer dependencies
+              run: cd tools/port-analyzer && bun install --frozen-lockfile
+
+            - name: Configure git
+              run: |
+                  git config user.name "Porting Agent"
+                  git config user.email "geyserite@minekube.com"
+
+            # Run Claude Code Agent
+            # Docs: https://code.claude.com/docs/en/github-actions
+            # Action: https://github.com/anthropics/claude-code-action
+            - name: Run Claude Code Agent
+              uses: anthropics/claude-code-action@1b8ee3b94104046d71fde52ec3557651ad8c0d71 # v1.0.29
+              with:
+                  claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+                  prompt: |
+                      You are the Geyserite porting agent. Follow the CLAUDE.md startup sequence:
+
+                      1. Check upstream/GeyserMC/Geyser for new commits to port
+                      2. Run port-analyzer to understand current state
+                      3. Pick high-priority work from dependencies.json
+                      4. Port Java code to Rust - always reference upstream source, never guess
+                      5. Test with cargo test
+                      6. Commit changes with proper message format
+
+                      Goal: Make progress toward `bun run extract --check` passing.
+                      Do NOT create placeholder code. Port completely or don't start.
+                  claude_args: --max-turns 50 --model claude-sonnet-4-5-20250929
+                  # No --allowed-tools restriction: agent needs full flexibility for porting
+
+            - name: Check if agent created commits
+              id: check-commits
+              run: |
+                  COMMIT_COUNT=$(git rev-list --count origin/main..HEAD 2>/dev/null || echo "0")
+
+                  if [ "$COMMIT_COUNT" -gt 0 ]; then
+                    echo "has_commits=true" >> $GITHUB_OUTPUT
+                    echo "commit_count=$COMMIT_COUNT" >> $GITHUB_OUTPUT
+                    echo "::notice::Agent created $COMMIT_COUNT commit(s)"
+                    git log --oneline origin/main..HEAD
+                  else
+                    echo "has_commits=false" >> $GITHUB_OUTPUT
+                    echo "commit_count=0" >> $GITHUB_OUTPUT
+                    echo "::notice::Agent created no commits"
+                  fi
+
+            - name: Create git bundle of commits
+              if: steps.check-commits.outputs.has_commits == 'true'
+              run: |
+                  git bundle create commits.bundle origin/main..HEAD
+                  echo "::notice::Created git bundle with agent's commits"
+                  ls -lh commits.bundle
+
+            - name: Upload git bundle
+              if: steps.check-commits.outputs.has_commits == 'true'
+              uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+              with:
+                  name: agent-commits
+                  path: commits.bundle
+                  retention-days: 1
+
+    # ============================================================================
+    # Validation: Strict checks AFTER agent, before any push
+    # ============================================================================
+    validate:
+        name: Validate Agent Work
+        needs: agent
+        if: needs.agent.outputs.has_commits == 'true'
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        outputs:
+            validation_passed: ${{ steps.final-check.outputs.passed }}
+        steps:
+            - name: Checkout
+              uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+              with:
+                  submodules: recursive
+                  fetch-depth: 0
+
+            - name: Download git bundle
+              uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+              with:
+                  name: agent-commits
+
+            - name: Apply agent commits
+              run: |
+                  # Verify bundle is valid
+                  git bundle verify commits.bundle
+
+                  # Fetch commits from bundle into a local branch
+                  git fetch commits.bundle HEAD:agent-work
+
+                  # Checkout the agent's work
+                  git checkout agent-work
+
+                  echo "::notice::Applied agent commits"
+                  git log --oneline origin/main..HEAD
+
+            - name: Install Rust toolchain
+              uses: actions-rust-lang/setup-rust-toolchain@1780873c7b576612439a134613cc4cc74ce5538c # v1.15.2
+              with:
+                  components: clippy
+
+            - name: Setup Bun
+              uses: oven-sh/setup-bun@b7a1c7ccf290d58743029c4f6903da283811b979 # v2.1.0
+
+            - name: Build
+              run: cargo build --workspace
+
+            - name: Run tests
+              run: cargo test --workspace
+
+            - name: Run clippy
+              run: cargo clippy --workspace -- -D warnings
+              continue-on-error: true # Warn but don't fail
+
+            - name: Run port-analyzer check
+              run: |
+                  cd tools/port-analyzer
+                  bun install --frozen-lockfile
+                  bun run extract --check || echo "::warning::Port still incomplete (expected during active porting)"
+
+            - name: Final validation
+              id: final-check
+              run: |
+                  # Must pass: build + tests (already ran above, workflow would have failed)
+                  echo "passed=true" >> $GITHUB_OUTPUT
+                  echo "::notice::Validation passed - ready to publish"
+
+    # ============================================================================
+    # Publish: Push to main OR create PR (this job HAS push permissions)
+    # ============================================================================
+    publish:
+        name: Publish Changes
+        needs: [pre-checks, agent, validate]
+        if: |
+            needs.agent.outputs.has_commits == 'true' && 
+            needs.validate.outputs.validation_passed == 'true'
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+            pull-requests: write
+        steps:
+            - name: Checkout
+              uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+              with:
+                  submodules: recursive
+                  fetch-depth: 0
+
+            - name: Download git bundle
+              uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+              with:
+                  name: agent-commits
+
+            - name: Apply agent commits
+              run: |
+                  git bundle verify commits.bundle
+                  git fetch commits.bundle HEAD:agent-work
+                  git checkout agent-work
+
+                  echo "::notice::Applied ${{ needs.agent.outputs.commit_count }} commit(s) from agent"
+                  git log --oneline origin/main..HEAD
+
+            - name: Setup git identity
+              run: |
+                  git config user.name "Porting Agent"
+                  git config user.email "geyserite@minekube.com"
+
+            - name: Create PR
+              if: inputs.create_pr == true || inputs.create_pr == ''
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              run: |
+                  BRANCH="porting-agent/$(date +%Y%m%d-%H%M%S)"
+
+                  # Rename current branch and push
+                  git branch -m "$BRANCH"
+                  git push origin "$BRANCH"
+
+                  # Create PR
+                  gh pr create \
+                    --title "port: Automated porting work $(date +%Y-%m-%d)" \
+                    --body "## Automated Porting
+
+                  This PR was created by the porting agent using Claude Code.
+
+                  ### Commits (${{ needs.agent.outputs.commit_count }})
+                  \`\`\`
+                  $(git log --oneline origin/main..HEAD)
+                  \`\`\`
+
+                  ### Validation
+                  - ✅ Build passed
+                  - ✅ Tests passed
+                  - ℹ️ Port-analyzer status in workflow logs
+
+                  ---
+                  *Review the changes and merge when ready.*" \
+                    --base main \
+                    --head "$BRANCH"
+
+                  echo "::notice::Created PR from branch $BRANCH"
+
+            - name: Push to main
+              if: inputs.create_pr == false
+              run: |
+                  git checkout main
+                  git merge agent-work --ff-only
+                  git push origin main
+                  echo "::notice::Pushed ${{ needs.agent.outputs.commit_count }} commit(s) directly to main"
+
+    # ============================================================================
+    # Summary
+    # ============================================================================
+    summary:
+        name: Workflow Summary
+        needs: [pre-checks, agent, validate, publish]
+        if: always()
+        runs-on: ubuntu-latest
+        steps:
+            - name: Summary
+              run: |
+                  echo "## Porting Agent Summary" >> $GITHUB_STEP_SUMMARY
+                  echo "" >> $GITHUB_STEP_SUMMARY
+
+                  echo "| Check | Result |" >> $GITHUB_STEP_SUMMARY
+                  echo "|-------|--------|" >> $GITHUB_STEP_SUMMARY
+                  echo "| Upstream changes | ${{ needs.pre-checks.outputs.has_upstream_changes || 'N/A' }} |" >> $GITHUB_STEP_SUMMARY
+                  echo "| Port complete | ${{ needs.pre-checks.outputs.port_already_complete || 'N/A' }} |" >> $GITHUB_STEP_SUMMARY
+                  echo "| Agent ran | ${{ needs.pre-checks.outputs.should_run_agent || 'N/A' }} |" >> $GITHUB_STEP_SUMMARY
+                  echo "| Agent commits | ${{ needs.agent.outputs.commit_count || '0' }} |" >> $GITHUB_STEP_SUMMARY
+                  echo "| Validation | ${{ needs.validate.outputs.validation_passed || 'skipped' }} |" >> $GITHUB_STEP_SUMMARY
+                  echo "| Publish | ${{ needs.publish.result || 'skipped' }} |" >> $GITHUB_STEP_SUMMARY

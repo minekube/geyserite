@@ -1,0 +1,59 @@
+# Claude Code Review
+# Auto-reviews PRs from trusted users when Rust code changes
+# Docs: https://code.claude.com/docs/en/github-actions
+
+name: Claude Code Review
+
+on:
+    pull_request:
+        types: [opened, synchronize]
+        # Only review when Rust code or Cargo files change
+        paths:
+            - "crates/**/*.rs"
+            - "Cargo.toml"
+            - "Cargo.lock"
+
+jobs:
+    claude-review:
+        name: Claude Code Review
+        # Only auto-review PRs from org members, owner, or collaborators
+        # Prevents API cost abuse from random users on public repos
+        if: |
+            github.event.pull_request.author_association == 'MEMBER' ||
+            github.event.pull_request.author_association == 'OWNER' ||
+            github.event.pull_request.author_association == 'COLLABORATOR'
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+            pull-requests: read
+            issues: read
+            id-token: write
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+              with:
+                  submodules: recursive
+                  fetch-depth: 1
+
+            - name: Run Claude Code Review
+              uses: anthropics/claude-code-action@1b8ee3b94104046d71fde52ec3557651ad8c0d71 # v1.0.29
+              with:
+                  claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+                  prompt: |
+                      REPO: ${{ github.repository }}
+                      PR NUMBER: ${{ github.event.pull_request.number }}
+
+                      This is a Rust port of GeyserMC (Java Minecraft proxy). Review this PR for:
+
+                      1. **Porting accuracy** - Does the Rust code match the Java source in upstream/?
+                      2. **No placeholders** - Are there any "TODO: implement" or incomplete ports?
+                      3. **Rust idioms** - Is the code idiomatic Rust? (Option instead of null, Result for errors, etc.)
+                      4. **File headers** - Do new files have "Ported from:" headers?
+                      5. **Test coverage** - Are there tests for new functionality?
+
+                      Use CLAUDE.md for project conventions.
+                      Use `gh pr comment` to leave your review as a comment on the PR.
+                      Be constructive and specific. Reference line numbers when possible.
+
+                  # Restrict tools to read-only + PR commenting
+                  claude_args: '--allowed-tools "Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr list:*),Bash(cargo check:*),Bash(cargo clippy:*),Read"'
