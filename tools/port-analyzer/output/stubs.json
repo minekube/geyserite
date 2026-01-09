@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-09T08:35:13.840Z",
+  "generated": "2026-01-09T09:11:31.003Z",
   "stats": {
-    "total": 268,
+    "total": 271,
     "emptyBodies": 0,
-    "defaultReturns": 254,
+    "defaultReturns": 257,
     "panicUnimplemented": 14,
     "singleLineTrivial": 0,
     "highSeverity": 14,
-    "mediumSeverity": 24,
-    "lowSeverity": 230
+    "mediumSeverity": 26,
+    "lowSeverity": 231
   },
   "stubs": [
     {
@@ -1929,6 +1929,15 @@
       "severity": "low"
     },
     {
+      "file": "crates/geyserite-core/src/entity/aquatic_animals.rs",
+      "line": 263,
+      "name": "can_be_leashed",
+      "signature": "pub fn can_be_leashed(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/entity/mob.rs",
       "line": 22,
       "name": "set_leash_holder_bedrock_id",
@@ -2010,6 +2019,15 @@
       "severity": "low"
     },
     {
+      "file": "crates/geyserite-core/src/entity/horse_entities.rs",
+      "line": 372,
+      "name": "can_climb",
+      "signature": "pub fn can_climb(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/entity/special_animals.rs",
       "line": 292,
       "name": "can_be_leashed",
@@ -2062,6 +2080,15 @@
       "stubType": "default_return",
       "returnExpr": "false",
       "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/misc_animals.rs",
+      "line": 372,
+      "name": "can_walk_on_lava",
+      "signature": "pub fn can_walk_on_lava(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
     },
     {
       "file": "crates/geyserite-core/src/entity/item.rs",

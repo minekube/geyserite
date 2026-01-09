@@ -1,23 +1,23 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-09T08:35:13.838Z
+Generated: 2026-01-09T09:11:31.002Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     268
+Total stub functions:     271
   - Empty bodies:         0
-  - Default returns:      254
+  - Default returns:      257
   - panic!/todo!:         14
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:                14
-  🟡 Medium:              24
-  🟢 Low:                 230
+  🟡 Medium:              26
+  🟢 Low:                 231
 
 ================================================================================
 🔴 HIGH SEVERITY (14 stubs)
@@ -46,7 +46,7 @@ BY SEVERITY:
    L8834 fn serialize() → PANIC/TODO
 
 ================================================================================
-🟡 MEDIUM SEVERITY (24 stubs)
+🟡 MEDIUM SEVERITY (26 stubs)
 ================================================================================
 
 📁 crates/bedrock/nbtx/src/de.rs
@@ -63,6 +63,9 @@ BY SEVERITY:
    L  58 fn can_be_leashed() → RETURNS false
    L 128 fn can_be_leashed() → RETURNS false
 
+📁 crates/geyserite-core/src/entity/aquatic_animals.rs
+   L 263 fn can_be_leashed() → RETURNS false
+
 📁 crates/geyserite-core/src/entity/base.rs
    L1037 fn is_living_entity() → RETURNS false
    L1044 fn health() → RETURNS 0.0
@@ -71,6 +74,9 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/entity/ender_dragon.rs
    L 158 fn can_be_leashed() → RETURNS false
+
+📁 crates/geyserite-core/src/entity/horse_entities.rs
+   L 372 fn can_climb() → RETURNS false
 
 📁 crates/geyserite-core/src/entity/villager.rs
    L 342 fn can_be_leashed() → RETURNS false
@@ -100,7 +106,7 @@ BY SEVERITY:
    L 122 fn is_console() → RETURNS false
 
 ================================================================================
-🟢 LOW SEVERITY (230 stubs)
+🟢 LOW SEVERITY (231 stubs)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/src/packet/add_entity.rs
@@ -518,6 +524,9 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/entity/living.rs
    L 427 fn is_living_entity() → RETURNS true
+
+📁 crates/geyserite-core/src/entity/misc_animals.rs
+   L 372 fn can_walk_on_lava() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/mob.rs
    L  22 fn set_leash_holder_bedrock_id() → RETURNS true

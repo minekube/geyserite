@@ -1,33 +1,15 @@
 {
-  "generated": "2026-01-09T08:35:13.837Z",
+  "generated": "2026-01-09T09:11:31.001Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 168,
-    "readyToPort": 464,
+    "ported": 226,
+    "readyToPort": 406,
     "blocked": 0
   },
   "readyToPort": [
     {
-      "javaFile": "AbstractArrowEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/AbstractArrowEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "AbstractGeyserboundPacketHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/erosion/AbstractGeyserboundPacketHandler.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "AbstractHorseEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/AbstractHorseEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "AbstractMerchantEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/merchant/AbstractMerchantEntity.java",
       "priority": 0,
       "importedBy": []
     },
@@ -44,26 +26,8 @@
       "importedBy": []
     },
     {
-      "javaFile": "AllayEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/AllayEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "ArmadilloEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/ArmadilloEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "ArmorItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/ArmorItem.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "ArrowEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/ArrowEntity.java",
       "priority": 0,
       "importedBy": []
     },
@@ -86,20 +50,8 @@
       "importedBy": []
     },
     {
-      "javaFile": "AttributeUtils",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/util/AttributeUtils.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "AvatarEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/player/AvatarEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "Axis",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/physics/Axis.java",
       "priority": 0,
       "importedBy": []
     },
@@ -110,26 +62,8 @@
       "importedBy": []
     },
     {
-      "javaFile": "AxolotlEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/AxolotlEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "BannerBlock",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/BannerBlock.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "BannerItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/BannerItem.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "BannerPattern",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/item/BannerPattern.java",
       "priority": 0,
       "importedBy": []
     },
@@ -178,12 +112,6 @@
     {
       "javaFile": "BedrockListener",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/network/BedrockListener.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "BeeEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/BeeEntity.java",
       "priority": 0,
       "importedBy": []
     },
@@ -296,12 +224,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "BoatEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/BoatEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "BoatItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/BoatItem.java",
       "priority": 0,
@@ -344,12 +266,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "CamelEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/CamelEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "CamelHuskEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/CamelHuskEntity.java",
       "priority": 0,
@@ -370,12 +286,6 @@
     {
       "javaFile": "CameraDefinitions",
       "javaPath": "core/src/main/java/org/geysermc/geyser/impl/camera/CameraDefinitions.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "CameraEaseType",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/CameraEaseType.java",
       "priority": 0,
       "importedBy": []
     },
@@ -416,12 +326,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "CatEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/tameable/CatEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "CauldronBlock",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/CauldronBlock.java",
       "priority": 0,
@@ -452,20 +356,8 @@
       "importedBy": []
     },
     {
-      "javaFile": "ChestedHorseEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/ChestedHorseEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "ChestType",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/ChestType.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "ChickenEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/ChickenEntity.java",
       "priority": 0,
       "importedBy": []
     },
@@ -560,12 +452,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "CowEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/CowEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "CpuUtils",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/CpuUtils.java",
       "priority": 0,
@@ -574,12 +460,6 @@
     {
       "javaFile": "CreakingEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/CreakingEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "CreativeCategory",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/util/CreativeCategory.java",
       "priority": 0,
       "importedBy": []
     },
@@ -728,20 +608,8 @@
       "importedBy": []
     },
     {
-      "javaFile": "DolphinEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/DolphinEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "DoorBlock",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/DoorBlock.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "DoubleChestBlockEntityTranslator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/DoubleChestBlockEntityTranslator.java",
       "priority": 0,
       "importedBy": []
     },
@@ -772,12 +640,6 @@
     {
       "javaFile": "DyeableArmorItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/DyeableArmorItem.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "DyeColor",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/item/DyeColor.java",
       "priority": 0,
       "importedBy": []
     },
@@ -974,20 +836,8 @@
       "importedBy": []
     },
     {
-      "javaFile": "FoxEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/FoxEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "Fraction",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/thirdparty/Fraction.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "FrogEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/FrogEntity.java",
       "priority": 0,
       "importedBy": []
     },
@@ -1502,18 +1352,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "GlowSquidEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/GlowSquidEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "GoatEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/GoatEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "GoatHornItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/GoatHornItem.java",
       "priority": 0,
@@ -1532,26 +1370,8 @@
       "importedBy": []
     },
     {
-      "javaFile": "HappyGhastEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/HappyGhastEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "HappyGhastVehicleComponent",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/HappyGhastVehicleComponent.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "HoglinEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/HoglinEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "HorseEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/HorseEntity.java",
       "priority": 0,
       "importedBy": []
     },
@@ -1742,12 +1562,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "LlamaEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/LlamaEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "LocalSession",
       "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/LocalSession.java",
       "priority": 0,
@@ -1808,12 +1622,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "MinecartEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/MinecartEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "MinecraftTranslationRegistry",
       "javaPath": "core/src/main/java/org/geysermc/geyser/text/MinecraftTranslationRegistry.java",
       "priority": 0,
@@ -1828,12 +1636,6 @@
     {
       "javaFile": "MinecraftVersionImpl",
       "javaPath": "core/src/main/java/org/geysermc/geyser/impl/MinecraftVersionImpl.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "MooshroomEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/MooshroomEntity.java",
       "priority": 0,
       "importedBy": []
     },
@@ -1886,12 +1688,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "OcelotEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/OcelotEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "OminousBottleItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/OminousBottleItem.java",
       "priority": 0,
@@ -1940,18 +1736,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "PandaEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/PandaEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "ParrotEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/tameable/ParrotEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "ParsedInputs",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/dialog/input/ParsedInputs.java",
       "priority": 0,
@@ -1988,18 +1772,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "PigEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/PigEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "PillagerEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/raid/PillagerEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "PistonBehavior",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/physics/PistonBehavior.java",
       "priority": 0,
@@ -2014,12 +1786,6 @@
     {
       "javaFile": "PlacementConditions",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/component/PlacementConditions.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "PlatformType",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/util/PlatformType.java",
       "priority": 0,
       "importedBy": []
     },
@@ -2062,12 +1828,6 @@
     {
       "javaFile": "PluginMessageUtils",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/PluginMessageUtils.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "PolarBearEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/PolarBearEntity.java",
       "priority": 0,
       "importedBy": []
     },
@@ -2144,18 +1904,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "RabbitEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/RabbitEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "RaidParticipantEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/raid/RaidParticipantEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "RakConnectionRequestHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakConnectionRequestHandler.java",
       "priority": 0,
@@ -2176,12 +1924,6 @@
     {
       "javaFile": "Rarity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/components/Rarity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "RavagerEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/raid/RavagerEntity.java",
       "priority": 0,
       "importedBy": []
     },
@@ -2330,12 +2072,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "SheepEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/SheepEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "ShieldItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/ShieldItem.java",
       "priority": 0,
@@ -2372,12 +2108,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "SkeletonHorseEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/SkeletonHorseEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "SkinData",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/skin/SkinData.java",
       "priority": 0,
@@ -2404,12 +2134,6 @@
     {
       "javaFile": "SmokerInventoryTranslator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/inventory/furnace/SmokerInventoryTranslator.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "SnifferEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/SnifferEntity.java",
       "priority": 0,
       "importedBy": []
     },
@@ -2480,18 +2204,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "SpellcasterIllagerEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/raid/SpellcasterIllagerEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "SquidEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/SquidEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "StandaloneCloudCommandManager",
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/standalone/StandaloneCloudCommandManager.java",
       "priority": 0,
@@ -2510,12 +2222,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "StriderEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/StriderEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "StringEnumProperty",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/StringEnumProperty.java",
       "priority": 0,
@@ -2528,12 +2234,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "TadpoleEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/TadpoleEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "Tag",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/tags/Tag.java",
       "priority": 0,
@@ -2542,12 +2242,6 @@
     {
       "javaFile": "TagRegistryPopulator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/TagRegistryPopulator.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "TameableEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/tameable/TameableEntity.java",
       "priority": 0,
       "importedBy": []
     },
@@ -2606,12 +2300,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "TraderLlamaEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/TraderLlamaEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "TransformationComponent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/component/TransformationComponent.java",
       "priority": 0,
@@ -2642,20 +2330,8 @@
       "importedBy": []
     },
     {
-      "javaFile": "TriState",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/util/TriState.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "TropicalFishBucketItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/TropicalFishBucketItem.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "TurtleEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/TurtleEntity.java",
       "priority": 0,
       "importedBy": []
     },
@@ -2720,18 +2396,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "VillagerEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/merchant/VillagerEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "VindicatorEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/raid/VindicatorEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "WallSkullBlock",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/WallSkullBlock.java",
       "priority": 0,
@@ -2756,12 +2420,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "WolfEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/tameable/WolfEntity.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "WorldManager",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/WorldManager.java",
       "priority": 0,
@@ -2776,12 +2434,6 @@
     {
       "javaFile": "WrittenBookItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/WrittenBookItem.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "ZombieHorseEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/ZombieHorseEntity.java",
       "priority": 0,
       "importedBy": []
     },
@@ -2795,38 +2447,8 @@
   "blocked": [],
   "allDependencies": [
     {
-      "javaFile": "AbstractArrowEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/AbstractArrowEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "AbstractGeyserboundPacketHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/erosion/AbstractGeyserboundPacketHandler.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "AbstractHorseEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/AbstractHorseEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "AbstractMerchantEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/merchant/AbstractMerchantEntity.java",
       "ported": false,
       "imports": [],
       "importedBy": [],
@@ -2855,38 +2477,8 @@
       "priority": 0
     },
     {
-      "javaFile": "AllayEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/AllayEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "ArmadilloEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/ArmadilloEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "ArmorItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/ArmorItem.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "ArrowEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/ArrowEntity.java",
       "ported": false,
       "imports": [],
       "importedBy": [],
@@ -2925,28 +2517,8 @@
       "priority": 0
     },
     {
-      "javaFile": "AttributeUtils",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/util/AttributeUtils.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "AvatarEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/player/AvatarEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "Axis",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/physics/Axis.java",
       "ported": false,
       "imports": [],
       "importedBy": [],
@@ -2965,38 +2537,8 @@
       "priority": 0
     },
     {
-      "javaFile": "AxolotlEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/AxolotlEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "BannerBlock",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/BannerBlock.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "BannerItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/BannerItem.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "BannerPattern",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/item/BannerPattern.java",
       "ported": false,
       "imports": [],
       "importedBy": [],
@@ -3077,16 +2619,6 @@
     {
       "javaFile": "BedrockListener",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/network/BedrockListener.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "BeeEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/BeeEntity.java",
       "ported": false,
       "imports": [],
       "importedBy": [],
@@ -3275,16 +2807,6 @@
       "priority": 0
     },
     {
-      "javaFile": "BoatEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/BoatEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "BoatItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/BoatItem.java",
       "ported": false,
@@ -3355,16 +2877,6 @@
       "priority": 0
     },
     {
-      "javaFile": "CamelEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/CamelEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "CamelHuskEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/CamelHuskEntity.java",
       "ported": false,
@@ -3397,16 +2909,6 @@
     {
       "javaFile": "CameraDefinitions",
       "javaPath": "core/src/main/java/org/geysermc/geyser/impl/camera/CameraDefinitions.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "CameraEaseType",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/CameraEaseType.java",
       "ported": false,
       "imports": [],
       "importedBy": [],
@@ -3475,16 +2977,6 @@
       "priority": 0
     },
     {
-      "javaFile": "CatEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/tameable/CatEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "CauldronBlock",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/CauldronBlock.java",
       "ported": false,
@@ -3535,28 +3027,8 @@
       "priority": 0
     },
     {
-      "javaFile": "ChestedHorseEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/ChestedHorseEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "ChestType",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/ChestType.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "ChickenEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/ChickenEntity.java",
       "ported": false,
       "imports": [],
       "importedBy": [],
@@ -3715,16 +3187,6 @@
       "priority": 0
     },
     {
-      "javaFile": "CowEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/CowEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "CpuUtils",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/CpuUtils.java",
       "ported": false,
@@ -3737,16 +3199,6 @@
     {
       "javaFile": "CreakingEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/CreakingEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "CreativeCategory",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/util/CreativeCategory.java",
       "ported": false,
       "imports": [],
       "importedBy": [],
@@ -3995,28 +3447,8 @@
       "priority": 0
     },
     {
-      "javaFile": "DolphinEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/DolphinEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "DoorBlock",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/DoorBlock.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "DoubleChestBlockEntityTranslator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/DoubleChestBlockEntityTranslator.java",
       "ported": false,
       "imports": [],
       "importedBy": [],
@@ -4067,16 +3499,6 @@
     {
       "javaFile": "DyeableArmorItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/DyeableArmorItem.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "DyeColor",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/item/DyeColor.java",
       "ported": false,
       "imports": [],
       "importedBy": [],
@@ -4405,28 +3827,8 @@
       "priority": 0
     },
     {
-      "javaFile": "FoxEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/FoxEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "Fraction",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/thirdparty/Fraction.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "FrogEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/FrogEntity.java",
       "ported": false,
       "imports": [],
       "importedBy": [],
@@ -5285,26 +4687,6 @@
       "priority": 0
     },
     {
-      "javaFile": "GlowSquidEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/GlowSquidEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "GoatEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/GoatEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "GoatHornItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/GoatHornItem.java",
       "ported": false,
@@ -5335,38 +4717,8 @@
       "priority": 0
     },
     {
-      "javaFile": "HappyGhastEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/HappyGhastEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "HappyGhastVehicleComponent",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/HappyGhastVehicleComponent.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "HoglinEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/HoglinEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "HorseEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/HorseEntity.java",
       "ported": false,
       "imports": [],
       "importedBy": [],
@@ -5685,16 +5037,6 @@
       "priority": 0
     },
     {
-      "javaFile": "LlamaEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/LlamaEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "LocalSession",
       "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/LocalSession.java",
       "ported": false,
@@ -5795,16 +5137,6 @@
       "priority": 0
     },
     {
-      "javaFile": "MinecartEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/MinecartEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "MinecraftTranslationRegistry",
       "javaPath": "core/src/main/java/org/geysermc/geyser/text/MinecraftTranslationRegistry.java",
       "ported": false,
@@ -5827,16 +5159,6 @@
     {
       "javaFile": "MinecraftVersionImpl",
       "javaPath": "core/src/main/java/org/geysermc/geyser/impl/MinecraftVersionImpl.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "MooshroomEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/MooshroomEntity.java",
       "ported": false,
       "imports": [],
       "importedBy": [],
@@ -5925,16 +5247,6 @@
       "priority": 0
     },
     {
-      "javaFile": "OcelotEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/OcelotEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "OminousBottleItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/OminousBottleItem.java",
       "ported": false,
@@ -6015,26 +5327,6 @@
       "priority": 0
     },
     {
-      "javaFile": "PandaEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/PandaEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "ParrotEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/tameable/ParrotEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "ParsedInputs",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/dialog/input/ParsedInputs.java",
       "ported": false,
@@ -6095,26 +5387,6 @@
       "priority": 0
     },
     {
-      "javaFile": "PigEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/PigEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "PillagerEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/raid/PillagerEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "PistonBehavior",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/physics/PistonBehavior.java",
       "ported": false,
@@ -6137,16 +5409,6 @@
     {
       "javaFile": "PlacementConditions",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/component/PlacementConditions.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "PlatformType",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/util/PlatformType.java",
       "ported": false,
       "imports": [],
       "importedBy": [],
@@ -6217,16 +5479,6 @@
     {
       "javaFile": "PluginMessageUtils",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/PluginMessageUtils.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "PolarBearEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/PolarBearEntity.java",
       "ported": false,
       "imports": [],
       "importedBy": [],
@@ -6355,26 +5607,6 @@
       "priority": 0
     },
     {
-      "javaFile": "RabbitEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/RabbitEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "RaidParticipantEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/raid/RaidParticipantEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "RakConnectionRequestHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakConnectionRequestHandler.java",
       "ported": false,
@@ -6407,16 +5639,6 @@
     {
       "javaFile": "Rarity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/components/Rarity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "RavagerEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/raid/RavagerEntity.java",
       "ported": false,
       "imports": [],
       "importedBy": [],
@@ -6665,16 +5887,6 @@
       "priority": 0
     },
     {
-      "javaFile": "SheepEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/SheepEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "ShieldItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/ShieldItem.java",
       "ported": false,
@@ -6735,16 +5947,6 @@
       "priority": 0
     },
     {
-      "javaFile": "SkeletonHorseEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/SkeletonHorseEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "SkinData",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/skin/SkinData.java",
       "ported": false,
@@ -6787,16 +5989,6 @@
     {
       "javaFile": "SmokerInventoryTranslator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/inventory/furnace/SmokerInventoryTranslator.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "SnifferEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/SnifferEntity.java",
       "ported": false,
       "imports": [],
       "importedBy": [],
@@ -6915,26 +6107,6 @@
       "priority": 0
     },
     {
-      "javaFile": "SpellcasterIllagerEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/raid/SpellcasterIllagerEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "SquidEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/SquidEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "StandaloneCloudCommandManager",
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/standalone/StandaloneCloudCommandManager.java",
       "ported": false,
@@ -6965,16 +6137,6 @@
       "priority": 0
     },
     {
-      "javaFile": "StriderEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/StriderEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "StringEnumProperty",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/StringEnumProperty.java",
       "ported": false,
@@ -6995,16 +6157,6 @@
       "priority": 0
     },
     {
-      "javaFile": "TadpoleEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/TadpoleEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "Tag",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/tags/Tag.java",
       "ported": false,
@@ -7017,16 +6169,6 @@
     {
       "javaFile": "TagRegistryPopulator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/TagRegistryPopulator.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "TameableEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/tameable/TameableEntity.java",
       "ported": false,
       "imports": [],
       "importedBy": [],
@@ -7125,16 +6267,6 @@
       "priority": 0
     },
     {
-      "javaFile": "TraderLlamaEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/TraderLlamaEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "TransformationComponent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/component/TransformationComponent.java",
       "ported": false,
@@ -7185,28 +6317,8 @@
       "priority": 0
     },
     {
-      "javaFile": "TriState",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/util/TriState.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "TropicalFishBucketItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/TropicalFishBucketItem.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "TurtleEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/TurtleEntity.java",
       "ported": false,
       "imports": [],
       "importedBy": [],
@@ -7315,26 +6427,6 @@
       "priority": 0
     },
     {
-      "javaFile": "VillagerEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/merchant/VillagerEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "VindicatorEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/raid/VindicatorEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "WallSkullBlock",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/WallSkullBlock.java",
       "ported": false,
@@ -7375,16 +6467,6 @@
       "priority": 0
     },
     {
-      "javaFile": "WolfEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/tameable/WolfEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "WorldManager",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/WorldManager.java",
       "ported": false,
@@ -7415,16 +6497,6 @@
       "priority": 0
     },
     {
-      "javaFile": "ZombieHorseEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/ZombieHorseEntity.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "ZombieNautilusEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/ZombieNautilusEntity.java",
       "ported": false,
@@ -7435,8 +6507,38 @@
       "priority": 0
     },
     {
+      "javaFile": "AbstractArrowEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/AbstractArrowEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "AbstractFishEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/AbstractFishEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "AbstractHorseEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/AbstractHorseEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "AbstractMerchantEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/merchant/AbstractMerchantEntity.java",
       "ported": true,
       "imports": [],
       "importedBy": [],
@@ -7495,6 +6597,16 @@
       "priority": 0
     },
     {
+      "javaFile": "AllayEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/AllayEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "AnimalEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/AnimalEntity.java",
       "ported": true,
@@ -7515,8 +6627,38 @@
       "priority": 0
     },
     {
+      "javaFile": "ArmadilloEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/ArmadilloEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "ArmorStandEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/ArmorStandEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "ArrowEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/ArrowEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "AttributeUtils",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/util/AttributeUtils.java",
       "ported": true,
       "imports": [],
       "importedBy": [],
@@ -7537,6 +6679,46 @@
     {
       "javaFile": "AuthType",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/network/AuthType.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "Axis",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/physics/Axis.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "AxolotlEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/AxolotlEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "BannerItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/BannerItem.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "BannerPattern",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/item/BannerPattern.java",
       "ported": true,
       "imports": [],
       "importedBy": [],
@@ -7587,6 +6769,16 @@
     {
       "javaFile": "BedrockInventoryTransactionTranslator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/BedrockInventoryTransactionTranslator.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "BeeEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/BeeEntity.java",
       "ported": true,
       "imports": [],
       "importedBy": [],
@@ -7675,6 +6867,16 @@
       "priority": 0
     },
     {
+      "javaFile": "BoatEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/BoatEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "BoggedEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/BoggedEntity.java",
       "ported": true,
@@ -7737,6 +6939,56 @@
     {
       "javaFile": "BundleInventoryTranslator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/inventory/BundleInventoryTranslator.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "CamelEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/CamelEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "CameraEaseType",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/CameraEaseType.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "CatEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/tameable/CatEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "ChestedHorseEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/ChestedHorseEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "ChickenEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/ChickenEntity.java",
       "ported": true,
       "imports": [],
       "importedBy": [],
@@ -7835,8 +7087,28 @@
       "priority": 0
     },
     {
+      "javaFile": "CowEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/CowEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "CraftingInventoryTranslator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/inventory/CraftingInventoryTranslator.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "CreativeCategory",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/util/CreativeCategory.java",
       "ported": true,
       "imports": [],
       "importedBy": [],
@@ -7927,6 +7199,36 @@
     {
       "javaFile": "DisplayBaseEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/DisplayBaseEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "DolphinEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/DolphinEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "DoubleChestBlockEntityTranslator",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/DoubleChestBlockEntityTranslator.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "DyeColor",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/item/DyeColor.java",
       "ported": true,
       "imports": [],
       "importedBy": [],
@@ -8105,6 +7407,26 @@
       "priority": 0
     },
     {
+      "javaFile": "FoxEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/FoxEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "FrogEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/FrogEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "GameProtocol",
       "javaPath": "core/src/main/java/org/geysermc/geyser/network/GameProtocol.java",
       "ported": true,
@@ -8275,6 +7597,26 @@
       "priority": 0
     },
     {
+      "javaFile": "GlowSquidEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/GlowSquidEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "GoatEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/GoatEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "GolemEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/GolemEntity.java",
       "ported": true,
@@ -8295,8 +7637,38 @@
       "priority": 0
     },
     {
+      "javaFile": "HappyGhastEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/HappyGhastEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "HelpCommand",
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/HelpCommand.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "HoglinEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/HoglinEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "HorseEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/HorseEntity.java",
       "ported": true,
       "imports": [],
       "importedBy": [],
@@ -8495,6 +7867,16 @@
       "priority": 0
     },
     {
+      "javaFile": "LlamaEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/LlamaEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "LodestoneCache",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/LodestoneCache.java",
       "ported": true,
@@ -8545,6 +7927,16 @@
       "priority": 0
     },
     {
+      "javaFile": "MinecartEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/MinecartEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "MinecraftKey",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/MinecraftKey.java",
       "ported": true,
@@ -8585,6 +7977,26 @@
       "priority": 0
     },
     {
+      "javaFile": "MooshroomEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/MooshroomEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "OcelotEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/OcelotEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "OffhandCommand",
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/OffhandCommand.java",
       "ported": true,
@@ -8597,6 +8009,26 @@
     {
       "javaFile": "PaintingEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/PaintingEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "PandaEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/PandaEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "ParrotEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/tameable/ParrotEntity.java",
       "ported": true,
       "imports": [],
       "importedBy": [],
@@ -8625,8 +8057,28 @@
       "priority": 0
     },
     {
+      "javaFile": "PigEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/PigEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "PiglinEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/PiglinEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "PillagerEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/raid/PillagerEntity.java",
       "ported": true,
       "imports": [],
       "importedBy": [],
@@ -8665,8 +8117,28 @@
       "priority": 0
     },
     {
+      "javaFile": "PlatformType",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/util/PlatformType.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "PlayerInventory",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/PlayerInventory.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "PolarBearEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/PolarBearEntity.java",
       "ported": true,
       "imports": [],
       "importedBy": [],
@@ -8707,6 +8179,36 @@
     {
       "javaFile": "PufferFishEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/PufferFishEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "RabbitEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/RabbitEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "RaidParticipantEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/raid/RaidParticipantEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "RavagerEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/raid/RavagerEntity.java",
       "ported": true,
       "imports": [],
       "importedBy": [],
@@ -8785,6 +8287,16 @@
       "priority": 0
     },
     {
+      "javaFile": "SheepEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/SheepEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "ShulkerEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/ShulkerEntity.java",
       "ported": true,
@@ -8807,6 +8319,16 @@
     {
       "javaFile": "SkeletonEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/SkeletonEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "SkeletonHorseEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/SkeletonHorseEntity.java",
       "ported": true,
       "imports": [],
       "importedBy": [],
@@ -8895,6 +8417,16 @@
       "priority": 0
     },
     {
+      "javaFile": "SnifferEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/SnifferEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "SnowGolemEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/SnowGolemEntity.java",
       "ported": true,
@@ -8915,8 +8447,28 @@
       "priority": 0
     },
     {
+      "javaFile": "SpellcasterIllagerEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/raid/SpellcasterIllagerEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "SpiderEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/SpiderEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "SquidEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/SquidEntity.java",
       "ported": true,
       "imports": [],
       "importedBy": [],
@@ -8935,6 +8487,16 @@
       "priority": 0
     },
     {
+      "javaFile": "StriderEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/StriderEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "StructureBlockCache",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/StructureBlockCache.java",
       "ported": true,
@@ -8945,8 +8507,28 @@
       "priority": 0
     },
     {
+      "javaFile": "TadpoleEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/TadpoleEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "TagCache",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/TagCache.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "TameableEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/tameable/TameableEntity.java",
       "ported": true,
       "imports": [],
       "importedBy": [],
@@ -8985,8 +8567,38 @@
       "priority": 0
     },
     {
+      "javaFile": "TraderLlamaEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/TraderLlamaEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "TriState",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/util/TriState.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "TropicalFishEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/TropicalFishEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "TurtleEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/TurtleEntity.java",
       "ported": true,
       "imports": [],
       "importedBy": [],
@@ -9007,6 +8619,26 @@
     {
       "javaFile": "VexEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/VexEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "VillagerEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/merchant/VillagerEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "VindicatorEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/raid/VindicatorEntity.java",
       "ported": true,
       "imports": [],
       "importedBy": [],
@@ -9055,6 +8687,16 @@
       "priority": 0
     },
     {
+      "javaFile": "WolfEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/tameable/WolfEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "WorldBorder",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/WorldBorder.java",
       "ported": true,
@@ -9087,6 +8729,16 @@
     {
       "javaFile": "ZombieEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/ZombieEntity.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "ZombieHorseEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/ZombieHorseEntity.java",
       "ported": true,
       "imports": [],
       "importedBy": [],

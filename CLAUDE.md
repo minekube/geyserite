@@ -5,14 +5,16 @@ Rust port of [GeyserMC/Geyser](https://github.com/GeyserMC/Geyser) - a Minecraft
 ## Scope: Standalone Mode Only
 
 **We only port Geyser's Standalone mode.** Do NOT port:
+
 - `bootstrap/spigot/` - Spigot/Paper plugin
 - `bootstrap/bungeecord/` - BungeeCord plugin
-- `bootstrap/velocity/` - Velocity plugin  
+- `bootstrap/velocity/` - Velocity plugin
 - `bootstrap/fabric/` - Fabric mod
 - `bootstrap/neoforge/` - NeoForge mod
 - `bootstrap/viaproxy/` - ViaProxy integration
 
 **DO port:**
+
 - `core/` - All core protocol translation logic
 - `api/` - API types (like `PlatformType`) that core depends on
 - `bootstrap/standalone/` - Standalone entry point only

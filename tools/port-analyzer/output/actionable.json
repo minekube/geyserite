@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-09T08:35:13.832Z",
+  "generated": "2026-01-09T09:11:30.993Z",
   "stats": {
-    "total": 1972,
+    "total": 2046,
     "todos": 18,
-    "skips": 24,
+    "skips": 25,
     "placeholders": 65,
     "incomplete": 1,
-    "underscoreArgs": 1864,
+    "underscoreArgs": 1937,
     "highSeverity": 38,
-    "mediumSeverity": 1933,
+    "mediumSeverity": 2007,
     "lowSeverity": 1
   },
   "items": [
@@ -5781,6 +5781,14 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/util/platform_type.rs",
+      "line": 17,
+      "type": "line",
+      "content": "Unused parameter _name in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/util/login_encryption.rs",
       "line": 12,
       "type": "doc",
@@ -7277,6 +7285,150 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/entity/aquatic_animals.rs",
+      "line": 40,
+      "type": "line",
+      "content": "Unused parameter _id in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/aquatic_animals.rs",
+      "line": 48,
+      "type": "line",
+      "content": "Unused parameter _id in function with_position - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/aquatic_animals.rs",
+      "line": 65,
+      "type": "line",
+      "content": "Unused parameter _variant in function set_variant - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/aquatic_animals.rs",
+      "line": 81,
+      "type": "line",
+      "content": "Unused parameter _dead in function set_playing_dead - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/aquatic_animals.rs",
+      "line": 93,
+      "type": "line",
+      "content": "Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/aquatic_animals.rs",
+      "line": 148,
+      "type": "line",
+      "content": "Unused parameter _id in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/aquatic_animals.rs",
+      "line": 156,
+      "type": "line",
+      "content": "Unused parameter _id in function with_position - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/aquatic_animals.rs",
+      "line": 185,
+      "type": "line",
+      "content": "Unused parameter _geyser_id in function set_tongue_target - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/aquatic_animals.rs",
+      "line": 196,
+      "type": "line",
+      "content": "Unused parameter _long_jumping in function set_pose_flags - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/aquatic_animals.rs",
+      "line": 196,
+      "type": "line",
+      "content": "Unused parameter _croaking in function set_pose_flags - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/aquatic_animals.rs",
+      "line": 196,
+      "type": "line",
+      "content": "Unused parameter _using_tongue in function set_pose_flags - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/aquatic_animals.rs",
+      "line": 205,
+      "type": "line",
+      "content": "Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/aquatic_animals.rs",
+      "line": 234,
+      "type": "line",
+      "content": "Unused parameter _id in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/aquatic_animals.rs",
+      "line": 241,
+      "type": "line",
+      "content": "Unused parameter _id in function with_position - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/aquatic_animals.rs",
+      "line": 258,
+      "type": "line",
+      "content": "Unused parameter _egg in function set_laying_egg - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/aquatic_animals.rs",
+      "line": 298,
+      "type": "line",
+      "content": "Unused parameter _id in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/aquatic_animals.rs",
+      "line": 305,
+      "type": "line",
+      "content": "Unused parameter _id in function with_position - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/aquatic_animals.rs",
+      "line": 313,
+      "type": "line",
+      "content": "Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/entity/falling_block.rs",
       "line": 29,
       "type": "line",
@@ -8269,6 +8421,150 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/entity/horse_entities.rs",
+      "line": 48,
+      "type": "line",
+      "content": "Unused parameter _id in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/horse_entities.rs",
+      "line": 57,
+      "type": "line",
+      "content": "Unused parameter _id in function with_position - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/horse_entities.rs",
+      "line": 104,
+      "type": "line",
+      "content": "Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/horse_entities.rs",
+      "line": 142,
+      "type": "line",
+      "content": "Unused parameter _id in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/horse_entities.rs",
+      "line": 161,
+      "type": "line",
+      "content": "Unused parameter _id in function with_position - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/horse_entities.rs",
+      "line": 214,
+      "type": "line",
+      "content": "Unused parameter _chest in function set_has_chest - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/horse_entities.rs",
+      "line": 226,
+      "type": "line",
+      "content": "Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/horse_entities.rs",
+      "line": 264,
+      "type": "line",
+      "content": "Unused parameter _id in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/horse_entities.rs",
+      "line": 284,
+      "type": "line",
+      "content": "Unused parameter _id in function with_position - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/horse_entities.rs",
+      "line": 378,
+      "type": "line",
+      "content": "Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/horse_entities.rs",
+      "line": 407,
+      "type": "line",
+      "content": "Unused parameter _id in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/horse_entities.rs",
+      "line": 415,
+      "type": "line",
+      "content": "Unused parameter _id in function with_position - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/horse_entities.rs",
+      "line": 428,
+      "type": "line",
+      "content": "Unused parameter _chest in function set_has_chest - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/horse_entities.rs",
+      "line": 435,
+      "type": "line",
+      "content": "Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/horse_entities.rs",
+      "line": 464,
+      "type": "line",
+      "content": "Unused parameter _id in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/horse_entities.rs",
+      "line": 472,
+      "type": "line",
+      "content": "Unused parameter _id in function with_position - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/horse_entities.rs",
+      "line": 485,
+      "type": "line",
+      "content": "Unused parameter _chest in function set_has_chest - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/horse_entities.rs",
+      "line": 492,
+      "type": "line",
+      "content": "Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/entity/special_animals.rs",
       "line": 69,
       "type": "line",
@@ -8893,6 +9189,150 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/entity/misc_animals.rs",
+      "line": 44,
+      "type": "line",
+      "content": "Unused parameter _id in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/misc_animals.rs",
+      "line": 54,
+      "type": "line",
+      "content": "Unused parameter _id in function with_position - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/misc_animals.rs",
+      "line": 113,
+      "type": "line",
+      "content": "Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/misc_animals.rs",
+      "line": 144,
+      "type": "line",
+      "content": "Unused parameter _id in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/misc_animals.rs",
+      "line": 152,
+      "type": "line",
+      "content": "Unused parameter _id in function with_position - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/misc_animals.rs",
+      "line": 182,
+      "type": "line",
+      "content": "Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/misc_animals.rs",
+      "line": 220,
+      "type": "line",
+      "content": "Unused parameter _id in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/misc_animals.rs",
+      "line": 228,
+      "type": "line",
+      "content": "Unused parameter _id in function with_position - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/misc_animals.rs",
+      "line": 279,
+      "type": "line",
+      "content": "Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/misc_animals.rs",
+      "line": 310,
+      "type": "line",
+      "content": "Unused parameter _id in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/misc_animals.rs",
+      "line": 322,
+      "type": "line",
+      "content": "Unused parameter _id in function with_position - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/misc_animals.rs",
+      "line": 348,
+      "type": "line",
+      "content": "Unused parameter _riding in function update_metadata - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/misc_animals.rs",
+      "line": 348,
+      "type": "line",
+      "content": "Unused parameter _shaking in function update_metadata - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/misc_animals.rs",
+      "line": 378,
+      "type": "line",
+      "content": "Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/misc_animals.rs",
+      "line": 414,
+      "type": "line",
+      "content": "Unused parameter _id in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/misc_animals.rs",
+      "line": 424,
+      "type": "line",
+      "content": "Unused parameter _id in function with_position - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/misc_animals.rs",
+      "line": 452,
+      "type": "line",
+      "content": "Unused parameter _still in function set_stays_still - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/misc_animals.rs",
+      "line": 473,
+      "type": "line",
+      "content": "Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/entity/item.rs",
       "line": 39,
       "type": "line",
@@ -8935,6 +9375,38 @@
     {
       "file": "crates/geyserite-core/src/entity/warden.rs",
       "line": 182,
+      "type": "line",
+      "content": "Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/allay.rs",
+      "line": 27,
+      "type": "line",
+      "content": "Unused parameter _id in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/allay.rs",
+      "line": 36,
+      "type": "line",
+      "content": "Unused parameter _id in function with_position - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/allay.rs",
+      "line": 56,
+      "type": "line",
+      "content": "Unused parameter _duplicate in function set_can_duplicate - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/allay.rs",
+      "line": 72,
       "type": "line",
       "content": "Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port",
       "category": "underscore_arg",
@@ -10297,6 +10769,102 @@
       "line": 82,
       "type": "line",
       "content": "Unused parameter _protocol_rs in function build_entity_data - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/tameable_animals.rs",
+      "line": 302,
+      "type": "line",
+      "content": "Would need player entity geyser ID - skip for now",
+      "category": "skip",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/tameable_animals.rs",
+      "line": 115,
+      "type": "line",
+      "content": "Unused parameter _id in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/tameable_animals.rs",
+      "line": 126,
+      "type": "line",
+      "content": "Unused parameter _id in function with_position - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/tameable_animals.rs",
+      "line": 202,
+      "type": "line",
+      "content": "Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/tameable_animals.rs",
+      "line": 242,
+      "type": "line",
+      "content": "Unused parameter _id in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/tameable_animals.rs",
+      "line": 253,
+      "type": "line",
+      "content": "Unused parameter _id in function with_position - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/tameable_animals.rs",
+      "line": 307,
+      "type": "line",
+      "content": "Unused parameter _time in function set_anger_time - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/tameable_animals.rs",
+      "line": 307,
+      "type": "line",
+      "content": "Unused parameter _ticks in function set_anger_time - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/tameable_animals.rs",
+      "line": 344,
+      "type": "line",
+      "content": "Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/tameable_animals.rs",
+      "line": 377,
+      "type": "line",
+      "content": "Unused parameter _id in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/tameable_animals.rs",
+      "line": 386,
+      "type": "line",
+      "content": "Unused parameter _id in function with_position - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/tameable_animals.rs",
+      "line": 421,
+      "type": "line",
+      "content": "Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
@@ -13061,6 +13629,22 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/structure_block.rs",
+      "line": 154,
+      "type": "line",
+      "content": "Unused parameter _x in function calculate_offset - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/structure_block.rs",
+      "line": 154,
+      "type": "line",
+      "content": "Unused parameter _z in function calculate_offset - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/translator/level/block/entity/piston.rs",
       "line": 37,
       "type": "line",
@@ -13094,7 +13678,7 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 319,
+      "line": 339,
       "type": "line",
       "content": "Unused parameter _entity_type in function new - may indicate missing port",
       "category": "underscore_arg",
@@ -13102,7 +13686,7 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 444,
+      "line": 464,
       "type": "line",
       "content": "Unused parameter _entity_type in function get_block_entity_translator - may indicate missing port",
       "category": "underscore_arg",
@@ -13113,6 +13697,14 @@
       "line": 86,
       "type": "line",
       "content": "Unused parameter _json in function extract_text_from_component - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/spawner.rs",
+      "line": 82,
+      "type": "line",
+      "content": "Unused parameter _id in function get_entity_dimensions - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },

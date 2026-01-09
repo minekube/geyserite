@@ -2071,25 +2071,6 @@ async function main() {
   // Create output directory
   await mkdir(OUTPUT_DIR, { recursive: true });
 
-  // Generate all comments output
-  const output = formatOutput(allComments, stats);
-  const outputPath = join(OUTPUT_DIR, "comments.txt");
-  await writeFile(outputPath, output, "utf-8");
-  console.log(`💾 All comments: ${outputPath}`);
-
-  // Generate JSON version
-  const jsonOutput = {
-    generated: new Date().toISOString(),
-    stats,
-    comments: allComments.map((c) => ({
-      ...c,
-      file: relative(GEYSERITE_PATH, c.file),
-    })),
-  };
-  const jsonPath = join(OUTPUT_DIR, "comments.json");
-  await writeFile(jsonPath, JSON.stringify(jsonOutput, null, 2), "utf-8");
-  console.log(`💾 All comments JSON: ${jsonPath}`);
-
   // Generate actionable comments output
   const actionableOutput = formatActionableOutput(actionableComments, actionableStats);
   const actionablePath = join(OUTPUT_DIR, "actionable.txt");

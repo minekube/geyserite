@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-09T08:35:13.830Z
+Generated: 2026-01-09T09:11:30.988Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     1972
+Total actionable:     2046
   - TODOs/FIXMEs:     18
-  - Skips:            24
+  - Skips:            25
   - Placeholders:     65
   - Incomplete:       1
-  - Unused args (_):  1864
+  - Unused args (_):  1937
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            38
-  🟡 Medium:          1933
+  🟡 Medium:          2007
   🟢 Low:             1
 
 ================================================================================
@@ -116,7 +116,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (1933 items)
+🟡 MEDIUM SEVERITY (2007 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -950,6 +950,12 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/command/source.rs
    L  65 [UNUSED_ARG] Unused parameter _permission in function has_permission - may indicate missing port
 
+📁 crates/geyserite-core/src/entity/allay.rs
+   L  27 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+   L  36 [UNUSED_ARG] Unused parameter _id in function with_position - may indicate missing port
+   L  56 [UNUSED_ARG] Unused parameter _duplicate in function set_can_duplicate - may indicate missing port
+   L  72 [UNUSED_ARG] Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port
+
 📁 crates/geyserite-core/src/entity/ambient.rs
    L  24 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
    L  24 [UNUSED_ARG] Unused parameter _type in function new - may indicate missing port
@@ -968,6 +974,26 @@ BY SEVERITY:
    L 119 [UNUSED_ARG] Unused parameter _session in function can_eat - may indicate missing port
    L 224 [UNUSED_ARG] Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port
    L 259 [UNUSED_ARG] Unused parameter _health in function set_max_health - may indicate missing port
+
+📁 crates/geyserite-core/src/entity/aquatic_animals.rs
+   L  40 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+   L  48 [UNUSED_ARG] Unused parameter _id in function with_position - may indicate missing port
+   L  65 [UNUSED_ARG] Unused parameter _variant in function set_variant - may indicate missing port
+   L  81 [UNUSED_ARG] Unused parameter _dead in function set_playing_dead - may indicate missing port
+   L  93 [UNUSED_ARG] Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port
+   L 148 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+   L 156 [UNUSED_ARG] Unused parameter _id in function with_position - may indicate missing port
+   L 185 [UNUSED_ARG] Unused parameter _geyser_id in function set_tongue_target - may indicate missing port
+   L 196 [UNUSED_ARG] Unused parameter _long_jumping in function set_pose_flags - may indicate missing port
+   L 196 [UNUSED_ARG] Unused parameter _croaking in function set_pose_flags - may indicate missing port
+   L 196 [UNUSED_ARG] Unused parameter _using_tongue in function set_pose_flags - may indicate missing port
+   L 205 [UNUSED_ARG] Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port
+   L 234 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+   L 241 [UNUSED_ARG] Unused parameter _id in function with_position - may indicate missing port
+   L 258 [UNUSED_ARG] Unused parameter _egg in function set_laying_egg - may indicate missing port
+   L 298 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+   L 305 [UNUSED_ARG] Unused parameter _id in function with_position - may indicate missing port
+   L 313 [UNUSED_ARG] Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port
 
 📁 crates/geyserite-core/src/entity/area_effect_cloud.rs
    L  53 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
@@ -1208,6 +1234,26 @@ BY SEVERITY:
    L 845 [UNUSED_ARG] Unused parameter _protocol_rs in function build_entity_data - may indicate missing port
    L 851 [UNUSED_ARG] Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port
 
+📁 crates/geyserite-core/src/entity/horse_entities.rs
+   L  48 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+   L  57 [UNUSED_ARG] Unused parameter _id in function with_position - may indicate missing port
+   L 104 [UNUSED_ARG] Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port
+   L 142 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+   L 161 [UNUSED_ARG] Unused parameter _id in function with_position - may indicate missing port
+   L 214 [UNUSED_ARG] Unused parameter _chest in function set_has_chest - may indicate missing port
+   L 226 [UNUSED_ARG] Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port
+   L 264 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+   L 284 [UNUSED_ARG] Unused parameter _id in function with_position - may indicate missing port
+   L 378 [UNUSED_ARG] Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port
+   L 407 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+   L 415 [UNUSED_ARG] Unused parameter _id in function with_position - may indicate missing port
+   L 428 [UNUSED_ARG] Unused parameter _chest in function set_has_chest - may indicate missing port
+   L 435 [UNUSED_ARG] Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port
+   L 464 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+   L 472 [UNUSED_ARG] Unused parameter _id in function with_position - may indicate missing port
+   L 485 [UNUSED_ARG] Unused parameter _chest in function set_has_chest - may indicate missing port
+   L 492 [UNUSED_ARG] Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port
+
 📁 crates/geyserite-core/src/entity/item.rs
    L  39 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
    L  49 [UNUSED_ARG] Unused parameter _id in function with_position - may indicate missing port
@@ -1251,6 +1297,26 @@ BY SEVERITY:
    L  65 [UNUSED_ARG] Unused parameter _id in function has_translator - may indicate missing port
    L 944 [UNUSED_ARG] Unused parameter _entity in function translate_enderman_screaming - may indicate missing port
    L 944 [UNUSED_ARG] Unused parameter _metadata in function translate_enderman_screaming - may indicate missing port
+
+📁 crates/geyserite-core/src/entity/misc_animals.rs
+   L  44 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+   L  54 [UNUSED_ARG] Unused parameter _id in function with_position - may indicate missing port
+   L 113 [UNUSED_ARG] Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port
+   L 144 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+   L 152 [UNUSED_ARG] Unused parameter _id in function with_position - may indicate missing port
+   L 182 [UNUSED_ARG] Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port
+   L 220 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+   L 228 [UNUSED_ARG] Unused parameter _id in function with_position - may indicate missing port
+   L 279 [UNUSED_ARG] Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port
+   L 310 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+   L 322 [UNUSED_ARG] Unused parameter _id in function with_position - may indicate missing port
+   L 348 [UNUSED_ARG] Unused parameter _riding in function update_metadata - may indicate missing port
+   L 348 [UNUSED_ARG] Unused parameter _shaking in function update_metadata - may indicate missing port
+   L 378 [UNUSED_ARG] Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port
+   L 414 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+   L 424 [UNUSED_ARG] Unused parameter _id in function with_position - may indicate missing port
+   L 452 [UNUSED_ARG] Unused parameter _still in function set_stays_still - may indicate missing port
+   L 473 [UNUSED_ARG] Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port
 
 📁 crates/geyserite-core/src/entity/mob.rs
    L  22 [UNUSED_ARG] Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port
@@ -1520,6 +1586,20 @@ BY SEVERITY:
    L 505 [UNUSED_ARG] Unused parameter _id in function with_position - may indicate missing port
    L 535 [UNUSED_ARG] Unused parameter _protocol_rs in function build_entity_data - may indicate missing port
    L 541 [UNUSED_ARG] Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port
+
+📁 crates/geyserite-core/src/entity/tameable_animals.rs
+   L 302 [SKIP      ] Would need player entity geyser ID - skip for now
+   L 115 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+   L 126 [UNUSED_ARG] Unused parameter _id in function with_position - may indicate missing port
+   L 202 [UNUSED_ARG] Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port
+   L 242 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+   L 253 [UNUSED_ARG] Unused parameter _id in function with_position - may indicate missing port
+   L 307 [UNUSED_ARG] Unused parameter _time in function set_anger_time - may indicate missing port
+   L 307 [UNUSED_ARG] Unused parameter _ticks in function set_anger_time - may indicate missing port
+   L 344 [UNUSED_ARG] Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port
+   L 377 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+   L 386 [UNUSED_ARG] Unused parameter _id in function with_position - may indicate missing port
+   L 421 [UNUSED_ARG] Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port
 
 📁 crates/geyserite-core/src/entity/throwable.rs
    L  27 [UNUSED_ARG] Unused parameter _session in function draw_tick - may indicate missing port
@@ -2430,8 +2510,8 @@ BY SEVERITY:
    L  66 [UNUSED_ARG] Unused parameter _id in function convert_java_item_id_to_bedrock - may indicate missing port
 
 📁 crates/geyserite-core/src/translator/level/block/entity/mod.rs
-   L 319 [UNUSED_ARG] Unused parameter _entity_type in function new - may indicate missing port
-   L 444 [UNUSED_ARG] Unused parameter _entity_type in function get_block_entity_translator - may indicate missing port
+   L 339 [UNUSED_ARG] Unused parameter _entity_type in function new - may indicate missing port
+   L 464 [UNUSED_ARG] Unused parameter _entity_type in function get_block_entity_translator - may indicate missing port
 
 📁 crates/geyserite-core/src/translator/level/block/entity/piston.rs
    L  37 [UNUSED_ARG] Unused parameter _block_state in function from_block_state - may indicate missing port
@@ -2447,6 +2527,13 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/translator/level/block/entity/skull.rs
    L  61 [UNUSED_ARG] Unused parameter _state in function get_rotation_from_block_state - may indicate missing port
    L 107 [UNUSED_ARG] Unused parameter _state in function extract_skull_rotation_from_state_id - may indicate missing port
+
+📁 crates/geyserite-core/src/translator/level/block/entity/spawner.rs
+   L  82 [UNUSED_ARG] Unused parameter _id in function get_entity_dimensions - may indicate missing port
+
+📁 crates/geyserite-core/src/translator/level/block/entity/structure_block.rs
+   L 154 [UNUSED_ARG] Unused parameter _x in function calculate_offset - may indicate missing port
+   L 154 [UNUSED_ARG] Unused parameter _z in function calculate_offset - may indicate missing port
 
 📁 crates/geyserite-core/src/translator/protocol/bedrock/filter_text.rs
    L 137 [UNUSED_ARG] Unused parameter _len in function truncate_for_log - may indicate missing port
@@ -2578,6 +2665,9 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/util/login_encryption.rs
    L 163 [UNUSED_ARG] Unused parameter _code in function build_and_show_microsoft_code_window - may indicate missing port
    L 163 [UNUSED_ARG] Unused parameter _seconds in function build_and_show_microsoft_code_window - may indicate missing port
+
+📁 crates/geyserite-core/src/util/platform_type.rs
+   L  17 [UNUSED_ARG] Unused parameter _name in function new - may indicate missing port
 
 📁 crates/geyserite-core/src/util/sound.rs
    L  99 [PLACEHOLDER] For now, use the ID as a placeholder
