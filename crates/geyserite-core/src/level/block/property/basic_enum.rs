@@ -1,7 +1,11 @@
-//! Basic enum property for block states
+//! Block state property types
 //!
-//! Ported from: org/geysermc/geyser/level/block/property/BasicEnumProperty.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/block/property/BasicEnumProperty.java
+//! Ported from:
+//! - org/geysermc/geyser/level/block/property/BasicEnumProperty.java
+//! - org/geysermc/geyser/level/block/property/ChestType.java
+//! - org/geysermc/geyser/level/block/property/FrontAndTop.java
+//!
+//! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/level/block/property
 //!
 //! Represents enum block properties we don't need full classes for in Geyser.
 
@@ -191,5 +195,140 @@ mod tests {
 
         let axis = common::axis();
         assert_eq!(axis.values_count(), 3);
+    }
+}
+
+/// Chest type (single, left, right)
+///
+/// Ported from: ChestType.java
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum ChestType {
+    #[default]
+    Single,
+    Left,
+    Right,
+}
+
+impl ChestType {
+    /// All values in ordinal order
+    pub const VALUES: [ChestType; 3] = [ChestType::Single, ChestType::Left, ChestType::Right];
+
+    /// Get from ordinal
+    pub fn from_ordinal(ordinal: i32) -> Self {
+        match ordinal {
+            0 => ChestType::Single,
+            1 => ChestType::Left,
+            2 => ChestType::Right,
+            _ => ChestType::Single,
+        }
+    }
+
+    /// Get ordinal value
+    pub fn ordinal(&self) -> i32 {
+        match self {
+            ChestType::Single => 0,
+            ChestType::Left => 1,
+            ChestType::Right => 2,
+        }
+    }
+
+    /// Parse from string
+    pub fn from_str(s: &str) -> Option<Self> {
+        match s.to_lowercase().as_str() {
+            "single" => Some(ChestType::Single),
+            "left" => Some(ChestType::Left),
+            "right" => Some(ChestType::Right),
+            _ => None,
+        }
+    }
+}
+
+/// Front and top orientation (for jigsaw blocks)
+///
+/// Ported from: FrontAndTop.java
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FrontAndTop {
+    DownEast,
+    DownNorth,
+    DownSouth,
+    DownWest,
+    UpEast,
+    UpNorth,
+    UpSouth,
+    UpWest,
+    WestUp,
+    EastUp,
+    NorthUp,
+    SouthUp,
+}
+
+impl FrontAndTop {
+    /// All values in ordinal order
+    pub const VALUES: [FrontAndTop; 12] = [
+        FrontAndTop::DownEast,
+        FrontAndTop::DownNorth,
+        FrontAndTop::DownSouth,
+        FrontAndTop::DownWest,
+        FrontAndTop::UpEast,
+        FrontAndTop::UpNorth,
+        FrontAndTop::UpSouth,
+        FrontAndTop::UpWest,
+        FrontAndTop::WestUp,
+        FrontAndTop::EastUp,
+        FrontAndTop::NorthUp,
+        FrontAndTop::SouthUp,
+    ];
+
+    /// Check if the front direction is horizontal
+    pub fn is_horizontal(&self) -> bool {
+        matches!(
+            self,
+            FrontAndTop::WestUp
+                | FrontAndTop::EastUp
+                | FrontAndTop::NorthUp
+                | FrontAndTop::SouthUp
+        )
+    }
+
+    /// Get from ordinal
+    pub fn from_ordinal(ordinal: usize) -> Option<Self> {
+        Self::VALUES.get(ordinal).copied()
+    }
+
+    /// Get ordinal value
+    pub fn ordinal(&self) -> usize {
+        match self {
+            FrontAndTop::DownEast => 0,
+            FrontAndTop::DownNorth => 1,
+            FrontAndTop::DownSouth => 2,
+            FrontAndTop::DownWest => 3,
+            FrontAndTop::UpEast => 4,
+            FrontAndTop::UpNorth => 5,
+            FrontAndTop::UpSouth => 6,
+            FrontAndTop::UpWest => 7,
+            FrontAndTop::WestUp => 8,
+            FrontAndTop::EastUp => 9,
+            FrontAndTop::NorthUp => 10,
+            FrontAndTop::SouthUp => 11,
+        }
+    }
+}
+
+#[cfg(test)]
+mod property_tests {
+    use super::*;
+
+    #[test]
+    fn test_chest_type() {
+        assert_eq!(ChestType::from_ordinal(0), ChestType::Single);
+        assert_eq!(ChestType::from_ordinal(1), ChestType::Left);
+        assert_eq!(ChestType::Left.ordinal(), 1);
+    }
+
+    #[test]
+    fn test_front_and_top() {
+        assert!(!FrontAndTop::DownEast.is_horizontal());
+        assert!(FrontAndTop::NorthUp.is_horizontal());
+        assert_eq!(FrontAndTop::from_ordinal(0), Some(FrontAndTop::DownEast));
     }
 }

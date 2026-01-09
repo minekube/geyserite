@@ -5,4 +5,4 @@
 
 pub mod basic_enum;
 
-pub use basic_enum::{BasicEnumProperty, common as common_properties};
+pub use basic_enum::{BasicEnumProperty, ChestType, FrontAndTop, common as common_properties};

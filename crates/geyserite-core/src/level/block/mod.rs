@@ -11,4 +11,4 @@ pub use block_state_values::{
     DEFAULT_SLIPPERINESS, LAVA_LEVEL_FULL, LAVA_LEVEL_MAX, LAVA_LEVEL_NONE, WATER_LEVEL_FULL,
     WATER_LEVEL_MAX, WATER_LEVEL_NONE,
 };
-pub use property::{BasicEnumProperty, common_properties};
+pub use property::{BasicEnumProperty, ChestType, FrontAndTop, common_properties};
