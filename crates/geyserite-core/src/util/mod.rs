@@ -5,7 +5,9 @@
 
 pub mod attribute;
 pub mod block_entity_utils;
+pub mod block_utils;
 pub mod chunk;
+pub mod cpu_utils;
 pub mod cidr;
 pub mod cooldown_utils;
 pub mod creative_category;
@@ -50,3 +52,5 @@ pub use fraction::Fraction;
 pub use identifier::{Identifier, IdentifierError, DEFAULT_NAMESPACE};
 pub use interaction_result::InteractionResult;
 pub use minecraft_version::MinecraftVersion;
+pub use block_utils::{BlockPos, Direction, get_clean_identifier, get_block_position_on_face, reciprocal, get_mining_speed_amplification, get_mining_fatigue_slowdown};
+pub use cpu_utils::try_get_processor_name;
