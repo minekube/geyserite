@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-09T19:25:00.347Z
+Generated: 2026-01-09T19:55:22.831Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   338 (53%)
-  - No Rust port found:   294
+  - With Rust port ref:   340 (54%)
+  - No Rust port found:   292
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,7 +219,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (294):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (292):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
@@ -327,7 +327,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - GeyserEntityPropertyManager.java
   📁 core/src/main/java/org/geysermc/geyser/entity/properties/type/
      - BooleanProperty.java
-     - EnumProperty.java
      - FloatProperty.java
      - IntProperty.java
      - StringEnumProperty.java
@@ -406,7 +405,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - Rarity.java
   📁 core/src/main/java/org/geysermc/geyser/item/enchantment/
      - Enchantment.java
-     - EnchantmentComponent.java
   📁 core/src/main/java/org/geysermc/geyser/item/exception/
      - InvalidCustomMappingsFileException.java
   📁 core/src/main/java/org/geysermc/geyser/item/hashing/
@@ -614,7 +612,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - MetricsPlatform.java
      - ProvidedMetricsPlatform.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (338):
+✅ JAVA FILES WITH RUST PORT REFERENCE (340):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -751,6 +749,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   DumpInfo.java → crates/geyserite-core/src/dump/info.rs
   DyeColor.java → crates/geyserite-core/src/inventory/banner.rs
   ElderGuardianEntity.java → crates/geyserite-core/src/entity/guardian.rs
+  EnchantmentComponent.java → crates/geyserite-core/src/item/enchantment_component.rs
   EnderCrystalEntity.java → crates/geyserite-core/src/entity/ender_crystal.rs
   EnderDragonEntity.java → crates/geyserite-core/src/entity/ender_dragon.rs
   EnderDragonPartEntity.java → crates/geyserite-core/src/entity/special_entities.rs
@@ -762,6 +761,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   EntityDefinition.java → crates/geyserite-core/src/entity/metadata.rs
   EntityEffectCache.java → crates/geyserite-core/src/session/cache/effect_cache.rs
   EntityMetadataTranslator.java → crates/geyserite-core/src/translator/entity/metadata.rs
+  EnumProperty.java → crates/geyserite-core/src/entity/properties/enum_property.rs
   ErosionCancellationException.java → crates/geyserite-core/src/erosion/error.rs
   EvokerFangsEntity.java → crates/geyserite-core/src/entity/evoker_fangs.rs
   ExpOrbEntity.java → crates/geyserite-core/src/entity/exp_orb.rs

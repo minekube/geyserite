@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-09T19:25:00.348Z",
+  "generated": "2026-01-09T19:55:22.833Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 338,
-    "javaFilesMissing": 294
+    "javaFilesPorted": 340,
+    "javaFilesMissing": 292
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1516,13 +1516,6 @@
       "ported": false
     },
     {
-      "javaFile": "EnchantmentComponent",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/enchantment/EnchantmentComponent.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "EntityDefinitions",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/EntityDefinitions.java",
       "rustFile": null,
@@ -1539,13 +1532,6 @@
     {
       "javaFile": "EntityUtils",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/EntityUtils.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "EnumProperty",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/EnumProperty.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4176,6 +4162,13 @@
       "ported": true
     },
     {
+      "javaFile": "EnchantmentComponent",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/enchantment/EnchantmentComponent.java",
+      "rustFile": "enchantment_component",
+      "rustPath": "crates/geyserite-core/src/item/enchantment_component.rs",
+      "ported": true
+    },
+    {
       "javaFile": "EnderCrystalEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/EnderCrystalEntity.java",
       "rustFile": "ender_crystal",
@@ -4250,6 +4243,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/entity/EntityMetadataTranslator.java",
       "rustFile": "metadata",
       "rustPath": "crates/geyserite-core/src/translator/entity/metadata.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "EnumProperty",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/EnumProperty.java",
+      "rustFile": "enum_property",
+      "rustPath": "crates/geyserite-core/src/entity/properties/enum_property.rs",
       "ported": true
     },
     {

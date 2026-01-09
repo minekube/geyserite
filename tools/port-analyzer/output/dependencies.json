@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-09T19:25:00.349Z",
+  "generated": "2026-01-09T19:55:22.834Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 338,
-    "readyToPort": 175,
+    "ported": 340,
+    "readyToPort": 173,
     "blocked": 119
   },
   "readyToPort": [
@@ -118,18 +118,6 @@
     {
       "javaFile": "DyeItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/DyeItem.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "EnchantmentComponent",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/enchantment/EnchantmentComponent.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "EnumProperty",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/EnumProperty.java",
       "priority": 0,
       "importedBy": []
     },
@@ -1914,30 +1902,6 @@
     {
       "javaFile": "DyeItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/DyeItem.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "EnchantmentComponent",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/enchantment/EnchantmentComponent.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "EnumProperty",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/EnumProperty.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -14483,6 +14447,18 @@
       "priority": 0
     },
     {
+      "javaFile": "EnchantmentComponent",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/enchantment/EnchantmentComponent.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "EnderCrystalEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/EnderCrystalEntity.java",
       "ported": true,
@@ -14953,6 +14929,18 @@
           "ported": false
         }
       ],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "EnumProperty",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/EnumProperty.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
       "importedBy": [],
       "unportedDeps": [],
       "unportedExternalDeps": [],

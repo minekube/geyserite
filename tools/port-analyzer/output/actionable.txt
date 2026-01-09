@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-09T19:25:00.338Z
+Generated: 2026-01-09T19:55:22.824Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     2280
+Total actionable:     2290
   - TODOs/FIXMEs:     18
   - Skips:            25
   - Placeholders:     66
   - Incomplete:       1
-  - Unused args (_):  2170
+  - Unused args (_):  2180
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            38
-  🟡 Medium:          2241
+  🟡 Medium:          2251
   🟢 Low:             1
 
 ================================================================================
@@ -116,7 +116,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (2241 items)
+🟡 MEDIUM SEVERITY (2251 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -1514,6 +1514,10 @@ BY SEVERITY:
    L  93 [UNUSED_ARG] Unused parameter _id in function update_float - may indicate missing port
    L  98 [UNUSED_ARG] Unused parameter _id in function update_string - may indicate missing port
 
+📁 crates/geyserite-core/src/entity/properties/enum_property.rs
+   L  33 [UNUSED_ARG] Unused parameter _index in function new - may indicate missing port
+   L  42 [UNUSED_ARG] Unused parameter _value in function from_enum - may indicate missing port
+
 📁 crates/geyserite-core/src/entity/properties/types.rs
    L  75 [UNUSED_ARG] Unused parameter _value in function new - may indicate missing port
    L 116 [UNUSED_ARG] Unused parameter _value in function new - may indicate missing port
@@ -1900,9 +1904,11 @@ BY SEVERITY:
    L 101 [UNUSED_ARG] Unused parameter _data in function set_geometry_named - may indicate missing port
 
 📁 crates/geyserite-core/src/event/connection.rs
-   L  88 [PLACEHOLDER] Session ID (placeholder - would be actual connection in real impl)
-   L  38 [UNUSED_ARG] Unused parameter _ip in function new - may indicate missing port
-   L  94 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+   L  89 [PLACEHOLDER] Session ID (placeholder - would be actual connection in real impl)
+   L  39 [UNUSED_ARG] Unused parameter _ip in function new - may indicate missing port
+   L  95 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+   L 156 [UNUSED_ARG] Unused parameter _count in function new - may indicate missing port
+   L 156 [UNUSED_ARG] Unused parameter _player_count in function new - may indicate missing port
 
 📁 crates/geyserite-core/src/extension/description.rs
    L 140 [UNUSED_ARG] Unused parameter _version in function api_version - may indicate missing port
@@ -2060,6 +2066,12 @@ BY SEVERITY:
    L 299 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
    L 315 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
    L 331 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
+   L 350 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
+   L 392 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+   L 392 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+   L 401 [UNUSED_ARG] Unused parameter _id in function with_states - may indicate missing port
+   L 401 [UNUSED_ARG] Unused parameter _id in function with_states - may indicate missing port
+   L 425 [UNUSED_ARG] Unused parameter _id in function is_block - may indicate missing port
 
 📁 crates/geyserite-core/src/level/chunk/bitarray/singleton.rs
    L  19 [UNUSED_ARG] Unused parameter _index in function set - may indicate missing port

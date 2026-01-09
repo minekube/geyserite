@@ -8,7 +8,10 @@ pub mod connection;
 pub mod lifecycle;
 
 pub use bedrock::SessionSkinApplyEvent;
-pub use connection::{Cancellable, ConnectionEventData, ConnectionRequestEvent};
+pub use connection::{
+    BedrockPingEvent, BedrockPingEventData, Cancellable, ConnectionEvent, ConnectionEventData,
+    ConnectionRequestEvent,
+};
 pub use lifecycle::{GeyserPostReloadEvent, GeyserPreReloadEvent};
 
 use std::any::{Any, TypeId};

@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-09T19:25:00.343Z",
+  "generated": "2026-01-09T19:55:22.828Z",
   "stats": {
-    "total": 2280,
+    "total": 2290,
     "todos": 18,
     "skips": 25,
     "placeholders": 66,
     "incomplete": 1,
-    "underscoreArgs": 2170,
+    "underscoreArgs": 2180,
     "highSeverity": 38,
-    "mediumSeverity": 2241,
+    "mediumSeverity": 2251,
     "lowSeverity": 1
   },
   "items": [
@@ -9709,6 +9709,22 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/entity/properties/enum_property.rs",
+      "line": 33,
+      "type": "line",
+      "content": "Unused parameter _index in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/properties/enum_property.rs",
+      "line": 42,
+      "type": "line",
+      "content": "Unused parameter _value in function from_enum - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/entity/misc_animals.rs",
       "line": 44,
       "type": "line",
@@ -16301,6 +16317,54 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/level/block/types.rs",
+      "line": 350,
+      "type": "line",
+      "content": "Unused parameter _identifier in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/types.rs",
+      "line": 392,
+      "type": "line",
+      "content": "Unused parameter _id in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/types.rs",
+      "line": 392,
+      "type": "line",
+      "content": "Unused parameter _id in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/types.rs",
+      "line": 401,
+      "type": "line",
+      "content": "Unused parameter _id in function with_states - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/types.rs",
+      "line": 401,
+      "type": "line",
+      "content": "Unused parameter _id in function with_states - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/types.rs",
+      "line": 425,
+      "type": "line",
+      "content": "Unused parameter _id in function is_block - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/level/block/block_state_values.rs",
       "line": 28,
       "type": "line",
@@ -16398,7 +16462,7 @@
     },
     {
       "file": "crates/geyserite-core/src/event/connection.rs",
-      "line": 88,
+      "line": 89,
       "type": "doc",
       "content": "Session ID (placeholder - would be actual connection in real impl)",
       "category": "placeholder",
@@ -16406,7 +16470,7 @@
     },
     {
       "file": "crates/geyserite-core/src/event/connection.rs",
-      "line": 38,
+      "line": 39,
       "type": "line",
       "content": "Unused parameter _ip in function new - may indicate missing port",
       "category": "underscore_arg",
@@ -16414,9 +16478,25 @@
     },
     {
       "file": "crates/geyserite-core/src/event/connection.rs",
-      "line": 94,
+      "line": 95,
       "type": "line",
       "content": "Unused parameter _id in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/event/connection.rs",
+      "line": 156,
+      "type": "line",
+      "content": "Unused parameter _count in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/event/connection.rs",
+      "line": 156,
+      "type": "line",
+      "content": "Unused parameter _player_count in function new - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },

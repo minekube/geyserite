@@ -335,6 +335,98 @@ impl PressurePlateBlock {
     }
 }
 
+/// Furnace block type
+///
+/// Ported from: org/geysermc/geyser/level/block/type/FurnaceBlock.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/block/type/FurnaceBlock.java
+#[derive(Debug, Clone)]
+pub struct FurnaceBlock {
+    /// Base block properties
+    pub base: Block,
+}
+
+impl FurnaceBlock {
+    /// Create a new furnace block
+    pub fn new(java_identifier: impl Into<String>, builder: BlockBuilder) -> Self {
+        Self {
+            base: Block::with_builder(java_identifier, builder),
+        }
+    }
+}
+
+/// Block state representation
+///
+/// Ported from: org/geysermc/geyser/level/block/type/BlockState.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/block/type/BlockState.java
+#[derive(Debug, Clone)]
+pub struct BlockState {
+    /// The block this state belongs to
+    block_id: i32,
+    /// Java block state ID
+    java_id: i32,
+    /// Property values
+    states: Option<std::sync::Arc<[StateValue]>>,
+}
+
+/// A property value that can be compared
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum StateValue {
+    Bool(bool),
+    Int(i32),
+    String(String),
+}
+
+impl StateValue {
+    /// Get as string for display
+    pub fn as_str(&self) -> String {
+        match self {
+            StateValue::Bool(b) => b.to_string(),
+            StateValue::Int(i) => i.to_string(),
+            StateValue::String(s) => s.clone(),
+        }
+    }
+}
+
+impl BlockState {
+    /// Create a block state with no properties
+    pub fn new(block_id: i32, java_id: i32) -> Self {
+        Self {
+            block_id,
+            java_id,
+            states: None,
+        }
+    }
+
+    /// Create a block state with properties
+    pub fn with_states(block_id: i32, java_id: i32, states: Vec<StateValue>) -> Self {
+        Self {
+            block_id,
+            java_id,
+            states: Some(states.into()),
+        }
+    }
+
+    /// Get the block ID
+    pub fn block_id(&self) -> i32 {
+        self.block_id
+    }
+
+    /// Get the Java block state ID
+    pub fn java_id(&self) -> i32 {
+        self.java_id
+    }
+
+    /// Get property states
+    pub fn states(&self) -> Option<&[StateValue]> {
+        self.states.as_deref()
+    }
+
+    /// Check if this state is for a specific block
+    pub fn is_block(&self, block_id: i32) -> bool {
+        self.block_id == block_id
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -370,5 +462,18 @@ mod tests {
         // Bedrock uses inverted order
         assert_eq!(DyeColor::White.bedrock_id(), 15);
         assert_eq!(DyeColor::Black.bedrock_id(), 0);
+    }
+
+    #[test]
+    fn test_block_state() {
+        let state = BlockState::new(1, 100);
+        assert_eq!(state.block_id(), 1);
+        assert_eq!(state.java_id(), 100);
+    }
+
+    #[test]
+    fn test_furnace_block() {
+        let furnace = FurnaceBlock::new("minecraft:furnace", BlockBuilder::new());
+        assert_eq!(furnace.base.java_identifier, "minecraft:furnace");
     }
 }
