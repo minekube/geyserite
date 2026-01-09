@@ -2,6 +2,23 @@
 
 Rust port of [GeyserMC/Geyser](https://github.com/GeyserMC/Geyser) - a Minecraft Bedrock to Java Edition protocol translator.
 
+## Scope: Standalone Mode Only
+
+**We only port Geyser's Standalone mode.** Do NOT port:
+- `bootstrap/spigot/` - Spigot/Paper plugin
+- `bootstrap/bungeecord/` - BungeeCord plugin
+- `bootstrap/velocity/` - Velocity plugin  
+- `bootstrap/fabric/` - Fabric mod
+- `bootstrap/neoforge/` - NeoForge mod
+- `bootstrap/viaproxy/` - ViaProxy integration
+
+**DO port:**
+- `core/` - All core protocol translation logic
+- `api/` - API types (like `PlatformType`) that core depends on
+- `bootstrap/standalone/` - Standalone entry point only
+
+Type definitions that list multiple platforms (e.g., `PlatformType` enum) are fine - they're just data types. What we skip is the actual platform-specific integration code.
+
 ## Agent Startup Sequence (CI-Launched)
 
 When you spawn, run this sequence:
