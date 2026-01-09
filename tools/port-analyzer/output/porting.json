@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-09T20:56:42.544Z",
+  "generated": "2026-01-09T20:57:28.704Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 377,
-    "javaFilesMissing": 255
+    "javaFilesPorted": 378,
+    "javaFilesMissing": 254
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1182,13 +1182,6 @@
     {
       "javaFile": "AvatarEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/player/AvatarEntity.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "BitArray",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/chunk/bitarray/BitArray.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -3291,6 +3284,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/level/BiomeTranslator.java",
       "rustFile": "biome",
       "rustPath": "crates/geyserite-core/src/translator/level/biome.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "BitArray",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/chunk/bitarray/BitArray.java",
+      "rustFile": "mod",
+      "rustPath": "crates/geyserite-core/src/level/chunk/bitarray/mod.rs",
       "ported": true
     },
     {

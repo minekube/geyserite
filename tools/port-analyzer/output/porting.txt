@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-09T20:56:42.543Z
+Generated: 2026-01-09T20:57:28.703Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   377 (60%)
-  - No Rust port found:   255
+  - With Rust port ref:   378 (60%)
+  - No Rust port found:   254
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,7 +219,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (255):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (254):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
@@ -430,8 +430,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - WaterBlock.java
   📁 core/src/main/java/org/geysermc/geyser/level/chunk/
      - GeyserChunk.java
-  📁 core/src/main/java/org/geysermc/geyser/level/chunk/bitarray/
-     - BitArray.java
   📁 core/src/main/java/org/geysermc/geyser/level/physics/
      - PistonBehavior.java
   📁 core/src/main/java/org/geysermc/geyser/network/
@@ -569,7 +567,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - MetricsPlatform.java
      - ProvidedMetricsPlatform.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (377):
+✅ JAVA FILES WITH RUST PORT REFERENCE (378):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -619,6 +617,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   BelownameDisplaySlot.java → crates/geyserite-core/src/scoreboard/display/slot.rs
   BiomeIdentifierRegistryLoader.java → crates/geyserite-core/src/registry/loader/biome.rs
   BiomeTranslator.java → crates/geyserite-core/src/translator/level/biome.rs
+  BitArray.java → crates/geyserite-core/src/level/chunk/bitarray/mod.rs
   BitArrayVersion.java → crates/geyserite-core/src/level/chunk/bitarray/version.rs
   BlazeEntity.java → crates/geyserite-core/src/entity/monster.rs
   Block.java → crates/geyserite-core/src/level/block/types.rs

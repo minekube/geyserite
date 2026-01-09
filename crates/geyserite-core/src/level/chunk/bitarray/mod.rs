@@ -1,6 +1,6 @@
 //! Bit array implementations for chunk storage
 //!
-//! Ported from: org/geysermc/geyser/level/chunk/bitarray/
+//! Ported from: org/geysermc/geyser/level/chunk/bitarray/BitArray.java
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/level/chunk/bitarray
 //!
 //! These bit arrays store block palette indices packed into 32-bit words.
