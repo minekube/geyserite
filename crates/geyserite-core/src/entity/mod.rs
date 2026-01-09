@@ -88,6 +88,7 @@ pub mod horse;
 pub mod horse_entities;
 pub mod farm;
 pub mod special_animals;
+pub mod special_entities;
 pub mod remaining_animals;
 pub mod villager;
 
