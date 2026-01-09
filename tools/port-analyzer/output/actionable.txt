@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-09T21:05:15.271Z
+Generated: 2026-01-09T21:07:16.979Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
@@ -2745,8 +2745,8 @@ BY SEVERITY:
    L 207 [UNUSED_ARG] Unused parameter _java_slot in function get_slot_type - may indicate missing port
 
 📁 crates/geyserite-core/src/translator/inventory/furnace.rs
-   L 147 [UNUSED_ARG] Unused parameter _data in function bedrock_slot_to_java - may indicate missing port
-   L 173 [UNUSED_ARG] Unused parameter _slot in function get_slot_type - may indicate missing port
+   L 169 [UNUSED_ARG] Unused parameter _data in function bedrock_slot_to_java - may indicate missing port
+   L 196 [UNUSED_ARG] Unused parameter _slot in function get_slot_type - may indicate missing port
 
 📁 crates/geyserite-core/src/translator/inventory/generic3x3.rs
    L  70 [UNUSED_ARG] Unused parameter _force in function close_inventory - may indicate missing port

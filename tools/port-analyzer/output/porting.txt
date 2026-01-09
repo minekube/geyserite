@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-09T21:05:15.277Z
+Generated: 2026-01-09T21:07:16.986Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   384 (61%)
-  - No Rust port found:   248
+  - With Rust port ref:   387 (61%)
+  - No Rust port found:   245
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,7 +219,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (248):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (245):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
@@ -525,10 +525,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 core/src/main/java/org/geysermc/geyser/translator/inventory/chest/
      - DoubleChestInventoryTranslator.java
      - SingleChestInventoryTranslator.java
-  📁 core/src/main/java/org/geysermc/geyser/translator/inventory/furnace/
-     - BlastFurnaceInventoryTranslator.java
-     - FurnaceInventoryTranslator.java
-     - SmokerInventoryTranslator.java
   📁 core/src/main/java/org/geysermc/geyser/translator/item/
      - CustomItemTranslator.java
   📁 core/src/main/java/org/geysermc/geyser/translator/level/block/entity/
@@ -558,7 +554,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - MetricsPlatform.java
      - ProvidedMetricsPlatform.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (384):
+✅ JAVA FILES WITH RUST PORT REFERENCE (387):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -610,6 +606,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   BiomeTranslator.java → crates/geyserite-core/src/translator/level/biome.rs
   BitArray.java → crates/geyserite-core/src/level/chunk/bitarray/mod.rs
   BitArrayVersion.java → crates/geyserite-core/src/level/chunk/bitarray/version.rs
+  BlastFurnaceInventoryTranslator.java → crates/geyserite-core/src/translator/inventory/furnace.rs
   BlazeEntity.java → crates/geyserite-core/src/entity/monster.rs
   Block.java → crates/geyserite-core/src/level/block/types.rs
   BlockBreakHandler.java → crates/geyserite-core/src/session/cache/block_break.rs
@@ -755,6 +752,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   FrogEntity.java → crates/geyserite-core/src/entity/special_animals.rs
   FrontAndTop.java → crates/geyserite-core/src/level/block/property/front_and_top.rs
   FurnaceBlock.java → crates/geyserite-core/src/level/block/types.rs
+  FurnaceInventoryTranslator.java → crates/geyserite-core/src/translator/inventory/furnace.rs
   FurnaceMinecartEntity.java → crates/geyserite-core/src/entity/minecart_entities.rs
   GameProtocol.java → crates/geyserite-core/src/network/protocol.rs
   GameRule.java → crates/geyserite-core/src/level/game_rule.rs
@@ -899,6 +897,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   SkullSkinManager.java → crates/geyserite-core/src/skin/skull_skin.rs
   SlimeEntity.java → crates/geyserite-core/src/entity/slime.rs
   SlotType.java → crates/geyserite-core/src/inventory/slot.rs
+  SmokerInventoryTranslator.java → crates/geyserite-core/src/translator/inventory/furnace.rs
   SnifferEntity.java → crates/geyserite-core/src/entity/misc_animals.rs
   SnowGolemEntity.java → crates/geyserite-core/src/entity/golem.rs
   SoundRegistryLoader.java → crates/geyserite-core/src/registry/loader/sound.rs

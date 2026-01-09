@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-09T21:05:15.274Z",
+  "generated": "2026-01-09T21:07:16.983Z",
   "stats": {
     "total": 2298,
     "todos": 20,
@@ -13414,7 +13414,7 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/inventory/furnace.rs",
-      "line": 147,
+      "line": 169,
       "type": "line",
       "content": "Unused parameter _data in function bedrock_slot_to_java - may indicate missing port",
       "category": "underscore_arg",
@@ -13422,7 +13422,7 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/inventory/furnace.rs",
-      "line": 173,
+      "line": 196,
       "type": "line",
       "content": "Unused parameter _slot in function get_slot_type - may indicate missing port",
       "category": "underscore_arg",

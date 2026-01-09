@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-09T21:05:15.278Z",
+  "generated": "2026-01-09T21:07:16.988Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 384,
-    "javaFilesMissing": 248
+    "javaFilesPorted": 387,
+    "javaFilesMissing": 245
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1187,13 +1187,6 @@
       "ported": false
     },
     {
-      "javaFile": "BlastFurnaceInventoryTranslator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/inventory/furnace/BlastFurnaceInventoryTranslator.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "BlockEntityRegistryLoader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/BlockEntityRegistryLoader.java",
       "rustFile": null,
@@ -1434,13 +1427,6 @@
     {
       "javaFile": "FlowerPotBlock",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/FlowerPotBlock.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "FurnaceInventoryTranslator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/inventory/furnace/FurnaceInventoryTranslator.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -2615,13 +2601,6 @@
       "ported": false
     },
     {
-      "javaFile": "SmokerInventoryTranslator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/inventory/furnace/SmokerInventoryTranslator.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "SolidCollision",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/collision/SolidCollision.java",
       "rustFile": null,
@@ -3256,6 +3235,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/chunk/bitarray/BitArrayVersion.java",
       "rustFile": "version",
       "rustPath": "crates/geyserite-core/src/level/chunk/bitarray/version.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "BlastFurnaceInventoryTranslator",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/inventory/furnace/BlastFurnaceInventoryTranslator.java",
+      "rustFile": "furnace",
+      "rustPath": "crates/geyserite-core/src/translator/inventory/furnace.rs",
       "ported": true
     },
     {
@@ -4274,6 +4260,13 @@
       "ported": true
     },
     {
+      "javaFile": "FurnaceInventoryTranslator",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/inventory/furnace/FurnaceInventoryTranslator.java",
+      "rustFile": "furnace",
+      "rustPath": "crates/geyserite-core/src/translator/inventory/furnace.rs",
+      "ported": true
+    },
+    {
       "javaFile": "FurnaceMinecartEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/FurnaceMinecartEntity.java",
       "rustFile": "minecart_entities",
@@ -5279,6 +5272,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/SlotType.java",
       "rustFile": "slot",
       "rustPath": "crates/geyserite-core/src/inventory/slot.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "SmokerInventoryTranslator",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/inventory/furnace/SmokerInventoryTranslator.java",
+      "rustFile": "furnace",
+      "rustPath": "crates/geyserite-core/src/translator/inventory/furnace.rs",
       "ported": true
     },
     {

@@ -1,7 +1,11 @@
 //! Furnace inventory translators
 //!
-//! Ported from: org/geysermc/geyser/translator/inventory/furnace/
+//! Ported from: org/geysermc/geyser/translator/inventory/furnace/FurnaceInventoryTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/translator/inventory/furnace
+//!
+//! Also implements:
+//! - org/geysermc/geyser/translator/inventory/furnace/BlastFurnaceInventoryTranslator.java
+//! - org/geysermc/geyser/translator/inventory/furnace/SmokerInventoryTranslator.java
 //!
 //! Handles furnace, blast furnace, and smoker inventories.
 //! All three have the same slot layout but different container types.
@@ -26,30 +30,48 @@ use crate::translator::inventory::{
 /// - 1: Maximum fire time
 /// - 2: Progress time
 /// - 3: Maximum progress time
+///
+/// Ported from: org/geysermc/geyser/translator/inventory/furnace/FurnaceInventoryTranslator.java
 pub struct FurnaceInventoryTranslator {
     base: BaseInventoryTranslator,
     container_type: bedrock_protocol_rs::packet::ContainerType,
+    /// The slot type for the ingredient slot (varies by furnace type)
+    ingredient_slot_type: ContainerSlotType,
 }
 
 impl FurnaceInventoryTranslator {
+    /// Create a standard furnace translator
+    ///
+    /// Ported from: org/geysermc/geyser/translator/inventory/furnace/FurnaceInventoryTranslator.java
     pub fn new() -> Self {
         Self {
             base: BaseInventoryTranslator::new(3),
             container_type: bedrock_protocol_rs::packet::ContainerType::Furnace,
+            ingredient_slot_type: ContainerSlotType::FurnaceIngredient,
         }
     }
 
+    /// Create a blast furnace translator
+    ///
+    /// Ported from: org/geysermc/geyser/translator/inventory/furnace/BlastFurnaceInventoryTranslator.java
     pub fn blast_furnace() -> Self {
         Self {
             base: BaseInventoryTranslator::new(3),
             container_type: bedrock_protocol_rs::packet::ContainerType::BlastFurnace,
+            // BlastFurnaceIngredient maps to FurnaceIngredient in our simplified enum
+            ingredient_slot_type: ContainerSlotType::FurnaceIngredient,
         }
     }
 
+    /// Create a smoker translator
+    ///
+    /// Ported from: org/geysermc/geyser/translator/inventory/furnace/SmokerInventoryTranslator.java
     pub fn smoker() -> Self {
         Self {
             base: BaseInventoryTranslator::new(3),
             container_type: bedrock_protocol_rs::packet::ContainerType::Smoker,
+            // SmokerIngredient maps to FurnaceIngredient in our simplified enum
+            ingredient_slot_type: ContainerSlotType::FurnaceIngredient,
         }
     }
 }
@@ -146,6 +168,7 @@ impl InventoryTranslator for FurnaceInventoryTranslator {
 
     fn bedrock_slot_to_java(&self, slot_data: &ItemStackRequestSlotData) -> i32 {
         match slot_data.container {
+            // All ingredient slot types map to slot 0
             ContainerSlotType::FurnaceIngredient => 0,
             ContainerSlotType::FurnaceFuel => 1,
             ContainerSlotType::FurnaceResult => 2,
@@ -163,7 +186,7 @@ impl InventoryTranslator for FurnaceInventoryTranslator {
 
     fn java_slot_to_bedrock_container(&self, slot: i32, inventory: &Inventory) -> BedrockContainerSlot {
         match slot {
-            0 => BedrockContainerSlot::new(ContainerSlotType::FurnaceIngredient, 0),
+            0 => BedrockContainerSlot::new(self.ingredient_slot_type, 0),
             1 => BedrockContainerSlot::new(ContainerSlotType::FurnaceFuel, 1),
             2 => BedrockContainerSlot::new(ContainerSlotType::FurnaceResult, 2),
             _ => self.base.java_slot_to_bedrock_container(slot, inventory),
