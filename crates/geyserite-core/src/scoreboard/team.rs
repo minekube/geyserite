@@ -53,7 +53,7 @@ const LAST_UPDATE_REMOVE: i64 = -2;
 ///
 /// Ported from: org/geysermc/geyser/scoreboard/Team.java
 /// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/scoreboard/Team.java
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Team {
     /// Team ID
     id: String,

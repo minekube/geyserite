@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-09T19:00:40.483Z
+Generated: 2026-01-09T19:03:10.708Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     2276
+Total actionable:     2280
   - TODOs/FIXMEs:     18
   - Skips:            25
   - Placeholders:     66
   - Incomplete:       1
-  - Unused args (_):  2166
+  - Unused args (_):  2170
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            38
-  🟡 Medium:          2237
+  🟡 Medium:          2241
   🟢 Low:             1
 
 ================================================================================
@@ -116,7 +116,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (2237 items)
+🟡 MEDIUM SEVERITY (2241 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -2229,6 +2229,14 @@ BY SEVERITY:
    L 120 [UNUSED_ARG] Unused parameter _geyser_id in function remove_display_score - may indicate missing port
    L 125 [UNUSED_ARG] Unused parameter _geyser_id in function get_display_score - may indicate missing port
    L 159 [UNUSED_ARG] Unused parameter _type in function set_update_type - may indicate missing port
+
+📁 crates/geyserite-core/src/scoreboard/objective.rs
+   L  41 [UNUSED_ARG] Unused parameter _name in function new - may indicate missing port
+   L 130 [UNUSED_ARG] Unused parameter _index in function add_display_slot - may indicate missing port
+   L 137 [UNUSED_ARG] Unused parameter _index in function remove_display_slot - may indicate missing port
+
+📁 crates/geyserite-core/src/scoreboard/scoreboard.rs
+   L  82 [UNUSED_ARG] Unused parameter _name in function set_display_slot - may indicate missing port
 
 📁 crates/geyserite-core/src/session/cache/advancements.rs
    L 118 [UNUSED_ARG] Unused parameter _id in function set_current_advancement_category_id - may indicate missing port

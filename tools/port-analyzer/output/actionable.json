@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-09T19:00:40.487Z",
+  "generated": "2026-01-09T19:03:10.711Z",
   "stats": {
-    "total": 2276,
+    "total": 2280,
     "todos": 18,
     "skips": 25,
     "placeholders": 66,
     "incomplete": 1,
-    "underscoreArgs": 2166,
+    "underscoreArgs": 2170,
     "highSeverity": 38,
-    "mediumSeverity": 2237,
+    "mediumSeverity": 2241,
     "lowSeverity": 1
   },
   "items": [
@@ -14681,6 +14681,38 @@
       "line": 277,
       "type": "line",
       "content": "Unused parameter _default_boxes in function with_default_boxes - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/scoreboard/scoreboard.rs",
+      "line": 82,
+      "type": "line",
+      "content": "Unused parameter _name in function set_display_slot - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/scoreboard/objective.rs",
+      "line": 41,
+      "type": "line",
+      "content": "Unused parameter _name in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/scoreboard/objective.rs",
+      "line": 130,
+      "type": "line",
+      "content": "Unused parameter _index in function add_display_slot - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/scoreboard/objective.rs",
+      "line": 137,
+      "type": "line",
+      "content": "Unused parameter _index in function remove_display_slot - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
