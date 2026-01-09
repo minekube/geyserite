@@ -8,6 +8,7 @@ pub mod block;
 pub mod chunk;
 pub mod firework_color;
 pub mod fluid;
+pub mod painting_type;
 pub mod game_rule;
 pub mod physics;
 
@@ -21,3 +22,4 @@ pub use game_rule::{GameRule, GameRuleType};
 pub use physics::{BoundingBox, CollisionManager};
 pub use firework_color::FireworkColor;
 pub use fluid::Fluid;
+pub use painting_type::PaintingType;
