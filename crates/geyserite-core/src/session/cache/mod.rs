@@ -13,6 +13,7 @@ pub mod piston_cache;
 pub mod effect_cache;
 pub mod entity_cache;
 pub mod form_cache;
+pub mod input_cache;
 pub mod item_frame_cache;
 pub mod lodestone_cache;
 pub mod preferences;
@@ -57,6 +58,7 @@ pub use lodestone_cache::{LodestoneCache, LodestonePos};
 pub use form_cache::{FormCache, FormResponse, FormResponseHandler, FormType, FormValue};
 pub use item_frame_cache::ItemFrameCache;
 pub use block_entity_cache::BlockEntityCache;
+pub use input_cache::{InputCache, InputInteractionModel, InputMode};
 
 // Remaining caches to port from Java Geyser when needed:
 // - InventoryCache (handled by open_inventory/player_inventory on GeyserSession)

@@ -3,6 +3,7 @@
 //! Contains block-related utilities like block state value extraction.
 
 pub mod block_state_values;
+pub mod property;
 
 pub use block_state_values::{
     contains_lava, contains_water, get_lava_height, get_lava_level, get_slipperiness,
@@ -10,3 +11,4 @@ pub use block_state_values::{
     DEFAULT_SLIPPERINESS, LAVA_LEVEL_FULL, LAVA_LEVEL_MAX, LAVA_LEVEL_NONE, WATER_LEVEL_FULL,
     WATER_LEVEL_MAX, WATER_LEVEL_NONE,
 };
+pub use property::{BasicEnumProperty, common_properties};
