@@ -8,6 +8,7 @@ pub mod attribute;
 pub mod block_entity_utils;
 pub mod block_utils;
 pub mod chunk;
+pub mod code_of_conduct;
 pub mod cpu_utils;
 pub mod cidr;
 pub mod cooldown_utils;

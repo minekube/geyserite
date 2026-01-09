@@ -19,9 +19,12 @@
 
 mod biome;
 mod block;
+pub mod custom_types;
 mod effect;
 mod entity;
 mod item;
+pub mod loader;
+pub mod mappings;
 mod particle;
 pub mod populator;
 mod registries;

@@ -4,5 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/session/cache/tags
 
 pub mod block_tag;
+pub mod dialog;
 
 pub use block_tag::{BlockTag, ALL_BLOCK_TAGS};
+pub use dialog::{DialogTag, DialogTagType};
