@@ -5,6 +5,7 @@
 
 pub mod auth;
 pub mod bootstrap;
+pub mod camera;
 pub mod command;
 pub mod config;
 pub mod entity;
