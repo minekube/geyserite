@@ -9,6 +9,7 @@
 mod banner;
 mod beacon;
 mod bed;
+mod campfire;
 mod decorated_pot;
 mod piston;
 mod sign;
@@ -20,6 +21,7 @@ use std::sync::OnceLock;
 pub use banner::BannerBlockEntityTranslator;
 pub use beacon::BeaconBlockEntityTranslator;
 pub use bed::BedBlockEntityTranslator;
+pub use campfire::CampfireBlockEntityTranslator;
 pub use decorated_pot::DecoratedPotBlockEntityTranslator;
 pub use piston::PistonBlockEntityTranslator;
 pub use sign::SignBlockEntityTranslator;
@@ -442,6 +444,7 @@ pub fn get_block_entity_translator(block_entity_type: BlockEntityType) -> &'stat
     static BANNER: BannerBlockEntityTranslator = BannerBlockEntityTranslator;
     static BEACON: BeaconBlockEntityTranslator = BeaconBlockEntityTranslator;
     static BED: BedBlockEntityTranslator = BedBlockEntityTranslator;
+    static CAMPFIRE: CampfireBlockEntityTranslator = CampfireBlockEntityTranslator;
     static DECORATED_POT: DecoratedPotBlockEntityTranslator = DecoratedPotBlockEntityTranslator;
     static PISTON: PistonBlockEntityTranslator = PistonBlockEntityTranslator;
     static SIGN: SignBlockEntityTranslator = SignBlockEntityTranslator;
@@ -451,6 +454,7 @@ pub fn get_block_entity_translator(block_entity_type: BlockEntityType) -> &'stat
         BlockEntityType::Banner => &BANNER,
         BlockEntityType::Beacon => &BEACON,
         BlockEntityType::Bed => &BED,
+        BlockEntityType::Campfire => &CAMPFIRE,
         BlockEntityType::DecoratedPot => &DECORATED_POT,
         BlockEntityType::Piston => &PISTON,
         BlockEntityType::Sign | BlockEntityType::HangingSign => &SIGN,
