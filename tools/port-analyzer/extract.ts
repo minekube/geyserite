@@ -48,15 +48,25 @@ interface JavaFileCoverage {
   ported: boolean;
 }
 
+// External dependency info for a single upstream import
+interface ExternalDep {
+  javaPath: string;      // Full path within the upstream submodule
+  upstream: string;      // Which upstream (e.g., "CloudburstMC/Protocol")
+  rustCrate: string;     // Target Rust crate (e.g., "bedrock-protocol-rs")
+  ported: boolean;       // Whether this specific file is ported
+}
+
 interface JavaDependency {
   javaFile: string;
   javaPath: string;
   ported: boolean;
-  imports: string[]; // Files this depends on (within Geyser)
-  importedBy: string[]; // Files that depend on this
-  unportedDeps: string[]; // Unported dependencies blocking this
-  readyToPort: boolean; // True if all dependencies are ported
-  priority: number; // Higher = more files depend on this
+  imports: string[];           // Internal Geyser files this depends on
+  externalImports: ExternalDep[]; // External upstream files this depends on
+  importedBy: string[];        // Files that depend on this
+  unportedDeps: string[];      // Unported internal dependencies blocking this
+  unportedExternalDeps: ExternalDep[]; // Unported external dependencies blocking this
+  readyToPort: boolean;        // True if ALL dependencies (internal + external) are ported
+  priority: number;            // Higher = more files depend on this
 }
 
 interface ExtractionStats {
@@ -253,6 +263,96 @@ const EXCLUDED_IMPORT_PATTERNS = [
   /\.platform\.mod\./,          // Generic mod platform
 ];
 
+// =============================================================================
+// External Upstream Dependencies
+// =============================================================================
+// Map external package prefixes to their upstream submodule paths and Rust crate locations
+
+interface UpstreamMapping {
+  packagePrefix: string;           // Java package prefix (e.g., "org.cloudburstmc.protocol")
+  submodulePath: string;           // Path in upstream/ directory
+  sourceRoots: string[];           // Java source roots within the submodule
+  rustCratePath: string;           // Corresponding Rust crate path
+  rustSourceRoot: string;          // Rust source root within the crate
+}
+
+const UPSTREAM_MAPPINGS: UpstreamMapping[] = [
+  {
+    packagePrefix: "org.cloudburstmc.protocol",
+    submodulePath: "upstream/CloudburstMC/Protocol",
+    sourceRoots: [
+      "bedrock-codec/src/main/java",
+      "bedrock-connection/src/main/java",
+      "common/src/main/java",
+    ],
+    rustCratePath: "crates/bedrock-protocol-rs",
+    rustSourceRoot: "src",
+  },
+  {
+    packagePrefix: "org.cloudburstmc.math",
+    submodulePath: "upstream/CloudburstMC/Protocol", // math types in common
+    sourceRoots: ["common/src/main/java"],
+    rustCratePath: "crates/bedrock-protocol-rs",
+    rustSourceRoot: "src/types",
+  },
+  {
+    packagePrefix: "org.cloudburstmc.nbt",
+    submodulePath: "upstream/CloudburstMC/Protocol", // NBT in common
+    sourceRoots: ["common/src/main/java"],
+    rustCratePath: "crates/bedrock/nbtx",
+    rustSourceRoot: "src",
+  },
+  {
+    packagePrefix: "org.geysermc.mcprotocollib",
+    submodulePath: "upstream/GeyserMC/MCProtocolLib",
+    sourceRoots: ["protocol/src/main/java"],
+    rustCratePath: "crates/geyserite-protocol-java",
+    rustSourceRoot: "src",
+  },
+  {
+    packagePrefix: "net.raphimc.minecraftauth",
+    submodulePath: "upstream/RaphiMC/MinecraftAuth",
+    sourceRoots: ["src/main/java"],
+    rustCratePath: "crates/geyserite-core",
+    rustSourceRoot: "src/auth",
+  },
+];
+
+// Convert external import to upstream file path (returns null if not an upstream we track)
+function externalImportToUpstreamPath(importStr: string): { javaPath: string; mapping: UpstreamMapping } | null {
+  const match = importStr.match(/^import\s+(?:static\s+)?([^;]+);/);
+  if (!match) return null;
+  
+  let className = match[1].trim();
+  
+  // Handle static imports - get class part only
+  const parts = className.split(".");
+  const classNameParts: string[] = [];
+  for (const part of parts) {
+    classNameParts.push(part);
+    if (part[0] === part[0]?.toUpperCase() && part[0] !== part[0]?.toLowerCase()) {
+      const nextIdx = parts.indexOf(part) + 1;
+      if (nextIdx < parts.length) {
+        const nextPart = parts[nextIdx];
+        if (nextPart[0] === nextPart[0]?.toLowerCase()) {
+          break;
+        }
+      }
+    }
+  }
+  className = classNameParts.join(".");
+  
+  // Check if this matches any upstream mapping
+  for (const mapping of UPSTREAM_MAPPINGS) {
+    if (className.startsWith(mapping.packagePrefix)) {
+      const filePath = className.replace(/\./g, "/") + ".java";
+      return { javaPath: filePath, mapping };
+    }
+  }
+  
+  return null;
+}
+
 // Convert import statement to file path
 function importToFilePath(importStr: string): string | null {
   // Match: import org.geysermc.geyser.something.Class;
@@ -290,23 +390,38 @@ function importToFilePath(importStr: string): string | null {
   return filePath;
 }
 
+// Result of extracting imports - separates internal Geyser imports from external upstream imports
+interface ExtractedImports {
+  internal: string[];  // org.geysermc.geyser imports (within Geyser repo)
+  external: { javaPath: string; mapping: UpstreamMapping }[];  // imports to tracked upstreams
+}
+
 // Extract imports from Java file content for dependency tracing
-function extractJavaImportsFromContent(content: string): string[] {
-  const imports: string[] = [];
+function extractJavaImportsFromContent(content: string): ExtractedImports {
+  const result: ExtractedImports = { internal: [], external: [] };
   const lines = content.split("\n");
   
   for (const line of lines) {
     const trimmed = line.trim();
     
-    // Only process org.geysermc imports (Geyser codebase)
-    if (trimmed.startsWith("import ") && trimmed.includes("org.geysermc")) {
-      // Check if this import should be excluded
+    if (trimmed.startsWith("import ")) {
+      // Check if this import should be excluded (platform-specific, GUI, etc.)
       const shouldExclude = EXCLUDED_IMPORT_PATTERNS.some(p => p.test(trimmed));
       if (shouldExclude) continue;
       
-      const filePath = importToFilePath(trimmed);
-      if (filePath) {
-        imports.push(filePath);
+      // Check for internal Geyser imports (org.geysermc.geyser.*)
+      if (trimmed.includes("org.geysermc.geyser")) {
+        const filePath = importToFilePath(trimmed);
+        if (filePath) {
+          result.internal.push(filePath);
+        }
+      }
+      // Check for external upstream imports
+      else {
+        const external = externalImportToUpstreamPath(trimmed);
+        if (external) {
+          result.external.push(external);
+        }
       }
     }
     
@@ -323,7 +438,7 @@ function extractJavaImportsFromContent(content: string): string[] {
     }
   }
   
-  return imports;
+  return result;
 }
 
 // Resolve import path to actual file in Geyser repo
@@ -376,10 +491,10 @@ async function buildStandaloneDependencyGraph(geyserPath: string): Promise<Set<s
         console.log(`   Processing: ${currentPath}`);
       }
       
-      // Extract imports and queue them
+      // Extract imports and queue internal ones (external upstream deps don't affect reachability)
       const imports = extractJavaImportsFromContent(content);
       
-      for (const importPath of imports) {
+      for (const importPath of imports.internal) {
         // Try to resolve the import to an actual file
         const resolved = await resolveImportPath(importPath, geyserPath);
         if (resolved && !visited.has(resolved)) {
@@ -1066,25 +1181,95 @@ async function compareJavaFileCoverage(reachableFiles: Set<string>): Promise<Jav
 // NEW: Java Dependency Analysis
 // =============================================================================
 
-async function extractJavaImports(javaPath: string): Promise<string[]> {
+// Result of extracting imports from a Java file
+interface JavaImportsResult {
+  internal: string[];  // Internal Geyser imports
+  external: { javaPath: string; mapping: UpstreamMapping }[];  // External upstream imports
+}
+
+async function extractJavaImports(javaPath: string): Promise<JavaImportsResult> {
   try {
     const content = await readFile(javaPath, "utf-8");
-    const imports: string[] = [];
+    const result: JavaImportsResult = { internal: [], external: [] };
     
-    // Match import statements for geyser packages
-    const importRegex = /^import\s+(?:static\s+)?org\.geysermc\.geyser\.([^;]+);/gm;
-    let match;
+    const lines = content.split("\n");
     
-    while ((match = importRegex.exec(content)) !== null) {
-      // Convert package.Class to path format: session.GeyserSession -> session/GeyserSession
-      const importPath = match[1].replace(/\./g, "/");
-      // Add .java extension and org/geysermc/geyser/ prefix
-      imports.push(`org/geysermc/geyser/${importPath}.java`);
+    for (const line of lines) {
+      const trimmed = line.trim();
+      
+      if (!trimmed.startsWith("import ")) continue;
+      
+      // Stop at class declaration
+      if (/^(public\s+)?(class|interface|enum|record)\s/.test(trimmed)) break;
+      
+      // Check if excluded (platform-specific, GUI, etc.)
+      if (EXCLUDED_IMPORT_PATTERNS.some(p => p.test(trimmed))) continue;
+      
+      // Internal Geyser imports
+      if (trimmed.includes("org.geysermc.geyser")) {
+        const importRegex = /^import\s+(?:static\s+)?org\.geysermc\.geyser\.([^;]+);/;
+        const match = trimmed.match(importRegex);
+        if (match) {
+          const importPath = match[1].replace(/\./g, "/");
+          result.internal.push(`org/geysermc/geyser/${importPath}.java`);
+        }
+      }
+      // External upstream imports
+      else {
+        const external = externalImportToUpstreamPath(trimmed);
+        if (external) {
+          result.external.push(external);
+        }
+      }
     }
     
-    return imports;
+    return result;
   } catch {
-    return [];
+    return { internal: [], external: [] };
+  }
+}
+
+// Check if an external upstream Java file has been ported to Rust
+async function isExternalDepPorted(
+  javaPath: string, 
+  mapping: UpstreamMapping,
+  portedExternalRefs: Map<string, boolean>
+): Promise<boolean> {
+  // Cache check
+  const cacheKey = `${mapping.submodulePath}:${javaPath}`;
+  if (portedExternalRefs.has(cacheKey)) {
+    return portedExternalRefs.get(cacheKey)!;
+  }
+  
+  // Extract class name from Java path
+  // e.g., org/cloudburstmc/protocol/bedrock/packet/FooPacket.java -> FooPacket
+  const className = basename(javaPath, ".java");
+  
+  // Convert to potential Rust file name (snake_case)
+  const rustFileName = className
+    .replace(/([a-z])([A-Z])/g, "$1_$2")
+    .toLowerCase() + ".rs";
+  
+  // Check if corresponding Rust file exists in the target crate
+  const rustCratePath = join(GEYSERITE_PATH, mapping.rustCratePath, mapping.rustSourceRoot);
+  
+  try {
+    // Try to find the Rust file anywhere in the crate
+    const findResult = await import("node:child_process").then(cp => 
+      new Promise<string>((resolve) => {
+        const proc = cp.exec(`find "${rustCratePath}" -name "${rustFileName}" -type f 2>/dev/null | head -1`);
+        let output = "";
+        proc.stdout?.on("data", (data) => output += data);
+        proc.on("close", () => resolve(output.trim()));
+      })
+    );
+    
+    const ported = findResult.length > 0;
+    portedExternalRefs.set(cacheKey, ported);
+    return ported;
+  } catch {
+    portedExternalRefs.set(cacheKey, false);
+    return false;
   }
 }
 
@@ -1093,6 +1278,9 @@ async function analyzeDependencies(
   portedFiles: Set<string>
 ): Promise<JavaDependency[]> {
   const dependencies: Map<string, JavaDependency> = new Map();
+  const portedExternalRefs = new Map<string, boolean>(); // Cache for external porting checks
+  
+  console.log("📦 Analyzing dependencies (including external upstreams)...");
   
   // Initialize all files
   for (const [relPath, fullPath] of javaFiles) {
@@ -1102,20 +1290,23 @@ async function analyzeDependencies(
       javaPath: relPath,
       ported: portedFiles.has(relPath) || portedFiles.has(fileName),
       imports: [],
+      externalImports: [],
       importedBy: [],
       unportedDeps: [],
+      unportedExternalDeps: [],
       readyToPort: false,
       priority: 0,
     });
   }
   
-  // Extract imports for each file
+  // Extract imports for each file (internal + external)
+  let processedCount = 0;
   for (const [relPath, fullPath] of javaFiles) {
     const imports = await extractJavaImports(fullPath);
     const dep = dependencies.get(relPath)!;
     
-    // Filter to only imports that are within our tracked files
-    for (const imp of imports) {
+    // Process internal imports
+    for (const imp of imports.internal) {
       if (javaFiles.has(imp) && imp !== relPath) {
         dep.imports.push(imp);
         
@@ -1126,6 +1317,24 @@ async function analyzeDependencies(
         }
       }
     }
+    
+    // Process external imports
+    for (const ext of imports.external) {
+      const ported = await isExternalDepPorted(ext.javaPath, ext.mapping, portedExternalRefs);
+      const upstreamName = ext.mapping.submodulePath.replace("upstream/", "");
+      
+      dep.externalImports.push({
+        javaPath: ext.javaPath,
+        upstream: upstreamName,
+        rustCrate: ext.mapping.rustCratePath.replace("crates/", ""),
+        ported,
+      });
+    }
+    
+    processedCount++;
+    if (processedCount % 100 === 0) {
+      console.log(`   Processed ${processedCount}/${javaFiles.size} files...`);
+    }
   }
   
   // Calculate unported dependencies and readyToPort status
@@ -1135,14 +1344,17 @@ async function analyzeDependencies(
       continue;
     }
     
-    // Find unported dependencies
+    // Find unported internal dependencies
     dep.unportedDeps = dep.imports.filter((imp) => {
       const impDep = dependencies.get(imp);
       return impDep && !impDep.ported;
     });
     
-    // Ready to port if no unported dependencies
-    dep.readyToPort = dep.unportedDeps.length === 0;
+    // Find unported external dependencies
+    dep.unportedExternalDeps = dep.externalImports.filter(ext => !ext.ported);
+    
+    // Ready to port if no unported dependencies (internal OR external)
+    dep.readyToPort = dep.unportedDeps.length === 0 && dep.unportedExternalDeps.length === 0;
   }
   
   // Calculate priority (how many files depend on this, directly or indirectly)
@@ -1161,12 +1373,22 @@ async function analyzeDependencies(
     if (a.readyToPort !== b.readyToPort) return a.readyToPort ? -1 : 1;
     // Higher priority first
     if (a.priority !== b.priority) return b.priority - a.priority;
-    // Fewer unported deps first
-    if (a.unportedDeps.length !== b.unportedDeps.length) {
-      return a.unportedDeps.length - b.unportedDeps.length;
+    // Fewer total unported deps first
+    const aUnported = a.unportedDeps.length + a.unportedExternalDeps.length;
+    const bUnported = b.unportedDeps.length + b.unportedExternalDeps.length;
+    if (aUnported !== bUnported) {
+      return aUnported - bUnported;
     }
     return a.javaFile.localeCompare(b.javaFile);
   });
+  
+  // Summary stats
+  const filesWithExternalDeps = result.filter(d => d.externalImports.length > 0).length;
+  const uniqueExternalDeps = new Set(result.flatMap(d => d.externalImports.map(e => e.javaPath))).size;
+  const unportedExternalDeps = new Set(result.flatMap(d => d.unportedExternalDeps.map(e => e.javaPath))).size;
+  
+  console.log(`   Found ${filesWithExternalDeps} files with external upstream dependencies`);
+  console.log(`   ${uniqueExternalDeps} unique external classes, ${unportedExternalDeps} not yet ported`);
   
   return result;
 }

@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-09T11:18:02.502Z
+Generated: 2026-01-09T11:26:19.437Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     2192
+Total actionable:     2215
   - TODOs/FIXMEs:     18
   - Skips:            25
-  - Placeholders:     65
+  - Placeholders:     66
   - Incomplete:       1
-  - Unused args (_):  2083
+  - Unused args (_):  2105
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            38
-  🟡 Medium:          2153
+  🟡 Medium:          2176
   🟢 Low:             1
 
 ================================================================================
@@ -116,7 +116,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (2153 items)
+🟡 MEDIUM SEVERITY (2176 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -943,6 +943,9 @@ BY SEVERITY:
    L 396 [UNUSED_ARG] Unused parameter _namespaces in function send_fog - may indicate missing port
    L 399 [UNUSED_ARG] Unused parameter _namespaces in function remove_fog - may indicate missing port
 
+📁 crates/geyserite-core/src/camera/definitions.rs
+   L  69 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+
 📁 crates/geyserite-core/src/command/defaults/advanced_tooltips.rs
    L  50 [UNUSED_ARG] Unused parameter _args in function execute - may indicate missing port
 
@@ -1481,6 +1484,12 @@ BY SEVERITY:
    L 185 [UNUSED_ARG] Unused parameter _type in function set_potion_type - may indicate missing port
    L 203 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
 
+📁 crates/geyserite-core/src/entity/properties/batch.rs
+   L  75 [UNUSED_ARG] Unused parameter _id in function update_bool - may indicate missing port
+   L  80 [UNUSED_ARG] Unused parameter _id in function update_int - may indicate missing port
+   L  85 [UNUSED_ARG] Unused parameter _id in function update_float - may indicate missing port
+   L  90 [UNUSED_ARG] Unused parameter _id in function update_string - may indicate missing port
+
 📁 crates/geyserite-core/src/entity/properties/types.rs
    L  75 [UNUSED_ARG] Unused parameter _value in function new - may indicate missing port
    L 116 [UNUSED_ARG] Unused parameter _value in function new - may indicate missing port
@@ -1862,6 +1871,11 @@ BY SEVERITY:
    L 446 [UNUSED_ARG] Unused parameter _protocol_rs in function build_entity_data - may indicate missing port
    L 452 [UNUSED_ARG] Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port
 
+📁 crates/geyserite-core/src/event/connection.rs
+   L  76 [PLACEHOLDER] Session ID (placeholder - would be actual connection in real impl)
+   L  26 [UNUSED_ARG] Unused parameter _ip in function new - may indicate missing port
+   L  82 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+
 📁 crates/geyserite-core/src/geyser.rs
    L 238 [UNUSED_ARG] Unused parameter _username in function auth_chain_for - may indicate missing port
    L 248 [UNUSED_ARG] Unused parameter _username in function save_auth_chain - may indicate missing port
@@ -2105,6 +2119,20 @@ BY SEVERITY:
    L 225 [UNUSED_ARG] Unused parameter _id in function get_bedrock_block - may indicate missing port
    L 241 [UNUSED_ARG] Unused parameter _glow in function get_item_frame_runtime_id - may indicate missing port
    L 241 [UNUSED_ARG] Unused parameter _direction in function get_item_frame_runtime_id - may indicate missing port
+
+📁 crates/geyserite-core/src/scoreboard/display/score.rs
+   L  89 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+   L 132 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+   L 132 [UNUSED_ARG] Unused parameter _entity_id in function new - may indicate missing port
+
+📁 crates/geyserite-core/src/scoreboard/display/slot.rs
+   L  39 [UNUSED_ARG] Unused parameter _type in function set_update_type - may indicate missing port
+   L  63 [UNUSED_ARG] Unused parameter _name in function new - may indicate missing port
+   L  97 [UNUSED_ARG] Unused parameter _name in function new - may indicate missing port
+   L 112 [UNUSED_ARG] Unused parameter _geyser_id in function add_display_score - may indicate missing port
+   L 120 [UNUSED_ARG] Unused parameter _geyser_id in function remove_display_score - may indicate missing port
+   L 125 [UNUSED_ARG] Unused parameter _geyser_id in function get_display_score - may indicate missing port
+   L 159 [UNUSED_ARG] Unused parameter _type in function set_update_type - may indicate missing port
 
 📁 crates/geyserite-core/src/session/cache/advancements.rs
    L 118 [UNUSED_ARG] Unused parameter _id in function set_current_advancement_category_id - may indicate missing port
@@ -2386,6 +2414,11 @@ BY SEVERITY:
    L 243 [UNUSED_ARG] Unused parameter _x in function clear_chunk - may indicate missing port
    L 243 [UNUSED_ARG] Unused parameter _z in function clear_chunk - may indicate missing port
 
+📁 crates/geyserite-core/src/skin/cape.rs
+   L  24 [UNUSED_ARG] Unused parameter _url in function new - may indicate missing port
+   L  24 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+   L  24 [UNUSED_ARG] Unused parameter _data in function new - may indicate missing port
+
 📁 crates/geyserite-core/src/skin/manager.rs
    L 322 [UNUSED_ARG] Unused parameter _session in function get_bedrock_skin_info - may indicate missing port
    L 322 [UNUSED_ARG] Unused parameter _player_uuid in function get_bedrock_skin_info - may indicate missing port
@@ -2440,6 +2473,9 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/skin/uploader.rs
    L 303 [UNUSED_ARG] Unused parameter _tx in function handle_message - may indicate missing port
+
+📁 crates/geyserite-core/src/text/chat_color.rs
+   L 125 [UNUSED_ARG] Unused parameter _color in function chat_color_for - may indicate missing port
 
 📁 crates/geyserite-core/src/text/geyser_locale.rs
    L 198 [PLACEHOLDER] Replace placeholders
@@ -2672,6 +2708,9 @@ BY SEVERITY:
    L  95 [UNUSED_ARG] Unused parameter _lookup in function convert_global_biome - may indicate missing port
    L 138 [UNUSED_ARG] Unused parameter _id in function multiply_id_to_storage_by_id - may indicate missing port
    L 156 [UNUSED_ARG] Unused parameter _id in function identity_biome_lookup - may indicate missing port
+
+📁 crates/geyserite-core/src/translator/level/block/entity/annotation.rs
+   L 184 [UNUSED_ARG] Unused parameter _state_id in function create_tag - may indicate missing port
 
 📁 crates/geyserite-core/src/translator/level/block/entity/banner.rs
    L  29 [UNUSED_ARG] Unused parameter _state in function get_banner_dye_color - may indicate missing port

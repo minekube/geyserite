@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-09T11:18:02.513Z",
+  "generated": "2026-01-09T11:26:19.454Z",
   "stats": {
-    "total": 278,
+    "total": 279,
     "emptyBodies": 0,
-    "defaultReturns": 264,
+    "defaultReturns": 265,
     "panicUnimplemented": 14,
     "singleLineTrivial": 0,
     "highSeverity": 14,
     "mediumSeverity": 29,
-    "lowSeverity": 235
+    "lowSeverity": 236
   },
   "stubs": [
     {
@@ -2275,6 +2275,15 @@
       "line": 161,
       "name": "prepare_inventory",
       "signature": "fn prepare_inventory(&self, _session: &GeyserSession, _inventory: &mut Inventory) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/annotation.rs",
+      "line": 170,
+      "name": "requires_block_state",
+      "signature": "fn requires_block_state(&self) -> bool",
       "stubType": "default_return",
       "returnExpr": "true",
       "severity": "low"

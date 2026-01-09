@@ -12,6 +12,7 @@ pub mod config;
 pub mod constants;
 pub mod dump;
 pub mod entity;
+pub mod erosion;
 pub mod event;
 pub mod geyser;
 pub mod inventory;

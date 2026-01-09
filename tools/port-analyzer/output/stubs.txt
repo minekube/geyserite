@@ -1,23 +1,23 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-09T11:18:02.512Z
+Generated: 2026-01-09T11:26:19.453Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     278
+Total stub functions:     279
   - Empty bodies:         0
-  - Default returns:      264
+  - Default returns:      265
   - panic!/todo!:         14
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:                14
   🟡 Medium:              29
-  🟢 Low:                 235
+  🟢 Low:                 236
 
 ================================================================================
 🔴 HIGH SEVERITY (14 stubs)
@@ -113,7 +113,7 @@ BY SEVERITY:
    L 122 fn is_console() → RETURNS false
 
 ================================================================================
-🟢 LOW SEVERITY (235 stubs)
+🟢 LOW SEVERITY (236 stubs)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/src/packet/add_entity.rs
@@ -593,6 +593,9 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/translator/inventory/mount.rs
    L 161 fn prepare_inventory() → RETURNS true
+
+📁 crates/geyserite-core/src/translator/level/block/entity/annotation.rs
+   L 170 fn requires_block_state() → RETURNS true
 
 📁 crates/geyserite-core/src/translator/mod.rs
    L  26 fn translate() → RETURNS true
