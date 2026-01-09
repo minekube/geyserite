@@ -1,9 +1,10 @@
 //! Block utilities
 //!
-//! Contains block-related utilities like block state value extraction.
+//! Contains block-related utilities like block state value extraction and block types.
 
 pub mod block_state_values;
 pub mod property;
+pub mod types;
 
 pub use block_state_values::{
     contains_lava, contains_water, get_lava_height, get_lava_level, get_slipperiness,
@@ -12,3 +13,4 @@ pub use block_state_values::{
     WATER_LEVEL_MAX, WATER_LEVEL_NONE,
 };
 pub use property::{BasicEnumProperty, ChestType, FrontAndTop, common_properties};
+pub use types::{BannerBlock, BedBlock, Block, BlockBuilder, DyeColor};

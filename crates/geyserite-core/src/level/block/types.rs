@@ -1,0 +1,243 @@
+//! Block type definitions
+//!
+//! Ported from:
+//! - org/geysermc/geyser/level/block/type/Block.java
+//! - org/geysermc/geyser/level/block/type/BannerBlock.java
+//! - org/geysermc/geyser/level/block/type/BedBlock.java
+//!
+//! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/level/block/type
+//!
+//! Defines specialized block types with extra data.
+
+/// Base block definition
+///
+/// Represents a Minecraft block type with its properties.
+#[derive(Debug, Clone)]
+pub struct Block {
+    /// Java Edition identifier (e.g., "minecraft:stone")
+    pub java_identifier: String,
+    /// Whether this block requires special handling
+    pub requires_special_handling: bool,
+    /// Whether this block is air
+    pub is_air: bool,
+    /// Whether this block has block entity
+    pub has_block_entity: bool,
+}
+
+impl Block {
+    /// Create a new block
+    pub fn new(java_identifier: impl Into<String>) -> Self {
+        Self {
+            java_identifier: java_identifier.into(),
+            requires_special_handling: false,
+            is_air: false,
+            has_block_entity: false,
+        }
+    }
+
+    /// Create with builder
+    pub fn with_builder(java_identifier: impl Into<String>, builder: BlockBuilder) -> Self {
+        Self {
+            java_identifier: java_identifier.into(),
+            requires_special_handling: builder.requires_special_handling,
+            is_air: builder.is_air,
+            has_block_entity: builder.has_block_entity,
+        }
+    }
+}
+
+/// Builder for Block
+#[derive(Debug, Clone, Default)]
+pub struct BlockBuilder {
+    /// Whether special handling is required
+    pub requires_special_handling: bool,
+    /// Whether this is an air block
+    pub is_air: bool,
+    /// Whether this has block entity
+    pub has_block_entity: bool,
+}
+
+impl BlockBuilder {
+    /// Create a new builder
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Set requires special handling
+    pub fn requires_special_handling(mut self) -> Self {
+        self.requires_special_handling = true;
+        self
+    }
+
+    /// Set is air
+    pub fn is_air(mut self) -> Self {
+        self.is_air = true;
+        self
+    }
+
+    /// Set has block entity
+    pub fn has_block_entity(mut self) -> Self {
+        self.has_block_entity = true;
+        self
+    }
+}
+
+/// Banner block with dye color
+///
+/// Ported from: BannerBlock.java
+#[derive(Debug, Clone)]
+pub struct BannerBlock {
+    /// Base block data
+    pub base: Block,
+    /// Dye color (0-15 for Minecraft dye colors)
+    pub dye_color: i32,
+}
+
+impl BannerBlock {
+    /// Create a new banner block
+    pub fn new(java_identifier: impl Into<String>, dye_color: i32, builder: BlockBuilder) -> Self {
+        Self {
+            base: Block::with_builder(java_identifier, builder),
+            dye_color,
+        }
+    }
+
+    /// Get the dye color
+    pub fn dye_color(&self) -> i32 {
+        self.dye_color
+    }
+}
+
+/// Bed block with dye color
+///
+/// Ported from: BedBlock.java
+#[derive(Debug, Clone)]
+pub struct BedBlock {
+    /// Base block data
+    pub base: Block,
+    /// Dye color (0-15 for Minecraft dye colors)
+    pub dye_color: i32,
+}
+
+impl BedBlock {
+    /// Create a new bed block
+    pub fn new(java_identifier: impl Into<String>, dye_color: i32, builder: BlockBuilder) -> Self {
+        Self {
+            base: Block::with_builder(java_identifier, builder),
+            dye_color,
+        }
+    }
+
+    /// Get the dye color
+    pub fn dye_color(&self) -> i32 {
+        self.dye_color
+    }
+}
+
+/// Dye color enum for banner and bed blocks
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(i32)]
+pub enum DyeColor {
+    White = 0,
+    Orange = 1,
+    Magenta = 2,
+    LightBlue = 3,
+    Yellow = 4,
+    Lime = 5,
+    Pink = 6,
+    Gray = 7,
+    LightGray = 8,
+    Cyan = 9,
+    Purple = 10,
+    Blue = 11,
+    Brown = 12,
+    Green = 13,
+    Red = 14,
+    Black = 15,
+}
+
+impl DyeColor {
+    /// Get from ordinal
+    pub fn from_ordinal(ordinal: i32) -> Option<Self> {
+        match ordinal {
+            0 => Some(Self::White),
+            1 => Some(Self::Orange),
+            2 => Some(Self::Magenta),
+            3 => Some(Self::LightBlue),
+            4 => Some(Self::Yellow),
+            5 => Some(Self::Lime),
+            6 => Some(Self::Pink),
+            7 => Some(Self::Gray),
+            8 => Some(Self::LightGray),
+            9 => Some(Self::Cyan),
+            10 => Some(Self::Purple),
+            11 => Some(Self::Blue),
+            12 => Some(Self::Brown),
+            13 => Some(Self::Green),
+            14 => Some(Self::Red),
+            15 => Some(Self::Black),
+            _ => None,
+        }
+    }
+
+    /// Get ordinal value
+    pub fn ordinal(self) -> i32 {
+        self as i32
+    }
+
+    /// Get the Bedrock color ID (inverted order)
+    ///
+    /// Bedrock uses inverse order for some colors.
+    pub fn bedrock_id(self) -> i32 {
+        15 - self.ordinal()
+    }
+
+    /// Get from Bedrock color ID
+    pub fn from_bedrock_id(id: i32) -> Option<Self> {
+        Self::from_ordinal(15 - id)
+    }
+}
+
+impl Default for DyeColor {
+    fn default() -> Self {
+        Self::White
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_block_creation() {
+        let block = Block::new("minecraft:stone");
+        assert_eq!(block.java_identifier, "minecraft:stone");
+        assert!(!block.is_air);
+    }
+
+    #[test]
+    fn test_banner_block() {
+        let banner = BannerBlock::new("minecraft:white_banner", 0, BlockBuilder::new());
+        assert_eq!(banner.dye_color(), 0);
+    }
+
+    #[test]
+    fn test_bed_block() {
+        let bed = BedBlock::new("minecraft:red_bed", 14, BlockBuilder::new());
+        assert_eq!(bed.dye_color(), 14);
+    }
+
+    #[test]
+    fn test_dye_color() {
+        assert_eq!(DyeColor::White.ordinal(), 0);
+        assert_eq!(DyeColor::Black.ordinal(), 15);
+        assert_eq!(DyeColor::from_ordinal(14), Some(DyeColor::Red));
+    }
+
+    #[test]
+    fn test_dye_color_bedrock() {
+        // Bedrock uses inverted order
+        assert_eq!(DyeColor::White.bedrock_id(), 15);
+        assert_eq!(DyeColor::Black.bedrock_id(), 0);
+    }
+}
