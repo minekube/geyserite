@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
 use parking_lot::RwLock;
 
-use super::{GeyserItemStack, Inventory};
+use crate::inventory::{GeyserItemStack, Inventory};
 use crate::session::GeyserSession;
 use crate::translator::inventory::InventoryTranslator;
 

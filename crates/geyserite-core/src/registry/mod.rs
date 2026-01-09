@@ -26,6 +26,7 @@ mod particle;
 pub mod populator;
 mod registries;
 mod sound;
+pub mod r#type;
 mod types;
 
 pub use biome::BiomeIdentifiers;
