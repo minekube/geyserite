@@ -1,7 +1,11 @@
 //! Event system traits
 //!
-//! Ported from: org/geysermc/geyser/api/event/
+//! Ported from: org/geysermc/geyser/api/event/EventBus.java
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/api/src/main/java/org/geysermc/geyser/api/event
+//!
+//! Also includes:
+//! - org/geysermc/geyser/api/event/EventRegistrar.java
+//! - org/geysermc/geyser/api/event/EventSubscriber.java
 
 use std::any::Any;
 use std::net::SocketAddr;
@@ -20,6 +24,10 @@ pub trait Cancellable: Event {
 }
 
 /// Event registrar for subscribing to events
+///
+/// Represents an owner for an event that allows it to be registered through an EventBus.
+///
+/// Ported from: org/geysermc/geyser/api/event/EventRegistrar.java
 pub trait EventRegistrar: Send + Sync {
     /// Subscribe to events of type E
     fn subscribe<E: Event, F>(&self, handler: F)
@@ -28,9 +36,30 @@ pub trait EventRegistrar: Send + Sync {
 }
 
 /// Event bus for firing and subscribing to events
+///
+/// Represents a bus capable of subscribing or "listening" to events and firing them.
+///
+/// Ported from: org/geysermc/geyser/api/event/EventBus.java
 pub trait EventBus: EventRegistrar {
     /// Fire an event to all subscribers
     fn fire<E: Event>(&self, event: &E);
+}
+
+/// Represents a subscribed listener to an Event
+///
+/// Wraps around the event and is capable of unsubscribing from the event
+/// or giving information about it.
+///
+/// Ported from: org/geysermc/geyser/api/event/EventSubscriber.java
+pub trait EventSubscriber<R: EventRegistrar, E: Event>: Send + Sync {
+    /// Get the registrar that owns this subscriber
+    fn owner(&self) -> &R;
+    
+    /// Unsubscribe this listener from the event bus
+    fn unsubscribe(&self);
+    
+    /// Check if this subscriber is still active
+    fn is_active(&self) -> bool;
 }
 
 // Lifecycle events

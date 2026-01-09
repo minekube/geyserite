@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-09T21:02:47.153Z",
+  "generated": "2026-01-09T21:03:56.471Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 380,
-    "javaFilesMissing": 252
+    "javaFilesPorted": 383,
+    "javaFilesMissing": 249
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1385,27 +1385,6 @@
     {
       "javaFile": "EntityUtils",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/EntityUtils.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "EventBus",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/EventBus.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "EventRegistrar",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/EventRegistrar.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "EventSubscriber",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/EventSubscriber.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4124,6 +4103,27 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/erosion/ErosionCancellationException.java",
       "rustFile": "error",
       "rustPath": "crates/geyserite-core/src/erosion/error.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "EventBus",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/EventBus.java",
+      "rustFile": "event",
+      "rustPath": "crates/geyserite-api/src/event.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "EventRegistrar",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/EventRegistrar.java",
+      "rustFile": "event",
+      "rustPath": "crates/geyserite-api/src/event.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "EventSubscriber",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/EventSubscriber.java",
+      "rustFile": "event",
+      "rustPath": "crates/geyserite-api/src/event.rs",
       "ported": true
     },
     {

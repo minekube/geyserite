@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-09T21:02:47.149Z",
+  "generated": "2026-01-09T21:03:56.466Z",
   "stats": {
     "total": 2298,
     "todos": 20,
@@ -1934,7 +1934,7 @@
     },
     {
       "file": "crates/geyserite-api/src/event.rs",
-      "line": 66,
+      "line": 95,
       "type": "line",
       "content": "Unused parameter _address in function new - may indicate missing port",
       "category": "underscore_arg",
@@ -1942,7 +1942,7 @@
     },
     {
       "file": "crates/geyserite-api/src/event.rs",
-      "line": 106,
+      "line": 135,
       "type": "line",
       "content": "Unused parameter _uuid in function new - may indicate missing port",
       "category": "underscore_arg",
@@ -1950,7 +1950,7 @@
     },
     {
       "file": "crates/geyserite-api/src/event.rs",
-      "line": 152,
+      "line": 181,
       "type": "line",
       "content": "Unused parameter _uuid in function new - may indicate missing port",
       "category": "underscore_arg",

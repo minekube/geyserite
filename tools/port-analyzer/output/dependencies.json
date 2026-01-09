@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-09T21:02:47.154Z",
+  "generated": "2026-01-09T21:03:56.472Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 380,
-    "readyToPort": 149,
+    "ported": 383,
+    "readyToPort": 146,
     "blocked": 103
   },
   "readyToPort": [
@@ -22,24 +22,6 @@
     {
       "javaFile": "DumpCommand",
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/DumpCommand.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "EventBus",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/EventBus.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "EventRegistrar",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/EventRegistrar.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "EventSubscriber",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/EventSubscriber.java",
       "priority": 0,
       "importedBy": []
     },
@@ -1545,42 +1527,6 @@
     {
       "javaFile": "DumpCommand",
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/DumpCommand.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "EventBus",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/EventBus.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "EventRegistrar",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/EventRegistrar.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "EventSubscriber",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/EventSubscriber.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -14078,6 +14024,42 @@
     {
       "javaFile": "ErosionCancellationException",
       "javaPath": "core/src/main/java/org/geysermc/geyser/erosion/ErosionCancellationException.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "EventBus",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/EventBus.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "EventRegistrar",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/EventRegistrar.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "EventSubscriber",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/EventSubscriber.java",
       "ported": true,
       "imports": [],
       "externalImports": [],

@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-09T21:02:47.145Z
+Generated: 2026-01-09T21:03:56.462Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
@@ -909,9 +909,9 @@ BY SEVERITY:
    L  23 [UNUSED_ARG] Unused parameter _name in function sub_name - may indicate missing port
 
 📁 crates/geyserite-api/src/event.rs
-   L  66 [UNUSED_ARG] Unused parameter _address in function new - may indicate missing port
-   L 106 [UNUSED_ARG] Unused parameter _uuid in function new - may indicate missing port
-   L 152 [UNUSED_ARG] Unused parameter _uuid in function new - may indicate missing port
+   L  95 [UNUSED_ARG] Unused parameter _address in function new - may indicate missing port
+   L 135 [UNUSED_ARG] Unused parameter _uuid in function new - may indicate missing port
+   L 181 [UNUSED_ARG] Unused parameter _uuid in function new - may indicate missing port
 
 📁 crates/geyserite-api/src/util.rs
    L  33 [UNUSED_ARG] Unused parameter _version in function new - may indicate missing port
