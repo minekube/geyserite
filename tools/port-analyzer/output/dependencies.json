@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-09T19:55:22.834Z",
+  "generated": "2026-01-09T19:56:57.420Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 340,
-    "readyToPort": 173,
+    "ported": 341,
+    "readyToPort": 172,
     "blocked": 119
   },
   "readyToPort": [
@@ -172,12 +172,6 @@
     {
       "javaFile": "GeyserBedrockPingEvent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/connection/GeyserBedrockPingEvent.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "GeyserBooleanEntityProperty",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserBooleanEntityProperty.java",
       "priority": 0,
       "importedBy": []
     },
@@ -2030,18 +2024,6 @@
     {
       "javaFile": "GeyserBedrockPingEvent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/connection/GeyserBedrockPingEvent.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "GeyserBooleanEntityProperty",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserBooleanEntityProperty.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -15538,6 +15520,18 @@
     {
       "javaFile": "GeometryComponent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/component/GeometryComponent.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "GeyserBooleanEntityProperty",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserBooleanEntityProperty.java",
       "ported": true,
       "imports": [],
       "externalImports": [],

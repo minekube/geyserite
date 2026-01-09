@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-09T19:55:22.831Z
+Generated: 2026-01-09T19:56:57.418Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   340 (54%)
-  - No Rust port found:   292
+  - With Rust port ref:   341 (54%)
+  - No Rust port found:   291
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,7 +219,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (292):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (291):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
@@ -243,7 +243,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 api/src/main/java/org/geysermc/geyser/api/entity/property/
      - GeyserEntityProperty.java
   📁 api/src/main/java/org/geysermc/geyser/api/entity/property/type/
-     - GeyserBooleanEntityProperty.java
      - GeyserEnumEntityProperty.java
      - GeyserFloatEntityProperty.java
      - GeyserIntEntityProperty.java
@@ -612,7 +611,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - MetricsPlatform.java
      - ProvidedMetricsPlatform.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (340):
+✅ JAVA FILES WITH RUST PORT REFERENCE (341):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -787,6 +786,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   GameProtocol.java → crates/geyserite-core/src/network/protocol.rs
   GameRule.java → crates/geyserite-core/src/level/game_rule.rs
   GeometryComponent.java → crates/geyserite-core/src/block/custom/geometry_component.rs
+  GeyserBooleanEntityProperty.java → crates/geyserite-core/src/entity/api/boolean_property.rs
   GeyserBootstrap.java → crates/geyserite-core/src/bootstrap.rs
   GeyserChunkSection.java → crates/geyserite-core/src/level/chunk/section.rs
   GeyserCommand.java → crates/geyserite-core/src/command/geyser_command.rs

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-09T19:55:22.833Z",
+  "generated": "2026-01-09T19:56:57.419Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 340,
-    "javaFilesMissing": 292
+    "javaFilesPorted": 341,
+    "javaFilesMissing": 291
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1679,13 +1679,6 @@
     {
       "javaFile": "GeyserBedrockPingEventImpl",
       "javaPath": "core/src/main/java/org/geysermc/geyser/event/type/GeyserBedrockPingEventImpl.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserBooleanEntityProperty",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserBooleanEntityProperty.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4425,6 +4418,13 @@
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/component/GeometryComponent.java",
       "rustFile": "geometry_component",
       "rustPath": "crates/geyserite-core/src/block/custom/geometry_component.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserBooleanEntityProperty",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserBooleanEntityProperty.java",
+      "rustFile": "boolean_property",
+      "rustPath": "crates/geyserite-core/src/entity/api/boolean_property.rs",
       "ported": true
     },
     {
