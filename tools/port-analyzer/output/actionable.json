@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-09T18:52:40.758Z",
+  "generated": "2026-01-09T18:55:38.073Z",
   "stats": {
-    "total": 2265,
+    "total": 2273,
     "todos": 18,
     "skips": 25,
     "placeholders": 66,
     "incomplete": 1,
-    "underscoreArgs": 2155,
+    "underscoreArgs": 2163,
     "highSeverity": 38,
-    "mediumSeverity": 2226,
+    "mediumSeverity": 2234,
     "lowSeverity": 1
   },
   "items": [
@@ -14825,6 +14825,70 @@
       "line": 453,
       "type": "line",
       "content": "Unused parameter _id in function get_item - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/custom/non_vanilla.rs",
+      "line": 144,
+      "type": "line",
+      "content": "Unused parameter _id in function java_id - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/custom/non_vanilla.rs",
+      "line": 168,
+      "type": "line",
+      "content": "Unused parameter _type in function tool_type - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/custom/non_vanilla.rs",
+      "line": 174,
+      "type": "line",
+      "content": "Unused parameter _type in function armor_type - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/custom/non_vanilla.rs",
+      "line": 186,
+      "type": "line",
+      "content": "Unused parameter _hat in function hat - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/custom/non_vanilla.rs",
+      "line": 192,
+      "type": "line",
+      "content": "Unused parameter _foil in function foil - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/custom/non_vanilla.rs",
+      "line": 198,
+      "type": "line",
+      "content": "Unused parameter _edible in function edible - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/custom/non_vanilla.rs",
+      "line": 204,
+      "type": "line",
+      "content": "Unused parameter _always_eat in function can_always_eat - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/custom/non_vanilla.rs",
+      "line": 210,
+      "type": "line",
+      "content": "Unused parameter _chargeable in function chargeable - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },

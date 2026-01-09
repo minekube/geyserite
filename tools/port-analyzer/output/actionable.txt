@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-09T18:52:40.755Z
+Generated: 2026-01-09T18:55:38.070Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     2265
+Total actionable:     2273
   - TODOs/FIXMEs:     18
   - Skips:            25
   - Placeholders:     66
   - Incomplete:       1
-  - Unused args (_):  2155
+  - Unused args (_):  2163
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            38
-  🟡 Medium:          2226
+  🟡 Medium:          2234
   🟢 Low:             1
 
 ================================================================================
@@ -116,7 +116,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (2226 items)
+🟡 MEDIUM SEVERITY (2234 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -1991,6 +1991,16 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/inventory/slot.rs
    L 168 [UNUSED_ARG] Unused parameter _slot in function java_slot_to_bedrock_player - may indicate missing port
    L 409 [UNUSED_ARG] Unused parameter _type in function new - may indicate missing port
+
+📁 crates/geyserite-core/src/item/custom/non_vanilla.rs
+   L 144 [UNUSED_ARG] Unused parameter _id in function java_id - may indicate missing port
+   L 168 [UNUSED_ARG] Unused parameter _type in function tool_type - may indicate missing port
+   L 174 [UNUSED_ARG] Unused parameter _type in function armor_type - may indicate missing port
+   L 186 [UNUSED_ARG] Unused parameter _hat in function hat - may indicate missing port
+   L 192 [UNUSED_ARG] Unused parameter _foil in function foil - may indicate missing port
+   L 198 [UNUSED_ARG] Unused parameter _edible in function edible - may indicate missing port
+   L 204 [UNUSED_ARG] Unused parameter _always_eat in function can_always_eat - may indicate missing port
+   L 210 [UNUSED_ARG] Unused parameter _chargeable in function chargeable - may indicate missing port
 
 📁 crates/geyserite-core/src/item/custom/render_offsets.rs
    L  62 [UNUSED_ARG] Unused parameter _person in function new - may indicate missing port

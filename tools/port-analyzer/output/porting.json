@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-09T18:52:40.763Z",
+  "generated": "2026-01-09T18:55:38.078Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 328,
-    "javaFilesMissing": 304
+    "javaFilesPorted": 330,
+    "javaFilesMissing": 302
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1495,13 +1495,6 @@
       "ported": false
     },
     {
-      "javaFile": "DumpInfo",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/dump/DumpInfo.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "DyeableArmorItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/DyeableArmorItem.java",
       "rustFile": null,
@@ -2526,13 +2519,6 @@
     {
       "javaFile": "NonVanillaCustomBlockData",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/NonVanillaCustomBlockData.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "NonVanillaCustomItemData",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/NonVanillaCustomItemData.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4211,6 +4197,13 @@
       "ported": true
     },
     {
+      "javaFile": "DumpInfo",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/dump/DumpInfo.java",
+      "rustFile": "info",
+      "rustPath": "crates/geyserite-core/src/dump/info.rs",
+      "ported": true
+    },
+    {
       "javaFile": "DyeColor",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/item/DyeColor.java",
       "rustFile": "banner",
@@ -4915,6 +4908,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/MooshroomEntity.java",
       "rustFile": "misc_animals",
       "rustPath": "crates/geyserite-core/src/entity/misc_animals.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "NonVanillaCustomItemData",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/NonVanillaCustomItemData.java",
+      "rustFile": "non_vanilla",
+      "rustPath": "crates/geyserite-core/src/item/custom/non_vanilla.rs",
       "ported": true
     },
     {
