@@ -10,11 +10,15 @@ pub mod cidr;
 pub mod cooldown_utils;
 pub mod creative_category;
 pub mod dimension;
+pub mod fraction;
+pub mod identifier;
+pub mod interaction_result;
 pub mod interactive_tag;
 pub mod inventory_utils;
 pub mod login_encryption;
 pub mod math;
 pub mod minecraft_key;
+pub mod minecraft_version;
 pub mod platform_type;
 pub mod settings_utils;
 pub mod sign;
@@ -42,3 +46,7 @@ pub use login_encryption::{
     build_and_show_token_expired_window,
     build_and_show_microsoft_code_window,
 };
+pub use fraction::Fraction;
+pub use identifier::{Identifier, IdentifierError, DEFAULT_NAMESPACE};
+pub use interaction_result::InteractionResult;
+pub use minecraft_version::MinecraftVersion;
