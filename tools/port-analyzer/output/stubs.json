@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-09T11:34:12.192Z",
+  "generated": "2026-01-09T12:19:26.898Z",
   "stats": {
-    "total": 279,
+    "total": 285,
     "emptyBodies": 0,
-    "defaultReturns": 265,
+    "defaultReturns": 271,
     "panicUnimplemented": 14,
     "singleLineTrivial": 0,
-    "highSeverity": 14,
+    "highSeverity": 16,
     "mediumSeverity": 29,
-    "lowSeverity": 236
+    "lowSeverity": 240
   },
   "stubs": [
     {
@@ -2451,6 +2451,42 @@
       "severity": "low"
     },
     {
+      "file": "crates/geyserite-core/src/command/defaults/options.rs",
+      "line": 50,
+      "name": "bedrock_only",
+      "signature": "pub fn bedrock_only(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/options.rs",
+      "line": 55,
+      "name": "player_only",
+      "signature": "pub fn player_only(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/options.rs",
+      "line": 82,
+      "name": "is_player_only",
+      "signature": "fn is_player_only(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/options.rs",
+      "line": 86,
+      "name": "is_bedrock_only",
+      "signature": "fn is_bedrock_only(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
       "file": "crates/geyserite-core/src/command/defaults/offhand.rs",
       "line": 41,
       "name": "is_player_only",
@@ -2521,6 +2557,24 @@
       "stubType": "default_return",
       "returnExpr": "true",
       "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/text/legacy_hover.rs",
+      "line": 81,
+      "name": "serialize_show_item",
+      "signature": "pub fn serialize_show_item(&self, _input: &ShowItem) -> String",
+      "stubType": "default_return",
+      "returnExpr": "String::new()",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/text/legacy_hover.rs",
+      "line": 86,
+      "name": "serialize_show_entity",
+      "signature": "pub fn serialize_show_entity(&self, _input: &ShowEntity) -> String",
+      "stubType": "default_return",
+      "returnExpr": "String::new()",
+      "severity": "high"
     }
   ]
 }

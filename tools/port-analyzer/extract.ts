@@ -3,6 +3,7 @@
 import { readdir, readFile, writeFile, mkdir } from "fs/promises";
 import { join, relative, extname, basename } from "path";
 import { generateStatsSVG, SVG_FILENAME, uploadToGist } from "./generate-svg.ts";
+import { extractPortedFromHeaders, buildJavaRefSet, normalizeJavaRef } from "./ported-from-parser.ts";
 
 // =============================================================================
 // Types
@@ -1074,61 +1075,14 @@ async function extractPortedFromReferences(): Promise<Map<string, string>> {
   for await (const filePath of walkDir(GEYSERITE_PATH)) {
     try {
       const content = await readFile(filePath, "utf-8");
+      const refs = extractPortedFromHeaders(content);
       
-      // Look for "Ported from:" in the first 50 lines
-      const lines = content.split("\n").slice(0, 50);
-      let inPortedFromBlock = false;
-      
-      for (const line of lines) {
-        // Match single-line format:
-        // //! Ported from: org/geysermc/geyser/session/GeyserSession.java
-        const singleLineMatch = line.match(/[Pp]orted\s+from:\s*([^\s]+\.java)/);
-        if (singleLineMatch) {
-          let javaRef = normalizeJavaRef(singleLineMatch[1]);
-          references.set(javaRef, filePath);
-          inPortedFromBlock = false;
-          continue;
-        }
-        
-        // Check if this starts a multi-line "Ported from:" block
-        // //! Ported from:
-        if (/[Pp]orted\s+from:\s*$/.test(line)) {
-          inPortedFromBlock = true;
-          continue;
-        }
-        
-        // Match bullet list items after "Ported from:"
-        // //! - org/geysermc/geyser/.../File.java
-        if (inPortedFromBlock) {
-          const bulletMatch = line.match(/\/\/[!*]?\s*-\s*([^\s]+)/);
-          if (bulletMatch) {
-            let javaRef = normalizeJavaRef(bulletMatch[1]);
-            references.set(javaRef, filePath);
-          } else if (!line.trim().startsWith("//")) {
-            // End of comment block
-            inPortedFromBlock = false;
-          }
-        }
+      for (const javaRef of refs) {
+        references.set(javaRef, filePath);
       }
     } catch {
       // Skip files that can't be read
     }
-  }
-  
-  function normalizeJavaRef(ref: string): string {
-    let javaRef = ref.trim();
-    
-    // Normalize: convert dots to slashes if needed
-    if (javaRef.includes(".") && !javaRef.endsWith(".java")) {
-      javaRef = javaRef.replace(/\./g, "/") + ".java";
-    }
-    
-    // Ensure it ends with .java
-    if (!javaRef.endsWith(".java")) {
-      javaRef = javaRef + ".java";
-    }
-    
-    return javaRef;
   }
 
   return references;
@@ -1232,38 +1186,7 @@ async function extractJavaImports(javaPath: string): Promise<JavaImportsResult> 
 // Build a cache of all "Ported from:" references in external crates
 // Uses the same state-machine parsing as internal refs for consistency
 async function buildExternalPortedRefsCache(): Promise<Set<string>> {
-  const portedRefs = new Set<string>();
-  
-  function normalizeJavaRef(ref: string): string {
-    let javaRef = ref.trim();
-    
-    // Extract from GitHub URLs
-    const githubMatch = javaRef.match(/github\.com\/[^/]+\/[^/]+\/[^/]+\/[^/]+\/(.+\.java)/);
-    if (githubMatch) {
-      javaRef = githubMatch[1];
-    }
-    
-    // Normalize: convert dots to slashes if needed
-    if (javaRef.includes(".") && !javaRef.endsWith(".java")) {
-      javaRef = javaRef.replace(/\./g, "/") + ".java";
-    }
-    
-    // Ensure it ends with .java
-    if (!javaRef.endsWith(".java")) {
-      javaRef = javaRef + ".java";
-    }
-    
-    return javaRef;
-  }
-  
-  function addRef(ref: string) {
-    const normalized = normalizeJavaRef(ref);
-    if (normalized.includes("/")) {
-      portedRefs.add(normalized);
-      // Also add just the filename for fuzzy matching
-      portedRefs.add(basename(normalized));
-    }
-  }
+  const allRefs: string[] = [];
   
   // Scan each external crate for "Ported from:" headers
   for (const mapping of UPSTREAM_MAPPINGS) {
@@ -1275,55 +1198,16 @@ async function buildExternalPortedRefsCache(): Promise<Set<string>> {
       
       try {
         const content = await readFile(filePath, "utf-8");
-        
-        // Look for "Ported from:" in the first 50 lines (same as internal)
-        const lines = content.split("\n").slice(0, 50);
-        let inPortedFromBlock = false;
-        
-        for (const line of lines) {
-          // Match single-line format:
-          // //! Ported from: org/cloudburstmc/protocol/Foo.java
-          const singleLineMatch = line.match(/[Pp]orted\s+from:\s*([^\s]+\.java)/);
-          if (singleLineMatch) {
-            addRef(singleLineMatch[1]);
-            inPortedFromBlock = false;
-            continue;
-          }
-          
-          // Also match GitHub URL format on same line
-          const githubMatch = line.match(/[Pp]orted\s+from:.*?(https?:\/\/[^\s]+\.java)/);
-          if (githubMatch) {
-            addRef(githubMatch[1]);
-            inPortedFromBlock = false;
-            continue;
-          }
-          
-          // Check if this starts a multi-line "Ported from:" block
-          if (/[Pp]orted\s+from:\s*$/.test(line)) {
-            inPortedFromBlock = true;
-            continue;
-          }
-          
-          // Match bullet list items after "Ported from:"
-          // //! - org/cloudburstmc/protocol/Foo.java
-          // //! * org/cloudburstmc/protocol/Bar.java
-          if (inPortedFromBlock) {
-            const bulletMatch = line.match(/\/\/[!*]?\s*[-*]\s*([^\s]+)/);
-            if (bulletMatch) {
-              addRef(bulletMatch[1]);
-            } else if (!line.trim().startsWith("//")) {
-              // End of comment block
-              inPortedFromBlock = false;
-            }
-          }
-        }
+        const refs = extractPortedFromHeaders(content);
+        allRefs.push(...refs);
       } catch {
         // Skip files that can't be read
       }
     }
   }
   
-  return portedRefs;
+  // Build a set with all variants for fuzzy matching
+  return buildJavaRefSet(allRefs);
 }
 
 // Global cache for external ported refs (built once per run)

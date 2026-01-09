@@ -1,26 +1,26 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-09T11:34:12.190Z
+Generated: 2026-01-09T12:19:26.897Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     279
+Total stub functions:     285
   - Empty bodies:         0
-  - Default returns:      265
+  - Default returns:      271
   - panic!/todo!:         14
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:                14
+  🔴 High:                16
   🟡 Medium:              29
-  🟢 Low:                 236
+  🟢 Low:                 240
 
 ================================================================================
-🔴 HIGH SEVERITY (14 stubs)
+🔴 HIGH SEVERITY (16 stubs)
 ================================================================================
 
 📁 crates/bedrock/addon/src/behavior/mod.rs
@@ -33,6 +33,10 @@ BY SEVERITY:
 
 📁 crates/bedrock/server/src/server/mod.rs
    L  30 fn accept() → PANIC/TODO
+
+📁 crates/geyserite-core/src/text/legacy_hover.rs
+   L  81 fn serialize_show_item() → RETURNS String::new()
+   L  86 fn serialize_show_entity() → RETURNS String::new()
 
 📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
    L7886 fn serialize() → PANIC/TODO
@@ -113,7 +117,7 @@ BY SEVERITY:
    L 122 fn is_console() → RETURNS false
 
 ================================================================================
-🟢 LOW SEVERITY (236 stubs)
+🟢 LOW SEVERITY (240 stubs)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/src/packet/add_entity.rs
@@ -507,6 +511,12 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/command/defaults/offhand.rs
    L  41 fn is_player_only() → RETURNS true
    L  45 fn is_bedrock_only() → RETURNS true
+
+📁 crates/geyserite-core/src/command/defaults/options.rs
+   L  50 fn bedrock_only() → RETURNS true
+   L  55 fn player_only() → RETURNS true
+   L  82 fn is_player_only() → RETURNS true
+   L  86 fn is_bedrock_only() → RETURNS true
 
 📁 crates/geyserite-core/src/command/defaults/ping.rs
    L  42 fn is_player_only() → RETURNS true

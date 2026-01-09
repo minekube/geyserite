@@ -21,10 +21,12 @@ pub mod handler;
 pub mod java_config_handler;
 pub mod java_handler;
 pub mod protocol;
+pub mod remote_server;
 pub mod server;
 pub mod upstream;
 
 pub use bedrock_listener::{BedrockListener, SimpleBedrockListener};
+pub use remote_server::{AuthType, DefaultRemoteServer, RemoteServer};
 pub use connection_handler::ConnectionHandler;
 pub use downstream::DownstreamSession;
 pub use handler::{PacketHandler, PacketResult, LoginState};
