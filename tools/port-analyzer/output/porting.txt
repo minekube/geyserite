@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-08T21:48:34.926Z
+Generated: 2026-01-09T08:35:13.835Z
 
 SUMMARY:
 ----------------------------------------
@@ -511,6 +511,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 core/src/main/java/org/geysermc/geyser/inventory/holder/
      - BlockInventoryHolder.java
   📁 core/src/main/java/org/geysermc/geyser/inventory/item/
+     - BannerPattern.java
      - DyeColor.java
      - GeyserInstrument.java
      - StoredItemMappings.java
@@ -620,7 +621,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - BitArray.java
   📁 core/src/main/java/org/geysermc/geyser/level/physics/
      - Axis.java
-     - Direction.java
      - PistonBehavior.java
   📁 core/src/main/java/org/geysermc/geyser/network/
      - GeyserBedrockPeer.java
@@ -815,7 +815,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   ArmorStandEntity.java → crates/geyserite-core/src/entity/armor_stand.rs
   AuthData.java → crates/geyserite-core/src/auth/chain.rs
   AuthType.java → crates/geyserite-core/src/config/mod.rs
-  BannerPattern.java → crates/geyserite-core/src/inventory/banner.rs
   BasePiglinEntity.java → crates/geyserite-core/src/entity/piglin.rs
   BatEntity.java → crates/geyserite-core/src/entity/ambient.rs
   BedrockDimension.java → crates/geyserite-core/src/level/bedrock_dimension.rs
@@ -853,6 +852,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   DialogHolder.java → crates/geyserite-core/src/session/dialog/holder.rs
   DialogManager.java → crates/geyserite-core/src/session/dialog/manager.rs
   DimensionUtils.java → crates/geyserite-core/src/util/dimension.rs
+  Direction.java → crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs
   DisplayBaseEntity.java → crates/geyserite-core/src/entity/display.rs
   ElderGuardianEntity.java → crates/geyserite-core/src/entity/guardian.rs
   EnderCrystalEntity.java → crates/geyserite-core/src/entity/ender_crystal.rs
@@ -911,7 +911,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   LightningEntity.java → crates/geyserite-core/src/entity/lightning.rs
   LivingEntity.java → crates/geyserite-core/src/entity/living.rs
   LodestoneCache.java → crates/geyserite-core/src/session/cache/lodestone_cache.rs
-  LoginEncryptionUtils.java → crates/geyserite-core/src/auth/microsoft.rs
+  LoginEncryptionUtils.java → crates/geyserite-core/src/util/login_encryption.rs
   MagmaCubeEntity.java → crates/geyserite-core/src/entity/slime.rs
   MathUtils.java → crates/geyserite-core/src/util/math.rs
   MessageTranslator.java → crates/geyserite-core/src/translator/text.rs

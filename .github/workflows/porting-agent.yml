@@ -155,7 +155,7 @@ jobs:
                       Goal: Make progress toward `bun run extract --check` passing.
                       Do NOT create placeholder code. Port completely or don't start.
                   # Allow all tools - agent is sandboxed by GitHub permissions (no contents:write)
-                  claude_args: '--model claude-opus-4-5-20251101 --allowed-tools "*"'
+                  claude_args: '--model claude-opus-4-5-20251101 --allowed-tools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,WebFetch,TodoRead,TodoWrite,Task,NotebookRead,NotebookEdit"'
 
             - name: Check if agent created commits
               id: check-commits

@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-08T21:48:34.923Z",
+  "generated": "2026-01-09T08:35:13.832Z",
   "stats": {
-    "total": 1962,
-    "todos": 16,
+    "total": 1972,
+    "todos": 18,
     "skips": 24,
     "placeholders": 65,
     "incomplete": 1,
-    "underscoreArgs": 1856,
-    "highSeverity": 36,
-    "mediumSeverity": 1925,
+    "underscoreArgs": 1864,
+    "highSeverity": 38,
+    "mediumSeverity": 1933,
     "lowSeverity": 1
   },
   "items": [
@@ -6022,15 +6022,39 @@
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 276,
+      "line": 139,
       "type": "line",
-      "content": "Unused parameter _id in function with_client_id - may indicate missing port",
+      "content": "Unused parameter _fn in function new - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 592,
+      "line": 212,
+      "type": "line",
+      "content": "Unused parameter _id in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 493,
+      "type": "line",
+      "content": "Unused parameter _config in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 883,
+      "type": "line",
+      "content": "Unused parameter _token in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 1068,
       "type": "line",
       "content": "Unused parameter _code in function xsts_error_message - may indicate missing port",
       "category": "underscore_arg",
@@ -6118,6 +6142,14 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/animal.rs",
+      "line": 182,
+      "type": "line",
+      "content": "TODO: Wire up to entity interaction system",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/animal.rs",
       "line": 82,
       "type": "line",
       "content": "Unused parameter _id in function new - may indicate missing port",
@@ -6150,7 +6182,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/animal.rs",
-      "line": 222,
+      "line": 224,
       "type": "line",
       "content": "Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port",
       "category": "underscore_arg",
@@ -6158,7 +6190,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/animal.rs",
-      "line": 257,
+      "line": 259,
       "type": "line",
       "content": "Unused parameter _health in function set_max_health - may indicate missing port",
       "category": "underscore_arg",
@@ -6499,6 +6531,14 @@
       "content": "Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/display.rs",
+      "line": 106,
+      "type": "line",
+      "content": "TODO: Use in text positioning",
+      "category": "todo",
+      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/entity/ender_eye.rs",
@@ -13013,6 +13053,14 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
+      "line": 55,
+      "type": "line",
+      "content": "Unused parameter _state in function get_facing_direction - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/translator/level/block/entity/piston.rs",
       "line": 37,
       "type": "line",
@@ -13037,8 +13085,16 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 29,
+      "type": "line",
+      "content": "Unused parameter _state in function get_banner_dye_color - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 313,
+      "line": 319,
       "type": "line",
       "content": "Unused parameter _entity_type in function new - may indicate missing port",
       "category": "underscore_arg",
@@ -13046,7 +13102,7 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 438,
+      "line": 444,
       "type": "line",
       "content": "Unused parameter _entity_type in function get_block_entity_translator - may indicate missing port",
       "category": "underscore_arg",
@@ -13073,6 +13129,22 @@
       "line": 107,
       "type": "line",
       "content": "Unused parameter _state in function extract_skull_rotation_from_state_id - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 30,
+      "type": "line",
+      "content": "Unused parameter _compound in function convert_item - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 66,
+      "type": "line",
+      "content": "Unused parameter _id in function convert_java_item_id_to_bedrock - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
@@ -13182,9 +13254,17 @@
     },
     {
       "file": "crates/geyserite-core/src/inventory/banner.rs",
-      "line": 292,
+      "line": 298,
       "type": "line",
       "content": "Unused parameter _pattern_id in function get_loom_button_index - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 516,
+      "type": "line",
+      "content": "Unused parameter _patterns in function convert_banner_patterns_from_nbt - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
@@ -15678,7 +15758,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 272,
+      "line": 243,
       "type": "line",
       "content": "Unused parameter _seconds in function new - may indicate missing port",
       "category": "underscore_arg",
@@ -15686,7 +15766,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 281,
+      "line": 252,
       "type": "line",
       "content": "Unused parameter _key in function get_task - may indicate missing port",
       "category": "underscore_arg",
@@ -15694,7 +15774,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 287,
+      "line": 258,
       "type": "line",
       "content": "Unused parameter _key in function get_or_create_task - may indicate missing port",
       "category": "underscore_arg",
@@ -15702,7 +15782,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 310,
+      "line": 281,
       "type": "line",
       "content": "Unused parameter _key in function remove_task - may indicate missing port",
       "category": "underscore_arg",

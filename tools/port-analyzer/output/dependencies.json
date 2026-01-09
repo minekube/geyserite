@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-08T21:48:34.928Z",
+  "generated": "2026-01-09T08:35:13.837Z",
   "stats": {
     "totalFiles": 632,
     "ported": 168,
@@ -124,6 +124,12 @@
     {
       "javaFile": "BannerItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/BannerItem.java",
+      "priority": 0,
+      "importedBy": []
+    },
+    {
+      "javaFile": "BannerPattern",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/item/BannerPattern.java",
       "priority": 0,
       "importedBy": []
     },
@@ -712,12 +718,6 @@
     {
       "javaFile": "DialogTag",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/tags/DialogTag.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "Direction",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/physics/Direction.java",
       "priority": 0,
       "importedBy": []
     },
@@ -2995,6 +2995,16 @@
       "priority": 0
     },
     {
+      "javaFile": "BannerPattern",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/item/BannerPattern.java",
+      "ported": false,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": true,
+      "priority": 0
+    },
+    {
       "javaFile": "BasicEnumProperty",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/BasicEnumProperty.java",
       "ported": false,
@@ -3967,16 +3977,6 @@
     {
       "javaFile": "DialogTag",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/tags/DialogTag.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "Direction",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/physics/Direction.java",
       "ported": false,
       "imports": [],
       "importedBy": [],
@@ -7545,16 +7545,6 @@
       "priority": 0
     },
     {
-      "javaFile": "BannerPattern",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/item/BannerPattern.java",
-      "ported": true,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": false,
-      "priority": 0
-    },
-    {
       "javaFile": "BasePiglinEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/BasePiglinEntity.java",
       "ported": true,
@@ -7917,6 +7907,16 @@
     {
       "javaFile": "DimensionUtils",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/DimensionUtils.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "Direction",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/physics/Direction.java",
       "ported": true,
       "imports": [],
       "importedBy": [],

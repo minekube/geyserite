@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-08T21:48:34.927Z",
+  "generated": "2026-01-09T08:35:13.836Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -1313,6 +1313,13 @@
       "ported": false
     },
     {
+      "javaFile": "BannerPattern",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/item/BannerPattern.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
       "javaFile": "BasicEnumProperty",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/BasicEnumProperty.java",
       "rustFile": null,
@@ -1994,13 +2001,6 @@
     {
       "javaFile": "DialogTag",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/tags/DialogTag.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "Direction",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/physics/Direction.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4498,13 +4498,6 @@
       "ported": true
     },
     {
-      "javaFile": "BannerPattern",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/item/BannerPattern.java",
-      "rustFile": "banner",
-      "rustPath": "crates/geyserite-core/src/inventory/banner.rs",
-      "ported": true
-    },
-    {
       "javaFile": "BasePiglinEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/BasePiglinEntity.java",
       "rustFile": "piglin",
@@ -4761,6 +4754,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/DimensionUtils.java",
       "rustFile": "dimension",
       "rustPath": "crates/geyserite-core/src/util/dimension.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "Direction",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/physics/Direction.java",
+      "rustFile": "shulker_box",
+      "rustPath": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
       "ported": true
     },
     {
@@ -5172,8 +5172,8 @@
     {
       "javaFile": "LoginEncryptionUtils",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/LoginEncryptionUtils.java",
-      "rustFile": "microsoft",
-      "rustPath": "crates/geyserite-core/src/auth/microsoft.rs",
+      "rustFile": "login_encryption",
+      "rustPath": "crates/geyserite-core/src/util/login_encryption.rs",
       "ported": true
     },
     {

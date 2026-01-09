@@ -1,7 +1,7 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-08T21:48:34.929Z
+Generated: 2026-01-09T08:35:13.838Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
@@ -511,7 +511,7 @@ BY SEVERITY:
    L  70 fn is_console() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/animal.rs
-   L 245 fn is_living_entity() → RETURNS true
+   L 247 fn is_living_entity() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/item.rs
    L 381 fn is_tickable() → RETURNS true

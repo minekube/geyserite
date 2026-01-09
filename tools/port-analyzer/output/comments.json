@@ -1,12 +1,12 @@
 {
-  "generated": "2026-01-08T21:48:34.895Z",
+  "generated": "2026-01-09T08:35:13.805Z",
   "stats": {
-    "filesScanned": 677,
-    "filesWithComments": 635,
-    "totalComments": 26064,
-    "lineComments": 8494,
+    "filesScanned": 680,
+    "filesWithComments": 638,
+    "totalComments": 26327,
+    "lineComments": 8634,
     "blockComments": 1,
-    "docComments": 17569
+    "docComments": 17692
   },
   "comments": [
     {
@@ -67753,439 +67753,1087 @@
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
       "line": 3,
       "type": "doc",
-      "content": "Ported from: org/geysermc/geyser/util/LoginEncryptionUtils.java (auth flow)"
+      "content": "Ported from: net/raphimc/minecraftauth/"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
       "line": 4,
       "type": "doc",
-      "content": "Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/LoginEncryptionUtils.java"
+      "content": "Link: https://github.com/RaphiMC/MinecraftAuth"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
       "line": 6,
       "type": "doc",
-      "content": "Note: Geyser Java uses the external MinecraftAuth library. This Rust implementation"
+      "content": "This module ports the MinecraftAuth library architecture:"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
       "line": 7,
       "type": "doc",
-      "content": "follows the same Microsoft Authentication Scheme documented at:"
+      "content": "- Expirable trait for tokens with expiry"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
       "line": 8,
       "type": "doc",
-      "content": "- https://wiki.vg/Microsoft_Authentication_Scheme"
+      "content": "- Holder<T> for lazy token refresh"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
       "line": 9,
       "type": "doc",
-      "content": "- https://minecraft.wiki/w/Microsoft_authentication"
+      "content": "- MSA, XBL, XSTS, and Minecraft token types"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 11,
+      "line": 10,
       "type": "doc",
-      "content": "Implements the Microsoft Authentication Scheme for Minecraft:"
+      "content": "- JavaAuthManager for coordinated token management"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
       "line": 12,
       "type": "doc",
-      "content": "1. Microsoft OAuth device code flow"
+      "content": "Flow (for non-title client IDs like Geyser's):"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
       "line": 13,
       "type": "doc",
-      "content": "2. Xbox Live token exchange"
+      "content": "1. MSA OAuth device code → MsaToken"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
       "line": 14,
       "type": "doc",
-      "content": "3. XSTS token exchange"
+      "content": "2. XBL User authenticate → XblUserToken"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
       "line": 15,
       "type": "doc",
-      "content": "4. Minecraft token exchange"
+      "content": "3. XSTS authorize → XblXstsToken"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
       "line": 16,
       "type": "doc",
-      "content": "5. Minecraft profile fetch"
+      "content": "4. Minecraft launcher login → MinecraftToken"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 23,
+      "line": 17,
+      "type": "doc",
+      "content": "5. Minecraft profile → MinecraftProfile"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 26,
+      "type": "line",
+      "content": "============================================================================="
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 27,
+      "type": "line",
+      "content": "Constants - Ported from MsaConstants.java and XblConstants.java"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 28,
+      "type": "line",
+      "content": "============================================================================="
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 30,
       "type": "doc",
       "content": "Geyser's registered Microsoft Azure application client ID"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 26,
+      "line": 31,
       "type": "doc",
-      "content": "Microsoft OAuth tenant for consumer accounts (required for Xbox Live)"
+      "content": "From: GeyserImpl.OAUTH_CONFIG"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 29,
+      "line": 34,
       "type": "doc",
-      "content": "Scope for Xbox Live authentication (required)"
+      "content": "Microsoft OAuth tenant for consumer accounts"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 32,
+      "line": 37,
+      "type": "doc",
+      "content": "Scope for Xbox Live authentication with offline access"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 38,
+      "type": "doc",
+      "content": "From: MsaConstants.SCOPE_OFFLINE_ACCESS"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 41,
       "type": "doc",
       "content": "Scope without offline access"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 35,
+      "line": 42,
       "type": "doc",
-      "content": "Microsoft device code endpoint"
+      "content": "From: MsaConstants.SCOPE_NO_OFFLINE_ACCESS"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 43,
+      "line": 45,
       "type": "doc",
-      "content": "Microsoft token endpoint"
+      "content": "XBL authentication relying party"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 51,
+      "line": 46,
       "type": "doc",
-      "content": "Xbox Live authentication endpoint"
+      "content": "From: XblConstants.XBL_AUTH_RELYING_PARTY"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 49,
+      "type": "doc",
+      "content": "Java XSTS relying party"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 50,
+      "type": "doc",
+      "content": "From: XblConstants.JAVA_XSTS_RELYING_PARTY"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 53,
+      "type": "line",
+      "content": "============================================================================="
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
       "line": 54,
-      "type": "doc",
-      "content": "XSTS token endpoint"
+      "type": "line",
+      "content": "Errors"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 55,
+      "type": "line",
+      "content": "============================================================================="
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
       "line": 57,
       "type": "doc",
-      "content": "Minecraft authentication endpoint"
-    },
-    {
-      "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 61,
-      "type": "doc",
-      "content": "Minecraft profile endpoint"
-    },
-    {
-      "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 64,
-      "type": "doc",
-      "content": "Minecraft entitlements endpoint (game ownership check)"
-    },
-    {
-      "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 68,
-      "type": "doc",
       "content": "Microsoft authentication errors"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 106,
+      "type": "line",
+      "content": "============================================================================="
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 107,
+      "type": "line",
+      "content": "Expirable trait - Ported from util/Expirable.java"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 108,
+      "type": "line",
+      "content": "============================================================================="
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 110,
+      "type": "doc",
+      "content": "Trait for tokens that can expire"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
       "line": 111,
       "type": "doc",
-      "content": "Device code response from Microsoft"
+      "content": "Ported from: net/raphimc/minecraftauth/util/Expirable.java"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 122,
+      "line": 113,
       "type": "doc",
-      "content": "Token response from Microsoft"
+      "content": "Get the expiry time in milliseconds since UNIX epoch"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 133,
+      "line": 116,
       "type": "doc",
-      "content": "Error response from Microsoft token endpoint"
+      "content": "Check if this token is expired"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 141,
-      "type": "doc",
-      "content": "Xbox Live authentication request"
+      "line": 126,
+      "type": "line",
+      "content": "============================================================================="
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 158,
-      "type": "doc",
-      "content": "Xbox Live authentication response"
+      "line": 127,
+      "type": "line",
+      "content": "Holder<T> - Ported from util/holder/Holder.java"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 176,
-      "type": "doc",
-      "content": "XSTS authentication request"
+      "line": 128,
+      "type": "line",
+      "content": "============================================================================="
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 192,
+      "line": 130,
       "type": "doc",
-      "content": "XSTS error response"
+      "content": "A thread-safe holder for an expirable value that can be refreshed as needed."
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 131,
+      "type": "doc",
+      "content": "Ported from: net/raphimc/minecraftauth/util/holder/Holder.java"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 138,
+      "type": "doc",
+      "content": "Create a new holder with a refresh function"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 149,
+      "type": "doc",
+      "content": "Returns the currently cached value without validation or refresh"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 154,
+      "type": "doc",
+      "content": "Checks if the holder currently has a non-null value"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 159,
+      "type": "doc",
+      "content": "Checks if the currently cached value is None or expired"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 167,
+      "type": "doc",
+      "content": "Returns the up-to-date value, refreshing if necessary"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 174,
+      "type": "doc",
+      "content": "Refreshes the value if it is None or expired"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 184,
+      "type": "doc",
+      "content": "Forces a refresh of the value"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 191,
+      "type": "doc",
+      "content": "Set the value directly (for initialization)"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 197,
+      "type": "line",
+      "content": "============================================================================="
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 198,
+      "type": "line",
+      "content": "MSA Types - Ported from msa/model/"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 199,
+      "type": "line",
+      "content": "============================================================================="
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
       "line": 201,
       "type": "doc",
-      "content": "Minecraft authentication request"
+      "content": "MSA application configuration"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 208,
+      "line": 202,
       "type": "doc",
-      "content": "Minecraft authentication response"
+      "content": "Ported from: net/raphimc/minecraftauth/msa/model/MsaApplicationConfig.java"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 217,
+      "line": 221,
       "type": "doc",
-      "content": "Minecraft profile response"
+      "content": "Returns true if this is a \"title\" client ID (hex format, not UUID)"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 244,
+      "line": 222,
       "type": "doc",
-      "content": "Complete authentication result"
+      "content": "Title client IDs use SISU authentication flow"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 247,
-      "type": "doc",
-      "content": "Minecraft access token"
+      "line": 224,
+      "type": "line",
+      "content": "Title client IDs are hex strings like \"00000000402b5328\""
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 249,
-      "type": "doc",
-      "content": "Minecraft username"
+      "line": 225,
+      "type": "line",
+      "content": "Regular client IDs are UUIDs like \"204cefd1-4818-4de1-b98d-513fae875d88\""
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 251,
+      "line": 239,
       "type": "doc",
-      "content": "Minecraft UUID (without dashes)"
+      "content": "MSA token"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 253,
+      "line": 240,
       "type": "doc",
-      "content": "Xbox User Hash"
+      "content": "Ported from: net/raphimc/minecraftauth/msa/model/MsaToken.java"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 254,
+      "type": "doc",
+      "content": "MSA device code for user authentication"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
       "line": 255,
       "type": "doc",
-      "content": "XSTS token (for potential future use)"
+      "content": "Ported from: net/raphimc/minecraftauth/msa/model/MsaDeviceCode.java"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 257,
-      "type": "doc",
-      "content": "Refresh token (if offline_access was requested)"
+      "line": 266,
+      "type": "line",
+      "content": "============================================================================="
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 259,
-      "type": "doc",
-      "content": "Token expiry in seconds"
+      "line": 267,
+      "type": "line",
+      "content": "XBL Types - Ported from xbl/model/"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 263,
-      "type": "doc",
-      "content": "Microsoft authentication client"
+      "line": 268,
+      "type": "line",
+      "content": "============================================================================="
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
       "line": 270,
       "type": "doc",
-      "content": "Create a new Microsoft auth client with default (Geyser) client ID"
+      "content": "XBL User Token"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 275,
+      "line": 271,
       "type": "doc",
-      "content": "Create a new Microsoft auth client with custom client ID"
+      "content": "Ported from: net/raphimc/minecraftauth/xbl/model/XblUserToken.java"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
       "line": 285,
       "type": "doc",
-      "content": "Step 1: Request device code for user authentication"
+      "content": "XBL XSTS Token"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 315,
+      "line": 286,
       "type": "doc",
-      "content": "Step 2: Poll for Microsoft access token"
+      "content": "Ported from: net/raphimc/minecraftauth/xbl/model/XblXstsToken.java"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 301,
+      "type": "doc",
+      "content": "Get the authorization header value"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 302,
+      "type": "doc",
+      "content": "Ported from: XblXstsToken.getAuthorizationHeader()"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 308,
+      "type": "doc",
+      "content": "XBL Device Token (optional, for enhanced auth)"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 309,
+      "type": "doc",
+      "content": "Ported from: net/raphimc/minecraftauth/xbl/model/XblDeviceToken.java"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 323,
+      "type": "line",
+      "content": "============================================================================="
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 324,
+      "type": "line",
+      "content": "Minecraft Types - Ported from java/model/"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 325,
+      "type": "line",
+      "content": "============================================================================="
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 327,
+      "type": "doc",
+      "content": "Minecraft Token"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 328,
+      "type": "doc",
+      "content": "Ported from: net/raphimc/minecraftauth/java/model/MinecraftToken.java"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 344,
+      "type": "doc",
+      "content": "Get the authorization header value"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 345,
+      "type": "doc",
+      "content": "Ported from: MinecraftToken.getAuthorizationHeader()"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 351,
+      "type": "doc",
+      "content": "Minecraft Profile"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
       "line": 352,
       "type": "doc",
-      "content": "Step 3: Exchange Microsoft access token for Xbox Live token"
+      "content": "Ported from: net/raphimc/minecraftauth/java/model/MinecraftProfile.java"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 384,
-      "type": "doc",
-      "content": "Step 4: Exchange Xbox Live token for XSTS token"
-    },
-    {
-      "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 408,
+      "line": 361,
       "type": "line",
-      "content": "Try to parse XSTS-specific error"
+      "content": "Profile never expires"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 418,
+      "line": 366,
+      "type": "line",
+      "content": "============================================================================="
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 367,
+      "type": "line",
+      "content": "API Response Types"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 368,
+      "type": "line",
+      "content": "============================================================================="
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 370,
       "type": "doc",
-      "content": "Step 5: Exchange XSTS token for Minecraft access token"
+      "content": "Error response from Microsoft token endpoint"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 378,
+      "type": "doc",
+      "content": "XBL API response"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 397,
+      "type": "doc",
+      "content": "XSTS error response"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 407,
+      "type": "doc",
+      "content": "Minecraft auth API response"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 415,
+      "type": "doc",
+      "content": "Minecraft profile API response (raw from API)"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 422,
+      "type": "line",
+      "content": "============================================================================="
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 423,
+      "type": "line",
+      "content": "Request Types - Ported from request classes"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 424,
+      "type": "line",
+      "content": "============================================================================="
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 426,
+      "type": "doc",
+      "content": "XBL User Authenticate request body"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 427,
+      "type": "doc",
+      "content": "Ported from: net/raphimc/minecraftauth/xbl/request/XblUserAuthenticateRequest.java"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 444,
+      "type": "doc",
+      "content": "XSTS Authorize request body"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
       "line": 445,
       "type": "doc",
-      "content": "Step 6: Get Minecraft profile"
+      "content": "Ported from: net/raphimc/minecraftauth/xbl/request/XblXstsAuthorizeRequest.java"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 469,
+      "line": 465,
       "type": "doc",
-      "content": "Complete authentication flow from Microsoft access token"
+      "content": "Minecraft Launcher Login request body"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 466,
+      "type": "doc",
+      "content": "Ported from: net/raphimc/minecraftauth/java/request/MinecraftLauncherLoginRequest.java"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 473,
+      "type": "line",
+      "content": "============================================================================="
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
       "line": 474,
       "type": "line",
-      "content": "Step 3: Xbox Live"
+      "content": "HTTP Client - Authentication requests"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 483,
+      "line": 475,
       "type": "line",
-      "content": "Step 4: XSTS"
+      "content": "============================================================================="
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 486,
+      "line": 477,
+      "type": "doc",
+      "content": "Microsoft authentication HTTP client"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 492,
+      "type": "doc",
+      "content": "Create a new client with the given application config"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 501,
+      "type": "doc",
+      "content": "Create a new client with Geyser's default config"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 523,
+      "type": "doc",
+      "content": "Request device code for user authentication"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 524,
+      "type": "doc",
+      "content": "Ported from: DeviceCodeMsaAuthService"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 548,
+      "type": "doc",
+      "content": "Poll for Microsoft access token"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 602,
+      "type": "doc",
+      "content": "Refresh an MSA token"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 603,
+      "type": "doc",
+      "content": "Ported from: MsaRefreshTokenRequest"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 654,
+      "type": "doc",
+      "content": "Authenticate with Xbox Live"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 655,
+      "type": "doc",
+      "content": "Ported from: net/raphimc/minecraftauth/xbl/request/XblUserAuthenticateRequest.java"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 660,
       "type": "line",
-      "content": "Step 5: Minecraft"
+      "content": "For non-title client IDs (like Geyser's UUID-format ID), use \"d=\" prefix"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 491,
+      "line": 661,
       "type": "line",
-      "content": "Step 6: Profile"
+      "content": "For title client IDs (hex format), use \"t=\" prefix"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 505,
+      "line": 701,
+      "type": "line",
+      "content": "Parse NotAfter timestamp"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 713,
+      "type": "doc",
+      "content": "Authorize XSTS token"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 714,
+      "type": "doc",
+      "content": "Ported from: net/raphimc/minecraftauth/xbl/request/XblXstsAuthorizeRequest.java"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 725,
+      "type": "line",
+      "content": "Not used for non-title client IDs"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 742,
+      "type": "line",
+      "content": "Try to parse XSTS-specific error"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 757,
+      "type": "line",
+      "content": "Parse NotAfter timestamp"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 769,
+      "type": "doc",
+      "content": "Login to Minecraft services"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 770,
+      "type": "doc",
+      "content": "Ported from: net/raphimc/minecraftauth/java/request/MinecraftLauncherLoginRequest.java"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 807,
+      "type": "doc",
+      "content": "Get Minecraft profile"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 808,
+      "type": "doc",
+      "content": "Ported from: net/raphimc/minecraftauth/java/request/MinecraftProfileRequest.java"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 831,
+      "type": "line",
+      "content": "Parse UUID - Minecraft API returns undashed UUIDs"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 833,
+      "type": "line",
+      "content": "Add dashes to undashed UUID: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 855,
+      "type": "line",
+      "content": "============================================================================="
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 856,
+      "type": "line",
+      "content": "JavaAuthManager - Ported from java/JavaAuthManager.java"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 857,
+      "type": "line",
+      "content": "============================================================================="
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 859,
+      "type": "doc",
+      "content": "High-level authentication manager for Minecraft Java Edition"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 860,
+      "type": "doc",
+      "content": "Ported from: net/raphimc/minecraftauth/java/JavaAuthManager.java"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 862,
+      "type": "doc",
+      "content": "Manages the full token chain:"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 863,
+      "type": "doc",
+      "content": "MSA → XBL User → XSTS → Minecraft Token → Minecraft Profile"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 865,
+      "type": "doc",
+      "content": "For Geyser's use case (non-title client ID), the flow is:"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 866,
+      "type": "doc",
+      "content": "1. MSA device code login"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 867,
+      "type": "doc",
+      "content": "2. XBL user authenticate (direct, not SISU)"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 868,
+      "type": "doc",
+      "content": "3. XSTS authorize (without device token is OK)"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 869,
+      "type": "doc",
+      "content": "4. Minecraft launcher login"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 870,
+      "type": "doc",
+      "content": "5. Minecraft profile fetch"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 882,
+      "type": "doc",
+      "content": "Create a new auth manager from an MSA token"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 894,
+      "type": "doc",
+      "content": "Get the MSA token"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 899,
+      "type": "doc",
+      "content": "Get the XBL user token (if authenticated)"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 904,
+      "type": "doc",
+      "content": "Get the XSTS token (if authenticated)"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 909,
+      "type": "doc",
+      "content": "Get the Minecraft token (if authenticated)"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 914,
+      "type": "doc",
+      "content": "Get the Minecraft profile (if fetched)"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 919,
+      "type": "doc",
+      "content": "Refresh MSA token if expired"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 923,
+      "type": "line",
+      "content": "Clear dependent tokens"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 931,
+      "type": "doc",
+      "content": "Refresh XBL user token if expired"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 933,
+      "type": "line",
+      "content": "Ensure MSA token is fresh"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 938,
+      "type": "line",
+      "content": "Clear dependent tokens"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 945,
+      "type": "doc",
+      "content": "Refresh XSTS token if expired"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 947,
+      "type": "line",
+      "content": "Ensure XBL user token is fresh"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 956,
+      "type": "line",
+      "content": "Clear dependent token"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 962,
+      "type": "doc",
+      "content": "Refresh Minecraft token if expired"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 964,
+      "type": "line",
+      "content": "Ensure XSTS token is fresh"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 977,
+      "type": "doc",
+      "content": "Refresh Minecraft profile"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 981,
+      "type": "line",
+      "content": "Ensure Minecraft token is fresh"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 984,
+      "type": "line",
+      "content": "Profile doesn't expire, but we need the token to be fresh"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 995,
+      "type": "doc",
+      "content": "Get up-to-date Minecraft token (refreshing if needed)"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 1000,
+      "type": "doc",
+      "content": "Get up-to-date Minecraft profile (refreshing if needed)"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 1006,
+      "type": "line",
+      "content": "============================================================================="
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 1007,
+      "type": "line",
+      "content": "Convenience functions"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 1008,
+      "type": "line",
+      "content": "============================================================================="
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 1010,
       "type": "doc",
       "content": "Run complete device code authentication flow"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 507,
+      "line": 1012,
       "type": "doc",
-      "content": "This is the main entry point for authentication. It:"
+      "content": "This matches how Geyser uses MinecraftAuth in PendingMicrosoftAuthentication.java:"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 508,
+      "line": 1013,
       "type": "doc",
-      "content": "1. Requests a device code"
+      "content": "1. Create DeviceCodeMsaAuthService"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 509,
+      "line": 1014,
       "type": "doc",
-      "content": "2. Polls for the Microsoft token"
+      "content": "2. Call acquireToken() to get MSA token"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 510,
+      "line": 1015,
       "type": "doc",
-      "content": "3. Exchanges for Xbox Live token"
+      "content": "3. Create JavaAuthManager with the MSA token"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 511,
+      "line": 1016,
       "type": "doc",
-      "content": "4. Exchanges for XSTS token"
+      "content": "4. Call getMinecraftToken().refresh() and getMinecraftProfile().refresh()"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 512,
-      "type": "doc",
-      "content": "5. Exchanges for Minecraft token"
-    },
-    {
-      "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 513,
-      "type": "doc",
-      "content": "6. Fetches the Minecraft profile"
-    },
-    {
-      "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 515,
-      "type": "doc",
-      "content": "The callback is called with the device code info so the user can be shown"
-    },
-    {
-      "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 516,
-      "type": "doc",
-      "content": "the verification URL and user code."
-    },
-    {
-      "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 526,
+      "line": 1036,
       "type": "line",
       "content": "Step 1: Request device code"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 529,
+      "line": 1040,
       "type": "line",
-      "content": "Call the callback with device code info"
+      "content": "Step 2: Poll for MSA token"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 532,
+      "line": 1059,
       "type": "line",
-      "content": "Step 2: Poll for token"
+      "content": "Step 3: Create JavaAuthManager and preload tokens"
     },
     {
       "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 551,
-      "type": "line",
-      "content": "Steps 3-6: Complete authentication"
-    },
-    {
-      "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 555,
-      "type": "doc",
-      "content": "Refresh an existing token using refresh token"
-    },
-    {
-      "file": "crates/geyserite-core/src/auth/microsoft.rs",
-      "line": 591,
+      "line": 1067,
       "type": "doc",
       "content": "Get a human-readable error message for XSTS error codes"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 1086,
+      "type": "line",
+      "content": "Geyser's client ID is UUID format (not a title client ID)"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 1090,
+      "type": "line",
+      "content": "Title client IDs are hex format"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 1124,
+      "type": "line",
+      "content": "Expired token"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 1132,
+      "type": "line",
+      "content": "Valid token"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/microsoft.rs",
+      "line": 1134,
+      "type": "line",
+      "content": "1 hour from now"
     },
     {
       "file": "crates/geyserite-core/src/auth/mod.rs",
@@ -68240,6 +68888,42 @@
       "line": 11,
       "type": "doc",
       "content": "- Microsoft OAuth for Java server authentication"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/mod.rs",
+      "line": 23,
+      "type": "line",
+      "content": "Core types"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/mod.rs",
+      "line": 25,
+      "type": "line",
+      "content": "Token types"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/mod.rs",
+      "line": 28,
+      "type": "line",
+      "content": "High-level auth manager"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/mod.rs",
+      "line": 30,
+      "type": "line",
+      "content": "Traits"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/mod.rs",
+      "line": 32,
+      "type": "line",
+      "content": "Functions"
+    },
+    {
+      "file": "crates/geyserite-core/src/auth/mod.rs",
+      "line": 34,
+      "type": "line",
+      "content": "Constants"
     },
     {
       "file": "crates/geyserite-core/src/entity/tnt.rs",
@@ -68927,55 +69611,67 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/animal.rs",
-      "line": 189,
+      "line": 182,
+      "type": "line",
+      "content": "TODO: Wire up to entity interaction system"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/animal.rs",
+      "line": 190,
       "type": "line",
       "content": "Feed the animal"
     },
     {
       "file": "crates/geyserite-core/src/entity/animal.rs",
-      "line": 191,
+      "line": 192,
       "type": "line",
       "content": "Baby animal grows faster"
     },
     {
       "file": "crates/geyserite-core/src/entity/animal.rs",
-      "line": 195,
+      "line": 196,
       "type": "line",
       "content": "Adult animal enters love mode"
     },
     {
       "file": "crates/geyserite-core/src/entity/animal.rs",
-      "line": 202,
+      "line": 203,
       "type": "doc",
       "content": "Play the baby animal feed event"
     },
     {
       "file": "crates/geyserite-core/src/entity/animal.rs",
-      "line": 231,
+      "line": 204,
+      "type": "line",
+      "content": "Called by animal_interact"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/animal.rs",
+      "line": 233,
       "type": "line",
       "content": "Animals can be leashed"
     },
     {
       "file": "crates/geyserite-core/src/entity/animal.rs",
-      "line": 287,
+      "line": 289,
       "type": "line",
       "content": "Check leash first (from mob)"
     },
     {
       "file": "crates/geyserite-core/src/entity/animal.rs",
-      "line": 292,
+      "line": 294,
       "type": "line",
       "content": "Get item in hand"
     },
     {
       "file": "crates/geyserite-core/src/entity/animal.rs",
-      "line": 300,
+      "line": 302,
       "type": "line",
       "content": "Check animal-specific interactions (feed)"
     },
     {
       "file": "crates/geyserite-core/src/entity/animal.rs",
-      "line": 306,
+      "line": 308,
       "type": "line",
       "content": "Fall back to mob interaction (name tag, leash)"
     },
@@ -70895,253 +71591,259 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 110,
+      "line": 106,
+      "type": "line",
+      "content": "TODO: Use in text positioning"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/display.rs",
+      "line": 111,
       "type": "doc",
       "content": "Create a new text display entity"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 141,
+      "line": 142,
       "type": "doc",
       "content": "Get the base entity reference"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 146,
+      "line": 147,
       "type": "doc",
       "content": "Get the base display entity reference"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 151,
+      "line": 152,
       "type": "doc",
       "content": "Calculate the Y offset based on line count"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 153,
+      "line": 154,
       "type": "doc",
       "content": "In Java Edition, multi-line text displays are centered vertically."
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 162,
+      "line": 163,
       "type": "doc",
       "content": "Set the display text"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 164,
+      "line": 165,
       "type": "doc",
       "content": "Based on TextDisplayEntity.setText()"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 166,
+      "line": 167,
       "type": "line",
       "content": "Convert the text for Bedrock display"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 170,
+      "line": 171,
       "type": "line",
       "content": "Calculate line count"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 175,
+      "line": 176,
       "type": "line",
       "content": "If line count changed, we need to update position"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 177,
+      "line": 178,
       "type": "line",
       "content": "Position update would be handled by the caller"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 181,
+      "line": 182,
       "type": "doc",
       "content": "Get the current text"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 186,
+      "line": 187,
       "type": "doc",
       "content": "Get the line count"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 191,
+      "line": 192,
       "type": "doc",
       "content": "Spawn the text display entity on Bedrock"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 193,
+      "line": 194,
       "type": "doc",
       "content": "Sends an armor stand with specific metadata to display floating text."
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 200,
+      "line": 201,
       "type": "line",
       "content": "Build metadata for the armor stand"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 202,
+      "line": 203,
       "type": "line",
       "content": "Nametag (the text display)"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 203,
+      "line": 204,
       "type": "line",
       "content": "EntityDataTypes.NAME = 4"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 205,
+      "line": 206,
       "type": "line",
       "content": "Scale to 0 to hide the armor stand model"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 206,
+      "line": 207,
       "type": "line",
       "content": "EntityDataTypes.SCALE = 39"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 208,
+      "line": 209,
       "type": "line",
       "content": "Set ALWAYS_SHOW_NAME flag"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 213,
+      "line": 214,
       "type": "line",
       "content": "Text displays use armor stands on Bedrock"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 254,
+      "line": 255,
       "type": "doc",
       "content": "Interaction entity"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 256,
+      "line": 257,
       "type": "doc",
       "content": "Ported from: org/geysermc/geyser/entity/type/InteractionEntity.java"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 258,
+      "line": 259,
       "type": "doc",
       "content": "Interaction entities are invisible hitboxes that can be interacted with."
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 259,
+      "line": 260,
       "type": "doc",
       "content": "On Bedrock, we render them as invisible armor stands."
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 261,
+      "line": 262,
       "type": "doc",
       "content": "Base entity data"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 263,
+      "line": 264,
       "type": "doc",
       "content": "Java entity ID"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 265,
+      "line": 266,
       "type": "doc",
       "content": "UUID"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 267,
+      "line": 268,
       "type": "doc",
       "content": "Entity width"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 269,
+      "line": 270,
       "type": "doc",
       "content": "Entity height"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 271,
+      "line": 272,
       "type": "doc",
       "content": "Whether to respond to interactions"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 276,
+      "line": 277,
       "type": "doc",
       "content": "Create a new interaction entity"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 303,
+      "line": 304,
       "type": "doc",
       "content": "Set the width"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 308,
+      "line": 309,
       "type": "doc",
       "content": "Set the height"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 313,
+      "line": 314,
       "type": "doc",
       "content": "Set whether to respond to interactions"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 318,
+      "line": 319,
       "type": "doc",
       "content": "Get the width"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 323,
+      "line": 324,
       "type": "doc",
       "content": "Get the height"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 328,
+      "line": 329,
       "type": "doc",
       "content": "Get whether to respond to interactions"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 404,
+      "line": 405,
       "type": "line",
       "content": "offset"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 426,
+      "line": 427,
       "type": "line",
       "content": "Initially no lines"
     },
     {
       "file": "crates/geyserite-core/src/entity/display.rs",
-      "line": 429,
+      "line": 430,
       "type": "line",
       "content": "Simulate setting line count"
     },
@@ -124750,6 +125452,168 @@
       "content": "Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/translator/level"
     },
     {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
+      "line": 1,
+      "type": "doc",
+      "content": "Shulker box block entity translator"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
+      "line": 3,
+      "type": "doc",
+      "content": "Ported from: org/geysermc/geyser/translator/level/block/entity/ShulkerBoxBlockEntityTranslator.java"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
+      "line": 4,
+      "type": "doc",
+      "content": "Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/level/block/entity/ShulkerBoxBlockEntityTranslator.java"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
+      "line": 6,
+      "type": "doc",
+      "content": "Translates shulker box block entity data from Java to Bedrock format."
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
+      "line": 7,
+      "type": "doc",
+      "content": "The main translation is setting the facing direction."
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
+      "line": 11,
+      "type": "doc",
+      "content": "Block face direction enum"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
+      "line": 13,
+      "type": "doc",
+      "content": "Ported from: org/geysermc/geyser/level/block/property/Direction.java"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
+      "line": 14,
+      "type": "doc",
+      "content": "The ordinal values match Java's Direction enum used in block states."
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
+      "line": 27,
+      "type": "doc",
+      "content": "Get facing from ordinal value"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
+      "line": 41,
+      "type": "doc",
+      "content": "Translator for shulker box block entities"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
+      "line": 43,
+      "type": "doc",
+      "content": "Implements RequiresBlockState since the facing direction comes from the block state."
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
+      "line": 47,
+      "type": "doc",
+      "content": "Extract the facing direction from a shulker box block state"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
+      "line": 49,
+      "type": "doc",
+      "content": "Shulker box block states encode the facing direction in the state value."
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
+      "line": 50,
+      "type": "doc",
+      "content": "The Java implementation uses `blockState.getValue(Properties.FACING).ordinal()`."
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
+      "line": 52,
+      "type": "doc",
+      "content": "Currently returns default UP facing as we don't have block state property"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
+      "line": 53,
+      "type": "doc",
+      "content": "parsing. When BlockRegistries is fully populated with block state data,"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
+      "line": 54,
+      "type": "doc",
+      "content": "this should parse the FACING property from the state."
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
+      "line": 56,
+      "type": "line",
+      "content": "Block state property parsing would go here when available:"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
+      "line": 57,
+      "type": "line",
+      "content": "let block_mapping = BlockRegistries::java_blocks().get(&block_state)?;"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
+      "line": 58,
+      "type": "line",
+      "content": "block_mapping.get_property(\"facing\")?.parse()"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
+      "line": 60,
+      "type": "line",
+      "content": "Default to UP which is the default shulker box placement direction"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
+      "line": 73,
+      "type": "line",
+      "content": "Set the facing direction from the block state"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
+      "line": 74,
+      "type": "line",
+      "content": "Bedrock uses a \"facing\" byte field with the same ordinal values as Java"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
+      "line": 97,
+      "type": "line",
+      "content": "Should have facing field"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
+      "line": 102,
+      "type": "line",
+      "content": "Default is UP (ordinal 1)"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
+      "line": 114,
+      "type": "line",
+      "content": "Even with Java NBT, the facing should be set from block state"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
+      "line": 120,
+      "type": "line",
+      "content": "Should still have facing field"
+    },
+    {
       "file": "crates/geyserite-core/src/translator/level/block/entity/piston.rs",
       "line": 1,
       "type": "doc",
@@ -125038,6 +125902,252 @@
       "content": "Check that required fields were added"
     },
     {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 1,
+      "type": "doc",
+      "content": "Banner block entity translator"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 3,
+      "type": "doc",
+      "content": "Ported from: org/geysermc/geyser/translator/level/block/entity/BannerBlockEntityTranslator.java"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 4,
+      "type": "doc",
+      "content": "Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/level/block/entity/BannerBlockEntityTranslator.java"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 6,
+      "type": "doc",
+      "content": "Translates banner block entity data from Java to Bedrock format."
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 7,
+      "type": "doc",
+      "content": "Handles banner patterns and base colors."
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 12,
+      "type": "doc",
+      "content": "Translator for banner block entities"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 14,
+      "type": "doc",
+      "content": "Implements RequiresBlockState since the base color comes from the block state."
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 18,
+      "type": "doc",
+      "content": "Extract the dye color from a banner block state"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 20,
+      "type": "doc",
+      "content": "Banner blocks encode their color in the block identifier (e.g., \"minecraft:white_banner\")."
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 21,
+      "type": "doc",
+      "content": "The Java implementation gets this from `BannerBlock.dyeColor()` by looking up the block"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 22,
+      "type": "doc",
+      "content": "type from the block state in the block registry."
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 24,
+      "type": "doc",
+      "content": "Currently returns None because the block registry doesn't yet provide block type"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 25,
+      "type": "doc",
+      "content": "information from state IDs. When BlockRegistries is fully populated with block"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 26,
+      "type": "doc",
+      "content": "type data, this should look up the block identifier and parse the color from it."
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 28,
+      "type": "doc",
+      "content": "Returns the dye color ordinal (0=white, 15=black), or None if not determinable."
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 30,
+      "type": "line",
+      "content": "Block registry lookup would go here when available:"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 31,
+      "type": "line",
+      "content": "let block_mapping = BlockRegistries::java_blocks().get(&block_state)?;"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 32,
+      "type": "line",
+      "content": "let identifier = &block_mapping.identifier;"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 33,
+      "type": "line",
+      "content": "parse_banner_color_from_identifier(identifier)"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 35,
+      "type": "line",
+      "content": "Currently returning None - Bedrock will use its default base color"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 48,
+      "type": "line",
+      "content": "Set base color from block state"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 49,
+      "type": "line",
+      "content": "In Java, banners get their base color from the block type (e.g., white_banner, red_banner)"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 50,
+      "type": "line",
+      "content": "Bedrock uses an integer Base field: 0 = white, 15 = black (inverted from Java's dye ordinal)"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 52,
+      "type": "line",
+      "content": "The Java implementation does: bedrockNbt.putInt(\"Base\", 15 - banner.dyeColor())"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 53,
+      "type": "line",
+      "content": "where dyeColor() returns the dye ordinal (0 for white, 15 for black)."
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 54,
+      "type": "line",
+      "content": "So Bedrock Base: 15 - 0 = 15 for white, 15 - 15 = 0 for black"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 59,
+      "type": "line",
+      "content": "If no Java NBT, nothing more to translate"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 65,
+      "type": "line",
+      "content": "Extract patterns from Java NBT"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 67,
+      "type": "line",
+      "content": "Get patterns list"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 70,
+      "type": "line",
+      "content": "Check if this is an ominous banner"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 72,
+      "type": "line",
+      "content": "Ominous banners are marked with Type=1 on Bedrock"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 73,
+      "type": "line",
+      "content": "Don't translate the patterns - Bedrock handles this specially"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 76,
+      "type": "line",
+      "content": "Convert regular patterns"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 85,
+      "type": "line",
+      "content": "Copy custom name if present"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 110,
+      "type": "line",
+      "content": "Should have no extra fields (just base fields from builder)"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 111,
+      "type": "line",
+      "content": "Base color might be added from block state"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 120,
+      "type": "line",
+      "content": "Create Java NBT with a creeper pattern"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 134,
+      "type": "line",
+      "content": "Should have Patterns field"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 144,
+      "type": "line",
+      "content": "Create the ominous banner pattern"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 172,
+      "type": "line",
+      "content": "Should have Type=1 for ominous banner, NOT Patterns"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/banner.rs",
+      "line": 196,
+      "type": "line",
+      "content": "Should have CustomName field"
+    },
+    {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
       "line": 1,
       "type": "doc",
@@ -125069,247 +126179,247 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 26,
+      "line": 32,
       "type": "doc",
       "content": "Convert Java protocol BlockEntityType to our core BlockEntityType"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 28,
+      "line": 34,
       "type": "doc",
       "content": "Java protocol enum ID -> Core BlockEntityType"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 79,
+      "line": 85,
       "type": "line",
       "content": "Types not in our enum (newer entries)"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 84,
+      "line": 90,
       "type": "doc",
       "content": "Java block entity types"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 86,
+      "line": 92,
       "type": "doc",
       "content": "Based on MCProtocolLib's BlockEntityType enum"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 140,
+      "line": 146,
       "type": "doc",
       "content": "Convert a numeric ID to a BlockEntityType"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 194,
+      "line": 200,
       "type": "doc",
       "content": "Get the Bedrock block entity ID string for this type"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 210,
+      "line": 216,
       "type": "line",
       "content": "Convert snake_case to PascalCase"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 211,
+      "line": 217,
       "type": "line",
       "content": "This is a static match since we know all variants at compile time"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 264,
+      "line": 270,
       "type": "doc",
       "content": "Trait for translating block entity data from Java to Bedrock"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 266,
+      "line": 272,
       "type": "doc",
       "content": "Translate the Java NBT to Bedrock NBT for this block entity"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 268,
+      "line": 274,
       "type": "doc",
       "content": "The bedrockNbt builder already has base fields (id, x, y, z)."
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 269,
+      "line": 275,
       "type": "doc",
       "content": "Implementations add type-specific fields."
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 278,
+      "line": 284,
       "type": "doc",
       "content": "Builder for block entity NBT data"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 280,
+      "line": 286,
       "type": "doc",
       "content": "Provides a simple interface for adding fields to block entity NBT."
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 282,
+      "line": 288,
       "type": "doc",
       "content": "The block entity ID (e.g., \"Chest\", \"Sign\")"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 284,
+      "line": 290,
       "type": "doc",
       "content": "X coordinate"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 286,
+      "line": 292,
       "type": "doc",
       "content": "Y coordinate"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 288,
+      "line": 294,
       "type": "doc",
       "content": "Z coordinate"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 290,
+      "line": 296,
       "type": "doc",
       "content": "Additional fields"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 294,
+      "line": 300,
       "type": "doc",
       "content": "Simple NBT value representation for block entity data"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 312,
+      "line": 318,
       "type": "doc",
       "content": "Create a new builder with the base fields"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 323,
+      "line": 329,
       "type": "doc",
       "content": "Add a byte field"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 328,
+      "line": 334,
       "type": "doc",
       "content": "Add a short field"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 333,
+      "line": 339,
       "type": "doc",
       "content": "Add an int field"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 338,
+      "line": 344,
       "type": "doc",
       "content": "Add a long field"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 343,
+      "line": 349,
       "type": "doc",
       "content": "Add a float field"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 348,
+      "line": 354,
       "type": "doc",
       "content": "Add a double field"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 353,
+      "line": 359,
       "type": "doc",
       "content": "Add a string field"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 358,
+      "line": 364,
       "type": "doc",
       "content": "Add a boolean field (stored as byte)"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 363,
+      "line": 369,
       "type": "doc",
       "content": "Add a list field"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 368,
+      "line": 374,
       "type": "doc",
       "content": "Add a compound field"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 373,
+      "line": 379,
       "type": "doc",
       "content": "Convert to nbtx::Value::Compound for serialization"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 377,
+      "line": 383,
       "type": "line",
       "content": "Add base fields"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 382,
+      "line": 388,
       "type": "line",
       "content": "Bedrock requires isMovable field"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 385,
+      "line": 391,
       "type": "line",
       "content": "Add additional fields"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 393,
+      "line": 399,
       "type": "doc",
       "content": "Serialize to Bedrock NBT bytes (network little-endian format)"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 399,
+      "line": 405,
       "type": "doc",
       "content": "Convert our NbtValue to nbtx::Value"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 423,
+      "line": 429,
       "type": "doc",
       "content": "Empty block entity translator - used for block entities that don't need special translation"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 433,
+      "line": 439,
       "type": "line",
       "content": "No additional fields needed"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/mod.rs",
-      "line": 437,
+      "line": 443,
       "type": "doc",
       "content": "Get the block entity translator for a given type"
     },
@@ -125954,6 +127064,252 @@
       "line": 211,
       "type": "line",
       "content": "Check that MouthMoving was set"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 1,
+      "type": "doc",
+      "content": "Campfire block entity translator"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 3,
+      "type": "doc",
+      "content": "Ported from: org/geysermc/geyser/translator/level/block/entity/CampfireBlockEntityTranslator.java"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 4,
+      "type": "doc",
+      "content": "Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/level/block/entity/CampfireBlockEntityTranslator.java"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 6,
+      "type": "doc",
+      "content": "Translates campfire block entity data from Java to Bedrock format."
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 7,
+      "type": "doc",
+      "content": "Campfires can hold up to 4 items being cooked."
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 11,
+      "type": "doc",
+      "content": "Translator for campfire block entities"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 13,
+      "type": "doc",
+      "content": "Campfires can have up to 4 items being cooked simultaneously."
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 14,
+      "type": "doc",
+      "content": "Java stores items in an \"Items\" list with slot indices 0-3."
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 15,
+      "type": "doc",
+      "content": "Bedrock uses separate fields \"Item1\" through \"Item4\"."
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 19,
+      "type": "doc",
+      "content": "Convert a Java item NBT tag to a Bedrock item NBT compound"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 21,
+      "type": "doc",
+      "content": "Java campfire items have:"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 22,
+      "type": "doc",
+      "content": "- id: String (e.g., \"minecraft:beef\")"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 23,
+      "type": "doc",
+      "content": "- count: Byte (usually 1)"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 24,
+      "type": "doc",
+      "content": "- Slot: Byte (0-3)"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 26,
+      "type": "doc",
+      "content": "Bedrock item format:"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 27,
+      "type": "doc",
+      "content": "- Name: String (Bedrock item ID, e.g., \"minecraft:beef\")"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 28,
+      "type": "doc",
+      "content": "- Count: Byte"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 29,
+      "type": "doc",
+      "content": "- Damage: Short (data value, 0 for most items)"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 33,
+      "type": "line",
+      "content": "Get the item ID"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 38,
+      "type": "line",
+      "content": "Get the count"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 48,
+      "type": "line",
+      "content": "Convert Java identifier to Bedrock"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 49,
+      "type": "line",
+      "content": "For most food items, the identifiers are the same"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 50,
+      "type": "line",
+      "content": "Some items need mapping (handled by item registry in full implementation)"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 62,
+      "type": "doc",
+      "content": "Convert a Java item identifier to Bedrock format"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 64,
+      "type": "doc",
+      "content": "Most food items have the same identifier on both platforms."
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 65,
+      "type": "doc",
+      "content": "This function handles the conversion, defaulting to the same ID if no mapping exists."
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 67,
+      "type": "line",
+      "content": "Most campfire-cookable items have the same ID"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 68,
+      "type": "line",
+      "content": "Items that can be cooked on campfires are typically foods like:"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 69,
+      "type": "line",
+      "content": "- Raw/cooked meats (beef, porkchop, chicken, mutton, rabbit, cod, salmon)"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 70,
+      "type": "line",
+      "content": "- Kelp"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 71,
+      "type": "line",
+      "content": "- Potato"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 73,
+      "type": "line",
+      "content": "These all have the same identifier on Java and Bedrock"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 84,
+      "type": "line",
+      "content": "If no Java NBT, nothing to translate"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 91,
+      "type": "line",
+      "content": "Get the Items list"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 95,
+      "type": "line",
+      "content": "Get the slot index"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 105,
+      "type": "line",
+      "content": "Java slots are 0-indexed, Bedrock uses \"Item1\" through \"Item4\""
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 146,
+      "type": "line",
+      "content": "Should have no item fields"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 160,
+      "type": "line",
+      "content": "Should have no item fields"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 177,
+      "type": "line",
+      "content": "Should have Item1 field"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 199,
+      "type": "line",
+      "content": "Should have Item1, Item3, Item4 fields (slot 0, 2, 3 -> bedrock 1, 3, 4)"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/campfire.rs",
+      "line": 217,
+      "type": "line",
+      "content": "Should have Name, Count, Damage"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/mod.rs",
@@ -128059,157 +129415,415 @@
       "file": "crates/geyserite-core/src/inventory/banner.rs",
       "line": 1,
       "type": "doc",
-      "content": "Banner pattern definitions"
+      "content": "Banner pattern and dye color definitions"
     },
     {
       "file": "crates/geyserite-core/src/inventory/banner.rs",
       "line": 3,
       "type": "doc",
-      "content": "Ported from: org/geysermc/geyser/inventory/item/BannerPattern.java"
+      "content": "Ported from:"
     },
     {
       "file": "crates/geyserite-core/src/inventory/banner.rs",
       "line": 4,
       "type": "doc",
-      "content": "Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/item/BannerPattern.java"
+      "content": "- org/geysermc/geyser/inventory/item/BannerPattern.java"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 5,
+      "type": "doc",
+      "content": "- org/geysermc/geyser/inventory/item/DyeColor.java"
     },
     {
       "file": "crates/geyserite-core/src/inventory/banner.rs",
       "line": 6,
       "type": "doc",
-      "content": "Maps banner patterns between Java and Bedrock editions."
+      "content": "- org/geysermc/geyser/item/type/BannerItem.java (helper functions)"
     },
     {
       "file": "crates/geyserite-core/src/inventory/banner.rs",
-      "line": 11,
+      "line": 8,
+      "type": "doc",
+      "content": "Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/inventory/item"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 10,
+      "type": "doc",
+      "content": "Maps banner patterns and dye colors between Java and Bedrock editions."
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 17,
       "type": "doc",
       "content": "Banner pattern enum"
     },
     {
       "file": "crates/geyserite-core/src/inventory/banner.rs",
-      "line": 13,
+      "line": 19,
       "type": "doc",
       "content": "Maps banner patterns between Java identifiers and Bedrock short codes."
     },
     {
       "file": "crates/geyserite-core/src/inventory/banner.rs",
-      "line": 63,
+      "line": 69,
       "type": "doc",
       "content": "Get the Java identifier for this pattern (e.g., \"minecraft:base\")"
     },
     {
       "file": "crates/geyserite-core/src/inventory/banner.rs",
-      "line": 112,
+      "line": 118,
       "type": "doc",
       "content": "Get the Bedrock identifier for this pattern (short code)"
     },
     {
       "file": "crates/geyserite-core/src/inventory/banner.rs",
-      "line": 161,
+      "line": 167,
       "type": "doc",
       "content": "Get the enum ordinal value"
     },
     {
       "file": "crates/geyserite-core/src/inventory/banner.rs",
-      "line": 166,
+      "line": 172,
       "type": "doc",
       "content": "Look up a pattern by its Java identifier"
     },
     {
       "file": "crates/geyserite-core/src/inventory/banner.rs",
-      "line": 171,
+      "line": 177,
       "type": "doc",
       "content": "Look up a pattern by its Bedrock identifier"
     },
     {
       "file": "crates/geyserite-core/src/inventory/banner.rs",
-      "line": 176,
+      "line": 182,
       "type": "doc",
       "content": "Get all patterns"
     },
     {
       "file": "crates/geyserite-core/src/inventory/banner.rs",
-      "line": 182,
+      "line": 188,
       "type": "doc",
       "content": "All banner patterns in order"
     },
     {
       "file": "crates/geyserite-core/src/inventory/banner.rs",
-      "line": 229,
+      "line": 235,
       "type": "doc",
       "content": "Mapping from Java identifier to pattern"
     },
     {
       "file": "crates/geyserite-core/src/inventory/banner.rs",
-      "line": 238,
+      "line": 244,
       "type": "doc",
       "content": "Mapping from Bedrock identifier to pattern"
     },
     {
       "file": "crates/geyserite-core/src/inventory/banner.rs",
-      "line": 247,
+      "line": 253,
       "type": "doc",
       "content": "Patterns that don't require an item in the loom pattern slot"
     },
     {
       "file": "crates/geyserite-core/src/inventory/banner.rs",
-      "line": 248,
+      "line": 254,
       "type": "doc",
       "content": "These can be selected just by clicking a button in Java"
     },
     {
       "file": "crates/geyserite-core/src/inventory/banner.rs",
-      "line": 250,
+      "line": 256,
       "type": "doc",
       "content": "Based on the `no_item_required` tag in Java's banner_pattern registry"
     },
     {
       "file": "crates/geyserite-core/src/inventory/banner.rs",
-      "line": 288,
+      "line": 294,
       "type": "doc",
       "content": "Get the loom button index for a pattern that doesn't require an item"
     },
     {
       "file": "crates/geyserite-core/src/inventory/banner.rs",
-      "line": 290,
+      "line": 296,
       "type": "doc",
       "content": "Returns the index that should be sent in ServerboundContainerButtonClickPacket"
     },
     {
       "file": "crates/geyserite-core/src/inventory/banner.rs",
-      "line": 291,
+      "line": 297,
       "type": "doc",
       "content": "when selecting this pattern in the loom."
     },
     {
       "file": "crates/geyserite-core/src/inventory/banner.rs",
-      "line": 295,
+      "line": 301,
       "type": "line",
       "content": "Find the index in the NO_ITEM_REQUIRED_PATTERNS list"
     },
     {
       "file": "crates/geyserite-core/src/inventory/banner.rs",
-      "line": 332,
+      "line": 308,
+      "type": "line",
+      "content": "============================================================================="
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 309,
+      "type": "line",
+      "content": "DyeColor"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 310,
+      "type": "line",
+      "content": "============================================================================="
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 312,
+      "type": "doc",
+      "content": "Dye colors used in Minecraft"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 314,
+      "type": "doc",
+      "content": "Ported from: org/geysermc/geyser/inventory/item/DyeColor.java"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 337,
+      "type": "doc",
+      "content": "Get the Java identifier for this color (e.g., \"white\", \"light_blue\")"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 359,
+      "type": "doc",
+      "content": "Get the ordinal value (0-15)"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 364,
+      "type": "doc",
+      "content": "Get DyeColor by ID"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 387,
+      "type": "doc",
+      "content": "Get DyeColor by Java identifier"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 411,
+      "type": "line",
+      "content": "============================================================================="
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 412,
+      "type": "line",
+      "content": "Ominous Banner Detection & Pattern Conversion"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 413,
+      "type": "line",
+      "content": "============================================================================="
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 415,
+      "type": "doc",
+      "content": "The pattern for an ominous banner (raid banner)"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 417,
+      "type": "doc",
+      "content": "Ported from: org/geysermc/geyser/item/type/BannerItem.java"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 429,
+      "type": "doc",
+      "content": "Check if a list of block entity pattern NBT represents an ominous banner"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 431,
+      "type": "doc",
+      "content": "Ported from: BannerItem.isOminous(List<NbtMap>)"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 440,
+      "type": "line",
+      "content": "Check color"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 449,
+      "type": "line",
+      "content": "Check pattern - strip \"minecraft:\" prefix if present"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 469,
+      "type": "doc",
+      "content": "Convert Java banner pattern NBT to Bedrock format"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 471,
+      "type": "doc",
+      "content": "Ported from: BannerItem.convertBannerPattern(List<NbtMap>)"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 473,
+      "type": "doc",
+      "content": "Takes a list of (pattern_id, color_id) tuples from Java NBT and returns"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 474,
+      "type": "doc",
+      "content": "Bedrock NBT format."
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 479,
+      "type": "line",
+      "content": "Get Bedrock pattern identifier"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 480,
+      "type": "line",
+      "content": "Strip \"minecraft:\" prefix if present for lookup"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 491,
+      "type": "line",
+      "content": "Skip unknown patterns"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 494,
+      "type": "line",
+      "content": "Get color (Bedrock uses inverted color: 15 - ordinal)"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 498,
+      "type": "line",
+      "content": "Skip unknown colors"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 501,
+      "type": "line",
+      "content": "Build the pattern compound"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 513,
+      "type": "doc",
+      "content": "Convert banner patterns from nbtx::Value format to Bedrock format"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 515,
+      "type": "doc",
+      "content": "This is a convenience function that extracts pattern data from parsed NBT"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 529,
+      "type": "line",
+      "content": "Strip \"minecraft:\" prefix if present for lookup"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 562,
+      "type": "doc",
+      "content": "Check if nbtx::Value patterns represent an ominous banner"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 580,
+      "type": "line",
+      "content": "Check color"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 589,
+      "type": "line",
+      "content": "Check pattern"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 645,
       "type": "line",
       "content": "First pattern in no_item_required list"
     },
     {
       "file": "crates/geyserite-core/src/inventory/banner.rs",
-      "line": 334,
+      "line": 647,
       "type": "line",
       "content": "Second pattern"
     },
     {
       "file": "crates/geyserite-core/src/inventory/banner.rs",
-      "line": 336,
+      "line": 649,
       "type": "line",
       "content": "Last pattern in list"
     },
     {
       "file": "crates/geyserite-core/src/inventory/banner.rs",
-      "line": 338,
+      "line": 651,
       "type": "line",
       "content": "Pattern that requires an item (not in list)"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 705,
+      "type": "line",
+      "content": "Wrong color should fail"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 707,
+      "type": "line",
+      "content": "Wrong color"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 718,
+      "type": "line",
+      "content": "Wrong length should fail"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 734,
+      "type": "line",
+      "content": "Check the compound structure"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 740,
+      "type": "line",
+      "content": "Creeper bedrock ID"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/banner.rs",
+      "line": 741,
+      "type": "line",
+      "content": "15 - 15 (black) = 0"
     },
     {
       "file": "crates/geyserite-core/src/inventory/mod.rs",
@@ -155921,115 +157535,79 @@
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 18,
-      "type": "doc",
-      "content": "Microsoft device code for user authentication"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/pending_auth.rs",
       "line": 20,
-      "type": "doc",
-      "content": "Based on the OAuth 2.0 device authorization grant response."
-    },
-    {
-      "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 23,
-      "type": "doc",
-      "content": "The user code to display to the user"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 25,
-      "type": "doc",
-      "content": "The verification URI (e.g., \"https://microsoft.com/link\")"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 27,
-      "type": "doc",
-      "content": "The device code used for polling"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 29,
-      "type": "doc",
-      "content": "Polling interval in seconds"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 31,
-      "type": "doc",
-      "content": "Expiry time in seconds"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 35,
       "type": "doc",
       "content": "Authentication result after successful Microsoft login"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 38,
+      "line": 23,
       "type": "doc",
-      "content": "Minecraft access token"
+      "content": "The JavaAuthManager containing all tokens"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 40,
+      "line": 25,
+      "type": "doc",
+      "content": "Minecraft access token (for convenience)"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/pending_auth.rs",
+      "line": 27,
       "type": "doc",
       "content": "Minecraft username"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 42,
+      "line": 29,
       "type": "doc",
-      "content": "Minecraft UUID"
+      "content": "Minecraft UUID (dashed format)"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 44,
+      "line": 31,
       "type": "doc",
-      "content": "Xbox User ID (XUID)"
+      "content": "Xbox User ID (XUID) - derived from session"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 48,
+      "line": 35,
       "type": "doc",
       "content": "Authentication task state"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 51,
+      "line": 38,
       "type": "doc",
       "content": "Waiting for device code"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 53,
+      "line": 40,
       "type": "doc",
       "content": "Device code received, waiting for user to authenticate"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 55,
+      "line": 42,
       "type": "doc",
       "content": "Polling for token"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 57,
+      "line": 44,
       "type": "doc",
       "content": "Authentication completed successfully"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 59,
+      "line": 46,
       "type": "doc",
       "content": "Authentication failed"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 61,
+      "line": 48,
       "type": "doc",
       "content": "Task was cancelled"
     },
@@ -156101,271 +157679,265 @@
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 118,
+      "line": 111,
       "type": "doc",
       "content": "Set the device code (transitions from Pending to WaitingForUser)"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 123,
+      "line": 116,
       "type": "doc",
       "content": "Set to polling state"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 128,
+      "line": 121,
       "type": "doc",
       "content": "Complete the authentication"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 133,
+      "line": 126,
       "type": "doc",
       "content": "Fail the authentication"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 138,
+      "line": 131,
       "type": "doc",
       "content": "Cancel the authentication"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 146,
+      "line": 139,
       "type": "doc",
       "content": "Reset a running flow"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 152,
+      "line": 145,
       "type": "doc",
       "content": "Set the cancellation channel"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 157,
+      "line": 150,
       "type": "doc",
       "content": "Check if authentication is complete"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 162,
+      "line": 155,
       "type": "doc",
       "content": "Get the authentication result if complete"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 170,
+      "line": 163,
       "type": "doc",
       "content": "Perform the Microsoft login flow"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 172,
+      "line": 165,
+      "type": "doc",
+      "content": "Ported from: PendingMicrosoftAuthentication.AuthenticationTask.performLoginAttempt()"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/pending_auth.rs",
+      "line": 167,
       "type": "doc",
       "content": "This spawns an async task that:"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 173,
+      "line": 168,
       "type": "doc",
       "content": "1. Requests a device code from Microsoft"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 174,
+      "line": 169,
       "type": "doc",
       "content": "2. Updates state to WaitingForUser with the device code"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 175,
+      "line": 170,
       "type": "doc",
       "content": "3. Polls for the token"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 176,
+      "line": 171,
       "type": "doc",
       "content": "4. Completes the Xbox Live -> XSTS -> Minecraft flow"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 177,
+      "line": 172,
       "type": "doc",
       "content": "5. Updates state to Completed or Failed"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 179,
+      "line": 174,
       "type": "doc",
       "content": "Returns a future that can be awaited for the result."
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 186,
+      "line": 181,
       "type": "line",
-      "content": "Step 1: Request device code"
+      "content": "Use the authenticate_device_code function which matches how Geyser uses MinecraftAuth"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 189,
+      "line": 185,
       "type": "line",
       "content": "Update state with device code"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 198,
+      "line": 192,
       "type": "line",
-      "content": "Step 2: Poll for token"
+      "content": "Extract the profile info before moving auth_manager"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 210,
-      "type": "line",
-      "content": "Check if cancelled"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 227,
-      "type": "line",
-      "content": "Steps 3-6: Complete authentication"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 257,
+      "line": 226,
       "type": "doc",
       "content": "Pending Microsoft authentication cache"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 259,
+      "line": 228,
+      "type": "doc",
+      "content": "Ported from: org/geysermc/geyser/session/PendingMicrosoftAuthentication.java"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/pending_auth.rs",
+      "line": 230,
       "type": "doc",
       "content": "Stores authentication tasks by XUID, allowing users to disconnect"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 260,
+      "line": 231,
       "type": "doc",
       "content": "and reconnect while their authentication is pending."
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 262,
+      "line": 233,
       "type": "doc",
       "content": "Timeout in seconds for authentication tasks"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 264,
+      "line": 235,
       "type": "doc",
       "content": "Cache of authentication tasks by user key (XUID)"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 266,
+      "line": 237,
       "type": "doc",
       "content": "Whether to store server information (for GeyserConnect)"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 271,
+      "line": 242,
       "type": "doc",
       "content": "Create a new pending authentication cache"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 280,
+      "line": 251,
       "type": "doc",
       "content": "Get an existing task by user key (XUID)"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 286,
+      "line": 257,
       "type": "doc",
       "content": "Get or create a task for the given user key (XUID)"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 288,
+      "line": 259,
       "type": "line",
       "content": "First check if we have an existing non-expired task"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 298,
+      "line": 269,
       "type": "line",
       "content": "Create new task"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 309,
+      "line": 280,
       "type": "doc",
       "content": "Remove a task (cleanup)"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 318,
+      "line": 289,
       "type": "doc",
       "content": "Clean up expired tasks"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 332,
+      "line": 303,
       "type": "doc",
       "content": "Enable storing server information (for GeyserConnect)"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 337,
+      "line": 308,
       "type": "doc",
       "content": "Check if server information storage is enabled"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 342,
+      "line": 313,
       "type": "doc",
       "content": "Get the timeout in seconds"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 350,
+      "line": 321,
       "type": "line",
       "content": "Default timeout of 120 seconds (2 minutes)"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 372,
+      "line": 343,
       "type": "line",
       "content": "Set device code"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 383,
+      "line": 355,
       "type": "line",
       "content": "Set polling"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 387,
-      "type": "line",
-      "content": "Complete"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 403,
+      "line": 364,
       "type": "line",
       "content": "Get or create should create a new task"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 407,
+      "line": 368,
       "type": "line",
       "content": "Get or create again should return same task"
     },
     {
       "file": "crates/geyserite-core/src/session/pending_auth.rs",
-      "line": 411,
+      "line": 372,
       "type": "line",
       "content": "Remove task"
     },
@@ -156389,7 +157961,13 @@
     },
     {
       "file": "crates/geyserite-core/src/session/mod.rs",
-      "line": 19,
+      "line": 17,
+      "type": "line",
+      "content": "MsaDeviceCode is now in auth::microsoft"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/mod.rs",
+      "line": 21,
       "type": "line",
       "content": "Re-export dialog types for convenience"
     }

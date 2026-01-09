@@ -1,16 +1,16 @@
 ================================================================================
 GEYSERITE COMMENT EXTRACTION REPORT
 ================================================================================
-Generated: 2026-01-08T21:48:34.877Z
+Generated: 2026-01-09T08:35:13.792Z
 
 STATISTICS:
 ----------------------------------------
-Files scanned:        677
-Files with comments:  635
-Total comments:       26064
-  - Line comments:    8494
+Files scanned:        680
+Files with comments:  638
+Total comments:       26327
+  - Line comments:    8634
   - Block comments:   1
-  - Doc comments:     17569
+  - Doc comments:     17692
 
 ================================================================================
 COMMENTS BY FILE
@@ -8239,87 +8239,195 @@ FILE: crates/geyserite-core/src/auth/client_data.rs
 
 --------------------------------------------------------------------------------
 FILE: crates/geyserite-core/src/auth/microsoft.rs
-      (74 comments)
+      (182 comments)
 --------------------------------------------------------------------------------
 
   [L   1] DOC  : Microsoft OAuth authentication for Minecraft Java Edition
-  [L   3] DOC  : Ported from: org/geysermc/geyser/util/LoginEncryptionUtils.java (auth flow)
-  [L   4] DOC  : Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/LoginEncryptionUtils.java
-  [L   6] DOC  : Note: Geyser Java uses the external MinecraftAuth library. This Rust implementation
-  [L   7] DOC  : follows the same Microsoft Authentication Scheme documented at:
-  [L   8] DOC  : - https://wiki.vg/Microsoft_Authentication_Scheme
-  [L   9] DOC  : - https://minecraft.wiki/w/Microsoft_authentication
-  [L  11] DOC  : Implements the Microsoft Authentication Scheme for Minecraft:
-  [L  12] DOC  : 1. Microsoft OAuth device code flow
-  [L  13] DOC  : 2. Xbox Live token exchange
-  [L  14] DOC  : 3. XSTS token exchange
-  [L  15] DOC  : 4. Minecraft token exchange
-  [L  16] DOC  : 5. Minecraft profile fetch
-  [L  23] DOC  : Geyser's registered Microsoft Azure application client ID
-  [L  26] DOC  : Microsoft OAuth tenant for consumer accounts (required for Xbox Live)
-  [L  29] DOC  : Scope for Xbox Live authentication (required)
-  [L  32] DOC  : Scope without offline access
-  [L  35] DOC  : Microsoft device code endpoint
-  [L  43] DOC  : Microsoft token endpoint
-  [L  51] DOC  : Xbox Live authentication endpoint
-  [L  54] DOC  : XSTS token endpoint
-  [L  57] DOC  : Minecraft authentication endpoint
-  [L  61] DOC  : Minecraft profile endpoint
-  [L  64] DOC  : Minecraft entitlements endpoint (game ownership check)
-  [L  68] DOC  : Microsoft authentication errors
-  [L 111] DOC  : Device code response from Microsoft
-  [L 122] DOC  : Token response from Microsoft
-  [L 133] DOC  : Error response from Microsoft token endpoint
-  [L 141] DOC  : Xbox Live authentication request
-  [L 158] DOC  : Xbox Live authentication response
-  [L 176] DOC  : XSTS authentication request
-  [L 192] DOC  : XSTS error response
-  [L 201] DOC  : Minecraft authentication request
-  [L 208] DOC  : Minecraft authentication response
-  [L 217] DOC  : Minecraft profile response
-  [L 244] DOC  : Complete authentication result
-  [L 247] DOC  : Minecraft access token
-  [L 249] DOC  : Minecraft username
-  [L 251] DOC  : Minecraft UUID (without dashes)
-  [L 253] DOC  : Xbox User Hash
-  [L 255] DOC  : XSTS token (for potential future use)
-  [L 257] DOC  : Refresh token (if offline_access was requested)
-  [L 259] DOC  : Token expiry in seconds
-  [L 263] DOC  : Microsoft authentication client
-  [L 270] DOC  : Create a new Microsoft auth client with default (Geyser) client ID
-  [L 275] DOC  : Create a new Microsoft auth client with custom client ID
-  [L 285] DOC  : Step 1: Request device code for user authentication
-  [L 315] DOC  : Step 2: Poll for Microsoft access token
-  [L 352] DOC  : Step 3: Exchange Microsoft access token for Xbox Live token
-  [L 384] DOC  : Step 4: Exchange Xbox Live token for XSTS token
-  [L 408] LINE : Try to parse XSTS-specific error
-  [L 418] DOC  : Step 5: Exchange XSTS token for Minecraft access token
-  [L 445] DOC  : Step 6: Get Minecraft profile
-  [L 469] DOC  : Complete authentication flow from Microsoft access token
-  [L 474] LINE : Step 3: Xbox Live
-  [L 483] LINE : Step 4: XSTS
-  [L 486] LINE : Step 5: Minecraft
-  [L 491] LINE : Step 6: Profile
-  [L 505] DOC  : Run complete device code authentication flow
-  [L 507] DOC  : This is the main entry point for authentication. It:
-  [L 508] DOC  : 1. Requests a device code
-  [L 509] DOC  : 2. Polls for the Microsoft token
-  [L 510] DOC  : 3. Exchanges for Xbox Live token
-  [L 511] DOC  : 4. Exchanges for XSTS token
-  [L 512] DOC  : 5. Exchanges for Minecraft token
-  [L 513] DOC  : 6. Fetches the Minecraft profile
-  [L 515] DOC  : The callback is called with the device code info so the user can be shown
-  [L 516] DOC  : the verification URL and user code.
-  [L 526] LINE : Step 1: Request device code
-  [L 529] LINE : Call the callback with device code info
-  [L 532] LINE : Step 2: Poll for token
-  [L 551] LINE : Steps 3-6: Complete authentication
-  [L 555] DOC  : Refresh an existing token using refresh token
-  [L 591] DOC  : Get a human-readable error message for XSTS error codes
+  [L   3] DOC  : Ported from: net/raphimc/minecraftauth/
+  [L   4] DOC  : Link: https://github.com/RaphiMC/MinecraftAuth
+  [L   6] DOC  : This module ports the MinecraftAuth library architecture:
+  [L   7] DOC  : - Expirable trait for tokens with expiry
+  [L   8] DOC  : - Holder<T> for lazy token refresh
+  [L   9] DOC  : - MSA, XBL, XSTS, and Minecraft token types
+  [L  10] DOC  : - JavaAuthManager for coordinated token management
+  [L  12] DOC  : Flow (for non-title client IDs like Geyser's):
+  [L  13] DOC  : 1. MSA OAuth device code → MsaToken
+  [L  14] DOC  : 2. XBL User authenticate → XblUserToken
+  [L  15] DOC  : 3. XSTS authorize → XblXstsToken
+  [L  16] DOC  : 4. Minecraft launcher login → MinecraftToken
+  [L  17] DOC  : 5. Minecraft profile → MinecraftProfile
+  [L  26] LINE : =============================================================================
+  [L  27] LINE : Constants - Ported from MsaConstants.java and XblConstants.java
+  [L  28] LINE : =============================================================================
+  [L  30] DOC  : Geyser's registered Microsoft Azure application client ID
+  [L  31] DOC  : From: GeyserImpl.OAUTH_CONFIG
+  [L  34] DOC  : Microsoft OAuth tenant for consumer accounts
+  [L  37] DOC  : Scope for Xbox Live authentication with offline access
+  [L  38] DOC  : From: MsaConstants.SCOPE_OFFLINE_ACCESS
+  [L  41] DOC  : Scope without offline access
+  [L  42] DOC  : From: MsaConstants.SCOPE_NO_OFFLINE_ACCESS
+  [L  45] DOC  : XBL authentication relying party
+  [L  46] DOC  : From: XblConstants.XBL_AUTH_RELYING_PARTY
+  [L  49] DOC  : Java XSTS relying party
+  [L  50] DOC  : From: XblConstants.JAVA_XSTS_RELYING_PARTY
+  [L  53] LINE : =============================================================================
+  [L  54] LINE : Errors
+  [L  55] LINE : =============================================================================
+  [L  57] DOC  : Microsoft authentication errors
+  [L 106] LINE : =============================================================================
+  [L 107] LINE : Expirable trait - Ported from util/Expirable.java
+  [L 108] LINE : =============================================================================
+  [L 110] DOC  : Trait for tokens that can expire
+  [L 111] DOC  : Ported from: net/raphimc/minecraftauth/util/Expirable.java
+  [L 113] DOC  : Get the expiry time in milliseconds since UNIX epoch
+  [L 116] DOC  : Check if this token is expired
+  [L 126] LINE : =============================================================================
+  [L 127] LINE : Holder<T> - Ported from util/holder/Holder.java
+  [L 128] LINE : =============================================================================
+  [L 130] DOC  : A thread-safe holder for an expirable value that can be refreshed as needed.
+  [L 131] DOC  : Ported from: net/raphimc/minecraftauth/util/holder/Holder.java
+  [L 138] DOC  : Create a new holder with a refresh function
+  [L 149] DOC  : Returns the currently cached value without validation or refresh
+  [L 154] DOC  : Checks if the holder currently has a non-null value
+  [L 159] DOC  : Checks if the currently cached value is None or expired
+  [L 167] DOC  : Returns the up-to-date value, refreshing if necessary
+  [L 174] DOC  : Refreshes the value if it is None or expired
+  [L 184] DOC  : Forces a refresh of the value
+  [L 191] DOC  : Set the value directly (for initialization)
+  [L 197] LINE : =============================================================================
+  [L 198] LINE : MSA Types - Ported from msa/model/
+  [L 199] LINE : =============================================================================
+  [L 201] DOC  : MSA application configuration
+  [L 202] DOC  : Ported from: net/raphimc/minecraftauth/msa/model/MsaApplicationConfig.java
+  [L 221] DOC  : Returns true if this is a "title" client ID (hex format, not UUID)
+  [L 222] DOC  : Title client IDs use SISU authentication flow
+  [L 224] LINE : Title client IDs are hex strings like "00000000402b5328"
+  [L 225] LINE : Regular client IDs are UUIDs like "204cefd1-4818-4de1-b98d-513fae875d88"
+  [L 239] DOC  : MSA token
+  [L 240] DOC  : Ported from: net/raphimc/minecraftauth/msa/model/MsaToken.java
+  [L 254] DOC  : MSA device code for user authentication
+  [L 255] DOC  : Ported from: net/raphimc/minecraftauth/msa/model/MsaDeviceCode.java
+  [L 266] LINE : =============================================================================
+  [L 267] LINE : XBL Types - Ported from xbl/model/
+  [L 268] LINE : =============================================================================
+  [L 270] DOC  : XBL User Token
+  [L 271] DOC  : Ported from: net/raphimc/minecraftauth/xbl/model/XblUserToken.java
+  [L 285] DOC  : XBL XSTS Token
+  [L 286] DOC  : Ported from: net/raphimc/minecraftauth/xbl/model/XblXstsToken.java
+  [L 301] DOC  : Get the authorization header value
+  [L 302] DOC  : Ported from: XblXstsToken.getAuthorizationHeader()
+  [L 308] DOC  : XBL Device Token (optional, for enhanced auth)
+  [L 309] DOC  : Ported from: net/raphimc/minecraftauth/xbl/model/XblDeviceToken.java
+  [L 323] LINE : =============================================================================
+  [L 324] LINE : Minecraft Types - Ported from java/model/
+  [L 325] LINE : =============================================================================
+  [L 327] DOC  : Minecraft Token
+  [L 328] DOC  : Ported from: net/raphimc/minecraftauth/java/model/MinecraftToken.java
+  [L 344] DOC  : Get the authorization header value
+  [L 345] DOC  : Ported from: MinecraftToken.getAuthorizationHeader()
+  [L 351] DOC  : Minecraft Profile
+  [L 352] DOC  : Ported from: net/raphimc/minecraftauth/java/model/MinecraftProfile.java
+  [L 361] LINE : Profile never expires
+  [L 366] LINE : =============================================================================
+  [L 367] LINE : API Response Types
+  [L 368] LINE : =============================================================================
+  [L 370] DOC  : Error response from Microsoft token endpoint
+  [L 378] DOC  : XBL API response
+  [L 397] DOC  : XSTS error response
+  [L 407] DOC  : Minecraft auth API response
+  [L 415] DOC  : Minecraft profile API response (raw from API)
+  [L 422] LINE : =============================================================================
+  [L 423] LINE : Request Types - Ported from request classes
+  [L 424] LINE : =============================================================================
+  [L 426] DOC  : XBL User Authenticate request body
+  [L 427] DOC  : Ported from: net/raphimc/minecraftauth/xbl/request/XblUserAuthenticateRequest.java
+  [L 444] DOC  : XSTS Authorize request body
+  [L 445] DOC  : Ported from: net/raphimc/minecraftauth/xbl/request/XblXstsAuthorizeRequest.java
+  [L 465] DOC  : Minecraft Launcher Login request body
+  [L 466] DOC  : Ported from: net/raphimc/minecraftauth/java/request/MinecraftLauncherLoginRequest.java
+  [L 473] LINE : =============================================================================
+  [L 474] LINE : HTTP Client - Authentication requests
+  [L 475] LINE : =============================================================================
+  [L 477] DOC  : Microsoft authentication HTTP client
+  [L 492] DOC  : Create a new client with the given application config
+  [L 501] DOC  : Create a new client with Geyser's default config
+  [L 523] DOC  : Request device code for user authentication
+  [L 524] DOC  : Ported from: DeviceCodeMsaAuthService
+  [L 548] DOC  : Poll for Microsoft access token
+  [L 602] DOC  : Refresh an MSA token
+  [L 603] DOC  : Ported from: MsaRefreshTokenRequest
+  [L 654] DOC  : Authenticate with Xbox Live
+  [L 655] DOC  : Ported from: net/raphimc/minecraftauth/xbl/request/XblUserAuthenticateRequest.java
+  [L 660] LINE : For non-title client IDs (like Geyser's UUID-format ID), use "d=" prefix
+  [L 661] LINE : For title client IDs (hex format), use "t=" prefix
+  [L 701] LINE : Parse NotAfter timestamp
+  [L 713] DOC  : Authorize XSTS token
+  [L 714] DOC  : Ported from: net/raphimc/minecraftauth/xbl/request/XblXstsAuthorizeRequest.java
+  [L 725] LINE : Not used for non-title client IDs
+  [L 742] LINE : Try to parse XSTS-specific error
+  [L 757] LINE : Parse NotAfter timestamp
+  [L 769] DOC  : Login to Minecraft services
+  [L 770] DOC  : Ported from: net/raphimc/minecraftauth/java/request/MinecraftLauncherLoginRequest.java
+  [L 807] DOC  : Get Minecraft profile
+  [L 808] DOC  : Ported from: net/raphimc/minecraftauth/java/request/MinecraftProfileRequest.java
+  [L 831] LINE : Parse UUID - Minecraft API returns undashed UUIDs
+  [L 833] LINE : Add dashes to undashed UUID: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+  [L 855] LINE : =============================================================================
+  [L 856] LINE : JavaAuthManager - Ported from java/JavaAuthManager.java
+  [L 857] LINE : =============================================================================
+  [L 859] DOC  : High-level authentication manager for Minecraft Java Edition
+  [L 860] DOC  : Ported from: net/raphimc/minecraftauth/java/JavaAuthManager.java
+  [L 862] DOC  : Manages the full token chain:
+  [L 863] DOC  : MSA → XBL User → XSTS → Minecraft Token → Minecraft Profile
+  [L 865] DOC  : For Geyser's use case (non-title client ID), the flow is:
+  [L 866] DOC  : 1. MSA device code login
+  [L 867] DOC  : 2. XBL user authenticate (direct, not SISU)
+  [L 868] DOC  : 3. XSTS authorize (without device token is OK)
+  [L 869] DOC  : 4. Minecraft launcher login
+  [L 870] DOC  : 5. Minecraft profile fetch
+  [L 882] DOC  : Create a new auth manager from an MSA token
+  [L 894] DOC  : Get the MSA token
+  [L 899] DOC  : Get the XBL user token (if authenticated)
+  [L 904] DOC  : Get the XSTS token (if authenticated)
+  [L 909] DOC  : Get the Minecraft token (if authenticated)
+  [L 914] DOC  : Get the Minecraft profile (if fetched)
+  [L 919] DOC  : Refresh MSA token if expired
+  [L 923] LINE : Clear dependent tokens
+  [L 931] DOC  : Refresh XBL user token if expired
+  [L 933] LINE : Ensure MSA token is fresh
+  [L 938] LINE : Clear dependent tokens
+  [L 945] DOC  : Refresh XSTS token if expired
+  [L 947] LINE : Ensure XBL user token is fresh
+  [L 956] LINE : Clear dependent token
+  [L 962] DOC  : Refresh Minecraft token if expired
+  [L 964] LINE : Ensure XSTS token is fresh
+  [L 977] DOC  : Refresh Minecraft profile
+  [L 981] LINE : Ensure Minecraft token is fresh
+  [L 984] LINE : Profile doesn't expire, but we need the token to be fresh
+  [L 995] DOC  : Get up-to-date Minecraft token (refreshing if needed)
+  [L1000] DOC  : Get up-to-date Minecraft profile (refreshing if needed)
+  [L1006] LINE : =============================================================================
+  [L1007] LINE : Convenience functions
+  [L1008] LINE : =============================================================================
+  [L1010] DOC  : Run complete device code authentication flow
+  [L1012] DOC  : This matches how Geyser uses MinecraftAuth in PendingMicrosoftAuthentication.java:
+  [L1013] DOC  : 1. Create DeviceCodeMsaAuthService
+  [L1014] DOC  : 2. Call acquireToken() to get MSA token
+  [L1015] DOC  : 3. Create JavaAuthManager with the MSA token
+  [L1016] DOC  : 4. Call getMinecraftToken().refresh() and getMinecraftProfile().refresh()
+  [L1036] LINE : Step 1: Request device code
+  [L1040] LINE : Step 2: Poll for MSA token
+  [L1059] LINE : Step 3: Create JavaAuthManager and preload tokens
+  [L1067] DOC  : Get a human-readable error message for XSTS error codes
+  [L1086] LINE : Geyser's client ID is UUID format (not a title client ID)
+  [L1090] LINE : Title client IDs are hex format
+  [L1124] LINE : Expired token
+  [L1132] LINE : Valid token
+  [L1134] LINE : 1 hour from now
 
 --------------------------------------------------------------------------------
 FILE: crates/geyserite-core/src/auth/mod.rs
-      (9 comments)
+      (15 comments)
 --------------------------------------------------------------------------------
 
   [L   1] DOC  : Authentication module for Bedrock client login and Java server connection
@@ -8331,6 +8439,12 @@ FILE: crates/geyserite-core/src/auth/mod.rs
   [L   9] DOC  : - Extracting client data (skin, device info)
   [L  10] DOC  : - Xbox Live token validation (when online mode is enabled)
   [L  11] DOC  : - Microsoft OAuth for Java server authentication
+  [L  23] LINE : Core types
+  [L  25] LINE : Token types
+  [L  28] LINE : High-level auth manager
+  [L  30] LINE : Traits
+  [L  32] LINE : Functions
+  [L  34] LINE : Constants
 
 --------------------------------------------------------------------------------
 FILE: crates/geyserite-core/src/bootstrap.rs
@@ -8651,7 +8765,7 @@ FILE: crates/geyserite-core/src/entity/ambient.rs
 
 --------------------------------------------------------------------------------
 FILE: crates/geyserite-core/src/entity/animal.rs
-      (69 comments)
+      (71 comments)
 --------------------------------------------------------------------------------
 
   [L   1] DOC  : Animal entity - animals that can be fed and bred
@@ -8714,15 +8828,17 @@ FILE: crates/geyserite-core/src/entity/animal.rs
   [L 164] LINE : torchflower_seeds
   [L 168] DOC  : Test animal-specific interaction
   [L 181] DOC  : Handle animal-specific interaction
-  [L 189] LINE : Feed the animal
-  [L 191] LINE : Baby animal grows faster
-  [L 195] LINE : Adult animal enters love mode
-  [L 202] DOC  : Play the baby animal feed event
-  [L 231] LINE : Animals can be leashed
-  [L 287] LINE : Check leash first (from mob)
-  [L 292] LINE : Get item in hand
-  [L 300] LINE : Check animal-specific interactions (feed)
-  [L 306] LINE : Fall back to mob interaction (name tag, leash)
+  [L 182] LINE : TODO: Wire up to entity interaction system
+  [L 190] LINE : Feed the animal
+  [L 192] LINE : Baby animal grows faster
+  [L 196] LINE : Adult animal enters love mode
+  [L 203] DOC  : Play the baby animal feed event
+  [L 204] LINE : Called by animal_interact
+  [L 233] LINE : Animals can be leashed
+  [L 289] LINE : Check leash first (from mob)
+  [L 294] LINE : Get item in hand
+  [L 302] LINE : Check animal-specific interactions (feed)
+  [L 308] LINE : Fall back to mob interaction (name tag, leash)
 
 --------------------------------------------------------------------------------
 FILE: crates/geyserite-core/src/entity/area_effect_cloud.rs
@@ -9309,7 +9425,7 @@ FILE: crates/geyserite-core/src/entity/definitions.rs
 
 --------------------------------------------------------------------------------
 FILE: crates/geyserite-core/src/entity/display.rs
-      (73 comments)
+      (74 comments)
 --------------------------------------------------------------------------------
 
   [L   1] DOC  : Display entity implementations
@@ -9343,48 +9459,49 @@ FILE: crates/geyserite-core/src/entity/display.rs
   [L 101] DOC  : Number of lines in the text
   [L 103] DOC  : The rendered text
   [L 105] DOC  : Position offset for this entity definition
-  [L 110] DOC  : Create a new text display entity
-  [L 141] DOC  : Get the base entity reference
-  [L 146] DOC  : Get the base display entity reference
-  [L 151] DOC  : Calculate the Y offset based on line count
-  [L 153] DOC  : In Java Edition, multi-line text displays are centered vertically.
-  [L 162] DOC  : Set the display text
-  [L 164] DOC  : Based on TextDisplayEntity.setText()
-  [L 166] LINE : Convert the text for Bedrock display
-  [L 170] LINE : Calculate line count
-  [L 175] LINE : If line count changed, we need to update position
-  [L 177] LINE : Position update would be handled by the caller
-  [L 181] DOC  : Get the current text
-  [L 186] DOC  : Get the line count
-  [L 191] DOC  : Spawn the text display entity on Bedrock
-  [L 193] DOC  : Sends an armor stand with specific metadata to display floating text.
-  [L 200] LINE : Build metadata for the armor stand
-  [L 202] LINE : Nametag (the text display)
-  [L 203] LINE : EntityDataTypes.NAME = 4
-  [L 205] LINE : Scale to 0 to hide the armor stand model
-  [L 206] LINE : EntityDataTypes.SCALE = 39
-  [L 208] LINE : Set ALWAYS_SHOW_NAME flag
-  [L 213] LINE : Text displays use armor stands on Bedrock
-  [L 254] DOC  : Interaction entity
-  [L 256] DOC  : Ported from: org/geysermc/geyser/entity/type/InteractionEntity.java
-  [L 258] DOC  : Interaction entities are invisible hitboxes that can be interacted with.
-  [L 259] DOC  : On Bedrock, we render them as invisible armor stands.
-  [L 261] DOC  : Base entity data
-  [L 263] DOC  : Java entity ID
-  [L 265] DOC  : UUID
-  [L 267] DOC  : Entity width
-  [L 269] DOC  : Entity height
-  [L 271] DOC  : Whether to respond to interactions
-  [L 276] DOC  : Create a new interaction entity
-  [L 303] DOC  : Set the width
-  [L 308] DOC  : Set the height
-  [L 313] DOC  : Set whether to respond to interactions
-  [L 318] DOC  : Get the width
-  [L 323] DOC  : Get the height
-  [L 328] DOC  : Get whether to respond to interactions
-  [L 404] LINE : offset
-  [L 426] LINE : Initially no lines
-  [L 429] LINE : Simulate setting line count
+  [L 106] LINE : TODO: Use in text positioning
+  [L 111] DOC  : Create a new text display entity
+  [L 142] DOC  : Get the base entity reference
+  [L 147] DOC  : Get the base display entity reference
+  [L 152] DOC  : Calculate the Y offset based on line count
+  [L 154] DOC  : In Java Edition, multi-line text displays are centered vertically.
+  [L 163] DOC  : Set the display text
+  [L 165] DOC  : Based on TextDisplayEntity.setText()
+  [L 167] LINE : Convert the text for Bedrock display
+  [L 171] LINE : Calculate line count
+  [L 176] LINE : If line count changed, we need to update position
+  [L 178] LINE : Position update would be handled by the caller
+  [L 182] DOC  : Get the current text
+  [L 187] DOC  : Get the line count
+  [L 192] DOC  : Spawn the text display entity on Bedrock
+  [L 194] DOC  : Sends an armor stand with specific metadata to display floating text.
+  [L 201] LINE : Build metadata for the armor stand
+  [L 203] LINE : Nametag (the text display)
+  [L 204] LINE : EntityDataTypes.NAME = 4
+  [L 206] LINE : Scale to 0 to hide the armor stand model
+  [L 207] LINE : EntityDataTypes.SCALE = 39
+  [L 209] LINE : Set ALWAYS_SHOW_NAME flag
+  [L 214] LINE : Text displays use armor stands on Bedrock
+  [L 255] DOC  : Interaction entity
+  [L 257] DOC  : Ported from: org/geysermc/geyser/entity/type/InteractionEntity.java
+  [L 259] DOC  : Interaction entities are invisible hitboxes that can be interacted with.
+  [L 260] DOC  : On Bedrock, we render them as invisible armor stands.
+  [L 262] DOC  : Base entity data
+  [L 264] DOC  : Java entity ID
+  [L 266] DOC  : UUID
+  [L 268] DOC  : Entity width
+  [L 270] DOC  : Entity height
+  [L 272] DOC  : Whether to respond to interactions
+  [L 277] DOC  : Create a new interaction entity
+  [L 304] DOC  : Set the width
+  [L 309] DOC  : Set the height
+  [L 314] DOC  : Set whether to respond to interactions
+  [L 319] DOC  : Get the width
+  [L 324] DOC  : Get the height
+  [L 329] DOC  : Get whether to respond to interactions
+  [L 405] LINE : offset
+  [L 427] LINE : Initially no lines
+  [L 430] LINE : Simulate setting line count
 
 --------------------------------------------------------------------------------
 FILE: crates/geyserite-core/src/entity/ender_crystal.rs
@@ -12790,35 +12907,78 @@ FILE: crates/geyserite-core/src/geyser.rs
 
 --------------------------------------------------------------------------------
 FILE: crates/geyserite-core/src/inventory/banner.rs
-      (26 comments)
+      (69 comments)
 --------------------------------------------------------------------------------
 
-  [L   1] DOC  : Banner pattern definitions
-  [L   3] DOC  : Ported from: org/geysermc/geyser/inventory/item/BannerPattern.java
-  [L   4] DOC  : Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/item/BannerPattern.java
-  [L   6] DOC  : Maps banner patterns between Java and Bedrock editions.
-  [L  11] DOC  : Banner pattern enum
-  [L  13] DOC  : Maps banner patterns between Java identifiers and Bedrock short codes.
-  [L  63] DOC  : Get the Java identifier for this pattern (e.g., "minecraft:base")
-  [L 112] DOC  : Get the Bedrock identifier for this pattern (short code)
-  [L 161] DOC  : Get the enum ordinal value
-  [L 166] DOC  : Look up a pattern by its Java identifier
-  [L 171] DOC  : Look up a pattern by its Bedrock identifier
-  [L 176] DOC  : Get all patterns
-  [L 182] DOC  : All banner patterns in order
-  [L 229] DOC  : Mapping from Java identifier to pattern
-  [L 238] DOC  : Mapping from Bedrock identifier to pattern
-  [L 247] DOC  : Patterns that don't require an item in the loom pattern slot
-  [L 248] DOC  : These can be selected just by clicking a button in Java
-  [L 250] DOC  : Based on the `no_item_required` tag in Java's banner_pattern registry
-  [L 288] DOC  : Get the loom button index for a pattern that doesn't require an item
-  [L 290] DOC  : Returns the index that should be sent in ServerboundContainerButtonClickPacket
-  [L 291] DOC  : when selecting this pattern in the loom.
-  [L 295] LINE : Find the index in the NO_ITEM_REQUIRED_PATTERNS list
-  [L 332] LINE : First pattern in no_item_required list
-  [L 334] LINE : Second pattern
-  [L 336] LINE : Last pattern in list
-  [L 338] LINE : Pattern that requires an item (not in list)
+  [L   1] DOC  : Banner pattern and dye color definitions
+  [L   3] DOC  : Ported from:
+  [L   4] DOC  : - org/geysermc/geyser/inventory/item/BannerPattern.java
+  [L   5] DOC  : - org/geysermc/geyser/inventory/item/DyeColor.java
+  [L   6] DOC  : - org/geysermc/geyser/item/type/BannerItem.java (helper functions)
+  [L   8] DOC  : Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/inventory/item
+  [L  10] DOC  : Maps banner patterns and dye colors between Java and Bedrock editions.
+  [L  17] DOC  : Banner pattern enum
+  [L  19] DOC  : Maps banner patterns between Java identifiers and Bedrock short codes.
+  [L  69] DOC  : Get the Java identifier for this pattern (e.g., "minecraft:base")
+  [L 118] DOC  : Get the Bedrock identifier for this pattern (short code)
+  [L 167] DOC  : Get the enum ordinal value
+  [L 172] DOC  : Look up a pattern by its Java identifier
+  [L 177] DOC  : Look up a pattern by its Bedrock identifier
+  [L 182] DOC  : Get all patterns
+  [L 188] DOC  : All banner patterns in order
+  [L 235] DOC  : Mapping from Java identifier to pattern
+  [L 244] DOC  : Mapping from Bedrock identifier to pattern
+  [L 253] DOC  : Patterns that don't require an item in the loom pattern slot
+  [L 254] DOC  : These can be selected just by clicking a button in Java
+  [L 256] DOC  : Based on the `no_item_required` tag in Java's banner_pattern registry
+  [L 294] DOC  : Get the loom button index for a pattern that doesn't require an item
+  [L 296] DOC  : Returns the index that should be sent in ServerboundContainerButtonClickPacket
+  [L 297] DOC  : when selecting this pattern in the loom.
+  [L 301] LINE : Find the index in the NO_ITEM_REQUIRED_PATTERNS list
+  [L 308] LINE : =============================================================================
+  [L 309] LINE : DyeColor
+  [L 310] LINE : =============================================================================
+  [L 312] DOC  : Dye colors used in Minecraft
+  [L 314] DOC  : Ported from: org/geysermc/geyser/inventory/item/DyeColor.java
+  [L 337] DOC  : Get the Java identifier for this color (e.g., "white", "light_blue")
+  [L 359] DOC  : Get the ordinal value (0-15)
+  [L 364] DOC  : Get DyeColor by ID
+  [L 387] DOC  : Get DyeColor by Java identifier
+  [L 411] LINE : =============================================================================
+  [L 412] LINE : Ominous Banner Detection & Pattern Conversion
+  [L 413] LINE : =============================================================================
+  [L 415] DOC  : The pattern for an ominous banner (raid banner)
+  [L 417] DOC  : Ported from: org/geysermc/geyser/item/type/BannerItem.java
+  [L 429] DOC  : Check if a list of block entity pattern NBT represents an ominous banner
+  [L 431] DOC  : Ported from: BannerItem.isOminous(List<NbtMap>)
+  [L 440] LINE : Check color
+  [L 449] LINE : Check pattern - strip "minecraft:" prefix if present
+  [L 469] DOC  : Convert Java banner pattern NBT to Bedrock format
+  [L 471] DOC  : Ported from: BannerItem.convertBannerPattern(List<NbtMap>)
+  [L 473] DOC  : Takes a list of (pattern_id, color_id) tuples from Java NBT and returns
+  [L 474] DOC  : Bedrock NBT format.
+  [L 479] LINE : Get Bedrock pattern identifier
+  [L 480] LINE : Strip "minecraft:" prefix if present for lookup
+  [L 491] LINE : Skip unknown patterns
+  [L 494] LINE : Get color (Bedrock uses inverted color: 15 - ordinal)
+  [L 498] LINE : Skip unknown colors
+  [L 501] LINE : Build the pattern compound
+  [L 513] DOC  : Convert banner patterns from nbtx::Value format to Bedrock format
+  [L 515] DOC  : This is a convenience function that extracts pattern data from parsed NBT
+  [L 529] LINE : Strip "minecraft:" prefix if present for lookup
+  [L 562] DOC  : Check if nbtx::Value patterns represent an ominous banner
+  [L 580] LINE : Check color
+  [L 589] LINE : Check pattern
+  [L 645] LINE : First pattern in no_item_required list
+  [L 647] LINE : Second pattern
+  [L 649] LINE : Last pattern in list
+  [L 651] LINE : Pattern that requires an item (not in list)
+  [L 705] LINE : Wrong color should fail
+  [L 707] LINE : Wrong color
+  [L 718] LINE : Wrong length should fail
+  [L 734] LINE : Check the compound structure
+  [L 740] LINE : Creeper bedrock ID
+  [L 741] LINE : 15 - 15 (black) = 0
 
 --------------------------------------------------------------------------------
 FILE: crates/geyserite-core/src/inventory/click.rs
@@ -17197,17 +17357,18 @@ FILE: crates/geyserite-core/src/session/manager.rs
 
 --------------------------------------------------------------------------------
 FILE: crates/geyserite-core/src/session/mod.rs
-      (4 comments)
+      (5 comments)
 --------------------------------------------------------------------------------
 
   [L   1] DOC  : Session management
   [L   3] DOC  : Ported from: org/geysermc/geyser/session/
   [L   4] DOC  : Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/session
-  [L  19] LINE : Re-export dialog types for convenience
+  [L  17] LINE : MsaDeviceCode is now in auth::microsoft
+  [L  21] LINE : Re-export dialog types for convenience
 
 --------------------------------------------------------------------------------
 FILE: crates/geyserite-core/src/session/pending_auth.rs
-      (80 comments)
+      (73 comments)
 --------------------------------------------------------------------------------
 
   [L   1] DOC  : Pending Microsoft authentication task cache
@@ -17215,25 +17376,19 @@ FILE: crates/geyserite-core/src/session/pending_auth.rs
   [L   4] DOC  : Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/PendingMicrosoftAuthentication.java
   [L   6] DOC  : Permits users to exit the server while they authorize Geyser to access
   [L   7] DOC  : their Microsoft account. Tasks are cached by XUID and expire after timeout.
-  [L  18] DOC  : Microsoft device code for user authentication
-  [L  20] DOC  : Based on the OAuth 2.0 device authorization grant response.
-  [L  23] DOC  : The user code to display to the user
-  [L  25] DOC  : The verification URI (e.g., "https://microsoft.com/link")
-  [L  27] DOC  : The device code used for polling
-  [L  29] DOC  : Polling interval in seconds
-  [L  31] DOC  : Expiry time in seconds
-  [L  35] DOC  : Authentication result after successful Microsoft login
-  [L  38] DOC  : Minecraft access token
-  [L  40] DOC  : Minecraft username
-  [L  42] DOC  : Minecraft UUID
-  [L  44] DOC  : Xbox User ID (XUID)
-  [L  48] DOC  : Authentication task state
-  [L  51] DOC  : Waiting for device code
-  [L  53] DOC  : Device code received, waiting for user to authenticate
-  [L  55] DOC  : Polling for token
-  [L  57] DOC  : Authentication completed successfully
-  [L  59] DOC  : Authentication failed
-  [L  61] DOC  : Task was cancelled
+  [L  20] DOC  : Authentication result after successful Microsoft login
+  [L  23] DOC  : The JavaAuthManager containing all tokens
+  [L  25] DOC  : Minecraft access token (for convenience)
+  [L  27] DOC  : Minecraft username
+  [L  29] DOC  : Minecraft UUID (dashed format)
+  [L  31] DOC  : Xbox User ID (XUID) - derived from session
+  [L  35] DOC  : Authentication task state
+  [L  38] DOC  : Waiting for device code
+  [L  40] DOC  : Device code received, waiting for user to authenticate
+  [L  42] DOC  : Polling for token
+  [L  44] DOC  : Authentication completed successfully
+  [L  46] DOC  : Authentication failed
+  [L  48] DOC  : Task was cancelled
   [L  65] DOC  : A pending authentication task
   [L  67] DOC  : User key (XUID) for this task
   [L  69] DOC  : Timeout in seconds
@@ -17245,51 +17400,50 @@ FILE: crates/geyserite-core/src/session/pending_auth.rs
   [L  96] DOC  : Get the timeout in seconds
   [L 101] DOC  : Check if this task has expired
   [L 106] DOC  : Get the current state
-  [L 118] DOC  : Set the device code (transitions from Pending to WaitingForUser)
-  [L 123] DOC  : Set to polling state
-  [L 128] DOC  : Complete the authentication
-  [L 133] DOC  : Fail the authentication
-  [L 138] DOC  : Cancel the authentication
-  [L 146] DOC  : Reset a running flow
-  [L 152] DOC  : Set the cancellation channel
-  [L 157] DOC  : Check if authentication is complete
-  [L 162] DOC  : Get the authentication result if complete
-  [L 170] DOC  : Perform the Microsoft login flow
-  [L 172] DOC  : This spawns an async task that:
-  [L 173] DOC  : 1. Requests a device code from Microsoft
-  [L 174] DOC  : 2. Updates state to WaitingForUser with the device code
-  [L 175] DOC  : 3. Polls for the token
-  [L 176] DOC  : 4. Completes the Xbox Live -> XSTS -> Minecraft flow
-  [L 177] DOC  : 5. Updates state to Completed or Failed
-  [L 179] DOC  : Returns a future that can be awaited for the result.
-  [L 186] LINE : Step 1: Request device code
-  [L 189] LINE : Update state with device code
-  [L 198] LINE : Step 2: Poll for token
-  [L 210] LINE : Check if cancelled
-  [L 227] LINE : Steps 3-6: Complete authentication
-  [L 257] DOC  : Pending Microsoft authentication cache
-  [L 259] DOC  : Stores authentication tasks by XUID, allowing users to disconnect
-  [L 260] DOC  : and reconnect while their authentication is pending.
-  [L 262] DOC  : Timeout in seconds for authentication tasks
-  [L 264] DOC  : Cache of authentication tasks by user key (XUID)
-  [L 266] DOC  : Whether to store server information (for GeyserConnect)
-  [L 271] DOC  : Create a new pending authentication cache
-  [L 280] DOC  : Get an existing task by user key (XUID)
-  [L 286] DOC  : Get or create a task for the given user key (XUID)
-  [L 288] LINE : First check if we have an existing non-expired task
-  [L 298] LINE : Create new task
-  [L 309] DOC  : Remove a task (cleanup)
-  [L 318] DOC  : Clean up expired tasks
-  [L 332] DOC  : Enable storing server information (for GeyserConnect)
-  [L 337] DOC  : Check if server information storage is enabled
-  [L 342] DOC  : Get the timeout in seconds
-  [L 350] LINE : Default timeout of 120 seconds (2 minutes)
-  [L 372] LINE : Set device code
-  [L 383] LINE : Set polling
-  [L 387] LINE : Complete
-  [L 403] LINE : Get or create should create a new task
-  [L 407] LINE : Get or create again should return same task
-  [L 411] LINE : Remove task
+  [L 111] DOC  : Set the device code (transitions from Pending to WaitingForUser)
+  [L 116] DOC  : Set to polling state
+  [L 121] DOC  : Complete the authentication
+  [L 126] DOC  : Fail the authentication
+  [L 131] DOC  : Cancel the authentication
+  [L 139] DOC  : Reset a running flow
+  [L 145] DOC  : Set the cancellation channel
+  [L 150] DOC  : Check if authentication is complete
+  [L 155] DOC  : Get the authentication result if complete
+  [L 163] DOC  : Perform the Microsoft login flow
+  [L 165] DOC  : Ported from: PendingMicrosoftAuthentication.AuthenticationTask.performLoginAttempt()
+  [L 167] DOC  : This spawns an async task that:
+  [L 168] DOC  : 1. Requests a device code from Microsoft
+  [L 169] DOC  : 2. Updates state to WaitingForUser with the device code
+  [L 170] DOC  : 3. Polls for the token
+  [L 171] DOC  : 4. Completes the Xbox Live -> XSTS -> Minecraft flow
+  [L 172] DOC  : 5. Updates state to Completed or Failed
+  [L 174] DOC  : Returns a future that can be awaited for the result.
+  [L 181] LINE : Use the authenticate_device_code function which matches how Geyser uses MinecraftAuth
+  [L 185] LINE : Update state with device code
+  [L 192] LINE : Extract the profile info before moving auth_manager
+  [L 226] DOC  : Pending Microsoft authentication cache
+  [L 228] DOC  : Ported from: org/geysermc/geyser/session/PendingMicrosoftAuthentication.java
+  [L 230] DOC  : Stores authentication tasks by XUID, allowing users to disconnect
+  [L 231] DOC  : and reconnect while their authentication is pending.
+  [L 233] DOC  : Timeout in seconds for authentication tasks
+  [L 235] DOC  : Cache of authentication tasks by user key (XUID)
+  [L 237] DOC  : Whether to store server information (for GeyserConnect)
+  [L 242] DOC  : Create a new pending authentication cache
+  [L 251] DOC  : Get an existing task by user key (XUID)
+  [L 257] DOC  : Get or create a task for the given user key (XUID)
+  [L 259] LINE : First check if we have an existing non-expired task
+  [L 269] LINE : Create new task
+  [L 280] DOC  : Remove a task (cleanup)
+  [L 289] DOC  : Clean up expired tasks
+  [L 303] DOC  : Enable storing server information (for GeyserConnect)
+  [L 308] DOC  : Check if server information storage is enabled
+  [L 313] DOC  : Get the timeout in seconds
+  [L 321] LINE : Default timeout of 120 seconds (2 minutes)
+  [L 343] LINE : Set device code
+  [L 355] LINE : Set polling
+  [L 364] LINE : Get or create should create a new task
+  [L 368] LINE : Get or create again should return same task
+  [L 372] LINE : Remove task
 
 --------------------------------------------------------------------------------
 FILE: crates/geyserite-core/src/session/session.rs
@@ -20232,6 +20386,53 @@ FILE: crates/geyserite-core/src/translator/level/biome.rs
   [L 174] LINE : Should be V0 (singleton) storage
 
 --------------------------------------------------------------------------------
+FILE: crates/geyserite-core/src/translator/level/block/entity/banner.rs
+      (41 comments)
+--------------------------------------------------------------------------------
+
+  [L   1] DOC  : Banner block entity translator
+  [L   3] DOC  : Ported from: org/geysermc/geyser/translator/level/block/entity/BannerBlockEntityTranslator.java
+  [L   4] DOC  : Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/level/block/entity/BannerBlockEntityTranslator.java
+  [L   6] DOC  : Translates banner block entity data from Java to Bedrock format.
+  [L   7] DOC  : Handles banner patterns and base colors.
+  [L  12] DOC  : Translator for banner block entities
+  [L  14] DOC  : Implements RequiresBlockState since the base color comes from the block state.
+  [L  18] DOC  : Extract the dye color from a banner block state
+  [L  20] DOC  : Banner blocks encode their color in the block identifier (e.g., "minecraft:white_banner").
+  [L  21] DOC  : The Java implementation gets this from `BannerBlock.dyeColor()` by looking up the block
+  [L  22] DOC  : type from the block state in the block registry.
+  [L  24] DOC  : Currently returns None because the block registry doesn't yet provide block type
+  [L  25] DOC  : information from state IDs. When BlockRegistries is fully populated with block
+  [L  26] DOC  : type data, this should look up the block identifier and parse the color from it.
+  [L  28] DOC  : Returns the dye color ordinal (0=white, 15=black), or None if not determinable.
+  [L  30] LINE : Block registry lookup would go here when available:
+  [L  31] LINE : let block_mapping = BlockRegistries::java_blocks().get(&block_state)?;
+  [L  32] LINE : let identifier = &block_mapping.identifier;
+  [L  33] LINE : parse_banner_color_from_identifier(identifier)
+  [L  35] LINE : Currently returning None - Bedrock will use its default base color
+  [L  48] LINE : Set base color from block state
+  [L  49] LINE : In Java, banners get their base color from the block type (e.g., white_banner, red_banner)
+  [L  50] LINE : Bedrock uses an integer Base field: 0 = white, 15 = black (inverted from Java's dye ordinal)
+  [L  52] LINE : The Java implementation does: bedrockNbt.putInt("Base", 15 - banner.dyeColor())
+  [L  53] LINE : where dyeColor() returns the dye ordinal (0 for white, 15 for black).
+  [L  54] LINE : So Bedrock Base: 15 - 0 = 15 for white, 15 - 15 = 0 for black
+  [L  59] LINE : If no Java NBT, nothing more to translate
+  [L  65] LINE : Extract patterns from Java NBT
+  [L  67] LINE : Get patterns list
+  [L  70] LINE : Check if this is an ominous banner
+  [L  72] LINE : Ominous banners are marked with Type=1 on Bedrock
+  [L  73] LINE : Don't translate the patterns - Bedrock handles this specially
+  [L  76] LINE : Convert regular patterns
+  [L  85] LINE : Copy custom name if present
+  [L 110] LINE : Should have no extra fields (just base fields from builder)
+  [L 111] LINE : Base color might be added from block state
+  [L 120] LINE : Create Java NBT with a creeper pattern
+  [L 134] LINE : Should have Patterns field
+  [L 144] LINE : Create the ominous banner pattern
+  [L 172] LINE : Should have Type=1 for ominous banner, NOT Patterns
+  [L 196] LINE : Should have CustomName field
+
+--------------------------------------------------------------------------------
 FILE: crates/geyserite-core/src/translator/level/block/entity/beacon.rs
       (5 comments)
 --------------------------------------------------------------------------------
@@ -20252,6 +20453,53 @@ FILE: crates/geyserite-core/src/translator/level/block/entity/bed.rs
   [L   7] DOC  : Translator for bed block entities
   [L  17] LINE : Bed color is stored in block state, not NBT
   [L  18] LINE : Extract color from block state (bits vary by version)
+
+--------------------------------------------------------------------------------
+FILE: crates/geyserite-core/src/translator/level/block/entity/campfire.rs
+      (41 comments)
+--------------------------------------------------------------------------------
+
+  [L   1] DOC  : Campfire block entity translator
+  [L   3] DOC  : Ported from: org/geysermc/geyser/translator/level/block/entity/CampfireBlockEntityTranslator.java
+  [L   4] DOC  : Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/level/block/entity/CampfireBlockEntityTranslator.java
+  [L   6] DOC  : Translates campfire block entity data from Java to Bedrock format.
+  [L   7] DOC  : Campfires can hold up to 4 items being cooked.
+  [L  11] DOC  : Translator for campfire block entities
+  [L  13] DOC  : Campfires can have up to 4 items being cooked simultaneously.
+  [L  14] DOC  : Java stores items in an "Items" list with slot indices 0-3.
+  [L  15] DOC  : Bedrock uses separate fields "Item1" through "Item4".
+  [L  19] DOC  : Convert a Java item NBT tag to a Bedrock item NBT compound
+  [L  21] DOC  : Java campfire items have:
+  [L  22] DOC  : - id: String (e.g., "minecraft:beef")
+  [L  23] DOC  : - count: Byte (usually 1)
+  [L  24] DOC  : - Slot: Byte (0-3)
+  [L  26] DOC  : Bedrock item format:
+  [L  27] DOC  : - Name: String (Bedrock item ID, e.g., "minecraft:beef")
+  [L  28] DOC  : - Count: Byte
+  [L  29] DOC  : - Damage: Short (data value, 0 for most items)
+  [L  33] LINE : Get the item ID
+  [L  38] LINE : Get the count
+  [L  48] LINE : Convert Java identifier to Bedrock
+  [L  49] LINE : For most food items, the identifiers are the same
+  [L  50] LINE : Some items need mapping (handled by item registry in full implementation)
+  [L  62] DOC  : Convert a Java item identifier to Bedrock format
+  [L  64] DOC  : Most food items have the same identifier on both platforms.
+  [L  65] DOC  : This function handles the conversion, defaulting to the same ID if no mapping exists.
+  [L  67] LINE : Most campfire-cookable items have the same ID
+  [L  68] LINE : Items that can be cooked on campfires are typically foods like:
+  [L  69] LINE : - Raw/cooked meats (beef, porkchop, chicken, mutton, rabbit, cod, salmon)
+  [L  70] LINE : - Kelp
+  [L  71] LINE : - Potato
+  [L  73] LINE : These all have the same identifier on Java and Bedrock
+  [L  84] LINE : If no Java NBT, nothing to translate
+  [L  91] LINE : Get the Items list
+  [L  95] LINE : Get the slot index
+  [L 105] LINE : Java slots are 0-indexed, Bedrock uses "Item1" through "Item4"
+  [L 146] LINE : Should have no item fields
+  [L 160] LINE : Should have no item fields
+  [L 177] LINE : Should have Item1 field
+  [L 199] LINE : Should have Item1, Item3, Item4 fields (slot 0, 2, 3 -> bedrock 1, 3, 4)
+  [L 217] LINE : Should have Name, Count, Damage
 
 --------------------------------------------------------------------------------
 FILE: crates/geyserite-core/src/translator/level/block/entity/decorated_pot.rs
@@ -20276,47 +20524,47 @@ FILE: crates/geyserite-core/src/translator/level/block/entity/mod.rs
   [L   4] DOC  : Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/translator/level/block/entity
   [L   6] DOC  : Block entities are Minecraft's way of storing extra data for blocks that
   [L   7] DOC  : can't fit in the block state alone (signs, chests, command blocks, etc.).
-  [L  26] DOC  : Convert Java protocol BlockEntityType to our core BlockEntityType
-  [L  28] DOC  : Java protocol enum ID -> Core BlockEntityType
-  [L  79] LINE : Types not in our enum (newer entries)
-  [L  84] DOC  : Java block entity types
-  [L  86] DOC  : Based on MCProtocolLib's BlockEntityType enum
-  [L 140] DOC  : Convert a numeric ID to a BlockEntityType
-  [L 194] DOC  : Get the Bedrock block entity ID string for this type
-  [L 210] LINE : Convert snake_case to PascalCase
-  [L 211] LINE : This is a static match since we know all variants at compile time
-  [L 264] DOC  : Trait for translating block entity data from Java to Bedrock
-  [L 266] DOC  : Translate the Java NBT to Bedrock NBT for this block entity
-  [L 268] DOC  : The bedrockNbt builder already has base fields (id, x, y, z).
-  [L 269] DOC  : Implementations add type-specific fields.
-  [L 278] DOC  : Builder for block entity NBT data
-  [L 280] DOC  : Provides a simple interface for adding fields to block entity NBT.
-  [L 282] DOC  : The block entity ID (e.g., "Chest", "Sign")
-  [L 284] DOC  : X coordinate
-  [L 286] DOC  : Y coordinate
-  [L 288] DOC  : Z coordinate
-  [L 290] DOC  : Additional fields
-  [L 294] DOC  : Simple NBT value representation for block entity data
-  [L 312] DOC  : Create a new builder with the base fields
-  [L 323] DOC  : Add a byte field
-  [L 328] DOC  : Add a short field
-  [L 333] DOC  : Add an int field
-  [L 338] DOC  : Add a long field
-  [L 343] DOC  : Add a float field
-  [L 348] DOC  : Add a double field
-  [L 353] DOC  : Add a string field
-  [L 358] DOC  : Add a boolean field (stored as byte)
-  [L 363] DOC  : Add a list field
-  [L 368] DOC  : Add a compound field
-  [L 373] DOC  : Convert to nbtx::Value::Compound for serialization
-  [L 377] LINE : Add base fields
-  [L 382] LINE : Bedrock requires isMovable field
-  [L 385] LINE : Add additional fields
-  [L 393] DOC  : Serialize to Bedrock NBT bytes (network little-endian format)
-  [L 399] DOC  : Convert our NbtValue to nbtx::Value
-  [L 423] DOC  : Empty block entity translator - used for block entities that don't need special translation
-  [L 433] LINE : No additional fields needed
-  [L 437] DOC  : Get the block entity translator for a given type
+  [L  32] DOC  : Convert Java protocol BlockEntityType to our core BlockEntityType
+  [L  34] DOC  : Java protocol enum ID -> Core BlockEntityType
+  [L  85] LINE : Types not in our enum (newer entries)
+  [L  90] DOC  : Java block entity types
+  [L  92] DOC  : Based on MCProtocolLib's BlockEntityType enum
+  [L 146] DOC  : Convert a numeric ID to a BlockEntityType
+  [L 200] DOC  : Get the Bedrock block entity ID string for this type
+  [L 216] LINE : Convert snake_case to PascalCase
+  [L 217] LINE : This is a static match since we know all variants at compile time
+  [L 270] DOC  : Trait for translating block entity data from Java to Bedrock
+  [L 272] DOC  : Translate the Java NBT to Bedrock NBT for this block entity
+  [L 274] DOC  : The bedrockNbt builder already has base fields (id, x, y, z).
+  [L 275] DOC  : Implementations add type-specific fields.
+  [L 284] DOC  : Builder for block entity NBT data
+  [L 286] DOC  : Provides a simple interface for adding fields to block entity NBT.
+  [L 288] DOC  : The block entity ID (e.g., "Chest", "Sign")
+  [L 290] DOC  : X coordinate
+  [L 292] DOC  : Y coordinate
+  [L 294] DOC  : Z coordinate
+  [L 296] DOC  : Additional fields
+  [L 300] DOC  : Simple NBT value representation for block entity data
+  [L 318] DOC  : Create a new builder with the base fields
+  [L 329] DOC  : Add a byte field
+  [L 334] DOC  : Add a short field
+  [L 339] DOC  : Add an int field
+  [L 344] DOC  : Add a long field
+  [L 349] DOC  : Add a float field
+  [L 354] DOC  : Add a double field
+  [L 359] DOC  : Add a string field
+  [L 364] DOC  : Add a boolean field (stored as byte)
+  [L 369] DOC  : Add a list field
+  [L 374] DOC  : Add a compound field
+  [L 379] DOC  : Convert to nbtx::Value::Compound for serialization
+  [L 383] LINE : Add base fields
+  [L 388] LINE : Bedrock requires isMovable field
+  [L 391] LINE : Add additional fields
+  [L 399] DOC  : Serialize to Bedrock NBT bytes (network little-endian format)
+  [L 405] DOC  : Convert our NbtValue to nbtx::Value
+  [L 429] DOC  : Empty block entity translator - used for block entities that don't need special translation
+  [L 439] LINE : No additional fields needed
+  [L 443] DOC  : Get the block entity translator for a given type
 
 --------------------------------------------------------------------------------
 FILE: crates/geyserite-core/src/translator/level/block/entity/piston.rs
@@ -20371,6 +20619,39 @@ FILE: crates/geyserite-core/src/translator/level/block/entity/piston.rs
   [L 156] DOC  : Check if a piston block state represents a sticky piston
   [L 162] LINE : Check if identifier contains "sticky_piston"
   [L 201] LINE : Check that required fields were added
+
+--------------------------------------------------------------------------------
+FILE: crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs
+      (27 comments)
+--------------------------------------------------------------------------------
+
+  [L   1] DOC  : Shulker box block entity translator
+  [L   3] DOC  : Ported from: org/geysermc/geyser/translator/level/block/entity/ShulkerBoxBlockEntityTranslator.java
+  [L   4] DOC  : Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/level/block/entity/ShulkerBoxBlockEntityTranslator.java
+  [L   6] DOC  : Translates shulker box block entity data from Java to Bedrock format.
+  [L   7] DOC  : The main translation is setting the facing direction.
+  [L  11] DOC  : Block face direction enum
+  [L  13] DOC  : Ported from: org/geysermc/geyser/level/block/property/Direction.java
+  [L  14] DOC  : The ordinal values match Java's Direction enum used in block states.
+  [L  27] DOC  : Get facing from ordinal value
+  [L  41] DOC  : Translator for shulker box block entities
+  [L  43] DOC  : Implements RequiresBlockState since the facing direction comes from the block state.
+  [L  47] DOC  : Extract the facing direction from a shulker box block state
+  [L  49] DOC  : Shulker box block states encode the facing direction in the state value.
+  [L  50] DOC  : The Java implementation uses `blockState.getValue(Properties.FACING).ordinal()`.
+  [L  52] DOC  : Currently returns default UP facing as we don't have block state property
+  [L  53] DOC  : parsing. When BlockRegistries is fully populated with block state data,
+  [L  54] DOC  : this should parse the FACING property from the state.
+  [L  56] LINE : Block state property parsing would go here when available:
+  [L  57] LINE : let block_mapping = BlockRegistries::java_blocks().get(&block_state)?;
+  [L  58] LINE : block_mapping.get_property("facing")?.parse()
+  [L  60] LINE : Default to UP which is the default shulker box placement direction
+  [L  73] LINE : Set the facing direction from the block state
+  [L  74] LINE : Bedrock uses a "facing" byte field with the same ordinal values as Java
+  [L  97] LINE : Should have facing field
+  [L 102] LINE : Default is UP (ordinal 1)
+  [L 114] LINE : Even with Java NBT, the facing should be set from block state
+  [L 120] LINE : Should still have facing field
 
 --------------------------------------------------------------------------------
 FILE: crates/geyserite-core/src/translator/level/block/entity/sign.rs

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-08T21:48:34.929Z",
+  "generated": "2026-01-09T08:35:13.840Z",
   "stats": {
     "total": 268,
     "emptyBodies": 0,
@@ -1876,7 +1876,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/animal.rs",
-      "line": 245,
+      "line": 247,
       "name": "is_living_entity",
       "signature": "fn is_living_entity(&self) -> bool",
       "stubType": "default_return",
