@@ -9,6 +9,7 @@ Analyzes porting progress for the Geyserite (Java → Rust) port. Provides intel
 3. **Java File Coverage** - Which Java files have Rust ports (via "Ported from:" headers)
 4. **Dependency Analysis** - Prioritizes work by analyzing import dependencies
 5. **Stub Detection** - Finds functions with empty/placeholder implementations
+6. **Visual Progress Badge** - SVG badge for GitHub README with auto-upload to Gist
 
 ## Usage
 
@@ -18,10 +19,12 @@ bun install
 bun run extract
 ```
 
-Or with verbose output:
+Options:
 
 ```bash
-bun run extract:verbose
+bun run extract --verbose        # Show each file being scanned
+bun run extract --check          # CI mode: exit with code 1 if port incomplete
+bun run extract --upload-gist    # Upload SVG progress badge to GitHub Gist
 ```
 
 ## Output Files
@@ -30,13 +33,13 @@ Generated in `output/` and **committed to VCS** for agent/contributor visibility
 
 > **After porting work, re-run and commit the updated output!**
 
-| File                | Description                                              |
-| ------------------- | -------------------------------------------------------- |
-| `actionable.json`   | TODOs, placeholders, skips, incomplete markers           |
-| `porting.json`      | Missing headers, macros, translator progress             |
-| `dependencies.json` | Dependency graph - what's ready to port, what's blocked  |
-| `stubs.json`        | Functions with stub implementations needing real logic   |
-| `comments.json`     | All comments (for full context)                          |
+| File                             | Description                                             |
+| -------------------------------- | ------------------------------------------------------- |
+| `actionable.json`                | TODOs, placeholders, skips, incomplete markers          |
+| `porting.json`                   | Missing headers, macros, translator progress            |
+| `dependencies.json`              | Dependency graph - what's ready to port, what's blocked |
+| `stubs.json`                     | Functions with stub implementations needing real logic  |
+| `geyserite-porting-progress.svg` | Visual progress badge (auto-uploaded to Gist)           |
 
 ## Key Queries
 
@@ -77,8 +80,24 @@ The tool uses the upstream Java source in `upstream/GeyserMC/Geyser` for compari
 ## Standalone-Only Analysis
 
 This tool only analyzes Java files reachable from the **standalone CLI** entry point:
+
 - Traces imports from `GeyserStandaloneBootstrap.java`
 - **Excludes** platform-specific code (Spigot, BungeeCord, Velocity, Fabric, NeoForge)
 - **Excludes** standalone GUI (only CLI is ported)
 
 This focuses the analysis on what actually needs to be ported for geyserite.
+
+## Progress Badge
+
+The tool generates an SVG progress badge showing porting completion:
+
+![Porting Progress](https://gist.githubusercontent.com/robinbraemer/b340d9a85a64d5a26bb396e7bc12f6f4/raw/geyserite-porting-progress.svg)
+
+**Auto-update:**
+
+```bash
+# After porting work
+bun run extract --upload-gist
+```
+
+The badge is hosted on GitHub Gist and can be embedded in the main README.

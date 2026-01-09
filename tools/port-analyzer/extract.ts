@@ -2,6 +2,7 @@
 
 import { readdir, readFile, writeFile, mkdir } from "fs/promises";
 import { join, relative, extname, basename } from "path";
+import { generateStatsSVG, SVG_FILENAME, uploadToGist } from "./generate-svg.ts";
 
 // =============================================================================
 // Types
@@ -65,6 +66,10 @@ interface ExtractionStats {
   lineComments: number;
   blockComments: number;
   docComments: number;
+  locTotal: number;
+  locImpl: number;    // Implementation LOC (excludes test code)
+  locTests: number;   // Test LOC only
+  tests: number;
 }
 
 interface ActionableStats {
@@ -125,6 +130,7 @@ function parseArgs(): {
   verbose: boolean;
   isCustomTarget: boolean;
   checkMode: boolean;
+  uploadGist: boolean;
 } {
   const args = process.argv.slice(2);
   
@@ -132,6 +138,7 @@ function parseArgs(): {
   let outputDir: string | null = null;
   let verbose = false;
   let checkMode = false;
+  let uploadGist = false;
   
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -140,6 +147,8 @@ function parseArgs(): {
       verbose = true;
     } else if (arg === "--check" || arg === "-c") {
       checkMode = true;
+    } else if (arg === "--upload-gist" || arg === "-u") {
+      uploadGist = true;
     } else if (arg === "--target" || arg === "-t") {
       targetDir = args[++i];
     } else if (arg === "--output" || arg === "-o") {
@@ -152,12 +161,14 @@ Options:
   -t, --target <dir>   Directory to analyze (default: ../../geyserite)
   -o, --output <dir>   Output directory (default: ./output, or /tmp/comment-extract-XXX if custom target)
   -c, --check          Check mode: exit with code 1 if incomplete work remains (for CI)
+  -u, --upload-gist    Upload SVG progress badge to GitHub Gist (requires gh CLI)
   -v, --verbose        Show each file being scanned
   -h, --help           Show this help
 
 Examples:
   bun run extract.ts                              # Analyze geyserite, output to ./output
   bun run extract.ts --check                      # CI mode: fail if port incomplete
+  bun run extract.ts --upload-gist                # Generate reports and upload SVG to gist
   bun run extract.ts -t ../other-project          # Analyze other project, output to /tmp/...
   bun run extract.ts -t ../project -o ./my-output # Custom target and output
 `);
@@ -200,6 +211,7 @@ Examples:
     verbose,
     isCustomTarget,
     checkMode,
+    uploadGist,
   };
 }
 
@@ -1917,6 +1929,10 @@ async function main() {
     lineComments: 0,
     blockComments: 0,
     docComments: 0,
+    locTotal: 0,
+    locImpl: 0,
+    locTests: 0,
+    tests: 0,
   };
 
   const actionableStats: ActionableStats = {
@@ -1941,6 +1957,48 @@ async function main() {
 
     try {
       const content = await readFile(filePath, "utf-8");
+
+      // Count LOC (non-empty lines)
+      const lines = content.split("\n");
+      const fileLoc = lines.filter(l => l.trim().length > 0).length;
+      stats.locTotal += fileLoc;
+      
+      // Determine if this is a test file or has test code
+      const isTestFile = filePath.includes("/tests/") || filePath.endsWith("_test.rs");
+      const testCount = (content.match(/#\[(tokio::)?test\]/g) || []).length;
+      stats.tests += testCount;
+      
+      if (isTestFile) {
+        // Entire file is test code
+        stats.locTests += fileLoc;
+      } else if (testCount > 0) {
+        // Mixed file: estimate test LOC based on #[cfg(test)] blocks
+        // Find lines inside #[cfg(test)] modules
+        let inTestModule = false;
+        let testModuleDepth = 0;
+        let testLinesInFile = 0;
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (trimmed.includes("#[cfg(test)]")) {
+            inTestModule = true;
+            testModuleDepth = 0;
+          }
+          if (inTestModule) {
+            if (trimmed.length > 0) testLinesInFile++;
+            testModuleDepth += (trimmed.match(/\{/g) || []).length;
+            testModuleDepth -= (trimmed.match(/\}/g) || []).length;
+            if (testModuleDepth < 0) {
+              inTestModule = false;
+              testModuleDepth = 0;
+            }
+          }
+        }
+        stats.locTests += testLinesInFile;
+        stats.locImpl += fileLoc - testLinesInFile;
+      } else {
+        // Pure implementation file
+        stats.locImpl += fileLoc;
+      }
 
       // Extract comments
       const comments = extractComments(content, filePath);
@@ -2064,6 +2122,7 @@ async function main() {
   console.log(`   Unimplemented macros: ${portingStats.macroCallsTotal}`);
   console.log(`   Translators: ${portingStats.portedTranslators}/${portingStats.javaTranslators} ported (${portingStats.missingTranslators} missing)`);
   console.log(`   Java files: ${portingStats.javaFilesPorted}/${portingStats.javaFilesTotal} have Rust port refs (${portingStats.javaFilesMissing} missing)`);
+  console.log(`   Rust Codebase: ${stats.locImpl} impl LOC + ${stats.locTests} test LOC = ${stats.locTotal} total, ${stats.tests} tests`);
   console.log(`   🟢 Ready to port: ${readyToPort.length} files (all deps satisfied)`);
   console.log(`   🔴 Blocked: ${blockedFiles.length} files (waiting on deps)`);
   console.log(`\n🔍 Stub functions: ${stubStats.total} (empty: ${stubStats.emptyBodies}, default returns: ${stubStats.defaultReturns}, panic/todo: ${stubStats.panicUnimplemented})\n`);
@@ -2168,6 +2227,26 @@ async function main() {
   const stubsJsonPath = join(OUTPUT_DIR, "stubs.json");
   await writeFile(stubsJsonPath, JSON.stringify(stubsJson, null, 2), "utf-8");
   console.log(`💾 Stubs JSON: ${stubsJsonPath}`);
+
+  // Generate SVG progress badge
+  const svg = generateStatsSVG({
+    ...portingStats,
+    stubs: stubStats.total,
+    filesToPort: portingStats.javaFilesMissing,
+    actionableItems: actionableStats.total,
+    rustLoc: stats.locImpl,    // Implementation LOC only (excludes tests)
+    rustTests: stats.tests,
+    javaLoc: 116483, // Java Geyser core/src/main LOC (implementation only)
+    javaTests: 40    // Java Geyser core tests
+  });
+  const svgPath = join(OUTPUT_DIR, SVG_FILENAME);
+  await writeFile(svgPath, svg, "utf-8");
+  console.log(`💾 SVG Progress: ${svgPath}`);
+
+  // Upload to Gist if requested
+  if (CONFIG.uploadGist) {
+    await uploadToGist(svgPath, SVG_FILENAME);
+  }
 
   // Check mode: validate port completeness and exit with error if incomplete
   if (CONFIG.checkMode) {

@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-09T09:11:31.003Z",
+  "generated": "2026-01-09T10:58:08.654Z",
   "stats": {
-    "total": 271,
+    "total": 278,
     "emptyBodies": 0,
-    "defaultReturns": 257,
+    "defaultReturns": 264,
     "panicUnimplemented": 14,
     "singleLineTrivial": 0,
     "highSeverity": 14,
-    "mediumSeverity": 26,
-    "lowSeverity": 231
+    "mediumSeverity": 29,
+    "lowSeverity": 235
   },
   "stubs": [
     {
@@ -1884,6 +1884,24 @@
       "severity": "low"
     },
     {
+      "file": "crates/geyserite-core/src/entity/vehicle.rs",
+      "line": 17,
+      "name": "vehicle_component",
+      "signature": "fn vehicle_component(&self) -> &dyn VehicleComponentTrait;  /// Get ridden input vector from pla",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/vehicle.rs",
+      "line": 40,
+      "name": "can_climb",
+      "signature": "fn can_climb(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
       "file": "crates/geyserite-core/src/entity/ambient.rs",
       "line": 58,
       "name": "can_be_leashed",
@@ -2200,7 +2218,7 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/mod.rs",
-      "line": 24,
+      "line": 26,
       "name": "translate",
       "signature": "fn translate(&self, session: &GeyserSession, packet: P);  /// Whether this translator should exe",
       "stubType": "default_return",
@@ -2257,6 +2275,51 @@
       "line": 161,
       "name": "prepare_inventory",
       "signature": "fn prepare_inventory(&self, _session: &GeyserSession, _inventory: &mut Inventory) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/types.rs",
+      "line": 82,
+      "name": "ignore_damage",
+      "signature": "pub fn ignore_damage(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/types.rs",
+      "line": 197,
+      "name": "ignore_damage",
+      "signature": "pub fn ignore_damage(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/types.rs",
+      "line": 238,
+      "name": "ignore_damage",
+      "signature": "pub fn ignore_damage(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/types.rs",
+      "line": 246,
+      "name": "java_identifier",
+      "signature": "fn java_identifier(&self) -> &str;  /// Get the Java ID fn java_id(&self) -> Option<i32>;  /// S",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/types.rs",
+      "line": 308,
+      "name": "ignore_damage",
+      "signature": "fn ignore_damage(&self) -> bool",
       "stubType": "default_return",
       "returnExpr": "true",
       "severity": "low"

@@ -1,17 +1,17 @@
 {
   "name": "port-analyzer",
   "version": "1.0.0",
-  "description": "Porting intelligence for Geyserite - tracks Java→Rust progress, dependencies, and work items",
-  "type": "module",
-  "private": true,
-  "scripts": {
-    "extract": "bun run extract.ts",
-    "extract:verbose": "bun run extract.ts --verbose"
-  },
   "devDependencies": {
     "@types/bun": "latest"
   },
   "peerDependencies": {
     "typescript": "^5"
-  }
+  },
+  "description": "Porting intelligence for Geyserite - tracks Java→Rust progress, dependencies, and work items",
+  "private": true,
+  "scripts": {
+    "extract": "bun run extract.ts",
+    "extract:verbose": "bun run extract.ts --verbose"
+  },
+  "type": "module"
 }
