@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-09T11:28:03.951Z",
+  "generated": "2026-01-09T11:34:12.188Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 291,
-    "readyToPort": 206,
-    "blocked": 135
+    "ported": 295,
+    "readyToPort": 203,
+    "blocked": 134
   },
   "readyToPort": [
     {
@@ -128,12 +128,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "CustomBlockProperty",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/property/CustomBlockProperty.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "CustomBlockState",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/CustomBlockState.java",
       "priority": 0,
@@ -154,12 +148,6 @@
     {
       "javaFile": "CustomItemData",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomItemData.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "CustomItemOptions",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomItemOptions.java",
       "priority": 0,
       "importedBy": []
     },
@@ -880,12 +868,6 @@
     {
       "javaFile": "Property",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/Property.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "PropertyType",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/property/PropertyType.java",
       "priority": 0,
       "importedBy": []
     },
@@ -1642,12 +1624,6 @@
       "priority": 0
     },
     {
-      "javaFile": "PropertyType",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/PropertyType.java",
-      "unportedDeps": [],
-      "priority": 0
-    },
-    {
       "javaFile": "RegistryEntryContext",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/RegistryEntryContext.java",
       "unportedDeps": [],
@@ -1842,6 +1818,12 @@
     {
       "javaFile": "JavaRegistries",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistries.java",
+      "unportedDeps": [],
+      "priority": 0
+    },
+    {
+      "javaFile": "LecternBlock",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/LecternBlock.java",
       "unportedDeps": [],
       "priority": 0
     }
@@ -2088,18 +2070,6 @@
       "priority": 0
     },
     {
-      "javaFile": "CustomBlockProperty",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/property/CustomBlockProperty.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "CustomBlockState",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/CustomBlockState.java",
       "ported": false,
@@ -2138,18 +2108,6 @@
     {
       "javaFile": "CustomItemData",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomItemData.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "CustomItemOptions",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomItemOptions.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -3597,18 +3555,6 @@
     {
       "javaFile": "Property",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/Property.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "PropertyType",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/property/PropertyType.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -6348,44 +6294,6 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/scoreboard/ScoreboardPosition.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 0
-    },
-    {
-      "javaFile": "PropertyType",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/PropertyType.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtMap.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/data/entity/EntityProperty.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtMap.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/data/entity/EntityProperty.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
           "ported": false
         }
       ],
@@ -15231,6 +15139,30 @@
       "priority": 0
     },
     {
+      "javaFile": "CustomBlockProperty",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/property/CustomBlockProperty.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "CustomItemOptions",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomItemOptions.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "Dialog",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/dialog/Dialog.java",
       "ported": true,
@@ -20232,6 +20164,43 @@
     {
       "javaFile": "PreferencesCache",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/PreferencesCache.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "PropertyType",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/PropertyType.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/nbt/NbtMap.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock/nbtx",
+          "ported": false
+        },
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/data/entity/EntityProperty.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        }
+      ],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "PropertyType",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/property/PropertyType.java",
       "ported": true,
       "imports": [],
       "externalImports": [],

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-09T11:28:03.950Z",
+  "generated": "2026-01-09T11:34:12.187Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 291,
-    "javaFilesMissing": 341
+    "javaFilesPorted": 295,
+    "javaFilesMissing": 337
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1474,13 +1474,6 @@
       "ported": false
     },
     {
-      "javaFile": "CustomBlockProperty",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/property/CustomBlockProperty.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "CustomBlockRegistryPopulator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/CustomBlockRegistryPopulator.java",
       "rustFile": null,
@@ -1511,13 +1504,6 @@
     {
       "javaFile": "CustomItemData",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomItemData.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "CustomItemOptions",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomItemOptions.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -2930,20 +2916,6 @@
       "ported": false
     },
     {
-      "javaFile": "PropertyType",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/PropertyType.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "PropertyType",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/property/PropertyType.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "ProvidedMetricsPlatform",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/metrics/ProvidedMetricsPlatform.java",
       "rustFile": null,
@@ -4274,6 +4246,20 @@
       "ported": true
     },
     {
+      "javaFile": "CustomBlockProperty",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/property/CustomBlockProperty.java",
+      "rustFile": "data",
+      "rustPath": "crates/geyserite-core/src/block/custom/data.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "CustomItemOptions",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomItemOptions.java",
+      "rustFile": "mod",
+      "rustPath": "crates/geyserite-core/src/item/custom/mod.rs",
+      "ported": true
+    },
+    {
       "javaFile": "Dialog",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/dialog/Dialog.java",
       "rustFile": "dialog",
@@ -5125,6 +5111,20 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/PreferencesCache.java",
       "rustFile": "preferences",
       "rustPath": "crates/geyserite-core/src/session/cache/preferences.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "PropertyType",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/PropertyType.java",
+      "rustFile": "data",
+      "rustPath": "crates/geyserite-core/src/block/custom/data.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "PropertyType",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/property/PropertyType.java",
+      "rustFile": "data",
+      "rustPath": "crates/geyserite-core/src/block/custom/data.rs",
       "ported": true
     },
     {

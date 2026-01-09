@@ -157,7 +157,11 @@ The port-analyzer `stubs.json` detects silent stubs - run it to find forgotten o
 **Use dependencies.json** to pick files whose dependencies are already ported:
 
 ```bash
+# Files where ALL deps (internal Geyser + external upstreams) are ported
 jq '.readyToPort | sort_by(-.priority) | .[0:10]' tools/port-analyzer/output/dependencies.json
+
+# See what external upstream deps are blocking the most files
+jq '[.allDependencies[].unportedExternalDeps[]] | group_by(.javaPath) | map({file: .[0].javaPath, blocks: length}) | sort_by(-.blocks) | .[0:5]' tools/port-analyzer/output/dependencies.json
 ```
 
 ## Quick Reference

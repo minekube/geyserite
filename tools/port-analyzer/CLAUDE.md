@@ -78,6 +78,22 @@ jq '.readyToPort | map(select(.importedBy | length == 0))' output/dependencies.j
 jq '.blocked | .[0:10]' output/dependencies.json
 ```
 
+### Get files blocked by external upstream dependencies
+
+Some files depend on classes from CloudburstMC/Protocol, MCProtocolLib, or MinecraftAuth that haven't been ported to Rust yet:
+
+```bash
+jq '.allDependencies[] | select(.unportedExternalDeps | length > 0) | {javaFile, unportedExternalDeps}' output/dependencies.json | head -50
+```
+
+### Find highest-impact external deps to port first
+
+These external upstream files block the most Geyser files - porting them unblocks the most work:
+
+```bash
+jq '[.allDependencies[].unportedExternalDeps[]] | group_by(.javaPath) | map({file: .[0].javaPath, upstream: .[0].upstream, rustCrate: .[0].rustCrate, blocksFiles: length}) | sort_by(-.blocksFiles) | .[0:10]' output/dependencies.json
+```
+
 ### Get missing translators
 
 ```bash
@@ -102,10 +118,19 @@ jq '.stubs | map(select(.severity == "high"))' output/stubs.json
 
 | Field          | Meaning                                                     |
 | -------------- | ----------------------------------------------------------- |
-| `readyToPort`  | Files where all Java dependencies are already ported        |
+| `readyToPort`  | Files where ALL dependencies (internal + external) are ported |
 | `blocked`      | Files waiting on unported dependencies                      |
 | `priority`     | Number of files that import this one (higher = more impact) |
-| `unportedDeps` | List of dependencies blocking this file                     |
+| `unportedDeps` | Internal Geyser dependencies blocking this file             |
+| `unportedExternalDeps` | External upstream deps blocking this file (CloudburstMC, MCProtocolLib, MinecraftAuth) |
+| `externalImports` | All external imports with porting status |
+
+**External dependencies are tracked from:**
+- `org.cloudburstmc.*` → `crates/bedrock-protocol-rs/` or `crates/bedrock/nbtx/`
+- `org.geysermc.mcprotocollib.*` → `crates/geyserite-protocol-java/`
+- `net.raphimc.minecraftauth.*` → `crates/geyserite-core/src/auth/`
+
+A file is only `readyToPort: true` when **both** internal Geyser deps **and** external upstream deps are ported.
 
 ### porting.json
 
@@ -155,11 +180,20 @@ jq '.stubs | map(select(.severity == "high"))' output/stubs.json
 
 ## Integration with Upstream Submodules
 
-This tool uses the upstream Java source from `upstream/GeyserMC/Geyser` (the submodule) for comparison. It:
+This tool uses upstream Java sources from all submodules:
 
+| Submodule | Package Prefix | Rust Target |
+|-----------|---------------|-------------|
+| `upstream/GeyserMC/Geyser` | `org.geysermc.geyser.*` | `crates/geyserite-core/` |
+| `upstream/CloudburstMC/Protocol` | `org.cloudburstmc.*` | `crates/bedrock-protocol-rs/` |
+| `upstream/GeyserMC/MCProtocolLib` | `org.geysermc.mcprotocollib.*` | `crates/geyserite-protocol-java/` |
+| `upstream/RaphiMC/MinecraftAuth` | `net.raphimc.minecraftauth.*` | `crates/geyserite-core/src/auth/` |
+
+The analyzer:
 - Compares Java translators against Rust ports
-- Tracks which Java files have `//! Ported from:` references
-- Builds dependency graphs from Java import statements
+- Tracks which Java files have `//! Ported from:` references  
+- Builds dependency graphs from **all** Java import statements (internal + external)
+- Shows which external upstream classes are blocking Geyser files from being ported
 
 When you update upstream submodules, re-run the analyzer to see new work.
 
