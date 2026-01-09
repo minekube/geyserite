@@ -7,6 +7,7 @@
 //! bidirectionally between Bedrock and Java Edition protocols.
 
 pub mod collision;
+pub mod entity;
 pub mod inventory;
 pub mod item;
 pub mod level;
