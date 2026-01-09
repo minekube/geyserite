@@ -1,0 +1,401 @@
+//! Item type definitions
+//!
+//! Ported from:
+//! - org/geysermc/geyser/item/type/Item.java
+//! - org/geysermc/geyser/item/type/ArmorItem.java
+//! - org/geysermc/geyser/item/type/ArrowItem.java
+//! - org/geysermc/geyser/item/type/AxolotlBucketItem.java
+//!
+//! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/item/type
+//!
+//! Defines the base Item type and specialized item types that have
+//! custom translation behavior between Java and Bedrock.
+
+use std::collections::HashMap;
+use std::sync::RwLock;
+
+/// Base item definition
+///
+/// Represents a Minecraft item with its properties and translation behavior.
+#[derive(Debug)]
+pub struct Item {
+    /// Java Edition identifier (e.g., "minecraft:diamond_sword")
+    pub java_identifier: String,
+    /// Java Edition numeric ID (set during registration)
+    java_id: RwLock<Option<i32>>,
+    /// Attack damage for tools/weapons
+    pub attack_damage: i32,
+    /// Maximum stack size
+    pub max_stack_size: i32,
+    /// Maximum durability (0 for items without durability)
+    pub max_damage: i32,
+}
+
+impl Item {
+    /// Create a new item
+    pub fn new(java_identifier: impl Into<String>) -> Self {
+        Self {
+            java_identifier: java_identifier.into(),
+            java_id: RwLock::new(None),
+            attack_damage: 0,
+            max_stack_size: 64,
+            max_damage: 0,
+        }
+    }
+
+    /// Create with builder
+    pub fn with_builder(java_identifier: impl Into<String>, builder: ItemBuilder) -> Self {
+        Self {
+            java_identifier: java_identifier.into(),
+            java_id: RwLock::new(None),
+            attack_damage: builder.attack_damage,
+            max_stack_size: builder.max_stack_size,
+            max_damage: builder.max_damage,
+        }
+    }
+
+    /// Get the Java ID
+    pub fn java_id(&self) -> Option<i32> {
+        *self.java_id.read().unwrap()
+    }
+
+    /// Set the Java ID (called during registration)
+    pub fn set_java_id(&self, id: i32) {
+        let mut guard = self.java_id.write().unwrap();
+        if guard.is_some() {
+            panic!("Item ID has already been set for {}", self.java_identifier);
+        }
+        *guard = Some(id);
+    }
+
+    /// Get the translation key for this item
+    pub fn translation_key(&self) -> String {
+        let (namespace, path) = self.java_identifier
+            .split_once(':')
+            .unwrap_or(("minecraft", &self.java_identifier));
+        format!("item.{}.{}", namespace, path)
+    }
+
+    /// Whether this item should ignore damage values during translation
+    ///
+    /// Override in subclasses for items like arrows where damage is used for data.
+    pub fn ignore_damage(&self) -> bool {
+        false
+    }
+}
+
+impl Clone for Item {
+    fn clone(&self) -> Self {
+        Self {
+            java_identifier: self.java_identifier.clone(),
+            java_id: RwLock::new(*self.java_id.read().unwrap()),
+            attack_damage: self.attack_damage,
+            max_stack_size: self.max_stack_size,
+            max_damage: self.max_damage,
+        }
+    }
+}
+
+/// Builder for Item
+#[derive(Debug, Clone, Default)]
+pub struct ItemBuilder {
+    /// Attack damage
+    pub attack_damage: i32,
+    /// Max stack size
+    pub max_stack_size: i32,
+    /// Max damage (durability)
+    pub max_damage: i32,
+}
+
+impl ItemBuilder {
+    /// Create a new builder
+    pub fn new() -> Self {
+        Self {
+            attack_damage: 0,
+            max_stack_size: 64,
+            max_damage: 0,
+        }
+    }
+
+    /// Set attack damage
+    pub fn attack_damage(mut self, damage: f64) -> Self {
+        // Bedrock edition does not support attack damage being a double
+        self.attack_damage = damage as i32;
+        self
+    }
+
+    /// Set max stack size
+    pub fn max_stack_size(mut self, size: i32) -> Self {
+        self.max_stack_size = size;
+        self
+    }
+
+    /// Set max damage (durability)
+    pub fn max_damage(mut self, damage: i32) -> Self {
+        self.max_damage = damage;
+        self
+    }
+}
+
+/// Armor item with trim support
+///
+/// Ported from: ArmorItem.java
+#[derive(Debug, Clone)]
+pub struct ArmorItem {
+    /// Base item data
+    pub base: Item,
+    /// Armor slot (head, chest, legs, feet)
+    pub slot: ArmorSlot,
+}
+
+/// Armor equipment slots
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ArmorSlot {
+    Head,
+    Chest,
+    Legs,
+    Feet,
+}
+
+impl ArmorItem {
+    /// Create a new armor item
+    pub fn new(java_identifier: impl Into<String>, slot: ArmorSlot, builder: ItemBuilder) -> Self {
+        Self {
+            base: Item::with_builder(java_identifier, builder),
+            slot,
+        }
+    }
+
+    /// Get the namespace from an identifier
+    pub fn get_namespace(identifier: &str) -> &str {
+        if let Some(idx) = identifier.find(':') {
+            &identifier[..idx]
+        } else {
+            "minecraft"
+        }
+    }
+}
+
+/// Arrow item with potion support
+///
+/// Ported from: ArrowItem.java
+#[derive(Debug, Clone)]
+pub struct ArrowItem {
+    /// Base item data
+    pub base: Item,
+}
+
+impl ArrowItem {
+    /// Create a new arrow item
+    pub fn new(java_identifier: impl Into<String>, builder: ItemBuilder) -> Self {
+        Self {
+            base: Item::with_builder(java_identifier, builder),
+        }
+    }
+
+    /// Arrow items ignore damage values (used for potion data)
+    pub fn ignore_damage(&self) -> bool {
+        true
+    }
+}
+
+/// Axolotl bucket item with custom display
+///
+/// Ported from: AxolotlBucketItem.java
+#[derive(Debug, Clone)]
+pub struct AxolotlBucketItem {
+    /// Base item data
+    pub base: Item,
+}
+
+impl AxolotlBucketItem {
+    /// Create a new axolotl bucket item
+    pub fn new(java_identifier: impl Into<String>, builder: ItemBuilder) -> Self {
+        Self {
+            base: Item::with_builder(java_identifier, builder),
+        }
+    }
+}
+
+/// Tipped arrow item
+///
+/// Tipped arrows are arrows with potion effects applied.
+#[derive(Debug, Clone)]
+pub struct TippedArrowItem {
+    /// Base item data
+    pub base: Item,
+}
+
+impl TippedArrowItem {
+    /// Create a new tipped arrow item
+    pub fn new(java_identifier: impl Into<String>, builder: ItemBuilder) -> Self {
+        Self {
+            base: Item::with_builder(java_identifier, builder),
+        }
+    }
+
+    /// Tipped arrow items ignore damage values
+    pub fn ignore_damage(&self) -> bool {
+        true
+    }
+}
+
+/// Item trait for polymorphic item handling
+pub trait ItemType: Send + Sync {
+    /// Get the Java identifier
+    fn java_identifier(&self) -> &str;
+
+    /// Get the Java ID
+    fn java_id(&self) -> Option<i32>;
+
+    /// Set the Java ID
+    fn set_java_id(&self, id: i32);
+
+    /// Whether to ignore damage during translation
+    fn ignore_damage(&self) -> bool {
+        false
+    }
+
+    /// Get the translation key
+    fn translation_key(&self) -> String {
+        let id = self.java_identifier();
+        let (namespace, path) = id.split_once(':').unwrap_or(("minecraft", id));
+        format!("item.{}.{}", namespace, path)
+    }
+}
+
+impl ItemType for Item {
+    fn java_identifier(&self) -> &str {
+        &self.java_identifier
+    }
+
+    fn java_id(&self) -> Option<i32> {
+        self.java_id()
+    }
+
+    fn set_java_id(&self, id: i32) {
+        self.set_java_id(id);
+    }
+}
+
+impl ItemType for ArmorItem {
+    fn java_identifier(&self) -> &str {
+        &self.base.java_identifier
+    }
+
+    fn java_id(&self) -> Option<i32> {
+        self.base.java_id()
+    }
+
+    fn set_java_id(&self, id: i32) {
+        self.base.set_java_id(id);
+    }
+}
+
+impl ItemType for ArrowItem {
+    fn java_identifier(&self) -> &str {
+        &self.base.java_identifier
+    }
+
+    fn java_id(&self) -> Option<i32> {
+        self.base.java_id()
+    }
+
+    fn set_java_id(&self, id: i32) {
+        self.base.set_java_id(id);
+    }
+
+    fn ignore_damage(&self) -> bool {
+        true
+    }
+}
+
+impl ItemType for AxolotlBucketItem {
+    fn java_identifier(&self) -> &str {
+        &self.base.java_identifier
+    }
+
+    fn java_id(&self) -> Option<i32> {
+        self.base.java_id()
+    }
+
+    fn set_java_id(&self, id: i32) {
+        self.base.set_java_id(id);
+    }
+}
+
+/// Block to item mapping
+///
+/// Maps blocks to their corresponding item form.
+pub struct BlockToItemMap {
+    map: RwLock<HashMap<String, String>>,
+}
+
+impl BlockToItemMap {
+    /// Create a new empty map
+    pub fn new() -> Self {
+        Self {
+            map: RwLock::new(HashMap::new()),
+        }
+    }
+
+    /// Register a block -> item mapping
+    pub fn register(&self, block_id: impl Into<String>, item_id: impl Into<String>) {
+        self.map.write().unwrap().insert(block_id.into(), item_id.into());
+    }
+
+    /// Get the item for a block
+    pub fn get_item(&self, block_id: &str) -> Option<String> {
+        self.map.read().unwrap().get(block_id).cloned()
+    }
+}
+
+impl Default for BlockToItemMap {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_item_creation() {
+        let item = Item::new("minecraft:diamond_sword");
+        assert_eq!(item.java_identifier, "minecraft:diamond_sword");
+        assert!(item.java_id().is_none());
+    }
+
+    #[test]
+    fn test_item_builder() {
+        let builder = ItemBuilder::new()
+            .attack_damage(7.0)
+            .max_stack_size(1)
+            .max_damage(1561);
+        
+        let item = Item::with_builder("minecraft:diamond_sword", builder);
+        assert_eq!(item.attack_damage, 7);
+        assert_eq!(item.max_stack_size, 1);
+        assert_eq!(item.max_damage, 1561);
+    }
+
+    #[test]
+    fn test_translation_key() {
+        let item = Item::new("minecraft:diamond_sword");
+        assert_eq!(item.translation_key(), "item.minecraft.diamond_sword");
+    }
+
+    #[test]
+    fn test_armor_namespace() {
+        assert_eq!(ArmorItem::get_namespace("minecraft:leather"), "minecraft");
+        assert_eq!(ArmorItem::get_namespace("custom:armor"), "custom");
+        assert_eq!(ArmorItem::get_namespace("no_namespace"), "minecraft");
+    }
+
+    #[test]
+    fn test_arrow_ignore_damage() {
+        let arrow = ArrowItem::new("minecraft:arrow", ItemBuilder::new());
+        assert!(arrow.ignore_damage());
+    }
+}

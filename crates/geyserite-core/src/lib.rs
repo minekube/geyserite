@@ -12,6 +12,7 @@ pub mod entity;
 pub mod event;
 pub mod geyser;
 pub mod inventory;
+pub mod item;
 pub mod level;
 pub mod network;
 pub mod registry;
