@@ -20,6 +20,7 @@ pub mod item;
 pub mod level;
 pub mod network;
 pub mod pack;
+pub mod ping;
 pub mod registry;
 pub mod scoreboard;
 pub mod session;
