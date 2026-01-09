@@ -1,6 +1,7 @@
 //! Minecart entity types
 //!
 //! Ported from:
+//! - org/geysermc/geyser/entity/type/MinecartEntity.java
 //! - org/geysermc/geyser/entity/type/FurnaceMinecartEntity.java
 //! - org/geysermc/geyser/entity/type/CommandBlockMinecartEntity.java
 //! - org/geysermc/geyser/entity/type/SpawnerMinecartEntity.java
@@ -10,6 +11,116 @@
 
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::RwLock;
+
+/// Minecart type enum
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[repr(u8)]
+pub enum MinecartType {
+    /// Regular rideable minecart
+    #[default]
+    Rideable = 0,
+    /// Minecart with chest
+    Chest = 1,
+    /// Minecart with furnace (powered)
+    Furnace = 2,
+    /// Minecart with TNT
+    Tnt = 3,
+    /// Minecart with spawner
+    Spawner = 4,
+    /// Minecart with hopper
+    Hopper = 5,
+    /// Minecart with command block
+    CommandBlock = 6,
+}
+
+impl MinecartType {
+    /// Get from ordinal value
+    pub fn from_ordinal(ordinal: u8) -> Self {
+        match ordinal {
+            0 => MinecartType::Rideable,
+            1 => MinecartType::Chest,
+            2 => MinecartType::Furnace,
+            3 => MinecartType::Tnt,
+            4 => MinecartType::Spawner,
+            5 => MinecartType::Hopper,
+            6 => MinecartType::CommandBlock,
+            _ => MinecartType::Rideable,
+        }
+    }
+
+    /// Get ordinal value
+    pub fn ordinal(self) -> u8 {
+        self as u8
+    }
+}
+
+/// Base minecart entity
+#[derive(Debug)]
+pub struct MinecartEntity {
+    /// Geyser entity ID
+    geyser_id: u64,
+    /// Minecart type
+    minecart_type: MinecartType,
+    /// Custom display block ID
+    custom_block: AtomicI32,
+    /// Custom block offset
+    custom_block_offset: AtomicI32,
+    /// Whether to show custom block
+    show_custom_block: AtomicBool,
+}
+
+impl MinecartEntity {
+    /// Create a new minecart entity
+    pub fn new(geyser_id: u64, minecart_type: MinecartType) -> Self {
+        Self {
+            geyser_id,
+            minecart_type,
+            custom_block: AtomicI32::new(0),
+            custom_block_offset: AtomicI32::new(6),
+            show_custom_block: AtomicBool::new(false),
+        }
+    }
+
+    /// Get geyser ID
+    pub fn geyser_id(&self) -> u64 {
+        self.geyser_id
+    }
+
+    /// Get minecart type
+    pub fn minecart_type(&self) -> MinecartType {
+        self.minecart_type
+    }
+
+    /// Set custom block
+    pub fn set_custom_block(&self, block_id: i32) {
+        self.custom_block.store(block_id, Ordering::Relaxed);
+    }
+
+    /// Get custom block
+    pub fn custom_block(&self) -> i32 {
+        self.custom_block.load(Ordering::Relaxed)
+    }
+
+    /// Set custom block offset
+    pub fn set_custom_block_offset(&self, offset: i32) {
+        self.custom_block_offset.store(offset, Ordering::Relaxed);
+    }
+
+    /// Get custom block offset
+    pub fn custom_block_offset(&self) -> i32 {
+        self.custom_block_offset.load(Ordering::Relaxed)
+    }
+
+    /// Set show custom block
+    pub fn set_show_custom_block(&self, show: bool) {
+        self.show_custom_block.store(show, Ordering::Relaxed);
+    }
+
+    /// Get show custom block
+    pub fn show_custom_block(&self) -> bool {
+        self.show_custom_block.load(Ordering::Relaxed)
+    }
+}
 
 /// Furnace minecart entity
 pub struct FurnaceMinecartEntity {
