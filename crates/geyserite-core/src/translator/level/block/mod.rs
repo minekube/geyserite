@@ -6,6 +6,7 @@
 pub mod entity;
 
 pub use entity::{
-    BlockEntityNbtBuilder, BlockEntityTranslator, BlockEntityType, EmptyBlockEntityTranslator,
-    NbtValue, get_block_entity_translator,
+    BedrockChunkWantsBlockEntityTag, BlockEntityNbtBuilder, BlockEntityTranslator, 
+    BlockEntityType, EmptyBlockEntityTranslator, NbtValue, RequiresBlockState,
+    get_block_entity_translator,
 };

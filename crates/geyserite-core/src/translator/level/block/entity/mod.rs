@@ -301,6 +301,31 @@ pub trait BlockEntityTranslator: Send + Sync {
     );
 }
 
+/// Marker trait for block entity translators that require block state
+///
+/// Ported from: RequiresBlockState.java
+pub trait RequiresBlockState: BlockEntityTranslator {}
+
+/// Trait for blocks that are block entities in Bedrock but not in Java
+///
+/// Ported from: BedrockChunkWantsBlockEntityTag.java
+///
+/// Implemented only if a block is a block entity in Bedrock and not Java Edition.
+/// Used during chunk loading to create Bedrock-only block entity tags.
+pub trait BedrockChunkWantsBlockEntityTag: RequiresBlockState {
+    /// Get the tag of the Bedrock-only block entity
+    ///
+    /// Used during chunk loading.
+    ///
+    /// # Arguments
+    /// * `x`, `y`, `z` - Bedrock position of block
+    /// * `block_state` - Java block state ID
+    ///
+    /// # Returns
+    /// Bedrock block entity NBT
+    fn create_tag(&self, x: i32, y: i32, z: i32, block_state: i32) -> BlockEntityNbtBuilder;
+}
+
 /// Builder for block entity NBT data
 ///
 /// Provides a simple interface for adding fields to block entity NBT.
