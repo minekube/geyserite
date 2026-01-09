@@ -16,6 +16,7 @@ pub mod click;
 pub mod container;
 pub mod enchantment;
 pub mod holder;
+pub mod instrument;
 pub mod inventory;
 pub mod item_stack;
 pub mod player_inventory;
@@ -48,3 +49,4 @@ pub use banner::{
     convert_banner_pattern, convert_banner_patterns_from_nbt,
     is_ominous_banner, is_ominous_banner_nbt,
 };
+pub use instrument::{BedrockInstrument, GeyserInstrument};
