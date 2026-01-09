@@ -3,6 +3,11 @@
 //! Ported from: org/geysermc/geyser/api/bedrock/camera/
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/api/src/main/java/org/geysermc/geyser/api/bedrock/camera
 
+pub mod api;
 mod ease_type;
 
+pub use api::{
+    CameraColor, CameraDataTrait, CameraFade, CameraFadeBuilder, CameraPerspective,
+    CameraPosition, CameraPositionBuilder, CameraShake, GuiElement,
+};
 pub use ease_type::CameraEaseType;

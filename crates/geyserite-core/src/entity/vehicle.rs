@@ -293,6 +293,136 @@ impl BoostableVehicleComponent {
     }
 }
 
+/// Camel vehicle component
+///
+/// Ported from: org/geysermc/geyser/entity/vehicle/CamelVehicleComponent.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/entity/vehicle/CamelVehicleComponent.java
+///
+/// Handles camel-specific movement including sitting, standing, and dashing.
+#[derive(Debug, Clone)]
+pub struct CamelVehicleComponent {
+    /// Step height for camel (1.5 blocks)
+    pub step_height: f32,
+    /// Horse jump strength
+    pub horse_jump_strength: f32,
+    /// Last pose change tick (negative = sitting)
+    pub last_pose_tick: i64,
+    /// Dash cooldown tick
+    dash_tick: i32,
+    /// Jump boost effect level
+    effect_jump_boost: i32,
+}
+
+impl CamelVehicleComponent {
+    /// Ticks to stand up from sitting
+    pub const STANDING_TICKS: i32 = 52;
+    /// Dash cooldown duration
+    pub const DASH_TICKS: i32 = 55;
+    /// Default step height
+    pub const DEFAULT_STEP_HEIGHT: f32 = 1.5;
+
+    /// Create a new camel vehicle component
+    pub fn new() -> Self {
+        Self {
+            step_height: Self::DEFAULT_STEP_HEIGHT,
+            horse_jump_strength: 0.42,
+            last_pose_tick: 0,
+            dash_tick: 0,
+            effect_jump_boost: 0,
+        }
+    }
+
+    /// Set horse jump strength
+    pub fn set_horse_jump_strength(&mut self, strength: f32) {
+        self.horse_jump_strength = strength;
+    }
+
+    /// Set last pose tick
+    pub fn set_last_pose_tick(&mut self, tick: i64) {
+        self.last_pose_tick = tick;
+    }
+
+    /// Start dash cooldown
+    pub fn start_dash_cooldown(&mut self, current_tick: i32) {
+        self.dash_tick = current_tick + Self::DASH_TICKS;
+    }
+
+    /// Check if in dash cooldown
+    pub fn is_dash_cooldown(&self, current_tick: i32) -> bool {
+        self.dash_tick != 0 && current_tick <= self.dash_tick
+    }
+
+    /// Update dash cooldown state
+    pub fn tick_dash(&mut self, current_tick: i32) -> bool {
+        if self.dash_tick != 0 {
+            if current_tick > self.dash_tick {
+                self.dash_tick = 0;
+                return false; // Cooldown ended
+            }
+            return true; // Still in cooldown
+        }
+        false
+    }
+
+    /// Check if camel is stationary (sitting or standing up)
+    pub fn is_stationary(&self, world_ticks: i64) -> bool {
+        self.last_pose_tick < 0 || world_ticks < self.last_pose_tick + Self::STANDING_TICKS as i64
+    }
+
+    /// Set jump boost effect
+    pub fn set_jump_boost(&mut self, amplifier: i32) {
+        self.effect_jump_boost = amplifier + 1;
+    }
+
+    /// Remove jump boost effect
+    pub fn remove_jump_boost(&mut self) {
+        self.effect_jump_boost = 0;
+    }
+
+    /// Get jump boost level
+    pub fn jump_boost(&self) -> i32 {
+        self.effect_jump_boost
+    }
+
+    /// Calculate dash input velocity
+    ///
+    /// Returns (horizontal_multiplier, vertical_component) for dash
+    pub fn calculate_dash_velocity(
+        &self,
+        jump_strength: f32,
+        move_speed: f32,
+        velocity_multiplier: f32,
+        jump_velocity_multiplier: f32,
+    ) -> Option<(f32, f32)> {
+        if jump_strength <= 0.0 {
+            return None;
+        }
+
+        // Normalize jump strength (90+ = 100%)
+        let normalized_strength = if jump_strength >= 90.0 {
+            1.0
+        } else {
+            0.4 + 0.4 * jump_strength / 90.0
+        };
+
+        // Horizontal: 22.2222 * strength * moveSpeed * velocityMultiplier
+        let horizontal = 22.2222 * normalized_strength * move_speed * velocity_multiplier;
+
+        // Vertical: 1.4285 * strength * (jumpStrength * jumpVelocityMultiplier + effectBoost * 0.1)
+        let vertical = 1.4285
+            * normalized_strength
+            * (self.horse_jump_strength * jump_velocity_multiplier + self.effect_jump_boost as f32 * 0.1);
+
+        Some((horizontal, vertical))
+    }
+}
+
+impl Default for CamelVehicleComponent {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Boat entity (re-export from boat_entity module)
 pub use super::boat_entity::{BoatEntity, BoatVariant};
 
@@ -361,5 +491,45 @@ mod tests {
         
         component.reset_boost();
         assert!(!component.is_boosting());
+    }
+
+    #[test]
+    fn test_camel_component() {
+        let mut camel = CamelVehicleComponent::new();
+        assert_eq!(camel.step_height, CamelVehicleComponent::DEFAULT_STEP_HEIGHT);
+        
+        // Test stationary state (negative last_pose_tick = sitting)
+        camel.set_last_pose_tick(-1);
+        assert!(camel.is_stationary(100));
+        
+        // Test standing state
+        camel.set_last_pose_tick(100);
+        assert!(camel.is_stationary(110)); // Within STANDING_TICKS
+        assert!(!camel.is_stationary(200)); // After STANDING_TICKS
+    }
+
+    #[test]
+    fn test_camel_dash() {
+        let mut camel = CamelVehicleComponent::new();
+        
+        // Start dash at tick 100
+        camel.start_dash_cooldown(100);
+        
+        // Should be in cooldown until tick 155 (100 + 55)
+        assert!(camel.is_dash_cooldown(150));
+        assert!(!camel.is_dash_cooldown(156));
+    }
+
+    #[test]
+    fn test_camel_dash_velocity() {
+        let camel = CamelVehicleComponent::new();
+        
+        // No dash with zero jump strength
+        assert!(camel.calculate_dash_velocity(0.0, 1.0, 1.0, 1.0).is_none());
+        
+        // Full dash with 100% strength
+        let (horizontal, vertical) = camel.calculate_dash_velocity(100.0, 0.1, 1.0, 1.0).unwrap();
+        assert!(horizontal > 0.0);
+        assert!(vertical > 0.0);
     }
 }
