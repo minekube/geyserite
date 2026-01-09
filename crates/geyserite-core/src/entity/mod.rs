@@ -28,8 +28,10 @@
 //!   └── Maps JavaEntityType → Bedrock identifier, dimensions
 //! ```
 
+pub mod allay;
 pub mod ambient;
 pub mod animal;
+pub mod aquatic_animals;
 pub mod area_effect_cloud;
 pub mod armor_stand;
 pub mod arrow;
