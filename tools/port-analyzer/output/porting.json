@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-09T21:03:56.471Z",
+  "generated": "2026-01-09T21:05:15.278Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 383,
-    "javaFilesMissing": 249
+    "javaFilesPorted": 384,
+    "javaFilesMissing": 248
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1497,13 +1497,6 @@
     {
       "javaFile": "GeyserCameraPosition",
       "javaPath": "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraPosition.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserChunk",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/chunk/GeyserChunk.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4348,6 +4341,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraFade.java",
       "rustFile": "fade",
       "rustPath": "crates/geyserite-core/src/camera/fade.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserChunk",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/chunk/GeyserChunk.java",
+      "rustFile": "mod",
+      "rustPath": "crates/geyserite-core/src/level/chunk/mod.rs",
       "ported": true
     },
     {
