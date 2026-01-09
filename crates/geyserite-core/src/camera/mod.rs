@@ -7,6 +7,7 @@ pub mod api;
 pub mod data;
 pub mod definitions;
 mod ease_type;
+pub mod fade;
 pub mod perspective;
 pub mod shake;
 
@@ -19,5 +20,6 @@ pub use definitions::{
     CameraAudioListener, CameraDefinition, CameraPreset, CAMERA_DEFINITIONS, CAMERA_PRESETS,
 };
 pub use ease_type::CameraEaseType;
+pub use fade::{CameraFadeBuilder as FadeBuilder, CameraFadeInstruction, FadeColor};
 pub use perspective::CameraPerspective as PerspectiveType;
 pub use shake::CameraShakeType;
