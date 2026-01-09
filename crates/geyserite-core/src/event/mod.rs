@@ -3,6 +3,12 @@
 //! Ported from: org/geysermc/geyser/event/GeyserEventBus.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/event/GeyserEventBus.java
 
+pub mod connection;
+pub mod lifecycle;
+
+pub use connection::{Cancellable, ConnectionEventData, ConnectionRequestEvent};
+pub use lifecycle::{GeyserPostReloadEvent, GeyserPreReloadEvent};
+
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
 use std::sync::Arc;

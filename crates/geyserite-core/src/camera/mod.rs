@@ -9,6 +9,7 @@ pub mod definitions;
 mod ease_type;
 pub mod fade;
 pub mod perspective;
+pub mod position;
 pub mod shake;
 
 pub use api::{
@@ -22,4 +23,5 @@ pub use definitions::{
 pub use ease_type::CameraEaseType;
 pub use fade::{CameraFadeBuilder as FadeBuilder, CameraFadeInstruction, FadeColor};
 pub use perspective::CameraPerspective as PerspectiveType;
+pub use position::{CameraPositionBuilder as PositionBuilder, CameraPositionInstruction, Vec3f};
 pub use shake::CameraShakeType;

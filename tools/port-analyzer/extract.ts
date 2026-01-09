@@ -1229,9 +1229,109 @@ async function extractJavaImports(javaPath: string): Promise<JavaImportsResult> 
   }
 }
 
+// Build a cache of all "Ported from:" references in external crates
+// Uses the same state-machine parsing as internal refs for consistency
+async function buildExternalPortedRefsCache(): Promise<Set<string>> {
+  const portedRefs = new Set<string>();
+  
+  function normalizeJavaRef(ref: string): string {
+    let javaRef = ref.trim();
+    
+    // Extract from GitHub URLs
+    const githubMatch = javaRef.match(/github\.com\/[^/]+\/[^/]+\/[^/]+\/[^/]+\/(.+\.java)/);
+    if (githubMatch) {
+      javaRef = githubMatch[1];
+    }
+    
+    // Normalize: convert dots to slashes if needed
+    if (javaRef.includes(".") && !javaRef.endsWith(".java")) {
+      javaRef = javaRef.replace(/\./g, "/") + ".java";
+    }
+    
+    // Ensure it ends with .java
+    if (!javaRef.endsWith(".java")) {
+      javaRef = javaRef + ".java";
+    }
+    
+    return javaRef;
+  }
+  
+  function addRef(ref: string) {
+    const normalized = normalizeJavaRef(ref);
+    if (normalized.includes("/")) {
+      portedRefs.add(normalized);
+      // Also add just the filename for fuzzy matching
+      portedRefs.add(basename(normalized));
+    }
+  }
+  
+  // Scan each external crate for "Ported from:" headers
+  for (const mapping of UPSTREAM_MAPPINGS) {
+    const cratePath = join(GEYSERITE_PATH, mapping.rustCratePath);
+    
+    // Walk all .rs files in this crate
+    for await (const filePath of walkDir(cratePath)) {
+      if (!filePath.endsWith(".rs")) continue;
+      
+      try {
+        const content = await readFile(filePath, "utf-8");
+        
+        // Look for "Ported from:" in the first 50 lines (same as internal)
+        const lines = content.split("\n").slice(0, 50);
+        let inPortedFromBlock = false;
+        
+        for (const line of lines) {
+          // Match single-line format:
+          // //! Ported from: org/cloudburstmc/protocol/Foo.java
+          const singleLineMatch = line.match(/[Pp]orted\s+from:\s*([^\s]+\.java)/);
+          if (singleLineMatch) {
+            addRef(singleLineMatch[1]);
+            inPortedFromBlock = false;
+            continue;
+          }
+          
+          // Also match GitHub URL format on same line
+          const githubMatch = line.match(/[Pp]orted\s+from:.*?(https?:\/\/[^\s]+\.java)/);
+          if (githubMatch) {
+            addRef(githubMatch[1]);
+            inPortedFromBlock = false;
+            continue;
+          }
+          
+          // Check if this starts a multi-line "Ported from:" block
+          if (/[Pp]orted\s+from:\s*$/.test(line)) {
+            inPortedFromBlock = true;
+            continue;
+          }
+          
+          // Match bullet list items after "Ported from:"
+          // //! - org/cloudburstmc/protocol/Foo.java
+          // //! * org/cloudburstmc/protocol/Bar.java
+          if (inPortedFromBlock) {
+            const bulletMatch = line.match(/\/\/[!*]?\s*[-*]\s*([^\s]+)/);
+            if (bulletMatch) {
+              addRef(bulletMatch[1]);
+            } else if (!line.trim().startsWith("//")) {
+              // End of comment block
+              inPortedFromBlock = false;
+            }
+          }
+        }
+      } catch {
+        // Skip files that can't be read
+      }
+    }
+  }
+  
+  return portedRefs;
+}
+
+// Global cache for external ported refs (built once per run)
+let externalPortedRefsCache: Set<string> | null = null;
+
 // Check if an external upstream Java file has been ported to Rust
 async function isExternalDepPorted(
-  javaPath: string, 
+  javaPath: string,
   mapping: UpstreamMapping,
   portedExternalRefs: Map<string, boolean>
 ): Promise<boolean> {
@@ -1241,36 +1341,52 @@ async function isExternalDepPorted(
     return portedExternalRefs.get(cacheKey)!;
   }
   
-  // Extract class name from Java path
-  // e.g., org/cloudburstmc/protocol/bedrock/packet/FooPacket.java -> FooPacket
+  // Build the global cache if not already built
+  if (!externalPortedRefsCache) {
+    externalPortedRefsCache = await buildExternalPortedRefsCache();
+  }
+  
+  // Check if this Java file is referenced in any "Ported from:" header
   const className = basename(javaPath, ".java");
   
-  // Convert to potential Rust file name (snake_case)
-  const rustFileName = className
-    .replace(/([a-z])([A-Z])/g, "$1_$2")
-    .toLowerCase() + ".rs";
+  // Try multiple matching strategies:
+  // 1. Exact path match (org/cloudburstmc/protocol/Foo.java)
+  // 2. Partial path match (protocol/Foo.java)
+  // 3. Just filename match (Foo.java)
+  const ported =
+    externalPortedRefsCache.has(javaPath) ||
+    externalPortedRefsCache.has(javaPath.replace(/^org\//, "")) ||
+    externalPortedRefsCache.has(className + ".java") ||
+    externalPortedRefsCache.has(className);
   
-  // Check if corresponding Rust file exists in the target crate
-  const rustCratePath = join(GEYSERITE_PATH, mapping.rustCratePath, mapping.rustSourceRoot);
-  
-  try {
-    // Try to find the Rust file anywhere in the crate
-    const findResult = await import("node:child_process").then(cp => 
-      new Promise<string>((resolve) => {
-        const proc = cp.exec(`find "${rustCratePath}" -name "${rustFileName}" -type f 2>/dev/null | head -1`);
-        let output = "";
-        proc.stdout?.on("data", (data) => output += data);
-        proc.on("close", () => resolve(output.trim()));
-      })
-    );
+  // Fallback: also check if a snake_case .rs file exists (for files without headers)
+  let fallbackPorted = false;
+  if (!ported) {
+    const rustFileName = className
+      .replace(/([a-z])([A-Z])/g, "$1_$2")
+      .toLowerCase() + ".rs";
+    const rustCratePath = join(GEYSERITE_PATH, mapping.rustCratePath, mapping.rustSourceRoot);
     
-    const ported = findResult.length > 0;
-    portedExternalRefs.set(cacheKey, ported);
-    return ported;
-  } catch {
-    portedExternalRefs.set(cacheKey, false);
-    return false;
+    try {
+      const findResult = await import("node:child_process").then(cp =>
+        new Promise<string>((resolve) => {
+          const proc = cp.exec(
+            `find "${rustCratePath}" -name "${rustFileName}" -type f 2>/dev/null | head -1`
+          );
+          let output = "";
+          proc.stdout?.on("data", (data) => (output += data));
+          proc.on("close", () => resolve(output.trim()));
+        })
+      );
+      fallbackPorted = findResult.length > 0;
+    } catch {
+      // Ignore
+    }
   }
+  
+  const result = ported || fallbackPorted;
+  portedExternalRefs.set(cacheKey, result);
+  return result;
 }
 
 async function analyzeDependencies(
@@ -1389,6 +1505,37 @@ async function analyzeDependencies(
   
   console.log(`   Found ${filesWithExternalDeps} files with external upstream dependencies`);
   console.log(`   ${uniqueExternalDeps} unique external classes, ${unportedExternalDeps} not yet ported`);
+  
+  // Show top blocking external deps
+  if (unportedExternalDeps > 0) {
+    const blockingCounts = new Map<string, { upstream: string; rustCrate: string; count: number }>();
+    for (const dep of result) {
+      for (const ext of dep.unportedExternalDeps) {
+        const existing = blockingCounts.get(ext.javaPath);
+        if (existing) {
+          existing.count++;
+        } else {
+          blockingCounts.set(ext.javaPath, {
+            upstream: ext.upstream,
+            rustCrate: ext.rustCrate,
+            count: 1,
+          });
+        }
+      }
+    }
+    
+    const topBlockers = [...blockingCounts.entries()]
+      .sort((a, b) => b[1].count - a[1].count)
+      .slice(0, 5);
+    
+    if (topBlockers.length > 0) {
+      console.log(`\n   🚧 Top blocking external deps (port these to unblock more work):`);
+      for (const [javaPath, info] of topBlockers) {
+        const className = basename(javaPath, ".java");
+        console.log(`      • ${className} (${info.upstream}) → ${info.rustCrate} — blocks ${info.count} files`);
+      }
+    }
+  }
   
   return result;
 }
