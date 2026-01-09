@@ -13,4 +13,7 @@ pub use block_state_values::{
     WATER_LEVEL_MAX, WATER_LEVEL_NONE,
 };
 pub use property::{BasicEnumProperty, ChestType, FrontAndTop, common_properties};
-pub use types::{BannerBlock, BedBlock, Block, BlockBuilder, DyeColor};
+pub use types::{
+    BannerBlock, BedBlock, Block, BlockBuilder, ButtonBlock, DoorBlock, DyeColor, FenceGateBlock,
+    PressurePlateBlock, SlabBlock, StairsBlock, TrapdoorBlock,
+};

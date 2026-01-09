@@ -4,10 +4,12 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser
 
 pub mod auth;
+pub mod block;
 pub mod bootstrap;
 pub mod camera;
 pub mod command;
 pub mod config;
+pub mod dump;
 pub mod entity;
 pub mod event;
 pub mod geyser;

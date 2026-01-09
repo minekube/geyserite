@@ -204,6 +204,137 @@ impl Default for DyeColor {
     }
 }
 
+/// Button block
+///
+/// Ported from: org/geysermc/geyser/level/block/type/ButtonBlock.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/block/type/ButtonBlock.java
+#[derive(Debug, Clone)]
+pub struct ButtonBlock {
+    /// Base block properties
+    pub base: Block,
+}
+
+impl ButtonBlock {
+    /// Create a new button block
+    pub fn new(java_identifier: impl Into<String>, builder: BlockBuilder) -> Self {
+        Self {
+            base: Block::with_builder(java_identifier, builder),
+        }
+    }
+
+    /// Get the Java identifier
+    pub fn java_identifier(&self) -> &str {
+        &self.base.java_identifier
+    }
+}
+
+/// Slab block type
+#[derive(Debug, Clone)]
+pub struct SlabBlock {
+    /// Base block properties
+    pub base: Block,
+    /// Whether this is a double slab
+    pub is_double: bool,
+}
+
+impl SlabBlock {
+    /// Create a new slab block
+    pub fn new(java_identifier: impl Into<String>, builder: BlockBuilder) -> Self {
+        Self {
+            base: Block::with_builder(java_identifier, builder),
+            is_double: false,
+        }
+    }
+
+    /// Create a double slab
+    pub fn double(java_identifier: impl Into<String>, builder: BlockBuilder) -> Self {
+        Self {
+            base: Block::with_builder(java_identifier, builder),
+            is_double: true,
+        }
+    }
+}
+
+/// Door block type
+#[derive(Debug, Clone)]
+pub struct DoorBlock {
+    /// Base block properties
+    pub base: Block,
+}
+
+impl DoorBlock {
+    /// Create a new door block
+    pub fn new(java_identifier: impl Into<String>, builder: BlockBuilder) -> Self {
+        Self {
+            base: Block::with_builder(java_identifier, builder),
+        }
+    }
+}
+
+/// Fence gate block type
+#[derive(Debug, Clone)]
+pub struct FenceGateBlock {
+    /// Base block properties
+    pub base: Block,
+}
+
+impl FenceGateBlock {
+    /// Create a new fence gate block
+    pub fn new(java_identifier: impl Into<String>, builder: BlockBuilder) -> Self {
+        Self {
+            base: Block::with_builder(java_identifier, builder),
+        }
+    }
+}
+
+/// Stairs block type
+#[derive(Debug, Clone)]
+pub struct StairsBlock {
+    /// Base block properties
+    pub base: Block,
+}
+
+impl StairsBlock {
+    /// Create a new stairs block
+    pub fn new(java_identifier: impl Into<String>, builder: BlockBuilder) -> Self {
+        Self {
+            base: Block::with_builder(java_identifier, builder),
+        }
+    }
+}
+
+/// Trapdoor block type
+#[derive(Debug, Clone)]
+pub struct TrapdoorBlock {
+    /// Base block properties
+    pub base: Block,
+}
+
+impl TrapdoorBlock {
+    /// Create a new trapdoor block
+    pub fn new(java_identifier: impl Into<String>, builder: BlockBuilder) -> Self {
+        Self {
+            base: Block::with_builder(java_identifier, builder),
+        }
+    }
+}
+
+/// Pressure plate block type
+#[derive(Debug, Clone)]
+pub struct PressurePlateBlock {
+    /// Base block properties
+    pub base: Block,
+}
+
+impl PressurePlateBlock {
+    /// Create a new pressure plate block
+    pub fn new(java_identifier: impl Into<String>, builder: BlockBuilder) -> Self {
+        Self {
+            base: Block::with_builder(java_identifier, builder),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

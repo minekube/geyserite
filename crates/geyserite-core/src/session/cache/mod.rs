@@ -23,6 +23,7 @@ pub mod scoreboard;
 pub mod skull_cache;
 pub mod structure_block;
 pub mod tag_cache;
+pub mod tags;
 pub mod waypoint_cache;
 pub mod world_border;
 pub mod world_cache;

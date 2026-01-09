@@ -1,0 +1,8 @@
+//! Tag definitions for blocks, items, etc.
+//!
+//! Ported from: org/geysermc/geyser/session/cache/tags/
+//! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/session/cache/tags
+
+pub mod block_tag;
+
+pub use block_tag::{BlockTag, ALL_BLOCK_TAGS};

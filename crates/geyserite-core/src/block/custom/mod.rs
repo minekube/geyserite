@@ -1,0 +1,8 @@
+//! Custom block definitions
+//!
+//! Ported from: org/geysermc/geyser/api/block/custom/
+//! Link: https://github.com/GeyserMC/Geyser/tree/master/api/src/main/java/org/geysermc/geyser/api/block/custom
+
+pub mod component;
+
+pub use component::{BoxComponent, CollisionBox, CollisionType, SelectionBox};
