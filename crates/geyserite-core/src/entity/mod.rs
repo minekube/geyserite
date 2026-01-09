@@ -58,8 +58,11 @@ pub mod leash_knot;
 pub mod lightning;
 pub mod living;
 pub mod metadata;
+pub mod boat_entity;
+pub mod hanging;
 pub mod minecart_entities;
 pub mod misc_animals;
+pub mod misc_entities;
 pub mod mob;
 pub mod monster;
 pub mod more_animals;
@@ -165,4 +168,14 @@ pub use remaining_animals::{
 pub use villager::{
     AbstractMerchantEntity, AllayEntity, VillagerEntity, VillagerProfession,
     VillagerRegion, WanderingTraderEntity,
+};
+
+// Additional entity types from misc modules
+pub use hanging::HangingDirection as HangingEntityDirection;
+pub use boat_entity::{BoatVariant as BoatEntityVariant, BUOYANCY_DATA, ROWING_SPEED};
+pub use misc_entities::{
+    DisplayBaseEntity as DisplayEntity, ItemEntity as ItemDropEntity, 
+    LeashKnotEntity as LeashEntity, PaintingEntity as PaintingDropEntity,
+    TntEntity, ExpOrbEntity as ExpEntity, FireworkEntity as FireworkRocketEntity,
+    PAINTING_OFFSET,
 };
