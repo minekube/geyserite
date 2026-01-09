@@ -6,6 +6,7 @@
 pub mod api;
 pub mod definitions;
 mod ease_type;
+pub mod perspective;
 
 pub use api::{
     CameraColor, CameraDataTrait, CameraFade, CameraFadeBuilder, CameraPerspective,
@@ -15,3 +16,4 @@ pub use definitions::{
     CameraAudioListener, CameraDefinition, CameraPreset, CAMERA_DEFINITIONS, CAMERA_PRESETS,
 };
 pub use ease_type::CameraEaseType;
+pub use perspective::CameraPerspective as PerspectiveType;

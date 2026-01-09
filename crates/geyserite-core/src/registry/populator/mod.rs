@@ -6,7 +6,9 @@
 //! These modules load registry data from resource files (NBT, JSON).
 
 pub mod block;
+pub mod custom_skull;
 pub mod item;
 
 pub use block::{BlockRegistryPopulator, Stage};
+pub use custom_skull::CustomSkullRegistryPopulator;
 pub use item::{populate_item_mappings, ItemMappingsBuilder};
