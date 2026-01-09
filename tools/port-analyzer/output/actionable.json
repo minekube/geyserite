@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-09T21:07:16.983Z",
+  "generated": "2026-01-09T21:10:58.160Z",
   "stats": {
     "total": 2298,
     "todos": 20,
@@ -10366,7 +10366,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/api/entity_data.rs",
-      "line": 21,
+      "line": 23,
       "type": "line",
       "content": "Unused parameter _id in function entity_by_java_id - may indicate missing port",
       "category": "underscore_arg",
@@ -10374,7 +10374,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/api/entity_data.rs",
-      "line": 24,
+      "line": 26,
       "type": "line",
       "content": "Unused parameter _id in function show_emote - may indicate missing port",
       "category": "underscore_arg",

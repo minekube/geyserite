@@ -1,15 +1,21 @@
 {
-  "generated": "2026-01-09T21:07:16.989Z",
+  "generated": "2026-01-09T21:10:58.165Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 387,
-    "readyToPort": 142,
+    "ported": 388,
+    "readyToPort": 141,
     "blocked": 103
   },
   "readyToPort": [
     {
       "javaFile": "ConfigLoader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/ConfigLoader.java",
+      "priority": 0,
+      "importedBy": []
+    },
+    {
+      "javaFile": "CustomBlockState",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/CustomBlockState.java",
       "priority": 0,
       "importedBy": []
     },
@@ -46,12 +52,6 @@
     {
       "javaFile": "GeyserCustomBlockData",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockData.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "GeyserCustomBlockState",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockState.java",
       "priority": 0,
       "importedBy": []
     },
@@ -106,12 +106,6 @@
     {
       "javaFile": "GeyserDefineResourcePacksEventImpl",
       "javaPath": "core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "GeyserEntityData",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/GeyserEntityData.java",
       "priority": 0,
       "importedBy": []
     },
@@ -1476,6 +1470,18 @@
       "priority": 0
     },
     {
+      "javaFile": "CustomBlockState",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/CustomBlockState.java",
+      "ported": false,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": true,
+      "priority": 0
+    },
+    {
       "javaFile": "DumpCommand",
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/DumpCommand.java",
       "ported": false,
@@ -1538,18 +1544,6 @@
     {
       "javaFile": "GeyserCustomBlockData",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockData.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "GeyserCustomBlockState",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockState.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -1661,25 +1655,6 @@
       "ported": false,
       "imports": [],
       "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "GeyserEntityData",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/GeyserEntityData.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/packet/EmotePacket.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": true
-        }
-      ],
       "importedBy": [],
       "unportedDeps": [],
       "unportedExternalDeps": [],
@@ -12957,18 +12932,6 @@
       "priority": 0
     },
     {
-      "javaFile": "CustomBlockState",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/CustomBlockState.java",
-      "ported": true,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": false,
-      "priority": 0
-    },
-    {
       "javaFile": "CustomBlockStateBuilderMapping",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/util/CustomBlockStateBuilderMapping.java",
       "ported": true,
@@ -14774,6 +14737,18 @@
       "priority": 0
     },
     {
+      "javaFile": "GeyserCustomBlockState",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockState.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "GeyserCustomSkullConfiguration",
       "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/GeyserCustomSkullConfiguration.java",
       "ported": true,
@@ -14791,6 +14766,25 @@
       "ported": true,
       "imports": [],
       "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "GeyserEntityData",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/GeyserEntityData.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/packet/EmotePacket.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": true
+        }
+      ],
       "importedBy": [],
       "unportedDeps": [],
       "unportedExternalDeps": [],

@@ -1,7 +1,9 @@
 //! EntityData API trait
 //!
-//! Ported from: org/geysermc/geyser/api/entity/EntityData.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/entity/EntityData.java
+//! Ported from: org/geysermc/geyser/entity/GeyserEntityData.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/entity/GeyserEntityData.java
+//!
+//! Implements the API: org/geysermc/geyser/api/entity/EntityData.java
 
 use uuid::Uuid;
 

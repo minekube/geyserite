@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-09T21:07:16.986Z
+Generated: 2026-01-09T21:10:58.163Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   387 (61%)
-  - No Rust port found:   245
+  - With Rust port ref:   388 (61%)
+  - No Rust port found:   244
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,13 +219,14 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (245):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (244):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
   📁 api/src/main/java/org/geysermc/geyser/api/bedrock/camera/
      - GuiElement.java
   📁 api/src/main/java/org/geysermc/geyser/api/block/custom/
+     - CustomBlockState.java
      - NonVanillaCustomBlockData.java
   📁 api/src/main/java/org/geysermc/geyser/api/block/custom/component/
      - MaterialInstance.java
@@ -293,7 +294,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 core/src/main/java/org/geysermc/geyser/entity/
      - EntityDefinitions.java
      - GeyserDirtyMetadata.java
-     - GeyserEntityData.java
   📁 core/src/main/java/org/geysermc/geyser/entity/factory/
      - EntityFactory.java
   📁 core/src/main/java/org/geysermc/geyser/entity/properties/
@@ -401,7 +401,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - Blocks.java
      - GeyserCustomBlockComponents.java
      - GeyserCustomBlockData.java
-     - GeyserCustomBlockState.java
      - GeyserGeometryComponent.java
      - GeyserJavaBlockState.java
      - GeyserMaterialInstance.java
@@ -554,7 +553,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - MetricsPlatform.java
      - ProvidedMetricsPlatform.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (387):
+✅ JAVA FILES WITH RUST PORT REFERENCE (388):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -689,7 +688,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   CustomBlockMapping.java → crates/geyserite-core/src/registry/mappings/custom_block_mapping.rs
   CustomBlockPermutation.java → crates/geyserite-core/src/block/custom/data.rs
   CustomBlockProperty.java → crates/geyserite-core/src/block/custom/data.rs
-  CustomBlockState.java → crates/geyserite-core/src/block/custom/data.rs
   CustomBlockStateBuilderMapping.java → crates/geyserite-core/src/registry/mappings/custom_block_state_builder.rs
   CustomBlockStateMapping.java → crates/geyserite-core/src/registry/mappings/custom_block_state.rs
   CustomItemData.java → crates/geyserite-core/src/item/custom/mod.rs
@@ -768,8 +766,10 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   GeyserCommand.java → crates/geyserite-core/src/command/geyser_command.rs
   GeyserCommandSource.java → crates/geyserite-core/src/command/source.rs
   GeyserConnection.java → crates/geyserite-api/src/connection.rs
+  GeyserCustomBlockState.java → crates/geyserite-core/src/block/custom/data.rs
   GeyserCustomSkullConfiguration.java → crates/geyserite-core/src/config/custom_skulls.rs
   GeyserEntity.java → crates/geyserite-core/src/entity/api/geyser_entity.rs
+  GeyserEntityData.java → crates/geyserite-core/src/entity/api/entity_data.rs
   GeyserEventBus.java → crates/geyserite-core/src/event/mod.rs
   GeyserImpl.java → crates/geyserite-core/src/geyser.rs
   GeyserInstrument.java → crates/geyserite-core/src/inventory/instrument.rs

@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-09T21:07:16.979Z
+Generated: 2026-01-09T21:10:58.156Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
@@ -1032,8 +1032,8 @@ BY SEVERITY:
    L  29 [UNUSED_ARG] Unused parameter _value in function new - may indicate missing port
 
 📁 crates/geyserite-core/src/entity/api/entity_data.rs
-   L  21 [UNUSED_ARG] Unused parameter _id in function entity_by_java_id - may indicate missing port
-   L  24 [UNUSED_ARG] Unused parameter _id in function show_emote - may indicate missing port
+   L  23 [UNUSED_ARG] Unused parameter _id in function entity_by_java_id - may indicate missing port
+   L  26 [UNUSED_ARG] Unused parameter _id in function show_emote - may indicate missing port
 
 📁 crates/geyserite-core/src/entity/api/geyser_entity.rs
    L  29 [UNUSED_ARG] Unused parameter _name in function update_property - may indicate missing port
