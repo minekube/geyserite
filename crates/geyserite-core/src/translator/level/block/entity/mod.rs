@@ -9,12 +9,22 @@
 mod banner;
 mod beacon;
 mod bed;
+mod brushable;
 mod campfire;
+mod command_block;
 mod decorated_pot;
+mod double_chest;
+mod end_gateway;
+mod jigsaw;
 mod piston;
+mod shelf;
 mod shulker_box;
 mod sign;
 mod skull;
+mod spawner;
+mod structure_block;
+mod trial_spawner;
+mod vault;
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -22,12 +32,22 @@ use std::sync::OnceLock;
 pub use banner::BannerBlockEntityTranslator;
 pub use beacon::BeaconBlockEntityTranslator;
 pub use bed::BedBlockEntityTranslator;
+pub use brushable::BrushableBlockEntityTranslator;
 pub use campfire::CampfireBlockEntityTranslator;
+pub use command_block::CommandBlockBlockEntityTranslator;
 pub use decorated_pot::DecoratedPotBlockEntityTranslator;
+pub use double_chest::{ChestType, DoubleChestBlockEntityTranslator, HorizontalFacing};
+pub use end_gateway::EndGatewayBlockEntityTranslator;
+pub use jigsaw::JigsawBlockEntityTranslator;
 pub use piston::PistonBlockEntityTranslator;
+pub use shelf::ShelfBlockEntityTranslator;
 pub use shulker_box::{BlockFacing, ShulkerBoxBlockEntityTranslator};
 pub use sign::SignBlockEntityTranslator;
 pub use skull::SkullBlockEntityTranslator;
+pub use spawner::SpawnerBlockEntityTranslator;
+pub use structure_block::{StructureBlockBlockEntityTranslator, StructureMirror, StructureRotation};
+pub use trial_spawner::TrialSpawnerBlockEntityTranslator;
+pub use vault::VaultBlockEntityTranslator;
 
 /// Convert Java protocol BlockEntityType to our core BlockEntityType
 ///
@@ -446,23 +466,43 @@ pub fn get_block_entity_translator(block_entity_type: BlockEntityType) -> &'stat
     static BANNER: BannerBlockEntityTranslator = BannerBlockEntityTranslator;
     static BEACON: BeaconBlockEntityTranslator = BeaconBlockEntityTranslator;
     static BED: BedBlockEntityTranslator = BedBlockEntityTranslator;
+    static BRUSHABLE: BrushableBlockEntityTranslator = BrushableBlockEntityTranslator;
     static CAMPFIRE: CampfireBlockEntityTranslator = CampfireBlockEntityTranslator;
+    static COMMAND_BLOCK: CommandBlockBlockEntityTranslator = CommandBlockBlockEntityTranslator;
     static DECORATED_POT: DecoratedPotBlockEntityTranslator = DecoratedPotBlockEntityTranslator;
+    static DOUBLE_CHEST: DoubleChestBlockEntityTranslator = DoubleChestBlockEntityTranslator;
+    static END_GATEWAY: EndGatewayBlockEntityTranslator = EndGatewayBlockEntityTranslator;
+    static JIGSAW: JigsawBlockEntityTranslator = JigsawBlockEntityTranslator;
     static PISTON: PistonBlockEntityTranslator = PistonBlockEntityTranslator;
+    static SHELF: ShelfBlockEntityTranslator = ShelfBlockEntityTranslator;
     static SHULKER_BOX: ShulkerBoxBlockEntityTranslator = ShulkerBoxBlockEntityTranslator;
     static SIGN: SignBlockEntityTranslator = SignBlockEntityTranslator;
     static SKULL: SkullBlockEntityTranslator = SkullBlockEntityTranslator;
+    static SPAWNER: SpawnerBlockEntityTranslator = SpawnerBlockEntityTranslator;
+    static STRUCTURE_BLOCK: StructureBlockBlockEntityTranslator = StructureBlockBlockEntityTranslator;
+    static TRIAL_SPAWNER: TrialSpawnerBlockEntityTranslator = TrialSpawnerBlockEntityTranslator;
+    static VAULT: VaultBlockEntityTranslator = VaultBlockEntityTranslator;
 
     match block_entity_type {
         BlockEntityType::Banner => &BANNER,
         BlockEntityType::Beacon => &BEACON,
         BlockEntityType::Bed => &BED,
         BlockEntityType::Campfire => &CAMPFIRE,
+        BlockEntityType::Chest | BlockEntityType::TrappedChest => &DOUBLE_CHEST,
+        BlockEntityType::ChiseledBookshelf => &SHELF,
+        BlockEntityType::CommandBlock => &COMMAND_BLOCK,
         BlockEntityType::DecoratedPot => &DECORATED_POT,
+        BlockEntityType::EndGateway => &END_GATEWAY,
+        BlockEntityType::Jigsaw => &JIGSAW,
+        BlockEntityType::MobSpawner => &SPAWNER,
         BlockEntityType::Piston => &PISTON,
         BlockEntityType::ShulkerBox => &SHULKER_BOX,
         BlockEntityType::Sign | BlockEntityType::HangingSign => &SIGN,
         BlockEntityType::Skull => &SKULL,
+        BlockEntityType::StructureBlock => &STRUCTURE_BLOCK,
+        BlockEntityType::SuspiciousSand | BlockEntityType::SuspiciousGravel => &BRUSHABLE,
+        BlockEntityType::TrialSpawner => &TRIAL_SPAWNER,
+        BlockEntityType::Vault => &VAULT,
         _ => &EMPTY,
     }
 }
