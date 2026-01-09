@@ -4,6 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/session/cache
 
 pub mod advancements;
+pub mod block_break;
 pub mod block_entity_cache;
 pub mod book_edit;
 pub mod boss_bar;

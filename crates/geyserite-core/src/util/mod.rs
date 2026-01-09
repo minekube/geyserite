@@ -3,6 +3,7 @@
 //! Ported from: org/geysermc/geyser/util/
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/util
 
+pub mod asset_utils;
 pub mod attribute;
 pub mod block_entity_utils;
 pub mod block_utils;
