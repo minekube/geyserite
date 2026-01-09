@@ -12,6 +12,7 @@ mod bed;
 mod campfire;
 mod decorated_pot;
 mod piston;
+mod shulker_box;
 mod sign;
 mod skull;
 
@@ -24,6 +25,7 @@ pub use bed::BedBlockEntityTranslator;
 pub use campfire::CampfireBlockEntityTranslator;
 pub use decorated_pot::DecoratedPotBlockEntityTranslator;
 pub use piston::PistonBlockEntityTranslator;
+pub use shulker_box::{BlockFacing, ShulkerBoxBlockEntityTranslator};
 pub use sign::SignBlockEntityTranslator;
 pub use skull::SkullBlockEntityTranslator;
 
@@ -447,6 +449,7 @@ pub fn get_block_entity_translator(block_entity_type: BlockEntityType) -> &'stat
     static CAMPFIRE: CampfireBlockEntityTranslator = CampfireBlockEntityTranslator;
     static DECORATED_POT: DecoratedPotBlockEntityTranslator = DecoratedPotBlockEntityTranslator;
     static PISTON: PistonBlockEntityTranslator = PistonBlockEntityTranslator;
+    static SHULKER_BOX: ShulkerBoxBlockEntityTranslator = ShulkerBoxBlockEntityTranslator;
     static SIGN: SignBlockEntityTranslator = SignBlockEntityTranslator;
     static SKULL: SkullBlockEntityTranslator = SkullBlockEntityTranslator;
 
@@ -457,6 +460,7 @@ pub fn get_block_entity_translator(block_entity_type: BlockEntityType) -> &'stat
         BlockEntityType::Campfire => &CAMPFIRE,
         BlockEntityType::DecoratedPot => &DECORATED_POT,
         BlockEntityType::Piston => &PISTON,
+        BlockEntityType::ShulkerBox => &SHULKER_BOX,
         BlockEntityType::Sign | BlockEntityType::HangingSign => &SIGN,
         BlockEntityType::Skull => &SKULL,
         _ => &EMPTY,
