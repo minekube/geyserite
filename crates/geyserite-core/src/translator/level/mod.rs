@@ -5,9 +5,13 @@
 
 mod biome;
 pub mod block;
+pub mod event;
 
 pub use biome::BiomeTranslator;
 pub use block::{
     BlockEntityNbtBuilder, BlockEntityTranslator, BlockEntityType, NbtValue,
     get_block_entity_translator,
+};
+pub use event::{
+    BedrockLevelEvent, BedrockLevelEventType, LevelEventData, LevelEventTranslator,
 };

@@ -6,6 +6,7 @@
 //! The translator system is the heart of Geyser - it converts packets
 //! bidirectionally between Bedrock and Java Edition protocols.
 
+pub mod collision;
 pub mod inventory;
 pub mod item;
 pub mod level;
