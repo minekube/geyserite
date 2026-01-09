@@ -6,8 +6,10 @@
 //! Erosion is Geyser's system for communicating with the backend Java server
 //! for block-related operations.
 
+pub mod error;
 pub mod handler;
 
+pub use error::ErosionCancellationError;
 pub use handler::{
     AbstractGeyserboundPacketHandler, BatchBlockIdPacket, BlockEntityPacket, BlockIdPacket,
     BlockLookupFailPacket, BlockPlacePacket, GeyserboundPacket, GeyserboundPacketHandler,

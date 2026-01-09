@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-09T19:03:10.716Z",
+  "generated": "2026-01-09T19:25:00.348Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 334,
-    "javaFilesMissing": 298
+    "javaFilesPorted": 338,
+    "javaFilesMissing": 294
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1334,13 +1334,6 @@
       "ported": false
     },
     {
-      "javaFile": "ChestType",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/ChestType.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "ClickPlan",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/click/ClickPlan.java",
       "rustFile": null,
@@ -1364,13 +1357,6 @@
     {
       "javaFile": "ConfigLoader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/ConfigLoader.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "ConnectionEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/connection/ConnectionEvent.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -1565,13 +1551,6 @@
       "ported": false
     },
     {
-      "javaFile": "ErosionCancellationException",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/erosion/ErosionCancellationException.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "EventBus",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/EventBus.java",
       "rustFile": null,
@@ -1644,13 +1623,6 @@
     {
       "javaFile": "FlowerPotBlock",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/FlowerPotBlock.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "FrontAndTop",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/FrontAndTop.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -3840,6 +3812,13 @@
       "ported": true
     },
     {
+      "javaFile": "ChestType",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/ChestType.java",
+      "rustFile": "chest_type",
+      "rustPath": "crates/geyserite-core/src/level/block/property/chest_type.rs",
+      "ported": true
+    },
+    {
       "javaFile": "ChickenEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/ChickenEntity.java",
       "rustFile": "farm",
@@ -3935,6 +3914,13 @@
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/command/CommandSource.java",
       "rustFile": "api",
       "rustPath": "crates/geyserite-core/src/command/api.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "ConnectionEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/connection/ConnectionEvent.java",
+      "rustFile": "connection",
+      "rustPath": "crates/geyserite-core/src/event/connection.rs",
       "ported": true
     },
     {
@@ -4267,6 +4253,13 @@
       "ported": true
     },
     {
+      "javaFile": "ErosionCancellationException",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/erosion/ErosionCancellationException.java",
+      "rustFile": "error",
+      "rustPath": "crates/geyserite-core/src/erosion/error.rs",
+      "ported": true
+    },
+    {
       "javaFile": "EvokerFangsEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/EvokerFangsEntity.java",
       "rustFile": "evoker_fangs",
@@ -4397,6 +4390,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/FrogEntity.java",
       "rustFile": "special_animals",
       "rustPath": "crates/geyserite-core/src/entity/special_animals.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "FrontAndTop",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/FrontAndTop.java",
+      "rustFile": "front_and_top",
+      "rustPath": "crates/geyserite-core/src/level/block/property/front_and_top.rs",
       "ported": true
     },
     {

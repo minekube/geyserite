@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-09T19:03:10.711Z",
+  "generated": "2026-01-09T19:25:00.343Z",
   "stats": {
     "total": 2280,
     "todos": 18,
@@ -16398,7 +16398,7 @@
     },
     {
       "file": "crates/geyserite-core/src/event/connection.rs",
-      "line": 76,
+      "line": 88,
       "type": "doc",
       "content": "Session ID (placeholder - would be actual connection in real impl)",
       "category": "placeholder",
@@ -16406,7 +16406,7 @@
     },
     {
       "file": "crates/geyserite-core/src/event/connection.rs",
-      "line": 26,
+      "line": 38,
       "type": "line",
       "content": "Unused parameter _ip in function new - may indicate missing port",
       "category": "underscore_arg",
@@ -16414,7 +16414,7 @@
     },
     {
       "file": "crates/geyserite-core/src/event/connection.rs",
-      "line": 82,
+      "line": 94,
       "type": "line",
       "content": "Unused parameter _id in function new - may indicate missing port",
       "category": "underscore_arg",

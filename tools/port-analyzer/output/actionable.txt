@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-09T19:03:10.708Z
+Generated: 2026-01-09T19:25:00.338Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
@@ -1900,9 +1900,9 @@ BY SEVERITY:
    L 101 [UNUSED_ARG] Unused parameter _data in function set_geometry_named - may indicate missing port
 
 📁 crates/geyserite-core/src/event/connection.rs
-   L  76 [PLACEHOLDER] Session ID (placeholder - would be actual connection in real impl)
-   L  26 [UNUSED_ARG] Unused parameter _ip in function new - may indicate missing port
-   L  82 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+   L  88 [PLACEHOLDER] Session ID (placeholder - would be actual connection in real impl)
+   L  38 [UNUSED_ARG] Unused parameter _ip in function new - may indicate missing port
+   L  94 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
 
 📁 crates/geyserite-core/src/extension/description.rs
    L 140 [UNUSED_ARG] Unused parameter _version in function api_version - may indicate missing port

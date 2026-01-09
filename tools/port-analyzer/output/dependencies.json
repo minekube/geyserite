@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-09T19:03:10.717Z",
+  "generated": "2026-01-09T19:25:00.349Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 334,
-    "readyToPort": 179,
+    "ported": 338,
+    "readyToPort": 175,
     "blocked": 119
   },
   "readyToPort": [
@@ -62,12 +62,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "ChestType",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/ChestType.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "CommandExecutor",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/command/CommandExecutor.java",
       "priority": 0,
@@ -76,12 +70,6 @@
     {
       "javaFile": "ConfigLoader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/ConfigLoader.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "ConnectionEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/connection/ConnectionEvent.java",
       "priority": 0,
       "importedBy": []
     },
@@ -146,12 +134,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "ErosionCancellationException",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/erosion/ErosionCancellationException.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "EventBus",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/EventBus.java",
       "priority": 0,
@@ -172,12 +154,6 @@
     {
       "javaFile": "ExtensionsCommand",
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/ExtensionsCommand.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "FrontAndTop",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/FrontAndTop.java",
       "priority": 0,
       "importedBy": []
     },
@@ -1828,18 +1804,6 @@
       "priority": 0
     },
     {
-      "javaFile": "ChestType",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/ChestType.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "CommandExecutor",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/command/CommandExecutor.java",
       "ported": false,
@@ -1854,18 +1818,6 @@
     {
       "javaFile": "ConfigLoader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/ConfigLoader.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "ConnectionEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/connection/ConnectionEvent.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -1996,18 +1948,6 @@
       "priority": 0
     },
     {
-      "javaFile": "ErosionCancellationException",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/erosion/ErosionCancellationException.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "EventBus",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/EventBus.java",
       "ported": false,
@@ -2046,18 +1986,6 @@
     {
       "javaFile": "ExtensionsCommand",
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/ExtensionsCommand.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "FrontAndTop",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/FrontAndTop.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -13341,6 +13269,18 @@
       "priority": 0
     },
     {
+      "javaFile": "ChestType",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/ChestType.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "ChickenEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/ChickenEntity.java",
       "ported": true,
@@ -13712,6 +13652,18 @@
     {
       "javaFile": "CommandSource",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/command/CommandSource.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "ConnectionEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/connection/ConnectionEvent.java",
       "ported": true,
       "imports": [],
       "externalImports": [],
@@ -15008,6 +14960,18 @@
       "priority": 0
     },
     {
+      "javaFile": "ErosionCancellationException",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/erosion/ErosionCancellationException.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "EvokerFangsEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/EvokerFangsEntity.java",
       "ported": true,
@@ -15455,6 +15419,18 @@
           "ported": false
         }
       ],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "FrontAndTop",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/FrontAndTop.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
       "importedBy": [],
       "unportedDeps": [],
       "unportedExternalDeps": [],

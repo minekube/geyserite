@@ -2,8 +2,20 @@
 //!
 //! Ported from: org/geysermc/geyser/api/event/connection/
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/api/src/main/java/org/geysermc/geyser/api/event/connection
+//!
+//! Also includes:
+//! - org/geysermc/geyser/api/event/connection/ConnectionEvent.java
 
 use std::net::SocketAddr;
+
+/// Base trait for events that contain a connection
+///
+/// Ported from: org/geysermc/geyser/api/event/connection/ConnectionEvent.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/event/connection/ConnectionEvent.java
+pub trait ConnectionEvent {
+    /// Get the connection ID associated with this event
+    fn connection_id(&self) -> u64;
+}
 
 /// Connection request event
 ///
@@ -81,6 +93,12 @@ impl ConnectionEventData {
     /// Create new connection event data
     pub fn new(session_id: u64) -> Self {
         Self { session_id }
+    }
+}
+
+impl ConnectionEvent for ConnectionEventData {
+    fn connection_id(&self) -> u64 {
+        self.session_id
     }
 }
 
