@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-09T18:57:40.035Z",
+  "generated": "2026-01-09T19:00:40.491Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 331,
-    "javaFilesMissing": 301
+    "javaFilesPorted": 333,
+    "javaFilesMissing": 299
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1532,13 +1532,6 @@
     {
       "javaFile": "EnchantmentComponent",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/enchantment/EnchantmentComponent.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "EntityData",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/EntityData.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -3098,13 +3091,6 @@
       "ported": false
     },
     {
-      "javaFile": "Team",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/Team.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "TeleportCache",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/TeleportCache.java",
       "rustFile": null,
@@ -4260,6 +4246,13 @@
       "ported": true
     },
     {
+      "javaFile": "EntityData",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/EntityData.java",
+      "rustFile": "entity_data",
+      "rustPath": "crates/geyserite-core/src/entity/api/entity_data.rs",
+      "ported": true
+    },
+    {
       "javaFile": "EntityDefinition",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/EntityDefinition.java",
       "rustFile": "metadata",
@@ -5384,6 +5377,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/tameable/TameableEntity.java",
       "rustFile": "tameable_animals",
       "rustPath": "crates/geyserite-core/src/entity/tameable_animals.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "Team",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/Team.java",
+      "rustFile": "team",
+      "rustPath": "crates/geyserite-core/src/scoreboard/team.rs",
       "ported": true
     },
     {

@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-09T18:57:40.030Z",
+  "generated": "2026-01-09T19:00:40.487Z",
   "stats": {
-    "total": 2274,
+    "total": 2276,
     "todos": 18,
     "skips": 25,
     "placeholders": 66,
     "incomplete": 1,
-    "underscoreArgs": 2164,
+    "underscoreArgs": 2166,
     "highSeverity": 38,
-    "mediumSeverity": 2235,
+    "mediumSeverity": 2237,
     "lowSeverity": 1
   },
   "items": [
@@ -10345,6 +10345,22 @@
       "line": 29,
       "type": "line",
       "content": "Unused parameter _name in function update_property - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/api/entity_data.rs",
+      "line": 21,
+      "type": "line",
+      "content": "Unused parameter _id in function entity_by_java_id - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/api/entity_data.rs",
+      "line": 24,
+      "type": "line",
+      "content": "Unused parameter _id in function show_emote - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
