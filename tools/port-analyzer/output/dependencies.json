@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-09T20:57:28.705Z",
+  "generated": "2026-01-09T21:02:47.154Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 378,
-    "readyToPort": 151,
+    "ported": 380,
+    "readyToPort": 149,
     "blocked": 103
   },
   "readyToPort": [
@@ -56,20 +56,8 @@
       "importedBy": []
     },
     {
-      "javaFile": "GeyserAttributeType",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/attribute/GeyserAttributeType.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "GeyserboundHandshakePacketHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/erosion/GeyserboundHandshakePacketHandler.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "GeyserCameraFade",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraFade.java",
       "priority": 0,
       "importedBy": []
     },
@@ -1640,39 +1628,8 @@
       "priority": 0
     },
     {
-      "javaFile": "GeyserAttributeType",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/attribute/GeyserAttributeType.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/data/AttributeData.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": true
-        }
-      ],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "GeyserboundHandshakePacketHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/erosion/GeyserboundHandshakePacketHandler.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "GeyserCameraFade",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraFade.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -14762,6 +14719,25 @@
       "priority": 0
     },
     {
+      "javaFile": "GeyserAttributeType",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/attribute/GeyserAttributeType.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/data/AttributeData.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": true
+        }
+      ],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "GeyserBedrockPingEvent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/connection/GeyserBedrockPingEvent.java",
       "ported": true,
@@ -14788,6 +14764,18 @@
     {
       "javaFile": "GeyserBootstrap",
       "javaPath": "core/src/main/java/org/geysermc/geyser/GeyserBootstrap.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "GeyserCameraFade",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraFade.java",
       "ported": true,
       "imports": [],
       "externalImports": [],

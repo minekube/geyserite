@@ -36,6 +36,7 @@ pub mod aquatic_animals;
 pub mod area_effect_cloud;
 pub mod armor_stand;
 pub mod arrow;
+pub mod attribute;
 pub mod base;
 pub mod breeze;
 pub mod definitions;

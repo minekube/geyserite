@@ -1,7 +1,9 @@
 //! Camera fade types
 //!
-//! Ported from: org/geysermc/geyser/api/bedrock/camera/CameraFade.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/bedrock/camera/CameraFade.java
+//! Ported from: org/geysermc/geyser/impl/camera/GeyserCameraFade.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraFade.java
+//!
+//! Also implements: org/geysermc/geyser/api/bedrock/camera/CameraFade.java
 
 /// RGB color for camera fade
 #[derive(Debug, Clone, Copy, PartialEq)]

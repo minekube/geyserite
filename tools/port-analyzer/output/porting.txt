@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-09T20:57:28.703Z
+Generated: 2026-01-09T21:02:47.152Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   378 (60%)
-  - No Rust port found:   254
+  - With Rust port ref:   380 (60%)
+  - No Rust port found:   252
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,7 +219,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (254):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (252):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
@@ -298,8 +298,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - EntityDefinitions.java
      - GeyserDirtyMetadata.java
      - GeyserEntityData.java
-  📁 core/src/main/java/org/geysermc/geyser/entity/attribute/
-     - GeyserAttributeType.java
   📁 core/src/main/java/org/geysermc/geyser/entity/factory/
      - EntityFactory.java
   📁 core/src/main/java/org/geysermc/geyser/entity/properties/
@@ -346,7 +344,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - MinecraftVersionImpl.java
   📁 core/src/main/java/org/geysermc/geyser/impl/camera/
      - GeyserCameraData.java
-     - GeyserCameraFade.java
      - GeyserCameraPosition.java
   📁 core/src/main/java/org/geysermc/geyser/input/
      - InputLocksFlag.java
@@ -567,7 +564,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - MetricsPlatform.java
      - ProvidedMetricsPlatform.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (378):
+✅ JAVA FILES WITH RUST PORT REFERENCE (380):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -766,9 +763,11 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   GameRule.java → crates/geyserite-core/src/level/game_rule.rs
   Generic9X3Container.java → crates/geyserite-core/src/inventory/container.rs
   GeometryComponent.java → crates/geyserite-core/src/block/custom/geometry_component.rs
+  GeyserAttributeType.java → crates/geyserite-core/src/entity/attribute/mod.rs
   GeyserBedrockPingEvent.java → crates/geyserite-core/src/event/connection.rs
   GeyserBooleanEntityProperty.java → crates/geyserite-core/src/entity/api/boolean_property.rs
   GeyserBootstrap.java → crates/geyserite-core/src/bootstrap.rs
+  GeyserCameraFade.java → crates/geyserite-core/src/camera/fade.rs
   GeyserChunkSection.java → crates/geyserite-core/src/level/chunk/section.rs
   GeyserCommand.java → crates/geyserite-core/src/command/geyser_command.rs
   GeyserCommandSource.java → crates/geyserite-core/src/command/source.rs
