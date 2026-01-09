@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-09T11:26:19.437Z
+Generated: 2026-01-09T11:28:03.943Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
@@ -1485,10 +1485,10 @@ BY SEVERITY:
    L 203 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
 
 📁 crates/geyserite-core/src/entity/properties/batch.rs
-   L  75 [UNUSED_ARG] Unused parameter _id in function update_bool - may indicate missing port
-   L  80 [UNUSED_ARG] Unused parameter _id in function update_int - may indicate missing port
-   L  85 [UNUSED_ARG] Unused parameter _id in function update_float - may indicate missing port
-   L  90 [UNUSED_ARG] Unused parameter _id in function update_string - may indicate missing port
+   L  83 [UNUSED_ARG] Unused parameter _id in function update_bool - may indicate missing port
+   L  88 [UNUSED_ARG] Unused parameter _id in function update_int - may indicate missing port
+   L  93 [UNUSED_ARG] Unused parameter _id in function update_float - may indicate missing port
+   L  98 [UNUSED_ARG] Unused parameter _id in function update_string - may indicate missing port
 
 📁 crates/geyserite-core/src/entity/properties/types.rs
    L  75 [UNUSED_ARG] Unused parameter _value in function new - may indicate missing port

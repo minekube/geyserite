@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-09T11:26:19.442Z",
+  "generated": "2026-01-09T11:28:03.946Z",
   "stats": {
     "total": 2215,
     "todos": 18,
@@ -9582,7 +9582,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/properties/batch.rs",
-      "line": 75,
+      "line": 83,
       "type": "line",
       "content": "Unused parameter _id in function update_bool - may indicate missing port",
       "category": "underscore_arg",
@@ -9590,7 +9590,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/properties/batch.rs",
-      "line": 80,
+      "line": 88,
       "type": "line",
       "content": "Unused parameter _id in function update_int - may indicate missing port",
       "category": "underscore_arg",
@@ -9598,7 +9598,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/properties/batch.rs",
-      "line": 85,
+      "line": 93,
       "type": "line",
       "content": "Unused parameter _id in function update_float - may indicate missing port",
       "category": "underscore_arg",
@@ -9606,7 +9606,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/properties/batch.rs",
-      "line": 90,
+      "line": 98,
       "type": "line",
       "content": "Unused parameter _id in function update_string - may indicate missing port",
       "category": "underscore_arg",
