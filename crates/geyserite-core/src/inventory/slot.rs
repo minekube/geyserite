@@ -1,7 +1,6 @@
 //! Inventory slot types and container slot mappings
 //!
 //! Ported from: org/geysermc/geyser/inventory/SlotType.java
-//!           org/geysermc/geyser/inventory/BedrockContainerSlot.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/
 
 /// Type of slot in an inventory
@@ -149,6 +148,9 @@ impl ContainerSlotType {
 }
 
 /// A Bedrock container slot, combining container type and slot index
+///
+/// Ported from: org/geysermc/geyser/inventory/BedrockContainerSlot.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/BedrockContainerSlot.java
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BedrockContainerSlot {
     /// The container type

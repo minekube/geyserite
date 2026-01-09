@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-09T20:36:34.463Z",
+  "generated": "2026-01-09T20:55:39.648Z",
   "stats": {
     "total": 2296,
     "todos": 20,
@@ -14998,7 +14998,7 @@
     },
     {
       "file": "crates/geyserite-core/src/inventory/slot.rs",
-      "line": 168,
+      "line": 170,
       "type": "line",
       "content": "Unused parameter _slot in function java_slot_to_bedrock_player - may indicate missing port",
       "category": "underscore_arg",
@@ -15006,7 +15006,7 @@
     },
     {
       "file": "crates/geyserite-core/src/inventory/slot.rs",
-      "line": 409,
+      "line": 411,
       "type": "line",
       "content": "Unused parameter _type in function new - may indicate missing port",
       "category": "underscore_arg",

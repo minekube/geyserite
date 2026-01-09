@@ -41,13 +41,15 @@ export function normalizeJavaRef(ref: string): string {
 /**
  * Extract all Java file references from "Ported from:" headers in file content
  * 
+ * Scans entire file since Ported from headers can appear on individual structs/types,
+ * not just at the module level.
+ * 
  * @param content - The Rust file content to parse
- * @param maxLines - Maximum lines to scan (default: 50, headers should be at top)
  * @returns Array of normalized Java file paths
  */
-export function extractPortedFromHeaders(content: string, maxLines = 50): string[] {
+export function extractPortedFromHeaders(content: string): string[] {
   const refs: string[] = [];
-  const lines = content.split("\n").slice(0, maxLines);
+  const lines = content.split("\n");
   let inPortedFromBlock = false;
   
   for (const line of lines) {

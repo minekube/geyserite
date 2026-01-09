@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-09T20:36:34.458Z
+Generated: 2026-01-09T20:55:39.645Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
@@ -2018,8 +2018,8 @@ BY SEVERITY:
    L 352 [UNUSED_ARG] Unused parameter _id in function get_stonecutter_recipe - may indicate missing port
 
 📁 crates/geyserite-core/src/inventory/slot.rs
-   L 168 [UNUSED_ARG] Unused parameter _slot in function java_slot_to_bedrock_player - may indicate missing port
-   L 409 [UNUSED_ARG] Unused parameter _type in function new - may indicate missing port
+   L 170 [UNUSED_ARG] Unused parameter _slot in function java_slot_to_bedrock_player - may indicate missing port
+   L 411 [UNUSED_ARG] Unused parameter _type in function new - may indicate missing port
 
 📁 crates/geyserite-core/src/item/custom/non_vanilla.rs
    L 144 [UNUSED_ARG] Unused parameter _id in function java_id - may indicate missing port
