@@ -6,6 +6,8 @@
 pub mod bedrock_dimension;
 pub mod block;
 pub mod chunk;
+pub mod firework_color;
+pub mod fluid;
 pub mod game_rule;
 pub mod physics;
 
@@ -17,3 +19,5 @@ pub use block::{
 pub use chunk::{BlockStorage, GeyserChunkSection};
 pub use game_rule::{GameRule, GameRuleType};
 pub use physics::{BoundingBox, CollisionManager};
+pub use firework_color::FireworkColor;
+pub use fluid::Fluid;
