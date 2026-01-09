@@ -129,6 +129,8 @@ grep -E "group.*name.*version" upstream/GeyserMC/Geyser/gradle/libs.versions.tom
 - If code is NOT complete → read Java source, actually complete it
 - If blocked → use `todo!("blocked on X")` which is a VALID flag
 
+**Never add `Ported from:` headers to mod.rs files listing Java files that aren't actually implemented in that module - only reference Java files in the specific .rs file that contains their actual Rust implementation.**
+
 ### TODO Policy
 
 **TODOs are for blocking dependencies ONLY, not incomplete ports.**
