@@ -324,6 +324,111 @@ impl ItemType for AxolotlBucketItem {
     }
 }
 
+/// Block item - an item that places a block
+///
+/// Ported from: org/geysermc/geyser/item/type/BlockItem.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/item/type/BlockItem.java
+#[derive(Debug)]
+pub struct BlockItem {
+    /// Base item properties
+    pub base: Item,
+    /// Whether to use block translation key
+    treat_like_block: bool,
+    /// Associated block identifiers
+    pub block_ids: Vec<String>,
+}
+
+impl BlockItem {
+    /// Create from a block identifier
+    pub fn new(block_identifier: impl Into<String>, builder: ItemBuilder) -> Self {
+        let block_id = block_identifier.into();
+        let java_identifier = block_id.clone();
+        Self {
+            base: Item::with_builder(java_identifier, builder),
+            treat_like_block: true,
+            block_ids: vec![block_id],
+        }
+    }
+
+    /// Create with explicit java identifier
+    pub fn with_identifier(
+        java_identifier: impl Into<String>,
+        builder: ItemBuilder,
+        primary_block: impl Into<String>,
+    ) -> Self {
+        Self {
+            base: Item::with_builder(java_identifier, builder),
+            treat_like_block: false,
+            block_ids: vec![primary_block.into()],
+        }
+    }
+
+    /// Add additional associated blocks
+    pub fn with_blocks(mut self, blocks: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.block_ids.extend(blocks.into_iter().map(|b| b.into()));
+        self
+    }
+
+    /// Get translation key (may use block format)
+    pub fn translation_key(&self) -> String {
+        if self.treat_like_block {
+            let (namespace, path) = self.base.java_identifier
+                .split_once(':')
+                .unwrap_or(("minecraft", &self.base.java_identifier));
+            format!("block.{}.{}", namespace, path)
+        } else {
+            self.base.translation_key()
+        }
+    }
+}
+
+impl ItemType for BlockItem {
+    fn java_identifier(&self) -> &str {
+        &self.base.java_identifier
+    }
+
+    fn java_id(&self) -> Option<i32> {
+        self.base.java_id()
+    }
+
+    fn set_java_id(&self, id: i32) {
+        self.base.set_java_id(id);
+    }
+}
+
+/// Boat item
+///
+/// Ported from: org/geysermc/geyser/item/type/BoatItem.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/item/type/BoatItem.java
+#[derive(Debug)]
+pub struct BoatItem {
+    /// Base item properties
+    pub base: Item,
+}
+
+impl BoatItem {
+    /// Create a new boat item
+    pub fn new(java_identifier: impl Into<String>, builder: ItemBuilder) -> Self {
+        Self {
+            base: Item::with_builder(java_identifier, builder),
+        }
+    }
+}
+
+impl ItemType for BoatItem {
+    fn java_identifier(&self) -> &str {
+        &self.base.java_identifier
+    }
+
+    fn java_id(&self) -> Option<i32> {
+        self.base.java_id()
+    }
+
+    fn set_java_id(&self, id: i32) {
+        self.base.set_java_id(id);
+    }
+}
+
 /// Block to item mapping
 ///
 /// Maps blocks to their corresponding item form.

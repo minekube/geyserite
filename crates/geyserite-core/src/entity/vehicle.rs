@@ -220,6 +220,79 @@ impl WindChargeEntity {
     }
 }
 
+/// Boostable vehicle component
+///
+/// Ported from: org/geysermc/geyser/entity/vehicle/BoostableVehicleComponent.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/entity/vehicle/BoostableVehicleComponent.java
+///
+/// Used for vehicles that can be boosted (pigs with carrot on a stick, striders)
+#[derive(Debug, Clone)]
+pub struct BoostableVehicleComponent {
+    /// Current boost length in ticks
+    boost_length: i32,
+    /// Current boost tick counter
+    boost_ticks: i32,
+    /// Step height for this vehicle
+    pub step_height: f32,
+}
+
+impl BoostableVehicleComponent {
+    /// Create a new boostable vehicle component
+    pub fn new(step_height: f32) -> Self {
+        Self {
+            boost_length: 0,
+            boost_ticks: 1,
+            step_height,
+        }
+    }
+
+    /// Start a boost with the given duration
+    pub fn start_boost(&mut self, boost_length: i32) {
+        self.boost_length = boost_length;
+        self.boost_ticks = 1;
+    }
+
+    /// Get the current boost multiplier
+    ///
+    /// Returns 1.0 when not boosting, up to ~2.15 at peak boost
+    pub fn get_boost_multiplier(&self) -> f32 {
+        if self.is_boosting() {
+            // sin wave boost: 1.0 + 1.15 * sin(progress * PI)
+            let progress = self.boost_ticks as f32 / self.boost_length as f32;
+            1.0 + 1.15 * (progress * std::f32::consts::PI).sin()
+        } else {
+            1.0
+        }
+    }
+
+    /// Check if currently boosting
+    pub fn is_boosting(&self) -> bool {
+        self.boost_ticks <= self.boost_length && self.boost_length > 0
+    }
+
+    /// Tick the boost timer
+    pub fn tick_boost(&mut self) {
+        if self.is_boosting() {
+            self.boost_ticks += 1;
+        }
+    }
+
+    /// Get remaining boost ticks
+    pub fn remaining_boost_ticks(&self) -> i32 {
+        if self.is_boosting() {
+            self.boost_length - self.boost_ticks
+        } else {
+            0
+        }
+    }
+
+    /// Reset boost
+    pub fn reset_boost(&mut self) {
+        self.boost_length = 0;
+        self.boost_ticks = 1;
+    }
+}
+
 /// Boat entity (re-export from boat_entity module)
 pub use super::boat_entity::{BoatEntity, BoatVariant};
 
@@ -257,5 +330,36 @@ mod tests {
     fn test_wind_charge_drag() {
         let wind_charge = WindChargeEntity::new(1);
         assert_eq!(wind_charge.get_drag(), 1.0);
+    }
+
+    #[test]
+    fn test_boostable_component() {
+        let mut component = BoostableVehicleComponent::new(1.0);
+        
+        // Not boosting initially
+        assert!(!component.is_boosting());
+        assert!((component.get_boost_multiplier() - 1.0).abs() < 0.001);
+        
+        // Start boost
+        component.start_boost(20);
+        assert!(component.is_boosting());
+        
+        // Tick to halfway (tick 10 of 20)
+        for _ in 0..9 {
+            component.tick_boost();
+        }
+        // At ~50% progress, sin(0.5 * PI) = 1.0, so multiplier = 1.0 + 1.15 * 1.0 = 2.15
+        let multiplier = component.get_boost_multiplier();
+        assert!(multiplier > 2.0 && multiplier < 2.2);
+    }
+
+    #[test]
+    fn test_boost_reset() {
+        let mut component = BoostableVehicleComponent::new(1.0);
+        component.start_boost(10);
+        assert!(component.is_boosting());
+        
+        component.reset_boost();
+        assert!(!component.is_boosting());
     }
 }

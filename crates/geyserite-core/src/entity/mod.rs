@@ -70,6 +70,7 @@ pub mod painting;
 pub mod projectile_entities;
 pub mod piglin;
 pub mod player;
+pub mod properties;
 pub mod raid;
 pub mod shulker;
 pub mod skeleton;

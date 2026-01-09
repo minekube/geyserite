@@ -10,6 +10,6 @@ pub mod types;
 
 pub use builder::{BedrockItemBuilder, NbtBuilderValue};
 pub use types::{
-    ArmorItem, ArmorSlot, ArrowItem, AxolotlBucketItem, BlockToItemMap,
-    Item, ItemBuilder, ItemType, TippedArrowItem,
+    ArmorItem, ArmorSlot, ArrowItem, AxolotlBucketItem, BlockItem, BlockToItemMap, BoatItem, Item,
+    ItemBuilder, ItemType, TippedArrowItem,
 };
