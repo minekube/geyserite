@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-09T18:55:38.078Z",
+  "generated": "2026-01-09T18:57:40.036Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 330,
-    "readyToPort": 181,
+    "ported": 331,
+    "readyToPort": 180,
     "blocked": 121
   },
   "readyToPort": [
@@ -322,12 +322,6 @@
     {
       "javaFile": "GeyserDefineResourcePacksEventImpl",
       "javaPath": "core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "GeyserEntity",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/type/GeyserEntity.java",
       "priority": 0,
       "importedBy": []
     },
@@ -2385,18 +2379,6 @@
     {
       "javaFile": "GeyserDefineResourcePacksEventImpl",
       "javaPath": "core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "GeyserEntity",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/type/GeyserEntity.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -15741,6 +15723,18 @@
     {
       "javaFile": "GeyserConnection",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/connection/GeyserConnection.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "GeyserEntity",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/type/GeyserEntity.java",
       "ported": true,
       "imports": [],
       "externalImports": [],

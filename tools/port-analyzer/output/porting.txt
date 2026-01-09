@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-09T18:55:38.076Z
+Generated: 2026-01-09T18:57:40.033Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   330 (52%)
-  - No Rust port found:   302
+  - With Rust port ref:   331 (52%)
+  - No Rust port found:   301
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,7 +219,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (302):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (301):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
@@ -250,8 +250,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - GeyserFloatEntityProperty.java
      - GeyserIntEntityProperty.java
      - GeyserStringEnumProperty.java
-  📁 api/src/main/java/org/geysermc/geyser/api/entity/type/
-     - GeyserEntity.java
   📁 api/src/main/java/org/geysermc/geyser/api/entity/type/player/
      - GeyserPlayerEntity.java
   📁 api/src/main/java/org/geysermc/geyser/api/event/
@@ -624,7 +622,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - MetricsPlatform.java
      - ProvidedMetricsPlatform.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (330):
+✅ JAVA FILES WITH RUST PORT REFERENCE (331):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -797,6 +795,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   GeyserCommand.java → crates/geyserite-core/src/command/geyser_command.rs
   GeyserCommandSource.java → crates/geyserite-core/src/command/source.rs
   GeyserConnection.java → crates/geyserite-api/src/connection.rs
+  GeyserEntity.java → crates/geyserite-core/src/entity/api/geyser_entity.rs
   GeyserEventBus.java → crates/geyserite-core/src/event/mod.rs
   GeyserImpl.java → crates/geyserite-core/src/geyser.rs
   GeyserInstrument.java → crates/geyserite-core/src/inventory/instrument.rs

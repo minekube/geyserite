@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-09T18:55:38.078Z",
+  "generated": "2026-01-09T18:57:40.035Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 330,
-    "javaFilesMissing": 302
+    "javaFilesPorted": 331,
+    "javaFilesMissing": 301
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1882,13 +1882,6 @@
     {
       "javaFile": "GeyserDirtyMetadata",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/GeyserDirtyMetadata.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserEntity",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/type/GeyserEntity.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4481,6 +4474,13 @@
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/connection/GeyserConnection.java",
       "rustFile": "connection",
       "rustPath": "crates/geyserite-api/src/connection.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserEntity",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/type/GeyserEntity.java",
+      "rustFile": "geyser_entity",
+      "rustPath": "crates/geyserite-core/src/entity/api/geyser_entity.rs",
       "ported": true
     },
     {

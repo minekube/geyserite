@@ -30,6 +30,7 @@
 
 pub mod allay;
 pub mod ambient;
+pub mod api;
 pub mod animal;
 pub mod aquatic_animals;
 pub mod area_effect_cloud;

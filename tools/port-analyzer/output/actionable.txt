@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-09T18:55:38.070Z
+Generated: 2026-01-09T18:57:40.027Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     2273
+Total actionable:     2274
   - TODOs/FIXMEs:     18
   - Skips:            25
   - Placeholders:     66
   - Incomplete:       1
-  - Unused args (_):  2163
+  - Unused args (_):  2164
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            38
-  🟡 Medium:          2234
+  🟡 Medium:          2235
   🟢 Low:             1
 
 ================================================================================
@@ -116,7 +116,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (2234 items)
+🟡 MEDIUM SEVERITY (2235 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -1014,6 +1014,9 @@ BY SEVERITY:
    L 119 [UNUSED_ARG] Unused parameter _session in function can_eat - may indicate missing port
    L 224 [UNUSED_ARG] Unused parameter _id in function set_leash_holder_bedrock_id - may indicate missing port
    L 259 [UNUSED_ARG] Unused parameter _health in function set_max_health - may indicate missing port
+
+📁 crates/geyserite-core/src/entity/api/geyser_entity.rs
+   L  29 [UNUSED_ARG] Unused parameter _name in function update_property - may indicate missing port
 
 📁 crates/geyserite-core/src/entity/aquatic_animals.rs
    L  40 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
