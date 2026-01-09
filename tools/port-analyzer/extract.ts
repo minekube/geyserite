@@ -950,30 +950,58 @@ async function extractPortedFromReferences(): Promise<Map<string, string>> {
       
       // Look for "Ported from:" in the first 50 lines
       const lines = content.split("\n").slice(0, 50);
+      let inPortedFromBlock = false;
+      
       for (const line of lines) {
-        // Match patterns like:
+        // Match single-line format:
         // //! Ported from: org/geysermc/geyser/session/GeyserSession.java
-        // //! Ported from: org.geysermc.geyser.session.GeyserSession
-        const match = line.match(/[Pp]orted\s+from:\s*([^\s]+)/);
-        if (match) {
-          let javaRef = match[1].trim();
-          
-          // Normalize: convert dots to slashes if needed
-          if (javaRef.includes(".") && !javaRef.endsWith(".java")) {
-            javaRef = javaRef.replace(/\./g, "/") + ".java";
-          }
-          
-          // Ensure it ends with .java
-          if (!javaRef.endsWith(".java")) {
-            javaRef = javaRef + ".java";
-          }
-          
+        const singleLineMatch = line.match(/[Pp]orted\s+from:\s*([^\s]+\.java)/);
+        if (singleLineMatch) {
+          let javaRef = normalizeJavaRef(singleLineMatch[1]);
           references.set(javaRef, filePath);
+          inPortedFromBlock = false;
+          continue;
+        }
+        
+        // Check if this starts a multi-line "Ported from:" block
+        // //! Ported from:
+        if (/[Pp]orted\s+from:\s*$/.test(line)) {
+          inPortedFromBlock = true;
+          continue;
+        }
+        
+        // Match bullet list items after "Ported from:"
+        // //! - org/geysermc/geyser/.../File.java
+        if (inPortedFromBlock) {
+          const bulletMatch = line.match(/\/\/[!*]?\s*-\s*([^\s]+)/);
+          if (bulletMatch) {
+            let javaRef = normalizeJavaRef(bulletMatch[1]);
+            references.set(javaRef, filePath);
+          } else if (!line.trim().startsWith("//")) {
+            // End of comment block
+            inPortedFromBlock = false;
+          }
         }
       }
     } catch {
       // Skip files that can't be read
     }
+  }
+  
+  function normalizeJavaRef(ref: string): string {
+    let javaRef = ref.trim();
+    
+    // Normalize: convert dots to slashes if needed
+    if (javaRef.includes(".") && !javaRef.endsWith(".java")) {
+      javaRef = javaRef.replace(/\./g, "/") + ".java";
+    }
+    
+    // Ensure it ends with .java
+    if (!javaRef.endsWith(".java")) {
+      javaRef = javaRef + ".java";
+    }
+    
+    return javaRef;
   }
 
   return references;
