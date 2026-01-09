@@ -83,6 +83,7 @@ pub mod wither_skull;
 pub mod zombie;
 pub mod tameable;
 pub mod horse;
+pub mod horse_entities;
 pub mod farm;
 pub mod special_animals;
 pub mod remaining_animals;
