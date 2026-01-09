@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-09T20:55:39.648Z",
+  "generated": "2026-01-09T20:56:42.539Z",
   "stats": {
-    "total": 2296,
+    "total": 2298,
     "todos": 20,
     "skips": 25,
     "placeholders": 67,
     "incomplete": 1,
-    "underscoreArgs": 2183,
+    "underscoreArgs": 2185,
     "highSeverity": 40,
-    "mediumSeverity": 2255,
+    "mediumSeverity": 2257,
     "lowSeverity": 1
   },
   "items": [
@@ -14905,6 +14905,22 @@
       "line": 453,
       "type": "line",
       "content": "Unused parameter _id in function get_item - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/types.rs",
+      "line": 478,
+      "type": "line",
+      "content": "Unused parameter _identifier in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/types.rs",
+      "line": 478,
+      "type": "line",
+      "content": "Unused parameter _color in function new - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },

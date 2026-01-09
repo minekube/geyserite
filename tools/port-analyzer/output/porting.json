@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-09T20:55:39.653Z",
+  "generated": "2026-01-09T20:56:42.544Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 376,
-    "javaFilesMissing": 256
+    "javaFilesPorted": 377,
+    "javaFilesMissing": 255
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1350,13 +1350,6 @@
     {
       "javaFile": "DyeableArmorItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/DyeableArmorItem.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "DyeItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/DyeItem.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4033,6 +4026,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/item/DyeColor.java",
       "rustFile": "banner",
       "rustPath": "crates/geyserite-core/src/inventory/banner.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "DyeItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/DyeItem.java",
+      "rustFile": "types",
+      "rustPath": "crates/geyserite-core/src/item/types.rs",
       "ported": true
     },
     {

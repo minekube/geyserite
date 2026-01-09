@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-09T20:55:39.652Z
+Generated: 2026-01-09T20:56:42.543Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   376 (59%)
-  - No Rust port found:   256
+  - With Rust port ref:   377 (60%)
+  - No Rust port found:   255
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,7 +219,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (256):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (255):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
@@ -380,7 +380,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - CrossbowItem.java
      - DecoratedPotItem.java
      - DyeableArmorItem.java
-     - DyeItem.java
      - EnchantedBookItem.java
      - FilledMapItem.java
      - FireworkRocketItem.java
@@ -570,7 +569,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - MetricsPlatform.java
      - ProvidedMetricsPlatform.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (376):
+✅ JAVA FILES WITH RUST PORT REFERENCE (377):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -725,6 +724,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   DummyLegacyHoverEventSerializer.java → crates/geyserite-core/src/text/legacy_hover.rs
   DumpInfo.java → crates/geyserite-core/src/dump/info.rs
   DyeColor.java → crates/geyserite-core/src/inventory/banner.rs
+  DyeItem.java → crates/geyserite-core/src/item/types.rs
   ElderGuardianEntity.java → crates/geyserite-core/src/entity/guardian.rs
   EnchantmentComponent.java → crates/geyserite-core/src/item/enchantment_component.rs
   EnderCrystalEntity.java → crates/geyserite-core/src/entity/ender_crystal.rs

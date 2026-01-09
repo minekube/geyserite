@@ -461,6 +461,47 @@ impl Default for BlockToItemMap {
     }
 }
 
+/// Dye item - items used for coloring other items
+///
+/// Ported from: org/geysermc/geyser/item/type/DyeItem.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/item/type/DyeItem.java
+#[derive(Debug)]
+pub struct DyeItem {
+    /// Base item properties
+    pub base: Item,
+    /// The dye color ID
+    dye_color: i32,
+}
+
+impl DyeItem {
+    /// Create a new dye item
+    pub fn new(java_identifier: impl Into<String>, dye_color: i32, builder: ItemBuilder) -> Self {
+        Self {
+            base: Item::with_builder(java_identifier, builder),
+            dye_color,
+        }
+    }
+
+    /// Get the dye color ID
+    pub fn dye_color(&self) -> i32 {
+        self.dye_color
+    }
+}
+
+impl ItemType for DyeItem {
+    fn java_identifier(&self) -> &str {
+        &self.base.java_identifier
+    }
+
+    fn java_id(&self) -> Option<i32> {
+        self.base.java_id()
+    }
+
+    fn set_java_id(&self, id: i32) {
+        self.base.set_java_id(id);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

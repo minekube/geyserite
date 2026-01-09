@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-09T20:55:39.654Z",
+  "generated": "2026-01-09T20:56:42.545Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 376,
-    "readyToPort": 153,
+    "ported": 377,
+    "readyToPort": 152,
     "blocked": 103
   },
   "readyToPort": [
@@ -28,12 +28,6 @@
     {
       "javaFile": "DumpCommand",
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/DumpCommand.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "DyeItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/DyeItem.java",
       "priority": 0,
       "importedBy": []
     },
@@ -1588,18 +1582,6 @@
     {
       "javaFile": "DumpCommand",
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/DumpCommand.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "DyeItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/DyeItem.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -13595,6 +13577,18 @@
     {
       "javaFile": "DyeColor",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/item/DyeColor.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "DyeItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/DyeItem.java",
       "ported": true,
       "imports": [],
       "externalImports": [],
