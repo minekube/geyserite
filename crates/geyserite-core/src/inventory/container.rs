@@ -519,6 +519,79 @@ impl LecternContainer {
     }
 }
 
+/// Cartography table container
+///
+/// Ported from: CartographyContainer.java
+pub struct CartographyContainer {
+    /// Base container
+    container: Container,
+}
+
+impl CartographyContainer {
+    /// Cartography table slot count (input, additional, output)
+    pub const SIZE: usize = 3;
+
+    /// Create a new cartography container
+    pub fn new(java_id: i32, title: String) -> Self {
+        Self {
+            container: Container::new(java_id, Self::SIZE, ContainerType::Cartography, title),
+        }
+    }
+
+    /// Get the base container
+    pub fn container(&self) -> &Container {
+        &self.container
+    }
+
+    /// Get mutable base container
+    pub fn container_mut(&mut self) -> &mut Container {
+        &mut self.container
+    }
+}
+
+/// Generic 9x3 container (barrels, chests with 3 rows)
+///
+/// Ported from: Generic9X3Container.java
+pub struct Generic9X3Container {
+    /// Base container
+    container: Container,
+    /// Whether this is a barrel (affects slot type mapping)
+    is_barrel: bool,
+}
+
+impl Generic9X3Container {
+    /// 9x3 container size
+    pub const SIZE: usize = 27;
+
+    /// Create a new 9x3 container
+    pub fn new(java_id: i32, title: String, container_type: ContainerType) -> Self {
+        Self {
+            container: Container::new(java_id, Self::SIZE, container_type, title),
+            is_barrel: false,
+        }
+    }
+
+    /// Get the base container
+    pub fn container(&self) -> &Container {
+        &self.container
+    }
+
+    /// Get mutable base container
+    pub fn container_mut(&mut self) -> &mut Container {
+        &mut self.container
+    }
+
+    /// Check if this is a barrel container
+    pub fn is_barrel(&self) -> bool {
+        self.is_barrel
+    }
+
+    /// Set barrel mode
+    pub fn set_is_barrel(&mut self, is_barrel: bool) {
+        self.is_barrel = is_barrel;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

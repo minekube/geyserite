@@ -27,8 +27,8 @@ pub mod slot;
 // Re-exports for convenience
 pub use click::{Click, ClickPlan, ContainerAction, ContainerActionType};
 pub use container::{
-    AnvilContainer, BeaconContainer, Container, EnchantingContainer, LecternContainer,
-    MerchantContainer, MerchantTrade,
+    AnvilContainer, BeaconContainer, CartographyContainer, Container, EnchantingContainer,
+    Generic9X3Container, LecternContainer, MerchantContainer, MerchantTrade,
 };
 pub use holder::InventoryHolder;
 pub use inventory::{ContainerType, Inventory};
