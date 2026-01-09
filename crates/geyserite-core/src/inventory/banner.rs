@@ -1,12 +1,18 @@
-//! Banner pattern definitions
+//! Banner pattern and dye color definitions
 //!
-//! Ported from: org/geysermc/geyser/inventory/item/BannerPattern.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/item/BannerPattern.java
+//! Ported from:
+//! - org/geysermc/geyser/inventory/item/BannerPattern.java
+//! - org/geysermc/geyser/inventory/item/DyeColor.java
+//! - org/geysermc/geyser/item/type/BannerItem.java (helper functions)
 //!
-//! Maps banner patterns between Java and Bedrock editions.
+//! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/inventory/item
+//!
+//! Maps banner patterns and dye colors between Java and Bedrock editions.
 
 use std::collections::HashMap;
 use once_cell::sync::Lazy;
+
+use crate::translator::level::block::entity::NbtValue;
 
 /// Banner pattern enum
 ///
@@ -299,6 +305,313 @@ pub fn get_loom_button_index(bedrock_pattern_id: &str) -> Option<i32> {
         .map(|idx| idx as i32)
 }
 
+// =============================================================================
+// DyeColor
+// =============================================================================
+
+/// Dye colors used in Minecraft
+///
+/// Ported from: org/geysermc/geyser/inventory/item/DyeColor.java
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum DyeColor {
+    White = 0,
+    Orange = 1,
+    Magenta = 2,
+    LightBlue = 3,
+    Yellow = 4,
+    Lime = 5,
+    Pink = 6,
+    Gray = 7,
+    LightGray = 8,
+    Cyan = 9,
+    Purple = 10,
+    Blue = 11,
+    Brown = 12,
+    Green = 13,
+    Red = 14,
+    Black = 15,
+}
+
+impl DyeColor {
+    /// Get the Java identifier for this color (e.g., "white", "light_blue")
+    pub fn java_identifier(&self) -> &'static str {
+        match self {
+            Self::White => "white",
+            Self::Orange => "orange",
+            Self::Magenta => "magenta",
+            Self::LightBlue => "light_blue",
+            Self::Yellow => "yellow",
+            Self::Lime => "lime",
+            Self::Pink => "pink",
+            Self::Gray => "gray",
+            Self::LightGray => "light_gray",
+            Self::Cyan => "cyan",
+            Self::Purple => "purple",
+            Self::Blue => "blue",
+            Self::Brown => "brown",
+            Self::Green => "green",
+            Self::Red => "red",
+            Self::Black => "black",
+        }
+    }
+
+    /// Get the ordinal value (0-15)
+    pub fn ordinal(&self) -> u8 {
+        *self as u8
+    }
+
+    /// Get DyeColor by ID
+    pub fn from_id(id: u8) -> Option<Self> {
+        match id {
+            0 => Some(Self::White),
+            1 => Some(Self::Orange),
+            2 => Some(Self::Magenta),
+            3 => Some(Self::LightBlue),
+            4 => Some(Self::Yellow),
+            5 => Some(Self::Lime),
+            6 => Some(Self::Pink),
+            7 => Some(Self::Gray),
+            8 => Some(Self::LightGray),
+            9 => Some(Self::Cyan),
+            10 => Some(Self::Purple),
+            11 => Some(Self::Blue),
+            12 => Some(Self::Brown),
+            13 => Some(Self::Green),
+            14 => Some(Self::Red),
+            15 => Some(Self::Black),
+            _ => None,
+        }
+    }
+
+    /// Get DyeColor by Java identifier
+    pub fn from_java_identifier(identifier: &str) -> Option<Self> {
+        match identifier {
+            "white" => Some(Self::White),
+            "orange" => Some(Self::Orange),
+            "magenta" => Some(Self::Magenta),
+            "light_blue" => Some(Self::LightBlue),
+            "yellow" => Some(Self::Yellow),
+            "lime" => Some(Self::Lime),
+            "pink" => Some(Self::Pink),
+            "gray" => Some(Self::Gray),
+            "light_gray" => Some(Self::LightGray),
+            "cyan" => Some(Self::Cyan),
+            "purple" => Some(Self::Purple),
+            "blue" => Some(Self::Blue),
+            "brown" => Some(Self::Brown),
+            "green" => Some(Self::Green),
+            "red" => Some(Self::Red),
+            "black" => Some(Self::Black),
+            _ => None,
+        }
+    }
+}
+
+// =============================================================================
+// Ominous Banner Detection & Pattern Conversion
+// =============================================================================
+
+/// The pattern for an ominous banner (raid banner)
+///
+/// Ported from: org/geysermc/geyser/item/type/BannerItem.java
+static OMINOUS_BANNER_PATTERN: &[(BannerPattern, DyeColor)] = &[
+    (BannerPattern::Rhombus, DyeColor::Cyan),
+    (BannerPattern::StripeBottom, DyeColor::LightGray),
+    (BannerPattern::StripeCenter, DyeColor::Gray),
+    (BannerPattern::Border, DyeColor::LightGray),
+    (BannerPattern::StripeMiddle, DyeColor::Black),
+    (BannerPattern::HalfHorizontal, DyeColor::LightGray),
+    (BannerPattern::Circle, DyeColor::LightGray),
+    (BannerPattern::Border, DyeColor::Black),
+];
+
+/// Check if a list of block entity pattern NBT represents an ominous banner
+///
+/// Ported from: BannerItem.isOminous(List<NbtMap>)
+pub fn is_ominous_banner(patterns: &[(&str, &str)]) -> bool {
+    if patterns.len() != OMINOUS_BANNER_PATTERN.len() {
+        return false;
+    }
+
+    for (i, (pattern_id, color_id)) in patterns.iter().enumerate() {
+        let (expected_pattern, expected_color) = OMINOUS_BANNER_PATTERN[i];
+
+        // Check color
+        if let Some(color) = DyeColor::from_java_identifier(color_id) {
+            if color != expected_color {
+                return false;
+            }
+        } else {
+            return false;
+        }
+
+        // Check pattern - strip "minecraft:" prefix if present
+        let pattern_key = pattern_id.strip_prefix("minecraft:").unwrap_or(pattern_id);
+        let full_pattern_id = if pattern_key.contains(':') {
+            pattern_id.to_string()
+        } else {
+            format!("minecraft:{}", pattern_key)
+        };
+
+        if let Some(pattern) = BannerPattern::from_java_identifier(&full_pattern_id) {
+            if pattern != expected_pattern {
+                return false;
+            }
+        } else {
+            return false;
+        }
+    }
+
+    true
+}
+
+/// Convert Java banner pattern NBT to Bedrock format
+///
+/// Ported from: BannerItem.convertBannerPattern(List<NbtMap>)
+///
+/// Takes a list of (pattern_id, color_id) tuples from Java NBT and returns
+/// Bedrock NBT format.
+pub fn convert_banner_pattern(patterns: &[(&str, &str)]) -> Vec<(String, NbtValue)> {
+    let mut result = Vec::new();
+
+    for (pattern_id, color_id) in patterns {
+        // Get Bedrock pattern identifier
+        // Strip "minecraft:" prefix if present for lookup
+        let pattern_key = pattern_id.strip_prefix("minecraft:").unwrap_or(pattern_id);
+        let full_pattern_id = if pattern_key.contains(':') {
+            pattern_id.to_string()
+        } else {
+            format!("minecraft:{}", pattern_key)
+        };
+
+        let bedrock_pattern = if let Some(pattern) = BannerPattern::from_java_identifier(&full_pattern_id) {
+            pattern.bedrock_identifier().to_string()
+        } else {
+            continue; // Skip unknown patterns
+        };
+
+        // Get color (Bedrock uses inverted color: 15 - ordinal)
+        let bedrock_color = if let Some(color) = DyeColor::from_java_identifier(color_id) {
+            15 - color.ordinal() as i32
+        } else {
+            continue; // Skip unknown colors
+        };
+
+        // Build the pattern compound
+        let pattern_compound = vec![
+            ("Pattern".to_string(), NbtValue::String(bedrock_pattern)),
+            ("Color".to_string(), NbtValue::Int(bedrock_color)),
+        ];
+
+        result.push(("".to_string(), NbtValue::Compound(pattern_compound)));
+    }
+
+    result
+}
+
+/// Convert banner patterns from nbtx::Value format to Bedrock format
+///
+/// This is a convenience function that extracts pattern data from parsed NBT
+pub fn convert_banner_patterns_from_nbt(java_patterns: &[nbtx::Value]) -> Vec<NbtValue> {
+    let mut result = Vec::new();
+
+    for pattern_nbt in java_patterns {
+        if let nbtx::Value::Compound(compound) = pattern_nbt {
+            let pattern_id = compound.get("pattern").and_then(|v| {
+                if let nbtx::Value::String(s) = v { Some(s.as_str()) } else { None }
+            });
+            let color_id = compound.get("color").and_then(|v| {
+                if let nbtx::Value::String(s) = v { Some(s.as_str()) } else { None }
+            });
+
+            if let (Some(pattern), Some(color)) = (pattern_id, color_id) {
+                // Strip "minecraft:" prefix if present for lookup
+                let pattern_key = pattern.strip_prefix("minecraft:").unwrap_or(pattern);
+                let full_pattern_id = if pattern_key.contains(':') {
+                    pattern.to_string()
+                } else {
+                    format!("minecraft:{}", pattern_key)
+                };
+
+                let bedrock_pattern = if let Some(bp) = BannerPattern::from_java_identifier(&full_pattern_id) {
+                    bp.bedrock_identifier().to_string()
+                } else {
+                    continue;
+                };
+
+                let bedrock_color = if let Some(dc) = DyeColor::from_java_identifier(color) {
+                    15 - dc.ordinal() as i32
+                } else {
+                    continue;
+                };
+
+                let pattern_compound = vec![
+                    ("Pattern".to_string(), NbtValue::String(bedrock_pattern)),
+                    ("Color".to_string(), NbtValue::Int(bedrock_color)),
+                ];
+
+                result.push(NbtValue::Compound(pattern_compound));
+            }
+        }
+    }
+
+    result
+}
+
+/// Check if nbtx::Value patterns represent an ominous banner
+pub fn is_ominous_banner_nbt(patterns: &[nbtx::Value]) -> bool {
+    if patterns.len() != OMINOUS_BANNER_PATTERN.len() {
+        return false;
+    }
+
+    for (i, pattern_nbt) in patterns.iter().enumerate() {
+        if let nbtx::Value::Compound(compound) = pattern_nbt {
+            let pattern_id = compound.get("pattern").and_then(|v| {
+                if let nbtx::Value::String(s) = v { Some(s.as_str()) } else { None }
+            });
+            let color_id = compound.get("color").and_then(|v| {
+                if let nbtx::Value::String(s) = v { Some(s.as_str()) } else { None }
+            });
+
+            if let (Some(pattern), Some(color)) = (pattern_id, color_id) {
+                let (expected_pattern, expected_color) = OMINOUS_BANNER_PATTERN[i];
+
+                // Check color
+                if let Some(dc) = DyeColor::from_java_identifier(color) {
+                    if dc != expected_color {
+                        return false;
+                    }
+                } else {
+                    return false;
+                }
+
+                // Check pattern
+                let pattern_key = pattern.strip_prefix("minecraft:").unwrap_or(pattern);
+                let full_pattern_id = if pattern_key.contains(':') {
+                    pattern.to_string()
+                } else {
+                    format!("minecraft:{}", pattern_key)
+                };
+
+                if let Some(bp) = BannerPattern::from_java_identifier(&full_pattern_id) {
+                    if bp != expected_pattern {
+                        return false;
+                    }
+                } else {
+                    return false;
+                }
+            } else {
+                return false;
+            }
+        } else {
+            return false;
+        }
+    }
+
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -352,5 +665,85 @@ mod tests {
 
         assert_eq!(java_ids.len(), ALL_PATTERNS.len());
         assert_eq!(bedrock_ids.len(), ALL_PATTERNS.len());
+    }
+
+    #[test]
+    fn test_dye_color_from_id() {
+        assert_eq!(DyeColor::from_id(0), Some(DyeColor::White));
+        assert_eq!(DyeColor::from_id(15), Some(DyeColor::Black));
+        assert_eq!(DyeColor::from_id(16), None);
+    }
+
+    #[test]
+    fn test_dye_color_from_java_identifier() {
+        assert_eq!(
+            DyeColor::from_java_identifier("light_blue"),
+            Some(DyeColor::LightBlue)
+        );
+        assert_eq!(
+            DyeColor::from_java_identifier("cyan"),
+            Some(DyeColor::Cyan)
+        );
+        assert_eq!(DyeColor::from_java_identifier("invalid"), None);
+    }
+
+    #[test]
+    fn test_ominous_banner_detection() {
+        let ominous_patterns = vec![
+            ("minecraft:rhombus", "cyan"),
+            ("minecraft:stripe_bottom", "light_gray"),
+            ("minecraft:stripe_center", "gray"),
+            ("minecraft:border", "light_gray"),
+            ("minecraft:stripe_middle", "black"),
+            ("minecraft:half_horizontal", "light_gray"),
+            ("minecraft:circle", "light_gray"),
+            ("minecraft:border", "black"),
+        ];
+
+        assert!(is_ominous_banner(&ominous_patterns));
+
+        // Wrong color should fail
+        let wrong_color = vec![
+            ("minecraft:rhombus", "red"), // Wrong color
+            ("minecraft:stripe_bottom", "light_gray"),
+            ("minecraft:stripe_center", "gray"),
+            ("minecraft:border", "light_gray"),
+            ("minecraft:stripe_middle", "black"),
+            ("minecraft:half_horizontal", "light_gray"),
+            ("minecraft:circle", "light_gray"),
+            ("minecraft:border", "black"),
+        ];
+        assert!(!is_ominous_banner(&wrong_color));
+
+        // Wrong length should fail
+        let wrong_length: Vec<(&str, &str)> = vec![
+            ("minecraft:rhombus", "cyan"),
+        ];
+        assert!(!is_ominous_banner(&wrong_length));
+    }
+
+    #[test]
+    fn test_convert_banner_pattern() {
+        let patterns = vec![
+            ("minecraft:creeper", "black"),
+        ];
+
+        let converted = convert_banner_pattern(&patterns);
+        assert_eq!(converted.len(), 1);
+
+        // Check the compound structure
+        if let NbtValue::Compound(fields) = &converted[0].1 {
+            let pattern = fields.iter().find(|(k, _)| k == "Pattern");
+            let color = fields.iter().find(|(k, _)| k == "Color");
+
+            if let (Some((_, NbtValue::String(p))), Some((_, NbtValue::Int(c)))) = (pattern, color) {
+                assert_eq!(p, "cre"); // Creeper bedrock ID
+                assert_eq!(*c, 0); // 15 - 15 (black) = 0
+            } else {
+                panic!("Expected Pattern and Color fields");
+            }
+        } else {
+            panic!("Expected Compound");
+        }
     }
 }

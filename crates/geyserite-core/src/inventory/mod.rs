@@ -43,4 +43,8 @@ pub use slot::{
     bedrock_to_java_container_slot, bedrock_to_java_player_slot,
 };
 pub use enchantment::BedrockEnchantment;
-pub use banner::{BannerPattern, get_loom_button_index, NO_ITEM_REQUIRED_PATTERNS};
+pub use banner::{
+    BannerPattern, DyeColor, get_loom_button_index, NO_ITEM_REQUIRED_PATTERNS,
+    convert_banner_pattern, convert_banner_patterns_from_nbt,
+    is_ominous_banner, is_ominous_banner_nbt,
+};

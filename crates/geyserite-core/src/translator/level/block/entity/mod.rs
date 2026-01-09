@@ -6,6 +6,7 @@
 //! Block entities are Minecraft's way of storing extra data for blocks that
 //! can't fit in the block state alone (signs, chests, command blocks, etc.).
 
+mod banner;
 mod beacon;
 mod bed;
 mod decorated_pot;
@@ -16,6 +17,7 @@ mod skull;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
+pub use banner::BannerBlockEntityTranslator;
 pub use beacon::BeaconBlockEntityTranslator;
 pub use bed::BedBlockEntityTranslator;
 pub use decorated_pot::DecoratedPotBlockEntityTranslator;
@@ -437,6 +439,7 @@ impl BlockEntityTranslator for EmptyBlockEntityTranslator {
 /// Get the block entity translator for a given type
 pub fn get_block_entity_translator(block_entity_type: BlockEntityType) -> &'static dyn BlockEntityTranslator {
     static EMPTY: EmptyBlockEntityTranslator = EmptyBlockEntityTranslator;
+    static BANNER: BannerBlockEntityTranslator = BannerBlockEntityTranslator;
     static BEACON: BeaconBlockEntityTranslator = BeaconBlockEntityTranslator;
     static BED: BedBlockEntityTranslator = BedBlockEntityTranslator;
     static DECORATED_POT: DecoratedPotBlockEntityTranslator = DecoratedPotBlockEntityTranslator;
@@ -445,6 +448,7 @@ pub fn get_block_entity_translator(block_entity_type: BlockEntityType) -> &'stat
     static SKULL: SkullBlockEntityTranslator = SkullBlockEntityTranslator;
 
     match block_entity_type {
+        BlockEntityType::Banner => &BANNER,
         BlockEntityType::Beacon => &BEACON,
         BlockEntityType::Bed => &BED,
         BlockEntityType::DecoratedPot => &DECORATED_POT,
