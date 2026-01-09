@@ -5,4 +5,19 @@
 
 pub mod basic_enum;
 
-pub use basic_enum::{BasicEnumProperty, ChestType, FrontAndTop, common as common_properties};
+/// Property trait for block properties
+///
+/// Ported from: org/geysermc/geyser/level/block/property/Property.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/block/property/Property.java
+pub trait Property {
+    /// Get the property name
+    fn name(&self) -> &str;
+    
+    /// Get the number of possible values
+    fn values_count(&self) -> usize;
+    
+    /// Get the index of a value
+    fn index_of(&self, value: &str) -> Option<usize>;
+}
+
+pub use basic_enum::BasicEnumProperty;

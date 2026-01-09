@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-09T12:19:26.895Z",
+  "generated": "2026-01-09T18:52:40.763Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 319,
-    "readyToPort": 192,
+    "ported": 328,
+    "readyToPort": 183,
     "blocked": 121
   },
   "readyToPort": [
@@ -62,8 +62,8 @@
       "importedBy": []
     },
     {
-      "javaFile": "Command",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/command/Command.java",
+      "javaFile": "ChestType",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/ChestType.java",
       "priority": 0,
       "importedBy": []
     },
@@ -118,12 +118,6 @@
     {
       "javaFile": "CustomItemData",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomItemData.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "CustomRenderOffsets",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomRenderOffsets.java",
       "priority": 0,
       "importedBy": []
     },
@@ -188,38 +182,14 @@
       "importedBy": []
     },
     {
-      "javaFile": "Extension",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/extension/Extension.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "ExtensionEventBus",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/ExtensionEventBus.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "ExtensionLoader",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/extension/ExtensionLoader.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "ExtensionManager",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/extension/ExtensionManager.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "ExtensionsCommand",
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/ExtensionsCommand.java",
       "priority": 0,
       "importedBy": []
     },
     {
-      "javaFile": "FileUtils",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/util/FileUtils.java",
+      "javaFile": "FrontAndTop",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/FrontAndTop.java",
       "priority": 0,
       "importedBy": []
     },
@@ -238,12 +208,6 @@
     {
       "javaFile": "Generic9X3Container",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/Generic9X3Container.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "GeometryComponent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/component/GeometryComponent.java",
       "priority": 0,
       "importedBy": []
     },
@@ -812,12 +776,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "Property",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/Property.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "ProvidedMetricsPlatform",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/metrics/ProvidedMetricsPlatform.java",
       "priority": 0,
@@ -896,12 +854,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "RemoteServer",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/network/RemoteServer.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "ResourcePackException",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
       "priority": 0,
@@ -976,12 +928,6 @@
     {
       "javaFile": "SessionLoginEvent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionLoginEvent.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "SessionSkinApplyEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionSkinApplyEvent.java",
       "priority": 0,
       "importedBy": []
     },
@@ -1906,8 +1852,8 @@
       "priority": 0
     },
     {
-      "javaFile": "Command",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/command/Command.java",
+      "javaFile": "ChestType",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/ChestType.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -2016,18 +1962,6 @@
     {
       "javaFile": "CustomItemData",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomItemData.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "CustomRenderOffsets",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomRenderOffsets.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -2158,54 +2092,6 @@
       "priority": 0
     },
     {
-      "javaFile": "Extension",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/extension/Extension.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "ExtensionEventBus",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/ExtensionEventBus.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "ExtensionLoader",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/extension/ExtensionLoader.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "ExtensionManager",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/extension/ExtensionManager.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "ExtensionsCommand",
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/ExtensionsCommand.java",
       "ported": false,
@@ -2218,8 +2104,8 @@
       "priority": 0
     },
     {
-      "javaFile": "FileUtils",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/util/FileUtils.java",
+      "javaFile": "FrontAndTop",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/FrontAndTop.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -2279,18 +2165,6 @@
           "ported": true
         }
       ],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "GeometryComponent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/component/GeometryComponent.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
       "importedBy": [],
       "unportedDeps": [],
       "unportedExternalDeps": [],
@@ -3454,18 +3328,6 @@
       "priority": 0
     },
     {
-      "javaFile": "Property",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/Property.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "ProvidedMetricsPlatform",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/metrics/ProvidedMetricsPlatform.java",
       "ported": false,
@@ -3622,18 +3484,6 @@
       "priority": 0
     },
     {
-      "javaFile": "RemoteServer",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/network/RemoteServer.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "ResourcePackException",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
       "ported": false,
@@ -3780,18 +3630,6 @@
     {
       "javaFile": "SessionLoginEvent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionLoginEvent.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "SessionSkinApplyEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionSkinApplyEvent.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -13651,18 +13489,6 @@
       "priority": 0
     },
     {
-      "javaFile": "ChestType",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/ChestType.java",
-      "ported": true,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": false,
-      "priority": 0
-    },
-    {
       "javaFile": "ChickenEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/ChickenEntity.java",
       "ported": true,
@@ -13906,6 +13732,18 @@
     {
       "javaFile": "CollisionRemapper",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/collision/CollisionRemapper.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "Command",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/command/Command.java",
       "ported": true,
       "imports": [],
       "externalImports": [],
@@ -14444,6 +14282,18 @@
     {
       "javaFile": "CustomOptionsCommand",
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/CustomOptionsCommand.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "CustomRenderOffsets",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomRenderOffsets.java",
       "ported": true,
       "imports": [],
       "externalImports": [],
@@ -15338,6 +15188,54 @@
       "priority": 0
     },
     {
+      "javaFile": "Extension",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/extension/Extension.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "ExtensionEventBus",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/ExtensionEventBus.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "ExtensionLoader",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/extension/ExtensionLoader.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "ExtensionManager",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/extension/ExtensionManager.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "FallingBlockEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/FallingBlockEntity.java",
       "ported": true,
@@ -15368,6 +15266,18 @@
           "ported": false
         }
       ],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "FileUtils",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/util/FileUtils.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
       "importedBy": [],
       "unportedDeps": [],
       "unportedExternalDeps": [],
@@ -15676,18 +15586,6 @@
       "priority": 0
     },
     {
-      "javaFile": "FrontAndTop",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/FrontAndTop.java",
-      "ported": true,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": false,
-      "priority": 0
-    },
-    {
       "javaFile": "FurnaceMinecartEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/FurnaceMinecartEntity.java",
       "ported": true,
@@ -15788,6 +15686,18 @@
     {
       "javaFile": "GameRule",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/GameRule.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "GeometryComponent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/component/GeometryComponent.java",
       "ported": true,
       "imports": [],
       "externalImports": [],
@@ -19561,6 +19471,18 @@
       "priority": 0
     },
     {
+      "javaFile": "Property",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/Property.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "PropertyType",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/PropertyType.java",
       "ported": true,
@@ -19844,6 +19766,18 @@
       "priority": 0
     },
     {
+      "javaFile": "RemoteServer",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/network/RemoteServer.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "ResourcePack",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePack.java",
       "ported": true,
@@ -20055,6 +19989,18 @@
           "ported": false
         }
       ],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "SessionSkinApplyEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionSkinApplyEvent.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
       "importedBy": [],
       "unportedDeps": [],
       "unportedExternalDeps": [],

@@ -14,6 +14,7 @@ pub mod dump;
 pub mod entity;
 pub mod erosion;
 pub mod event;
+pub mod extension;
 pub mod geyser;
 pub mod inventory;
 pub mod item;

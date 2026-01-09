@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-09T12:19:26.894Z",
+  "generated": "2026-01-09T18:52:40.763Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 319,
-    "javaFilesMissing": 313
+    "javaFilesPorted": 328,
+    "javaFilesMissing": 304
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1334,15 +1334,15 @@
       "ported": false
     },
     {
-      "javaFile": "ClickPlan",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/click/ClickPlan.java",
+      "javaFile": "ChestType",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/ChestType.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
     },
     {
-      "javaFile": "Command",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/command/Command.java",
+      "javaFile": "ClickPlan",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/click/ClickPlan.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -1434,13 +1434,6 @@
     {
       "javaFile": "CustomItemTranslator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/item/CustomItemTranslator.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "CustomRenderOffsets",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomRenderOffsets.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -1614,34 +1607,6 @@
       "ported": false
     },
     {
-      "javaFile": "Extension",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/extension/Extension.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "ExtensionEventBus",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/ExtensionEventBus.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "ExtensionLoader",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/extension/ExtensionLoader.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "ExtensionManager",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/extension/ExtensionManager.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "ExtensionsCommand",
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/ExtensionsCommand.java",
       "rustFile": null,
@@ -1651,13 +1616,6 @@
     {
       "javaFile": "FakeHeadProvider",
       "javaPath": "core/src/main/java/org/geysermc/geyser/skin/FakeHeadProvider.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "FileUtils",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/util/FileUtils.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -1705,6 +1663,13 @@
       "ported": false
     },
     {
+      "javaFile": "FrontAndTop",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/FrontAndTop.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
       "javaFile": "FurnaceBlock",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/FurnaceBlock.java",
       "rustFile": null,
@@ -1721,13 +1686,6 @@
     {
       "javaFile": "Generic9X3Container",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/Generic9X3Container.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeometryComponent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/component/GeometryComponent.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -2769,13 +2727,6 @@
       "ported": false
     },
     {
-      "javaFile": "Property",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/Property.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "ProvidedMetricsPlatform",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/metrics/ProvidedMetricsPlatform.java",
       "rustFile": null,
@@ -2881,13 +2832,6 @@
       "ported": false
     },
     {
-      "javaFile": "RemoteServer",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/network/RemoteServer.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "ResourcePackException",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
       "rustFile": null,
@@ -2981,13 +2925,6 @@
     {
       "javaFile": "SessionLoginEvent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionLoginEvent.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "SessionSkinApplyEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionSkinApplyEvent.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -3520,8 +3457,8 @@
     {
       "javaFile": "AuthType",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/network/AuthType.java",
-      "rustFile": "mod",
-      "rustPath": "crates/geyserite-core/src/config/mod.rs",
+      "rustFile": "remote_server",
+      "rustPath": "crates/geyserite-core/src/network/remote_server.rs",
       "ported": true
     },
     {
@@ -3945,13 +3882,6 @@
       "ported": true
     },
     {
-      "javaFile": "ChestType",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/ChestType.java",
-      "rustFile": "basic_enum",
-      "rustPath": "crates/geyserite-core/src/level/block/property/basic_enum.rs",
-      "ported": true
-    },
-    {
       "javaFile": "ChickenEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/ChickenEntity.java",
       "rustFile": "farm",
@@ -4019,6 +3949,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/collision/CollisionRemapper.java",
       "rustFile": "block_collision",
       "rustPath": "crates/geyserite-core/src/translator/collision/block_collision.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "Command",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/command/Command.java",
+      "rustFile": "types",
+      "rustPath": "crates/geyserite-core/src/command/types.rs",
       "ported": true
     },
     {
@@ -4173,6 +4110,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/CustomOptionsCommand.java",
       "rustFile": "options",
       "rustPath": "crates/geyserite-core/src/command/defaults/options.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "CustomRenderOffsets",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomRenderOffsets.java",
+      "rustFile": "render_offsets",
+      "rustPath": "crates/geyserite-core/src/item/custom/render_offsets.rs",
       "ported": true
     },
     {
@@ -4365,10 +4309,45 @@
       "ported": true
     },
     {
+      "javaFile": "Extension",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/extension/Extension.java",
+      "rustFile": "traits",
+      "rustPath": "crates/geyserite-core/src/extension/traits.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "ExtensionEventBus",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/ExtensionEventBus.java",
+      "rustFile": "event_bus",
+      "rustPath": "crates/geyserite-core/src/extension/event_bus.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "ExtensionLoader",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/extension/ExtensionLoader.java",
+      "rustFile": "loader",
+      "rustPath": "crates/geyserite-core/src/extension/loader.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "ExtensionManager",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/extension/ExtensionManager.java",
+      "rustFile": "manager",
+      "rustPath": "crates/geyserite-core/src/extension/manager.rs",
+      "ported": true
+    },
+    {
       "javaFile": "FallingBlockEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/FallingBlockEntity.java",
       "rustFile": "falling_block",
       "rustPath": "crates/geyserite-core/src/entity/falling_block.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "FileUtils",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/util/FileUtils.java",
+      "rustFile": "file_utils",
+      "rustPath": "crates/geyserite-core/src/util/file_utils.rs",
       "ported": true
     },
     {
@@ -4449,13 +4428,6 @@
       "ported": true
     },
     {
-      "javaFile": "FrontAndTop",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/FrontAndTop.java",
-      "rustFile": "basic_enum",
-      "rustPath": "crates/geyserite-core/src/level/block/property/basic_enum.rs",
-      "ported": true
-    },
-    {
       "javaFile": "FurnaceMinecartEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/FurnaceMinecartEntity.java",
       "rustFile": "minecart_entities",
@@ -4474,6 +4446,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/GameRule.java",
       "rustFile": "game_rule",
       "rustPath": "crates/geyserite-core/src/level/game_rule.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeometryComponent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/component/GeometryComponent.java",
+      "rustFile": "geometry_component",
+      "rustPath": "crates/geyserite-core/src/block/custom/geometry_component.rs",
       "ported": true
     },
     {
@@ -5086,6 +5065,13 @@
       "ported": true
     },
     {
+      "javaFile": "Property",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/Property.java",
+      "rustFile": "mod",
+      "rustPath": "crates/geyserite-core/src/level/block/property/mod.rs",
+      "ported": true
+    },
+    {
       "javaFile": "PropertyType",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/PropertyType.java",
       "rustFile": "data",
@@ -5149,6 +5135,13 @@
       "ported": true
     },
     {
+      "javaFile": "RemoteServer",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/network/RemoteServer.java",
+      "rustFile": "remote_server",
+      "rustPath": "crates/geyserite-core/src/network/remote_server.rs",
+      "ported": true
+    },
+    {
       "javaFile": "ResourcePack",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePack.java",
       "rustFile": "resource_pack",
@@ -5181,6 +5174,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/player/SessionPlayerEntity.java",
       "rustFile": "player",
       "rustPath": "crates/geyserite-core/src/entity/player.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "SessionSkinApplyEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionSkinApplyEvent.java",
+      "rustFile": "skin_apply",
+      "rustPath": "crates/geyserite-core/src/event/bedrock/skin_apply.rs",
       "ported": true
     },
     {

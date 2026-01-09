@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-09T12:19:26.889Z",
+  "generated": "2026-01-09T18:52:40.758Z",
   "stats": {
-    "total": 2253,
+    "total": 2265,
     "todos": 18,
     "skips": 25,
     "placeholders": 66,
     "incomplete": 1,
-    "underscoreArgs": 2143,
+    "underscoreArgs": 2155,
     "highSeverity": 38,
-    "mediumSeverity": 2214,
+    "mediumSeverity": 2226,
     "lowSeverity": 1
   },
   "items": [
@@ -5817,6 +5817,30 @@
       "line": 52,
       "type": "line",
       "content": "Unused parameter _players in function with_players - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/extension/logger.rs",
+      "line": 28,
+      "type": "line",
+      "content": "Unused parameter _enabled in function with_debug - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/extension/description.rs",
+      "line": 140,
+      "type": "line",
+      "content": "Unused parameter _version in function api_version - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/extension/loader.rs",
+      "line": 50,
+      "type": "line",
+      "content": "Unused parameter _dir in function new - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
@@ -12621,6 +12645,14 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/network/remote_server.rs",
+      "line": 112,
+      "type": "line",
+      "content": "Unused parameter _type in function with_auth_type - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/network/upstream.rs",
       "line": 48,
       "type": "line",
@@ -14797,6 +14829,30 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/item/custom/render_offsets.rs",
+      "line": 62,
+      "type": "line",
+      "content": "Unused parameter _person in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/custom/render_offsets.rs",
+      "line": 62,
+      "type": "line",
+      "content": "Unused parameter _person in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/custom/render_offsets.rs",
+      "line": 84,
+      "type": "line",
+      "content": "Unused parameter _hand in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/inventory/slot.rs",
       "line": 168,
       "type": "line",
@@ -15581,6 +15637,22 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/command/types.rs",
+      "line": 148,
+      "type": "line",
+      "content": "Unused parameter _only in function player_only - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/types.rs",
+      "line": 154,
+      "type": "line",
+      "content": "Unused parameter _only in function bedrock_only - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/command/source.rs",
       "line": 65,
       "type": "line",
@@ -16189,6 +16261,22 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/event/bedrock/skin_apply.rs",
+      "line": 101,
+      "type": "line",
+      "content": "Unused parameter _name in function set_geometry_named - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/event/bedrock/skin_apply.rs",
+      "line": 101,
+      "type": "line",
+      "content": "Unused parameter _data in function set_geometry_named - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/event/connection.rs",
       "line": 76,
       "type": "doc",
@@ -16209,6 +16297,14 @@
       "line": 82,
       "type": "line",
       "content": "Unused parameter _id in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/block/custom/geometry_component.rs",
+      "line": 73,
+      "type": "line",
+      "content": "Unused parameter _visibility in function bone_visibility - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },

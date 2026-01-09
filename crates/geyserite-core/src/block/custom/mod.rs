@@ -5,6 +5,7 @@
 
 pub mod component;
 pub mod data;
+pub mod geometry_component;
 
 pub use component::{BoxComponent, CollisionBox, CollisionType, SelectionBox};
 pub use data::{
@@ -12,3 +13,4 @@ pub use data::{
     CustomBlockPermutation, CustomBlockProperty, CustomBlockState, MaterialInstance,
     PlacementCondition, PlacementFilter, PropertyType, PropertyValue, RenderMethod, Transformation,
 };
+pub use geometry_component::{GeometryComponent, GeometryComponentBuilder};
