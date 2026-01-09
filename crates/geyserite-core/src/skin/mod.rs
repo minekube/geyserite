@@ -10,6 +10,7 @@
 //! - Building Bedrock skin packets
 
 pub mod cache;
+pub mod cape;
 pub mod manager;
 pub mod provided;
 pub mod provider;
@@ -18,6 +19,7 @@ pub mod texture;
 pub mod types;
 pub mod uploader;
 
+pub use cape::ApiCape;
 pub use types::{Cape, Skin, SkinData, SkinGeometry, SkinAndCape, GameProfileData};
 pub use provider::SkinProvider;
 pub use manager::SkinManager;

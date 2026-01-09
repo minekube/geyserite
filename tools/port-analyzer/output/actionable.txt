@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-09T10:58:08.645Z
+Generated: 2026-01-09T11:18:02.502Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     2164
+Total actionable:     2192
   - TODOs/FIXMEs:     18
   - Skips:            25
   - Placeholders:     65
   - Incomplete:       1
-  - Unused args (_):  2055
+  - Unused args (_):  2083
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            38
-  🟡 Medium:          2125
+  🟡 Medium:          2153
   🟢 Low:             1
 
 ================================================================================
@@ -116,7 +116,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (2125 items)
+🟡 MEDIUM SEVERITY (2153 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -923,6 +923,26 @@ BY SEVERITY:
    L 883 [UNUSED_ARG] Unused parameter _token in function new - may indicate missing port
    L1068 [UNUSED_ARG] Unused parameter _code in function xsts_error_message - may indicate missing port
 
+📁 crates/geyserite-core/src/block/custom/component.rs
+   L  50 [UNUSED_ARG] Unused parameter _x in function new - may indicate missing port
+   L  50 [UNUSED_ARG] Unused parameter _y in function new - may indicate missing port
+   L  50 [UNUSED_ARG] Unused parameter _z in function new - may indicate missing port
+   L  50 [UNUSED_ARG] Unused parameter _x in function new - may indicate missing port
+   L  50 [UNUSED_ARG] Unused parameter _y in function new - may indicate missing port
+   L  50 [UNUSED_ARG] Unused parameter _z in function new - may indicate missing port
+   L 129 [UNUSED_ARG] Unused parameter _component in function new - may indicate missing port
+   L 167 [UNUSED_ARG] Unused parameter _component in function new - may indicate missing port
+
+📁 crates/geyserite-core/src/camera/api.rs
+   L 130 [UNUSED_ARG] Unused parameter _in in function new - may indicate missing port
+   L 130 [UNUSED_ARG] Unused parameter _out in function new - may indicate missing port
+   L 287 [UNUSED_ARG] Unused parameter _type in function ease_type - may indicate missing port
+   L 287 [UNUSED_ARG] Unused parameter _type in function ease_type - may indicate missing port
+   L 329 [UNUSED_ARG] Unused parameter _player in function player_position_for_audio - may indicate missing port
+   L 390 [UNUSED_ARG] Unused parameter _type in function shake_camera - may indicate missing port
+   L 396 [UNUSED_ARG] Unused parameter _namespaces in function send_fog - may indicate missing port
+   L 399 [UNUSED_ARG] Unused parameter _namespaces in function remove_fog - may indicate missing port
+
 📁 crates/geyserite-core/src/command/defaults/advanced_tooltips.rs
    L  50 [UNUSED_ARG] Unused parameter _args in function execute - may indicate missing port
 
@@ -1694,6 +1714,10 @@ BY SEVERITY:
    L 213 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
    L 241 [UNUSED_ARG] Unused parameter _height in function new - may indicate missing port
    L 250 [UNUSED_ARG] Unused parameter _length in function start_boost - may indicate missing port
+   L 346 [UNUSED_ARG] Unused parameter _tick in function start_dash_cooldown - may indicate missing port
+   L 351 [UNUSED_ARG] Unused parameter _tick in function is_dash_cooldown - may indicate missing port
+   L 356 [UNUSED_ARG] Unused parameter _tick in function tick_dash - may indicate missing port
+   L 368 [UNUSED_ARG] Unused parameter _ticks in function is_stationary - may indicate missing port
 
 📁 crates/geyserite-core/src/entity/vex.rs
    L  25 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
@@ -1962,6 +1986,14 @@ BY SEVERITY:
    L  98 [UNUSED_ARG] Unused parameter _color in function new - may indicate missing port
    L 124 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
    L 124 [UNUSED_ARG] Unused parameter _color in function new - may indicate missing port
+   L 219 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
+   L 242 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
+   L 250 [UNUSED_ARG] Unused parameter _identifier in function double - may indicate missing port
+   L 267 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
+   L 283 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
+   L 299 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
+   L 315 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
+   L 331 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
 
 📁 crates/geyserite-core/src/level/chunk/bitarray/singleton.rs
    L  19 [UNUSED_ARG] Unused parameter _index in function set - may indicate missing port

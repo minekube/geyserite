@@ -7,14 +7,21 @@
 //! - MinecraftLocale: Minecraft's translation strings (downloaded/bundled .json)
 //! - GeyserLocale: Geyser's own UI/logging strings (.properties)
 //! - AsteriskSerializer: Censors sensitive IP addresses
+//! - ChatColor: Minecraft color codes
 
 pub mod asterisk;
+pub mod chat_color;
 pub mod geyser_locale;
 pub mod minecraft_locale;
 
 pub use asterisk::{
     censor_if_sensitive, is_sensitive_ip, set_show_sensitive, show_sensitive,
     NON_SENSITIVE_ADDRESSES,
+};
+pub use chat_color::{
+    chat_color_for, color_display_order, strip_color, to_ansi, TeamColor, AQUA, BLACK, BLUE, BOLD,
+    DARK_AQUA, DARK_BLUE, DARK_GRAY, DARK_GREEN, DARK_PURPLE, DARK_RED, ESCAPE, GOLD, GRAY, GREEN,
+    ITALIC, LIGHT_PURPLE, OBFUSCATED, RED, RESET, STRIKETHROUGH, UNDERLINE, WHITE, YELLOW,
 };
 pub use geyser_locale::GeyserLocale;
 pub use minecraft_locale::MinecraftLocale;

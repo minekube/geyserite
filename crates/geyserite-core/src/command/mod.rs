@@ -6,11 +6,13 @@
 //! Provides the command infrastructure for Geyser's internal commands like
 //! /geyser help, /geyser ping, /geyser settings, etc.
 
+pub mod api;
 pub mod defaults;
 pub mod geyser_command;
 pub mod registry;
 pub mod source;
 
+pub use api::{Command, CommandExecutor, SimpleCommand, TriState};
 pub use geyser_command::GeyserCommand;
 pub use registry::CommandRegistry;
 pub use source::{CommandSource, GeyserCommandSource};

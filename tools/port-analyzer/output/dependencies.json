@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-09T10:58:08.653Z",
+  "generated": "2026-01-09T11:18:02.511Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 277,
-    "readyToPort": 355,
+    "ported": 281,
+    "readyToPort": 351,
     "blocked": 0
   },
   "readyToPort": [
@@ -116,12 +116,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "BlockTag",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/tags/BlockTag.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "BoatItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/BoatItem.java",
       "priority": 0,
@@ -136,18 +130,6 @@
     {
       "javaFile": "BoostableVehicleComponent",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/BoostableVehicleComponent.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "BootstrapDumpInfo",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/dump/BootstrapDumpInfo.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "BoxComponent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/component/BoxComponent.java",
       "priority": 0,
       "importedBy": []
     },
@@ -184,12 +166,6 @@
     {
       "javaFile": "CameraFade",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/CameraFade.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "CameraPerspective",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/CameraPerspective.java",
       "priority": 0,
       "importedBy": []
     },
@@ -2321,16 +2297,6 @@
       "priority": 0
     },
     {
-      "javaFile": "BlockTag",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/tags/BlockTag.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "BoatItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/BoatItem.java",
       "ported": false,
@@ -2353,26 +2319,6 @@
     {
       "javaFile": "BoostableVehicleComponent",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/BoostableVehicleComponent.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "BootstrapDumpInfo",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/dump/BootstrapDumpInfo.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "BoxComponent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/component/BoxComponent.java",
       "ported": false,
       "imports": [],
       "importedBy": [],
@@ -2433,16 +2379,6 @@
     {
       "javaFile": "CameraFade",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/CameraFade.java",
-      "ported": false,
-      "imports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "CameraPerspective",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/CameraPerspective.java",
       "ported": false,
       "imports": [],
       "importedBy": [],
@@ -6211,6 +6147,16 @@
       "priority": 0
     },
     {
+      "javaFile": "BlockTag",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/tags/BlockTag.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "BlockUtils",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/BlockUtils.java",
       "ported": true,
@@ -6261,8 +6207,28 @@
       "priority": 0
     },
     {
+      "javaFile": "BootstrapDumpInfo",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/dump/BootstrapDumpInfo.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "BoundingBox",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/physics/BoundingBox.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "BoxComponent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/component/BoxComponent.java",
       "ported": true,
       "imports": [],
       "importedBy": [],
@@ -6323,6 +6289,16 @@
     {
       "javaFile": "CameraEaseType",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/CameraEaseType.java",
+      "ported": true,
+      "imports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "CameraPerspective",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/CameraPerspective.java",
       "ported": true,
       "imports": [],
       "importedBy": [],
