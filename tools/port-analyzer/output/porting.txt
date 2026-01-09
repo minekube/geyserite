@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-09T19:56:57.418Z
+Generated: 2026-01-09T20:36:34.467Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   341 (54%)
-  - No Rust port found:   291
+  - With Rust port ref:   344 (54%)
+  - No Rust port found:   288
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,7 +219,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (291):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (288):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
@@ -298,9 +298,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - GeyserLogger.java
      - Permissions.java
   📁 core/src/main/java/org/geysermc/geyser/command/defaults/
-     - ConnectionTestCommand.java
      - DumpCommand.java
-     - ExtensionsCommand.java
      - ListCommand.java
      - QuickActionsCommand.java
      - ReloadCommand.java
@@ -310,7 +308,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 core/src/main/java/org/geysermc/geyser/configuration/
      - ConfigLoader.java
      - GeyserConfig.java
-     - GeyserCustomSkullConfiguration.java
      - GeyserPluginConfig.java
      - GeyserRemoteConfig.java
   📁 core/src/main/java/org/geysermc/geyser/entity/
@@ -611,7 +608,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - MetricsPlatform.java
      - ProvidedMetricsPlatform.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (341):
+✅ JAVA FILES WITH RUST PORT REFERENCE (344):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -713,6 +710,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   CommandSource.java → crates/geyserite-core/src/command/api.rs
   ConnectionEvent.java → crates/geyserite-core/src/event/connection.rs
   ConnectionRequestEvent.java → crates/geyserite-core/src/event/connection.rs
+  ConnectionTestCommand.java → crates/geyserite-core/src/command/defaults/connection_test.rs
   Constants.java → crates/geyserite-core/src/constants.rs
   Container.java → crates/geyserite-core/src/inventory/container.rs
   CooldownUtils.java → crates/geyserite-core/src/util/cooldown_utils.rs
@@ -768,6 +766,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   ExtensionEventBus.java → crates/geyserite-core/src/extension/event_bus.rs
   ExtensionLoader.java → crates/geyserite-core/src/extension/loader.rs
   ExtensionManager.java → crates/geyserite-core/src/extension/manager.rs
+  ExtensionsCommand.java → crates/geyserite-core/src/command/defaults/extensions.rs
   FallingBlockEntity.java → crates/geyserite-core/src/entity/falling_block.rs
   FileUtils.java → crates/geyserite-core/src/util/file_utils.rs
   FireballEntity.java → crates/geyserite-core/src/entity/fireball.rs
@@ -792,6 +791,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   GeyserCommand.java → crates/geyserite-core/src/command/geyser_command.rs
   GeyserCommandSource.java → crates/geyserite-core/src/command/source.rs
   GeyserConnection.java → crates/geyserite-api/src/connection.rs
+  GeyserCustomSkullConfiguration.java → crates/geyserite-core/src/config/custom_skulls.rs
   GeyserEntity.java → crates/geyserite-core/src/entity/api/geyser_entity.rs
   GeyserEventBus.java → crates/geyserite-core/src/event/mod.rs
   GeyserImpl.java → crates/geyserite-core/src/geyser.rs

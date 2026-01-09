@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-09T19:56:57.411Z
+Generated: 2026-01-09T20:36:34.458Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     2291
-  - TODOs/FIXMEs:     18
+Total actionable:     2296
+  - TODOs/FIXMEs:     20
   - Skips:            25
-  - Placeholders:     66
+  - Placeholders:     67
   - Incomplete:       1
-  - Unused args (_):  2181
+  - Unused args (_):  2183
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            38
-  🟡 Medium:          2252
+  🔴 High:            40
+  🟡 Medium:          2255
   🟢 Low:             1
 
 ================================================================================
-🔴 HIGH SEVERITY (38 items)
+🔴 HIGH SEVERITY (40 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -86,6 +86,12 @@ BY SEVERITY:
 📁 crates/bedrock/nbtx/src/error.rs
    L  53 [TODO      ] TODO: std::io::Error does not implement Clone while the ProtoCodec error type requires it.
 
+📁 crates/geyserite-core/src/command/defaults/connection_test.rs
+   L 213 [TODO      ] TODO: Blocked on async command execution infrastructure
+
+📁 crates/geyserite-core/src/command/defaults/extensions.rs
+   L  50 [TODO      ] TODO: Pagination
+
 📁 crates/geyserite-core/src/entity/animal.rs
    L 182 [TODO      ] TODO: Wire up to entity interaction system
 
@@ -116,7 +122,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (2252 items)
+🟡 MEDIUM SEVERITY (2255 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -964,6 +970,13 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/command/defaults/advancements.rs
    L  49 [UNUSED_ARG] Unused parameter _args in function execute - may indicate missing port
+
+📁 crates/geyserite-core/src/command/defaults/connection_test.rs
+   L  51 [PLACEHOLDER] Issue: people commonly checking placeholders
+
+📁 crates/geyserite-core/src/command/defaults/extensions.rs
+   L  17 [UNUSED_ARG] Unused parameter _manager in function new - may indicate missing port
+   L  47 [UNUSED_ARG] Unused parameter _args in function execute - may indicate missing port
 
 📁 crates/geyserite-core/src/command/defaults/help.rs
    L  47 [UNUSED_ARG] Unused parameter _args in function execute - may indicate missing port

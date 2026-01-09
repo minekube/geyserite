@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-09T19:56:57.419Z",
+  "generated": "2026-01-09T20:36:34.469Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 341,
-    "javaFilesMissing": 291
+    "javaFilesPorted": 344,
+    "javaFilesMissing": 288
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1362,13 +1362,6 @@
       "ported": false
     },
     {
-      "javaFile": "ConnectionTestCommand",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/ConnectionTestCommand.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "CrossbowItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/CrossbowItem.java",
       "rustFile": null,
@@ -1553,13 +1546,6 @@
     {
       "javaFile": "EventSubscriber",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/EventSubscriber.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "ExtensionsCommand",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/ExtensionsCommand.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -1763,13 +1749,6 @@
     {
       "javaFile": "GeyserCustomMappingData",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/GeyserCustomMappingData.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserCustomSkullConfiguration",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/GeyserCustomSkullConfiguration.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -3910,6 +3889,13 @@
       "ported": true
     },
     {
+      "javaFile": "ConnectionTestCommand",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/ConnectionTestCommand.java",
+      "rustFile": "connection_test",
+      "rustPath": "crates/geyserite-core/src/command/defaults/connection_test.rs",
+      "ported": true
+    },
+    {
       "javaFile": "Constants",
       "javaPath": "core/src/main/java/org/geysermc/geyser/Constants.java",
       "rustFile": "constants",
@@ -4295,6 +4281,13 @@
       "ported": true
     },
     {
+      "javaFile": "ExtensionsCommand",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/ExtensionsCommand.java",
+      "rustFile": "extensions",
+      "rustPath": "crates/geyserite-core/src/command/defaults/extensions.rs",
+      "ported": true
+    },
+    {
       "javaFile": "FallingBlockEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/FallingBlockEntity.java",
       "rustFile": "falling_block",
@@ -4460,6 +4453,13 @@
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/connection/GeyserConnection.java",
       "rustFile": "connection",
       "rustPath": "crates/geyserite-api/src/connection.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserCustomSkullConfiguration",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/GeyserCustomSkullConfiguration.java",
+      "rustFile": "custom_skulls",
+      "rustPath": "crates/geyserite-core/src/config/custom_skulls.rs",
       "ported": true
     },
     {

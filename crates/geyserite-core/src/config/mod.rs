@@ -3,8 +3,12 @@
 //! Ported from: org/geysermc/geyser/configuration/
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/configuration
 
+pub mod custom_skulls;
+
 use serde::{Deserialize, Serialize};
 use geyserite_api::{BedrockListener, RemoteServer};
+
+pub use custom_skulls::GeyserCustomSkullConfiguration;
 
 /// Authentication type for Java server connections
 ///
