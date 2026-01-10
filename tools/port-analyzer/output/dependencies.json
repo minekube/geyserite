@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-10T11:49:51.329Z",
+  "generated": "2026-01-10T11:56:47.451Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 393,
-    "readyToPort": 138,
+    "ported": 398,
+    "readyToPort": 133,
     "blocked": 101
   },
   "readyToPort": [
@@ -122,12 +122,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "GeyserEnumEntityProperty",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserEnumEntityProperty.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "GeyserEventRegistrar",
       "javaPath": "core/src/main/java/org/geysermc/geyser/event/GeyserEventRegistrar.java",
       "priority": 0,
@@ -146,12 +140,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "GeyserFloatEntityProperty",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserFloatEntityProperty.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "GeyserGeometryComponent",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/GeyserGeometryComponent.java",
       "priority": 0,
@@ -160,12 +148,6 @@
     {
       "javaFile": "GeyserIntegratedPackUtil",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/GeyserIntegratedPackUtil.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "GeyserIntEntityProperty",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserIntEntityProperty.java",
       "priority": 0,
       "importedBy": []
     },
@@ -292,12 +274,6 @@
     {
       "javaFile": "GeyserStandaloneLogger",
       "javaPath": "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneLogger.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "GeyserStringEnumProperty",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserStringEnumProperty.java",
       "priority": 0,
       "importedBy": []
     },
@@ -496,12 +472,6 @@
     {
       "javaFile": "PermissionChecker",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/permission/PermissionChecker.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "Permissions",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/Permissions.java",
       "priority": 0,
       "importedBy": []
     },
@@ -1675,18 +1645,6 @@
       "priority": 0
     },
     {
-      "javaFile": "GeyserEnumEntityProperty",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserEnumEntityProperty.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "GeyserEventRegistrar",
       "javaPath": "core/src/main/java/org/geysermc/geyser/event/GeyserEventRegistrar.java",
       "ported": false,
@@ -1723,18 +1681,6 @@
       "priority": 0
     },
     {
-      "javaFile": "GeyserFloatEntityProperty",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserFloatEntityProperty.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "GeyserGeometryComponent",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/GeyserGeometryComponent.java",
       "ported": false,
@@ -1749,18 +1695,6 @@
     {
       "javaFile": "GeyserIntegratedPackUtil",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/GeyserIntegratedPackUtil.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "GeyserIntEntityProperty",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserIntEntityProperty.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -2020,18 +1954,6 @@
     {
       "javaFile": "GeyserStandaloneLogger",
       "javaPath": "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneLogger.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "GeyserStringEnumProperty",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserStringEnumProperty.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -2448,18 +2370,6 @@
     {
       "javaFile": "PermissionChecker",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/permission/PermissionChecker.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "Permissions",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/Permissions.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -14543,8 +14453,32 @@
       "priority": 0
     },
     {
+      "javaFile": "GeyserEnumEntityProperty",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserEnumEntityProperty.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "GeyserEventBus",
       "javaPath": "core/src/main/java/org/geysermc/geyser/event/GeyserEventBus.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "GeyserFloatEntityProperty",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserFloatEntityProperty.java",
       "ported": true,
       "imports": [],
       "externalImports": [],
@@ -14610,6 +14544,18 @@
           "ported": false
         }
       ],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "GeyserIntEntityProperty",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserIntEntityProperty.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
       "importedBy": [],
       "unportedDeps": [],
       "unportedExternalDeps": [],
@@ -15478,6 +15424,18 @@
           "ported": false
         }
       ],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "GeyserStringEnumProperty",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserStringEnumProperty.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
       "importedBy": [],
       "unportedDeps": [],
       "unportedExternalDeps": [],
@@ -18106,6 +18064,18 @@
           "ported": false
         }
       ],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "Permissions",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/Permissions.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
       "importedBy": [],
       "unportedDeps": [],
       "unportedExternalDeps": [],

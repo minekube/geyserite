@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-10T11:49:51.320Z
+Generated: 2026-01-10T11:56:47.442Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
@@ -916,9 +916,9 @@ BY SEVERITY:
    L 135 [UNUSED_ARG] Unused parameter _uuid in function new - may indicate missing port
    L 181 [UNUSED_ARG] Unused parameter _uuid in function new - may indicate missing port
 
-📁 crates/geyserite-api/src/util.rs
-   L  33 [UNUSED_ARG] Unused parameter _version in function new - may indicate missing port
-   L  33 [UNUSED_ARG] Unused parameter _string in function new - may indicate missing port
+📁 crates/geyserite-api/src/util/mod.rs
+   L  37 [UNUSED_ARG] Unused parameter _version in function new - may indicate missing port
+   L  37 [UNUSED_ARG] Unused parameter _string in function new - may indicate missing port
 
 📁 crates/geyserite-core/src/auth/chain.rs
    L 104 [UNUSED_ARG] Unused parameter _request in function parse_login_chain - may indicate missing port

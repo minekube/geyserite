@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-10T11:49:51.328Z",
+  "generated": "2026-01-10T11:56:47.450Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 393,
-    "javaFilesMissing": 239
+    "javaFilesPorted": 398,
+    "javaFilesMissing": 234
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1614,13 +1614,6 @@
       "ported": false
     },
     {
-      "javaFile": "GeyserEnumEntityProperty",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserEnumEntityProperty.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "GeyserEventRegistrar",
       "javaPath": "core/src/main/java/org/geysermc/geyser/event/GeyserEventRegistrar.java",
       "rustFile": null,
@@ -1642,13 +1635,6 @@
       "ported": false
     },
     {
-      "javaFile": "GeyserFloatEntityProperty",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserFloatEntityProperty.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "GeyserGeometryComponent",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/GeyserGeometryComponent.java",
       "rustFile": null,
@@ -1665,13 +1651,6 @@
     {
       "javaFile": "GeyserIntegratedPackUtil",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/GeyserIntegratedPackUtil.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserIntEntityProperty",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserIntEntityProperty.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -1819,13 +1798,6 @@
     {
       "javaFile": "GeyserStandaloneLogger",
       "javaPath": "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneLogger.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserStringEnumProperty",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserStringEnumProperty.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -2211,13 +2183,6 @@
     {
       "javaFile": "PermissionChecker",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/permission/PermissionChecker.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "Permissions",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/Permissions.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4351,10 +4316,24 @@
       "ported": true
     },
     {
+      "javaFile": "GeyserEnumEntityProperty",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserEnumEntityProperty.java",
+      "rustFile": "property",
+      "rustPath": "crates/geyserite-api/src/entity/property.rs",
+      "ported": true
+    },
+    {
       "javaFile": "GeyserEventBus",
       "javaPath": "core/src/main/java/org/geysermc/geyser/event/GeyserEventBus.java",
       "rustFile": "mod",
       "rustPath": "crates/geyserite-core/src/event/mod.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserFloatEntityProperty",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserFloatEntityProperty.java",
+      "rustFile": "property",
+      "rustPath": "crates/geyserite-api/src/entity/property.rs",
       "ported": true
     },
     {
@@ -4369,6 +4348,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/item/GeyserInstrument.java",
       "rustFile": "instrument",
       "rustPath": "crates/geyserite-core/src/inventory/instrument.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserIntEntityProperty",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserIntEntityProperty.java",
+      "rustFile": "property",
+      "rustPath": "crates/geyserite-api/src/entity/property.rs",
       "ported": true
     },
     {
@@ -4477,6 +4463,13 @@
       "ported": true
     },
     {
+      "javaFile": "GeyserStringEnumProperty",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserStringEnumProperty.java",
+      "rustFile": "property",
+      "rustPath": "crates/geyserite-api/src/entity/property.rs",
+      "ported": true
+    },
+    {
       "javaFile": "GhastEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/GhastEntity.java",
       "rustFile": "flying",
@@ -4557,7 +4550,7 @@
       "javaFile": "Identifier",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/util/Identifier.java",
       "rustFile": "identifier",
-      "rustPath": "crates/geyserite-core/src/util/identifier.rs",
+      "rustPath": "crates/geyserite-api/src/util/identifier.rs",
       "ported": true
     },
     {
@@ -4929,6 +4922,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/PendingMicrosoftAuthentication.java",
       "rustFile": "pending_auth",
       "rustPath": "crates/geyserite-core/src/session/pending_auth.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "Permissions",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/Permissions.java",
+      "rustFile": "permissions",
+      "rustPath": "crates/geyserite-core/src/permissions.rs",
       "ported": true
     },
     {

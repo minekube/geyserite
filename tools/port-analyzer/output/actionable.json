@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-10T11:49:51.324Z",
+  "generated": "2026-01-10T11:56:47.445Z",
   "stats": {
     "total": 2304,
     "todos": 20,
@@ -1925,16 +1925,16 @@
       "severity": "medium"
     },
     {
-      "file": "crates/geyserite-api/src/util.rs",
-      "line": 33,
+      "file": "crates/geyserite-api/src/util/mod.rs",
+      "line": 37,
       "type": "line",
       "content": "Unused parameter _version in function new - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
     {
-      "file": "crates/geyserite-api/src/util.rs",
-      "line": 33,
+      "file": "crates/geyserite-api/src/util/mod.rs",
+      "line": 37,
       "type": "line",
       "content": "Unused parameter _string in function new - may indicate missing port",
       "category": "underscore_arg",
