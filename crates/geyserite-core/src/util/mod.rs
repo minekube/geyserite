@@ -23,6 +23,7 @@ pub mod json_utils;
 pub mod loopback_util;
 pub mod login_encryption;
 pub mod math;
+pub mod metrics;
 pub mod minecraft_key;
 pub mod minecraft_version;
 pub mod platform_type;
@@ -44,6 +45,7 @@ pub use inventory_utils::{MAGIC_VIRTUAL_INVENTORY_HACK, open_inventory, open_pen
 pub use json_utils::{from_bytes as json_from_bytes, from_stream as json_from_stream, parse_json, from_stream_typed as json_from_stream_typed};
 pub use loopback_util::{needs_loopback, check_and_apply_loopback};
 pub use math::{wrap_degrees, wrap_degrees_f32, clamp, floor, ceil, floor_div};
+pub use metrics::MetricsPlatform;
 pub use platform_type::PlatformType;
 pub use player_list_utils::{batch_send_player_list_add, batch_send_player_list_remove};
 pub use settings_utils::{build_and_send_form as build_settings_form, handle_settings_response};
