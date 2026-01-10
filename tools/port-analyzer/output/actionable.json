@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-10T12:24:07.835Z",
+  "generated": "2026-01-10T12:29:54.925Z",
   "stats": {
-    "total": 2309,
+    "total": 2310,
     "todos": 21,
     "skips": 25,
     "placeholders": 68,
     "incomplete": 1,
-    "underscoreArgs": 2194,
+    "underscoreArgs": 2195,
     "highSeverity": 41,
-    "mediumSeverity": 2267,
+    "mediumSeverity": 2268,
     "lowSeverity": 1
   },
   "items": [
@@ -9761,6 +9761,14 @@
       "line": 98,
       "type": "line",
       "content": "Unused parameter _id in function update_string - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/properties/enum_property_type.rs",
+      "line": 52,
+      "type": "line",
+      "content": "Unused parameter _value in function new - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
