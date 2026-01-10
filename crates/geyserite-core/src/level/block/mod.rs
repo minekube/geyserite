@@ -3,6 +3,7 @@
 //! Contains block-related utilities like block state value extraction and block types.
 
 pub mod block_state_values;
+pub mod fluid;
 pub mod property;
 pub mod types;
 
@@ -12,6 +13,7 @@ pub use block_state_values::{
     DEFAULT_SLIPPERINESS, LAVA_LEVEL_FULL, LAVA_LEVEL_MAX, LAVA_LEVEL_NONE, WATER_LEVEL_FULL,
     WATER_LEVEL_MAX, WATER_LEVEL_NONE,
 };
+pub use fluid::Fluid;
 pub use property::{BasicEnumProperty, ChestType, FrontAndTop, Property};
 pub use types::{
     BannerBlock, BedBlock, Block, BlockBuilder, ButtonBlock, DoorBlock, DyeColor, FenceGateBlock,

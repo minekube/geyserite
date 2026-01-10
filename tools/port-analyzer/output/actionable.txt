@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-10T12:33:10.370Z
+Generated: 2026-01-10T12:37:08.107Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     2310
+Total actionable:     2312
   - TODOs/FIXMEs:     21
   - Skips:            25
   - Placeholders:     68
   - Incomplete:       1
-  - Unused args (_):  2195
+  - Unused args (_):  2197
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            41
-  🟡 Medium:          2268
+  🟡 Medium:          2270
   🟢 Low:             1
 
 ================================================================================
@@ -125,7 +125,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (2268 items)
+🟡 MEDIUM SEVERITY (2270 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -2053,6 +2053,10 @@ BY SEVERITY:
    L  62 [UNUSED_ARG] Unused parameter _person in function new - may indicate missing port
    L  62 [UNUSED_ARG] Unused parameter _person in function new - may indicate missing port
    L  84 [UNUSED_ARG] Unused parameter _hand in function new - may indicate missing port
+
+📁 crates/geyserite-core/src/item/hashing/data/entity/tropical_fish_pattern.rs
+   L  74 [UNUSED_ARG] Unused parameter _id in function from_packed_id - may indicate missing port
+   L  93 [UNUSED_ARG] Unused parameter _id in function try_from_packed_id - may indicate missing port
 
 📁 crates/geyserite-core/src/item/types.rs
    L  36 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port

@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-10T12:33:10.373Z",
+  "generated": "2026-01-10T12:37:08.111Z",
   "stats": {
-    "total": 2310,
+    "total": 2312,
     "todos": 21,
     "skips": 25,
     "placeholders": 68,
     "incomplete": 1,
-    "underscoreArgs": 2195,
+    "underscoreArgs": 2197,
     "highSeverity": 41,
-    "mediumSeverity": 2268,
+    "mediumSeverity": 2270,
     "lowSeverity": 1
   },
   "items": [
@@ -15009,6 +15009,22 @@
       "line": 478,
       "type": "line",
       "content": "Unused parameter _color in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/hashing/data/entity/tropical_fish_pattern.rs",
+      "line": 74,
+      "type": "line",
+      "content": "Unused parameter _id in function from_packed_id - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/hashing/data/entity/tropical_fish_pattern.rs",
+      "line": 93,
+      "type": "line",
+      "content": "Unused parameter _id in function try_from_packed_id - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
