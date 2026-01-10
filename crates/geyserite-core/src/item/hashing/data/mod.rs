@@ -6,5 +6,5 @@
 pub mod entity;
 pub mod firework_explosion_shape;
 
-pub use entity::FoxVariant;
+pub use entity::{AxolotlVariant, FoxVariant, LlamaVariant, ParrotVariant, SalmonVariant};
 pub use firework_explosion_shape::FireworkExplosionShape;
