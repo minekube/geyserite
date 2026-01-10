@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-10T12:51:51.234Z",
+  "generated": "2026-01-10T12:59:12.374Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 409,
-    "readyToPort": 124,
-    "blocked": 99
+    "ported": 411,
+    "readyToPort": 123,
+    "blocked": 98
   },
   "readyToPort": [
     {
@@ -650,12 +650,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "SpawnEggItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/SpawnEggItem.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "StandaloneCloudCommandManager",
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/standalone/StandaloneCloudCommandManager.java",
       "priority": 0,
@@ -828,12 +822,6 @@
     {
       "javaFile": "GeyserCameraPosition",
       "javaPath": "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraPosition.java",
-      "unportedDeps": [],
-      "priority": 0
-    },
-    {
-      "javaFile": "GeyserCustomMappingData",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/GeyserCustomMappingData.java",
       "unportedDeps": [],
       "priority": 0
     },
@@ -2675,18 +2663,6 @@
       "priority": 0
     },
     {
-      "javaFile": "SpawnEggItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/SpawnEggItem.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "StandaloneCloudCommandManager",
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/standalone/StandaloneCloudCommandManager.java",
       "ported": false,
@@ -3251,32 +3227,6 @@
       "unportedExternalDeps": [
         {
           "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 0
-    },
-    {
-      "javaFile": "GeyserCustomMappingData",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/GeyserCustomMappingData.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/data/definitions/ItemDefinition.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/data/definitions/ItemDefinition.java",
           "upstream": "CloudburstMC/Protocol",
           "rustCrate": "bedrock-protocol-rs",
           "ported": false
@@ -14203,6 +14153,25 @@
       "priority": 0
     },
     {
+      "javaFile": "GeyserCustomMappingData",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/GeyserCustomMappingData.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/data/definitions/ItemDefinition.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        }
+      ],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "GeyserCustomSkullConfiguration",
       "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/GeyserCustomSkullConfiguration.java",
       "ported": true,
@@ -19577,6 +19546,18 @@
           "ported": true
         }
       ],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "SpawnEggItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/SpawnEggItem.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
       "importedBy": [],
       "unportedDeps": [],
       "unportedExternalDeps": [],

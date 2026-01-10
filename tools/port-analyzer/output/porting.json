@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-10T12:51:51.233Z",
+  "generated": "2026-01-10T12:59:12.373Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 409,
-    "javaFilesMissing": 223
+    "javaFilesPorted": 411,
+    "javaFilesMissing": 221
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1523,13 +1523,6 @@
       "ported": false
     },
     {
-      "javaFile": "GeyserCustomMappingData",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/GeyserCustomMappingData.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "GeyserDefineCommandsEvent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineCommandsEvent.java",
       "rustFile": null,
@@ -2519,13 +2512,6 @@
     {
       "javaFile": "SoundTranslatorRegistryLoader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/SoundTranslatorRegistryLoader.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "SpawnEggItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/SpawnEggItem.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4225,6 +4211,13 @@
       "ported": true
     },
     {
+      "javaFile": "GeyserCustomMappingData",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/GeyserCustomMappingData.java",
+      "rustFile": "custom_mapping_data",
+      "rustPath": "crates/geyserite-core/src/item/custom_mapping_data.rs",
+      "ported": true
+    },
+    {
       "javaFile": "GeyserCustomSkullConfiguration",
       "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/GeyserCustomSkullConfiguration.java",
       "rustFile": "custom_skulls",
@@ -5286,6 +5279,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/SoundUtils.java",
       "rustFile": "sound",
       "rustPath": "crates/geyserite-core/src/util/sound.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "SpawnEggItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/SpawnEggItem.java",
+      "rustFile": "types",
+      "rustPath": "crates/geyserite-core/src/item/types.rs",
       "ported": true
     },
     {

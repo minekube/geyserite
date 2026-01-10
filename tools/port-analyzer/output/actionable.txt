@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-10T12:51:51.226Z
+Generated: 2026-01-10T12:59:12.365Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     2313
+Total actionable:     2317
   - TODOs/FIXMEs:     21
   - Skips:            25
   - Placeholders:     68
   - Incomplete:       1
-  - Unused args (_):  2198
+  - Unused args (_):  2202
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            41
-  🟡 Medium:          2271
+  🟡 Medium:          2275
   🟢 Low:             1
 
 ================================================================================
@@ -125,7 +125,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (2271 items)
+🟡 MEDIUM SEVERITY (2275 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -2054,6 +2054,11 @@ BY SEVERITY:
    L  62 [UNUSED_ARG] Unused parameter _person in function new - may indicate missing port
    L  84 [UNUSED_ARG] Unused parameter _hand in function new - may indicate missing port
 
+📁 crates/geyserite-core/src/item/custom_mapping_data.rs
+   L  21 [UNUSED_ARG] Unused parameter _definition in function new - may indicate missing port
+   L  21 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+   L  21 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+
 📁 crates/geyserite-core/src/item/hashing/data/entity/tropical_fish_pattern.rs
    L  74 [UNUSED_ARG] Unused parameter _id in function from_packed_id - may indicate missing port
    L  93 [UNUSED_ARG] Unused parameter _id in function try_from_packed_id - may indicate missing port
@@ -2072,6 +2077,7 @@ BY SEVERITY:
    L 453 [UNUSED_ARG] Unused parameter _id in function get_item - may indicate missing port
    L 478 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
    L 478 [UNUSED_ARG] Unused parameter _color in function new - may indicate missing port
+   L 523 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
 
 📁 crates/geyserite-core/src/level/bedrock_dimension.rs
    L  42 [UNUSED_ARG] Unused parameter _above_nether_bedrock_building in function change_bedrock_nether_id - may indicate missing port
