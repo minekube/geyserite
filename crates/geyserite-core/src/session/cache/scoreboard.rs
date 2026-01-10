@@ -11,6 +11,22 @@ use std::sync::atomic::{AtomicI64, Ordering};
 
 use crate::session::GeyserSession;
 
+/// Update type for scoreboard operations
+///
+/// Ported from: org/geysermc/geyser/scoreboard/UpdateType.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/scoreboard/UpdateType.java
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum UpdateType {
+    /// Remove the element
+    Remove,
+    /// Nothing has changed
+    Nothing,
+    /// Add a new element
+    Add,
+    /// Update an existing element (only used in Objective)
+    Update,
+}
+
 /// Scoreboard position/display slot
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ScoreboardPosition {

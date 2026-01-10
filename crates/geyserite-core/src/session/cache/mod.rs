@@ -41,7 +41,7 @@ pub use super::dialog::{Dialog, DialogManager};
 pub use entity_cache::EntityCache;
 pub use scoreboard::{
     CollisionRule, NameTagVisibility, Objective, ObjectiveRenderType, Score, Scoreboard,
-    ScoreboardPosition, Team,
+    ScoreboardPosition, Team, UpdateType,
 };
 pub use structure_block::StructureBlockCache;
 pub use tag_cache::{item_tags, registry as tag_registry, TagCache};
