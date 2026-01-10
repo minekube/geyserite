@@ -4,5 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/registry/type
 
 pub mod block_mappings;
+pub mod palette_item;
 
 pub use block_mappings::{BedrockBlockDefinition, BlockMappings, BlockStateValue};
+pub use palette_item::PaletteItem;
