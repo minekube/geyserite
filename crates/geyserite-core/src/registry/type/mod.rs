@@ -4,12 +4,14 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/registry/type
 
 pub mod block_mappings;
+pub mod geyser_mapping_item;
 pub mod non_vanilla_item_registration;
 pub mod palette_item;
 pub mod particle_mapping;
 pub mod sound_mapping;
 
 pub use block_mappings::{BedrockBlockDefinition, BlockMappings, BlockStateValue};
+pub use geyser_mapping_item::GeyserMappingItem;
 pub use non_vanilla_item_registration::NonVanillaItemRegistration;
 pub use palette_item::PaletteItem;
 pub use particle_mapping::ParticleMapping;
