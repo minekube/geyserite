@@ -6,6 +6,7 @@
 pub mod basic_enum;
 pub mod chest_type;
 pub mod front_and_top;
+pub mod integer_property;
 
 /// Property trait for block properties
 ///
@@ -14,10 +15,10 @@ pub mod front_and_top;
 pub trait Property {
     /// Get the property name
     fn name(&self) -> &str;
-    
+
     /// Get the number of possible values
     fn values_count(&self) -> usize;
-    
+
     /// Get the index of a value
     fn index_of(&self, value: &str) -> Option<usize>;
 }
@@ -25,3 +26,4 @@ pub trait Property {
 pub use basic_enum::BasicEnumProperty;
 pub use chest_type::ChestType;
 pub use front_and_top::FrontAndTop;
+pub use integer_property::IntegerProperty;
