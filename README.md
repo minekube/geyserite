@@ -18,7 +18,7 @@
 
 ## What is Geyserite?
 
-Geyserite is a **complete Rust rewrite** of [GeyserMC](https://geysermc.org/), the popular Minecraft proxy that allows Bedrock Edition players to join Java Edition servers.
+Geyserite is a **faithful Rust port** of [GeyserMC](https://geysermc.org/), the popular Minecraft proxy that allows Bedrock Edition players to join Java Edition servers. This project aims to preserve the excellent design and functionality of the original while bringing the benefits of Rust to the ecosystem.
 
 ### Why Rust?
 
@@ -31,7 +31,7 @@ Geyserite is a **complete Rust rewrite** of [GeyserMC](https://geysermc.org/), t
 
 ## Project Status
 
-This is an **active port** tracking the upstream [GeyserMC/Geyser](https://github.com/GeyserMC/Geyser) repository. Progress is automatically tracked via our [port-analyzer](./tools/port-analyzer/).
+This is an **active port** of [GeyserMC/Geyser](https://github.com/GeyserMC/Geyser), tracking upstream changes and maintaining feature parity. Progress is automatically tracked via our [port-analyzer](./tools/port-analyzer/).
 
 ## Quick Start
 
@@ -71,7 +71,7 @@ See [CLAUDE.md](./CLAUDE.md) for detailed porting guidelines.
 
 ## Related Projects
 
-- [GeyserMC/Geyser](https://github.com/GeyserMC/Geyser) - The original Java implementation
+- [GeyserMC/Geyser](https://github.com/GeyserMC/Geyser) - The original Java implementation (our source of truth)
 - [CloudburstMC/Protocol](https://github.com/CloudburstMC/Protocol) - Bedrock protocol library
 - [GeyserMC/MCProtocolLib](https://github.com/GeyserMC/MCProtocolLib) - Java protocol library
 
