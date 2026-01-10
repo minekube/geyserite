@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-10T12:59:12.365Z
+Generated: 2026-01-10T13:16:11.373Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     2317
+Total actionable:     2319
   - TODOs/FIXMEs:     21
   - Skips:            25
   - Placeholders:     68
   - Incomplete:       1
-  - Unused args (_):  2202
+  - Unused args (_):  2204
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            41
-  🟡 Medium:          2275
+  🟡 Medium:          2277
   🟢 Low:             1
 
 ================================================================================
@@ -125,7 +125,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (2275 items)
+🟡 MEDIUM SEVERITY (2277 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -2269,6 +2269,9 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/registry/type/palette_item.rs
    L  17 [UNUSED_ARG] Unused parameter _based in function new - may indicate missing port
 
+📁 crates/geyserite-core/src/registry/type/particle_mapping.rs
+   L  19 [UNUSED_ARG] Unused parameter _event_type in function level_event - may indicate missing port
+
 📁 crates/geyserite-core/src/registry/types.rs
    L 103 [UNUSED_ARG] Unused parameter _event_type in function new - may indicate missing port
    L 103 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
@@ -2385,6 +2388,7 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/session/cache/registry.rs
    L 398 [UNUSED_ARG] Unused parameter _registry_id in function bedrock_biome_id - may indicate missing port
    L 531 [UNUSED_ARG] Unused parameter _registry_id in function bedrock_enchantment_id - may indicate missing port
+   L 598 [UNUSED_ARG] Unused parameter _api in function new - may indicate missing port
 
 📁 crates/geyserite-core/src/session/cache/scoreboard.rs
    L  88 [UNUSED_ARG] Unused parameter _name in function update_properties - may indicate missing port

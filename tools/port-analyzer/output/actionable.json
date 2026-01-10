@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-10T12:59:12.369Z",
+  "generated": "2026-01-10T13:16:11.377Z",
   "stats": {
-    "total": 2317,
+    "total": 2319,
     "todos": 21,
     "skips": 25,
     "placeholders": 68,
     "incomplete": 1,
-    "underscoreArgs": 2202,
+    "underscoreArgs": 2204,
     "highSeverity": 41,
-    "mediumSeverity": 2275,
+    "mediumSeverity": 2277,
     "lowSeverity": 1
   },
   "items": [
@@ -15773,6 +15773,14 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/registry/type/particle_mapping.rs",
+      "line": 19,
+      "type": "line",
+      "content": "Unused parameter _event_type in function level_event - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/registry/type/palette_item.rs",
       "line": 17,
       "type": "line",
@@ -17673,6 +17681,14 @@
       "line": 531,
       "type": "line",
       "content": "Unused parameter _registry_id in function bedrock_enchantment_id - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/registry.rs",
+      "line": 598,
+      "type": "line",
+      "content": "Unused parameter _api in function new - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },

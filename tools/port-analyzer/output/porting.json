@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-10T12:59:12.373Z",
+  "generated": "2026-01-10T13:16:11.381Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 411,
-    "javaFilesMissing": 221
+    "javaFilesPorted": 414,
+    "javaFilesMissing": 218
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -2027,13 +2027,6 @@
       "ported": false
     },
     {
-      "javaFile": "MinecraftVersionImpl",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/impl/MinecraftVersionImpl.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "MovingPistonBlock",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/MovingPistonBlock.java",
       "rustFile": null,
@@ -2106,13 +2099,6 @@
     {
       "javaFile": "ParsedInputs",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/dialog/input/ParsedInputs.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "ParticleMapping",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/ParticleMapping.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -2281,13 +2267,6 @@
     {
       "javaFile": "RegistryEntryContext",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/RegistryEntryContext.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "RegistryEntryData",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/RegistryEntryData.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4778,6 +4757,13 @@
       "ported": true
     },
     {
+      "javaFile": "MinecraftVersionImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/impl/MinecraftVersionImpl.java",
+      "rustFile": "minecraft_version",
+      "rustPath": "crates/geyserite-core/src/impl_types/minecraft_version.rs",
+      "ported": true
+    },
+    {
       "javaFile": "MobEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/MobEntity.java",
       "rustFile": "mob",
@@ -4873,6 +4859,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/tameable/ParrotEntity.java",
       "rustFile": "tameable_animals",
       "rustPath": "crates/geyserite-core/src/entity/tameable_animals.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "ParticleMapping",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/ParticleMapping.java",
+      "rustFile": "particle_mapping",
+      "rustPath": "crates/geyserite-core/src/registry/type/particle_mapping.rs",
       "ported": true
     },
     {
@@ -5060,6 +5053,13 @@
     {
       "javaFile": "RegistryCache",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/RegistryCache.java",
+      "rustFile": "registry",
+      "rustPath": "crates/geyserite-core/src/session/cache/registry.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "RegistryEntryData",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/RegistryEntryData.java",
       "rustFile": "registry",
       "rustPath": "crates/geyserite-core/src/session/cache/registry.rs",
       "ported": true

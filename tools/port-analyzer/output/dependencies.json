@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-10T12:59:12.374Z",
+  "generated": "2026-01-10T13:16:11.382Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 411,
-    "readyToPort": 123,
-    "blocked": 98
+    "ported": 414,
+    "readyToPort": 121,
+    "blocked": 97
   },
   "readyToPort": [
     {
@@ -398,12 +398,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "MinecraftVersionImpl",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/impl/MinecraftVersionImpl.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "NewsHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/NewsHandler.java",
       "priority": 0,
@@ -514,12 +508,6 @@
     {
       "javaFile": "RakPingHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakPingHandler.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "RegistryEntryData",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/RegistryEntryData.java",
       "priority": 0,
       "importedBy": []
     },
@@ -864,12 +852,6 @@
     {
       "javaFile": "ParsedInputs",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/dialog/input/ParsedInputs.java",
-      "unportedDeps": [],
-      "priority": 0
-    },
-    {
-      "javaFile": "ParticleMapping",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/ParticleMapping.java",
       "unportedDeps": [],
       "priority": 0
     },
@@ -2139,18 +2121,6 @@
       "priority": 0
     },
     {
-      "javaFile": "MinecraftVersionImpl",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/impl/MinecraftVersionImpl.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "NewsHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/NewsHandler.java",
       "ported": false,
@@ -2389,18 +2359,6 @@
     {
       "javaFile": "RakPingHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakPingHandler.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "RegistryEntryData",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/RegistryEntryData.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -3453,32 +3411,6 @@
           "javaPath": "org/cloudburstmc/nbt/NbtMapBuilder.java",
           "upstream": "CloudburstMC/Protocol",
           "rustCrate": "bedrock/nbtx",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 0
-    },
-    {
-      "javaFile": "ParticleMapping",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/ParticleMapping.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/data/LevelEventType.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/data/LevelEventType.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
           "ported": false
         }
       ],
@@ -17453,6 +17385,18 @@
       "priority": 0
     },
     {
+      "javaFile": "MinecraftVersionImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/impl/MinecraftVersionImpl.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "MobEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/MobEntity.java",
       "ported": true,
@@ -17841,6 +17785,25 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/player/Hand.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        }
+      ],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "ParticleMapping",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/ParticleMapping.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/data/LevelEventType.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
           "ported": false
         }
       ],
@@ -18624,6 +18587,18 @@
           "ported": false
         }
       ],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "RegistryEntryData",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/RegistryEntryData.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
       "importedBy": [],
       "unportedDeps": [],
       "unportedExternalDeps": [],
