@@ -15,4 +15,4 @@ pub use data::{
     PlacementCondition, PlacementFilter, PropertyType, PropertyValue, RenderMethod, Transformation,
 };
 pub use geometry_component::{GeometryComponent, GeometryComponentBuilder};
-pub use nonvanilla::JavaBoundingBox;
+pub use nonvanilla::{JavaBlockState, JavaBlockStateBuilder, JavaBlockStateImpl, JavaBoundingBox};
