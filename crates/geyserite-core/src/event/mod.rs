@@ -6,6 +6,7 @@
 pub mod bedrock;
 pub mod connection;
 pub mod lifecycle;
+pub mod registrar;
 
 pub use bedrock::SessionSkinApplyEvent;
 pub use connection::{
@@ -13,6 +14,7 @@ pub use connection::{
     ConnectionRequestEvent,
 };
 pub use lifecycle::{GeyserPostReloadEvent, GeyserPreReloadEvent};
+pub use registrar::GeyserEventRegistrar;
 
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
