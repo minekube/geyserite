@@ -579,6 +579,27 @@ impl RegistryCache {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct RegistryUnit;
 
+/// Registry entry data with ID, key, and value
+///
+/// Ported from: org/geysermc/geyser/session/cache/registry/RegistryEntryData.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/registry/RegistryEntryData.java
+#[derive(Debug, Clone)]
+pub struct RegistryEntryData<T> {
+    /// Numeric ID
+    pub id: i32,
+    /// Resource key/identifier
+    pub key: geyserite_api::util::Identifier,
+    /// Entry data
+    pub data: T,
+}
+
+impl<T> RegistryEntryData<T> {
+    /// Create a new registry entry
+    pub fn new(id: i32, key: geyserite_api::util::Identifier, data: T) -> Self {
+        Self { id, key, data }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

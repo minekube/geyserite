@@ -49,7 +49,8 @@ pub use waypoint_cache::{Waypoint, WaypointCache, WaypointColor, WaypointOperati
 pub use preferences::{CooldownType, PreferencesCache};
 pub use registry::{
     BiomeData, ChatDecoration, ChatDecorationParameter, ChatType, DamageType, DimensionType,
-    EnchantmentData, JukeboxSong, RegistryCache, RegistryUnit, TrimMaterial, TrimPattern,
+    EnchantmentData, JukeboxSong, RegistryCache, RegistryEntryData, RegistryUnit, TrimMaterial,
+    TrimPattern,
 };
 pub use world_border::WorldBorder;
 pub use world_cache::{Difficulty, WorldCache};
