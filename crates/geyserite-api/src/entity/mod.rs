@@ -5,4 +5,7 @@
 
 pub mod property;
 
-pub use property::GeyserEntityProperty;
+pub use property::{
+    GeyserBooleanEntityProperty, GeyserEntityProperty, GeyserEnumEntityProperty,
+    GeyserFloatEntityProperty, GeyserIntEntityProperty, GeyserStringEnumProperty,
+};
