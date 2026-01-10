@@ -11,6 +11,7 @@
 pub mod builder;
 pub mod custom;
 pub mod enchantment_component;
+pub mod rarity;
 pub mod types;
 
 pub use builder::{BedrockItemBuilder, NbtBuilderValue};
@@ -19,6 +20,7 @@ pub use custom::{
     CustomRenderOffsets, HandOffsets, RenderOffset,
 };
 pub use enchantment_component::EnchantmentComponent;
+pub use rarity::Rarity;
 pub use types::{
     ArmorItem, ArmorSlot, ArrowItem, AxolotlBucketItem, BlockItem, BlockToItemMap, BoatItem, Item,
     ItemBuilder, ItemType, TippedArrowItem,

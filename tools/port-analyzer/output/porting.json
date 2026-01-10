@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-10T11:35:39.647Z",
+  "generated": "2026-01-10T11:49:51.328Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 388,
-    "javaFilesMissing": 244
+    "javaFilesPorted": 393,
+    "javaFilesMissing": 239
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -2006,13 +2006,6 @@
       "ported": false
     },
     {
-      "javaFile": "JsonUtils",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/util/JsonUtils.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "LecternBlock",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/LecternBlock.java",
       "rustFile": null,
@@ -2043,13 +2036,6 @@
     {
       "javaFile": "LocalSession",
       "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/LocalSession.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "LoopbackUtil",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/util/LoopbackUtil.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -2099,13 +2085,6 @@
     {
       "javaFile": "MerchantContainer",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/MerchantContainer.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "MetricsPlatform",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/util/metrics/MetricsPlatform.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -2293,13 +2272,6 @@
       "ported": false
     },
     {
-      "javaFile": "PlayerListUtils",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/util/PlayerListUtils.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "PlaySoundEventTranslator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/level/event/PlaySoundEventTranslator.java",
       "rustFile": null,
@@ -2393,13 +2365,6 @@
     {
       "javaFile": "RakPingHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakPingHandler.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "Rarity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/components/Rarity.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4729,6 +4694,13 @@
       "ported": true
     },
     {
+      "javaFile": "JsonUtils",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/util/JsonUtils.java",
+      "rustFile": "json_utils",
+      "rustPath": "crates/geyserite-core/src/util/json_utils.rs",
+      "ported": true
+    },
+    {
       "javaFile": "JukeboxSong",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/JukeboxSong.java",
       "rustFile": "registry",
@@ -4799,6 +4771,13 @@
       "ported": true
     },
     {
+      "javaFile": "LoopbackUtil",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/util/LoopbackUtil.java",
+      "rustFile": "loopback_util",
+      "rustPath": "crates/geyserite-core/src/util/loopback_util.rs",
+      "ported": true
+    },
+    {
       "javaFile": "MagmaCubeEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/MagmaCubeEntity.java",
       "rustFile": "slime",
@@ -4817,6 +4796,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/text/MessageTranslator.java",
       "rustFile": "text",
       "rustPath": "crates/geyserite-core/src/translator/text.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "MetricsPlatform",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/util/metrics/MetricsPlatform.java",
+      "rustFile": "platform",
+      "rustPath": "crates/geyserite-core/src/util/metrics/platform.rs",
       "ported": true
     },
     {
@@ -5009,6 +4995,13 @@
       "ported": true
     },
     {
+      "javaFile": "PlayerListUtils",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/util/PlayerListUtils.java",
+      "rustFile": "player_list_utils",
+      "rustPath": "crates/geyserite-core/src/util/player_list_utils.rs",
+      "ported": true
+    },
+    {
       "javaFile": "PolarBearEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/PolarBearEntity.java",
       "rustFile": "remaining_animals",
@@ -5076,6 +5069,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/raid/RaidParticipantEntity.java",
       "rustFile": "raid",
       "rustPath": "crates/geyserite-core/src/entity/raid.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "Rarity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/components/Rarity.java",
+      "rustFile": "rarity",
+      "rustPath": "crates/geyserite-core/src/item/rarity.rs",
       "ported": true
     },
     {

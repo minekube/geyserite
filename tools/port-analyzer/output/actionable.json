@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-10T11:35:39.642Z",
+  "generated": "2026-01-10T11:49:51.324Z",
   "stats": {
-    "total": 2298,
+    "total": 2304,
     "todos": 20,
     "skips": 25,
     "placeholders": 67,
     "incomplete": 1,
-    "underscoreArgs": 2185,
+    "underscoreArgs": 2191,
     "highSeverity": 40,
-    "mediumSeverity": 2257,
+    "mediumSeverity": 2263,
     "lowSeverity": 1
   },
   "items": [
@@ -1449,6 +1449,14 @@
       "line": 996,
       "type": "line",
       "content": "Unused parameter _value in function serialize_field - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/bedrock/nbtx/src/nbt_map.rs",
+      "line": 252,
+      "type": "line",
+      "content": "Unused parameter _map in function from - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
@@ -5853,6 +5861,14 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/util/metrics/platform.rs",
+      "line": 30,
+      "type": "line",
+      "content": "Unused parameter _type in function disable_relocate_check - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/util/login_encryption.rs",
       "line": 12,
       "type": "doc",
@@ -6137,6 +6153,38 @@
       "line": 508,
       "type": "line",
       "content": "Unused parameter _type_id in function get_entity_name - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/util/json_utils.rs",
+      "line": 17,
+      "type": "line",
+      "content": "Unused parameter _json in function from_bytes - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/util/json_utils.rs",
+      "line": 33,
+      "type": "line",
+      "content": "Unused parameter _json in function from_stream - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/util/json_utils.rs",
+      "line": 44,
+      "type": "line",
+      "content": "Unused parameter _json in function parse_json - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/util/json_utils.rs",
+      "line": 64,
+      "type": "line",
+      "content": "Unused parameter _json in function from_stream_typed - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },

@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-10T11:35:39.638Z
+Generated: 2026-01-10T11:49:51.320Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     2298
+Total actionable:     2304
   - TODOs/FIXMEs:     20
   - Skips:            25
   - Placeholders:     67
   - Incomplete:       1
-  - Unused args (_):  2185
+  - Unused args (_):  2191
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            40
-  🟡 Medium:          2257
+  🟡 Medium:          2263
   🟢 Low:             1
 
 ================================================================================
@@ -122,7 +122,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (2257 items)
+🟡 MEDIUM SEVERITY (2263 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -874,6 +874,9 @@ BY SEVERITY:
    L 354 [UNUSED_ARG] Unused parameter _visitor in function deserialize_str - may indicate missing port
    L 383 [UNUSED_ARG] Unused parameter _visitor in function deserialize_bytes - may indicate missing port
    L 436 [UNUSED_ARG] Unused parameter _visitor in function deserialize_unit - may indicate missing port
+
+📁 crates/bedrock/nbtx/src/nbt_map.rs
+   L 252 [UNUSED_ARG] Unused parameter _map in function from - may indicate missing port
 
 📁 crates/bedrock/nbtx/src/ser.rs
    L 740 [SKIP      ] Whether the field should be skipped
@@ -3031,9 +3034,18 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/util/inventory_utils.rs
    L 172 [UNUSED_ARG] Unused parameter _id in function close_inventory - may indicate missing port
 
+📁 crates/geyserite-core/src/util/json_utils.rs
+   L  17 [UNUSED_ARG] Unused parameter _json in function from_bytes - may indicate missing port
+   L  33 [UNUSED_ARG] Unused parameter _json in function from_stream - may indicate missing port
+   L  44 [UNUSED_ARG] Unused parameter _json in function parse_json - may indicate missing port
+   L  64 [UNUSED_ARG] Unused parameter _json in function from_stream_typed - may indicate missing port
+
 📁 crates/geyserite-core/src/util/login_encryption.rs
    L 163 [UNUSED_ARG] Unused parameter _code in function build_and_show_microsoft_code_window - may indicate missing port
    L 163 [UNUSED_ARG] Unused parameter _seconds in function build_and_show_microsoft_code_window - may indicate missing port
+
+📁 crates/geyserite-core/src/util/metrics/platform.rs
+   L  30 [UNUSED_ARG] Unused parameter _type in function disable_relocate_check - may indicate missing port
 
 📁 crates/geyserite-core/src/util/minecraft_version.rs
    L  21 [UNUSED_ARG] Unused parameter _string in function new - may indicate missing port
