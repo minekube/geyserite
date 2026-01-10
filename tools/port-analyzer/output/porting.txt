@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-10T12:37:08.114Z
+Generated: 2026-01-10T12:47:48.384Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   405 (64%)
-  - No Rust port found:   227
+  - With Rust port ref:   408 (65%)
+  - No Rust port found:   224
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,7 +219,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (227):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (224):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
@@ -402,7 +402,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - SkullBlock.java
      - TrapDoorBlock.java
      - WallSkullBlock.java
-     - WaterBlock.java
   📁 core/src/main/java/org/geysermc/geyser/level/physics/
      - PistonBehavior.java
   📁 core/src/main/java/org/geysermc/geyser/network/
@@ -468,7 +467,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 core/src/main/java/org/geysermc/geyser/scoreboard/
      - ScoreboardUpdater.java
      - ScoreReference.java
-     - UpdateType.java
   📁 core/src/main/java/org/geysermc/geyser/scoreboard/display/score/
      - PlayerlistDisplayScore.java
      - SidebarDisplayScore.java
@@ -487,7 +485,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - JavaRegistryProvider.java
      - RegistryEntryContext.java
      - RegistryEntryData.java
-     - RegistryUnit.java
      - SimpleJavaRegistry.java
   📁 core/src/main/java/org/geysermc/geyser/session/cache/tags/
      - GeyserHolderSet.java
@@ -531,7 +528,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 core/src/main/java/org/geysermc/geyser/util/metrics/
      - ProvidedMetricsPlatform.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (405):
+✅ JAVA FILES WITH RUST PORT REFERENCE (408):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -721,7 +718,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   FishingHookEntity.java → crates/geyserite-core/src/entity/throwable.rs
   FloatProperty.java → crates/geyserite-core/src/entity/properties/float_property.rs
   FloodgateSkinUploader.java → crates/geyserite-core/src/skin/uploader.rs
-  Fluid.java → crates/geyserite-core/src/level/fluid.rs
+  Fluid.java → crates/geyserite-core/src/level/block/fluid.rs
   FlyingEntity.java → crates/geyserite-core/src/entity/flying.rs
   FormCache.java → crates/geyserite-core/src/session/cache/form_cache.rs
   FoxEntity.java → crates/geyserite-core/src/entity/more_animals.rs
@@ -866,6 +863,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   RavagerEntity.java → crates/geyserite-core/src/entity/raid.rs
   Registries.java → crates/geyserite-core/src/registry/entity.rs
   RegistryCache.java → crates/geyserite-core/src/session/cache/registry.rs
+  RegistryUnit.java → crates/geyserite-core/src/session/cache/registry.rs
   RemoteServer.java → crates/geyserite-core/src/network/remote_server.rs
   ResourcePack.java → crates/geyserite-core/src/pack/resource_pack.rs
   ResourcePackManifest.java → crates/geyserite-core/src/pack/manifest.rs
@@ -920,12 +918,14 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   TriState.java → crates/geyserite-core/src/util/tri_state.rs
   TropicalFishEntity.java → crates/geyserite-core/src/entity/water.rs
   TurtleEntity.java → crates/geyserite-core/src/entity/special_animals.rs
+  UpdateType.java → crates/geyserite-core/src/session/cache/scoreboard.rs
   VehicleComponent.java → crates/geyserite-core/src/entity/vehicle.rs
   VersionCommand.java → crates/geyserite-core/src/command/defaults/version.rs
   VexEntity.java → crates/geyserite-core/src/entity/vex.rs
   VillagerEntity.java → crates/geyserite-core/src/entity/villager.rs
   VindicatorEntity.java → crates/geyserite-core/src/entity/raid.rs
   WardenEntity.java → crates/geyserite-core/src/entity/warden.rs
+  WaterBlock.java → crates/geyserite-core/src/level/block/types.rs
   WaypointCache.java → crates/geyserite-core/src/session/cache/waypoint_cache.rs
   WebUtils.java → crates/geyserite-core/src/util/web.rs
   WitherEntity.java → crates/geyserite-core/src/entity/wither.rs

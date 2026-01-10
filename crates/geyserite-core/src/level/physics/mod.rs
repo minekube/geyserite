@@ -6,7 +6,9 @@
 mod axis;
 mod bounding_box;
 mod collision_manager;
+mod piston_behavior;
 
 pub use axis::Axis;
 pub use bounding_box::BoundingBox;
 pub use collision_manager::CollisionManager;
+pub use piston_behavior::PistonBehavior;

@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-10T12:37:08.116Z",
+  "generated": "2026-01-10T12:47:48.386Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 405,
-    "readyToPort": 128,
+    "ported": 408,
+    "readyToPort": 125,
     "blocked": 99
   },
   "readyToPort": [
@@ -542,12 +542,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "RegistryUnit",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/RegistryUnit.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "ReloadCommand",
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/ReloadCommand.java",
       "priority": 0,
@@ -728,12 +722,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "UpdateType",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/UpdateType.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "UrlFallbackOption",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/option/UrlFallbackOption.java",
       "priority": 0,
@@ -766,12 +754,6 @@
     {
       "javaFile": "WallSkullBlock",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/WallSkullBlock.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "WaterBlock",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/WaterBlock.java",
       "priority": 0,
       "importedBy": []
     }
@@ -2483,18 +2465,6 @@
       "priority": 0
     },
     {
-      "javaFile": "RegistryUnit",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/RegistryUnit.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "ReloadCommand",
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/ReloadCommand.java",
       "ported": false,
@@ -2868,18 +2838,6 @@
       "priority": 0
     },
     {
-      "javaFile": "UpdateType",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/UpdateType.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "UrlFallbackOption",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/option/UrlFallbackOption.java",
       "ported": false,
@@ -2942,18 +2900,6 @@
     {
       "javaFile": "WallSkullBlock",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/WallSkullBlock.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "WaterBlock",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/WaterBlock.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -18722,6 +18668,18 @@
       "priority": 0
     },
     {
+      "javaFile": "RegistryUnit",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/RegistryUnit.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "RemoteServer",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/network/RemoteServer.java",
       "ported": true,
@@ -20397,6 +20355,18 @@
       "priority": 0
     },
     {
+      "javaFile": "UpdateType",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/UpdateType.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "VehicleComponent",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/VehicleComponent.java",
       "ported": true,
@@ -20659,6 +20629,18 @@
           "ported": false
         }
       ],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "WaterBlock",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/WaterBlock.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
       "importedBy": [],
       "unportedDeps": [],
       "unportedExternalDeps": [],

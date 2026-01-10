@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-10T12:37:08.107Z
+Generated: 2026-01-10T12:47:48.378Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     2312
+Total actionable:     2313
   - TODOs/FIXMEs:     21
   - Skips:            25
   - Placeholders:     68
   - Incomplete:       1
-  - Unused args (_):  2197
+  - Unused args (_):  2198
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            41
-  🟡 Medium:          2270
+  🟡 Medium:          2271
   🟢 Low:             1
 
 ================================================================================
@@ -125,7 +125,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (2270 items)
+🟡 MEDIUM SEVERITY (2271 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -2092,26 +2092,27 @@ BY SEVERITY:
    L 176 [UNUSED_ARG] Unused parameter _state in function get_slipperiness - may indicate missing port
 
 📁 crates/geyserite-core/src/level/block/types.rs
-   L  29 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
-   L  39 [UNUSED_ARG] Unused parameter _identifier in function with_builder - may indicate missing port
-   L  98 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
-   L  98 [UNUSED_ARG] Unused parameter _color in function new - may indicate missing port
-   L 124 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
-   L 124 [UNUSED_ARG] Unused parameter _color in function new - may indicate missing port
-   L 219 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
-   L 242 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
-   L 250 [UNUSED_ARG] Unused parameter _identifier in function double - may indicate missing port
-   L 267 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
-   L 283 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
-   L 299 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
-   L 315 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
-   L 331 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
-   L 350 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
-   L 392 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
-   L 392 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
-   L 401 [UNUSED_ARG] Unused parameter _id in function with_states - may indicate missing port
-   L 401 [UNUSED_ARG] Unused parameter _id in function with_states - may indicate missing port
-   L 425 [UNUSED_ARG] Unused parameter _id in function is_block - may indicate missing port
+   L  30 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
+   L  40 [UNUSED_ARG] Unused parameter _identifier in function with_builder - may indicate missing port
+   L  99 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
+   L  99 [UNUSED_ARG] Unused parameter _color in function new - may indicate missing port
+   L 125 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
+   L 125 [UNUSED_ARG] Unused parameter _color in function new - may indicate missing port
+   L 220 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
+   L 243 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
+   L 251 [UNUSED_ARG] Unused parameter _identifier in function double - may indicate missing port
+   L 268 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
+   L 284 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
+   L 300 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
+   L 316 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
+   L 332 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
+   L 351 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
+   L 370 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
+   L 412 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+   L 412 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
+   L 421 [UNUSED_ARG] Unused parameter _id in function with_states - may indicate missing port
+   L 421 [UNUSED_ARG] Unused parameter _id in function with_states - may indicate missing port
+   L 445 [UNUSED_ARG] Unused parameter _id in function is_block - may indicate missing port
 
 📁 crates/geyserite-core/src/level/chunk/bitarray/singleton.rs
    L  19 [UNUSED_ARG] Unused parameter _index in function set - may indicate missing port
@@ -2380,18 +2381,18 @@ BY SEVERITY:
    L 531 [UNUSED_ARG] Unused parameter _registry_id in function bedrock_enchantment_id - may indicate missing port
 
 📁 crates/geyserite-core/src/session/cache/scoreboard.rs
-   L  72 [UNUSED_ARG] Unused parameter _name in function update_properties - may indicate missing port
-   L  72 [UNUSED_ARG] Unused parameter _type in function update_properties - may indicate missing port
-   L 188 [UNUSED_ARG] Unused parameter _id in function add_managed_entity - may indicate missing port
-   L 193 [UNUSED_ARG] Unused parameter _id in function remove_managed_entity - may indicate missing port
-   L 423 [UNUSED_ARG] Unused parameter _name in function add_players_to_team - may indicate missing port
-   L 456 [UNUSED_ARG] Unused parameter _name in function remove_players_from_team - may indicate missing port
-   L 485 [UNUSED_ARG] Unused parameter _identifier in function entity_registered - may indicate missing port
-   L 485 [UNUSED_ARG] Unused parameter _id in function entity_registered - may indicate missing port
-   L 517 [UNUSED_ARG] Unused parameter _identifier in function entity_removed - may indicate missing port
-   L 517 [UNUSED_ARG] Unused parameter _id in function entity_removed - may indicate missing port
-   L 540 [UNUSED_ARG] Unused parameter _id in function player_registered - may indicate missing port
-   L 567 [UNUSED_ARG] Unused parameter _id in function player_removed - may indicate missing port
+   L  88 [UNUSED_ARG] Unused parameter _name in function update_properties - may indicate missing port
+   L  88 [UNUSED_ARG] Unused parameter _type in function update_properties - may indicate missing port
+   L 204 [UNUSED_ARG] Unused parameter _id in function add_managed_entity - may indicate missing port
+   L 209 [UNUSED_ARG] Unused parameter _id in function remove_managed_entity - may indicate missing port
+   L 439 [UNUSED_ARG] Unused parameter _name in function add_players_to_team - may indicate missing port
+   L 472 [UNUSED_ARG] Unused parameter _name in function remove_players_from_team - may indicate missing port
+   L 501 [UNUSED_ARG] Unused parameter _identifier in function entity_registered - may indicate missing port
+   L 501 [UNUSED_ARG] Unused parameter _id in function entity_registered - may indicate missing port
+   L 533 [UNUSED_ARG] Unused parameter _identifier in function entity_removed - may indicate missing port
+   L 533 [UNUSED_ARG] Unused parameter _id in function entity_removed - may indicate missing port
+   L 556 [UNUSED_ARG] Unused parameter _id in function player_registered - may indicate missing port
+   L 583 [UNUSED_ARG] Unused parameter _id in function player_removed - may indicate missing port
 
 📁 crates/geyserite-core/src/session/cache/skull_cache.rs
    L  57 [UNUSED_ARG] Unused parameter _state in function new - may indicate missing port
