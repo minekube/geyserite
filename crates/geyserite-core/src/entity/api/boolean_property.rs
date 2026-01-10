@@ -3,7 +3,7 @@
 //! Ported from: org/geysermc/geyser/api/entity/property/type/GeyserBooleanEntityProperty.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserBooleanEntityProperty.java
 
-use crate::util::Identifier;
+use geyserite_api::Identifier;
 
 /// A boolean entity property
 ///

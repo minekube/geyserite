@@ -15,7 +15,6 @@ pub mod cooldown_utils;
 pub mod creative_category;
 pub mod dimension;
 pub mod fraction;
-pub mod identifier;
 pub mod interaction_result;
 pub mod interactive_tag;
 pub mod inventory_utils;
@@ -61,7 +60,6 @@ pub use login_encryption::{
     build_and_show_microsoft_code_window,
 };
 pub use fraction::Fraction;
-pub use identifier::{Identifier, IdentifierError, DEFAULT_NAMESPACE};
 pub use interaction_result::InteractionResult;
 pub use minecraft_version::MinecraftVersion;
 pub use block_utils::{BlockPos, Direction, get_clean_identifier, get_block_position_on_face, reciprocal, get_mining_speed_amplification, get_mining_fatigue_slowdown};

@@ -3,7 +3,7 @@
 //! Ported from: org/geysermc/geyser/entity/properties/type/EnumProperty.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/entity/properties/type/EnumProperty.java
 
-use crate::util::Identifier;
+use geyserite_api::Identifier;
 
 /// An enum-based entity property
 ///

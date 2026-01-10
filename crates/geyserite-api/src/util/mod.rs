@@ -3,6 +3,10 @@
 //! Ported from: org/geysermc/geyser/api/util/
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/api/src/main/java/org/geysermc/geyser/api/util
 
+pub mod identifier;
+
+pub use identifier::{Identifier, IdentifierError, DEFAULT_NAMESPACE};
+
 /// Platform type for Geyser deployment
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlatformType {
