@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-10T14:19:37.041Z",
+  "generated": "2026-01-10T14:21:23.687Z",
   "stats": {
-    "total": 2349,
+    "total": 2351,
     "todos": 24,
     "skips": 25,
     "placeholders": 69,
     "incomplete": 1,
-    "underscoreArgs": 2230,
+    "underscoreArgs": 2232,
     "highSeverity": 44,
-    "mediumSeverity": 2304,
+    "mediumSeverity": 2306,
     "lowSeverity": 1
   },
   "items": [
@@ -16745,6 +16745,22 @@
       "line": 176,
       "type": "line",
       "content": "Unused parameter _state in function get_slipperiness - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/event/lifecycle/register_permissions.rs",
+      "line": 27,
+      "type": "line",
+      "content": "Unused parameter _value in function register - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/event/lifecycle/register_permissions.rs",
+      "line": 42,
+      "type": "line",
+      "content": "Unused parameter _value in function register - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },

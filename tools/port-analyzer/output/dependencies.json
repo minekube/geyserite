@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-10T14:19:37.047Z",
+  "generated": "2026-01-10T14:21:23.691Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 431,
-    "readyToPort": 104,
+    "ported": 432,
+    "readyToPort": 103,
     "blocked": 97
   },
   "readyToPort": [
@@ -172,12 +172,6 @@
     {
       "javaFile": "GeyserPriorityOption",
       "javaPath": "core/src/main/java/org/geysermc/geyser/pack/option/GeyserPriorityOption.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "GeyserRegisterPermissionsEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserRegisterPermissionsEvent.java",
       "priority": 0,
       "importedBy": []
     },
@@ -1558,18 +1552,6 @@
     {
       "javaFile": "GeyserPriorityOption",
       "javaPath": "core/src/main/java/org/geysermc/geyser/pack/option/GeyserPriorityOption.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "GeyserRegisterPermissionsEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserRegisterPermissionsEvent.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -14220,6 +14202,18 @@
     {
       "javaFile": "GeyserRegisterPermissionCheckersEvent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserRegisterPermissionCheckersEvent.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "GeyserRegisterPermissionsEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserRegisterPermissionsEvent.java",
       "ported": true,
       "imports": [],
       "externalImports": [],
