@@ -6,6 +6,7 @@ pub use crate::ser::{
     to_net_bytes_in, Serializer,
 };
 pub use crate::value::Value;
+pub use crate::nbt_map::{NbtMap, NbtMapBuilder};
 pub use byteorder::{BigEndian, LittleEndian};
 
 use std::borrow::Cow;
@@ -20,6 +21,7 @@ mod de;
 mod error;
 mod ser;
 mod value;
+mod nbt_map;
 
 mod private {
     use byteorder::{BigEndian, LittleEndian};

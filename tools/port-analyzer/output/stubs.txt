@@ -1,7 +1,7 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-10T11:21:41.207Z
+Generated: 2026-01-10T11:35:39.654Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
@@ -71,10 +71,10 @@ BY SEVERITY:
    L 263 fn can_be_leashed() → RETURNS false
 
 📁 crates/geyserite-core/src/entity/base.rs
-   L1037 fn is_living_entity() → RETURNS false
-   L1044 fn health() → RETURNS 0.0
-   L1051 fn max_health() → RETURNS 0.0
-   L1068 fn is_tickable() → RETURNS false
+   L1038 fn is_living_entity() → RETURNS false
+   L1045 fn health() → RETURNS 0.0
+   L1052 fn max_health() → RETURNS 0.0
+   L1069 fn is_tickable() → RETURNS false
 
 📁 crates/geyserite-core/src/entity/ender_dragon.rs
    L 158 fn can_be_leashed() → RETURNS false
@@ -89,7 +89,7 @@ BY SEVERITY:
    L 342 fn can_be_leashed() → RETURNS false
 
 📁 crates/geyserite-core/src/entity/warden.rs
-   L 190 fn can_be_leashed() → RETURNS false
+   L 191 fn can_be_leashed() → RETURNS false
 
 📁 crates/geyserite-core/src/entity/water.rs
    L  75 fn can_be_leashed() → RETURNS false
@@ -329,8 +329,8 @@ BY SEVERITY:
    L  36 fn as_any_mut() → RETURNS self
 
 📁 crates/bedrock-protocol-rs/src/packet/play_sound.rs
-   L  58 fn as_any() → RETURNS self
-   L  62 fn as_any_mut() → RETURNS self
+   L  43 fn as_any() → RETURNS self
+   L  47 fn as_any_mut() → RETURNS self
 
 📁 crates/bedrock-protocol-rs/src/packet/player_action.rs
    L 157 fn as_any() → RETURNS self
@@ -445,8 +445,8 @@ BY SEVERITY:
    L  53 fn as_any_mut() → RETURNS self
 
 📁 crates/bedrock-protocol-rs/src/packet/start_game.rs
-   L 407 fn as_any() → RETURNS self
-   L 411 fn as_any_mut() → RETURNS self
+   L 365 fn as_any() → RETURNS self
+   L 369 fn as_any_mut() → RETURNS self
 
 📁 crates/bedrock-protocol-rs/src/packet/structure_template_data_response.rs
    L  78 fn as_any() → RETURNS self
@@ -569,8 +569,8 @@ BY SEVERITY:
    L 186 fn can_be_leashed() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/throwable.rs
-   L 361 fn is_tickable() → RETURNS true
-   L 547 fn is_tickable() → RETURNS true
+   L 362 fn is_tickable() → RETURNS true
+   L 548 fn is_tickable() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/vehicle.rs
    L  40 fn can_climb() → RETURNS true
