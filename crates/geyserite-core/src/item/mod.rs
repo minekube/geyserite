@@ -10,6 +10,7 @@
 
 pub mod builder;
 pub mod custom;
+pub mod custom_mapping_data;
 pub mod enchantment_component;
 pub mod hashing;
 pub mod rarity;
@@ -20,6 +21,7 @@ pub use custom::{
     CustomItemData, CustomItemDataBuilder, CustomItemOptions, CustomItemOptionsBuilder,
     CustomRenderOffsets, HandOffsets, RenderOffset,
 };
+pub use custom_mapping_data::GeyserCustomMappingData;
 pub use enchantment_component::EnchantmentComponent;
 pub use hashing::FireworkExplosionShape;
 pub use rarity::Rarity;
