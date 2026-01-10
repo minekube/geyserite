@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-10T12:18:18.357Z",
+  "generated": "2026-01-10T12:24:07.835Z",
   "stats": {
-    "total": 2308,
+    "total": 2309,
     "todos": 21,
     "skips": 25,
     "placeholders": 68,
     "incomplete": 1,
-    "underscoreArgs": 2193,
+    "underscoreArgs": 2194,
     "highSeverity": 41,
-    "mediumSeverity": 2266,
+    "mediumSeverity": 2267,
     "lowSeverity": 1
   },
   "items": [
@@ -9721,6 +9721,14 @@
       "line": 192,
       "type": "line",
       "content": "Unused parameter _index in function create_value_by_index - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/properties/string_enum_property.rs",
+      "line": 37,
+      "type": "line",
+      "content": "Unused parameter _index in function new - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },

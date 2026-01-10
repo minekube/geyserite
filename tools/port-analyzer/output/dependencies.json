@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-10T12:18:18.362Z",
+  "generated": "2026-01-10T12:24:07.890Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 404,
-    "readyToPort": 129,
+    "ported": 405,
+    "readyToPort": 128,
     "blocked": 99
   },
   "readyToPort": [
@@ -682,12 +682,6 @@
     {
       "javaFile": "StoredItemMappings",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/item/StoredItemMappings.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "StringEnumProperty",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/StringEnumProperty.java",
       "priority": 0,
       "importedBy": []
     },
@@ -2767,18 +2761,6 @@
     {
       "javaFile": "StoredItemMappings",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/item/StoredItemMappings.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "StringEnumProperty",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/StringEnumProperty.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -19847,6 +19829,18 @@
           "ported": false
         }
       ],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "StringEnumProperty",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/StringEnumProperty.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
       "importedBy": [],
       "unportedDeps": [],
       "unportedExternalDeps": [],

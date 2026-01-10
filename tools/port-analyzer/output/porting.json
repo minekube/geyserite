@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-10T12:18:18.361Z",
+  "generated": "2026-01-10T12:24:07.888Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 404,
-    "javaFilesMissing": 228
+    "javaFilesPorted": 405,
+    "javaFilesMissing": 227
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -2561,13 +2561,6 @@
     {
       "javaFile": "StoredItemMappings",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/item/StoredItemMappings.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "StringEnumProperty",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/StringEnumProperty.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -5349,6 +5342,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/StriderEntity.java",
       "rustFile": "misc_animals",
       "rustPath": "crates/geyserite-core/src/entity/misc_animals.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "StringEnumProperty",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/StringEnumProperty.java",
+      "rustFile": "string_enum_property",
+      "rustPath": "crates/geyserite-core/src/entity/properties/string_enum_property.rs",
       "ported": true
     },
     {
