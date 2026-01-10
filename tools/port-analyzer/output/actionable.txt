@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-10T14:04:24.251Z
+Generated: 2026-01-10T14:18:21.249Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     2338
+Total actionable:     2349
   - TODOs/FIXMEs:     24
   - Skips:            25
   - Placeholders:     69
   - Incomplete:       1
-  - Unused args (_):  2219
+  - Unused args (_):  2230
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            44
-  🟡 Medium:          2293
+  🟡 Medium:          2304
   🟢 Low:             1
 
 ================================================================================
@@ -134,7 +134,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (2293 items)
+🟡 MEDIUM SEVERITY (2304 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -956,6 +956,15 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/block/custom/geometry_component.rs
    L  73 [UNUSED_ARG] Unused parameter _visibility in function bone_visibility - may indicate missing port
+
+📁 crates/geyserite-core/src/block/custom/nonvanilla/java_block_state.rs
+   L  96 [UNUSED_ARG] Unused parameter _id in function java_id - may indicate missing port
+   L 102 [UNUSED_ARG] Unused parameter _group_id in function state_group_id - may indicate missing port
+   L 108 [UNUSED_ARG] Unused parameter _hardness in function block_hardness - may indicate missing port
+   L 126 [UNUSED_ARG] Unused parameter _break_with_hand in function can_break_with_hand - may indicate missing port
+   L 137 [UNUSED_ARG] Unused parameter _item in function pick_item - may indicate missing port
+   L 143 [UNUSED_ARG] Unused parameter _behavior in function piston_behavior - may indicate missing port
+   L 156 [UNUSED_ARG] Unused parameter _block_entity in function has_block_entity - may indicate missing port
 
 📁 crates/geyserite-core/src/camera/api.rs
    L 130 [UNUSED_ARG] Unused parameter _in in function new - may indicate missing port
@@ -1955,6 +1964,12 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/event/lifecycle/define_commands.rs
    L  54 [UNUSED_ARG] Unused parameter _command in function register - may indicate missing port
+
+📁 crates/geyserite-core/src/event/lifecycle/define_custom_blocks.rs
+   L  20 [UNUSED_ARG] Unused parameter _block_data in function register - may indicate missing port
+   L  43 [UNUSED_ARG] Unused parameter _identifier in function register_item_override - may indicate missing port
+   L  43 [UNUSED_ARG] Unused parameter _block_data in function register_item_override - may indicate missing port
+   L  76 [UNUSED_ARG] Unused parameter _block_data in function register - may indicate missing port
 
 📁 crates/geyserite-core/src/event/lifecycle/define_custom_skulls.rs
    L  21 [UNUSED_ARG] Unused parameter _type in function register - may indicate missing port

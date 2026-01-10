@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-10T14:04:24.262Z",
+  "generated": "2026-01-10T14:18:21.257Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 429,
-    "javaFilesMissing": 203
+    "javaFilesPorted": 431,
+    "javaFilesMissing": 201
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1523,13 +1523,6 @@
       "ported": false
     },
     {
-      "javaFile": "GeyserDefineCustomBlocksEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineCustomBlocksEvent.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "GeyserDefineEntityPropertiesEvent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineEntityPropertiesEvent.java",
       "rustFile": null,
@@ -1805,13 +1798,6 @@
     {
       "javaFile": "ItemUtils",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/ItemUtils.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "JavaBlockState",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/nonvanilla/JavaBlockState.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4113,6 +4099,13 @@
       "ported": true
     },
     {
+      "javaFile": "GeyserDefineCustomBlocksEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineCustomBlocksEvent.java",
+      "rustFile": "define_custom_blocks",
+      "rustPath": "crates/geyserite-core/src/event/lifecycle/define_custom_blocks.rs",
+      "ported": true
+    },
+    {
       "javaFile": "GeyserDefineCustomSkullsEvent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineCustomSkullsEvent.java",
       "rustFile": "define_custom_skulls",
@@ -4572,6 +4565,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaBlockDestructionTranslator.java",
       "rustFile": "block_destruction",
       "rustPath": "crates/geyserite-core/src/translator/protocol/java/block_destruction.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "JavaBlockState",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/nonvanilla/JavaBlockState.java",
+      "rustFile": "java_block_state",
+      "rustPath": "crates/geyserite-core/src/block/custom/nonvanilla/java_block_state.rs",
       "ported": true
     },
     {

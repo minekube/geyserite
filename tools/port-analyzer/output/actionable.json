@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-10T14:04:24.255Z",
+  "generated": "2026-01-10T14:18:21.252Z",
   "stats": {
-    "total": 2338,
+    "total": 2349,
     "todos": 24,
     "skips": 25,
     "placeholders": 69,
     "incomplete": 1,
-    "underscoreArgs": 2219,
+    "underscoreArgs": 2230,
     "highSeverity": 44,
-    "mediumSeverity": 2293,
+    "mediumSeverity": 2304,
     "lowSeverity": 1
   },
   "items": [
@@ -16797,6 +16797,38 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/event/lifecycle/define_custom_blocks.rs",
+      "line": 20,
+      "type": "line",
+      "content": "Unused parameter _block_data in function register - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/event/lifecycle/define_custom_blocks.rs",
+      "line": 43,
+      "type": "line",
+      "content": "Unused parameter _identifier in function register_item_override - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/event/lifecycle/define_custom_blocks.rs",
+      "line": 43,
+      "type": "line",
+      "content": "Unused parameter _block_data in function register_item_override - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/event/lifecycle/define_custom_blocks.rs",
+      "line": 76,
+      "type": "line",
+      "content": "Unused parameter _block_data in function register - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/event/bedrock/skin_apply.rs",
       "line": 101,
       "type": "line",
@@ -16881,6 +16913,62 @@
       "line": 73,
       "type": "line",
       "content": "Unused parameter _visibility in function bone_visibility - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/block/custom/nonvanilla/java_block_state.rs",
+      "line": 96,
+      "type": "line",
+      "content": "Unused parameter _id in function java_id - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/block/custom/nonvanilla/java_block_state.rs",
+      "line": 102,
+      "type": "line",
+      "content": "Unused parameter _group_id in function state_group_id - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/block/custom/nonvanilla/java_block_state.rs",
+      "line": 108,
+      "type": "line",
+      "content": "Unused parameter _hardness in function block_hardness - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/block/custom/nonvanilla/java_block_state.rs",
+      "line": 126,
+      "type": "line",
+      "content": "Unused parameter _break_with_hand in function can_break_with_hand - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/block/custom/nonvanilla/java_block_state.rs",
+      "line": 137,
+      "type": "line",
+      "content": "Unused parameter _item in function pick_item - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/block/custom/nonvanilla/java_block_state.rs",
+      "line": 143,
+      "type": "line",
+      "content": "Unused parameter _behavior in function piston_behavior - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/block/custom/nonvanilla/java_block_state.rs",
+      "line": 156,
+      "type": "line",
+      "content": "Unused parameter _block_entity in function has_block_entity - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },

@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-10T14:04:24.261Z
+Generated: 2026-01-10T14:18:21.255Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   429 (68%)
-  - No Rust port found:   203
+  - With Rust port ref:   431 (68%)
+  - No Rust port found:   201
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,7 +219,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (203):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (201):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
@@ -230,8 +230,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - MaterialInstance.java
      - PlacementConditions.java
      - TransformationComponent.java
-  📁 api/src/main/java/org/geysermc/geyser/api/block/custom/nonvanilla/
-     - JavaBlockState.java
   📁 api/src/main/java/org/geysermc/geyser/api/entity/property/
      - GeyserEntityProperty.java
   📁 api/src/main/java/org/geysermc/geyser/api/event/bedrock/
@@ -241,7 +239,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 api/src/main/java/org/geysermc/geyser/api/event/java/
      - ServerCodeOfConductEvent.java
   📁 api/src/main/java/org/geysermc/geyser/api/event/lifecycle/
-     - GeyserDefineCustomBlocksEvent.java
      - GeyserDefineEntityPropertiesEvent.java
      - GeyserDefineResourcePacksEvent.java
      - GeyserRegisterPermissionsEvent.java
@@ -503,7 +500,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 core/src/main/java/org/geysermc/geyser/util/metrics/
      - ProvidedMetricsPlatform.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (429):
+✅ JAVA FILES WITH RUST PORT REFERENCE (431):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -722,6 +719,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   GeyserCustomSkullConfiguration.java → crates/geyserite-core/src/config/custom_skulls.rs
   GeyserDefineCommandsEvent.java → crates/geyserite-core/src/event/lifecycle/define_commands.rs
   GeyserDefineCommandsEventImpl.java → crates/geyserite-core/src/event/lifecycle/define_commands.rs
+  GeyserDefineCustomBlocksEvent.java → crates/geyserite-core/src/event/lifecycle/define_custom_blocks.rs
   GeyserDefineCustomSkullsEvent.java → crates/geyserite-core/src/event/lifecycle/define_custom_skulls.rs
   GeyserEntity.java → crates/geyserite-core/src/entity/api/geyser_entity.rs
   GeyserEntityData.java → crates/geyserite-core/src/entity/api/entity_data.rs
@@ -788,6 +786,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   ItemTag.java → crates/geyserite-core/src/session/cache/tag_cache.rs
   ItemTranslator.java → crates/geyserite-core/src/translator/item.rs
   JavaBlockDestructionTranslator.java → crates/geyserite-core/src/translator/protocol/java/block_destruction.rs
+  JavaBlockState.java → crates/geyserite-core/src/block/custom/nonvanilla/java_block_state.rs
   JavaBoundingBox.java → crates/geyserite-core/src/block/custom/nonvanilla/java_bounding_box.rs
   JavaMerchantOffersTranslator.java → crates/geyserite-core/src/translator/protocol/java/inventory/merchant_offers.rs
   JavaOpenBookTranslator.java → crates/geyserite-core/src/translator/protocol/java/inventory/open_book.rs
