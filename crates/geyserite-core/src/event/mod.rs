@@ -15,10 +15,10 @@ pub use connection::{
 };
 #[allow(deprecated)]
 pub use lifecycle::{
-    GeyserLoadResourcePacksEvent, GeyserPostInitializeEvent, GeyserPostReloadEvent,
-    GeyserPreInitializeEvent, GeyserPreReloadEvent,
-    GeyserRegisterPermissionCheckersEvent, GeyserRegisterPermissionCheckersEventImpl,
-    GeyserShutdownEvent,
+    GeyserDefineCommandsEvent, GeyserDefineCommandsEventImpl, GeyserLoadResourcePacksEvent,
+    GeyserPostInitializeEvent, GeyserPostReloadEvent, GeyserPreInitializeEvent,
+    GeyserPreReloadEvent, GeyserRegisterPermissionCheckersEvent,
+    GeyserRegisterPermissionCheckersEventImpl, GeyserShutdownEvent,
 };
 pub use registrar::GeyserEventRegistrar;
 

@@ -3,12 +3,14 @@
 //! Ported from: org/geysermc/geyser/api/event/lifecycle/
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/api/src/main/java/org/geysermc/geyser/api/event/lifecycle
 
+pub mod define_commands;
 pub mod initialize;
 pub mod load_resource_packs;
 pub mod register_permission_checkers;
 pub mod reload;
 pub mod shutdown;
 
+pub use define_commands::{GeyserDefineCommandsEvent, GeyserDefineCommandsEventImpl};
 pub use initialize::{GeyserPostInitializeEvent, GeyserPreInitializeEvent};
 #[allow(deprecated)]
 pub use load_resource_packs::GeyserLoadResourcePacksEvent;
