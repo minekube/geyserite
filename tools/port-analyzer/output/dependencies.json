@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-10T12:07:10.922Z",
+  "generated": "2026-01-10T12:11:02.602Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 400,
-    "readyToPort": 130,
-    "blocked": 102
+    "ported": 402,
+    "readyToPort": 129,
+    "blocked": 101
   },
   "readyToPort": [
     {
@@ -304,12 +304,6 @@
     {
       "javaFile": "IGeyserPingPassthrough",
       "javaPath": "core/src/main/java/org/geysermc/geyser/ping/IGeyserPingPassthrough.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "InputLocksFlag",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/input/InputLocksFlag.java",
       "priority": 0,
       "importedBy": []
     },
@@ -1060,12 +1054,6 @@
       "priority": 0
     },
     {
-      "javaFile": "GeyserImpl",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
-      "unportedDeps": [],
-      "priority": 0
-    },
-    {
       "javaFile": "GeyserWorldManager",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/GeyserWorldManager.java",
       "unportedDeps": [],
@@ -1386,6 +1374,12 @@
     {
       "javaFile": "AbstractNautilusEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/AbstractNautilusEntity.java",
+      "unportedDeps": [],
+      "priority": 0
+    },
+    {
+      "javaFile": "AvatarEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/player/AvatarEntity.java",
       "unportedDeps": [],
       "priority": 0
     }
@@ -1996,18 +1990,6 @@
     {
       "javaFile": "IGeyserPingPassthrough",
       "javaPath": "core/src/main/java/org/geysermc/geyser/ping/IGeyserPingPassthrough.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "InputLocksFlag",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/input/InputLocksFlag.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -4407,50 +4389,6 @@
         },
         {
           "javaPath": "org/cloudburstmc/protocol/bedrock/BedrockSessionFactory.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 0
-    },
-    {
-      "javaFile": "GeyserImpl",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [
-        {
-          "javaPath": "net/raphimc/minecraftauth/msa/data/MsaConstants.java",
-          "upstream": "RaphiMC/MinecraftAuth",
-          "rustCrate": "geyserite-core",
-          "ported": false
-        },
-        {
-          "javaPath": "net/raphimc/minecraftauth/msa/model/MsaApplicationConfig.java",
-          "upstream": "RaphiMC/MinecraftAuth",
-          "rustCrate": "geyserite-core",
-          "ported": true
-        },
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/util/EncryptionUtils.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "net/raphimc/minecraftauth/msa/data/MsaConstants.java",
-          "upstream": "RaphiMC/MinecraftAuth",
-          "rustCrate": "geyserite-core",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/util/EncryptionUtils.java",
           "upstream": "CloudburstMC/Protocol",
           "rustCrate": "bedrock-protocol-rs",
           "ported": false
@@ -14479,6 +14417,37 @@
       "priority": 0
     },
     {
+      "javaFile": "GeyserImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [
+        {
+          "javaPath": "net/raphimc/minecraftauth/msa/data/MsaConstants.java",
+          "upstream": "RaphiMC/MinecraftAuth",
+          "rustCrate": "geyserite-core",
+          "ported": false
+        },
+        {
+          "javaPath": "net/raphimc/minecraftauth/msa/model/MsaApplicationConfig.java",
+          "upstream": "RaphiMC/MinecraftAuth",
+          "rustCrate": "geyserite-core",
+          "ported": true
+        },
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/util/EncryptionUtils.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        }
+      ],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "GeyserInstrument",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/item/GeyserInstrument.java",
       "ported": true,
@@ -15832,6 +15801,18 @@
           "ported": true
         }
       ],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "InputLocksFlag",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/input/InputLocksFlag.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
       "importedBy": [],
       "unportedDeps": [],
       "unportedExternalDeps": [],

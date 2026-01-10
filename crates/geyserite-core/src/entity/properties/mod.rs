@@ -5,13 +5,22 @@
 //!
 //! Also includes:
 //! - org/geysermc/geyser/entity/properties/type/EnumProperty.java
+//! - org/geysermc/geyser/entity/properties/type/PropertyType.java
+//! - org/geysermc/geyser/entity/properties/type/IntProperty.java
+//! - org/geysermc/geyser/entity/properties/type/FloatProperty.java
 
 pub mod batch;
 pub mod enum_property;
+pub mod float_property;
+pub mod int_property;
+pub mod property_type;
 pub mod types;
 
 pub use batch::{BatchPropertyUpdater, EntityPropertyId, PropertyUpdate, PropertyValue};
 pub use enum_property::{EnumEntityProperty, EnumValues};
+pub use float_property::FloatProperty as FloatPropertyType;
+pub use int_property::IntProperty as IntPropertyType;
+pub use property_type::PropertyType;
 pub use types::{
     BooleanProperty, EnumProperty, FloatEntityProperty, FloatProperty, IntEntityProperty,
     PropertyNbtValue, PropertyTypeId,

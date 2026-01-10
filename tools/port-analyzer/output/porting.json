@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-10T12:07:10.921Z",
+  "generated": "2026-01-10T12:11:02.601Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 400,
-    "javaFilesMissing": 232
+    "javaFilesPorted": 402,
+    "javaFilesMissing": 230
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1649,13 +1649,6 @@
       "ported": false
     },
     {
-      "javaFile": "GeyserImpl",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "GeyserIntegratedPackUtil",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/GeyserIntegratedPackUtil.java",
       "rustFile": null,
@@ -1868,13 +1861,6 @@
     {
       "javaFile": "IGeyserPingPassthrough",
       "javaPath": "core/src/main/java/org/geysermc/geyser/ping/IGeyserPingPassthrough.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "InputLocksFlag",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/input/InputLocksFlag.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4323,6 +4309,13 @@
       "ported": true
     },
     {
+      "javaFile": "GeyserImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
+      "rustFile": "geyser",
+      "rustPath": "crates/geyserite-core/src/geyser.rs",
+      "ported": true
+    },
+    {
       "javaFile": "GeyserInstrument",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/item/GeyserInstrument.java",
       "rustFile": "instrument",
@@ -4544,6 +4537,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/InputCache.java",
       "rustFile": "input_cache",
       "rustPath": "crates/geyserite-core/src/session/cache/input_cache.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "InputLocksFlag",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/input/InputLocksFlag.java",
+      "rustFile": "locks_flag",
+      "rustPath": "crates/geyserite-core/src/input/locks_flag.rs",
       "ported": true
     },
     {

@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-10T12:07:10.913Z
+Generated: 2026-01-10T12:11:02.588Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     2301
+Total actionable:     2305
   - TODOs/FIXMEs:     20
   - Skips:            25
   - Placeholders:     67
   - Incomplete:       1
-  - Unused args (_):  2188
+  - Unused args (_):  2192
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            40
-  🟡 Medium:          2260
+  🟡 Medium:          2264
   🟢 Low:             1
 
 ================================================================================
@@ -122,7 +122,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (2260 items)
+🟡 MEDIUM SEVERITY (2264 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -1937,6 +1937,12 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/extension/logger.rs
    L  28 [UNUSED_ARG] Unused parameter _enabled in function with_debug - may indicate missing port
+
+📁 crates/geyserite-core/src/geyser.rs
+   L 238 [UNUSED_ARG] Unused parameter _username in function auth_chain_for - may indicate missing port
+   L 248 [UNUSED_ARG] Unused parameter _username in function save_auth_chain - may indicate missing port
+   L 248 [UNUSED_ARG] Unused parameter _chain_json in function save_auth_chain - may indicate missing port
+   L 261 [UNUSED_ARG] Unused parameter _username in function remove_auth_chain - may indicate missing port
 
 📁 crates/geyserite-core/src/inventory/banner.rs
    L 298 [UNUSED_ARG] Unused parameter _pattern_id in function get_loom_button_index - may indicate missing port

@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-10T12:07:10.916Z",
+  "generated": "2026-01-10T12:11:02.595Z",
   "stats": {
-    "total": 2301,
+    "total": 2305,
     "todos": 20,
     "skips": 25,
     "placeholders": 67,
     "incomplete": 1,
-    "underscoreArgs": 2188,
+    "underscoreArgs": 2192,
     "highSeverity": 40,
-    "mediumSeverity": 2260,
+    "mediumSeverity": 2264,
     "lowSeverity": 1
   },
   "items": [
@@ -12801,6 +12801,38 @@
       "line": 118,
       "type": "line",
       "content": "Unused parameter _key in function with_content_key - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/geyser.rs",
+      "line": 238,
+      "type": "line",
+      "content": "Unused parameter _username in function auth_chain_for - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/geyser.rs",
+      "line": 248,
+      "type": "line",
+      "content": "Unused parameter _username in function save_auth_chain - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/geyser.rs",
+      "line": 248,
+      "type": "line",
+      "content": "Unused parameter _chain_json in function save_auth_chain - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/geyser.rs",
+      "line": 261,
+      "type": "line",
+      "content": "Unused parameter _username in function remove_auth_chain - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
