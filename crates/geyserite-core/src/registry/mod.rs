@@ -27,6 +27,7 @@ pub mod loader;
 pub mod mappings;
 mod particle;
 pub mod populator;
+pub mod provider;
 mod registries;
 mod sound;
 pub mod r#type;
