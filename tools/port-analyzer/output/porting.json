@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-10T13:48:57.898Z",
+  "generated": "2026-01-10T13:55:46.037Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 424,
-    "javaFilesMissing": 208
+    "javaFilesPorted": 426,
+    "javaFilesMissing": 206
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1518,20 +1518,6 @@
     {
       "javaFile": "GeyserCustomItemOptions",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/GeyserCustomItemOptions.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserDefineCommandsEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineCommandsEvent.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserDefineCommandsEventImpl",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineCommandsEventImpl.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4131,6 +4117,20 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/GeyserCustomSkullConfiguration.java",
       "rustFile": "custom_skulls",
       "rustPath": "crates/geyserite-core/src/config/custom_skulls.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserDefineCommandsEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineCommandsEvent.java",
+      "rustFile": "define_commands",
+      "rustPath": "crates/geyserite-core/src/event/lifecycle/define_commands.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserDefineCommandsEventImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineCommandsEventImpl.java",
+      "rustFile": "define_commands",
+      "rustPath": "crates/geyserite-core/src/event/lifecycle/define_commands.rs",
       "ported": true
     },
     {

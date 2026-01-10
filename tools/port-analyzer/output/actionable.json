@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-10T13:48:57.893Z",
+  "generated": "2026-01-10T13:55:46.032Z",
   "stats": {
-    "total": 2333,
-    "todos": 23,
+    "total": 2335,
+    "todos": 24,
     "skips": 25,
     "placeholders": 69,
     "incomplete": 1,
-    "underscoreArgs": 2215,
-    "highSeverity": 43,
-    "mediumSeverity": 2289,
+    "underscoreArgs": 2216,
+    "highSeverity": 44,
+    "mediumSeverity": 2290,
     "lowSeverity": 1
   },
   "items": [
@@ -16747,6 +16747,22 @@
       "content": "TODO: Import PermissionChecker from geyserite_api when it's ported",
       "category": "todo",
       "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/event/lifecycle/define_commands.rs",
+      "line": 13,
+      "type": "line",
+      "content": "TODO: Import Command from geyserite_api when it's moved there",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/event/lifecycle/define_commands.rs",
+      "line": 54,
+      "type": "line",
+      "content": "Unused parameter _command in function register - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/event/lifecycle/load_resource_packs.rs",

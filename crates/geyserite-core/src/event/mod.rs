@@ -15,10 +15,10 @@ pub use connection::{
 };
 #[allow(deprecated)]
 pub use lifecycle::{
-    GeyserDefineCommandsEvent, GeyserDefineCommandsEventImpl, GeyserLoadResourcePacksEvent,
-    GeyserPostInitializeEvent, GeyserPostReloadEvent, GeyserPreInitializeEvent,
-    GeyserPreReloadEvent, GeyserRegisterPermissionCheckersEvent,
-    GeyserRegisterPermissionCheckersEventImpl, GeyserShutdownEvent,
+    GeyserDefineCommandsEvent, GeyserDefineCommandsEventImpl, GeyserDefineCustomSkullsEvent,
+    GeyserLoadResourcePacksEvent, GeyserPostInitializeEvent, GeyserPostReloadEvent,
+    GeyserPreInitializeEvent, GeyserPreReloadEvent, GeyserRegisterPermissionCheckersEvent,
+    GeyserRegisterPermissionCheckersEventImpl, GeyserShutdownEvent, SkullTextureType,
 };
 pub use registrar::GeyserEventRegistrar;
 

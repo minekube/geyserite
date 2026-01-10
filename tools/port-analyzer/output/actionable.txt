@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-10T13:48:57.890Z
+Generated: 2026-01-10T13:55:46.029Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     2333
-  - TODOs/FIXMEs:     23
+Total actionable:     2335
+  - TODOs/FIXMEs:     24
   - Skips:            25
   - Placeholders:     69
   - Incomplete:       1
-  - Unused args (_):  2215
+  - Unused args (_):  2216
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            43
-  🟡 Medium:          2289
+  🔴 High:            44
+  🟡 Medium:          2290
   🟢 Low:             1
 
 ================================================================================
-🔴 HIGH SEVERITY (43 items)
+🔴 HIGH SEVERITY (44 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -101,6 +101,9 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/entity/properties/property_type.rs
    L  31 [TODO      ] TODO: Implement when GeyserEntityPropertyManager is ported
 
+📁 crates/geyserite-core/src/event/lifecycle/define_commands.rs
+   L  13 [TODO      ] TODO: Import Command from geyserite_api when it's moved there
+
 📁 crates/geyserite-core/src/event/lifecycle/register_permission_checkers.rs
    L   9 [TODO      ] TODO: Import PermissionChecker from geyserite_api when it's ported
 
@@ -131,7 +134,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (2289 items)
+🟡 MEDIUM SEVERITY (2290 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -1949,6 +1952,9 @@ BY SEVERITY:
    L  95 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
    L 156 [UNUSED_ARG] Unused parameter _count in function new - may indicate missing port
    L 156 [UNUSED_ARG] Unused parameter _player_count in function new - may indicate missing port
+
+📁 crates/geyserite-core/src/event/lifecycle/define_commands.rs
+   L  54 [UNUSED_ARG] Unused parameter _command in function register - may indicate missing port
 
 📁 crates/geyserite-core/src/event/lifecycle/load_resource_packs.rs
    L  21 [UNUSED_ARG] Unused parameter _packs in function new - may indicate missing port

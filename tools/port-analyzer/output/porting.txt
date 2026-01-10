@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-10T13:48:57.897Z
+Generated: 2026-01-10T13:55:46.036Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   424 (67%)
-  - No Rust port found:   208
+  - With Rust port ref:   426 (67%)
+  - No Rust port found:   206
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,7 +219,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (208):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (206):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
@@ -242,7 +242,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 api/src/main/java/org/geysermc/geyser/api/event/java/
      - ServerCodeOfConductEvent.java
   📁 api/src/main/java/org/geysermc/geyser/api/event/lifecycle/
-     - GeyserDefineCommandsEvent.java
      - GeyserDefineCustomBlocksEvent.java
      - GeyserDefineCustomSkullsEvent.java
      - GeyserDefineEntityPropertiesEvent.java
@@ -309,7 +308,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - UnixSocketClientListener.java
   📁 core/src/main/java/org/geysermc/geyser/event/type/
      - GeyserBedrockPingEventImpl.java
-     - GeyserDefineCommandsEventImpl.java
      - GeyserDefineResourcePacksEventImpl.java
      - SessionDisconnectEventImpl.java
   📁 core/src/main/java/org/geysermc/geyser/extension/
@@ -509,7 +507,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 core/src/main/java/org/geysermc/geyser/util/metrics/
      - ProvidedMetricsPlatform.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (424):
+✅ JAVA FILES WITH RUST PORT REFERENCE (426):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -726,6 +724,8 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   GeyserCustomBlockState.java → crates/geyserite-core/src/block/custom/data.rs
   GeyserCustomMappingData.java → crates/geyserite-core/src/item/custom_mapping_data.rs
   GeyserCustomSkullConfiguration.java → crates/geyserite-core/src/config/custom_skulls.rs
+  GeyserDefineCommandsEvent.java → crates/geyserite-core/src/event/lifecycle/define_commands.rs
+  GeyserDefineCommandsEventImpl.java → crates/geyserite-core/src/event/lifecycle/define_commands.rs
   GeyserEntity.java → crates/geyserite-core/src/entity/api/geyser_entity.rs
   GeyserEntityData.java → crates/geyserite-core/src/entity/api/entity_data.rs
   GeyserEnumEntityProperty.java → crates/geyserite-api/src/entity/property.rs
