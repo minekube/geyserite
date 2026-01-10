@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-10T12:11:02.595Z",
+  "generated": "2026-01-10T12:16:55.239Z",
   "stats": {
-    "total": 2305,
-    "todos": 20,
+    "total": 2307,
+    "todos": 21,
     "skips": 25,
-    "placeholders": 67,
+    "placeholders": 68,
     "incomplete": 1,
     "underscoreArgs": 2192,
-    "highSeverity": 40,
-    "mediumSeverity": 2264,
+    "highSeverity": 41,
+    "mediumSeverity": 2265,
     "lowSeverity": 1
   },
   "items": [
@@ -9771,6 +9771,22 @@
       "content": "Unused parameter _value in function from_enum - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/properties/property_type.rs",
+      "line": 28,
+      "type": "doc",
+      "content": "For now, this is a placeholder that will be properly implemented when the manager exists",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/properties/property_type.rs",
+      "line": 31,
+      "type": "line",
+      "content": "TODO: Implement when GeyserEntityPropertyManager is ported",
+      "category": "todo",
+      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/entity/misc_animals.rs",

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-10T12:11:02.601Z",
+  "generated": "2026-01-10T12:16:55.243Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 402,
-    "javaFilesMissing": 230
+    "javaFilesPorted": 404,
+    "javaFilesMissing": 228
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1425,13 +1425,6 @@
       "ported": false
     },
     {
-      "javaFile": "FloatProperty",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/FloatProperty.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "FlowerPotBlock",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/FlowerPotBlock.java",
       "rustFile": null,
@@ -1861,13 +1854,6 @@
     {
       "javaFile": "IGeyserPingPassthrough",
       "javaPath": "core/src/main/java/org/geysermc/geyser/ping/IGeyserPingPassthrough.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "IntProperty",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/IntProperty.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4085,6 +4071,13 @@
       "ported": true
     },
     {
+      "javaFile": "FloatProperty",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/FloatProperty.java",
+      "rustFile": "float_property",
+      "rustPath": "crates/geyserite-core/src/entity/properties/float_property.rs",
+      "ported": true
+    },
+    {
       "javaFile": "FloodgateSkinUploader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/skin/FloodgateSkinUploader.java",
       "rustFile": "uploader",
@@ -4575,6 +4568,13 @@
       "ported": true
     },
     {
+      "javaFile": "IntProperty",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/IntProperty.java",
+      "rustFile": "int_property",
+      "rustPath": "crates/geyserite-core/src/entity/properties/int_property.rs",
+      "ported": true
+    },
+    {
       "javaFile": "Inventory",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/Inventory.java",
       "rustFile": "inventory",
@@ -5032,15 +5032,15 @@
     {
       "javaFile": "PropertyType",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/PropertyType.java",
-      "rustFile": "data",
-      "rustPath": "crates/geyserite-core/src/block/custom/data.rs",
+      "rustFile": "property_type",
+      "rustPath": "crates/geyserite-core/src/entity/properties/property_type.rs",
       "ported": true
     },
     {
       "javaFile": "PropertyType",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/property/PropertyType.java",
-      "rustFile": "data",
-      "rustPath": "crates/geyserite-core/src/block/custom/data.rs",
+      "rustFile": "property_type",
+      "rustPath": "crates/geyserite-core/src/entity/properties/property_type.rs",
       "ported": true
     },
     {

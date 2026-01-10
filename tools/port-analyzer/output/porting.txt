@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-10T12:11:02.599Z
+Generated: 2026-01-10T12:16:55.242Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   402 (64%)
-  - No Rust port found:   230
+  - With Rust port ref:   404 (64%)
+  - No Rust port found:   228
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,7 +219,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (230):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (228):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
@@ -292,8 +292,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - GeyserEntityProperties.java
      - GeyserEntityPropertyManager.java
   📁 core/src/main/java/org/geysermc/geyser/entity/properties/type/
-     - FloatProperty.java
-     - IntProperty.java
      - StringEnumProperty.java
   📁 core/src/main/java/org/geysermc/geyser/entity/type/living/animal/
      - TemperatureVariantAnimal.java
@@ -535,7 +533,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 core/src/main/java/org/geysermc/geyser/util/metrics/
      - ProvidedMetricsPlatform.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (402):
+✅ JAVA FILES WITH RUST PORT REFERENCE (404):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -723,6 +721,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   FireworkColor.java → crates/geyserite-core/src/level/firework_color.rs
   FireworkEntity.java → crates/geyserite-core/src/entity/firework.rs
   FishingHookEntity.java → crates/geyserite-core/src/entity/throwable.rs
+  FloatProperty.java → crates/geyserite-core/src/entity/properties/float_property.rs
   FloodgateSkinUploader.java → crates/geyserite-core/src/skin/uploader.rs
   Fluid.java → crates/geyserite-core/src/level/fluid.rs
   FlyingEntity.java → crates/geyserite-core/src/entity/flying.rs
@@ -793,6 +792,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   InteractionEntity.java → crates/geyserite-core/src/entity/special_entities.rs
   InteractionResult.java → crates/geyserite-core/src/util/interaction_result.rs
   InteractiveTag.java → crates/geyserite-core/src/util/interactive_tag.rs
+  IntProperty.java → crates/geyserite-core/src/entity/properties/int_property.rs
   Inventory.java → crates/geyserite-core/src/inventory/inventory.rs
   InventoryHolder.java → crates/geyserite-core/src/inventory/holder/inventory_holder.rs
   InventoryHolder.java → crates/geyserite-core/src/inventory/holder/inventory_holder.rs
@@ -858,8 +858,8 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   Potion.java → crates/geyserite-core/src/inventory/potion.rs
   PreferencesCache.java → crates/geyserite-core/src/session/cache/preferences.rs
   Property.java → crates/geyserite-core/src/level/block/property/mod.rs
-  PropertyType.java → crates/geyserite-core/src/block/custom/data.rs
-  PropertyType.java → crates/geyserite-core/src/block/custom/data.rs
+  PropertyType.java → crates/geyserite-core/src/entity/properties/property_type.rs
+  PropertyType.java → crates/geyserite-core/src/entity/properties/property_type.rs
   ProvidedSkins.java → crates/geyserite-core/src/skin/provided.rs
   PufferFishEntity.java → crates/geyserite-core/src/entity/water.rs
   RabbitEntity.java → crates/geyserite-core/src/entity/more_animals.rs
