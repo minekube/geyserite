@@ -508,6 +508,25 @@ impl ItemType for DyeItem {
 /// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/item/type/BedrockRequiresTagItem.java
 pub trait BedrockRequiresTagItem {}
 
+/// Spawn egg item type
+///
+/// Ported from: org/geysermc/geyser/item/type/SpawnEggItem.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/item/type/SpawnEggItem.java
+#[derive(Debug, Clone)]
+pub struct SpawnEggItem {
+    /// Base item properties
+    pub base: Item,
+}
+
+impl SpawnEggItem {
+    /// Create a new spawn egg item
+    pub fn new(java_identifier: impl Into<String>, builder: ItemBuilder) -> Self {
+        Self {
+            base: Item::with_builder(java_identifier, builder),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
