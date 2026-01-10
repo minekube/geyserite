@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-10T12:47:48.384Z
+Generated: 2026-01-10T12:51:51.232Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   408 (65%)
-  - No Rust port found:   224
+  - With Rust port ref:   409 (65%)
+  - No Rust port found:   223
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,7 +219,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (224):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (223):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
@@ -402,8 +402,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - SkullBlock.java
      - TrapDoorBlock.java
      - WallSkullBlock.java
-  📁 core/src/main/java/org/geysermc/geyser/level/physics/
-     - PistonBehavior.java
   📁 core/src/main/java/org/geysermc/geyser/network/
      - GeyserBedrockPeer.java
   📁 core/src/main/java/org/geysermc/geyser/network/netty/
@@ -528,7 +526,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 core/src/main/java/org/geysermc/geyser/util/metrics/
      - ProvidedMetricsPlatform.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (408):
+✅ JAVA FILES WITH RUST PORT REFERENCE (409):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -844,6 +842,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   PiglinEntity.java → crates/geyserite-core/src/entity/piglin.rs
   PillagerEntity.java → crates/geyserite-core/src/entity/raid.rs
   PingCommand.java → crates/geyserite-core/src/command/defaults/ping.rs
+  PistonBehavior.java → crates/geyserite-core/src/level/physics/piston_behavior.rs
   PistonBlockEntity.java → crates/geyserite-core/src/translator/level/block/entity/piston.rs
   PistonCache.java → crates/geyserite-core/src/session/cache/piston_cache.rs
   PlatformType.java → crates/geyserite-core/src/util/platform_type.rs

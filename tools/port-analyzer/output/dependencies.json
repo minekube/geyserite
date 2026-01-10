@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-10T12:47:48.386Z",
+  "generated": "2026-01-10T12:51:51.234Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 408,
-    "readyToPort": 125,
+    "ported": 409,
+    "readyToPort": 124,
     "blocked": 99
   },
   "readyToPort": [
@@ -448,12 +448,6 @@
     {
       "javaFile": "PermissionChecker",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/permission/PermissionChecker.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "PistonBehavior",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/physics/PistonBehavior.java",
       "priority": 0,
       "importedBy": []
     },
@@ -2268,18 +2262,6 @@
     {
       "javaFile": "PermissionChecker",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/permission/PermissionChecker.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "PistonBehavior",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/physics/PistonBehavior.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -18153,6 +18135,18 @@
     {
       "javaFile": "PingCommand",
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/PingCommand.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "PistonBehavior",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/physics/PistonBehavior.java",
       "ported": true,
       "imports": [],
       "externalImports": [],
