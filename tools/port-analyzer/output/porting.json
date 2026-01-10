@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-10T13:40:27.917Z",
+  "generated": "2026-01-10T13:43:54.676Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 423,
-    "javaFilesMissing": 209
+    "javaFilesPorted": 424,
+    "javaFilesMissing": 208
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1651,13 +1651,6 @@
     {
       "javaFile": "GeyserLogger",
       "javaPath": "core/src/main/java/org/geysermc/geyser/GeyserLogger.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserMappingItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/GeyserMappingItem.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4222,6 +4215,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/text/GeyserLocale.java",
       "rustFile": "geyser_locale",
       "rustPath": "crates/geyserite-core/src/text/geyser_locale.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserMappingItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/GeyserMappingItem.java",
+      "rustFile": "geyser_mapping_item",
+      "rustPath": "crates/geyserite-core/src/registry/type/geyser_mapping_item.rs",
       "ported": true
     },
     {

@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-10T13:40:27.913Z",
+  "generated": "2026-01-10T13:43:54.671Z",
   "stats": {
-    "total": 2328,
+    "total": 2333,
     "todos": 23,
     "skips": 25,
     "placeholders": 69,
     "incomplete": 1,
-    "underscoreArgs": 2210,
+    "underscoreArgs": 2215,
     "highSeverity": 43,
-    "mediumSeverity": 2284,
+    "mediumSeverity": 2289,
     "lowSeverity": 1
   },
   "items": [
@@ -15705,6 +15705,46 @@
       "line": 55,
       "type": "line",
       "content": "Unused parameter _identifier in function get_bedrock_id - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/geyser_mapping_item.rs",
+      "line": 50,
+      "type": "line",
+      "content": "Unused parameter _identifier in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/geyser_mapping_item.rs",
+      "line": 50,
+      "type": "line",
+      "content": "Unused parameter _data in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/geyser_mapping_item.rs",
+      "line": 71,
+      "type": "line",
+      "content": "Unused parameter _type in function with_tool_type - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/geyser_mapping_item.rs",
+      "line": 77,
+      "type": "line",
+      "content": "Unused parameter _type in function with_armor_type - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/geyser_mapping_item.rs",
+      "line": 95,
+      "type": "line",
+      "content": "Unused parameter _placer in function with_entity_placer - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },

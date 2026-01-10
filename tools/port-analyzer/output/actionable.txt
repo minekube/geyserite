@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-10T13:40:27.910Z
+Generated: 2026-01-10T13:43:54.667Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     2328
+Total actionable:     2333
   - TODOs/FIXMEs:     23
   - Skips:            25
   - Placeholders:     69
   - Incomplete:       1
-  - Unused args (_):  2210
+  - Unused args (_):  2215
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            43
-  🟡 Medium:          2284
+  🟡 Medium:          2289
   🟢 Low:             1
 
 ================================================================================
@@ -131,7 +131,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (2284 items)
+🟡 MEDIUM SEVERITY (2289 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -2283,6 +2283,13 @@ BY SEVERITY:
    L 207 [UNUSED_ARG] Unused parameter _key in function get_item_frame - may indicate missing port
    L 222 [UNUSED_ARG] Unused parameter _state in function is_collision_ignored - may indicate missing port
    L 227 [UNUSED_ARG] Unused parameter _state in function get_bedrock_identifier - may indicate missing port
+
+📁 crates/geyserite-core/src/registry/type/geyser_mapping_item.rs
+   L  50 [UNUSED_ARG] Unused parameter _identifier in function new - may indicate missing port
+   L  50 [UNUSED_ARG] Unused parameter _data in function new - may indicate missing port
+   L  71 [UNUSED_ARG] Unused parameter _type in function with_tool_type - may indicate missing port
+   L  77 [UNUSED_ARG] Unused parameter _type in function with_armor_type - may indicate missing port
+   L  95 [UNUSED_ARG] Unused parameter _placer in function with_entity_placer - may indicate missing port
 
 📁 crates/geyserite-core/src/registry/type/non_vanilla_item_registration.rs
    L  20 [UNUSED_ARG] Unused parameter _item in function new - may indicate missing port

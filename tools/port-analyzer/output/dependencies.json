@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-10T13:40:27.918Z",
+  "generated": "2026-01-10T13:43:54.679Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 423,
-    "readyToPort": 112,
+    "ported": 424,
+    "readyToPort": 111,
     "blocked": 97
   },
   "readyToPort": [
@@ -160,12 +160,6 @@
     {
       "javaFile": "GeyserLogger",
       "javaPath": "core/src/main/java/org/geysermc/geyser/GeyserLogger.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "GeyserMappingItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/GeyserMappingItem.java",
       "priority": 0,
       "importedBy": []
     },
@@ -1582,18 +1576,6 @@
     {
       "javaFile": "GeyserLogger",
       "javaPath": "core/src/main/java/org/geysermc/geyser/GeyserLogger.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "GeyserMappingItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/GeyserMappingItem.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -14194,6 +14176,18 @@
     {
       "javaFile": "GeyserLocale",
       "javaPath": "core/src/main/java/org/geysermc/geyser/text/GeyserLocale.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "GeyserMappingItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/GeyserMappingItem.java",
       "ported": true,
       "imports": [],
       "externalImports": [],

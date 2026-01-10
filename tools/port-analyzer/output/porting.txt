@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-10T13:40:27.916Z
+Generated: 2026-01-10T13:43:54.674Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   423 (67%)
-  - No Rust port found:   209
+  - With Rust port ref:   424 (67%)
+  - No Rust port found:   208
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,7 +219,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (209):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (208):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
@@ -443,7 +443,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - ProviderSupplier.java
   📁 core/src/main/java/org/geysermc/geyser/registry/type/
      - GeyserBedrockBlock.java
-     - GeyserMappingItem.java
      - ItemMapping.java
      - ItemMappings.java
      - UtilMappings.java
@@ -510,7 +509,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 core/src/main/java/org/geysermc/geyser/util/metrics/
      - ProvidedMetricsPlatform.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (423):
+✅ JAVA FILES WITH RUST PORT REFERENCE (424):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -739,6 +738,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   GeyserItemStack.java → crates/geyserite-core/src/inventory/item_stack.rs
   GeyserLoadResourcePacksEvent.java → crates/geyserite-core/src/event/lifecycle/load_resource_packs.rs
   GeyserLocale.java → crates/geyserite-core/src/text/geyser_locale.rs
+  GeyserMappingItem.java → crates/geyserite-core/src/registry/type/geyser_mapping_item.rs
   GeyserPingInfo.java → crates/geyserite-core/src/ping/info.rs
   GeyserPlayerEntity.java → crates/geyserite-core/src/entity/api/geyser_entity.rs
   GeyserPostInitializeEvent.java → crates/geyserite-core/src/event/lifecycle/initialize.rs
