@@ -13,7 +13,8 @@ pub use connection::{
     BedrockPingEvent, BedrockPingEventData, Cancellable, ConnectionEvent, ConnectionEventData,
     ConnectionRequestEvent,
 };
-pub use lifecycle::{GeyserPostReloadEvent, GeyserPreReloadEvent};
+#[allow(deprecated)]
+pub use lifecycle::{GeyserLoadResourcePacksEvent, GeyserPostReloadEvent, GeyserPreReloadEvent, GeyserShutdownEvent};
 pub use registrar::GeyserEventRegistrar;
 
 use std::any::{Any, TypeId};
