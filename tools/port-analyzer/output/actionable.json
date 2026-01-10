@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-10T13:16:11.377Z",
+  "generated": "2026-01-10T13:27:46.394Z",
   "stats": {
-    "total": 2319,
+    "total": 2323,
     "todos": 21,
     "skips": 25,
     "placeholders": 68,
     "incomplete": 1,
-    "underscoreArgs": 2204,
+    "underscoreArgs": 2208,
     "highSeverity": 41,
-    "mediumSeverity": 2277,
+    "mediumSeverity": 2281,
     "lowSeverity": 1
   },
   "items": [
@@ -15789,6 +15789,14 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/registry/type/non_vanilla_item_registration.rs",
+      "line": 20,
+      "type": "line",
+      "content": "Unused parameter _item in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/registry/item.rs",
       "line": 54,
       "type": "line",
@@ -16345,6 +16353,30 @@
       "line": 63,
       "type": "line",
       "content": "Unused parameter _height in function update_height - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/physics/collision_result.rs",
+      "line": 20,
+      "type": "line",
+      "content": "Unused parameter _movement in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/physics/collision_result.rs",
+      "line": 20,
+      "type": "line",
+      "content": "Unused parameter _ground in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/physics/collision_result.rs",
+      "line": 28,
+      "type": "line",
+      "content": "Unused parameter _ground in function no_correction - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },

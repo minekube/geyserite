@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-10T13:16:11.382Z",
+  "generated": "2026-01-10T13:27:46.399Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 414,
-    "readyToPort": 121,
+    "ported": 416,
+    "readyToPort": 119,
     "blocked": 97
   },
   "readyToPort": [
@@ -410,12 +410,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "NonVanillaItemRegistration",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/NonVanillaItemRegistration.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "OptionHolder",
       "javaPath": "core/src/main/java/org/geysermc/geyser/pack/option/OptionHolder.java",
       "priority": 0,
@@ -616,12 +610,6 @@
     {
       "javaFile": "SolidCollision",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/collision/SolidCollision.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "SoundMapping",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/SoundMapping.java",
       "priority": 0,
       "importedBy": []
     },
@@ -2145,18 +2133,6 @@
       "priority": 0
     },
     {
-      "javaFile": "NonVanillaItemRegistration",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/NonVanillaItemRegistration.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "OptionHolder",
       "javaPath": "core/src/main/java/org/geysermc/geyser/pack/option/OptionHolder.java",
       "ported": false,
@@ -2575,18 +2551,6 @@
     {
       "javaFile": "SolidCollision",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/collision/SolidCollision.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "SoundMapping",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/SoundMapping.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -17538,6 +17502,18 @@
       "priority": 0
     },
     {
+      "javaFile": "NonVanillaItemRegistration",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/NonVanillaItemRegistration.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "Objective",
       "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/Objective.java",
       "ported": true,
@@ -19448,6 +19424,18 @@
           "ported": false
         }
       ],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "SoundMapping",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/SoundMapping.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
       "importedBy": [],
       "unportedDeps": [],
       "unportedExternalDeps": [],
