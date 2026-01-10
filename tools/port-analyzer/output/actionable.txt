@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-10T13:27:46.391Z
+Generated: 2026-01-10T13:31:47.823Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     2323
-  - TODOs/FIXMEs:     21
+Total actionable:     2326
+  - TODOs/FIXMEs:     22
   - Skips:            25
-  - Placeholders:     68
+  - Placeholders:     69
   - Incomplete:       1
-  - Unused args (_):  2208
+  - Unused args (_):  2209
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            41
-  🟡 Medium:          2281
+  🔴 High:            42
+  🟡 Medium:          2283
   🟢 Low:             1
 
 ================================================================================
-🔴 HIGH SEVERITY (41 items)
+🔴 HIGH SEVERITY (42 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -101,6 +101,9 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/entity/properties/property_type.rs
    L  31 [TODO      ] TODO: Implement when GeyserEntityPropertyManager is ported
 
+📁 crates/geyserite-core/src/event/registrar.rs
+   L  38 [TODO      ] TODO: Implement event subscription when EventBus is implemented
+
 📁 crates/geyserite-core/src/inventory/inventory.rs
    L 122 [TODO      ] Next state ID (used for click plan hack)
 
@@ -125,7 +128,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (2281 items)
+🟡 MEDIUM SEVERITY (2283 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -1943,6 +1946,10 @@ BY SEVERITY:
    L  95 [UNUSED_ARG] Unused parameter _id in function new - may indicate missing port
    L 156 [UNUSED_ARG] Unused parameter _count in function new - may indicate missing port
    L 156 [UNUSED_ARG] Unused parameter _player_count in function new - may indicate missing port
+
+📁 crates/geyserite-core/src/event/registrar.rs
+   L  39 [PLACEHOLDER] For now, this is a stub
+   L  34 [UNUSED_ARG] Unused parameter _handler in function subscribe - may indicate missing port
 
 📁 crates/geyserite-core/src/extension/description.rs
    L 140 [UNUSED_ARG] Unused parameter _version in function api_version - may indicate missing port

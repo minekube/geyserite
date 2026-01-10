@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-10T13:27:46.394Z",
+  "generated": "2026-01-10T13:31:47.826Z",
   "stats": {
-    "total": 2323,
-    "todos": 21,
+    "total": 2326,
+    "todos": 22,
     "skips": 25,
-    "placeholders": 68,
+    "placeholders": 69,
     "incomplete": 1,
-    "underscoreArgs": 2208,
-    "highSeverity": 41,
-    "mediumSeverity": 2281,
+    "underscoreArgs": 2209,
+    "highSeverity": 42,
+    "mediumSeverity": 2283,
     "lowSeverity": 1
   },
   "items": [
@@ -16713,6 +16713,30 @@
       "line": 101,
       "type": "line",
       "content": "Unused parameter _data in function set_geometry_named - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/event/registrar.rs",
+      "line": 38,
+      "type": "line",
+      "content": "TODO: Implement event subscription when EventBus is implemented",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/event/registrar.rs",
+      "line": 39,
+      "type": "line",
+      "content": "For now, this is a stub",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/event/registrar.rs",
+      "line": 34,
+      "type": "line",
+      "content": "Unused parameter _handler in function subscribe - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },

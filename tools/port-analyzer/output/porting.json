@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-10T13:27:46.398Z",
+  "generated": "2026-01-10T13:31:47.831Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 416,
-    "javaFilesMissing": 216
+    "javaFilesPorted": 417,
+    "javaFilesMissing": 215
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1595,13 +1595,6 @@
     {
       "javaFile": "GeyserEntityPropertyManager",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/GeyserEntityPropertyManager.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserEventRegistrar",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/event/GeyserEventRegistrar.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4215,6 +4208,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/event/GeyserEventBus.java",
       "rustFile": "mod",
       "rustPath": "crates/geyserite-core/src/event/mod.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserEventRegistrar",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/event/GeyserEventRegistrar.java",
+      "rustFile": "registrar",
+      "rustPath": "crates/geyserite-core/src/event/registrar.rs",
       "ported": true
     },
     {
