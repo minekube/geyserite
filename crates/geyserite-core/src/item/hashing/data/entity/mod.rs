@@ -10,6 +10,8 @@ pub mod llama_variant;
 pub mod parrot_variant;
 pub mod rabbit_variant;
 pub mod salmon_variant;
+pub mod tropical_fish_pattern;
+pub mod villager_variant;
 
 pub use axolotl_variant::AxolotlVariant;
 pub use fox_variant::FoxVariant;
@@ -18,3 +20,5 @@ pub use llama_variant::LlamaVariant;
 pub use parrot_variant::ParrotVariant;
 pub use rabbit_variant::RabbitVariant;
 pub use salmon_variant::SalmonVariant;
+pub use tropical_fish_pattern::{TropicalFishBase, TropicalFishPattern};
+pub use villager_variant::VillagerVariant;

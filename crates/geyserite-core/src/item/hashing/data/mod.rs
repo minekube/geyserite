@@ -8,6 +8,6 @@ pub mod firework_explosion_shape;
 
 pub use entity::{
     AxolotlVariant, FoxVariant, HorseVariant, LlamaVariant, ParrotVariant, RabbitVariant,
-    SalmonVariant,
+    SalmonVariant, TropicalFishBase, TropicalFishPattern, VillagerVariant,
 };
 pub use firework_explosion_shape::FireworkExplosionShape;
