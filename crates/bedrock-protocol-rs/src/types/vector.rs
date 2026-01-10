@@ -129,6 +129,60 @@ impl Vector3i {
     }
 }
 
+/// 3D vector with f64 components
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Vector3d {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+}
+
+impl Vector3d {
+    /// Create a new Vector3d
+    pub fn new(x: f64, y: f64, z: f64) -> Self {
+        Self { x, y, z }
+    }
+
+    /// Zero vector (0, 0, 0)
+    pub fn zero() -> Self {
+        Self::new(0.0, 0.0, 0.0)
+    }
+
+    /// Unit X vector (1, 0, 0)
+    pub fn unit_x() -> Self {
+        Self::new(1.0, 0.0, 0.0)
+    }
+
+    /// Unit Y vector (0, 1, 0)
+    pub fn unit_y() -> Self {
+        Self::new(0.0, 1.0, 0.0)
+    }
+
+    /// Unit Z vector (0, 0, 1)
+    pub fn unit_z() -> Self {
+        Self::new(0.0, 0.0, 1.0)
+    }
+
+    /// Serialize as little-endian f64s
+    pub fn serialize(&self, buf: &mut BytesMut) {
+        buf.put_f64_le(self.x);
+        buf.put_f64_le(self.y);
+        buf.put_f64_le(self.z);
+    }
+
+    /// Deserialize from little-endian f64s
+    pub fn deserialize(buf: &mut Bytes) -> ProtocolResult<Self> {
+        if buf.remaining() < 24 {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        Ok(Self {
+            x: buf.get_f64_le(),
+            y: buf.get_f64_le(),
+            z: buf.get_f64_le(),
+        })
+    }
+}
+
 /// 2D vector with f32 components
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Vector2f {
