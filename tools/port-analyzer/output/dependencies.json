@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-10T13:55:46.038Z",
+  "generated": "2026-01-10T14:01:39.741Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 426,
-    "readyToPort": 109,
+    "ported": 429,
+    "readyToPort": 106,
     "blocked": 97
   },
   "readyToPort": [
@@ -76,12 +76,6 @@
     {
       "javaFile": "GeyserDefineCustomBlocksEvent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineCustomBlocksEvent.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "GeyserDefineCustomSkullsEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineCustomSkullsEvent.java",
       "priority": 0,
       "importedBy": []
     },
@@ -266,12 +260,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "JavaBoundingBox",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/nonvanilla/JavaBoundingBox.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "JavaDimension",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/JavaDimension.java",
       "priority": 0,
@@ -412,12 +400,6 @@
     {
       "javaFile": "ProviderRegistryLoader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "ProviderSupplier",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/provider/ProviderSupplier.java",
       "priority": 0,
       "importedBy": []
     },
@@ -1399,18 +1381,6 @@
       "priority": 0
     },
     {
-      "javaFile": "GeyserDefineCustomSkullsEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineCustomSkullsEvent.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "GeyserDefineEntityPropertiesEvent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineEntityPropertiesEvent.java",
       "ported": false,
@@ -1778,18 +1748,6 @@
       "priority": 0
     },
     {
-      "javaFile": "JavaBoundingBox",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/nonvanilla/JavaBoundingBox.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "JavaDimension",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/JavaDimension.java",
       "ported": false,
@@ -2095,18 +2053,6 @@
     {
       "javaFile": "ProviderRegistryLoader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "ProviderSupplier",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/provider/ProviderSupplier.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -13924,6 +13870,18 @@
       "priority": 0
     },
     {
+      "javaFile": "GeyserDefineCustomSkullsEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineCustomSkullsEvent.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "GeyserEntity",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/type/GeyserEntity.java",
       "ported": true,
@@ -16524,6 +16482,18 @@
       "priority": 0
     },
     {
+      "javaFile": "JavaBoundingBox",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/nonvanilla/JavaBoundingBox.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "JavaMerchantOffersTranslator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/protocol/java/inventory/JavaMerchantOffersTranslator.java",
       "ported": true,
@@ -18254,6 +18224,18 @@
     {
       "javaFile": "ProvidedSkins",
       "javaPath": "core/src/main/java/org/geysermc/geyser/skin/ProvidedSkins.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "ProviderSupplier",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/provider/ProviderSupplier.java",
       "ported": true,
       "imports": [],
       "externalImports": [],

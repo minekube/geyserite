@@ -6,6 +6,7 @@
 pub mod component;
 pub mod data;
 pub mod geometry_component;
+pub mod nonvanilla;
 
 pub use component::{BoxComponent, CollisionBox, CollisionType, SelectionBox};
 pub use data::{
@@ -14,3 +15,4 @@ pub use data::{
     PlacementCondition, PlacementFilter, PropertyType, PropertyValue, RenderMethod, Transformation,
 };
 pub use geometry_component::{GeometryComponent, GeometryComponentBuilder};
+pub use nonvanilla::JavaBoundingBox;

@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-10T13:55:46.032Z",
+  "generated": "2026-01-10T14:01:39.735Z",
   "stats": {
-    "total": 2335,
+    "total": 2338,
     "todos": 24,
     "skips": 25,
     "placeholders": 69,
     "incomplete": 1,
-    "underscoreArgs": 2216,
+    "underscoreArgs": 2219,
     "highSeverity": 44,
-    "mediumSeverity": 2290,
+    "mediumSeverity": 2293,
     "lowSeverity": 1
   },
   "items": [
@@ -15701,6 +15701,14 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/registry/provider/provider_supplier.rs",
+      "line": 36,
+      "type": "line",
+      "content": "Unused parameter _args in function create - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/registry/biome.rs",
       "line": 55,
       "type": "line",
@@ -16737,6 +16745,22 @@
       "line": 176,
       "type": "line",
       "content": "Unused parameter _state in function get_slipperiness - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/event/lifecycle/define_custom_skulls.rs",
+      "line": 21,
+      "type": "line",
+      "content": "Unused parameter _type in function register - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/event/lifecycle/define_custom_skulls.rs",
+      "line": 49,
+      "type": "line",
+      "content": "Unused parameter _type in function register - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },

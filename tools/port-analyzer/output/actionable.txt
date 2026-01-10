@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-10T13:55:46.029Z
+Generated: 2026-01-10T14:01:39.732Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     2335
+Total actionable:     2338
   - TODOs/FIXMEs:     24
   - Skips:            25
   - Placeholders:     69
   - Incomplete:       1
-  - Unused args (_):  2216
+  - Unused args (_):  2219
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            44
-  🟡 Medium:          2290
+  🟡 Medium:          2293
   🟢 Low:             1
 
 ================================================================================
@@ -134,7 +134,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (2290 items)
+🟡 MEDIUM SEVERITY (2293 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -1956,6 +1956,10 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/event/lifecycle/define_commands.rs
    L  54 [UNUSED_ARG] Unused parameter _command in function register - may indicate missing port
 
+📁 crates/geyserite-core/src/event/lifecycle/define_custom_skulls.rs
+   L  21 [UNUSED_ARG] Unused parameter _type in function register - may indicate missing port
+   L  49 [UNUSED_ARG] Unused parameter _type in function register - may indicate missing port
+
 📁 crates/geyserite-core/src/event/lifecycle/load_resource_packs.rs
    L  21 [UNUSED_ARG] Unused parameter _packs in function new - may indicate missing port
 
@@ -2276,6 +2280,9 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/registry/populator/custom_skull.rs
    L  17 [UNUSED_ARG] Unused parameter _hash in function is_valid_skin_hash - may indicate missing port
    L  28 [UNUSED_ARG] Unused parameter _hashes in function populate_from_hashes - may indicate missing port
+
+📁 crates/geyserite-core/src/registry/provider/provider_supplier.rs
+   L  36 [UNUSED_ARG] Unused parameter _args in function create - may indicate missing port
 
 📁 crates/geyserite-core/src/registry/registries.rs
    L 134 [UNUSED_ARG] Unused parameter _java_id in function is_bundle_item - may indicate missing port
