@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-10T11:56:47.442Z
+Generated: 2026-01-10T12:07:10.913Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     2304
+Total actionable:     2301
   - TODOs/FIXMEs:     20
   - Skips:            25
   - Placeholders:     67
   - Incomplete:       1
-  - Unused args (_):  2191
+  - Unused args (_):  2188
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            40
-  🟡 Medium:          2263
+  🟡 Medium:          2260
   🟢 Low:             1
 
 ================================================================================
@@ -122,7 +122,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (2263 items)
+🟡 MEDIUM SEVERITY (2260 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -1938,12 +1938,6 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/extension/logger.rs
    L  28 [UNUSED_ARG] Unused parameter _enabled in function with_debug - may indicate missing port
 
-📁 crates/geyserite-core/src/geyser.rs
-   L 238 [UNUSED_ARG] Unused parameter _username in function auth_chain_for - may indicate missing port
-   L 248 [UNUSED_ARG] Unused parameter _username in function save_auth_chain - may indicate missing port
-   L 248 [UNUSED_ARG] Unused parameter _chain_json in function save_auth_chain - may indicate missing port
-   L 261 [UNUSED_ARG] Unused parameter _username in function remove_auth_chain - may indicate missing port
-
 📁 crates/geyserite-core/src/inventory/banner.rs
    L 298 [UNUSED_ARG] Unused parameter _pattern_id in function get_loom_button_index - may indicate missing port
    L 516 [UNUSED_ARG] Unused parameter _patterns in function convert_banner_patterns_from_nbt - may indicate missing port
@@ -2239,6 +2233,9 @@ BY SEVERITY:
    L 207 [UNUSED_ARG] Unused parameter _key in function get_item_frame - may indicate missing port
    L 222 [UNUSED_ARG] Unused parameter _state in function is_collision_ignored - may indicate missing port
    L 227 [UNUSED_ARG] Unused parameter _state in function get_bedrock_identifier - may indicate missing port
+
+📁 crates/geyserite-core/src/registry/type/palette_item.rs
+   L  17 [UNUSED_ARG] Unused parameter _based in function new - may indicate missing port
 
 📁 crates/geyserite-core/src/registry/types.rs
    L 103 [UNUSED_ARG] Unused parameter _event_type in function new - may indicate missing port

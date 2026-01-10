@@ -11,6 +11,7 @@
 pub mod builder;
 pub mod custom;
 pub mod enchantment_component;
+pub mod hashing;
 pub mod rarity;
 pub mod types;
 
@@ -20,6 +21,7 @@ pub use custom::{
     CustomRenderOffsets, HandOffsets, RenderOffset,
 };
 pub use enchantment_component::EnchantmentComponent;
+pub use hashing::FireworkExplosionShape;
 pub use rarity::Rarity;
 pub use types::{
     ArmorItem, ArmorSlot, ArrowItem, AxolotlBucketItem, BlockItem, BlockToItemMap, BoatItem, Item,

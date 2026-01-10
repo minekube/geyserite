@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-10T11:56:47.450Z",
+  "generated": "2026-01-10T12:07:10.921Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 398,
-    "javaFilesMissing": 234
+    "javaFilesPorted": 400,
+    "javaFilesMissing": 232
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1649,6 +1649,13 @@
       "ported": false
     },
     {
+      "javaFile": "GeyserImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
       "javaFile": "GeyserIntegratedPackUtil",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/GeyserIntegratedPackUtil.java",
       "rustFile": null,
@@ -1838,13 +1845,6 @@
       "ported": false
     },
     {
-      "javaFile": "GuiElement",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/GuiElement.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "HappyGhastVehicleComponent",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/HappyGhastVehicleComponent.java",
       "rustFile": null,
@@ -1875,13 +1875,6 @@
     {
       "javaFile": "InputLocksFlag",
       "javaPath": "core/src/main/java/org/geysermc/geyser/input/InputLocksFlag.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "IntegerProperty",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/IntegerProperty.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -2141,13 +2134,6 @@
     {
       "javaFile": "PacketTranslator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/protocol/PacketTranslator.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "PaletteItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/PaletteItem.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4337,13 +4323,6 @@
       "ported": true
     },
     {
-      "javaFile": "GeyserImpl",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
-      "rustFile": "geyser",
-      "rustPath": "crates/geyserite-core/src/geyser.rs",
-      "ported": true
-    },
-    {
       "javaFile": "GeyserInstrument",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/item/GeyserInstrument.java",
       "rustFile": "instrument",
@@ -4512,6 +4491,13 @@
       "ported": true
     },
     {
+      "javaFile": "GuiElement",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/GuiElement.java",
+      "rustFile": "camera",
+      "rustPath": "crates/geyserite-api/src/bedrock/camera.rs",
+      "ported": true
+    },
+    {
       "javaFile": "HangingEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/HangingEntity.java",
       "rustFile": "hanging",
@@ -4558,6 +4544,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/InputCache.java",
       "rustFile": "input_cache",
       "rustPath": "crates/geyserite-core/src/session/cache/input_cache.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "IntegerProperty",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/IntegerProperty.java",
+      "rustFile": "integer_property",
+      "rustPath": "crates/geyserite-core/src/level/block/property/integer_property.rs",
       "ported": true
     },
     {
@@ -4901,6 +4894,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/PaintingType.java",
       "rustFile": "painting_type",
       "rustPath": "crates/geyserite-core/src/level/painting_type.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "PaletteItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/PaletteItem.java",
+      "rustFile": "palette_item",
+      "rustPath": "crates/geyserite-core/src/registry/type/palette_item.rs",
       "ported": true
     },
     {

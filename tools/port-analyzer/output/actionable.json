@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-10T11:56:47.445Z",
+  "generated": "2026-01-10T12:07:10.916Z",
   "stats": {
-    "total": 2304,
+    "total": 2301,
     "todos": 20,
     "skips": 25,
     "placeholders": 67,
     "incomplete": 1,
-    "underscoreArgs": 2191,
+    "underscoreArgs": 2188,
     "highSeverity": 40,
-    "mediumSeverity": 2263,
+    "mediumSeverity": 2260,
     "lowSeverity": 1
   },
   "items": [
@@ -12805,38 +12805,6 @@
       "severity": "medium"
     },
     {
-      "file": "crates/geyserite-core/src/geyser.rs",
-      "line": 238,
-      "type": "line",
-      "content": "Unused parameter _username in function auth_chain_for - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/geyser.rs",
-      "line": 248,
-      "type": "line",
-      "content": "Unused parameter _username in function save_auth_chain - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/geyser.rs",
-      "line": 248,
-      "type": "line",
-      "content": "Unused parameter _chain_json in function save_auth_chain - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/geyser.rs",
-      "line": 261,
-      "type": "line",
-      "content": "Unused parameter _username in function remove_auth_chain - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
       "file": "crates/geyserite-core/src/translator/entity/metadata.rs",
       "line": 136,
       "type": "line",
@@ -15681,6 +15649,14 @@
       "line": 227,
       "type": "line",
       "content": "Unused parameter _state in function get_bedrock_identifier - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/palette_item.rs",
+      "line": 17,
+      "type": "line",
+      "content": "Unused parameter _based in function new - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },

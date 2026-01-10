@@ -16,6 +16,7 @@ pub mod erosion;
 pub mod event;
 pub mod extension;
 pub mod geyser;
+pub mod input;
 pub mod inventory;
 pub mod item;
 pub mod level;
