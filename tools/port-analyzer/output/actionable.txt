@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-10T12:16:55.235Z
+Generated: 2026-01-10T12:18:18.354Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     2307
+Total actionable:     2308
   - TODOs/FIXMEs:     21
   - Skips:            25
   - Placeholders:     68
   - Incomplete:       1
-  - Unused args (_):  2192
+  - Unused args (_):  2193
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            41
-  🟡 Medium:          2265
+  🟡 Medium:          2266
   🟢 Low:             1
 
 ================================================================================
@@ -125,7 +125,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (2265 items)
+🟡 MEDIUM SEVERITY (2266 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -1535,6 +1535,9 @@ BY SEVERITY:
    L  88 [UNUSED_ARG] Unused parameter _id in function update_int - may indicate missing port
    L  93 [UNUSED_ARG] Unused parameter _id in function update_float - may indicate missing port
    L  98 [UNUSED_ARG] Unused parameter _id in function update_string - may indicate missing port
+
+📁 crates/geyserite-core/src/entity/properties/boolean_property.rs
+   L  25 [UNUSED_ARG] Unused parameter _value in function new - may indicate missing port
 
 📁 crates/geyserite-core/src/entity/properties/enum_property.rs
    L  33 [UNUSED_ARG] Unused parameter _index in function new - may indicate missing port

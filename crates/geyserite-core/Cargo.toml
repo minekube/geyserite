@@ -46,6 +46,7 @@ base64 = "0.22"
 md-5.workspace = true
 p384.workspace = true
 ecdsa.workspace = true
+regex = "1.10"
 
 # Bedrock protocol - CloudburstMC/Protocol port
 bedrock-protocol-rs.workspace = true

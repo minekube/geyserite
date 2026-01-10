@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-10T12:16:55.242Z
+Generated: 2026-01-10T12:18:18.360Z
 
 SUMMARY:
 ----------------------------------------
@@ -607,7 +607,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   BoatVehicleComponent.java → crates/geyserite-core/src/entity/vehicle.rs
   BoggedEntity.java → crates/geyserite-core/src/entity/skeleton.rs
   BookEditCache.java → crates/geyserite-core/src/session/cache/book_edit.rs
-  BooleanProperty.java → crates/geyserite-core/src/entity/properties/types.rs
+  BooleanProperty.java → crates/geyserite-core/src/entity/properties/boolean_property.rs
   BoostableVehicleComponent.java → crates/geyserite-core/src/entity/vehicle.rs
   BootstrapDumpInfo.java → crates/geyserite-core/src/dump/bootstrap.rs
   BoundingBox.java → crates/geyserite-core/src/level/physics/bounding_box.rs

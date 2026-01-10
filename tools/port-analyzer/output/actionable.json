@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-10T12:16:55.239Z",
+  "generated": "2026-01-10T12:18:18.357Z",
   "stats": {
-    "total": 2307,
+    "total": 2308,
     "todos": 21,
     "skips": 25,
     "placeholders": 68,
     "incomplete": 1,
-    "underscoreArgs": 2192,
+    "underscoreArgs": 2193,
     "highSeverity": 41,
-    "mediumSeverity": 2265,
+    "mediumSeverity": 2266,
     "lowSeverity": 1
   },
   "items": [
@@ -9769,6 +9769,14 @@
       "line": 42,
       "type": "line",
       "content": "Unused parameter _value in function from_enum - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/properties/boolean_property.rs",
+      "line": 25,
+      "type": "line",
+      "content": "Unused parameter _value in function new - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },

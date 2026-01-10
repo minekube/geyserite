@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-10T12:16:55.243Z",
+  "generated": "2026-01-10T12:18:18.361Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -3275,8 +3275,8 @@
     {
       "javaFile": "BooleanProperty",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/BooleanProperty.java",
-      "rustFile": "types",
-      "rustPath": "crates/geyserite-core/src/entity/properties/types.rs",
+      "rustFile": "boolean_property",
+      "rustPath": "crates/geyserite-core/src/entity/properties/boolean_property.rs",
       "ported": true
     },
     {
