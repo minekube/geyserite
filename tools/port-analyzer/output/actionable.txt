@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-10T13:38:06.486Z
+Generated: 2026-01-10T13:40:27.910Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     2329
-  - TODOs/FIXMEs:     22
+Total actionable:     2328
+  - TODOs/FIXMEs:     23
   - Skips:            25
   - Placeholders:     69
   - Incomplete:       1
-  - Unused args (_):  2212
+  - Unused args (_):  2210
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            42
-  🟡 Medium:          2286
+  🔴 High:            43
+  🟡 Medium:          2284
   🟢 Low:             1
 
 ================================================================================
-🔴 HIGH SEVERITY (42 items)
+🔴 HIGH SEVERITY (43 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -101,6 +101,9 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/entity/properties/property_type.rs
    L  31 [TODO      ] TODO: Implement when GeyserEntityPropertyManager is ported
 
+📁 crates/geyserite-core/src/event/lifecycle/register_permission_checkers.rs
+   L   9 [TODO      ] TODO: Import PermissionChecker from geyserite_api when it's ported
+
 📁 crates/geyserite-core/src/event/registrar.rs
    L  38 [TODO      ] TODO: Implement event subscription when EventBus is implemented
 
@@ -128,7 +131,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (2286 items)
+🟡 MEDIUM SEVERITY (2284 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -1949,10 +1952,6 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/event/lifecycle/load_resource_packs.rs
    L  21 [UNUSED_ARG] Unused parameter _packs in function new - may indicate missing port
-
-📁 crates/geyserite-core/src/event/lifecycle/register_permission_checkers.rs
-   L  59 [UNUSED_ARG] Unused parameter _source in function check_permission - may indicate missing port
-   L  59 [UNUSED_ARG] Unused parameter _permission in function check_permission - may indicate missing port
 
 📁 crates/geyserite-core/src/event/registrar.rs
    L  39 [PLACEHOLDER] For now, this is a stub

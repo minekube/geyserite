@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-10T13:38:06.490Z",
+  "generated": "2026-01-10T13:40:27.913Z",
   "stats": {
-    "total": 2329,
-    "todos": 22,
+    "total": 2328,
+    "todos": 23,
     "skips": 25,
     "placeholders": 69,
     "incomplete": 1,
-    "underscoreArgs": 2212,
-    "highSeverity": 42,
-    "mediumSeverity": 2286,
+    "underscoreArgs": 2210,
+    "highSeverity": 43,
+    "mediumSeverity": 2284,
     "lowSeverity": 1
   },
   "items": [
@@ -16702,19 +16702,11 @@
     },
     {
       "file": "crates/geyserite-core/src/event/lifecycle/register_permission_checkers.rs",
-      "line": 59,
+      "line": 9,
       "type": "line",
-      "content": "Unused parameter _source in function check_permission - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/event/lifecycle/register_permission_checkers.rs",
-      "line": 59,
-      "type": "line",
-      "content": "Unused parameter _permission in function check_permission - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
+      "content": "TODO: Import PermissionChecker from geyserite_api when it's ported",
+      "category": "todo",
+      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/event/lifecycle/load_resource_packs.rs",
