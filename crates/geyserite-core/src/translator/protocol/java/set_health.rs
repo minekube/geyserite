@@ -6,8 +6,8 @@
 //! Handles health, hunger, and saturation updates for the player.
 
 use bedrock_protocol_rs::packet::{
-    AttributeData, RespawnPacket, RespawnState, UpdateAttributesPacket, Vector3f,
-};
+        AttributeData, RespawnPacket, RespawnState, UpdateAttributesPacket, };
+    use bedrock_protocol_rs::types::Vector3f;
 
 use geyserite_protocol_java::packets::clientbound::ClientboundSetHealthPacket;
 

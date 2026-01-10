@@ -8,7 +8,7 @@
 //! Spawns a painting entity in the world.
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use crate::packet::play_sound::Vector3f;
+use crate::types::Vector3f;
 use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 

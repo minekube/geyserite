@@ -250,7 +250,8 @@ impl PacketTranslator<ServerboundPlayerActionPacket> for BedrockPlayerActionTran
                 // Progress indicator - update visual break progress on Bedrock client
                 // The Java server already knows about the break from START_DIGGING
                 // We just need to send the visual update
-                use bedrock_protocol_rs::packet::{LevelEventPacket, Vector3f, level_events};
+                use bedrock_protocol_rs::packet::{LevelEventPacket, level_events};
+                use bedrock_protocol_rs::types::Vector3f;
 
                 let position = Vector3f::new(
                     packet.block_position.x as f32,

@@ -440,7 +440,7 @@ fn handle_session_dependent_metadata(
         (JavaEntityType::Enderman, 17) => {
             if let MetadataType::Boolean(screaming) = &metadata.metadata_type {
                 if *screaming {
-                    use bedrock_protocol_rs::packet::Vector3f;
+                    use bedrock_protocol_rs::types::Vector3f;
                     let pos = entity.position();
                     let packet = LevelSoundEventPacket {
                         sound: 92, // STARE sound event

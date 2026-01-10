@@ -10,10 +10,11 @@
 //! - Immediate respawn setting
 
 use bedrock_protocol_rs::packet::{
-    EntityEventPacket, EntityEventType, GameRuleData, GameRulesChangedPacket, GameRuleValue,
+        EntityEventPacket, EntityEventType, GameRuleData, GameRulesChangedPacket, GameRuleValue,
     LevelEventPacket, SetPlayerGameTypePacket, ShowCreditsPacket, CreditsStatus,
-    TextPacket, TextType, PlaySoundPacket, Vector3f, level_events,
+    TextPacket, TextType, PlaySoundPacket, level_events,
 };
+    use bedrock_protocol_rs::types::Vector3f;
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;

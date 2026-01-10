@@ -15,7 +15,7 @@ use bytes::{Buf, BufMut, Bytes, BytesMut};
 
 use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
 use crate::packet::inventory_content::ItemData;
-use crate::packet::play_sound::Vector3f;
+use crate::types::Vector3f;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Inventory transaction types

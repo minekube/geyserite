@@ -146,7 +146,7 @@ impl AbstractArrowEntity {
 
         let packet = SetEntityMotionPacket {
             runtime_entity_id: self.base.geyser_id(),
-            motion: bedrock_protocol_rs::packet::Vector3f::new(motion.x, motion.y, motion.z),
+            motion: bedrock_protocol_rs::types::Vector3f::new(motion.x, motion.y, motion.z),
             tick: session.world_cache().world_ticks() as u64,
         };
         session.send_packet(&packet);

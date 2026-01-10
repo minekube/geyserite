@@ -10,7 +10,7 @@
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use crate::packet::VersionedPacket;
-use crate::packet::start_game::Vector3i;
+use crate::types::Vector3i;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Packet ID: 166

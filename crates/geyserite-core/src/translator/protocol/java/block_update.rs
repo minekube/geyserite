@@ -176,8 +176,9 @@ fn send_waterlogged_update(
 /// Based on JavaBlockUpdateTranslator.checkPlaceSound()
 fn check_place_sound(session: &GeyserSession, pos: &BlockPosition, java_block_state: i32) {
     use bedrock_protocol_rs::packet::{
-        sound_events, Vector3f, LevelSoundEventPacket,
+        sound_events, LevelSoundEventPacket,
     };
+    use bedrock_protocol_rs::types::Vector3f;
 
     // Check if we have a pending block place
     let last_place_pos = session.last_block_place_position();
@@ -274,7 +275,8 @@ fn check_place_sound(session: &GeyserSession, pos: &BlockPosition, java_block_st
 ///
 /// Based on JavaBlockUpdateTranslator.checkInteract() and BlockSoundInteractionTranslator
 fn check_interact_sound(session: &GeyserSession, pos: &BlockPosition, java_block_state: i32) {
-    use bedrock_protocol_rs::packet::{Vector3f, LevelSoundEventPacket};
+    use bedrock_protocol_rs::packet::LevelSoundEventPacket;
+    use bedrock_protocol_rs::types::Vector3f;
 
     // Check if player is interacting
     if !session.is_interacting() {

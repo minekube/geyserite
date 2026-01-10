@@ -7,7 +7,7 @@
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use crate::packet::VersionedPacket;
-use crate::packet::play_sound::Vector3f;
+use crate::types::Vector3f;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Flag constants for move entity absolute packet

@@ -274,7 +274,8 @@ impl SkullPlayerEntity {
 
     /// Update the skull entity position/rotation (without respawning)
     pub fn move_absolute(&self, session: &GeyserSession) {
-        use bedrock_protocol_rs::packet::{MoveEntityAbsolutePacket, Vector3f};
+        use bedrock_protocol_rs::packet::{MoveEntityAbsolutePacket};
+        use bedrock_protocol_rs::types::Vector3f;
 
         if !self.spawned {
             return;

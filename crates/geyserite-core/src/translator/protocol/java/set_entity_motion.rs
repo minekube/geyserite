@@ -5,7 +5,8 @@
 //!
 //! Handles entity velocity updates from the Java server.
 
-use bedrock_protocol_rs::packet::{SetEntityMotionPacket, Vector3f};
+use bedrock_protocol_rs::packet::{SetEntityMotionPacket};
+        use bedrock_protocol_rs::types::Vector3f;
 
 use geyserite_protocol_java::packets::clientbound::ClientboundSetEntityMotionPacket;
 

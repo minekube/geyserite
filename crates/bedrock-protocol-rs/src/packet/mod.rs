@@ -244,7 +244,7 @@ pub use network_chunk_publisher_update::{BlockPos, ChunkPos, NetworkChunkPublish
 pub use network_settings::{NetworkSettingsPacket, PacketCompressionAlgorithm};
 pub use network_stack_latency::NetworkStackLatencyPacket;
 pub use open_sign::OpenSignPacket;
-pub use play_sound::{PlaySoundPacket, Vector3f};
+pub use play_sound::PlaySoundPacket;
 pub use play_status::{PlayStatus, PlayStatusPacket};
 pub use player_action::{PlayerActionPacket, PlayerActionType};
 pub use player_armor_damage::{PlayerArmorDamageFlag, PlayerArmorDamagePacket};
@@ -309,7 +309,7 @@ pub use structure_template_data_response::{StructureTemplateDataResponsePacket, 
 pub use start_game::{
     AuthoritativeMovementMode, BlockPropertyData, ChatRestrictionLevel, EduSharedUriResource,
     ExperimentData, GamePublishSetting, GameType, PlayerPermission as StartGamePlayerPermission,
-    SpawnBiomeType, StartGamePacket, Vector2f, Vector3i,
+    SpawnBiomeType, StartGamePacket,
 };
 pub use sub_chunk::{HeightMapDataType, SubChunkData, SubChunkPacket, SubChunkRequestResult};
 pub use sub_chunk_request::{SubChunkOffset, SubChunkRequestPacket};

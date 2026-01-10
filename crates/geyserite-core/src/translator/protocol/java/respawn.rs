@@ -6,8 +6,8 @@
 //! Handles respawn/dimension change packets from the Java server.
 
 use bedrock_protocol_rs::packet::{
-    GameType, LevelEventPacket, SetPlayerGameTypePacket, level_events, Vector3f,
-};
+        GameType, LevelEventPacket, SetPlayerGameTypePacket, level_events, };
+    use bedrock_protocol_rs::types::Vector3f;
 
 use geyserite_protocol_java::packets::clientbound::ClientboundRespawnPacket;
 

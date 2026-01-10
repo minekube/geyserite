@@ -72,7 +72,8 @@ impl PacketTranslator<ClientboundTakeItemEntityPacket> for JavaTakeItemEntityTra
 
 /// Send experience orb pickup sound via LevelEvent
 fn send_xp_pickup_sound(session: &GeyserSession, position: crate::entity::Vec3f) {
-    use bedrock_protocol_rs::packet::{LevelEventPacket, Vector3f, level_events};
+    use bedrock_protocol_rs::packet::{LevelEventPacket, level_events};
+    use bedrock_protocol_rs::types::Vector3f;
 
     let packet = LevelEventPacket::new(
         level_events::SOUND_EXPERIENCE_ORB_PICKUP,

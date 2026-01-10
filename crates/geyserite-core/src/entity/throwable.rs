@@ -273,7 +273,8 @@ impl ThrowableEntity {
     ///
     /// For ender pearls, also spawns teleport particles.
     pub fn despawn_entity(&self, session: &GeyserSession) {
-        use bedrock_protocol_rs::packet::{LevelEventPacket, RemoveEntityPacket, Vector3f};
+        use bedrock_protocol_rs::packet::{LevelEventPacket, RemoveEntityPacket};
+        use bedrock_protocol_rs::types::Vector3f;
 
         if self.entity_type == JavaEntityType::EnderPearl {
             // Spawn teleport particles

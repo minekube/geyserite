@@ -4,9 +4,11 @@
 
 mod entity_data;
 mod varint;
+mod vector;
 
 pub use entity_data::*;
 pub use varint::*;
+pub use vector::*;
 
 use std::convert::Infallible;
 use thiserror::Error;

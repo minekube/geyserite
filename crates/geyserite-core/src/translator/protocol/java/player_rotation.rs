@@ -19,7 +19,8 @@ pub struct JavaPlayerRotationTranslator;
 
 impl PacketTranslator<ClientboundPlayerRotationPacket> for JavaPlayerRotationTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundPlayerRotationPacket) {
-        use bedrock_protocol_rs::packet::{MovePlayerPacket, MoveMode, TeleportationCause, Vector3f};
+        use bedrock_protocol_rs::packet::{MovePlayerPacket, MoveMode, TeleportationCause};
+        use bedrock_protocol_rs::types::Vector3f;
 
         // y_rot is yaw (horizontal), x_rot is pitch (vertical)
         // Use y_rot for both yaw and head_yaw (they're the same for the session player)

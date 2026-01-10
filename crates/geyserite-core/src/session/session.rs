@@ -2349,8 +2349,8 @@ impl GeyserSession {
             GamePublishSetting, GameRuleData, GameRuleValue, GameRulesChangedPacket,
             GameType, PlayStatusPacket, StartGamePlayerPermission, SetCommandsEnabledPacket,
             SpawnBiomeType, StartGamePacket, UpdateAttributesPacket, AttributeData,
-            Vector2f, Vector3f, Vector3i,
         };
+        use bedrock_protocol_rs::types::{Vector2f, Vector3f, Vector3i};
 
         let geyser_id = self.player_entity().geyser_id();
         let game_mode = self.game_mode();
@@ -5097,7 +5097,8 @@ impl GeyserSession {
     /// switching between servers or when the player is already in the target dimension.
     /// The client will briefly see the dimension switch loading screen.
     pub fn fast_switch_dimension(&self, bedrock_dimension: i32) {
-        use bedrock_protocol_rs::packet::{ChangeDimensionPacket, ChunkRadiusUpdatedPacket, Vector3f};
+        use bedrock_protocol_rs::packet::{ChangeDimensionPacket, ChunkRadiusUpdatedPacket};
+        use bedrock_protocol_rs::types::Vector3f;
 
         // Apply render distance workaround if needed
         // Prevents client lockup when switching dimensions with high view distance

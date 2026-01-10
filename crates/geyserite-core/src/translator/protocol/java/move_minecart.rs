@@ -51,12 +51,12 @@ impl PacketTranslator<ClientboundMoveMinecartPacket> for JavaMoveMinecartTransla
 
             let move_packet = MoveEntityAbsolutePacket {
                 runtime_entity_id: geyser_id,
-                position: bedrock_protocol_rs::packet::Vector3f::new(
+                position: bedrock_protocol_rs::types::Vector3f::new(
                     last_step.x as f32,
                     last_step.y as f32,
                     last_step.z as f32,
                 ),
-                rotation: bedrock_protocol_rs::packet::Vector3f::new(
+                rotation: bedrock_protocol_rs::types::Vector3f::new(
                     last_step.x_rot,
                     last_step.y_rot,
                     0.0, // head yaw

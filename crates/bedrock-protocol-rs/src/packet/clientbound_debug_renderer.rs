@@ -11,7 +11,7 @@ use bytes::{Buf, BufMut, Bytes, BytesMut};
 use std::any::Any;
 
 use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
-use crate::packet::play_sound::Vector3f;
+use crate::types::Vector3f;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Debug marker type

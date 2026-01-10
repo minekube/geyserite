@@ -964,7 +964,8 @@ pub trait Entity: Send + Sync {
         pitch: f32,
         on_ground: bool,
     ) {
-        use bedrock_protocol_rs::packet::{MoveEntityAbsolutePacket, Vector3f};
+        use bedrock_protocol_rs::packet::MoveEntityAbsolutePacket;
+        use bedrock_protocol_rs::types::Vector3f;
 
         // Update internal state
         self.base()

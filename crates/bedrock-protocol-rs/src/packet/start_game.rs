@@ -14,9 +14,8 @@
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
 use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
-use crate::packet::play_sound::Vector3f;
 use crate::packet::game_rules_changed::{GameRuleData, GameRuleValue};
-use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use crate::types::{ProtocolError, VarIntRead, VarIntWrite, Vector2f, Vector3f, Vector3i};
 
 /// Game type enumeration
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -223,47 +222,6 @@ pub struct BlockPropertyData {
     pub name: String,
     /// NBT data for block properties (raw bytes for now)
     pub nbt: Vec<u8>,
-}
-
-/// Block position
-#[derive(Debug, Clone, Default)]
-pub struct Vector3i {
-    pub x: i32,
-    pub y: i32,
-    pub z: i32,
-}
-
-impl Vector3i {
-    pub fn new(x: i32, y: i32, z: i32) -> Self {
-        Self { x, y, z }
-    }
-
-    pub fn serialize_var(&self, buf: &mut BytesMut) {
-        buf.write_var_int(self.x);
-        buf.write_unsigned_var_int(self.y as u32);
-        buf.write_var_int(self.z);
-    }
-
-    pub fn deserialize_var(buf: &mut Bytes) -> Result<Self, ProtocolError> {
-        Ok(Self {
-            x: buf.read_var_int()?,
-            y: buf.read_unsigned_var_int()? as i32,
-            z: buf.read_var_int()?,
-        })
-    }
-}
-
-/// Vector2f for rotation
-#[derive(Debug, Clone, Default)]
-pub struct Vector2f {
-    pub x: f32,
-    pub y: f32,
-}
-
-impl Vector2f {
-    pub fn new(x: f32, y: f32) -> Self {
-        Self { x, y }
-    }
 }
 
 /// Packet ID: 11

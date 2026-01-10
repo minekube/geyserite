@@ -310,7 +310,7 @@ impl PaintingEntity {
         let packet = AddPaintingPacket::new(
             self.base.geyser_id() as i64,
             self.base.geyser_id(),
-            bedrock_protocol_rs::packet::Vector3f::new(position.x, position.y, position.z),
+            bedrock_protocol_rs::types::Vector3f::new(position.x, position.y, position.z),
             direction.to_bedrock(),
             painting_type.bedrock_name,
         );
@@ -398,7 +398,7 @@ impl PaintingEntity {
         Some(AddPaintingPacket::new(
             self.base.geyser_id() as i64,
             self.base.geyser_id(),
-            bedrock_protocol_rs::packet::Vector3f::new(
+            bedrock_protocol_rs::types::Vector3f::new(
                 position.x,
                 position.y,
                 position.z,

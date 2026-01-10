@@ -5,7 +5,8 @@
 //!
 //! Makes the player look at a specific position or entity.
 
-use bedrock_protocol_rs::packet::{MovePlayerPacket, MoveMode, TeleportationCause, Vector3f};
+use bedrock_protocol_rs::packet::{MovePlayerPacket, MoveMode, TeleportationCause};
+        use bedrock_protocol_rs::types::Vector3f;
 use geyserite_protocol_java::packets::{ClientboundPlayerLookAtPacket, RotationOrigin};
 
 use crate::entity::base::Entity;

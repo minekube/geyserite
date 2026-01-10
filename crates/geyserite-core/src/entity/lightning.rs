@@ -41,7 +41,8 @@ impl LightningEntity {
     /// Plays thunder and lightning impact sounds, which are done
     /// client-side on Java Edition as of 1.17.1.
     pub fn spawn_with_sounds(&self, session: &GeyserSession) {
-        use bedrock_protocol_rs::packet::{PlaySoundPacket, Vector3f as BedrockVec3f};
+        use bedrock_protocol_rs::packet::{PlaySoundPacket};
+        use bedrock_protocol_rs::types::Vector3f as BedrockVec3f;
 
         let pos = self.base.position();
         let position = BedrockVec3f::new(pos.x, pos.y, pos.z);

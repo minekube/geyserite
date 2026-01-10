@@ -27,7 +27,8 @@ pub struct JavaBlockDestructionTranslator;
 
 impl PacketTranslator<ClientboundBlockDestructionPacket> for JavaBlockDestructionTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundBlockDestructionPacket) {
-        use bedrock_protocol_rs::packet::{LevelEventPacket, Vector3f};
+        use bedrock_protocol_rs::packet::{LevelEventPacket};
+        use bedrock_protocol_rs::types::Vector3f;
 
         let position = Vector3f::new(
             packet.position.x as f32,

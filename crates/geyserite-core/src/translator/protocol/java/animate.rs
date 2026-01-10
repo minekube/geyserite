@@ -6,9 +6,9 @@
 //! Handles entity animation events like arm swings, leaving bed, and critical hits.
 
 use bedrock_protocol_rs::packet::{
-    AnimateAction, AnimateEntityPacket, AnimatePacket, EntityEventPacket, EntityEventType,
-    SpawnParticleEffectPacket, Vector3f,
-};
+        AnimateAction, AnimateEntityPacket, AnimatePacket, EntityEventPacket, EntityEventType,
+    SpawnParticleEffectPacket, };
+    use bedrock_protocol_rs::types::Vector3f;
 
 use geyserite_protocol_java::packets::clientbound::{Animation, ClientboundAnimatePacket};
 

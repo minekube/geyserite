@@ -5,7 +5,8 @@
 //!
 //! Handles vehicle movement updates from the server.
 
-use bedrock_protocol_rs::packet::{MoveEntityAbsolutePacket, Vector3f};
+use bedrock_protocol_rs::packet::{MoveEntityAbsolutePacket};
+        use bedrock_protocol_rs::types::Vector3f;
 
 use crate::entity::Vec3f;
 use crate::session::GeyserSession;

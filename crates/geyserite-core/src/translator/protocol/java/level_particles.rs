@@ -37,7 +37,8 @@ pub struct JavaLevelParticlesTranslator;
 
 impl PacketTranslator<ClientboundLevelParticlesPacket> for JavaLevelParticlesTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundLevelParticlesPacket) {
-        use bedrock_protocol_rs::packet::{LevelEventPacket, SpawnParticleEffectPacket, Vector3f};
+        use bedrock_protocol_rs::packet::{LevelEventPacket, SpawnParticleEffectPacket};
+        use bedrock_protocol_rs::types::Vector3f;
 
         // Get block state from particle data if applicable
         let block_state = match &packet.particle.data {

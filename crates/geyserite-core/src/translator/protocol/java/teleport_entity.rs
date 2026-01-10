@@ -5,7 +5,8 @@
 //!
 //! Handles teleporting entities to new absolute positions.
 
-use bedrock_protocol_rs::packet::{MoveEntityAbsolutePacket, Vector3f};
+use bedrock_protocol_rs::packet::{MoveEntityAbsolutePacket};
+        use bedrock_protocol_rs::types::Vector3f;
 use geyserite_protocol_java::packets::ClientboundTeleportEntityPacket;
 
 use crate::entity::Vec3f;

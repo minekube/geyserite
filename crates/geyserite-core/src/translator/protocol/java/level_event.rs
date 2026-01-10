@@ -6,9 +6,10 @@
 //! This translator handles world-level events like particles, sounds, and effects.
 
 use bedrock_protocol_rs::packet::{
-    level_events, LevelEventGenericPacket, LevelEventPacket, LevelSoundEventPacket, PlaySoundPacket,
-    StopSoundPacket, TextPacket, TextType, Vector3f, sound_events,
+        level_events, LevelEventGenericPacket, LevelEventPacket, LevelSoundEventPacket, PlaySoundPacket,
+    StopSoundPacket, TextPacket, TextType, sound_events,
 };
+    use bedrock_protocol_rs::types::Vector3f;
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;

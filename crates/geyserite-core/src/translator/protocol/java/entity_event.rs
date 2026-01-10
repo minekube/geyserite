@@ -216,8 +216,8 @@ impl PacketTranslator<ClientboundEntityEventPacket> for JavaEntityEventTranslato
             }
             JavaEntityEvent::TotemOfUndyingMakeSound => {
                 use bedrock_protocol_rs::packet::{
-                    InventoryContentPacket, PlaySoundPacket, Vector3f as SoundVector3f,
-                };
+        InventoryContentPacket, PlaySoundPacket, };
+    use bedrock_protocol_rs::types::Vector3f as SoundVector3f;
                 use rand::Rng;
 
                 // Bedrock will not play the spinning animation without the item in the hand
@@ -313,7 +313,8 @@ impl PacketTranslator<ClientboundEntityEventPacket> for JavaEntityEventTranslato
 
             // Villager sweat - send water splash particles
             JavaEntityEvent::VillagerSweat => {
-                use bedrock_protocol_rs::packet::{LevelEventPacket, Vector3f};
+                use bedrock_protocol_rs::packet::{LevelEventPacket};
+        use bedrock_protocol_rs::types::Vector3f;
                 const PARTICLE_TYPE_WATER_SPLASH: i32 = 0x4000; // ParticleType.WATER_SPLASH
                 let entity_cache = session.entity_cache().read();
                 if let Some(entity) = entity_cache.get_entity_by_geyser_id(geyser_id) {

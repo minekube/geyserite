@@ -13,7 +13,7 @@ use bytes::{Buf, BufMut, Bytes, BytesMut};
 use std::any::Any;
 
 use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
-use crate::packet::start_game::Vector3i;
+use crate::types::Vector3i;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Packet ID: 104

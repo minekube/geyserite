@@ -152,7 +152,8 @@ impl Tickable for WardenEntity {
         // Java: We have to do these calculations because they're clientside on Java Edition
         // but we mute entities to prevent hearing their step sounds
         if tick % delay == 0 && !self.is_silent() {
-            use bedrock_protocol_rs::packet::{PlaySoundPacket, Vector3f as SoundVec3f};
+            use bedrock_protocol_rs::packet::{PlaySoundPacket};
+        use bedrock_protocol_rs::types::Vector3f as SoundVec3f;
             use rand::Rng;
 
             let mut rng = rand::thread_rng();

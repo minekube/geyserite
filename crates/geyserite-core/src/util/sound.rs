@@ -160,7 +160,8 @@ fn send_play_sound_packet(
     volume: f32,
     pitch: f32,
 ) {
-    use bedrock_protocol_rs::packet::{PlaySoundPacket, Vector3f};
+    use bedrock_protocol_rs::packet::{PlaySoundPacket};
+        use bedrock_protocol_rs::types::Vector3f;
 
     // New packet uses world coordinates directly
     let packet = PlaySoundPacket {
@@ -185,7 +186,8 @@ fn send_level_event_packet(
     event_name: &str,
     position: vek::Vec3<f32>,
 ) {
-    use bedrock_protocol_rs::packet::{level_events, LevelEventPacket, Vector3f};
+    use bedrock_protocol_rs::packet::{level_events, LevelEventPacket};
+        use bedrock_protocol_rs::types::Vector3f;
 
     // Map event name to Bedrock level event ID
     let event_id = match event_name.to_uppercase().replace('.', "_").as_str() {
@@ -264,7 +266,8 @@ fn send_level_sound_event_packet(
     mut extra_data: i32,
     pitch: f32,
 ) {
-    use bedrock_protocol_rs::packet::{LevelSoundEventPacket, Vector3f, sound_events};
+    use bedrock_protocol_rs::packet::{LevelSoundEventPacket, sound_events};
+    use bedrock_protocol_rs::types::Vector3f;
 
     // Special handling for NOTE sounds
     if event == sound_events::NOTE {

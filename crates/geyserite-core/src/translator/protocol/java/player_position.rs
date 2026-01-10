@@ -7,9 +7,9 @@
 //! This is critical for initial spawn positioning and teleportation.
 
 use bedrock_protocol_rs::packet::{
-    ChunkRadiusUpdatedPacket, MoveMode, MovePlayerPacket, RespawnPacket, RespawnState,
-    SetEntityMotionPacket, TeleportationCause, Vector3f,
-};
+        ChunkRadiusUpdatedPacket, MoveMode, MovePlayerPacket, RespawnPacket, RespawnState,
+    SetEntityMotionPacket, TeleportationCause, };
+    use bedrock_protocol_rs::types::Vector3f;
 
 use geyserite_protocol_java::packets::clientbound::{ClientboundPlayerPositionPacket, PositionElement};
 

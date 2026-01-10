@@ -12,22 +12,7 @@ use bytes::{Bytes, BytesMut};
 use std::any::Any;
 
 use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
-use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
-
-/// 3D position as floats
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub struct Vector3f {
-    pub x: f32,
-    pub y: f32,
-    pub z: f32,
-}
-
-impl Vector3f {
-    /// Create a new Vector3f
-    pub fn new(x: f32, y: f32, z: f32) -> Self {
-        Self { x, y, z }
-    }
-}
+use crate::types::{ProtocolError, VarIntRead, VarIntWrite, Vector3f};
 
 /// Packet ID: 86
 ///

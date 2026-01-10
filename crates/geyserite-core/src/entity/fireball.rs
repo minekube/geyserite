@@ -127,7 +127,8 @@ impl FireballEntity {
 
     /// Move to position, advancing by future_ticks before sending to Bedrock
     pub fn move_absolute_immediate(&self, position: Vec3f, session: &GeyserSession) {
-        use bedrock_protocol_rs::packet::{MoveEntityAbsolutePacket, Vector3f as BedrockVec3f};
+        use bedrock_protocol_rs::packet::{MoveEntityAbsolutePacket};
+        use bedrock_protocol_rs::types::Vector3f as BedrockVec3f;
 
         // Save current motion state
         let last_motion = *self.motion.read();

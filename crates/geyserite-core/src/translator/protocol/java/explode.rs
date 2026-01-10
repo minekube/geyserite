@@ -18,9 +18,9 @@ pub struct JavaExplodeTranslator;
 impl PacketTranslator<ClientboundExplodePacket> for JavaExplodeTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundExplodePacket) {
         use bedrock_protocol_rs::packet::{
-            LevelEventGenericPacket, SetEntityMotionPacket, Vector3f,
-            level_events,
+        LevelEventGenericPacket, SetEntityMotionPacket, level_events,
         };
+    use bedrock_protocol_rs::types::Vector3f;
 
         // Build NBT data for the explosion event
         let nbt = nbtx::Value::Compound(

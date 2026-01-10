@@ -69,7 +69,8 @@ impl EvokerFangsEntity {
         *self.attack_started.write() = true;
 
         if !self.base.is_silent() {
-            use bedrock_protocol_rs::packet::{PlaySoundPacket, Vector3f as BedrockVec3f};
+            use bedrock_protocol_rs::packet::{PlaySoundPacket};
+        use bedrock_protocol_rs::types::Vector3f as BedrockVec3f;
 
             let pos = self.base.position();
             let mut rng = rand::thread_rng();
