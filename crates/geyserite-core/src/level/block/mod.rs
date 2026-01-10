@@ -17,5 +17,5 @@ pub use fluid::Fluid;
 pub use property::{BasicEnumProperty, ChestType, FrontAndTop, Property};
 pub use types::{
     BannerBlock, BedBlock, Block, BlockBuilder, ButtonBlock, DoorBlock, DyeColor, FenceGateBlock,
-    PressurePlateBlock, SlabBlock, StairsBlock, TrapdoorBlock,
+    PressurePlateBlock, SlabBlock, StairsBlock, TrapdoorBlock, WaterBlock,
 };

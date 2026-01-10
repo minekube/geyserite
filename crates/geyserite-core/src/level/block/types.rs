@@ -4,6 +4,7 @@
 //! - org/geysermc/geyser/level/block/type/Block.java
 //! - org/geysermc/geyser/level/block/type/BannerBlock.java
 //! - org/geysermc/geyser/level/block/type/BedBlock.java
+//! - org/geysermc/geyser/level/block/type/WaterBlock.java
 //!
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/level/block/type
 //!
@@ -354,6 +355,25 @@ impl FurnaceBlock {
     }
 }
 
+/// Water block type
+///
+/// Ported from: org/geysermc/geyser/level/block/type/WaterBlock.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/block/type/WaterBlock.java
+#[derive(Debug, Clone)]
+pub struct WaterBlock {
+    /// Base block properties
+    pub base: Block,
+}
+
+impl WaterBlock {
+    /// Create a new water block
+    pub fn new(java_identifier: impl Into<String>, builder: BlockBuilder) -> Self {
+        Self {
+            base: Block::with_builder(java_identifier, builder),
+        }
+    }
+}
+
 /// Block state representation
 ///
 /// Ported from: org/geysermc/geyser/level/block/type/BlockState.java
@@ -475,5 +495,11 @@ mod tests {
     fn test_furnace_block() {
         let furnace = FurnaceBlock::new("minecraft:furnace", BlockBuilder::new());
         assert_eq!(furnace.base.java_identifier, "minecraft:furnace");
+    }
+
+    #[test]
+    fn test_water_block() {
+        let water = WaterBlock::new("minecraft:water", BlockBuilder::new());
+        assert_eq!(water.base.java_identifier, "minecraft:water");
     }
 }
