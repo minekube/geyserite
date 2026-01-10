@@ -502,6 +502,12 @@ impl ItemType for DyeItem {
     }
 }
 
+/// Marker trait for items that should have their NBT data kept in the recipe book
+///
+/// Ported from: org/geysermc/geyser/item/type/BedrockRequiresTagItem.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/item/type/BedrockRequiresTagItem.java
+pub trait BedrockRequiresTagItem {}
+
 #[cfg(test)]
 mod tests {
     use super::*;
