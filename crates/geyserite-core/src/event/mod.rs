@@ -14,7 +14,12 @@ pub use connection::{
     ConnectionRequestEvent,
 };
 #[allow(deprecated)]
-pub use lifecycle::{GeyserLoadResourcePacksEvent, GeyserPostReloadEvent, GeyserPreReloadEvent, GeyserShutdownEvent};
+pub use lifecycle::{
+    GeyserLoadResourcePacksEvent, GeyserPostInitializeEvent, GeyserPostReloadEvent,
+    GeyserPreInitializeEvent, GeyserPreReloadEvent,
+    GeyserRegisterPermissionCheckersEvent, GeyserRegisterPermissionCheckersEventImpl,
+    GeyserShutdownEvent,
+};
 pub use registrar::GeyserEventRegistrar;
 
 use std::any::{Any, TypeId};

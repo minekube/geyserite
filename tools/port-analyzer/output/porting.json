@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-10T13:31:47.831Z",
+  "generated": "2026-01-10T13:38:06.496Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 417,
-    "javaFilesMissing": 215
+    "javaFilesPorted": 423,
+    "javaFilesMissing": 209
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1649,13 +1649,6 @@
       "ported": false
     },
     {
-      "javaFile": "GeyserLoadResourcePacksEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserLoadResourcePacksEvent.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "GeyserLogger",
       "javaPath": "core/src/main/java/org/geysermc/geyser/GeyserLogger.java",
       "rustFile": null,
@@ -1705,29 +1698,8 @@
       "ported": false
     },
     {
-      "javaFile": "GeyserPostInitializeEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserPostInitializeEvent.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserPreInitializeEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserPreInitializeEvent.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "GeyserPriorityOption",
       "javaPath": "core/src/main/java/org/geysermc/geyser/pack/option/GeyserPriorityOption.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserRegisterPermissionCheckersEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserRegisterPermissionCheckersEvent.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -1756,13 +1728,6 @@
     {
       "javaFile": "GeyserResourcePackManifest",
       "javaPath": "core/src/main/java/org/geysermc/geyser/pack/GeyserResourcePackManifest.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserShutdownEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserShutdownEvent.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -1840,13 +1805,6 @@
     {
       "javaFile": "IGeyserPingPassthrough",
       "javaPath": "core/src/main/java/org/geysermc/geyser/ping/IGeyserPingPassthrough.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "InvalidCustomMappingsFileException",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/exception/InvalidCustomMappingsFileException.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4253,6 +4211,13 @@
       "ported": true
     },
     {
+      "javaFile": "GeyserLoadResourcePacksEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserLoadResourcePacksEvent.java",
+      "rustFile": "load_resource_packs",
+      "rustPath": "crates/geyserite-core/src/event/lifecycle/load_resource_packs.rs",
+      "ported": true
+    },
+    {
       "javaFile": "GeyserLocale",
       "javaPath": "core/src/main/java/org/geysermc/geyser/text/GeyserLocale.java",
       "rustFile": "geyser_locale",
@@ -4274,10 +4239,24 @@
       "ported": true
     },
     {
+      "javaFile": "GeyserPostInitializeEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserPostInitializeEvent.java",
+      "rustFile": "initialize",
+      "rustPath": "crates/geyserite-core/src/event/lifecycle/initialize.rs",
+      "ported": true
+    },
+    {
       "javaFile": "GeyserPostReloadEvent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserPostReloadEvent.java",
       "rustFile": "reload",
       "rustPath": "crates/geyserite-core/src/event/lifecycle/reload.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserPreInitializeEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserPreInitializeEvent.java",
+      "rustFile": "initialize",
+      "rustPath": "crates/geyserite-core/src/event/lifecycle/initialize.rs",
       "ported": true
     },
     {
@@ -4292,6 +4271,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/recipe/GeyserRecipe.java",
       "rustFile": "recipe",
       "rustPath": "crates/geyserite-core/src/inventory/recipe.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserRegisterPermissionCheckersEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserRegisterPermissionCheckersEvent.java",
+      "rustFile": "register_permission_checkers",
+      "rustPath": "crates/geyserite-core/src/event/lifecycle/register_permission_checkers.rs",
       "ported": true
     },
     {
@@ -4327,6 +4313,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/recipe/GeyserShapelessRecipe.java",
       "rustFile": "recipe",
       "rustPath": "crates/geyserite-core/src/inventory/recipe.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserShutdownEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserShutdownEvent.java",
+      "rustFile": "shutdown",
+      "rustPath": "crates/geyserite-core/src/event/lifecycle/shutdown.rs",
       "ported": true
     },
     {
@@ -4495,6 +4488,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/IntProperty.java",
       "rustFile": "int_property",
       "rustPath": "crates/geyserite-core/src/entity/properties/int_property.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "InvalidCustomMappingsFileException",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/exception/InvalidCustomMappingsFileException.java",
+      "rustFile": "exception",
+      "rustPath": "crates/geyserite-core/src/item/exception.rs",
       "ported": true
     },
     {

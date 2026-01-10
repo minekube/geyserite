@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-10T13:31:47.830Z
+Generated: 2026-01-10T13:38:06.495Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   417 (66%)
-  - No Rust port found:   215
+  - With Rust port ref:   423 (67%)
+  - No Rust port found:   209
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,7 +219,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (215):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (209):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
@@ -247,12 +247,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - GeyserDefineCustomSkullsEvent.java
      - GeyserDefineEntityPropertiesEvent.java
      - GeyserDefineResourcePacksEvent.java
-     - GeyserLoadResourcePacksEvent.java
-     - GeyserPostInitializeEvent.java
-     - GeyserPreInitializeEvent.java
-     - GeyserRegisterPermissionCheckersEvent.java
      - GeyserRegisterPermissionsEvent.java
-     - GeyserShutdownEvent.java
   📁 api/src/main/java/org/geysermc/geyser/api/pack/
      - PathPackCodec.java
      - UrlPackCodec.java
@@ -344,8 +339,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - TooltipOptions.java
   📁 core/src/main/java/org/geysermc/geyser/item/enchantment/
      - Enchantment.java
-  📁 core/src/main/java/org/geysermc/geyser/item/exception/
-     - InvalidCustomMappingsFileException.java
   📁 core/src/main/java/org/geysermc/geyser/item/hashing/
      - DataComponentHashers.java
   📁 core/src/main/java/org/geysermc/geyser/item/type/
@@ -517,7 +510,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 core/src/main/java/org/geysermc/geyser/util/metrics/
      - ProvidedMetricsPlatform.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (417):
+✅ JAVA FILES WITH RUST PORT REFERENCE (423):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -744,17 +737,22 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   GeyserInstrument.java → crates/geyserite-core/src/inventory/instrument.rs
   GeyserIntEntityProperty.java → crates/geyserite-api/src/entity/property.rs
   GeyserItemStack.java → crates/geyserite-core/src/inventory/item_stack.rs
+  GeyserLoadResourcePacksEvent.java → crates/geyserite-core/src/event/lifecycle/load_resource_packs.rs
   GeyserLocale.java → crates/geyserite-core/src/text/geyser_locale.rs
   GeyserPingInfo.java → crates/geyserite-core/src/ping/info.rs
   GeyserPlayerEntity.java → crates/geyserite-core/src/entity/api/geyser_entity.rs
+  GeyserPostInitializeEvent.java → crates/geyserite-core/src/event/lifecycle/initialize.rs
   GeyserPostReloadEvent.java → crates/geyserite-core/src/event/lifecycle/reload.rs
+  GeyserPreInitializeEvent.java → crates/geyserite-core/src/event/lifecycle/initialize.rs
   GeyserPreReloadEvent.java → crates/geyserite-core/src/event/lifecycle/reload.rs
   GeyserRecipe.java → crates/geyserite-core/src/inventory/recipe.rs
+  GeyserRegisterPermissionCheckersEvent.java → crates/geyserite-core/src/event/lifecycle/register_permission_checkers.rs
   GeyserServer.java → crates/geyserite-core/src/network/server.rs
   GeyserServerInitializer.java → crates/geyserite-core/src/network/connection_handler.rs
   GeyserSession.java → crates/geyserite-core/src/session/cache/item_frame_cache.rs
   GeyserShapedRecipe.java → crates/geyserite-core/src/inventory/recipe.rs
   GeyserShapelessRecipe.java → crates/geyserite-core/src/inventory/recipe.rs
+  GeyserShutdownEvent.java → crates/geyserite-core/src/event/lifecycle/shutdown.rs
   GeyserSmithingRecipe.java → crates/geyserite-core/src/inventory/recipe.rs
   GeyserStandaloneBootstrap.java → crates/geyserite-standalone/src/main.rs
   GeyserStonecutterData.java → crates/geyserite-core/src/inventory/recipe.rs
@@ -779,6 +777,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   InteractionResult.java → crates/geyserite-core/src/util/interaction_result.rs
   InteractiveTag.java → crates/geyserite-core/src/util/interactive_tag.rs
   IntProperty.java → crates/geyserite-core/src/entity/properties/int_property.rs
+  InvalidCustomMappingsFileException.java → crates/geyserite-core/src/item/exception.rs
   Inventory.java → crates/geyserite-core/src/inventory/inventory.rs
   InventoryHolder.java → crates/geyserite-core/src/inventory/holder/inventory_holder.rs
   InventoryHolder.java → crates/geyserite-core/src/inventory/holder/inventory_holder.rs

@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-10T13:31:47.826Z",
+  "generated": "2026-01-10T13:38:06.490Z",
   "stats": {
-    "total": 2326,
+    "total": 2329,
     "todos": 22,
     "skips": 25,
     "placeholders": 69,
     "incomplete": 1,
-    "underscoreArgs": 2209,
+    "underscoreArgs": 2212,
     "highSeverity": 42,
-    "mediumSeverity": 2283,
+    "mediumSeverity": 2286,
     "lowSeverity": 1
   },
   "items": [
@@ -16697,6 +16697,30 @@
       "line": 176,
       "type": "line",
       "content": "Unused parameter _state in function get_slipperiness - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/event/lifecycle/register_permission_checkers.rs",
+      "line": 59,
+      "type": "line",
+      "content": "Unused parameter _source in function check_permission - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/event/lifecycle/register_permission_checkers.rs",
+      "line": 59,
+      "type": "line",
+      "content": "Unused parameter _permission in function check_permission - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/event/lifecycle/load_resource_packs.rs",
+      "line": 21,
+      "type": "line",
+      "content": "Unused parameter _packs in function new - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
