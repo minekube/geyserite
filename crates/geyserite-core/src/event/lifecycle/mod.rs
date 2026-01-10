@@ -9,6 +9,7 @@ pub mod define_custom_skulls;
 pub mod initialize;
 pub mod load_resource_packs;
 pub mod register_permission_checkers;
+pub mod register_permissions;
 pub mod reload;
 pub mod shutdown;
 
@@ -21,5 +22,6 @@ pub use load_resource_packs::GeyserLoadResourcePacksEvent;
 pub use register_permission_checkers::{
     GeyserRegisterPermissionCheckersEvent, GeyserRegisterPermissionCheckersEventImpl,
 };
+pub use register_permissions::GeyserRegisterPermissionsEvent;
 pub use reload::{GeyserPostReloadEvent, GeyserPreReloadEvent};
 pub use shutdown::GeyserShutdownEvent;

@@ -19,7 +19,7 @@ pub use lifecycle::{
     GeyserDefineCustomSkullsEvent, GeyserLoadResourcePacksEvent, GeyserPostInitializeEvent,
     GeyserPostReloadEvent, GeyserPreInitializeEvent, GeyserPreReloadEvent,
     GeyserRegisterPermissionCheckersEvent, GeyserRegisterPermissionCheckersEventImpl,
-    GeyserShutdownEvent, SkullTextureType,
+    GeyserRegisterPermissionsEvent, GeyserShutdownEvent, SkullTextureType,
 };
 pub use registrar::GeyserEventRegistrar;
 
