@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-11T09:22:39.903Z",
+  "generated": "2026-01-11T10:14:28.637Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 453,
-    "javaFilesMissing": 179
+    "javaFilesPorted": 454,
+    "javaFilesMissing": 178
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1651,13 +1651,6 @@
     {
       "javaFile": "GeyserResourcePackManifest",
       "javaPath": "core/src/main/java/org/geysermc/geyser/pack/GeyserResourcePackManifest.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserStandaloneDumpInfo",
-      "javaPath": "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneDumpInfo.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -3667,8 +3660,8 @@
     {
       "javaFile": "ExpOrbEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/ExpOrbEntity.java",
-      "rustFile": "misc_entities",
-      "rustPath": "crates/geyserite-core/src/entity/misc_entities.rs",
+      "rustFile": "exp_orb_entity",
+      "rustPath": "crates/geyserite-core/src/entity/type/exp_orb_entity.rs",
       "ported": true
     },
     {
@@ -4201,6 +4194,13 @@
       "javaPath": "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java",
       "rustFile": "main",
       "rustPath": "crates/geyserite-standalone/src/main.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserStandaloneDumpInfo",
+      "javaPath": "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneDumpInfo.java",
+      "rustFile": "geyser_standalone_dump_info",
+      "rustPath": "crates/geyserite-standalone/src/geyser_standalone_dump_info.rs",
       "ported": true
     },
     {
@@ -4955,8 +4955,8 @@
     {
       "javaFile": "RaidParticipantEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/raid/RaidParticipantEntity.java",
-      "rustFile": "raid",
-      "rustPath": "crates/geyserite-core/src/entity/raid.rs",
+      "rustFile": "raid_participant_entity",
+      "rustPath": "crates/geyserite-core/src/entity/type/living/monster/raid/raid_participant_entity.rs",
       "ported": true
     },
     {

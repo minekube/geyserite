@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-11T09:22:39.906Z",
+  "generated": "2026-01-11T10:14:28.644Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 453,
-    "readyToPort": 88,
+    "ported": 454,
+    "readyToPort": 87,
     "blocked": 91
   },
   "readyToPort": [
@@ -178,12 +178,6 @@
     {
       "javaFile": "GeyserResourcePackManifest",
       "javaPath": "core/src/main/java/org/geysermc/geyser/pack/GeyserResourcePackManifest.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "GeyserStandaloneDumpInfo",
-      "javaPath": "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneDumpInfo.java",
       "priority": 0,
       "importedBy": []
     },
@@ -1438,18 +1432,6 @@
     {
       "javaFile": "GeyserResourcePackManifest",
       "javaPath": "core/src/main/java/org/geysermc/geyser/pack/GeyserResourcePackManifest.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "GeyserStandaloneDumpInfo",
-      "javaPath": "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneDumpInfo.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -14523,6 +14505,18 @@
     {
       "javaFile": "GeyserStandaloneBootstrap",
       "javaPath": "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "GeyserStandaloneDumpInfo",
+      "javaPath": "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneDumpInfo.java",
       "ported": true,
       "imports": [],
       "externalImports": [],

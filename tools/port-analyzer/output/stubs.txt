@@ -1,7 +1,7 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-11T09:22:39.912Z
+Generated: 2026-01-11T10:14:28.655Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
