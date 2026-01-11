@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-11T10:20:49.043Z",
+  "generated": "2026-01-11T10:29:32.948Z",
   "stats": {
     "total": 288,
     "emptyBodies": 0,
@@ -2289,15 +2289,6 @@
       "severity": "low"
     },
     {
-      "file": "crates/geyserite-core/src/entity/r#type/leashable.rs",
-      "line": 11,
-      "name": "set_leash_holder_bedrock_id",
-      "signature": "fn set_leash_holder_bedrock_id(&mut self, bedrock_id: i64);  fn leash_holder_bedrock_id(&self) -",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
       "file": "crates/geyserite-core/src/entity/type/living/ambient_entity.rs",
       "line": 53,
       "name": "can_be_leashed",
@@ -2305,6 +2296,15 @@
       "stubType": "default_return",
       "returnExpr": "false",
       "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/r#type/leashable.rs",
+      "line": 11,
+      "name": "set_leash_holder_bedrock_id",
+      "signature": "fn set_leash_holder_bedrock_id(&mut self, bedrock_id: i64);  fn leash_holder_bedrock_id(&self) -",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
     },
     {
       "file": "crates/geyserite-core/src/inventory/inventory.rs",

@@ -40,6 +40,15 @@ impl ChestType {
     pub fn is_double(&self) -> bool {
         matches!(self, ChestType::Left | ChestType::Right)
     }
+
+    /// Get the string representation of this chest type
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            ChestType::Single => "single",
+            ChestType::Left => "left",
+            ChestType::Right => "right",
+        }
+    }
 }
 
 impl std::fmt::Display for ChestType {

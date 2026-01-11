@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-11T10:20:49.022Z",
+  "generated": "2026-01-11T10:29:32.929Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 454,
-    "javaFilesMissing": 178
+    "javaFilesPorted": 455,
+    "javaFilesMissing": 177
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1999,13 +1999,6 @@
       "ported": false
     },
     {
-      "javaFile": "Properties",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/Properties.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "ProvidedMetricsPlatform",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/metrics/ProvidedMetricsPlatform.java",
       "rustFile": null,
@@ -3464,8 +3457,8 @@
     {
       "javaFile": "Direction",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/physics/Direction.java",
-      "rustFile": "shulker_box",
-      "rustPath": "crates/geyserite-core/src/translator/level/block/entity/shulker_box.rs",
+      "rustFile": "direction",
+      "rustPath": "crates/geyserite-core/src/level/physics/direction.rs",
       "ported": true
     },
     {
@@ -4901,6 +4894,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/PreferencesCache.java",
       "rustFile": "preferences",
       "rustPath": "crates/geyserite-core/src/session/cache/preferences.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "Properties",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/Properties.java",
+      "rustFile": "properties",
+      "rustPath": "crates/geyserite-core/src/level/block/property/properties.rs",
       "ported": true
     },
     {

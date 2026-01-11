@@ -70,6 +70,24 @@ impl FrontAndTop {
             FrontAndTop::SouthUp => 11,
         }
     }
+
+    /// Get the string representation
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            FrontAndTop::DownEast => "down_east",
+            FrontAndTop::DownNorth => "down_north",
+            FrontAndTop::DownSouth => "down_south",
+            FrontAndTop::DownWest => "down_west",
+            FrontAndTop::UpEast => "up_east",
+            FrontAndTop::UpNorth => "up_north",
+            FrontAndTop::UpSouth => "up_south",
+            FrontAndTop::UpWest => "up_west",
+            FrontAndTop::WestUp => "west_up",
+            FrontAndTop::EastUp => "east_up",
+            FrontAndTop::NorthUp => "north_up",
+            FrontAndTop::SouthUp => "south_up",
+        }
+    }
 }
 
 impl std::fmt::Display for FrontAndTop {
