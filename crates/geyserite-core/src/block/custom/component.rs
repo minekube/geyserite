@@ -1,9 +1,14 @@
 //! Custom block components
 //!
-//! Ported from: org/geysermc/geyser/api/block/custom/component/
-//! Link: https://github.com/GeyserMC/Geyser/tree/master/api/src/main/java/org/geysermc/geyser/api/block/custom/component
+//! Ported from:
+//! - org/geysermc/geyser/api/block/custom/component/BoxComponent.java
+//!
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/block/custom/component/BoxComponent.java
 //!
 //! Components for defining custom block behavior in Bedrock.
+//!
+//! Note: Other component types (CustomBlockComponents, GeometryComponent, MaterialInstance,
+//! PlacementConditions, TransformationComponent) are in data.rs and geometry_component.rs
 
 /// Box component for selection and collision boxes
 ///
