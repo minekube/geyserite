@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-10T19:28:49.269Z",
+  "generated": "2026-01-10T19:32:22.779Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 449,
-    "javaFilesMissing": 183
+    "javaFilesPorted": 450,
+    "javaFilesMissing": 182
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -2071,13 +2071,6 @@
     {
       "javaFile": "RakPingHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakPingHandler.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "RegistryLoader",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/RegistryLoader.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -5013,6 +5006,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/RegistryEntryData.java",
       "rustFile": "registry_cache",
       "rustPath": "crates/geyserite-core/src/session/cache/registry_cache.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "RegistryLoader",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/RegistryLoader.java",
+      "rustFile": "registry_loader",
+      "rustPath": "crates/geyserite-core/src/registry/loader/registry_loader.rs",
       "ported": true
     },
     {

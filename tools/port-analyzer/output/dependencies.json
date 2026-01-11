@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-10T19:28:49.272Z",
+  "generated": "2026-01-10T19:32:22.784Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 449,
-    "readyToPort": 90,
+    "ported": 450,
+    "readyToPort": 89,
     "blocked": 93
   },
   "readyToPort": [
@@ -364,12 +364,6 @@
     {
       "javaFile": "RakPingHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakPingHandler.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "RegistryLoader",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/RegistryLoader.java",
       "priority": 0,
       "importedBy": []
     },
@@ -1861,18 +1855,6 @@
     {
       "javaFile": "RakPingHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakPingHandler.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "RegistryLoader",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/RegistryLoader.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -18274,6 +18256,18 @@
     {
       "javaFile": "RegistryEntryData",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/RegistryEntryData.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "RegistryLoader",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/RegistryLoader.java",
       "ported": true,
       "imports": [],
       "externalImports": [],
