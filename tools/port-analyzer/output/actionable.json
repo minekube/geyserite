@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-11T13:52:29.206Z",
+  "generated": "2026-01-11T14:07:58.863Z",
   "stats": {
-    "total": 492,
-    "todos": 31,
+    "total": 498,
+    "todos": 34,
     "skips": 25,
     "placeholders": 74,
     "incomplete": 1,
-    "underscoreArgs": 361,
-    "highSeverity": 51,
-    "mediumSeverity": 440,
+    "underscoreArgs": 364,
+    "highSeverity": 54,
+    "mediumSeverity": 443,
     "lowSeverity": 1
   },
   "items": [
@@ -3597,6 +3597,30 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/command/defaults/stop.rs",
+      "line": 49,
+      "type": "line",
+      "content": "TODO: Shutdown the Geyser instance - requires GeyserImpl integration",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/stop.rs",
+      "line": 48,
+      "type": "line",
+      "content": "Unused parameter _source in function execute - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/stop.rs",
+      "line": 48,
+      "type": "line",
+      "content": "Unused parameter _args in function execute - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/command/defaults/connection_test.rs",
       "line": 51,
       "type": "line",
@@ -3631,6 +3655,30 @@
     {
       "file": "crates/geyserite-core/src/command/defaults/ping.rs",
       "line": 50,
+      "type": "line",
+      "content": "Unused parameter _args in function execute - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/quick_actions.rs",
+      "line": 55,
+      "type": "line",
+      "content": "TODO: Implement GeyserSession::open_quick_actions()",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/quick_actions.rs",
+      "line": 56,
+      "type": "line",
+      "content": "TODO: Implement GeyserSession::has_form_open()",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/quick_actions.rs",
+      "line": 53,
       "type": "line",
       "content": "Unused parameter _args in function execute - may indicate missing port",
       "category": "underscore_arg",

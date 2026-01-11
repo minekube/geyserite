@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-11T13:52:29.204Z
+Generated: 2026-01-11T14:07:58.861Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     492
-  - TODOs/FIXMEs:     31
+Total actionable:     498
+  - TODOs/FIXMEs:     34
   - Skips:            25
   - Placeholders:     74
   - Incomplete:       1
-  - Unused args (_):  361
+  - Unused args (_):  364
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            51
-  🟡 Medium:          440
+  🔴 High:            54
+  🟡 Medium:          443
   🟢 Low:             1
 
 ================================================================================
-🔴 HIGH SEVERITY (51 items)
+🔴 HIGH SEVERITY (54 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -101,6 +101,13 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/command/defaults/extensions.rs
    L  50 [TODO      ] TODO: Pagination
 
+📁 crates/geyserite-core/src/command/defaults/quick_actions.rs
+   L  55 [TODO      ] TODO: Implement GeyserSession::open_quick_actions()
+   L  56 [TODO      ] TODO: Implement GeyserSession::has_form_open()
+
+📁 crates/geyserite-core/src/command/defaults/stop.rs
+   L  49 [TODO      ] TODO: Shutdown the Geyser instance - requires GeyserImpl integration
+
 📁 crates/geyserite-core/src/entity/animal.rs
    L 182 [TODO      ] TODO: Wire up to entity interaction system
 
@@ -151,7 +158,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (440 items)
+🟡 MEDIUM SEVERITY (443 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -560,11 +567,18 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/command/defaults/ping.rs
    L  50 [UNUSED_ARG] Unused parameter _args in function execute - may indicate missing port
 
+📁 crates/geyserite-core/src/command/defaults/quick_actions.rs
+   L  53 [UNUSED_ARG] Unused parameter _args in function execute - may indicate missing port
+
 📁 crates/geyserite-core/src/command/defaults/settings.rs
    L  50 [UNUSED_ARG] Unused parameter _args in function execute - may indicate missing port
 
 📁 crates/geyserite-core/src/command/defaults/statistics.rs
    L  49 [UNUSED_ARG] Unused parameter _args in function execute - may indicate missing port
+
+📁 crates/geyserite-core/src/command/defaults/stop.rs
+   L  48 [UNUSED_ARG] Unused parameter _source in function execute - may indicate missing port
+   L  48 [UNUSED_ARG] Unused parameter _args in function execute - may indicate missing port
 
 📁 crates/geyserite-core/src/command/defaults/version.rs
    L  42 [UNUSED_ARG] Unused parameter _args in function execute - may indicate missing port

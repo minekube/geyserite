@@ -1,23 +1,23 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-11T13:52:29.213Z
+Generated: 2026-01-11T14:07:58.869Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     291
+Total stub functions:     293
   - Empty bodies:         0
-  - Default returns:      277
+  - Default returns:      279
   - panic!/todo!:         14
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:                17
   🟡 Medium:              31
-  🟢 Low:                 243
+  🟢 Low:                 245
 
 ================================================================================
 🔴 HIGH SEVERITY (17 stubs)
@@ -126,7 +126,7 @@ BY SEVERITY:
    L 122 fn is_console() → RETURNS false
 
 ================================================================================
-🟢 LOW SEVERITY (243 stubs)
+🟢 LOW SEVERITY (245 stubs)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/src/packet/add_entity.rs
@@ -530,6 +530,10 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/command/defaults/ping.rs
    L  42 fn is_player_only() → RETURNS true
    L  46 fn is_bedrock_only() → RETURNS true
+
+📁 crates/geyserite-core/src/command/defaults/quick_actions.rs
+   L  45 fn is_bedrock_only() → RETURNS true
+   L  49 fn is_player_only() → RETURNS true
 
 📁 crates/geyserite-core/src/command/defaults/settings.rs
    L  42 fn is_player_only() → RETURNS true

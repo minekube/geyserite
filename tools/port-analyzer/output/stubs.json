@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-11T13:52:29.214Z",
+  "generated": "2026-01-11T14:07:58.870Z",
   "stats": {
-    "total": 291,
+    "total": 293,
     "emptyBodies": 0,
-    "defaultReturns": 277,
+    "defaultReturns": 279,
     "panicUnimplemented": 14,
     "singleLineTrivial": 0,
     "highSeverity": 17,
     "mediumSeverity": 31,
-    "lowSeverity": 243
+    "lowSeverity": 245
   },
   "stubs": [
     {
@@ -2545,6 +2545,24 @@
       "line": 46,
       "name": "is_bedrock_only",
       "signature": "fn is_bedrock_only(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/quick_actions.rs",
+      "line": 45,
+      "name": "is_bedrock_only",
+      "signature": "fn is_bedrock_only(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/quick_actions.rs",
+      "line": 49,
+      "name": "is_player_only",
+      "signature": "fn is_player_only(&self) -> bool",
       "stubType": "default_return",
       "returnExpr": "true",
       "severity": "low"

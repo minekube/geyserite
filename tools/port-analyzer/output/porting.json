@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-11T13:52:29.209Z",
+  "generated": "2026-01-11T14:07:58.865Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 471,
-    "javaFilesMissing": 161
+    "javaFilesPorted": 474,
+    "javaFilesMissing": 158
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1726,13 +1726,6 @@
       "ported": false
     },
     {
-      "javaFile": "ListRegistry",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/ListRegistry.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "LocalSession",
       "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/LocalSession.java",
       "rustFile": null,
@@ -1943,13 +1936,6 @@
       "ported": false
     },
     {
-      "javaFile": "QuickActionsCommand",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/QuickActionsCommand.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "RakConnectionRequestHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakConnectionRequestHandler.java",
       "rustFile": null,
@@ -2141,13 +2127,6 @@
     {
       "javaFile": "StandaloneCloudCommandManager",
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/standalone/StandaloneCloudCommandManager.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "StopCommand",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/StopCommand.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4498,6 +4477,13 @@
       "ported": true
     },
     {
+      "javaFile": "ListRegistry",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/ListRegistry.java",
+      "rustFile": "list_registry",
+      "rustPath": "crates/geyserite-core/src/registry/list_registry.rs",
+      "ported": true
+    },
+    {
       "javaFile": "LivingEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/LivingEntity.java",
       "rustFile": "living",
@@ -4911,6 +4897,13 @@
       "ported": true
     },
     {
+      "javaFile": "QuickActionsCommand",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/QuickActionsCommand.java",
+      "rustFile": "quick_actions",
+      "rustPath": "crates/geyserite-core/src/command/defaults/quick_actions.rs",
+      "ported": true
+    },
+    {
       "javaFile": "RabbitEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/RabbitEntity.java",
       "rustFile": "more_animals",
@@ -5279,6 +5272,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/StatisticsCommand.java",
       "rustFile": "statistics",
       "rustPath": "crates/geyserite-core/src/command/defaults/statistics.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "StopCommand",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/StopCommand.java",
+      "rustFile": "stop",
+      "rustPath": "crates/geyserite-core/src/command/defaults/stop.rs",
       "ported": true
     },
     {
