@@ -4,6 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/api/src/main/java/org/geysermc/geyser/api
 
 pub mod bedrock;
+pub mod block;
 pub mod command;
 pub mod connection;
 pub mod entity;
@@ -15,6 +16,7 @@ pub mod permission;
 pub mod util;
 
 pub use bedrock::*;
+pub use block::*;
 pub use command::*;
 pub use connection::*;
 pub use entity::*;
