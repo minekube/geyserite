@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-11T07:44:54.358Z",
+  "generated": "2026-01-11T08:33:21.526Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 450,
-    "javaFilesMissing": 182
+    "javaFilesPorted": 451,
+    "javaFilesMissing": 181
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1334,13 +1334,6 @@
       "ported": false
     },
     {
-      "javaFile": "EmptyBlockEntityTranslator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/EmptyBlockEntityTranslator.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "EnchantedBookItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/EnchantedBookItem.java",
       "rustFile": null,
@@ -2603,8 +2596,8 @@
     {
       "javaFile": "AuthData",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/auth/AuthData.java",
-      "rustFile": "chain",
-      "rustPath": "crates/geyserite-core/src/auth/chain.rs",
+      "rustFile": "auth_data",
+      "rustPath": "crates/geyserite-core/src/session/auth/auth_data.rs",
       "ported": true
     },
     {
@@ -2708,8 +2701,8 @@
     {
       "javaFile": "BedrockContainerSlot",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/BedrockContainerSlot.java",
-      "rustFile": "slot",
-      "rustPath": "crates/geyserite-core/src/inventory/slot.rs",
+      "rustFile": "bedrock_container_slot",
+      "rustPath": "crates/geyserite-core/src/inventory/bedrock_container_slot.rs",
       "ported": true
     },
     {
@@ -3093,8 +3086,8 @@
     {
       "javaFile": "CartographyContainer",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/CartographyContainer.java",
-      "rustFile": "container",
-      "rustPath": "crates/geyserite-core/src/inventory/container.rs",
+      "rustFile": "cartography_container",
+      "rustPath": "crates/geyserite-core/src/inventory/cartography_container.rs",
       "ported": true
     },
     {
@@ -3324,8 +3317,8 @@
     {
       "javaFile": "CreatureEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/CreatureEntity.java",
-      "rustFile": "monster",
-      "rustPath": "crates/geyserite-core/src/entity/monster.rs",
+      "rustFile": "creature_entity",
+      "rustPath": "crates/geyserite-core/src/entity/type/living/creature_entity.rs",
       "ported": true
     },
     {
@@ -3553,6 +3546,13 @@
       "ported": true
     },
     {
+      "javaFile": "EmptyBlockEntityTranslator",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/EmptyBlockEntityTranslator.java",
+      "rustFile": "empty_block_entity_translator",
+      "rustPath": "crates/geyserite-core/src/translator/level/block/entity/empty_block_entity_translator.rs",
+      "ported": true
+    },
+    {
       "javaFile": "EnchantmentComponent",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/enchantment/EnchantmentComponent.java",
       "rustFile": "enchantment_component",
@@ -3646,8 +3646,8 @@
     {
       "javaFile": "ErosionCancellationException",
       "javaPath": "core/src/main/java/org/geysermc/geyser/erosion/ErosionCancellationException.java",
-      "rustFile": "error",
-      "rustPath": "crates/geyserite-core/src/erosion/error.rs",
+      "rustFile": "erosion_cancellation_exception",
+      "rustPath": "crates/geyserite-core/src/erosion/erosion_cancellation_exception.rs",
       "ported": true
     },
     {
@@ -3786,8 +3786,8 @@
     {
       "javaFile": "FlyingEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/FlyingEntity.java",
-      "rustFile": "flying",
-      "rustPath": "crates/geyserite-core/src/entity/flying.rs",
+      "rustFile": "flying_entity",
+      "rustPath": "crates/geyserite-core/src/entity/type/living/flying_entity.rs",
       "ported": true
     },
     {
@@ -4220,8 +4220,8 @@
     {
       "javaFile": "GeyserStonecutterData",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/recipe/GeyserStonecutterData.java",
-      "rustFile": "recipe",
-      "rustPath": "crates/geyserite-core/src/inventory/recipe.rs",
+      "rustFile": "geyser_stonecutter_data",
+      "rustPath": "crates/geyserite-core/src/inventory/recipe/geyser_stonecutter_data.rs",
       "ported": true
     },
     {
@@ -4262,8 +4262,8 @@
     {
       "javaFile": "GolemEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/GolemEntity.java",
-      "rustFile": "golem",
-      "rustPath": "crates/geyserite-core/src/entity/golem.rs",
+      "rustFile": "golem_entity",
+      "rustPath": "crates/geyserite-core/src/entity/type/living/golem_entity.rs",
       "ported": true
     },
     {
@@ -4535,8 +4535,8 @@
     {
       "javaFile": "Leashable",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/Leashable.java",
-      "rustFile": "mob",
-      "rustPath": "crates/geyserite-core/src/entity/mob.rs",
+      "rustFile": "leashable",
+      "rustPath": "crates/geyserite-core/src/entity/r#type/leashable.rs",
       "ported": true
     },
     {
@@ -5200,8 +5200,8 @@
     {
       "javaFile": "SlotType",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/SlotType.java",
-      "rustFile": "slot",
-      "rustPath": "crates/geyserite-core/src/inventory/slot.rs",
+      "rustFile": "slot_type",
+      "rustPath": "crates/geyserite-core/src/inventory/slot_type.rs",
       "ported": true
     },
     {

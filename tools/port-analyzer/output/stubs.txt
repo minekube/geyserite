@@ -1,23 +1,23 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-11T07:44:54.369Z
+Generated: 2026-01-11T08:33:21.541Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     286
+Total stub functions:     288
   - Empty bodies:         0
-  - Default returns:      272
+  - Default returns:      274
   - panic!/todo!:         14
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:                16
-  🟡 Medium:              29
-  🟢 Low:                 241
+  🟡 Medium:              30
+  🟢 Low:                 242
 
 ================================================================================
 🔴 HIGH SEVERITY (16 stubs)
@@ -50,7 +50,7 @@ BY SEVERITY:
    L8834 fn serialize() → PANIC/TODO
 
 ================================================================================
-🟡 MEDIUM SEVERITY (29 stubs)
+🟡 MEDIUM SEVERITY (30 stubs)
 ================================================================================
 
 📁 crates/bedrock/nbtx/src/de.rs
@@ -81,6 +81,9 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/entity/horse_entities.rs
    L 372 fn can_climb() → RETURNS false
+
+📁 crates/geyserite-core/src/entity/type/living/ambient_entity.rs
+   L  53 fn can_be_leashed() → RETURNS false
 
 📁 crates/geyserite-core/src/entity/vehicle.rs
    L  17 fn vehicle_component() → RETURNS false
@@ -117,7 +120,7 @@ BY SEVERITY:
    L 122 fn is_console() → RETURNS false
 
 ================================================================================
-🟢 LOW SEVERITY (241 stubs)
+🟢 LOW SEVERITY (242 stubs)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/src/packet/add_entity.rs
@@ -555,6 +558,9 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/entity/player.rs
    L 480 fn is_living_entity() → RETURNS true
    L 678 fn is_living_entity() → RETURNS true
+
+📁 crates/geyserite-core/src/entity/r#type/leashable.rs
+   L  11 fn set_leash_holder_bedrock_id() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/raid.rs
    L 365 fn use_arm_swing_attack() → RETURNS true
