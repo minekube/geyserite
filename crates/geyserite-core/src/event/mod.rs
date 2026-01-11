@@ -7,6 +7,8 @@ pub mod bedrock;
 pub mod connection;
 pub mod lifecycle;
 pub mod registrar;
+#[path = "r#type/mod.rs"]
+pub mod r#type;
 
 pub use bedrock::SessionSkinApplyEvent;
 pub use connection::{

@@ -1,8 +1,8 @@
-//! Ping information for server status
+//! Ping passthrough implementations
 //!
 //! Ported from: org/geysermc/geyser/ping/
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/ping
 
-pub mod info;
+pub mod geyser_ping_passthrough;
 
-pub use info::{GeyserPingInfo, Players};
+pub use geyser_ping_passthrough::{IGeyserPingPassthrough, PingInfo};

@@ -5984,11 +5984,8 @@ impl GeyserSession {
         }
 
         // Fire disconnect event
-        let event = geyserite_api::SessionDisconnectEvent::new(
-            if uuid.is_nil() { None } else { Some(uuid) },
-            self.xuid(),
-            reason,
-        );
+        // TODO: Update to use proper connection once GeyserSession implements GeyserConnection
+        let event = geyserite_api::SessionDisconnectEvent::new_simple(reason.to_string());
         crate::geyser::Geyser::instance().event_bus().fire(&event);
     }
 

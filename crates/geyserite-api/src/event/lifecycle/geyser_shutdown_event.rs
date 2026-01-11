@@ -3,6 +3,8 @@
 //! Ported from: org/geysermc/geyser/event/type/GeyserShutdownEvent.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/event/type/GeyserShutdownEvent.java
 
+use crate::Event;
+
 /// Geyser shutdown event
 ///
 /// Ported from: org/geysermc/geyser/event/type/GeyserShutdownEvent.java
@@ -21,3 +23,5 @@ impl Default for GeyserShutdownEvent {
         Self::new()
     }
 }
+
+impl Event for GeyserShutdownEvent {}
