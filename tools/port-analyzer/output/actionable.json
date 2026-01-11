@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-11T08:33:21.513Z",
+  "generated": "2026-01-11T09:22:39.897Z",
   "stats": {
-    "total": 466,
+    "total": 477,
     "todos": 26,
     "skips": 25,
     "placeholders": 70,
     "incomplete": 1,
-    "underscoreArgs": 344,
+    "underscoreArgs": 355,
     "highSeverity": 46,
-    "mediumSeverity": 419,
+    "mediumSeverity": 430,
     "lowSeverity": 1
   },
   "items": [
@@ -3298,6 +3298,94 @@
       "type": "doc",
       "content": "- \"sleep.skipping_night\" - night skipped (use LevelEventGenericPacket)",
       "category": "skip",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/protocol/java/level/java_set_chunk_cache_center_translator.rs",
+      "line": 17,
+      "type": "line",
+      "content": "Unused parameter _session in function translate - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/protocol/java/level/java_set_chunk_cache_center_translator.rs",
+      "line": 17,
+      "type": "line",
+      "content": "Unused parameter _packet in function translate - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/protocol/java/level/border/java_set_border_warning_delay_translator.rs",
+      "line": 17,
+      "type": "line",
+      "content": "Unused parameter _session in function translate - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/protocol/java/level/border/java_set_border_warning_delay_translator.rs",
+      "line": 17,
+      "type": "line",
+      "content": "Unused parameter _packet in function translate - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/protocol/java/level/border/java_set_border_warning_distance_translator.rs",
+      "line": 17,
+      "type": "line",
+      "content": "Unused parameter _session in function translate - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/protocol/java/level/border/java_set_border_warning_distance_translator.rs",
+      "line": 17,
+      "type": "line",
+      "content": "Unused parameter _packet in function translate - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/protocol/java/level/java_ticking_step_translator.rs",
+      "line": 17,
+      "type": "line",
+      "content": "Unused parameter _session in function translate - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/protocol/java/level/java_ticking_step_translator.rs",
+      "line": 17,
+      "type": "line",
+      "content": "Unused parameter _packet in function translate - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/protocol/java/level/java_ticking_state_translator.rs",
+      "line": 17,
+      "type": "line",
+      "content": "Unused parameter _session in function translate - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/protocol/java/level/java_ticking_state_translator.rs",
+      "line": 17,
+      "type": "line",
+      "content": "Unused parameter _packet in function translate - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/protocol/java/entity/player/java_block_changed_ack_translator.rs",
+      "line": 17,
+      "type": "line",
+      "content": "Unused parameter _packet in function translate - may indicate missing port",
+      "category": "underscore_arg",
       "severity": "medium"
     },
     {

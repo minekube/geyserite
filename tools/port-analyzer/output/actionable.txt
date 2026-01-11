@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-11T08:33:21.501Z
+Generated: 2026-01-11T09:22:39.893Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     466
+Total actionable:     477
   - TODOs/FIXMEs:     26
   - Skips:            25
   - Placeholders:     70
   - Incomplete:       1
-  - Unused args (_):  344
+  - Unused args (_):  355
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            46
-  🟡 Medium:          419
+  🟡 Medium:          430
   🟢 Low:             1
 
 ================================================================================
@@ -138,7 +138,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (419 items)
+🟡 MEDIUM SEVERITY (430 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -798,8 +798,31 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/translator/protocol/java/disguised_chat.rs
    L 133 [PLACEHOLDER] Substitute %s placeholders in order
 
+📁 crates/geyserite-core/src/translator/protocol/java/entity/player/java_block_changed_ack_translator.rs
+   L  17 [UNUSED_ARG] Unused parameter _packet in function translate - may indicate missing port
+
 📁 crates/geyserite-core/src/translator/protocol/java/finish_configuration.rs
    L  23 [UNUSED_ARG] Unused parameter _packet in function translate - may indicate missing port
+
+📁 crates/geyserite-core/src/translator/protocol/java/level/border/java_set_border_warning_delay_translator.rs
+   L  17 [UNUSED_ARG] Unused parameter _session in function translate - may indicate missing port
+   L  17 [UNUSED_ARG] Unused parameter _packet in function translate - may indicate missing port
+
+📁 crates/geyserite-core/src/translator/protocol/java/level/border/java_set_border_warning_distance_translator.rs
+   L  17 [UNUSED_ARG] Unused parameter _session in function translate - may indicate missing port
+   L  17 [UNUSED_ARG] Unused parameter _packet in function translate - may indicate missing port
+
+📁 crates/geyserite-core/src/translator/protocol/java/level/java_set_chunk_cache_center_translator.rs
+   L  17 [UNUSED_ARG] Unused parameter _session in function translate - may indicate missing port
+   L  17 [UNUSED_ARG] Unused parameter _packet in function translate - may indicate missing port
+
+📁 crates/geyserite-core/src/translator/protocol/java/level/java_ticking_state_translator.rs
+   L  17 [UNUSED_ARG] Unused parameter _session in function translate - may indicate missing port
+   L  17 [UNUSED_ARG] Unused parameter _packet in function translate - may indicate missing port
+
+📁 crates/geyserite-core/src/translator/protocol/java/level/java_ticking_step_translator.rs
+   L  17 [UNUSED_ARG] Unused parameter _session in function translate - may indicate missing port
+   L  17 [UNUSED_ARG] Unused parameter _packet in function translate - may indicate missing port
 
 📁 crates/geyserite-core/src/translator/protocol/java/login.rs
    L  73 [PLACEHOLDER] Check if we need a temporary dimension switch to clear chunks
