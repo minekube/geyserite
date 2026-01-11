@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-11T13:37:11.921Z",
+  "generated": "2026-01-11T13:47:30.484Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 469,
-    "javaFilesMissing": 163
+    "javaFilesPorted": 470,
+    "javaFilesMissing": 162
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1705,13 +1705,6 @@
       "ported": false
     },
     {
-      "javaFile": "JavaDimension",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/JavaDimension.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "JavaRegistries",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistries.java",
       "rustFile": null,
@@ -3352,8 +3345,8 @@
     {
       "javaFile": "DimensionUtils",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/DimensionUtils.java",
-      "rustFile": "dimension",
-      "rustPath": "crates/geyserite-core/src/util/dimension.rs",
+      "rustFile": "java_dimension",
+      "rustPath": "crates/geyserite-core/src/level/java_dimension.rs",
       "ported": true
     },
     {
@@ -4411,6 +4404,13 @@
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/nonvanilla/JavaBoundingBox.java",
       "rustFile": "java_bounding_box",
       "rustPath": "crates/geyserite-core/src/block/custom/nonvanilla/java_bounding_box.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "JavaDimension",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/JavaDimension.java",
+      "rustFile": "java_dimension",
+      "rustPath": "crates/geyserite-core/src/level/java_dimension.rs",
       "ported": true
     },
     {

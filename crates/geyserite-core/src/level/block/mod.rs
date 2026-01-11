@@ -4,6 +4,7 @@
 
 pub mod block_state_values;
 pub mod fluid;
+pub mod geyser_geometry_component;
 pub mod geyser_java_block_state;
 pub mod property;
 pub mod types;
@@ -15,6 +16,7 @@ pub use block_state_values::{
     WATER_LEVEL_MAX, WATER_LEVEL_NONE,
 };
 pub use fluid::Fluid;
+pub use geyser_geometry_component::GeyserGeometryComponent;
 pub use geyser_java_block_state::GeyserJavaBlockState;
 pub use property::{BasicEnumProperty, ChestType, FrontAndTop, Property};
 pub use types::{
