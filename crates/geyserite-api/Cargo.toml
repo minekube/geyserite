@@ -8,6 +8,7 @@ description = "Public API traits and types for Geyserite"
 [dependencies]
 async-trait.workspace = true
 indexmap.workspace = true
+once_cell.workspace = true
 uuid.workspace = true
 thiserror.workspace = true
 serde.workspace = true

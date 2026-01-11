@@ -13,6 +13,7 @@ pub mod extension;
 pub mod network;
 pub mod pack;
 pub mod permission;
+pub mod skin;
 pub mod util;
 
 pub use bedrock::*;
@@ -25,5 +26,6 @@ pub use extension::*;
 pub use network::*;
 pub use pack::*;
 pub use permission::*;
+pub use skin::*;
 pub use util::*;
 // Re-reading to update

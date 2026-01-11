@@ -5,6 +5,8 @@
 
 pub mod component;
 pub mod custom_block_permutation;
+pub mod nonvanilla;
 
 pub use component::*;
 pub use custom_block_permutation::*;
+pub use nonvanilla::*;
