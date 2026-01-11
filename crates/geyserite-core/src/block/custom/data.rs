@@ -219,10 +219,11 @@ impl CustomBlockPermutation {
 
 /// Custom block state
 ///
-/// Ported from: org/geysermc/geyser/level/block/GeyserCustomBlockState.java
-/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockState.java
+/// Ported from:
+/// - org/geysermc/geyser/api/block/custom/CustomBlockState.java (API interface)
+/// - org/geysermc/geyser/level/block/GeyserCustomBlockState.java (implementation)
 ///
-/// Implements the API: org/geysermc/geyser/api/block/custom/CustomBlockState.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockState.java
 #[derive(Debug, Clone)]
 pub struct CustomBlockState {
     /// Block name

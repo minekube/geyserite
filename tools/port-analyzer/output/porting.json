@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-10T16:09:22.696Z",
+  "generated": "2026-01-10T16:31:37.456Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 432,
-    "javaFilesMissing": 200
+    "javaFilesPorted": 435,
+    "javaFilesMissing": 197
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1271,13 +1271,6 @@
       "ported": false
     },
     {
-      "javaFile": "CustomBlockState",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/CustomBlockState.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "CustomItemTranslator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/item/CustomItemTranslator.java",
       "rustFile": null,
@@ -1301,13 +1294,6 @@
     {
       "javaFile": "DecoratedPotItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/DecoratedPotItem.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "DialogInput",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/dialog/input/DialogInput.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -1980,13 +1966,6 @@
     {
       "javaFile": "PacketTranslator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/protocol/PacketTranslator.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "ParsedInputs",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/dialog/input/ParsedInputs.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -3504,6 +3483,13 @@
       "ported": true
     },
     {
+      "javaFile": "CustomBlockState",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/CustomBlockState.java",
+      "rustFile": "data",
+      "rustPath": "crates/geyserite-core/src/block/custom/data.rs",
+      "ported": true
+    },
+    {
       "javaFile": "CustomBlockStateBuilderMapping",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/util/CustomBlockStateBuilderMapping.java",
       "rustFile": "custom_block_state_builder",
@@ -3578,6 +3564,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/dialog/DialogHolder.java",
       "rustFile": "holder",
       "rustPath": "crates/geyserite-core/src/session/dialog/holder.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "DialogInput",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/session/dialog/input/DialogInput.java",
+      "rustFile": "input",
+      "rustPath": "crates/geyserite-core/src/session/dialog/input.rs",
       "ported": true
     },
     {
@@ -4848,6 +4841,13 @@
       "ported": true
     },
     {
+      "javaFile": "ParsedInputs",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/session/dialog/input/ParsedInputs.java",
+      "rustFile": "input",
+      "rustPath": "crates/geyserite-core/src/session/dialog/input.rs",
+      "ported": true
+    },
+    {
       "javaFile": "ParticleMapping",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/ParticleMapping.java",
       "rustFile": "particle_mapping",
@@ -4976,8 +4976,8 @@
     {
       "javaFile": "PropertyType",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/PropertyType.java",
-      "rustFile": "data",
-      "rustPath": "crates/geyserite-core/src/block/custom/data.rs",
+      "rustFile": "property_type",
+      "rustPath": "crates/geyserite-core/src/entity/properties/property_type.rs",
       "ported": true
     },
     {

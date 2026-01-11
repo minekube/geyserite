@@ -1098,13 +1098,22 @@ async function compareJavaFileCoverage(reachableFiles: Set<string>): Promise<Jav
 
   for (const [javaRelPath, javaFullPath] of javaFiles) {
     const javaFileName = basename(javaRelPath, ".java");
-    
+
+    // Normalize Java path by removing source root prefix (api/src/main/java/, core/src/main/java/, etc.)
+    // This allows matching against "Ported from:" headers which use org/geysermc/... format
+    const normalizedJavaPath = javaRelPath
+      .replace(/^api\/src\/main\/java\//, "")
+      .replace(/^core\/src\/main\/java\//, "")
+      .replace(/^bootstrap\/standalone\/src\/main\/java\//, "");
+
     // Check if any Rust file references this Java file
     let rustPath: string | null = null;
-    
-    // Try exact path match
+
+    // Try exact path match (with normalized path)
     if (portedRefs.has(javaRelPath)) {
       rustPath = portedRefs.get(javaRelPath)!;
+    } else if (portedRefs.has(normalizedJavaPath)) {
+      rustPath = portedRefs.get(normalizedJavaPath)!;
     } else {
       // Try matching by filename in the reference
       for (const [ref, rPath] of portedRefs) {

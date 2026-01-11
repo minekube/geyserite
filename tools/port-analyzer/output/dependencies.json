@@ -1,21 +1,15 @@
 {
-  "generated": "2026-01-10T16:09:22.705Z",
+  "generated": "2026-01-10T16:31:37.460Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 432,
-    "readyToPort": 103,
-    "blocked": 97
+    "ported": 435,
+    "readyToPort": 102,
+    "blocked": 95
   },
   "readyToPort": [
     {
       "javaFile": "ConfigLoader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/ConfigLoader.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "CustomBlockState",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/CustomBlockState.java",
       "priority": 0,
       "importedBy": []
     },
@@ -646,12 +640,6 @@
       "priority": 0
     },
     {
-      "javaFile": "DialogInput",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/dialog/input/DialogInput.java",
-      "unportedDeps": [],
-      "priority": 0
-    },
-    {
       "javaFile": "DoorBlock",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/DoorBlock.java",
       "unportedDeps": [],
@@ -738,12 +726,6 @@
     {
       "javaFile": "OminousBottleItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/OminousBottleItem.java",
-      "unportedDeps": [],
-      "priority": 0
-    },
-    {
-      "javaFile": "ParsedInputs",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/dialog/input/ParsedInputs.java",
       "unportedDeps": [],
       "priority": 0
     },
@@ -1214,18 +1196,6 @@
     {
       "javaFile": "ConfigLoader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/ConfigLoader.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "CustomBlockState",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/CustomBlockState.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -2580,38 +2550,6 @@
       "priority": 0
     },
     {
-      "javaFile": "DialogInput",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/dialog/input/DialogInput.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtMap.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": true
-        },
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtMapBuilder.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": false
-        }
-      ],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtMapBuilder.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 0
-    },
-    {
       "javaFile": "DoorBlock",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/DoorBlock.java",
       "ported": false,
@@ -3055,38 +2993,6 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponents.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 0
-    },
-    {
-      "javaFile": "ParsedInputs",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/dialog/input/ParsedInputs.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtMap.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": true
-        },
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtMapBuilder.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": false
-        }
-      ],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtMapBuilder.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
           "ported": false
         }
       ],
@@ -11919,6 +11825,18 @@
       "priority": 0
     },
     {
+      "javaFile": "CustomBlockState",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/CustomBlockState.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "CustomBlockStateBuilderMapping",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/util/CustomBlockStateBuilderMapping.java",
       "ported": true,
@@ -12088,6 +12006,31 @@
       "ported": true,
       "imports": [],
       "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "DialogInput",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/session/dialog/input/DialogInput.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/nbt/NbtMap.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock/nbtx",
+          "ported": true
+        },
+        {
+          "javaPath": "org/cloudburstmc/nbt/NbtMapBuilder.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock/nbtx",
+          "ported": false
+        }
+      ],
       "importedBy": [],
       "unportedDeps": [],
       "unportedExternalDeps": [],
@@ -17653,6 +17596,31 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/player/Hand.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        }
+      ],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "ParsedInputs",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/session/dialog/input/ParsedInputs.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/nbt/NbtMap.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock/nbtx",
+          "ported": true
+        },
+        {
+          "javaPath": "org/cloudburstmc/nbt/NbtMapBuilder.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock/nbtx",
           "ported": false
         }
       ],
