@@ -12,6 +12,7 @@ pub mod inventory;
 pub mod item;
 pub mod level;
 pub mod protocol;
+pub mod sound;
 pub mod text;
 
 use std::any::TypeId;

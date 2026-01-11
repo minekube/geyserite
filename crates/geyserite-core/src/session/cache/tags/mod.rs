@@ -5,6 +5,10 @@
 
 pub mod block_tag;
 pub mod dialog;
+pub mod geyser_holder_set;
+pub mod tag;
 
 pub use block_tag::{BlockTag, ALL_BLOCK_TAGS};
 pub use dialog::{DialogTag, DialogTagType};
+pub use geyser_holder_set::GeyserHolderSet;
+pub use tag::Tag;

@@ -1098,6 +1098,8 @@ name = "geyserite-api"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "indexmap",
+ "once_cell",
  "parking_lot",
  "serde",
  "thiserror 1.0.69",

@@ -1,6 +1,13 @@
 //! Dialog input types
 //!
-//! Ported from: org/geysermc/geyser/session/dialog/input/
+//! Ported from:
+//! - org/geysermc/geyser/session/dialog/input/DialogInput.java
+//! - org/geysermc/geyser/session/dialog/input/BooleanInput.java
+//! - org/geysermc/geyser/session/dialog/input/TextInput.java
+//! - org/geysermc/geyser/session/dialog/input/NumberRangeInput.java
+//! - org/geysermc/geyser/session/dialog/input/SingleOptionInput.java
+//! - org/geysermc/geyser/session/dialog/input/ParsedInputs.java
+//!
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/session/dialog/input
 //!
 //! Defines input types for dialog forms.

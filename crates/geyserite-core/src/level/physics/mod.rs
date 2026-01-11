@@ -7,10 +7,12 @@ mod axis;
 mod bounding_box;
 mod collision_manager;
 mod collision_result;
+mod direction;
 mod piston_behavior;
 
 pub use axis::Axis;
 pub use bounding_box::BoundingBox;
 pub use collision_manager::CollisionManager;
 pub use collision_result::CollisionResult;
+pub use direction::Direction;
 pub use piston_behavior::PistonBehavior;

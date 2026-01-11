@@ -4,9 +4,12 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/level/block/property
 
 pub mod basic_enum;
+pub mod boolean_property;
 pub mod chest_type;
+pub mod enum_property;
 pub mod front_and_top;
 pub mod integer_property;
+pub mod properties;
 
 /// Property trait for block properties
 ///
@@ -24,6 +27,8 @@ pub trait Property {
 }
 
 pub use basic_enum::BasicEnumProperty;
+pub use boolean_property::BooleanProperty;
 pub use chest_type::ChestType;
+pub use enum_property::EnumProperty;
 pub use front_and_top::FrontAndTop;
 pub use integer_property::IntegerProperty;

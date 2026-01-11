@@ -187,7 +187,8 @@ impl GeyserServer {
     /// - Fires ConnectionRequestEvent
     /// - Logs connection attempt
     fn on_connection_request(&self, address: &SocketAddr) -> bool {
-        use geyserite_api::{Cancellable, ConnectionRequestEvent, EventBus};
+        use geyserite_api::EventBus;
+        use crate::event::{Cancellable, ConnectionRequestEvent};
         use crate::geyser::Geyser;
         use crate::util::cidr::matches_any;
 

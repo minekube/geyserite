@@ -1,72 +1,40 @@
-//! Collision result data
+//! Collision check result
 //!
 //! Ported from: org/geysermc/geyser/level/physics/CollisionResult.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/physics/CollisionResult.java
 
-use bedrock_protocol_rs::types::Vector3d;
 use crate::util::TriState;
 
 /// Holds the result of a collision check
-#[derive(Debug, Clone)]
+///
+/// Ported from: org/geysermc/geyser/level/physics/CollisionResult.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/physics/CollisionResult.java
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CollisionResult {
-    /// The corrected movement vector after collision resolution
-    pub corrected_movement: Vector3d,
-    /// Whether the entity is on the ground (TRUE, FALSE, or NOT_SET)
+    /// The corrected movement X component
+    pub corrected_x: f64,
+    /// The corrected movement Y component
+    pub corrected_y: f64,
+    /// The corrected movement Z component
+    pub corrected_z: f64,
+    /// Whether the entity is on the ground (True, False, or NotSet)
     pub on_ground: TriState,
 }
 
 impl CollisionResult {
     /// Create a new collision result
-    pub fn new(corrected_movement: Vector3d, on_ground: TriState) -> Self {
+    ///
+    /// # Parameters
+    /// - `corrected_x`: The corrected movement X component
+    /// - `corrected_y`: The corrected movement Y component
+    /// - `corrected_z`: The corrected movement Z component
+    /// - `on_ground`: Whether the entity is on the ground
+    pub fn new(corrected_x: f64, corrected_y: f64, corrected_z: f64, on_ground: TriState) -> Self {
         Self {
-            corrected_movement,
+            corrected_x,
+            corrected_y,
+            corrected_z,
             on_ground,
         }
-    }
-
-    /// Create a collision result with no correction
-    pub fn no_correction(on_ground: TriState) -> Self {
-        Self {
-            corrected_movement: Vector3d::zero(),
-            on_ground,
-        }
-    }
-
-    /// Check if the entity is on the ground
-    pub fn is_on_ground(&self) -> bool {
-        self.on_ground.to_bool().unwrap_or(false)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_collision_result() {
-        let movement = Vector3d::new(1.0, -0.5, 0.0);
-        let result = CollisionResult::new(movement, TriState::True);
-
-        assert_eq!(result.corrected_movement.x, 1.0);
-        assert_eq!(result.corrected_movement.y, -0.5);
-        assert_eq!(result.corrected_movement.z, 0.0);
-        assert!(result.is_on_ground());
-    }
-
-    #[test]
-    fn test_no_correction() {
-        let result = CollisionResult::no_correction(TriState::False);
-
-        assert_eq!(result.corrected_movement.x, 0.0);
-        assert_eq!(result.corrected_movement.y, 0.0);
-        assert_eq!(result.corrected_movement.z, 0.0);
-        assert!(!result.is_on_ground());
-    }
-
-    #[test]
-    fn test_on_ground_not_set() {
-        let result = CollisionResult::no_correction(TriState::NotSet);
-
-        assert!(!result.is_on_ground()); // NotSet defaults to false
     }
 }

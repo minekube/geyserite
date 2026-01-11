@@ -5,9 +5,11 @@
 
 pub mod entity;
 pub mod firework_explosion_shape;
+pub mod item_container_slot;
 
 pub use entity::{
     AxolotlVariant, FoxVariant, HorseVariant, LlamaVariant, MooshroomVariant, ParrotVariant,
     RabbitVariant, SalmonVariant, TropicalFishBase, TropicalFishPattern, VillagerVariant,
 };
 pub use firework_explosion_shape::FireworkExplosionShape;
+pub use item_container_slot::ItemContainerSlot;

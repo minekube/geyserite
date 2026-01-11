@@ -83,6 +83,8 @@ impl Cancellable for ConnectionRequestEvent {
     }
 }
 
+impl geyserite_api::Event for ConnectionRequestEvent {}
+
 /// Base connection event data
 #[derive(Debug, Clone)]
 pub struct ConnectionEventData {

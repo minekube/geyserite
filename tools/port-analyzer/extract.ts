@@ -800,10 +800,12 @@ function findUnderscoreArgs(
     // Look for function definitions with underscore-prefixed parameters
     const fnMatch = line.match(/fn\s+(\w+)/);
     if (fnMatch) {
-      const underscoreParams = line.match(/_(\w+)\s*:/g);
+      // Match underscore-prefixed params: must have word boundary before underscore
+      // This prevents matching snake_case names like "java_id"
+      const underscoreParams = line.match(/\b_(\w+)\s*:/g);
       if (underscoreParams) {
         for (const param of underscoreParams) {
-          const paramName = param.replace(/\s*:$/, "");
+          const paramName = param.replace(/\s*:$/, "").trim();
           actionable.push({
             file: filePath,
             line: lineNum,
@@ -1096,13 +1098,22 @@ async function compareJavaFileCoverage(reachableFiles: Set<string>): Promise<Jav
 
   for (const [javaRelPath, javaFullPath] of javaFiles) {
     const javaFileName = basename(javaRelPath, ".java");
-    
+
+    // Normalize Java path by removing source root prefix (api/src/main/java/, core/src/main/java/, etc.)
+    // This allows matching against "Ported from:" headers which use org/geysermc/... format
+    const normalizedJavaPath = javaRelPath
+      .replace(/^api\/src\/main\/java\//, "")
+      .replace(/^core\/src\/main\/java\//, "")
+      .replace(/^bootstrap\/standalone\/src\/main\/java\//, "");
+
     // Check if any Rust file references this Java file
     let rustPath: string | null = null;
-    
-    // Try exact path match
+
+    // Try exact path match (with normalized path)
     if (portedRefs.has(javaRelPath)) {
       rustPath = portedRefs.get(javaRelPath)!;
+    } else if (portedRefs.has(normalizedJavaPath)) {
+      rustPath = portedRefs.get(normalizedJavaPath)!;
     } else {
       // Try matching by filename in the reference
       for (const [ref, rPath] of portedRefs) {
@@ -1307,11 +1318,37 @@ async function analyzeDependencies(
     
     // Process internal imports
     for (const imp of imports.internal) {
+      // Try to match the import against javaFiles keys
+      // imports are in format: org/geysermc/geyser/...
+      // javaFiles keys are in format: core/src/main/java/org/geysermc/geyser/... or api/src/main/java/org/geysermc/geyser/...
+
+      let matchedKey: string | null = null;
+
+      // Try exact match first
       if (javaFiles.has(imp) && imp !== relPath) {
-        dep.imports.push(imp);
-        
+        matchedKey = imp;
+      } else {
+        // Try prefixing with each source root
+        const prefixes = [
+          "core/src/main/java/",
+          "api/src/main/java/",
+          "bootstrap/standalone/src/main/java/"
+        ];
+
+        for (const prefix of prefixes) {
+          const prefixedPath = prefix + imp;
+          if (javaFiles.has(prefixedPath) && prefixedPath !== relPath) {
+            matchedKey = prefixedPath;
+            break;
+          }
+        }
+      }
+
+      if (matchedKey) {
+        dep.imports.push(matchedKey);
+
         // Update the importedBy for the target file
-        const targetDep = dependencies.get(imp);
+        const targetDep = dependencies.get(matchedKey);
         if (targetDep) {
           targetDep.importedBy.push(relPath);
         }

@@ -1,23 +1,2543 @@
 {
-  "generated": "2026-01-10T14:22:40.405Z",
+  "generated": "2026-01-11T12:22:21.644Z",
   "stats": {
-    "total": 285,
+    "total": 291,
     "emptyBodies": 0,
-    "defaultReturns": 271,
+    "defaultReturns": 277,
     "panicUnimplemented": 14,
     "singleLineTrivial": 0,
-    "highSeverity": 16,
-    "mediumSeverity": 29,
-    "lowSeverity": 240
+    "highSeverity": 17,
+    "mediumSeverity": 31,
+    "lowSeverity": 243
   },
   "stubs": [
     {
-      "file": "crates/geyserite-protocol-java/src/registry.rs",
-      "line": 22,
-      "name": "serialize",
-      "signature": "fn serialize(&self, buf: &mut BytesMut);  /// Deserialize the packet from bytes fn deserialize(b",
+      "file": "crates/bedrock/addon/src/behavior/mod.rs",
+      "line": 172,
+      "name": "export",
+      "signature": "fn export(_path: impl AsRef<Path>) -> Result<Self, AddonError> where Self: Sized,",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "unimplemented!()",
+      "severity": "high"
+    },
+    {
+      "file": "crates/bedrock/addon/src/behavior/mod.rs",
+      "line": 179,
+      "name": "merge",
+      "signature": "fn merge(_addons: Vec<Self>) -> Self where Self: Sized,",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "unimplemented!()",
+      "severity": "high"
+    },
+    {
+      "file": "crates/bedrock/addon/src/resource/mod.rs",
+      "line": 44,
+      "name": "export",
+      "signature": "fn export(_path: impl AsRef<Path>) -> Result<Self, AddonError> where Self: Sized,",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "unimplemented!()",
+      "severity": "high"
+    },
+    {
+      "file": "crates/bedrock/addon/src/resource/mod.rs",
+      "line": 51,
+      "name": "merge",
+      "signature": "fn merge(_addons: Vec<Self>) -> Self where Self: Sized,",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "unimplemented!()",
+      "severity": "high"
+    },
+    {
+      "file": "crates/bedrock/nbtx/src/de.rs",
+      "line": 564,
+      "name": "is_human_readable",
+      "signature": "fn is_human_readable(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/bedrock/server/src/server/mod.rs",
+      "line": 30,
+      "name": "accept",
+      "signature": "pub async fn accept(&mut self) -> Result<(), LoginError>",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "todo!()",
+      "severity": "high"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/add_entity.rs",
+      "line": 221,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/add_entity.rs",
+      "line": 225,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/add_item_entity.rs",
+      "line": 74,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/add_item_entity.rs",
+      "line": 78,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/add_player.rs",
+      "line": 186,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/add_player.rs",
+      "line": 190,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/agent_animation.rs",
+      "line": 37,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/agent_animation.rs",
+      "line": 41,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/animate.rs",
+      "line": 154,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/animate.rs",
+      "line": 158,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/animate_entity.rs",
+      "line": 60,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/animate_entity.rs",
+      "line": 64,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/available_commands.rs",
+      "line": 169,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/available_commands.rs",
+      "line": 173,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/available_entity_identifiers.rs",
+      "line": 55,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/available_entity_identifiers.rs",
+      "line": 59,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/biome_definition_list.rs",
+      "line": 82,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/biome_definition_list.rs",
+      "line": 86,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/block_entity_data.rs",
+      "line": 61,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/block_entity_data.rs",
+      "line": 65,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/block_event.rs",
+      "line": 53,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/block_event.rs",
+      "line": 57,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/boss_event.rs",
+      "line": 163,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/boss_event.rs",
+      "line": 167,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/camera_instruction.rs",
+      "line": 272,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/camera_instruction.rs",
+      "line": 276,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/camera_presets.rs",
+      "line": 171,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/camera_presets.rs",
+      "line": 175,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/change_dimension.rs",
+      "line": 95,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/change_dimension.rs",
+      "line": 99,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/client_cheat_ability.rs",
+      "line": 80,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/client_cheat_ability.rs",
+      "line": 84,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/clientbound_close_form.rs",
+      "line": 32,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/clientbound_close_form.rs",
+      "line": 36,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/clientbound_debug_renderer.rs",
+      "line": 80,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/clientbound_debug_renderer.rs",
+      "line": 84,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/clientbound_map_item_data.rs",
+      "line": 138,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/clientbound_map_item_data.rs",
+      "line": 142,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/container_close.rs",
+      "line": 83,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/container_close.rs",
+      "line": 87,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/container_open.rs",
+      "line": 183,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/container_open.rs",
+      "line": 187,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/container_registry_cleanup.rs",
+      "line": 55,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/container_registry_cleanup.rs",
+      "line": 59,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/crafting_data.rs",
+      "line": 310,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/crafting_data.rs",
+      "line": 314,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/creative_content.rs",
+      "line": 232,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/creative_content.rs",
+      "line": 236,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/dimension_data.rs",
+      "line": 85,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/dimension_data.rs",
+      "line": 89,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/disconnect.rs",
+      "line": 241,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/disconnect.rs",
+      "line": 245,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/emote.rs",
+      "line": 119,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/emote.rs",
+      "line": 123,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/emote_list.rs",
+      "line": 60,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/emote_list.rs",
+      "line": 64,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/event.rs",
+      "line": 272,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/event.rs",
+      "line": 276,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/filter_text.rs",
+      "line": 38,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/filter_text.rs",
+      "line": 42,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/game_rules_changed.rs",
+      "line": 129,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/game_rules_changed.rs",
+      "line": 133,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/inventory_content.rs",
+      "line": 459,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/inventory_content.rs",
+      "line": 463,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/inventory_slot.rs",
+      "line": 92,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/inventory_slot.rs",
+      "line": 96,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/inventory_transaction.rs",
+      "line": 595,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/inventory_transaction.rs",
+      "line": 599,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/item_component.rs",
+      "line": 121,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/item_component.rs",
+      "line": 125,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/item_stack_request.rs",
+      "line": 786,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/item_stack_request.rs",
+      "line": 790,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/item_stack_response.rs",
+      "line": 180,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/item_stack_response.rs",
+      "line": 184,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/lectern_update.rs",
+      "line": 67,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/lectern_update.rs",
+      "line": 71,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/level_chunk.rs",
+      "line": 89,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/level_chunk.rs",
+      "line": 93,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/level_event.rs",
+      "line": 40,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/level_event.rs",
+      "line": 44,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/level_event_generic.rs",
+      "line": 63,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/level_event_generic.rs",
+      "line": 67,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/level_sound_event.rs",
+      "line": 61,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/level_sound_event.rs",
+      "line": 65,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/level_sound_event1.rs",
+      "line": 72,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/level_sound_event1.rs",
+      "line": 76,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/level_sound_event2.rs",
+      "line": 79,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/level_sound_event2.rs",
+      "line": 83,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/login.rs",
+      "line": 69,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/login.rs",
+      "line": 73,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/mob_armor_equipment.rs",
+      "line": 93,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/mob_armor_equipment.rs",
+      "line": 97,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/mob_equipment.rs",
+      "line": 79,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/mob_equipment.rs",
+      "line": 83,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/modal_form_response.rs",
+      "line": 69,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/modal_form_response.rs",
+      "line": 73,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/network_chunk_publisher_update.rs",
+      "line": 72,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/network_chunk_publisher_update.rs",
+      "line": 76,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/network_settings.rs",
+      "line": 86,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/network_settings.rs",
+      "line": 90,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/packet_violation_warning.rs",
+      "line": 78,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/packet_violation_warning.rs",
+      "line": 82,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/photo_info_request.rs",
+      "line": 32,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/photo_info_request.rs",
+      "line": 36,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/play_sound.rs",
+      "line": 43,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/play_sound.rs",
+      "line": 47,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/player_action.rs",
+      "line": 157,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/player_action.rs",
+      "line": 161,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/player_armor_damage.rs",
+      "line": 98,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/player_armor_damage.rs",
+      "line": 102,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/player_auth_input.rs",
+      "line": 692,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/player_auth_input.rs",
+      "line": 696,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/player_enchant_options.rs",
+      "line": 193,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/player_enchant_options.rs",
+      "line": 197,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/player_fog.rs",
+      "line": 58,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/player_fog.rs",
+      "line": 62,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/player_hotbar.rs",
+      "line": 85,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/player_hotbar.rs",
+      "line": 89,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/player_list.rs",
+      "line": 185,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/player_list.rs",
+      "line": 189,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/player_location.rs",
+      "line": 93,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/player_location.rs",
+      "line": 97,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/player_skin.rs",
+      "line": 631,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/player_skin.rs",
+      "line": 635,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/refresh_entitlements.rs",
+      "line": 30,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/refresh_entitlements.rs",
+      "line": 34,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/remove_objective.rs",
+      "line": 42,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/remove_objective.rs",
+      "line": 46,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/resource_pack_client_response.rs",
+      "line": 61,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/resource_pack_client_response.rs",
+      "line": 65,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/resource_pack_data_info.rs",
+      "line": 92,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/resource_pack_data_info.rs",
+      "line": 96,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/resource_pack_stack.rs",
+      "line": 94,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/resource_pack_stack.rs",
+      "line": 98,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/resource_packs_info.rs",
+      "line": 112,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/resource_packs_info.rs",
+      "line": 116,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/respawn.rs",
+      "line": 109,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/respawn.rs",
+      "line": 113,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/script_custom_event.rs",
+      "line": 40,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/script_custom_event.rs",
+      "line": 44,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/server_player_post_move_position.rs",
+      "line": 35,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/server_player_post_move_position.rs",
+      "line": 39,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/serverbound_pack_setting_change.rs",
+      "line": 100,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/serverbound_pack_setting_change.rs",
+      "line": 104,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/set_default_game_type.rs",
+      "line": 39,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/set_default_game_type.rs",
+      "line": 43,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/set_difficulty.rs",
+      "line": 79,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/set_difficulty.rs",
+      "line": 83,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/set_entity_data.rs",
+      "line": 75,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/set_entity_data.rs",
+      "line": 79,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/set_player_game_type.rs",
+      "line": 39,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/set_player_game_type.rs",
+      "line": 43,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/set_player_inventory_options.rs",
+      "line": 127,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/set_player_inventory_options.rs",
+      "line": 131,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/set_score.rs",
+      "line": 161,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/set_score.rs",
+      "line": 165,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/set_spawn_position.rs",
+      "line": 95,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/set_spawn_position.rs",
+      "line": 99,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/show_credits.rs",
+      "line": 82,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/show_credits.rs",
+      "line": 86,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/spawn_experience_orb.rs",
+      "line": 49,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/spawn_experience_orb.rs",
+      "line": 53,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/start_game.rs",
+      "line": 365,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/start_game.rs",
+      "line": 369,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/structure_template_data_response.rs",
+      "line": 78,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/structure_template_data_response.rs",
+      "line": 82,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/sub_chunk.rs",
+      "line": 162,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/sub_chunk.rs",
+      "line": 166,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/sub_chunk_request.rs",
+      "line": 58,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/sub_chunk_request.rs",
+      "line": 62,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/take_item_entity.rs",
+      "line": 44,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/take_item_entity.rs",
+      "line": 48,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/toast_request.rs",
+      "line": 44,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/toast_request.rs",
+      "line": 48,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/toggle_crafter_slot_request.rs",
+      "line": 41,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/toggle_crafter_slot_request.rs",
+      "line": 45,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/trim_data.rs",
+      "line": 113,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/trim_data.rs",
+      "line": 117,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/unknown.rs",
+      "line": 76,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/unknown.rs",
+      "line": 80,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/unlocked_recipes.rs",
+      "line": 65,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/unlocked_recipes.rs",
+      "line": 69,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/update_block.rs",
+      "line": 156,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/update_block.rs",
+      "line": 160,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/update_client_input_locks.rs",
+      "line": 39,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/update_client_input_locks.rs",
+      "line": 43,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/update_soft_enum.rs",
+      "line": 216,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/update_soft_enum.rs",
+      "line": 220,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/update_trade.rs",
+      "line": 125,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/update_trade.rs",
+      "line": 129,
+      "name": "as_any_mut",
+      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/advanced_tooltips.rs",
+      "line": 42,
+      "name": "is_player_only",
+      "signature": "fn is_player_only(&self) -> bool",
       "stubType": "default_return",
       "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/advanced_tooltips.rs",
+      "line": 46,
+      "name": "is_bedrock_only",
+      "signature": "fn is_bedrock_only(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/advancements.rs",
+      "line": 41,
+      "name": "is_player_only",
+      "signature": "fn is_player_only(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/advancements.rs",
+      "line": 45,
+      "name": "is_bedrock_only",
+      "signature": "fn is_bedrock_only(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/offhand.rs",
+      "line": 41,
+      "name": "is_player_only",
+      "signature": "fn is_player_only(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/offhand.rs",
+      "line": 45,
+      "name": "is_bedrock_only",
+      "signature": "fn is_bedrock_only(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/options.rs",
+      "line": 50,
+      "name": "bedrock_only",
+      "signature": "pub fn bedrock_only(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/options.rs",
+      "line": 55,
+      "name": "player_only",
+      "signature": "pub fn player_only(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/options.rs",
+      "line": 82,
+      "name": "is_player_only",
+      "signature": "fn is_player_only(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/options.rs",
+      "line": 86,
+      "name": "is_bedrock_only",
+      "signature": "fn is_bedrock_only(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/ping.rs",
+      "line": 42,
+      "name": "is_player_only",
+      "signature": "fn is_player_only(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/ping.rs",
+      "line": 46,
+      "name": "is_bedrock_only",
+      "signature": "fn is_bedrock_only(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/settings.rs",
+      "line": 42,
+      "name": "is_player_only",
+      "signature": "fn is_player_only(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/settings.rs",
+      "line": 46,
+      "name": "is_bedrock_only",
+      "signature": "fn is_bedrock_only(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/statistics.rs",
+      "line": 41,
+      "name": "is_player_only",
+      "signature": "fn is_player_only(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/statistics.rs",
+      "line": 45,
+      "name": "is_bedrock_only",
+      "signature": "fn is_bedrock_only(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/geyser_command.rs",
+      "line": 41,
+      "name": "is_player_only",
+      "signature": "fn is_player_only(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/geyser_command.rs",
+      "line": 46,
+      "name": "is_bedrock_only",
+      "signature": "fn is_bedrock_only(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/source.rs",
+      "line": 70,
+      "name": "is_console",
+      "signature": "fn is_console(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/source.rs",
+      "line": 103,
+      "name": "is_console",
+      "signature": "fn is_console(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/ambient.rs",
+      "line": 58,
+      "name": "can_be_leashed",
+      "signature": "fn can_be_leashed(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/ambient.rs",
+      "line": 128,
+      "name": "can_be_leashed",
+      "signature": "fn can_be_leashed(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/animal.rs",
+      "line": 247,
+      "name": "is_living_entity",
+      "signature": "fn is_living_entity(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/aquatic_animals.rs",
+      "line": 263,
+      "name": "can_be_leashed",
+      "signature": "pub fn can_be_leashed(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/base.rs",
+      "line": 1038,
+      "name": "is_living_entity",
+      "signature": "fn is_living_entity(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/base.rs",
+      "line": 1045,
+      "name": "health",
+      "signature": "fn health(&self) -> f32",
+      "stubType": "default_return",
+      "returnExpr": "0.0",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/base.rs",
+      "line": 1052,
+      "name": "max_health",
+      "signature": "fn max_health(&self) -> f32",
+      "stubType": "default_return",
+      "returnExpr": "0.0",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/base.rs",
+      "line": 1069,
+      "name": "is_tickable",
+      "signature": "fn is_tickable(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/ender_dragon.rs",
+      "line": 158,
+      "name": "can_be_leashed",
+      "signature": "fn can_be_leashed(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/horse_entities.rs",
+      "line": 372,
+      "name": "can_climb",
+      "signature": "pub fn can_climb(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/item.rs",
+      "line": 381,
+      "name": "is_tickable",
+      "signature": "fn is_tickable(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/living.rs",
+      "line": 427,
+      "name": "is_living_entity",
+      "signature": "fn is_living_entity(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/misc_animals.rs",
+      "line": 372,
+      "name": "can_walk_on_lava",
+      "signature": "pub fn can_walk_on_lava(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/mob.rs",
+      "line": 22,
+      "name": "set_leash_holder_bedrock_id",
+      "signature": "fn set_leash_holder_bedrock_id(&self, bedrock_id: i64);  /// Get the Bedrock entity ID of the le",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/mob.rs",
+      "line": 242,
+      "name": "is_living_entity",
+      "signature": "fn is_living_entity(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/piglin.rs",
+      "line": 118,
+      "name": "use_arm_swing_attack",
+      "signature": "pub fn use_arm_swing_attack(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/player.rs",
+      "line": 480,
+      "name": "is_living_entity",
+      "signature": "fn is_living_entity(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/player.rs",
+      "line": 678,
+      "name": "is_living_entity",
+      "signature": "fn is_living_entity(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/raid.rs",
+      "line": 365,
+      "name": "use_arm_swing_attack",
+      "signature": "pub fn use_arm_swing_attack(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/skeleton.rs",
+      "line": 79,
+      "name": "use_arm_swing_attack",
+      "signature": "pub fn use_arm_swing_attack(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/special_animals.rs",
+      "line": 292,
+      "name": "can_be_leashed",
+      "signature": "fn can_be_leashed(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/tameable.rs",
+      "line": 186,
+      "name": "can_be_leashed",
+      "signature": "fn can_be_leashed(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/throwable.rs",
+      "line": 362,
+      "name": "is_tickable",
+      "signature": "fn is_tickable(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/throwable.rs",
+      "line": 548,
+      "name": "is_tickable",
+      "signature": "fn is_tickable(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/vehicle.rs",
+      "line": 17,
+      "name": "vehicle_component",
+      "signature": "fn vehicle_component(&self) -> &dyn VehicleComponentTrait;  /// Get ridden input vector from pla",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/vehicle.rs",
+      "line": 40,
+      "name": "can_climb",
+      "signature": "fn can_climb(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/villager.rs",
+      "line": 342,
+      "name": "can_be_leashed",
+      "signature": "fn can_be_leashed(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/warden.rs",
+      "line": 191,
+      "name": "can_be_leashed",
+      "signature": "fn can_be_leashed(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/water.rs",
+      "line": 75,
+      "name": "can_be_leashed",
+      "signature": "fn can_be_leashed(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/water.rs",
+      "line": 145,
+      "name": "can_be_leashed",
+      "signature": "fn can_be_leashed(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/water.rs",
+      "line": 303,
+      "name": "can_be_leashed",
+      "signature": "fn can_be_leashed(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/water.rs",
+      "line": 373,
+      "name": "can_be_leashed",
+      "signature": "fn can_be_leashed(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/water.rs",
+      "line": 519,
+      "name": "can_be_leashed",
+      "signature": "fn can_be_leashed(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/zoglin.rs",
+      "line": 91,
+      "name": "can_be_leashed",
+      "signature": "pub fn can_be_leashed(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/zoglin.rs",
+      "line": 101,
+      "name": "use_arm_swing_attack",
+      "signature": "pub fn use_arm_swing_attack(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/zoglin.rs",
+      "line": 120,
+      "name": "can_be_leashed",
+      "signature": "fn can_be_leashed(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/zombie.rs",
+      "line": 105,
+      "name": "use_arm_swing_attack",
+      "signature": "pub fn use_arm_swing_attack(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/type/living/ambient_entity.rs",
+      "line": 53,
+      "name": "can_be_leashed",
+      "signature": "fn can_be_leashed(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/r#type/leashable.rs",
+      "line": 11,
+      "name": "set_leash_holder_bedrock_id",
+      "signature": "fn set_leash_holder_bedrock_id(&mut self, bedrock_id: i64);  fn leash_holder_bedrock_id(&self) -",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/inventory.rs",
+      "line": 320,
+      "name": "should_confirm_container_close",
+      "signature": "pub fn should_confirm_container_close(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/player_inventory.rs",
+      "line": 190,
+      "name": "should_confirm_container_close",
+      "signature": "pub fn should_confirm_container_close(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/player_inventory.rs",
+      "line": 195,
+      "name": "java_id",
+      "signature": "pub fn java_id(&self) -> i32",
+      "stubType": "default_return",
+      "returnExpr": "0",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/recipe.rs",
+      "line": 116,
+      "name": "is_shaped",
+      "signature": "fn is_shaped(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/recipe.rs",
+      "line": 147,
+      "name": "is_shaped",
+      "signature": "fn is_shaped(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/types.rs",
+      "line": 82,
+      "name": "ignore_damage",
+      "signature": "pub fn ignore_damage(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/types.rs",
+      "line": 197,
+      "name": "ignore_damage",
+      "signature": "pub fn ignore_damage(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/types.rs",
+      "line": 238,
+      "name": "ignore_damage",
+      "signature": "pub fn ignore_damage(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/types.rs",
+      "line": 246,
+      "name": "java_identifier",
+      "signature": "fn java_identifier(&self) -> &str;  /// Get the Java ID fn java_id(&self) -> Option<i32>;  /// S",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/types.rs",
+      "line": 308,
+      "name": "ignore_damage",
+      "signature": "fn ignore_damage(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/geyser_java_block_state.rs",
+      "line": 60,
+      "name": "pick_item",
+      "signature": "fn pick_item(&self) -> Option<&str>",
+      "stubType": "default_return",
+      "returnExpr": "None",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/geyser_java_block_state.rs",
+      "line": 68,
+      "name": "has_block_entity",
+      "signature": "fn has_block_entity(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/geyser_java_block_state.rs",
+      "line": 144,
+      "name": "pick_item",
+      "signature": "pub fn pick_item(&mut self, _pick_item: Option<String>) -> &mut Self",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/text/legacy_hover.rs",
+      "line": 81,
+      "name": "serialize_show_item",
+      "signature": "pub fn serialize_show_item(&self, _input: &ShowItem) -> String",
+      "stubType": "default_return",
+      "returnExpr": "String::new()",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/text/legacy_hover.rs",
+      "line": 86,
+      "name": "serialize_show_entity",
+      "signature": "pub fn serialize_show_entity(&self, _input: &ShowEntity) -> String",
+      "stubType": "default_return",
+      "returnExpr": "String::new()",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/inventory/base.rs",
+      "line": 39,
+      "name": "size",
+      "signature": "fn size(&self) -> usize;  /// Get the grid size for crafting (-1 if not a crafting inventory) fn",
+      "stubType": "default_return",
+      "returnExpr": "-1",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/inventory/base.rs",
+      "line": 47,
+      "name": "requires_opening_delay",
+      "signature": "fn requires_opening_delay(&self, _session: &GeyserSession, _inventory: &Inventory) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/inventory/base.rs",
+      "line": 70,
+      "name": "prepare_inventory",
+      "signature": "fn prepare_inventory(&self, session: &GeyserSession, inventory: &mut Inventory) -> bool;  /// Op",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/inventory/base.rs",
+      "line": 138,
+      "name": "prepare_inventory",
+      "signature": "fn prepare_inventory(&self, _session: &GeyserSession, _inventory: &mut Inventory) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/inventory/base.rs",
+      "line": 599,
+      "name": "prepare_inventory",
+      "signature": "fn prepare_inventory(&self, _session: &GeyserSession, _inventory: &mut Inventory) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/inventory/mount.rs",
+      "line": 161,
+      "name": "prepare_inventory",
+      "signature": "fn prepare_inventory(&self, _session: &GeyserSession, _inventory: &mut Inventory) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/block/entity/annotation.rs",
+      "line": 170,
+      "name": "requires_block_state",
+      "signature": "fn requires_block_state(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/mod.rs",
+      "line": 27,
+      "name": "translate",
+      "signature": "fn translate(&self, session: &GeyserSession, packet: P);  /// Whether this translator should exe",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/protocol/bedrock/command_request.rs",
+      "line": 122,
+      "name": "is_console",
+      "signature": "fn is_console(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/protocol/packet_translator.rs",
+      "line": 18,
+      "name": "translate",
+      "signature": "fn translate(&self, session: &mut GeyserSession, packet: &T);  /// Determines if this packet sho",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-protocol-java/src/data/chunk/palette.rs",
+      "line": 73,
+      "name": "size",
+      "signature": "pub fn size(&self) -> usize",
+      "stubType": "default_return",
+      "returnExpr": "1",
       "severity": "low"
     },
     {
@@ -102,2479 +2622,13 @@
       "severity": "high"
     },
     {
-      "file": "crates/geyserite-protocol-java/src/data/chunk/palette.rs",
-      "line": 73,
-      "name": "size",
-      "signature": "pub fn size(&self) -> usize",
-      "stubType": "default_return",
-      "returnExpr": "1",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock/nbtx/src/de.rs",
-      "line": 564,
-      "name": "is_human_readable",
-      "signature": "fn is_human_readable(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "false",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/bedrock/server/src/server/mod.rs",
-      "line": 30,
-      "name": "accept",
-      "signature": "pub async fn accept(&mut self) -> Result<(), LoginError>",
-      "stubType": "panic_unimplemented",
-      "returnExpr": "todo!()",
-      "severity": "high"
-    },
-    {
-      "file": "crates/bedrock/addon/src/behavior/mod.rs",
-      "line": 172,
-      "name": "export",
-      "signature": "fn export(_path: impl AsRef<Path>) -> Result<Self, AddonError> where Self: Sized,",
-      "stubType": "panic_unimplemented",
-      "returnExpr": "unimplemented!()",
-      "severity": "high"
-    },
-    {
-      "file": "crates/bedrock/addon/src/behavior/mod.rs",
-      "line": 179,
-      "name": "merge",
-      "signature": "fn merge(_addons: Vec<Self>) -> Self where Self: Sized,",
-      "stubType": "panic_unimplemented",
-      "returnExpr": "unimplemented!()",
-      "severity": "high"
-    },
-    {
-      "file": "crates/bedrock/addon/src/resource/mod.rs",
-      "line": 44,
-      "name": "export",
-      "signature": "fn export(_path: impl AsRef<Path>) -> Result<Self, AddonError> where Self: Sized,",
-      "stubType": "panic_unimplemented",
-      "returnExpr": "unimplemented!()",
-      "severity": "high"
-    },
-    {
-      "file": "crates/bedrock/addon/src/resource/mod.rs",
-      "line": 51,
-      "name": "merge",
-      "signature": "fn merge(_addons: Vec<Self>) -> Self where Self: Sized,",
-      "stubType": "panic_unimplemented",
-      "returnExpr": "unimplemented!()",
-      "severity": "high"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/take_item_entity.rs",
-      "line": 44,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/take_item_entity.rs",
-      "line": 48,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/level_event_generic.rs",
-      "line": 63,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/level_event_generic.rs",
-      "line": 67,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/set_difficulty.rs",
-      "line": 79,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/set_difficulty.rs",
-      "line": 83,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/available_commands.rs",
-      "line": 169,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/available_commands.rs",
-      "line": 173,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/unlocked_recipes.rs",
-      "line": 65,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/unlocked_recipes.rs",
-      "line": 69,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/add_player.rs",
-      "line": 186,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/add_player.rs",
-      "line": 190,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/player_fog.rs",
-      "line": 58,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/player_fog.rs",
-      "line": 62,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/level_event.rs",
-      "line": 40,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/level_event.rs",
-      "line": 44,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/agent_animation.rs",
-      "line": 37,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/agent_animation.rs",
-      "line": 41,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/block_entity_data.rs",
-      "line": 61,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/block_entity_data.rs",
-      "line": 65,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/emote_list.rs",
-      "line": 60,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/emote_list.rs",
-      "line": 64,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/add_entity.rs",
-      "line": 221,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/add_entity.rs",
-      "line": 225,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/toast_request.rs",
-      "line": 44,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/toast_request.rs",
-      "line": 48,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/sub_chunk.rs",
-      "line": 162,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/sub_chunk.rs",
-      "line": 166,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/player_enchant_options.rs",
-      "line": 193,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/player_enchant_options.rs",
-      "line": 197,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/respawn.rs",
-      "line": 109,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/respawn.rs",
-      "line": 113,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/trim_data.rs",
-      "line": 113,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/trim_data.rs",
-      "line": 117,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/inventory_transaction.rs",
-      "line": 595,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/inventory_transaction.rs",
-      "line": 599,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/mob_equipment.rs",
-      "line": 79,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/mob_equipment.rs",
-      "line": 83,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/script_custom_event.rs",
-      "line": 40,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/script_custom_event.rs",
-      "line": 44,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/crafting_data.rs",
-      "line": 310,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/crafting_data.rs",
-      "line": 314,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/update_client_input_locks.rs",
-      "line": 39,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/update_client_input_locks.rs",
-      "line": 43,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/mob_armor_equipment.rs",
-      "line": 93,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/mob_armor_equipment.rs",
-      "line": 97,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/update_trade.rs",
-      "line": 125,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/update_trade.rs",
-      "line": 129,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/inventory_slot.rs",
-      "line": 92,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/inventory_slot.rs",
-      "line": 96,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/set_entity_data.rs",
-      "line": 75,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/set_entity_data.rs",
-      "line": 79,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/clientbound_map_item_data.rs",
-      "line": 138,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/clientbound_map_item_data.rs",
-      "line": 142,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/refresh_entitlements.rs",
-      "line": 30,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/refresh_entitlements.rs",
-      "line": 34,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/clientbound_close_form.rs",
-      "line": 32,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/clientbound_close_form.rs",
-      "line": 36,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/level_sound_event.rs",
-      "line": 61,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/level_sound_event.rs",
-      "line": 65,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/resource_pack_data_info.rs",
-      "line": 92,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/resource_pack_data_info.rs",
-      "line": 96,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/server_player_post_move_position.rs",
-      "line": 35,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/server_player_post_move_position.rs",
-      "line": 39,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/biome_definition_list.rs",
-      "line": 82,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/biome_definition_list.rs",
-      "line": 86,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/set_spawn_position.rs",
-      "line": 95,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/set_spawn_position.rs",
-      "line": 99,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/item_stack_response.rs",
-      "line": 180,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/item_stack_response.rs",
-      "line": 184,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/player_action.rs",
-      "line": 157,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/player_action.rs",
-      "line": 161,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/emote.rs",
-      "line": 119,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/emote.rs",
-      "line": 123,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/toggle_crafter_slot_request.rs",
-      "line": 41,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/toggle_crafter_slot_request.rs",
-      "line": 45,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/sub_chunk_request.rs",
-      "line": 58,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/sub_chunk_request.rs",
-      "line": 62,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/container_registry_cleanup.rs",
-      "line": 55,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/container_registry_cleanup.rs",
-      "line": 59,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/player_skin.rs",
-      "line": 631,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/player_skin.rs",
-      "line": 635,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/start_game.rs",
-      "line": 365,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/start_game.rs",
-      "line": 369,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/set_default_game_type.rs",
-      "line": 39,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/set_default_game_type.rs",
-      "line": 43,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/available_entity_identifiers.rs",
-      "line": 55,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/available_entity_identifiers.rs",
-      "line": 59,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/animate.rs",
-      "line": 154,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/animate.rs",
-      "line": 158,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/camera_presets.rs",
-      "line": 171,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/camera_presets.rs",
-      "line": 175,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/resource_pack_stack.rs",
-      "line": 94,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/resource_pack_stack.rs",
-      "line": 98,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/structure_template_data_response.rs",
-      "line": 78,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/structure_template_data_response.rs",
-      "line": 82,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/show_credits.rs",
-      "line": 82,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/show_credits.rs",
-      "line": 86,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/add_item_entity.rs",
-      "line": 74,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/add_item_entity.rs",
-      "line": 78,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/level_chunk.rs",
-      "line": 89,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/level_chunk.rs",
-      "line": 93,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/event.rs",
-      "line": 272,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/event.rs",
-      "line": 276,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/game_rules_changed.rs",
-      "line": 129,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/game_rules_changed.rs",
-      "line": 133,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/network_settings.rs",
-      "line": 86,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/network_settings.rs",
-      "line": 90,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/level_sound_event1.rs",
-      "line": 72,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/level_sound_event1.rs",
-      "line": 76,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/camera_instruction.rs",
-      "line": 272,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/camera_instruction.rs",
-      "line": 276,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/unknown.rs",
-      "line": 76,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/unknown.rs",
-      "line": 80,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/animate_entity.rs",
-      "line": 60,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/animate_entity.rs",
-      "line": 64,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/player_auth_input.rs",
-      "line": 692,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/player_auth_input.rs",
-      "line": 696,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/lectern_update.rs",
-      "line": 67,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/lectern_update.rs",
-      "line": 71,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/block_event.rs",
-      "line": 53,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/block_event.rs",
-      "line": 57,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/update_soft_enum.rs",
-      "line": 216,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/update_soft_enum.rs",
-      "line": 220,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/serverbound_pack_setting_change.rs",
-      "line": 100,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/serverbound_pack_setting_change.rs",
-      "line": 104,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/level_sound_event2.rs",
-      "line": 79,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/level_sound_event2.rs",
-      "line": 83,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/login.rs",
-      "line": 69,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/login.rs",
-      "line": 73,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/network_chunk_publisher_update.rs",
-      "line": 72,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/network_chunk_publisher_update.rs",
-      "line": 76,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/filter_text.rs",
-      "line": 38,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/filter_text.rs",
-      "line": 42,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/set_player_inventory_options.rs",
-      "line": 127,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/set_player_inventory_options.rs",
-      "line": 131,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/item_component.rs",
-      "line": 121,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/item_component.rs",
-      "line": 125,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/change_dimension.rs",
-      "line": 95,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/change_dimension.rs",
-      "line": 99,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/resource_pack_client_response.rs",
-      "line": 61,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/resource_pack_client_response.rs",
-      "line": 65,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/update_block.rs",
-      "line": 156,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/update_block.rs",
-      "line": 160,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/container_open.rs",
-      "line": 183,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/container_open.rs",
-      "line": 187,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/player_list.rs",
-      "line": 185,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/player_list.rs",
-      "line": 189,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/player_hotbar.rs",
-      "line": 85,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/player_hotbar.rs",
-      "line": 89,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/photo_info_request.rs",
-      "line": 32,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/photo_info_request.rs",
-      "line": 36,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/dimension_data.rs",
-      "line": 85,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/dimension_data.rs",
-      "line": 89,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/clientbound_debug_renderer.rs",
-      "line": 80,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/clientbound_debug_renderer.rs",
-      "line": 84,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/container_close.rs",
-      "line": 83,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/container_close.rs",
-      "line": 87,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/inventory_content.rs",
-      "line": 459,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/inventory_content.rs",
-      "line": 463,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/set_score.rs",
-      "line": 161,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/set_score.rs",
-      "line": 165,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/player_location.rs",
-      "line": 93,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/player_location.rs",
-      "line": 97,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/set_player_game_type.rs",
-      "line": 39,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/set_player_game_type.rs",
-      "line": 43,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/modal_form_response.rs",
-      "line": 69,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/modal_form_response.rs",
-      "line": 73,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/player_armor_damage.rs",
-      "line": 98,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/player_armor_damage.rs",
-      "line": 102,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/spawn_experience_orb.rs",
-      "line": 49,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/spawn_experience_orb.rs",
-      "line": 53,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/resource_packs_info.rs",
-      "line": 112,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/resource_packs_info.rs",
-      "line": 116,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/boss_event.rs",
-      "line": 163,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/boss_event.rs",
-      "line": 167,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/play_sound.rs",
-      "line": 43,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/play_sound.rs",
-      "line": 47,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/item_stack_request.rs",
-      "line": 786,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/item_stack_request.rs",
-      "line": 790,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/disconnect.rs",
-      "line": 241,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/disconnect.rs",
-      "line": 245,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/client_cheat_ability.rs",
-      "line": 80,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/client_cheat_ability.rs",
-      "line": 84,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/remove_objective.rs",
-      "line": 42,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/remove_objective.rs",
-      "line": 46,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/creative_content.rs",
-      "line": 232,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/creative_content.rs",
-      "line": 236,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/packet_violation_warning.rs",
-      "line": 78,
-      "name": "as_any",
-      "signature": "fn as_any(&self) -> &dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/packet_violation_warning.rs",
-      "line": 82,
-      "name": "as_any_mut",
-      "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/animal.rs",
-      "line": 247,
-      "name": "is_living_entity",
-      "signature": "fn is_living_entity(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/vehicle.rs",
-      "line": 17,
-      "name": "vehicle_component",
-      "signature": "fn vehicle_component(&self) -> &dyn VehicleComponentTrait;  /// Get ridden input vector from pla",
-      "stubType": "default_return",
-      "returnExpr": "false",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/vehicle.rs",
-      "line": 40,
-      "name": "can_climb",
-      "signature": "fn can_climb(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/ambient.rs",
-      "line": 58,
-      "name": "can_be_leashed",
-      "signature": "fn can_be_leashed(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "false",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/ambient.rs",
-      "line": 128,
-      "name": "can_be_leashed",
-      "signature": "fn can_be_leashed(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "false",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/tameable.rs",
-      "line": 186,
-      "name": "can_be_leashed",
-      "signature": "fn can_be_leashed(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/living.rs",
-      "line": 427,
-      "name": "is_living_entity",
-      "signature": "fn is_living_entity(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/skeleton.rs",
-      "line": 79,
-      "name": "use_arm_swing_attack",
-      "signature": "pub fn use_arm_swing_attack(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/aquatic_animals.rs",
-      "line": 263,
-      "name": "can_be_leashed",
-      "signature": "pub fn can_be_leashed(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "false",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/mob.rs",
+      "file": "crates/geyserite-protocol-java/src/registry.rs",
       "line": 22,
-      "name": "set_leash_holder_bedrock_id",
-      "signature": "fn set_leash_holder_bedrock_id(&self, bedrock_id: i64);  /// Get the Bedrock entity ID of the le",
+      "name": "serialize",
+      "signature": "fn serialize(&self, buf: &mut BytesMut);  /// Deserialize the packet from bytes fn deserialize(b",
       "stubType": "default_return",
       "returnExpr": "true",
       "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/mob.rs",
-      "line": 242,
-      "name": "is_living_entity",
-      "signature": "fn is_living_entity(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/throwable.rs",
-      "line": 362,
-      "name": "is_tickable",
-      "signature": "fn is_tickable(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/throwable.rs",
-      "line": 548,
-      "name": "is_tickable",
-      "signature": "fn is_tickable(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/water.rs",
-      "line": 75,
-      "name": "can_be_leashed",
-      "signature": "fn can_be_leashed(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "false",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/water.rs",
-      "line": 145,
-      "name": "can_be_leashed",
-      "signature": "fn can_be_leashed(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "false",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/water.rs",
-      "line": 303,
-      "name": "can_be_leashed",
-      "signature": "fn can_be_leashed(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "false",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/water.rs",
-      "line": 373,
-      "name": "can_be_leashed",
-      "signature": "fn can_be_leashed(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "false",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/water.rs",
-      "line": 519,
-      "name": "can_be_leashed",
-      "signature": "fn can_be_leashed(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/horse_entities.rs",
-      "line": 372,
-      "name": "can_climb",
-      "signature": "pub fn can_climb(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "false",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/special_animals.rs",
-      "line": 292,
-      "name": "can_be_leashed",
-      "signature": "fn can_be_leashed(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/base.rs",
-      "line": 1038,
-      "name": "is_living_entity",
-      "signature": "fn is_living_entity(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "false",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/base.rs",
-      "line": 1045,
-      "name": "health",
-      "signature": "fn health(&self) -> f32",
-      "stubType": "default_return",
-      "returnExpr": "0.0",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/base.rs",
-      "line": 1052,
-      "name": "max_health",
-      "signature": "fn max_health(&self) -> f32",
-      "stubType": "default_return",
-      "returnExpr": "0.0",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/base.rs",
-      "line": 1069,
-      "name": "is_tickable",
-      "signature": "fn is_tickable(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "false",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/ender_dragon.rs",
-      "line": 158,
-      "name": "can_be_leashed",
-      "signature": "fn can_be_leashed(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "false",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/misc_animals.rs",
-      "line": 372,
-      "name": "can_walk_on_lava",
-      "signature": "pub fn can_walk_on_lava(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/item.rs",
-      "line": 381,
-      "name": "is_tickable",
-      "signature": "fn is_tickable(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/warden.rs",
-      "line": 191,
-      "name": "can_be_leashed",
-      "signature": "fn can_be_leashed(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "false",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/zombie.rs",
-      "line": 105,
-      "name": "use_arm_swing_attack",
-      "signature": "pub fn use_arm_swing_attack(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/piglin.rs",
-      "line": 118,
-      "name": "use_arm_swing_attack",
-      "signature": "pub fn use_arm_swing_attack(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/raid.rs",
-      "line": 365,
-      "name": "use_arm_swing_attack",
-      "signature": "pub fn use_arm_swing_attack(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/villager.rs",
-      "line": 342,
-      "name": "can_be_leashed",
-      "signature": "fn can_be_leashed(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "false",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/zoglin.rs",
-      "line": 91,
-      "name": "can_be_leashed",
-      "signature": "pub fn can_be_leashed(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/zoglin.rs",
-      "line": 101,
-      "name": "use_arm_swing_attack",
-      "signature": "pub fn use_arm_swing_attack(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/zoglin.rs",
-      "line": 120,
-      "name": "can_be_leashed",
-      "signature": "fn can_be_leashed(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/player.rs",
-      "line": 480,
-      "name": "is_living_entity",
-      "signature": "fn is_living_entity(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/player.rs",
-      "line": 678,
-      "name": "is_living_entity",
-      "signature": "fn is_living_entity(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/protocol/bedrock/command_request.rs",
-      "line": 122,
-      "name": "is_console",
-      "signature": "fn is_console(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "false",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/mod.rs",
-      "line": 26,
-      "name": "translate",
-      "signature": "fn translate(&self, session: &GeyserSession, packet: P);  /// Whether this translator should exe",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/inventory/base.rs",
-      "line": 39,
-      "name": "size",
-      "signature": "fn size(&self) -> usize;  /// Get the grid size for crafting (-1 if not a crafting inventory) fn",
-      "stubType": "default_return",
-      "returnExpr": "-1",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/inventory/base.rs",
-      "line": 47,
-      "name": "requires_opening_delay",
-      "signature": "fn requires_opening_delay(&self, _session: &GeyserSession, _inventory: &Inventory) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "false",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/inventory/base.rs",
-      "line": 70,
-      "name": "prepare_inventory",
-      "signature": "fn prepare_inventory(&self, session: &GeyserSession, inventory: &mut Inventory) -> bool;  /// Op",
-      "stubType": "default_return",
-      "returnExpr": "false",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/inventory/base.rs",
-      "line": 138,
-      "name": "prepare_inventory",
-      "signature": "fn prepare_inventory(&self, _session: &GeyserSession, _inventory: &mut Inventory) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/inventory/base.rs",
-      "line": 599,
-      "name": "prepare_inventory",
-      "signature": "fn prepare_inventory(&self, _session: &GeyserSession, _inventory: &mut Inventory) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/inventory/mount.rs",
-      "line": 161,
-      "name": "prepare_inventory",
-      "signature": "fn prepare_inventory(&self, _session: &GeyserSession, _inventory: &mut Inventory) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/level/block/entity/annotation.rs",
-      "line": 170,
-      "name": "requires_block_state",
-      "signature": "fn requires_block_state(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/types.rs",
-      "line": 82,
-      "name": "ignore_damage",
-      "signature": "pub fn ignore_damage(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "false",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/types.rs",
-      "line": 197,
-      "name": "ignore_damage",
-      "signature": "pub fn ignore_damage(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/types.rs",
-      "line": 238,
-      "name": "ignore_damage",
-      "signature": "pub fn ignore_damage(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/types.rs",
-      "line": 246,
-      "name": "java_identifier",
-      "signature": "fn java_identifier(&self) -> &str;  /// Get the Java ID fn java_id(&self) -> Option<i32>;  /// S",
-      "stubType": "default_return",
-      "returnExpr": "false",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/types.rs",
-      "line": 308,
-      "name": "ignore_damage",
-      "signature": "fn ignore_damage(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/inventory/inventory.rs",
-      "line": 320,
-      "name": "should_confirm_container_close",
-      "signature": "pub fn should_confirm_container_close(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/inventory/recipe.rs",
-      "line": 116,
-      "name": "is_shaped",
-      "signature": "fn is_shaped(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/inventory/recipe.rs",
-      "line": 147,
-      "name": "is_shaped",
-      "signature": "fn is_shaped(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "false",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/inventory/player_inventory.rs",
-      "line": 190,
-      "name": "should_confirm_container_close",
-      "signature": "pub fn should_confirm_container_close(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "false",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/inventory/player_inventory.rs",
-      "line": 195,
-      "name": "java_id",
-      "signature": "pub fn java_id(&self) -> i32",
-      "stubType": "default_return",
-      "returnExpr": "0",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/geyser_command.rs",
-      "line": 41,
-      "name": "is_player_only",
-      "signature": "fn is_player_only(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "false",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/geyser_command.rs",
-      "line": 46,
-      "name": "is_bedrock_only",
-      "signature": "fn is_bedrock_only(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "false",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/source.rs",
-      "line": 70,
-      "name": "is_console",
-      "signature": "fn is_console(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/source.rs",
-      "line": 103,
-      "name": "is_console",
-      "signature": "fn is_console(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "false",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/defaults/advancements.rs",
-      "line": 41,
-      "name": "is_player_only",
-      "signature": "fn is_player_only(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/defaults/advancements.rs",
-      "line": 45,
-      "name": "is_bedrock_only",
-      "signature": "fn is_bedrock_only(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/defaults/advanced_tooltips.rs",
-      "line": 42,
-      "name": "is_player_only",
-      "signature": "fn is_player_only(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/defaults/advanced_tooltips.rs",
-      "line": 46,
-      "name": "is_bedrock_only",
-      "signature": "fn is_bedrock_only(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/defaults/options.rs",
-      "line": 50,
-      "name": "bedrock_only",
-      "signature": "pub fn bedrock_only(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/defaults/options.rs",
-      "line": 55,
-      "name": "player_only",
-      "signature": "pub fn player_only(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/defaults/options.rs",
-      "line": 82,
-      "name": "is_player_only",
-      "signature": "fn is_player_only(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/defaults/options.rs",
-      "line": 86,
-      "name": "is_bedrock_only",
-      "signature": "fn is_bedrock_only(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/defaults/offhand.rs",
-      "line": 41,
-      "name": "is_player_only",
-      "signature": "fn is_player_only(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/defaults/offhand.rs",
-      "line": 45,
-      "name": "is_bedrock_only",
-      "signature": "fn is_bedrock_only(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/defaults/ping.rs",
-      "line": 42,
-      "name": "is_player_only",
-      "signature": "fn is_player_only(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/defaults/ping.rs",
-      "line": 46,
-      "name": "is_bedrock_only",
-      "signature": "fn is_bedrock_only(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/defaults/statistics.rs",
-      "line": 41,
-      "name": "is_player_only",
-      "signature": "fn is_player_only(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/defaults/statistics.rs",
-      "line": 45,
-      "name": "is_bedrock_only",
-      "signature": "fn is_bedrock_only(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/defaults/settings.rs",
-      "line": 42,
-      "name": "is_player_only",
-      "signature": "fn is_player_only(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/defaults/settings.rs",
-      "line": 46,
-      "name": "is_bedrock_only",
-      "signature": "fn is_bedrock_only(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/text/legacy_hover.rs",
-      "line": 81,
-      "name": "serialize_show_item",
-      "signature": "pub fn serialize_show_item(&self, _input: &ShowItem) -> String",
-      "stubType": "default_return",
-      "returnExpr": "String::new()",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/text/legacy_hover.rs",
-      "line": 86,
-      "name": "serialize_show_entity",
-      "signature": "pub fn serialize_show_entity(&self, _input: &ShowEntity) -> String",
-      "stubType": "default_return",
-      "returnExpr": "String::new()",
-      "severity": "high"
     }
   ]
 }

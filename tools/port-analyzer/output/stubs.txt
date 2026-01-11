@@ -1,26 +1,26 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-10T14:22:40.404Z
+Generated: 2026-01-11T12:22:21.641Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     285
+Total stub functions:     291
   - Empty bodies:         0
-  - Default returns:      271
+  - Default returns:      277
   - panic!/todo!:         14
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:                16
-  🟡 Medium:              29
-  🟢 Low:                 240
+  🔴 High:                17
+  🟡 Medium:              31
+  🟢 Low:                 243
 
 ================================================================================
-🔴 HIGH SEVERITY (16 stubs)
+🔴 HIGH SEVERITY (17 stubs)
 ================================================================================
 
 📁 crates/bedrock/addon/src/behavior/mod.rs
@@ -33,6 +33,9 @@ BY SEVERITY:
 
 📁 crates/bedrock/server/src/server/mod.rs
    L  30 fn accept() → PANIC/TODO
+
+📁 crates/geyserite-core/src/level/block/geyser_java_block_state.rs
+   L  60 fn pick_item() → RETURNS None
 
 📁 crates/geyserite-core/src/text/legacy_hover.rs
    L  81 fn serialize_show_item() → RETURNS String::new()
@@ -50,7 +53,7 @@ BY SEVERITY:
    L8834 fn serialize() → PANIC/TODO
 
 ================================================================================
-🟡 MEDIUM SEVERITY (29 stubs)
+🟡 MEDIUM SEVERITY (31 stubs)
 ================================================================================
 
 📁 crates/bedrock/nbtx/src/de.rs
@@ -82,6 +85,9 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/entity/horse_entities.rs
    L 372 fn can_climb() → RETURNS false
 
+📁 crates/geyserite-core/src/entity/type/living/ambient_entity.rs
+   L  53 fn can_be_leashed() → RETURNS false
+
 📁 crates/geyserite-core/src/entity/vehicle.rs
    L  17 fn vehicle_component() → RETURNS false
 
@@ -108,6 +114,9 @@ BY SEVERITY:
    L  82 fn ignore_damage() → RETURNS false
    L 246 fn java_identifier() → RETURNS false
 
+📁 crates/geyserite-core/src/level/block/geyser_java_block_state.rs
+   L  68 fn has_block_entity() → RETURNS false
+
 📁 crates/geyserite-core/src/translator/inventory/base.rs
    L  39 fn size() → RETURNS -1
    L  47 fn requires_opening_delay() → RETURNS false
@@ -117,7 +126,7 @@ BY SEVERITY:
    L 122 fn is_console() → RETURNS false
 
 ================================================================================
-🟢 LOW SEVERITY (240 stubs)
+🟢 LOW SEVERITY (243 stubs)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/src/packet/add_entity.rs
@@ -556,6 +565,9 @@ BY SEVERITY:
    L 480 fn is_living_entity() → RETURNS true
    L 678 fn is_living_entity() → RETURNS true
 
+📁 crates/geyserite-core/src/entity/r#type/leashable.rs
+   L  11 fn set_leash_holder_bedrock_id() → RETURNS true
+
 📁 crates/geyserite-core/src/entity/raid.rs
    L 365 fn use_arm_swing_attack() → RETURNS true
 
@@ -597,6 +609,9 @@ BY SEVERITY:
    L 238 fn ignore_damage() → RETURNS true
    L 308 fn ignore_damage() → RETURNS true
 
+📁 crates/geyserite-core/src/level/block/geyser_java_block_state.rs
+   L 144 fn pick_item() → RETURNS self
+
 📁 crates/geyserite-core/src/translator/inventory/base.rs
    L 138 fn prepare_inventory() → RETURNS true
    L 599 fn prepare_inventory() → RETURNS true
@@ -608,7 +623,10 @@ BY SEVERITY:
    L 170 fn requires_block_state() → RETURNS true
 
 📁 crates/geyserite-core/src/translator/mod.rs
-   L  26 fn translate() → RETURNS true
+   L  27 fn translate() → RETURNS true
+
+📁 crates/geyserite-core/src/translator/protocol/packet_translator.rs
+   L  18 fn translate() → RETURNS true
 
 📁 crates/geyserite-protocol-java/src/data/chunk/palette.rs
    L  73 fn size() → RETURNS 1

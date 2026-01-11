@@ -13,8 +13,12 @@ pub mod custom;
 pub mod custom_mapping_data;
 pub mod enchantment_component;
 pub mod exception;
+pub mod geyser_custom_item_data;
+pub mod geyser_custom_item_options;
+pub mod geyser_non_vanilla_custom_item_data;
 pub mod hashing;
 pub mod rarity;
+pub mod r#type;
 pub mod types;
 
 pub use builder::{BedrockItemBuilder, NbtBuilderValue};
@@ -25,7 +29,11 @@ pub use custom::{
 pub use custom_mapping_data::GeyserCustomMappingData;
 pub use enchantment_component::EnchantmentComponent;
 pub use exception::InvalidCustomMappingsFileException;
+pub use geyser_custom_item_data::GeyserCustomItemData;
+pub use geyser_custom_item_options::GeyserCustomItemOptions;
+pub use geyser_non_vanilla_custom_item_data::GeyserNonVanillaCustomItemData;
 pub use hashing::FireworkExplosionShape;
+pub use r#type::BedrockRequiresTagItem;
 pub use rarity::Rarity;
 pub use types::{
     ArmorItem, ArmorSlot, ArrowItem, AxolotlBucketItem, BlockItem, BlockToItemMap, BoatItem, Item,

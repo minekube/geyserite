@@ -28,7 +28,8 @@ impl PacketTranslator<ClientboundTransferPacket> for JavaTransferPacketTranslato
         );
 
         // Fire ServerTransferEvent to allow extensions to modify the transfer destination
-        let event = ServerTransferEvent::new(Some(session.uuid()), packet.host.clone(), packet.port);
+        // TODO: Update to use proper connection once GeyserSession implements GeyserConnection
+        let event = ServerTransferEvent::new_simple(packet.host.clone(), packet.port);
 
         // Fire the event through the event bus
         if let Some(geyser) = Geyser::try_instance() {
