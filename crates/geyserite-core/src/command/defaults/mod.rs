@@ -13,6 +13,7 @@ mod options;
 mod ping;
 mod settings;
 mod statistics;
+mod stop;
 mod version;
 
 pub use advanced_tooltips::AdvancedTooltipsCommand;
@@ -25,4 +26,5 @@ pub use options::CustomOptionsCommand;
 pub use ping::PingCommand;
 pub use settings::SettingsCommand;
 pub use statistics::StatisticsCommand;
+pub use stop::StopCommand;
 pub use version::VersionCommand;
