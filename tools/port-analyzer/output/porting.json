@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-10T18:55:32.611Z",
+  "generated": "2026-01-10T18:59:24.385Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 444,
-    "javaFilesMissing": 188
+    "javaFilesPorted": 445,
+    "javaFilesMissing": 187
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -2239,13 +2239,6 @@
     {
       "javaFile": "SkullResourcePackManager",
       "javaPath": "core/src/main/java/org/geysermc/geyser/pack/SkullResourcePackManager.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "SolidCollision",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/collision/SolidCollision.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -5251,6 +5244,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/SnowGolemEntity.java",
       "rustFile": "golem",
       "rustPath": "crates/geyserite-core/src/entity/golem.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "SolidCollision",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/collision/SolidCollision.java",
+      "rustFile": "solid_collision",
+      "rustPath": "crates/geyserite-core/src/translator/collision/solid_collision.rs",
       "ported": true
     },
     {

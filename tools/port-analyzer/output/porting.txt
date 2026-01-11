@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-10T18:55:32.603Z
+Generated: 2026-01-10T18:59:24.381Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   444 (70%)
-  - No Rust port found:   188
+  - With Rust port ref:   445 (70%)
+  - No Rust port found:   187
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,7 +219,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (188):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (187):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
@@ -454,7 +454,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - MinecraftTranslationRegistry.java
   📁 core/src/main/java/org/geysermc/geyser/translator/collision/
      - ScaffoldingCollision.java
-     - SolidCollision.java
   📁 core/src/main/java/org/geysermc/geyser/translator/inventory/chest/
      - DoubleChestInventoryTranslator.java
      - SingleChestInventoryTranslator.java
@@ -483,7 +482,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 core/src/main/java/org/geysermc/geyser/util/metrics/
      - ProvidedMetricsPlatform.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (444):
+✅ JAVA FILES WITH RUST PORT REFERENCE (445):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -880,6 +879,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   SmokerInventoryTranslator.java → crates/geyserite-core/src/translator/inventory/furnace.rs
   SnifferEntity.java → crates/geyserite-core/src/entity/special_animals.rs
   SnowGolemEntity.java → crates/geyserite-core/src/entity/golem.rs
+  SolidCollision.java → crates/geyserite-core/src/translator/collision/solid_collision.rs
   SoundMapping.java → crates/geyserite-core/src/registry/type/sound_mapping.rs
   SoundRegistryLoader.java → crates/geyserite-core/src/registry/loader/sound.rs
   SoundUtils.java → crates/geyserite-core/src/util/sound.rs
