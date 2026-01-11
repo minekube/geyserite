@@ -1,11 +1,15 @@
 //! Event system traits
 //!
-//! Ported from: org/geysermc/geyser/api/event/EventBus.java
-//! Link: https://github.com/GeyserMC/Geyser/tree/master/api/src/main/java/org/geysermc/geyser/api/event
-//!
-//! Also includes:
+//! Ported from:
+//! - org/geysermc/geyser/api/event/EventBus.java
 //! - org/geysermc/geyser/api/event/EventRegistrar.java
 //! - org/geysermc/geyser/api/event/EventSubscriber.java
+//! - org/geysermc/geyser/api/event/connection/ConnectionEvent.java
+//! - org/geysermc/geyser/api/event/bedrock/SessionInitializeEvent.java
+//! - org/geysermc/geyser/api/event/bedrock/SessionJoinEvent.java
+//! - org/geysermc/geyser/api/event/lifecycle/GeyserDefineCustomSkullsEvent.java
+//!
+//! Link: https://github.com/GeyserMC/Geyser/tree/master/api/src/main/java/org/geysermc/geyser/api/event
 
 use std::any::Any;
 use std::net::SocketAddr;
@@ -217,3 +221,104 @@ impl ServerTransferEvent {
 }
 
 impl Event for ServerTransferEvent {}
+
+// Connection base event
+/// An event that contains a GeyserConnection
+///
+/// Ported from: org/geysermc/geyser/api/event/connection/ConnectionEvent.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/event/connection/ConnectionEvent.java
+pub struct ConnectionEvent {
+    /// The connection associated with this event
+    connection: Box<dyn crate::connection::GeyserConnection>,
+}
+
+impl ConnectionEvent {
+    /// Create a new connection event
+    pub fn new(connection: Box<dyn crate::connection::GeyserConnection>) -> Self {
+        Self { connection }
+    }
+
+    /// Gets the GeyserConnection
+    pub fn connection(&self) -> &dyn crate::connection::GeyserConnection {
+        &*self.connection
+    }
+}
+
+impl Event for ConnectionEvent {}
+
+/// Called when Geyser initialises a session for a new bedrock client
+///
+/// Ported from: org/geysermc/geyser/api/event/bedrock/SessionInitializeEvent.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionInitializeEvent.java
+pub struct SessionInitializeEvent {
+    /// The connection being initialized
+    connection: Box<dyn crate::connection::GeyserConnection>,
+}
+
+impl SessionInitializeEvent {
+    /// Create a new session initialize event
+    pub fn new(connection: Box<dyn crate::connection::GeyserConnection>) -> Self {
+        Self { connection }
+    }
+
+    /// Gets the GeyserConnection
+    pub fn connection(&self) -> &dyn crate::connection::GeyserConnection {
+        &*self.connection
+    }
+}
+
+impl Event for SessionInitializeEvent {}
+
+/// Called when Geyser session connected to a Java remote server and is in a play-ready state
+///
+/// Ported from: org/geysermc/geyser/api/event/bedrock/SessionJoinEvent.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionJoinEvent.java
+pub struct SessionJoinEvent {
+    /// The connection that has joined
+    connection: Box<dyn crate::connection::GeyserConnection>,
+}
+
+impl SessionJoinEvent {
+    /// Create a new session join event
+    pub fn new(connection: Box<dyn crate::connection::GeyserConnection>) -> Self {
+        Self { connection }
+    }
+
+    /// Gets the GeyserConnection
+    pub fn connection(&self) -> &dyn crate::connection::GeyserConnection {
+        &*self.connection
+    }
+}
+
+impl Event for SessionJoinEvent {}
+
+/// The type of texture provided for custom skulls
+///
+/// Ported from: org/geysermc/geyser/api/event/lifecycle/GeyserDefineCustomSkullsEvent.SkullTextureType
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SkullTextureType {
+    /// Username
+    Username,
+    /// UUID
+    Uuid,
+    /// Base64 encoded profile
+    Profile,
+    /// Skin hash
+    SkinHash,
+}
+
+/// Called on Geyser's startup when looking for custom skulls
+///
+/// Custom skulls must be registered through this event.
+/// This event will not be called if the "add-non-bedrock-items" setting is disabled in the Geyser config.
+///
+/// Ported from: org/geysermc/geyser/api/event/lifecycle/GeyserDefineCustomSkullsEvent.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineCustomSkullsEvent.java
+pub trait GeyserDefineCustomSkullsEvent: Event {
+    /// Registers the given username, UUID, base64 encoded profile, or skin hash as a custom skull block
+    ///
+    /// # Arguments
+    /// * `texture` - The username, UUID, base64 encoded profile, or skin hash
+    /// * `texture_type` - The type of texture provided
+    fn register(&mut self, texture: &str, texture_type: SkullTextureType);
+}
