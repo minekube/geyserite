@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-11T13:47:30.485Z",
+  "generated": "2026-01-11T13:52:29.210Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 470,
-    "readyToPort": 40,
+    "ported": 471,
+    "readyToPort": 39,
     "blocked": 122
   },
   "readyToPort": [
@@ -92,17 +92,6 @@
     {
       "javaFile": "GeyserCustomBlockData",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockData.java",
-      "priority": 4,
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/type/CustomSkull.java",
-        "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java",
-        "core/src/main/java/org/geysermc/geyser/registry/populator/CustomBlockRegistryPopulator.java",
-        "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader_v1.java"
-      ]
-    },
-    {
-      "javaFile": "GeyserGeometryComponent",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/GeyserGeometryComponent.java",
       "priority": 4,
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/registry/type/CustomSkull.java",
@@ -1169,6 +1158,17 @@
       "priority": 1
     },
     {
+      "javaFile": "MappingsReader_v1",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader_v1.java",
+      "unportedDeps": [
+        "api/src/main/java/org/geysermc/geyser/api/block/custom/component/MaterialInstance.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockComponents.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockData.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/GeyserMaterialInstance.java"
+      ],
+      "priority": 1
+    },
+    {
       "javaFile": "PlayerHeadItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/PlayerHeadItem.java",
       "unportedDeps": [
@@ -1192,16 +1192,6 @@
         "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/TemperatureVariantAnimal.java",
         "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/VariantHolder.java",
         "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistries.java"
-      ],
-      "priority": 1
-    },
-    {
-      "javaFile": "CompassItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/CompassItem.java",
-      "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/item/TooltipOptions.java",
-        "core/src/main/java/org/geysermc/geyser/registry/type/ItemMapping.java",
-        "core/src/main/java/org/geysermc/geyser/registry/type/ItemMappings.java"
       ],
       "priority": 1
     }
@@ -1360,25 +1350,6 @@
         "api/src/main/java/org/geysermc/geyser/api/block/custom/property/CustomBlockProperty.java",
         "api/src/main/java/org/geysermc/geyser/api/block/custom/property/PropertyType.java",
         "api/src/main/java/org/geysermc/geyser/api/util/CreativeCategory.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/type/CustomSkull.java",
-        "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java",
-        "core/src/main/java/org/geysermc/geyser/registry/populator/CustomBlockRegistryPopulator.java",
-        "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader_v1.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 4
-    },
-    {
-      "javaFile": "GeyserGeometryComponent",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/GeyserGeometryComponent.java",
-      "ported": false,
-      "imports": [
-        "api/src/main/java/org/geysermc/geyser/api/block/custom/component/GeometryComponent.java"
       ],
       "externalImports": [],
       "importedBy": [
@@ -7583,6 +7554,54 @@
       "priority": 1
     },
     {
+      "javaFile": "MappingsReader_v1",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader_v1.java",
+      "ported": false,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
+        "api/src/main/java/org/geysermc/geyser/api/block/custom/CustomBlockData.java",
+        "api/src/main/java/org/geysermc/geyser/api/block/custom/CustomBlockPermutation.java",
+        "api/src/main/java/org/geysermc/geyser/api/block/custom/CustomBlockState.java",
+        "api/src/main/java/org/geysermc/geyser/api/block/custom/component/BoxComponent.java",
+        "api/src/main/java/org/geysermc/geyser/api/block/custom/component/CustomBlockComponents.java",
+        "api/src/main/java/org/geysermc/geyser/api/block/custom/component/GeometryComponent.java",
+        "api/src/main/java/org/geysermc/geyser/api/block/custom/component/MaterialInstance.java",
+        "api/src/main/java/org/geysermc/geyser/api/block/custom/component/PlacementConditions.java",
+        "api/src/main/java/org/geysermc/geyser/api/block/custom/component/TransformationComponent.java",
+        "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomItemData.java",
+        "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomItemOptions.java",
+        "api/src/main/java/org/geysermc/geyser/api/util/CreativeCategory.java",
+        "core/src/main/java/org/geysermc/geyser/item/exception/InvalidCustomMappingsFileException.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockComponents.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockData.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/GeyserGeometryComponent.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/GeyserMaterialInstance.java",
+        "core/src/main/java/org/geysermc/geyser/level/physics/BoundingBox.java",
+        "core/src/main/java/org/geysermc/geyser/registry/BlockRegistries.java",
+        "core/src/main/java/org/geysermc/geyser/registry/mappings/util/CustomBlockComponentsMapping.java",
+        "core/src/main/java/org/geysermc/geyser/registry/mappings/util/CustomBlockMapping.java",
+        "core/src/main/java/org/geysermc/geyser/registry/mappings/util/CustomBlockStateBuilderMapping.java",
+        "core/src/main/java/org/geysermc/geyser/registry/mappings/util/CustomBlockStateMapping.java",
+        "core/src/main/java/org/geysermc/geyser/translator/collision/BlockCollision.java",
+        "core/src/main/java/org/geysermc/geyser/util/BlockUtils.java",
+        "core/src/main/java/org/geysermc/geyser/util/MathUtils.java",
+        "core/src/main/java/org/geysermc/geyser/util/MinecraftKey.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/registry/mappings/MappingsConfigReader.java"
+      ],
+      "unportedDeps": [
+        "api/src/main/java/org/geysermc/geyser/api/block/custom/component/MaterialInstance.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockComponents.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockData.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/GeyserMaterialInstance.java"
+      ],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
       "javaFile": "PlayerHeadItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/PlayerHeadItem.java",
       "ported": false,
@@ -8136,55 +8155,6 @@
           "ported": false
         }
       ],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
-      "javaFile": "MappingsReader_v1",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader_v1.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
-        "api/src/main/java/org/geysermc/geyser/api/block/custom/CustomBlockData.java",
-        "api/src/main/java/org/geysermc/geyser/api/block/custom/CustomBlockPermutation.java",
-        "api/src/main/java/org/geysermc/geyser/api/block/custom/CustomBlockState.java",
-        "api/src/main/java/org/geysermc/geyser/api/block/custom/component/BoxComponent.java",
-        "api/src/main/java/org/geysermc/geyser/api/block/custom/component/CustomBlockComponents.java",
-        "api/src/main/java/org/geysermc/geyser/api/block/custom/component/GeometryComponent.java",
-        "api/src/main/java/org/geysermc/geyser/api/block/custom/component/MaterialInstance.java",
-        "api/src/main/java/org/geysermc/geyser/api/block/custom/component/PlacementConditions.java",
-        "api/src/main/java/org/geysermc/geyser/api/block/custom/component/TransformationComponent.java",
-        "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomItemData.java",
-        "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomItemOptions.java",
-        "api/src/main/java/org/geysermc/geyser/api/util/CreativeCategory.java",
-        "core/src/main/java/org/geysermc/geyser/item/exception/InvalidCustomMappingsFileException.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockComponents.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockData.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/GeyserGeometryComponent.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/GeyserMaterialInstance.java",
-        "core/src/main/java/org/geysermc/geyser/level/physics/BoundingBox.java",
-        "core/src/main/java/org/geysermc/geyser/registry/BlockRegistries.java",
-        "core/src/main/java/org/geysermc/geyser/registry/mappings/util/CustomBlockComponentsMapping.java",
-        "core/src/main/java/org/geysermc/geyser/registry/mappings/util/CustomBlockMapping.java",
-        "core/src/main/java/org/geysermc/geyser/registry/mappings/util/CustomBlockStateBuilderMapping.java",
-        "core/src/main/java/org/geysermc/geyser/registry/mappings/util/CustomBlockStateMapping.java",
-        "core/src/main/java/org/geysermc/geyser/translator/collision/BlockCollision.java",
-        "core/src/main/java/org/geysermc/geyser/util/BlockUtils.java",
-        "core/src/main/java/org/geysermc/geyser/util/MathUtils.java",
-        "core/src/main/java/org/geysermc/geyser/util/MinecraftKey.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/mappings/MappingsConfigReader.java"
-      ],
-      "unportedDeps": [
-        "api/src/main/java/org/geysermc/geyser/api/block/custom/component/MaterialInstance.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockComponents.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockData.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/GeyserGeometryComponent.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/GeyserMaterialInstance.java"
-      ],
-      "unportedExternalDeps": [],
       "readyToPort": false,
       "priority": 1
     },
@@ -9208,6 +9178,113 @@
       "priority": 1
     },
     {
+      "javaFile": "CustomBlockRegistryPopulator",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/CustomBlockRegistryPopulator.java",
+      "ported": false,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
+        "api/src/main/java/org/geysermc/geyser/api/block/custom/CustomBlockData.java",
+        "api/src/main/java/org/geysermc/geyser/api/block/custom/CustomBlockPermutation.java",
+        "api/src/main/java/org/geysermc/geyser/api/block/custom/CustomBlockState.java",
+        "api/src/main/java/org/geysermc/geyser/api/block/custom/component/BoxComponent.java",
+        "api/src/main/java/org/geysermc/geyser/api/block/custom/component/CustomBlockComponents.java",
+        "api/src/main/java/org/geysermc/geyser/api/block/custom/component/MaterialInstance.java",
+        "api/src/main/java/org/geysermc/geyser/api/block/custom/component/PlacementConditions.java",
+        "api/src/main/java/org/geysermc/geyser/api/block/custom/nonvanilla/JavaBlockState.java",
+        "api/src/main/java/org/geysermc/geyser/api/block/custom/property/CustomBlockProperty.java",
+        "api/src/main/java/org/geysermc/geyser/api/block/custom/property/PropertyType.java",
+        "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineCustomBlocksEvent.java",
+        "api/src/main/java/org/geysermc/geyser/api/util/CreativeCategory.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockComponents.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockData.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockState.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/GeyserGeometryComponent.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/GeyserMaterialInstance.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/type/Block.java",
+        "core/src/main/java/org/geysermc/geyser/level/physics/BoundingBox.java",
+        "core/src/main/java/org/geysermc/geyser/level/physics/PistonBehavior.java",
+        "core/src/main/java/org/geysermc/geyser/network/GameProtocol.java",
+        "core/src/main/java/org/geysermc/geyser/registry/BlockRegistries.java",
+        "core/src/main/java/org/geysermc/geyser/registry/mappings/MappingsConfigReader.java",
+        "core/src/main/java/org/geysermc/geyser/registry/type/CustomSkull.java",
+        "core/src/main/java/org/geysermc/geyser/translator/collision/OtherCollision.java",
+        "core/src/main/java/org/geysermc/geyser/util/BlockUtils.java",
+        "core/src/main/java/org/geysermc/geyser/util/MathUtils.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/nbt/NbtMap.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock/nbtx",
+          "ported": true
+        },
+        {
+          "javaPath": "org/cloudburstmc/nbt/NbtMapBuilder.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock/nbtx",
+          "ported": false
+        },
+        {
+          "javaPath": "org/cloudburstmc/nbt/NbtType.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock/nbtx",
+          "ported": false
+        },
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/codec/v594/Bedrock_v594.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        },
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/data/BlockPropertyData.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/registry/BlockRegistries.java"
+      ],
+      "unportedDeps": [
+        "api/src/main/java/org/geysermc/geyser/api/block/custom/component/MaterialInstance.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockComponents.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockData.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/GeyserMaterialInstance.java",
+        "core/src/main/java/org/geysermc/geyser/registry/mappings/MappingsConfigReader.java"
+      ],
+      "unportedExternalDeps": [
+        {
+          "javaPath": "org/cloudburstmc/nbt/NbtMapBuilder.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock/nbtx",
+          "ported": false
+        },
+        {
+          "javaPath": "org/cloudburstmc/nbt/NbtType.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock/nbtx",
+          "ported": false
+        },
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/codec/v594/Bedrock_v594.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        },
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/data/BlockPropertyData.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        }
+      ],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
       "javaFile": "ShulkerBoxItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/ShulkerBoxItem.java",
       "ported": false,
@@ -9324,114 +9401,6 @@
       "priority": 1
     },
     {
-      "javaFile": "CustomBlockRegistryPopulator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/CustomBlockRegistryPopulator.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
-        "api/src/main/java/org/geysermc/geyser/api/block/custom/CustomBlockData.java",
-        "api/src/main/java/org/geysermc/geyser/api/block/custom/CustomBlockPermutation.java",
-        "api/src/main/java/org/geysermc/geyser/api/block/custom/CustomBlockState.java",
-        "api/src/main/java/org/geysermc/geyser/api/block/custom/component/BoxComponent.java",
-        "api/src/main/java/org/geysermc/geyser/api/block/custom/component/CustomBlockComponents.java",
-        "api/src/main/java/org/geysermc/geyser/api/block/custom/component/MaterialInstance.java",
-        "api/src/main/java/org/geysermc/geyser/api/block/custom/component/PlacementConditions.java",
-        "api/src/main/java/org/geysermc/geyser/api/block/custom/nonvanilla/JavaBlockState.java",
-        "api/src/main/java/org/geysermc/geyser/api/block/custom/property/CustomBlockProperty.java",
-        "api/src/main/java/org/geysermc/geyser/api/block/custom/property/PropertyType.java",
-        "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineCustomBlocksEvent.java",
-        "api/src/main/java/org/geysermc/geyser/api/util/CreativeCategory.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockComponents.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockData.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockState.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/GeyserGeometryComponent.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/GeyserMaterialInstance.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/Block.java",
-        "core/src/main/java/org/geysermc/geyser/level/physics/BoundingBox.java",
-        "core/src/main/java/org/geysermc/geyser/level/physics/PistonBehavior.java",
-        "core/src/main/java/org/geysermc/geyser/network/GameProtocol.java",
-        "core/src/main/java/org/geysermc/geyser/registry/BlockRegistries.java",
-        "core/src/main/java/org/geysermc/geyser/registry/mappings/MappingsConfigReader.java",
-        "core/src/main/java/org/geysermc/geyser/registry/type/CustomSkull.java",
-        "core/src/main/java/org/geysermc/geyser/translator/collision/OtherCollision.java",
-        "core/src/main/java/org/geysermc/geyser/util/BlockUtils.java",
-        "core/src/main/java/org/geysermc/geyser/util/MathUtils.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtMap.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": true
-        },
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtMapBuilder.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtType.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/codec/v594/Bedrock_v594.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/data/BlockPropertyData.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/BlockRegistries.java"
-      ],
-      "unportedDeps": [
-        "api/src/main/java/org/geysermc/geyser/api/block/custom/component/MaterialInstance.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockComponents.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockData.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/GeyserGeometryComponent.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/GeyserMaterialInstance.java",
-        "core/src/main/java/org/geysermc/geyser/registry/mappings/MappingsConfigReader.java"
-      ],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtMapBuilder.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtType.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/codec/v594/Bedrock_v594.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/data/BlockPropertyData.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
       "javaFile": "ProviderRegistryLoader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java",
       "ported": false,
@@ -9491,7 +9460,6 @@
         "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraPosition.java",
         "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockComponents.java",
         "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockData.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/GeyserGeometryComponent.java",
         "core/src/main/java/org/geysermc/geyser/level/block/GeyserMaterialInstance.java",
         "core/src/main/java/org/geysermc/geyser/level/block/GeyserNonVanillaCustomBlockData.java",
         "core/src/main/java/org/geysermc/geyser/pack/option/GeyserPriorityOption.java",
@@ -15947,6 +15915,25 @@
         "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
         "api/src/main/java/org/geysermc/geyser/api/connection/GeyserConnection.java",
         "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineEntityPropertiesEvent.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 4
+    },
+    {
+      "javaFile": "GeyserGeometryComponent",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/GeyserGeometryComponent.java",
+      "ported": true,
+      "imports": [
+        "api/src/main/java/org/geysermc/geyser/api/block/custom/component/GeometryComponent.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/registry/type/CustomSkull.java",
+        "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java",
+        "core/src/main/java/org/geysermc/geyser/registry/populator/CustomBlockRegistryPopulator.java",
+        "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader_v1.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],
