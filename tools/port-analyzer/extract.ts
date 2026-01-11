@@ -1318,11 +1318,37 @@ async function analyzeDependencies(
     
     // Process internal imports
     for (const imp of imports.internal) {
+      // Try to match the import against javaFiles keys
+      // imports are in format: org/geysermc/geyser/...
+      // javaFiles keys are in format: core/src/main/java/org/geysermc/geyser/... or api/src/main/java/org/geysermc/geyser/...
+
+      let matchedKey: string | null = null;
+
+      // Try exact match first
       if (javaFiles.has(imp) && imp !== relPath) {
-        dep.imports.push(imp);
-        
+        matchedKey = imp;
+      } else {
+        // Try prefixing with each source root
+        const prefixes = [
+          "core/src/main/java/",
+          "api/src/main/java/",
+          "bootstrap/standalone/src/main/java/"
+        ];
+
+        for (const prefix of prefixes) {
+          const prefixedPath = prefix + imp;
+          if (javaFiles.has(prefixedPath) && prefixedPath !== relPath) {
+            matchedKey = prefixedPath;
+            break;
+          }
+        }
+      }
+
+      if (matchedKey) {
+        dep.imports.push(matchedKey);
+
         // Update the importedBy for the target file
-        const targetDep = dependencies.get(imp);
+        const targetDep = dependencies.get(matchedKey);
         if (targetDep) {
           targetDep.importedBy.push(relPath);
         }
