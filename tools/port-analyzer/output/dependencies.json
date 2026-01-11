@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-11T10:53:40.893Z",
+  "generated": "2026-01-11T10:57:54.714Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 458,
-    "readyToPort": 49,
+    "ported": 459,
+    "readyToPort": 48,
     "blocked": 125
   },
   "readyToPort": [
@@ -49,22 +49,6 @@
         "core/src/main/java/org/geysermc/geyser/util/VersionCheckUtils.java",
         "core/src/main/java/org/geysermc/geyser/util/WebUtils.java",
         "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneLogger.java"
-      ]
-    },
-    {
-      "javaFile": "IdentifierImpl",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/impl/IdentifierImpl.java",
-      "priority": 9,
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/CopperGolemEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/ArmadilloEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/BeeEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/HappyGhastEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/TemperatureVariantAnimal.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/tameable/WolfEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/CreakingEntity.java",
-        "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java",
-        "core/src/main/java/org/geysermc/geyser/util/MinecraftKey.java"
       ]
     },
     {
@@ -600,9 +584,7 @@
     {
       "javaFile": "TemperatureVariantAnimal",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/TemperatureVariantAnimal.java",
-      "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/impl/IdentifierImpl.java"
-      ],
+      "unportedDeps": [],
       "priority": 8
     },
     {
@@ -1367,31 +1349,6 @@
         "core/src/main/java/org/geysermc/geyser/util/VersionCheckUtils.java",
         "core/src/main/java/org/geysermc/geyser/util/WebUtils.java",
         "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneLogger.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 9
-    },
-    {
-      "javaFile": "IdentifierImpl",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/impl/IdentifierImpl.java",
-      "ported": false,
-      "imports": [
-        "api/src/main/java/org/geysermc/geyser/api/util/Identifier.java",
-        "core/src/main/java/org/geysermc/geyser/util/MinecraftKey.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/CopperGolemEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/ArmadilloEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/BeeEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/HappyGhastEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/TemperatureVariantAnimal.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/tameable/WolfEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/CreakingEntity.java",
-        "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java",
-        "core/src/main/java/org/geysermc/geyser/util/MinecraftKey.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],
@@ -3406,9 +3363,7 @@
         "core/src/main/java/org/geysermc/geyser/session/cache/RegistryCache.java",
         "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistries.java"
       ],
-      "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/impl/IdentifierImpl.java"
-      ],
+      "unportedDeps": [],
       "unportedExternalDeps": [
         {
           "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
@@ -9837,7 +9792,6 @@
         "api/src/main/java/org/geysermc/geyser/api/pack/option/SubpackOption.java",
         "api/src/main/java/org/geysermc/geyser/api/pack/option/UrlFallbackOption.java",
         "core/src/main/java/org/geysermc/geyser/extension/command/GeyserExtensionCommand.java",
-        "core/src/main/java/org/geysermc/geyser/impl/IdentifierImpl.java",
         "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraPosition.java",
         "core/src/main/java/org/geysermc/geyser/item/GeyserCustomItemData.java",
         "core/src/main/java/org/geysermc/geyser/item/GeyserCustomItemOptions.java",
@@ -13646,6 +13600,31 @@
         "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader_v1.java",
         "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/PistonBlockEntity.java",
         "core/src/main/java/org/geysermc/geyser/util/BlockUtils.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 9
+    },
+    {
+      "javaFile": "IdentifierImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/impl/IdentifierImpl.java",
+      "ported": true,
+      "imports": [
+        "api/src/main/java/org/geysermc/geyser/api/util/Identifier.java",
+        "core/src/main/java/org/geysermc/geyser/util/MinecraftKey.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/CopperGolemEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/ArmadilloEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/BeeEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/HappyGhastEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/TemperatureVariantAnimal.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/tameable/WolfEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/CreakingEntity.java",
+        "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java",
+        "core/src/main/java/org/geysermc/geyser/util/MinecraftKey.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],
