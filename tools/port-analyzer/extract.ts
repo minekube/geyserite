@@ -800,10 +800,12 @@ function findUnderscoreArgs(
     // Look for function definitions with underscore-prefixed parameters
     const fnMatch = line.match(/fn\s+(\w+)/);
     if (fnMatch) {
-      const underscoreParams = line.match(/_(\w+)\s*:/g);
+      // Match underscore-prefixed params: must have word boundary before underscore
+      // This prevents matching snake_case names like "java_id"
+      const underscoreParams = line.match(/\b_(\w+)\s*:/g);
       if (underscoreParams) {
         for (const param of underscoreParams) {
-          const paramName = param.replace(/\s*:$/, "");
+          const paramName = param.replace(/\s*:$/, "").trim();
           actionable.push({
             file: filePath,
             line: lineNum,
