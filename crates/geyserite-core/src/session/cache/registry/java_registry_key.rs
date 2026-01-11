@@ -7,8 +7,7 @@ use geyserite_api::util::Identifier;
 use std::fmt;
 use std::sync::Arc;
 
-use super::{JavaRegistryProvider, RegistryEntryData};
-use crate::session::GeyserSession;
+use super::{JavaRegistry, JavaRegistryProvider, RegistryEntryData};
 
 /// Defines a Java registry, which can be hardcoded or data-driven.
 ///
@@ -23,14 +22,20 @@ use crate::session::GeyserSession;
 ///
 /// Note: Equality and hashing are based only on the registry_key field, not the lookup implementation.
 #[derive(Clone)]
-pub struct JavaRegistryKey<T> {
+pub struct JavaRegistryKey<T>
+where
+    T: Clone + Send + Sync,
+{
     /// The registry key, as it appears on Java (e.g., "minecraft:dimension_type")
     pub registry_key: Identifier,
     /// Lookup implementation that converts objects to/from network IDs and keys
     pub lookup: Arc<dyn RegistryLookup<T>>,
 }
 
-impl<T> JavaRegistryKey<T> {
+impl<T> JavaRegistryKey<T>
+where
+    T: Clone + Send + Sync,
+{
     /// Create a new registry key
     pub fn new(registry_key: Identifier, lookup: Arc<dyn RegistryLookup<T>>) -> Self {
         Self {
@@ -48,124 +53,75 @@ impl<T> JavaRegistryKey<T> {
     }
 
     /// Converts an object to its network ID, or -1 if it is not registered
-    pub fn network_id_from_session(&self, session: &GeyserSession, object: &T) -> i32 {
-        self.network_id(session.registry_cache(), object)
-    }
-
-    /// Converts an object to its network ID, or -1 if it is not registered
-    pub fn network_id<P: JavaRegistryProvider>(&self, registries: &P, object: &T) -> i32 {
-        self.entry(registries, object)
-            .map(|e| e.id)
-            .unwrap_or(-1)
+    pub fn network_id(&self, registry: &dyn JavaRegistry<T>, object: &T) -> i32
+    where
+        T: PartialEq,
+    {
+        registry.by_value(object)
     }
 
     /// Converts a registered key to its network ID, or -1 if it is not registered
-    pub fn network_id_from_key_session(&self, session: &GeyserSession, key: &Identifier) -> i32 {
-        self.network_id_from_key(session.registry_cache(), key)
-    }
-
-    /// Converts a registered key to its network ID, or -1 if it is not registered
-    pub fn network_id_from_key<P: JavaRegistryProvider>(&self, registries: &P, key: &Identifier) -> i32 {
-        self.entry_by_key(registries, key)
-            .map(|e| e.id)
-            .unwrap_or(-1)
+    pub fn network_id_from_key(&self, registry: &dyn JavaRegistry<T>, key: &Identifier) -> i32 {
+        registry.entry_by_key(key).map(|e| e.id).unwrap_or(-1)
     }
 
     /// Converts an object to its registered key, or None if it is not registered
-    pub fn key_from_session(&self, session: &GeyserSession, object: &T) -> Option<Identifier> {
-        self.key(session.registry_cache(), object)
-    }
-
-    /// Converts an object to its registered key, or None if it is not registered
-    pub fn key<P: JavaRegistryProvider>(&self, registries: &P, object: &T) -> Option<Identifier> {
-        self.entry(registries, object).map(|e| e.key.clone())
+    pub fn key(&self, registry: &dyn JavaRegistry<T>, object: &T) -> Option<Identifier>
+    where
+        T: PartialEq,
+    {
+        registry.entry_by_value(object).map(|e| e.key)
     }
 
     /// Converts a network ID to its registered key, or None if it is not registered
-    pub fn key_from_id_session(&self, session: &GeyserSession, network_id: i32) -> Option<Identifier> {
-        self.key_from_id(session.registry_cache(), network_id)
-    }
-
-    /// Converts a network ID to its registered key, or None if it is not registered
-    pub fn key_from_id<P: JavaRegistryProvider>(&self, registries: &P, network_id: i32) -> Option<Identifier> {
-        self.entry_by_id(registries, network_id).map(|e| e.key.clone())
+    pub fn key_from_id(&self, registry: &dyn JavaRegistry<T>, network_id: i32) -> Option<Identifier> {
+        registry.entry_by_id(network_id).map(|e| e.key)
     }
 
     /// Converts a network ID to an object in this registry, or None if it is not registered
-    pub fn value_from_session(&self, session: &GeyserSession, network_id: i32) -> Option<T>
-    where
-        T: Clone,
-    {
-        self.value(session.registry_cache(), network_id)
-    }
-
-    /// Converts a network ID to an object in this registry, or None if it is not registered
-    pub fn value<P: JavaRegistryProvider>(&self, registries: &P, network_id: i32) -> Option<T>
-    where
-        T: Clone,
-    {
-        self.entry_by_id(registries, network_id).map(|e| e.data.clone())
+    pub fn value(&self, registry: &dyn JavaRegistry<T>, network_id: i32) -> Option<T> {
+        registry.by_id(network_id)
     }
 
     /// Converts a key to an object in this registry, or None if it is not registered
-    pub fn value_from_key_session(&self, session: &GeyserSession, key: &Identifier) -> Option<T>
-    where
-        T: Clone,
-    {
-        self.value_from_key(session.registry_cache(), key)
-    }
-
-    /// Converts a key to an object in this registry, or None if it is not registered
-    pub fn value_from_key<P: JavaRegistryProvider>(&self, registries: &P, key: &Identifier) -> Option<T>
-    where
-        T: Clone,
-    {
-        self.entry_by_key(registries, key).map(|e| e.data.clone())
-    }
-
-    fn entry<P: JavaRegistryProvider>(&self, registries: &P, object: &T) -> Option<RegistryEntryData<T>>
-    where
-        T: Clone,
-    {
-        self.lookup.entry(registries, self, object)
-    }
-
-    fn entry_by_id<P: JavaRegistryProvider>(&self, registries: &P, network_id: i32) -> Option<RegistryEntryData<T>>
-    where
-        T: Clone,
-    {
-        self.lookup.entry_by_id(registries, self, network_id)
-    }
-
-    fn entry_by_key<P: JavaRegistryProvider>(&self, registries: &P, key: &Identifier) -> Option<RegistryEntryData<T>>
-    where
-        T: Clone,
-    {
-        self.lookup.entry_by_key(registries, self, key)
+    pub fn value_from_key(&self, registry: &dyn JavaRegistry<T>, key: &Identifier) -> Option<T> {
+        registry.by_key(key)
     }
 }
 
-impl<T> fmt::Debug for JavaRegistryKey<T> {
+impl<T> fmt::Debug for JavaRegistryKey<T>
+where
+    T: Clone + Send + Sync,
+{
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "JavaRegistryKey({})", self.registry_key)
     }
 }
 
-impl<T> fmt::Display for JavaRegistryKey<T> {
+impl<T> fmt::Display for JavaRegistryKey<T>
+where
+    T: Clone + Send + Sync,
+{
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "Java registry: {}", self.registry_key)
     }
 }
 
-impl<T> PartialEq for JavaRegistryKey<T> {
+impl<T> PartialEq for JavaRegistryKey<T>
+where
+    T: Clone + Send + Sync,
+{
     fn eq(&self, other: &Self) -> bool {
         self.registry_key == other.registry_key
     }
 }
 
-impl<T> Eq for JavaRegistryKey<T> {}
+impl<T> Eq for JavaRegistryKey<T> where T: Clone + Send + Sync {}
 
-impl<T> std::hash::Hash for JavaRegistryKey<T> {
+impl<T> std::hash::Hash for JavaRegistryKey<T>
+where
+    T: Clone + Send + Sync,
+{
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         self.registry_key.hash(state);
     }

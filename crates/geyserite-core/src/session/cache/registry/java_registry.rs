@@ -53,7 +53,7 @@ pub trait JavaRegistry<T>: Send + Sync {
     /// Reverse looks-up an object to return its network ID, or -1.
     fn by_value(&self, value: &T) -> i32
     where
-        T: PartialEq,
+        T: Clone + PartialEq,
     {
         self.entry_by_value(value).map(|e| e.id).unwrap_or(-1)
     }

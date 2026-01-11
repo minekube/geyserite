@@ -32,7 +32,10 @@ impl<T> Default for SimpleJavaRegistry<T> {
     }
 }
 
-impl<T> JavaRegistry<T> for SimpleJavaRegistry<T> {
+impl<T> JavaRegistry<T> for SimpleJavaRegistry<T>
+where
+    T: Clone + Send + Sync,
+{
     fn entries(&self) -> &[RegistryEntryData<T>] {
         &self.entries
     }
