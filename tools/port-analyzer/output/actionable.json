@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-10T17:57:31.197Z",
+  "generated": "2026-01-10T18:20:55.010Z",
   "stats": {
-    "total": 463,
-    "todos": 24,
+    "total": 466,
+    "todos": 26,
     "skips": 25,
-    "placeholders": 69,
+    "placeholders": 70,
     "incomplete": 1,
     "underscoreArgs": 344,
-    "highSeverity": 44,
-    "mediumSeverity": 418,
+    "highSeverity": 46,
+    "mediumSeverity": 419,
     "lowSeverity": 1
   },
   "items": [
@@ -2289,6 +2289,30 @@
       "line": 6,
       "type": "doc",
       "content": "A temporary cache for lodestone information.",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/registry/registry_entry_context.rs",
+      "line": 41,
+      "type": "doc",
+      "content": "TODO: not a fan of this. With JavaRegistryKey#key now being a thing, I'd rather have that always used,",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/registry/registry_entry_context.rs",
+      "line": 67,
+      "type": "line",
+      "content": "TODO: Use MessageTranslator::deserialize_description when available",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/registry/registry_entry_context.rs",
+      "line": 68,
+      "type": "line",
+      "content": "For now, return a placeholder",
       "category": "placeholder",
       "severity": "medium"
     },

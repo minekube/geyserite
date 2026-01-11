@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-10T17:57:31.204Z",
+  "generated": "2026-01-10T18:20:55.018Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 437,
-    "javaFilesMissing": 195
+    "javaFilesPorted": 443,
+    "javaFilesMissing": 189
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1789,27 +1789,6 @@
       "ported": false
     },
     {
-      "javaFile": "JavaRegistry",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistry.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "JavaRegistryKey",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistryKey.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "JavaRegistryProvider",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistryProvider.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "LecternBlock",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/LecternBlock.java",
       "rustFile": null,
@@ -2111,13 +2090,6 @@
       "ported": false
     },
     {
-      "javaFile": "RegistryEntryContext",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/RegistryEntryContext.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "RegistryLoader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/RegistryLoader.java",
       "rustFile": null,
@@ -2258,13 +2230,6 @@
       "ported": false
     },
     {
-      "javaFile": "SimpleJavaRegistry",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/SimpleJavaRegistry.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "SingleChestInventoryTranslator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/inventory/chest/SingleChestInventoryTranslator.java",
       "rustFile": null,
@@ -2358,13 +2323,6 @@
     {
       "javaFile": "SubpackOption",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/option/SubpackOption.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "Tag",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/tags/Tag.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4582,6 +4540,27 @@
       "ported": true
     },
     {
+      "javaFile": "JavaRegistry",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistry.java",
+      "rustFile": "java_registry",
+      "rustPath": "crates/geyserite-core/src/session/cache/registry/java_registry.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "JavaRegistryKey",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistryKey.java",
+      "rustFile": "java_registry_key",
+      "rustPath": "crates/geyserite-core/src/session/cache/registry/java_registry_key.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "JavaRegistryProvider",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistryProvider.java",
+      "rustFile": "java_registry_provider",
+      "rustPath": "crates/geyserite-core/src/session/cache/registry/java_registry_provider.rs",
+      "ported": true
+    },
+    {
       "javaFile": "JsonUtils",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/JsonUtils.java",
       "rustFile": "json_utils",
@@ -5046,22 +5025,29 @@
     {
       "javaFile": "RegistryCache",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/RegistryCache.java",
-      "rustFile": "registry",
-      "rustPath": "crates/geyserite-core/src/session/cache/registry.rs",
+      "rustFile": "registry_cache",
+      "rustPath": "crates/geyserite-core/src/session/cache/registry_cache.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "RegistryEntryContext",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/RegistryEntryContext.java",
+      "rustFile": "registry_entry_context",
+      "rustPath": "crates/geyserite-core/src/session/cache/registry/registry_entry_context.rs",
       "ported": true
     },
     {
       "javaFile": "RegistryEntryData",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/RegistryEntryData.java",
-      "rustFile": "registry",
-      "rustPath": "crates/geyserite-core/src/session/cache/registry.rs",
+      "rustFile": "registry_cache",
+      "rustPath": "crates/geyserite-core/src/session/cache/registry_cache.rs",
       "ported": true
     },
     {
       "javaFile": "RegistryUnit",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/RegistryUnit.java",
-      "rustFile": "registry",
-      "rustPath": "crates/geyserite-core/src/session/cache/registry.rs",
+      "rustFile": "registry_cache",
+      "rustPath": "crates/geyserite-core/src/session/cache/registry_cache.rs",
       "ported": true
     },
     {
@@ -5146,6 +5132,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/ShulkerEntity.java",
       "rustFile": "shulker",
       "rustPath": "crates/geyserite-core/src/entity/shulker.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "SimpleJavaRegistry",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/SimpleJavaRegistry.java",
+      "rustFile": "simple_java_registry",
+      "rustPath": "crates/geyserite-core/src/session/cache/registry/simple_java_registry.rs",
       "ported": true
     },
     {
@@ -5349,6 +5342,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/TadpoleEntity.java",
       "rustFile": "water",
       "rustPath": "crates/geyserite-core/src/entity/water.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "Tag",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/tags/Tag.java",
+      "rustFile": "tag",
+      "rustPath": "crates/geyserite-core/src/session/cache/registry/tag.rs",
       "ported": true
     },
     {

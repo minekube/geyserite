@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-10T17:57:31.193Z
+Generated: 2026-01-10T18:20:55.003Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     463
-  - TODOs/FIXMEs:     24
+Total actionable:     466
+  - TODOs/FIXMEs:     26
   - Skips:            25
-  - Placeholders:     69
+  - Placeholders:     70
   - Incomplete:       1
   - Unused args (_):  344
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            44
-  🟡 Medium:          418
+  🔴 High:            46
+  🟡 Medium:          419
   🟢 Low:             1
 
 ================================================================================
-🔴 HIGH SEVERITY (44 items)
+🔴 HIGH SEVERITY (46 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -113,6 +113,10 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/inventory/inventory.rs
    L 122 [TODO      ] Next state ID (used for click plan hack)
 
+📁 crates/geyserite-core/src/session/cache/registry/registry_entry_context.rs
+   L  41 [TODO      ] TODO: not a fan of this. With JavaRegistryKey#key now being a thing, I'd rather have that always used,
+   L  67 [TODO      ] TODO: Use MessageTranslator::deserialize_description when available
+
 📁 crates/geyserite-core/src/session/session.rs
    L2277 [TODO      ] Uses the NetworkStackLatency packet hack to trigger another open attempt
 
@@ -134,7 +138,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (418 items)
+🟡 MEDIUM SEVERITY (419 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -613,6 +617,9 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/session/cache/lodestone_cache.rs
    L   6 [PLACEHOLDER] A temporary cache for lodestone information.
+
+📁 crates/geyserite-core/src/session/cache/registry/registry_entry_context.rs
+   L  68 [PLACEHOLDER] For now, return a placeholder
 
 📁 crates/geyserite-core/src/session/dialog/action.rs
    L 125 [UNUSED_ARG] Unused parameter _session in function command - may indicate missing port

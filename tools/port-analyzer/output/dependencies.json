@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-10T17:57:31.209Z",
+  "generated": "2026-01-10T18:20:55.021Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 437,
-    "readyToPort": 100,
-    "blocked": 95
+    "ported": 443,
+    "readyToPort": 95,
+    "blocked": 94
   },
   "readyToPort": [
     {
@@ -232,24 +232,6 @@
     {
       "javaFile": "JavaDimension",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/JavaDimension.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "JavaRegistry",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistry.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "JavaRegistryKey",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistryKey.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "JavaRegistryProvider",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistryProvider.java",
       "priority": 0,
       "importedBy": []
     },
@@ -482,12 +464,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "SimpleJavaRegistry",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/SimpleJavaRegistry.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "SkullResourcePackManager",
       "javaPath": "core/src/main/java/org/geysermc/geyser/pack/SkullResourcePackManager.java",
       "priority": 0,
@@ -532,12 +508,6 @@
     {
       "javaFile": "SubpackOption",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/option/SubpackOption.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "Tag",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/tags/Tag.java",
       "priority": 0,
       "importedBy": []
     },
@@ -750,12 +720,6 @@
     {
       "javaFile": "ProxyServerHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/proxy/ProxyServerHandler.java",
-      "unportedDeps": [],
-      "priority": 0
-    },
-    {
-      "javaFile": "RegistryEntryContext",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/RegistryEntryContext.java",
       "unportedDeps": [],
       "priority": 0
     },
@@ -1659,42 +1623,6 @@
       "priority": 0
     },
     {
-      "javaFile": "JavaRegistry",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistry.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "JavaRegistryKey",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistryKey.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "JavaRegistryProvider",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistryProvider.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "ListCommand",
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/ListCommand.java",
       "ported": false,
@@ -2171,18 +2099,6 @@
       "priority": 0
     },
     {
-      "javaFile": "SimpleJavaRegistry",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/SimpleJavaRegistry.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "SkullResourcePackManager",
       "javaPath": "core/src/main/java/org/geysermc/geyser/pack/SkullResourcePackManager.java",
       "ported": false,
@@ -2269,18 +2185,6 @@
     {
       "javaFile": "SubpackOption",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/option/SubpackOption.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "Tag",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/tags/Tag.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -3143,38 +3047,6 @@
           "javaPath": "org/cloudburstmc/protocol/bedrock/BedrockPeer.java",
           "upstream": "CloudburstMC/Protocol",
           "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 0
-    },
-    {
-      "javaFile": "RegistryEntryContext",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/RegistryEntryContext.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtMap.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": true
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/RegistryEntry.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/RegistryEntry.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
           "ported": false
         }
       ],
@@ -16505,6 +16377,42 @@
       "priority": 0
     },
     {
+      "javaFile": "JavaRegistry",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistry.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "JavaRegistryKey",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistryKey.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "JavaRegistryProvider",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistryProvider.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "JsonUtils",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/JsonUtils.java",
       "ported": true,
@@ -18430,6 +18338,31 @@
       "priority": 0
     },
     {
+      "javaFile": "RegistryEntryContext",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/RegistryEntryContext.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/nbt/NbtMap.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock/nbtx",
+          "ported": true
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/RegistryEntry.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        }
+      ],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "RegistryEntryData",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/RegistryEntryData.java",
       "ported": true,
@@ -18830,6 +18763,18 @@
           "ported": true
         }
       ],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "SimpleJavaRegistry",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/SimpleJavaRegistry.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
       "importedBy": [],
       "unportedDeps": [],
       "unportedExternalDeps": [],
@@ -19641,6 +19586,18 @@
           "ported": false
         }
       ],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "Tag",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/tags/Tag.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
       "importedBy": [],
       "unportedDeps": [],
       "unportedExternalDeps": [],
