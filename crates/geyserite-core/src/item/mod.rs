@@ -15,6 +15,7 @@ pub mod enchantment_component;
 pub mod exception;
 pub mod hashing;
 pub mod rarity;
+pub mod r#type;
 pub mod types;
 
 pub use builder::{BedrockItemBuilder, NbtBuilderValue};
@@ -26,6 +27,7 @@ pub use custom_mapping_data::GeyserCustomMappingData;
 pub use enchantment_component::EnchantmentComponent;
 pub use exception::InvalidCustomMappingsFileException;
 pub use hashing::FireworkExplosionShape;
+pub use r#type::BedrockRequiresTagItem;
 pub use rarity::Rarity;
 pub use types::{
     ArmorItem, ArmorSlot, ArrowItem, AxolotlBucketItem, BlockItem, BlockToItemMap, BoatItem, Item,
