@@ -9,6 +9,9 @@
 
 pub mod bedrock;
 pub mod java;
+pub mod packet_translator;
+
+pub use packet_translator::PacketTranslator;
 
 // Re-export common types
 // pub use bedrock::*;
