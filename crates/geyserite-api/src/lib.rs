@@ -4,15 +4,19 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/api/src/main/java/org/geysermc/geyser/api
 
 pub mod bedrock;
+pub mod command;
 pub mod connection;
 pub mod entity;
 pub mod event;
 pub mod network;
+pub mod permission;
 pub mod util;
 
 pub use bedrock::*;
+pub use command::*;
 pub use connection::*;
 pub use entity::*;
 pub use event::*;
 pub use network::*;
+pub use permission::*;
 pub use util::*;

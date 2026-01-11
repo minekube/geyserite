@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-10T17:04:20.360Z",
+  "generated": "2026-01-10T17:24:15.487Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 436,
-    "javaFilesMissing": 196
+    "javaFilesPorted": 437,
+    "javaFilesMissing": 195
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1973,13 +1973,6 @@
     {
       "javaFile": "PathPackCodec",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/PathPackCodec.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "PermissionChecker",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/permission/PermissionChecker.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4409,8 +4402,8 @@
     {
       "javaFile": "Identifier",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/util/Identifier.java",
-      "rustFile": "identifier",
-      "rustPath": "crates/geyserite-api/src/util/identifier.rs",
+      "rustFile": "mod",
+      "rustPath": "crates/geyserite-api/src/util/mod.rs",
       "ported": true
     },
     {
@@ -4859,6 +4852,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/PendingMicrosoftAuthentication.java",
       "rustFile": "pending_auth",
       "rustPath": "crates/geyserite-core/src/session/pending_auth.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "PermissionChecker",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/permission/PermissionChecker.java",
+      "rustFile": "permission",
+      "rustPath": "crates/geyserite-api/src/permission.rs",
       "ported": true
     },
     {
