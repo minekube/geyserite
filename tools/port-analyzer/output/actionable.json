@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-11T10:57:54.703Z",
+  "generated": "2026-01-11T11:21:47.374Z",
   "stats": {
-    "total": 477,
-    "todos": 26,
+    "total": 487,
+    "todos": 30,
     "skips": 25,
-    "placeholders": 70,
+    "placeholders": 72,
     "incomplete": 1,
-    "underscoreArgs": 355,
-    "highSeverity": 46,
-    "mediumSeverity": 430,
+    "underscoreArgs": 359,
+    "highSeverity": 50,
+    "mediumSeverity": 436,
     "lowSeverity": 1
   },
   "items": [
@@ -1853,6 +1853,70 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-api/src/event/java/server_transfer_event.rs",
+      "line": 51,
+      "type": "doc",
+      "content": "# TODO",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-api/src/event/java/server_transfer_event.rs",
+      "line": 52,
+      "type": "doc",
+      "content": "This is a temporary constructor until we properly handle connection trait objects",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-api/src/event/java/server_transfer_event.rs",
+      "line": 78,
+      "type": "line",
+      "content": "Unused parameter _reason in function disconnect - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-api/src/event/java/server_transfer_event.rs",
+      "line": 79,
+      "type": "line",
+      "content": "Unused parameter _message in function send_message - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-api/src/event/bedrock/session_disconnect_event.rs",
+      "line": 33,
+      "type": "doc",
+      "content": "# TODO",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-api/src/event/bedrock/session_disconnect_event.rs",
+      "line": 34,
+      "type": "doc",
+      "content": "This is a temporary constructor until we properly handle connection trait objects",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-api/src/event/bedrock/session_disconnect_event.rs",
+      "line": 59,
+      "type": "line",
+      "content": "Unused parameter _reason in function disconnect - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-api/src/event/bedrock/session_disconnect_event.rs",
+      "line": 60,
+      "type": "line",
+      "content": "Unused parameter _message in function send_message - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/command/defaults/advanced_tooltips.rs",
       "line": 50,
       "type": "line",
@@ -2126,7 +2190,7 @@
     },
     {
       "file": "crates/geyserite-core/src/event/connection.rs",
-      "line": 89,
+      "line": 91,
       "type": "doc",
       "content": "Session ID (placeholder - would be actual connection in real impl)",
       "category": "placeholder",
@@ -2382,6 +2446,14 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
+      "line": 5987,
+      "type": "line",
+      "content": "TODO: Update to use proper connection once GeyserSession implements GeyserConnection",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/session.rs",
       "line": 1107,
       "type": "line",
       "content": "Unused parameter _permission in function has_permission - may indicate missing port",
@@ -2406,7 +2478,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 6233,
+      "line": 6230,
       "type": "line",
       "content": "Unused parameter _reason in function disconnect - may indicate missing port",
       "category": "underscore_arg",
@@ -3299,6 +3371,14 @@
       "content": "- \"sleep.skipping_night\" - night skipped (use LevelEventGenericPacket)",
       "category": "skip",
       "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/protocol/java/transfer_packet.rs",
+      "line": 31,
+      "type": "line",
+      "content": "TODO: Update to use proper connection once GeyserSession implements GeyserConnection",
+      "category": "todo",
+      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/translator/protocol/java/entity/player/java_block_changed_ack_translator.rs",

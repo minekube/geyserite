@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-11T10:57:54.698Z
+Generated: 2026-01-11T11:21:47.368Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     477
-  - TODOs/FIXMEs:     26
+Total actionable:     487
+  - TODOs/FIXMEs:     30
   - Skips:            25
-  - Placeholders:     70
+  - Placeholders:     72
   - Incomplete:       1
-  - Unused args (_):  355
+  - Unused args (_):  359
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            46
-  🟡 Medium:          430
+  🔴 High:            50
+  🟡 Medium:          436
   🟢 Low:             1
 
 ================================================================================
-🔴 HIGH SEVERITY (46 items)
+🔴 HIGH SEVERITY (50 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -86,6 +86,12 @@ BY SEVERITY:
 📁 crates/bedrock/nbtx/src/error.rs
    L  53 [TODO      ] TODO: std::io::Error does not implement Clone while the ProtoCodec error type requires it.
 
+📁 crates/geyserite-api/src/event/bedrock/session_disconnect_event.rs
+   L  33 [TODO      ] # TODO
+
+📁 crates/geyserite-api/src/event/java/server_transfer_event.rs
+   L  51 [TODO      ] # TODO
+
 📁 crates/geyserite-core/src/command/defaults/connection_test.rs
    L 213 [TODO      ] TODO: Blocked on async command execution infrastructure
 
@@ -119,6 +125,7 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/session/session.rs
    L2277 [TODO      ] Uses the NetworkStackLatency packet hack to trigger another open attempt
+   L5987 [TODO      ] TODO: Update to use proper connection once GeyserSession implements GeyserConnection
 
 📁 crates/geyserite-core/src/skin/uploader.rs
    L 409 [TODO      ] Note: Java Geyser also has this unimplemented ("//todo")
@@ -131,6 +138,9 @@ BY SEVERITY:
    L  22 [TODO      ] The timestamp can be negative (used as a hack to fix URL image loading bug)
    L 104 [TODO      ] Negative timestamps are used as a hack for URL image loading bug
 
+📁 crates/geyserite-core/src/translator/protocol/java/transfer_packet.rs
+   L  31 [TODO      ] TODO: Update to use proper connection once GeyserSession implements GeyserConnection
+
 📁 crates/geyserite-core/src/util/login_encryption.rs
    L  12 [TODO      ] Magic timestamp for the form image loading hack.
 
@@ -138,7 +148,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (430 items)
+🟡 MEDIUM SEVERITY (436 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -512,6 +522,16 @@ BY SEVERITY:
 📁 crates/bedrock/proto_core/src/lib.rs
    L   1 [PLACEHOLDER] Placeholder
 
+📁 crates/geyserite-api/src/event/bedrock/session_disconnect_event.rs
+   L  34 [PLACEHOLDER] This is a temporary constructor until we properly handle connection trait objects
+   L  59 [UNUSED_ARG] Unused parameter _reason in function disconnect - may indicate missing port
+   L  60 [UNUSED_ARG] Unused parameter _message in function send_message - may indicate missing port
+
+📁 crates/geyserite-api/src/event/java/server_transfer_event.rs
+   L  52 [PLACEHOLDER] This is a temporary constructor until we properly handle connection trait objects
+   L  78 [UNUSED_ARG] Unused parameter _reason in function disconnect - may indicate missing port
+   L  79 [UNUSED_ARG] Unused parameter _message in function send_message - may indicate missing port
+
 📁 crates/geyserite-core/src/command/defaults/advanced_tooltips.rs
    L  50 [UNUSED_ARG] Unused parameter _args in function execute - may indicate missing port
 
@@ -582,7 +602,7 @@ BY SEVERITY:
    L  27 [UNUSED_ARG] Unused parameter _session in function draw_tick - may indicate missing port
 
 📁 crates/geyserite-core/src/event/connection.rs
-   L  89 [PLACEHOLDER] Session ID (placeholder - would be actual connection in real impl)
+   L  91 [PLACEHOLDER] Session ID (placeholder - would be actual connection in real impl)
 
 📁 crates/geyserite-core/src/event/lifecycle/define_commands.rs
    L  54 [UNUSED_ARG] Unused parameter _command in function register - may indicate missing port
@@ -638,7 +658,7 @@ BY SEVERITY:
    L1107 [UNUSED_ARG] Unused parameter _permission in function has_permission - may indicate missing port
    L1871 [UNUSED_ARG] Unused parameter _randomly in function handle_inventory_drop - may indicate missing port
    L5023 [UNUSED_ARG] Unused parameter _geyser_id in function waypoint_unlist_player - may indicate missing port
-   L6233 [UNUSED_ARG] Unused parameter _reason in function disconnect - may indicate missing port
+   L6230 [UNUSED_ARG] Unused parameter _reason in function disconnect - may indicate missing port
 
 📁 crates/geyserite-core/src/skin/manager.rs
    L 322 [UNUSED_ARG] Unused parameter _session in function get_bedrock_skin_info - may indicate missing port

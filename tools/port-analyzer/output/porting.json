@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-11T10:57:54.710Z",
+  "generated": "2026-01-11T11:21:47.380Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 459,
-    "javaFilesMissing": 173
+    "javaFilesPorted": 463,
+    "javaFilesMissing": 169
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1502,13 +1502,6 @@
       "ported": false
     },
     {
-      "javaFile": "GeyserDefineEntityPropertiesEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineEntityPropertiesEvent.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "GeyserDefineResourcePacksEvent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineResourcePacksEvent.java",
       "rustFile": null,
@@ -1707,13 +1700,6 @@
     {
       "javaFile": "HorseVehicleComponent",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/HorseVehicleComponent.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "IGeyserPingPassthrough",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/ping/IGeyserPingPassthrough.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -2062,13 +2048,6 @@
       "ported": false
     },
     {
-      "javaFile": "ResourcePackOption",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "ScaffoldingCollision",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/collision/ScaffoldingCollision.java",
       "rustFile": null,
@@ -2099,13 +2078,6 @@
     {
       "javaFile": "SessionAcceptCodeOfConductEvent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionAcceptCodeOfConductEvent.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "SessionDisconnectEventImpl",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/event/type/SessionDisconnectEventImpl.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -3597,22 +3569,22 @@
     {
       "javaFile": "EventBus",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/EventBus.java",
-      "rustFile": "event",
-      "rustPath": "crates/geyserite-api/src/event.rs",
+      "rustFile": "mod",
+      "rustPath": "crates/geyserite-api/src/event/mod.rs",
       "ported": true
     },
     {
       "javaFile": "EventRegistrar",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/EventRegistrar.java",
-      "rustFile": "event",
-      "rustPath": "crates/geyserite-api/src/event.rs",
+      "rustFile": "mod",
+      "rustPath": "crates/geyserite-api/src/event/mod.rs",
       "ported": true
     },
     {
       "javaFile": "EventSubscriber",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/EventSubscriber.java",
-      "rustFile": "event",
-      "rustPath": "crates/geyserite-api/src/event.rs",
+      "rustFile": "event_subscriber",
+      "rustPath": "crates/geyserite-core/src/event/subscribe/event_subscriber.rs",
       "ported": true
     },
     {
@@ -3935,6 +3907,13 @@
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineCustomSkullsEvent.java",
       "rustFile": "define_custom_skulls",
       "rustPath": "crates/geyserite-core/src/event/lifecycle/define_custom_skulls.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserDefineEntityPropertiesEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineEntityPropertiesEvent.java",
+      "rustFile": "geyser_define_entity_properties_event",
+      "rustPath": "crates/geyserite-api/src/event/lifecycle/geyser_define_entity_properties_event.rs",
       "ported": true
     },
     {
@@ -4278,6 +4257,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/impl/IdentifierImpl.java",
       "rustFile": "identifier_impl",
       "rustPath": "crates/geyserite-core/src/impl_types/identifier_impl.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "IGeyserPingPassthrough",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/ping/IGeyserPingPassthrough.java",
+      "rustFile": "geyser_ping_passthrough",
+      "rustPath": "crates/geyserite-core/src/ping/geyser_ping_passthrough.rs",
       "ported": true
     },
     {
@@ -5030,6 +5016,13 @@
       "ported": true
     },
     {
+      "javaFile": "ResourcePackOption",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java",
+      "rustFile": "resource_pack_option",
+      "rustPath": "crates/geyserite-api/src/pack/option/resource_pack_option.rs",
+      "ported": true
+    },
+    {
       "javaFile": "Scoreboard",
       "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/Scoreboard.java",
       "rustFile": "scoreboard",
@@ -5039,8 +5032,15 @@
     {
       "javaFile": "SessionDisconnectEvent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionDisconnectEvent.java",
-      "rustFile": "event",
-      "rustPath": "crates/geyserite-api/src/event.rs",
+      "rustFile": "session_disconnect_event",
+      "rustPath": "crates/geyserite-api/src/event/bedrock/session_disconnect_event.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "SessionDisconnectEventImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/event/type/SessionDisconnectEventImpl.java",
+      "rustFile": "session_disconnect_event_impl",
+      "rustPath": "crates/geyserite-core/src/event/r#type/session_disconnect_event_impl.rs",
       "ported": true
     },
     {
