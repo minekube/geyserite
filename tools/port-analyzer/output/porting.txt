@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-11T12:04:23.583Z
+Generated: 2026-01-11T12:16:40.793Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   465 (74%)
-  - No Rust port found:   167
+  - With Rust port ref:   469 (74%)
+  - No Rust port found:   163
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,7 +219,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (167):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (163):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
@@ -305,9 +305,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 core/src/main/java/org/geysermc/geyser/inventory/updater/
      - UIInventoryUpdater.java
   📁 core/src/main/java/org/geysermc/geyser/item/
-     - GeyserCustomItemData.java
-     - GeyserCustomItemOptions.java
-     - GeyserNonVanillaCustomItemData.java
      - Items.java
      - TooltipOptions.java
   📁 core/src/main/java/org/geysermc/geyser/item/enchantment/
@@ -347,7 +344,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - GeyserCustomBlockComponents.java
      - GeyserCustomBlockData.java
      - GeyserGeometryComponent.java
-     - GeyserJavaBlockState.java
      - GeyserMaterialInstance.java
      - GeyserNonVanillaCustomBlockData.java
   📁 core/src/main/java/org/geysermc/geyser/level/block/type/
@@ -457,7 +453,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 core/src/main/java/org/geysermc/geyser/util/metrics/
      - ProvidedMetricsPlatform.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (465):
+✅ JAVA FILES WITH RUST PORT REFERENCE (469):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -675,6 +671,8 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   GeyserCommandSource.java → crates/geyserite-core/src/command/source.rs
   GeyserConnection.java → crates/geyserite-api/src/connection.rs
   GeyserCustomBlockState.java → crates/geyserite-core/src/block/custom/data.rs
+  GeyserCustomItemData.java → crates/geyserite-core/src/item/geyser_custom_item_data.rs
+  GeyserCustomItemOptions.java → crates/geyserite-core/src/item/geyser_custom_item_options.rs
   GeyserCustomMappingData.java → crates/geyserite-core/src/item/custom_mapping_data.rs
   GeyserCustomSkullConfiguration.java → crates/geyserite-core/src/config/custom_skulls.rs
   GeyserDefineCommandsEvent.java → crates/geyserite-core/src/event/lifecycle/define_commands.rs
@@ -694,9 +692,11 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   GeyserInstrument.java → crates/geyserite-core/src/inventory/instrument.rs
   GeyserIntEntityProperty.java → crates/geyserite-api/src/entity/property.rs
   GeyserItemStack.java → crates/geyserite-core/src/inventory/item_stack.rs
+  GeyserJavaBlockState.java → crates/geyserite-core/src/level/block/geyser_java_block_state.rs
   GeyserLoadResourcePacksEvent.java → crates/geyserite-core/src/event/lifecycle/load_resource_packs.rs
   GeyserLocale.java → crates/geyserite-core/src/text/geyser_locale.rs
   GeyserMappingItem.java → crates/geyserite-core/src/registry/type/geyser_mapping_item.rs
+  GeyserNonVanillaCustomItemData.java → crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs
   GeyserPingInfo.java → crates/geyserite-core/src/ping/info.rs
   GeyserPlayerEntity.java → crates/geyserite-core/src/entity/api/geyser_entity.rs
   GeyserPostInitializeEvent.java → crates/geyserite-core/src/event/lifecycle/initialize.rs

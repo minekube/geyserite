@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-11T12:04:23.558Z
+Generated: 2026-01-11T12:16:40.786Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     490
+Total actionable:     492
   - TODOs/FIXMEs:     31
   - Skips:            25
   - Placeholders:     74
   - Incomplete:       1
-  - Unused args (_):  359
+  - Unused args (_):  361
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            51
-  🟡 Medium:          438
+  🟡 Medium:          440
   🟢 Low:             1
 
 ================================================================================
@@ -151,7 +151,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (438 items)
+🟡 MEDIUM SEVERITY (440 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -622,6 +622,12 @@ BY SEVERITY:
    L  26 [PLACEHOLDER] Item components/NBT data (placeholder - will be expanded)
    L  32 [PLACEHOLDER] Placeholder for item components/NBT data
    L 394 [PLACEHOLDER] For now, this uses the Java ID directly as a placeholder.
+
+📁 crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs
+   L 218 [UNUSED_ARG] Unused parameter _custom_item_options in function custom_item_options - may indicate missing port
+
+📁 crates/geyserite-core/src/level/block/geyser_java_block_state.rs
+   L 144 [UNUSED_ARG] Unused parameter _pick_item in function pick_item - may indicate missing port
 
 📁 crates/geyserite-core/src/level/chunk/bitarray/singleton.rs
    L  19 [UNUSED_ARG] Unused parameter _index in function set - may indicate missing port

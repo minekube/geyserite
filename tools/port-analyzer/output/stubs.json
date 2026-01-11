@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-11T12:04:23.619Z",
+  "generated": "2026-01-11T12:16:40.813Z",
   "stats": {
-    "total": 288,
+    "total": 291,
     "emptyBodies": 0,
-    "defaultReturns": 274,
+    "defaultReturns": 277,
     "panicUnimplemented": 14,
     "singleLineTrivial": 0,
-    "highSeverity": 16,
-    "mediumSeverity": 30,
-    "lowSeverity": 242
+    "highSeverity": 17,
+    "mediumSeverity": 31,
+    "lowSeverity": 243
   },
   "stubs": [
     {
@@ -2394,6 +2394,33 @@
       "signature": "fn ignore_damage(&self) -> bool",
       "stubType": "default_return",
       "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/geyser_java_block_state.rs",
+      "line": 60,
+      "name": "pick_item",
+      "signature": "fn pick_item(&self) -> Option<&str>",
+      "stubType": "default_return",
+      "returnExpr": "None",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/geyser_java_block_state.rs",
+      "line": 68,
+      "name": "has_block_entity",
+      "signature": "fn has_block_entity(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/geyser_java_block_state.rs",
+      "line": 144,
+      "name": "pick_item",
+      "signature": "pub fn pick_item(&mut self, _pick_item: Option<String>) -> &mut Self",
+      "stubType": "default_return",
+      "returnExpr": "self",
       "severity": "low"
     },
     {

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-11T12:04:23.590Z",
+  "generated": "2026-01-11T12:16:40.796Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 465,
-    "javaFilesMissing": 167
+    "javaFilesPorted": 469,
+    "javaFilesMissing": 163
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1488,20 +1488,6 @@
       "ported": false
     },
     {
-      "javaFile": "GeyserCustomItemData",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/GeyserCustomItemData.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserCustomItemOptions",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/GeyserCustomItemOptions.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "GeyserDefineResourcePacksEvent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineResourcePacksEvent.java",
       "rustFile": null,
@@ -1565,13 +1551,6 @@
       "ported": false
     },
     {
-      "javaFile": "GeyserJavaBlockState",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/GeyserJavaBlockState.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "GeyserLegacyPingPassthrough",
       "javaPath": "core/src/main/java/org/geysermc/geyser/ping/GeyserLegacyPingPassthrough.java",
       "rustFile": null,
@@ -1595,13 +1574,6 @@
     {
       "javaFile": "GeyserNonVanillaCustomBlockData",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/GeyserNonVanillaCustomBlockData.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserNonVanillaCustomItemData",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/GeyserNonVanillaCustomItemData.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -3854,6 +3826,20 @@
       "ported": true
     },
     {
+      "javaFile": "GeyserCustomItemData",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/GeyserCustomItemData.java",
+      "rustFile": "geyser_custom_item_data",
+      "rustPath": "crates/geyserite-core/src/item/geyser_custom_item_data.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserCustomItemOptions",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/GeyserCustomItemOptions.java",
+      "rustFile": "geyser_custom_item_options",
+      "rustPath": "crates/geyserite-core/src/item/geyser_custom_item_options.rs",
+      "ported": true
+    },
+    {
       "javaFile": "GeyserCustomMappingData",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/GeyserCustomMappingData.java",
       "rustFile": "custom_mapping_data",
@@ -3987,6 +3973,13 @@
       "ported": true
     },
     {
+      "javaFile": "GeyserJavaBlockState",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/GeyserJavaBlockState.java",
+      "rustFile": "geyser_java_block_state",
+      "rustPath": "crates/geyserite-core/src/level/block/geyser_java_block_state.rs",
+      "ported": true
+    },
+    {
       "javaFile": "GeyserLoadResourcePacksEvent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserLoadResourcePacksEvent.java",
       "rustFile": "load_resource_packs",
@@ -4005,6 +3998,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/GeyserMappingItem.java",
       "rustFile": "geyser_mapping_item",
       "rustPath": "crates/geyserite-core/src/registry/type/geyser_mapping_item.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserNonVanillaCustomItemData",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/GeyserNonVanillaCustomItemData.java",
+      "rustFile": "geyser_non_vanilla_custom_item_data",
+      "rustPath": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
       "ported": true
     },
     {

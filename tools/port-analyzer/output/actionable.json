@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-11T12:04:23.576Z",
+  "generated": "2026-01-11T12:16:40.790Z",
   "stats": {
-    "total": 490,
+    "total": 492,
     "todos": 31,
     "skips": 25,
     "placeholders": 74,
     "incomplete": 1,
-    "underscoreArgs": 359,
+    "underscoreArgs": 361,
     "highSeverity": 51,
-    "mediumSeverity": 438,
+    "mediumSeverity": 440,
     "lowSeverity": 1
   },
   "items": [
@@ -2298,6 +2298,22 @@
       "type": "doc",
       "content": "For now, this uses the Java ID directly as a placeholder.",
       "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
+      "line": 218,
+      "type": "line",
+      "content": "Unused parameter _custom_item_options in function custom_item_options - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/geyser_java_block_state.rs",
+      "line": 144,
+      "type": "line",
+      "content": "Unused parameter _pick_item in function pick_item - may indicate missing port",
+      "category": "underscore_arg",
       "severity": "medium"
     },
     {

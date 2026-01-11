@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-11T12:04:23.597Z",
+  "generated": "2026-01-11T12:16:40.800Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 465,
-    "readyToPort": 45,
+    "ported": 469,
+    "readyToPort": 41,
     "blocked": 122
   },
   "readyToPort": [
@@ -222,43 +222,11 @@
       ]
     },
     {
-      "javaFile": "GeyserCustomItemData",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/GeyserCustomItemData.java",
-      "priority": 1,
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java"
-      ]
-    },
-    {
-      "javaFile": "GeyserCustomItemOptions",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/GeyserCustomItemOptions.java",
-      "priority": 1,
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java"
-      ]
-    },
-    {
       "javaFile": "GeyserExtensionManager",
       "javaPath": "core/src/main/java/org/geysermc/geyser/extension/GeyserExtensionManager.java",
       "priority": 1,
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/GeyserImpl.java"
-      ]
-    },
-    {
-      "javaFile": "GeyserJavaBlockState",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/GeyserJavaBlockState.java",
-      "priority": 1,
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java"
-      ]
-    },
-    {
-      "javaFile": "GeyserNonVanillaCustomItemData",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/GeyserNonVanillaCustomItemData.java",
-      "priority": 1,
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java"
       ]
     },
     {
@@ -1688,41 +1656,6 @@
       "priority": 1
     },
     {
-      "javaFile": "GeyserCustomItemData",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/GeyserCustomItemData.java",
-      "ported": false,
-      "imports": [
-        "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomItemData.java",
-        "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomItemOptions.java",
-        "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomRenderOffsets.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 1
-    },
-    {
-      "javaFile": "GeyserCustomItemOptions",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/GeyserCustomItemOptions.java",
-      "ported": false,
-      "imports": [
-        "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomItemOptions.java",
-        "api/src/main/java/org/geysermc/geyser/api/util/TriState.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 1
-    },
-    {
       "javaFile": "GeyserExtensionManager",
       "javaPath": "core/src/main/java/org/geysermc/geyser/extension/GeyserExtensionManager.java",
       "ported": false,
@@ -1736,41 +1669,6 @@
       "externalImports": [],
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/GeyserImpl.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 1
-    },
-    {
-      "javaFile": "GeyserJavaBlockState",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/GeyserJavaBlockState.java",
-      "ported": false,
-      "imports": [
-        "api/src/main/java/org/geysermc/geyser/api/block/custom/nonvanilla/JavaBlockState.java",
-        "api/src/main/java/org/geysermc/geyser/api/block/custom/nonvanilla/JavaBoundingBox.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 1
-    },
-    {
-      "javaFile": "GeyserNonVanillaCustomItemData",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/GeyserNonVanillaCustomItemData.java",
-      "ported": false,
-      "imports": [
-        "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomItemOptions.java",
-        "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomRenderOffsets.java",
-        "api/src/main/java/org/geysermc/geyser/api/item/custom/NonVanillaCustomItemData.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],
@@ -9633,13 +9531,9 @@
         "api/src/main/java/org/geysermc/geyser/api/pack/option/UrlFallbackOption.java",
         "core/src/main/java/org/geysermc/geyser/extension/command/GeyserExtensionCommand.java",
         "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraPosition.java",
-        "core/src/main/java/org/geysermc/geyser/item/GeyserCustomItemData.java",
-        "core/src/main/java/org/geysermc/geyser/item/GeyserCustomItemOptions.java",
-        "core/src/main/java/org/geysermc/geyser/item/GeyserNonVanillaCustomItemData.java",
         "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockComponents.java",
         "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockData.java",
         "core/src/main/java/org/geysermc/geyser/level/block/GeyserGeometryComponent.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/GeyserJavaBlockState.java",
         "core/src/main/java/org/geysermc/geyser/level/block/GeyserMaterialInstance.java",
         "core/src/main/java/org/geysermc/geyser/level/block/GeyserNonVanillaCustomBlockData.java",
         "core/src/main/java/org/geysermc/geyser/pack/option/GeyserPriorityOption.java",
@@ -23828,6 +23722,41 @@
       "priority": 1
     },
     {
+      "javaFile": "GeyserCustomItemData",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/GeyserCustomItemData.java",
+      "ported": true,
+      "imports": [
+        "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomItemData.java",
+        "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomItemOptions.java",
+        "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomRenderOffsets.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "GeyserCustomItemOptions",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/GeyserCustomItemOptions.java",
+      "ported": true,
+      "imports": [
+        "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomItemOptions.java",
+        "api/src/main/java/org/geysermc/geyser/api/util/TriState.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
       "javaFile": "GeyserCustomMappingData",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/GeyserCustomMappingData.java",
       "ported": true,
@@ -23975,6 +23904,23 @@
       "priority": 1
     },
     {
+      "javaFile": "GeyserJavaBlockState",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/GeyserJavaBlockState.java",
+      "ported": true,
+      "imports": [
+        "api/src/main/java/org/geysermc/geyser/api/block/custom/nonvanilla/JavaBlockState.java",
+        "api/src/main/java/org/geysermc/geyser/api/block/custom/nonvanilla/JavaBoundingBox.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
       "javaFile": "GeyserLoadResourcePacksEvent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserLoadResourcePacksEvent.java",
       "ported": true,
@@ -23996,6 +23942,24 @@
       "externalImports": [],
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/registry/populator/ItemRegistryPopulator.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "GeyserNonVanillaCustomItemData",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/GeyserNonVanillaCustomItemData.java",
+      "ported": true,
+      "imports": [
+        "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomItemOptions.java",
+        "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomRenderOffsets.java",
+        "api/src/main/java/org/geysermc/geyser/api/item/custom/NonVanillaCustomItemData.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],
