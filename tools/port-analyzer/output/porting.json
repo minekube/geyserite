@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-11T10:29:32.929Z",
+  "generated": "2026-01-11T10:35:51.803Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 455,
-    "javaFilesMissing": 177
+    "javaFilesPorted": 456,
+    "javaFilesMissing": 176
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -2057,13 +2057,6 @@
     {
       "javaFile": "ReloadCommand",
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/ReloadCommand.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "ResourcePackException",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -5027,6 +5020,13 @@
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePack.java",
       "rustFile": "resource_pack",
       "rustPath": "crates/geyserite-core/src/pack/resource_pack.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "ResourcePackException",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
+      "rustFile": "resource_pack_exception",
+      "rustPath": "crates/geyserite-api/src/pack/exception/resource_pack_exception.rs",
       "ported": true
     },
     {

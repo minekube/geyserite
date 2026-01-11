@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-11T10:29:32.934Z",
+  "generated": "2026-01-11T10:35:51.806Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 455,
+    "ported": 456,
     "readyToPort": 51,
-    "blocked": 126
+    "blocked": 125
   },
   "readyToPort": [
     {
@@ -80,21 +80,6 @@
         "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
         "core/src/main/java/org/geysermc/geyser/session/cache/PreferencesCache.java",
         "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java"
-      ]
-    },
-    {
-      "javaFile": "ResourcePackException",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
-      "priority": 8,
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java",
-        "core/src/main/java/org/geysermc/geyser/pack/option/GeyserPriorityOption.java",
-        "core/src/main/java/org/geysermc/geyser/pack/option/GeyserSubpackOption.java",
-        "core/src/main/java/org/geysermc/geyser/pack/option/GeyserUrlFallbackOption.java",
-        "core/src/main/java/org/geysermc/geyser/util/GeyserIntegratedPackUtil.java",
-        "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionLoadResourcePacksEvent.java",
-        "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineResourcePacksEvent.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java"
       ]
     },
     {
@@ -190,6 +175,17 @@
         "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader_v1.java",
         "core/src/main/java/org/geysermc/geyser/registry/populator/CustomBlockRegistryPopulator.java",
         "core/src/main/java/org/geysermc/geyser/registry/type/CustomSkull.java"
+      ]
+    },
+    {
+      "javaFile": "ResourcePackOption",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java",
+      "priority": 4,
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java",
+        "core/src/main/java/org/geysermc/geyser/pack/option/OptionHolder.java",
+        "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionLoadResourcePacksEvent.java",
+        "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineResourcePacksEvent.java"
       ]
     },
     {
@@ -707,14 +703,6 @@
       "priority": 4
     },
     {
-      "javaFile": "ResourcePackOption",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java",
-      "unportedDeps": [
-        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java"
-      ],
-      "priority": 4
-    },
-    {
       "javaFile": "ItemUtils",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/ItemUtils.java",
       "unportedDeps": [
@@ -823,6 +811,14 @@
       "priority": 2
     },
     {
+      "javaFile": "GeyserDefineResourcePacksEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineResourcePacksEvent.java",
+      "unportedDeps": [
+        "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java"
+      ],
+      "priority": 2
+    },
+    {
       "javaFile": "ServerCodeOfConductEvent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/java/ServerCodeOfConductEvent.java",
       "unportedDeps": [
@@ -855,15 +851,6 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/FishingRodItem.java",
       "unportedDeps": [
         "core/src/main/java/org/geysermc/geyser/item/TooltipOptions.java"
-      ],
-      "priority": 2
-    },
-    {
-      "javaFile": "GeyserDefineResourcePacksEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineResourcePacksEvent.java",
-      "unportedDeps": [
-        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java"
       ],
       "priority": 2
     },
@@ -950,6 +937,18 @@
       "priority": 2
     },
     {
+      "javaFile": "GeyserDefineResourcePacksEventImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java",
+      "unportedDeps": [
+        "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineResourcePacksEvent.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java",
+        "core/src/main/java/org/geysermc/geyser/pack/GeyserResourcePack.java",
+        "core/src/main/java/org/geysermc/geyser/pack/ResourcePackHolder.java",
+        "core/src/main/java/org/geysermc/geyser/util/GeyserIntegratedPackUtil.java"
+      ],
+      "priority": 2
+    },
+    {
       "javaFile": "GeyserUrlPackCodec",
       "javaPath": "core/src/main/java/org/geysermc/geyser/pack/url/GeyserUrlPackCodec.java",
       "unportedDeps": [
@@ -958,19 +957,6 @@
         "core/src/main/java/org/geysermc/geyser/pack/GeyserResourcePack.java",
         "core/src/main/java/org/geysermc/geyser/pack/ResourcePackHolder.java",
         "core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java"
-      ],
-      "priority": 2
-    },
-    {
-      "javaFile": "GeyserDefineResourcePacksEventImpl",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java",
-      "unportedDeps": [
-        "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineResourcePacksEvent.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java",
-        "core/src/main/java/org/geysermc/geyser/pack/GeyserResourcePack.java",
-        "core/src/main/java/org/geysermc/geyser/pack/ResourcePackHolder.java",
-        "core/src/main/java/org/geysermc/geyser/util/GeyserIntegratedPackUtil.java"
       ],
       "priority": 2
     },
@@ -1037,6 +1023,22 @@
       "priority": 1
     },
     {
+      "javaFile": "GeyserPriorityOption",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/option/GeyserPriorityOption.java",
+      "unportedDeps": [
+        "api/src/main/java/org/geysermc/geyser/api/pack/option/PriorityOption.java"
+      ],
+      "priority": 1
+    },
+    {
+      "javaFile": "GeyserSubpackOption",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/option/GeyserSubpackOption.java",
+      "unportedDeps": [
+        "api/src/main/java/org/geysermc/geyser/api/pack/option/SubpackOption.java"
+      ],
+      "priority": 1
+    },
+    {
       "javaFile": "NewsHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/NewsHandler.java",
       "unportedDeps": [
@@ -1075,6 +1077,14 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/SessionDisconnectListener.java",
       "unportedDeps": [
         "core/src/main/java/org/geysermc/geyser/event/type/SessionDisconnectEventImpl.java"
+      ],
+      "priority": 1
+    },
+    {
+      "javaFile": "SessionLoadResourcePacksEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionLoadResourcePacksEvent.java",
+      "unportedDeps": [
+        "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java"
       ],
       "priority": 1
     },
@@ -1123,20 +1133,11 @@
       "priority": 1
     },
     {
-      "javaFile": "GeyserPriorityOption",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/option/GeyserPriorityOption.java",
+      "javaFile": "GeyserUrlFallbackOption",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/option/GeyserUrlFallbackOption.java",
       "unportedDeps": [
-        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/option/PriorityOption.java"
-      ],
-      "priority": 1
-    },
-    {
-      "javaFile": "GeyserSubpackOption",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/option/GeyserSubpackOption.java",
-      "unportedDeps": [
-        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/option/SubpackOption.java"
+        "api/src/main/java/org/geysermc/geyser/api/pack/UrlPackCodec.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/option/UrlFallbackOption.java"
       ],
       "priority": 1
     },
@@ -1192,15 +1193,6 @@
       "priority": 1
     },
     {
-      "javaFile": "SessionLoadResourcePacksEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionLoadResourcePacksEvent.java",
-      "unportedDeps": [
-        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java"
-      ],
-      "priority": 1
-    },
-    {
       "javaFile": "SoundEventEventTranslator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/level/event/SoundEventEventTranslator.java",
       "unportedDeps": [],
@@ -1241,16 +1233,6 @@
       "javaFile": "GeyserAdvancement",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/GeyserAdvancement.java",
       "unportedDeps": [],
-      "priority": 1
-    },
-    {
-      "javaFile": "GeyserUrlFallbackOption",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/option/GeyserUrlFallbackOption.java",
-      "unportedDeps": [
-        "api/src/main/java/org/geysermc/geyser/api/pack/UrlPackCodec.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/option/UrlFallbackOption.java"
-      ],
       "priority": 1
     },
     {
@@ -1343,6 +1325,14 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/LecternBlock.java",
       "unportedDeps": [
         "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/BlockEntityTranslator.java"
+      ],
+      "priority": 1
+    },
+    {
+      "javaFile": "PlayerHeadItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/PlayerHeadItem.java",
+      "unportedDeps": [
+        "core/src/main/java/org/geysermc/geyser/item/TooltipOptions.java"
       ],
       "priority": 1
     }
@@ -1467,27 +1457,6 @@
         "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
         "core/src/main/java/org/geysermc/geyser/session/cache/PreferencesCache.java",
         "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 8
-    },
-    {
-      "javaFile": "ResourcePackException",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java",
-        "core/src/main/java/org/geysermc/geyser/pack/option/GeyserPriorityOption.java",
-        "core/src/main/java/org/geysermc/geyser/pack/option/GeyserSubpackOption.java",
-        "core/src/main/java/org/geysermc/geyser/pack/option/GeyserUrlFallbackOption.java",
-        "core/src/main/java/org/geysermc/geyser/util/GeyserIntegratedPackUtil.java",
-        "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionLoadResourcePacksEvent.java",
-        "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineResourcePacksEvent.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],
@@ -1667,6 +1636,26 @@
         "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader_v1.java",
         "core/src/main/java/org/geysermc/geyser/registry/populator/CustomBlockRegistryPopulator.java",
         "core/src/main/java/org/geysermc/geyser/registry/type/CustomSkull.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": true,
+      "priority": 4
+    },
+    {
+      "javaFile": "ResourcePackOption",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java",
+      "ported": false,
+      "imports": [
+        "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePack.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java",
+        "core/src/main/java/org/geysermc/geyser/pack/option/OptionHolder.java",
+        "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionLoadResourcePacksEvent.java",
+        "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineResourcePacksEvent.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],
@@ -4006,28 +3995,6 @@
       "priority": 4
     },
     {
-      "javaFile": "ResourcePackOption",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java",
-      "ported": false,
-      "imports": [
-        "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePack.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java",
-        "core/src/main/java/org/geysermc/geyser/pack/option/OptionHolder.java",
-        "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionLoadResourcePacksEvent.java",
-        "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineResourcePacksEvent.java"
-      ],
-      "unportedDeps": [
-        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java"
-      ],
-      "unportedExternalDeps": [],
-      "readyToPort": false,
-      "priority": 4
-    },
-    {
       "javaFile": "ItemUtils",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/ItemUtils.java",
       "ported": false,
@@ -4737,6 +4704,27 @@
       "priority": 2
     },
     {
+      "javaFile": "GeyserDefineResourcePacksEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineResourcePacksEvent.java",
+      "ported": false,
+      "imports": [
+        "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePack.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePackManifest.java"
+      ],
+      "unportedDeps": [
+        "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java"
+      ],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 2
+    },
+    {
       "javaFile": "ServerCodeOfConductEvent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/java/ServerCodeOfConductEvent.java",
       "ported": false,
@@ -4875,28 +4863,6 @@
           "ported": false
         }
       ],
-      "readyToPort": false,
-      "priority": 2
-    },
-    {
-      "javaFile": "GeyserDefineResourcePacksEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineResourcePacksEvent.java",
-      "ported": false,
-      "imports": [
-        "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePack.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePackManifest.java"
-      ],
-      "unportedDeps": [
-        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java"
-      ],
-      "unportedExternalDeps": [],
       "readyToPort": false,
       "priority": 2
     },
@@ -5460,6 +5426,35 @@
       "priority": 2
     },
     {
+      "javaFile": "GeyserDefineResourcePacksEventImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java",
+      "ported": false,
+      "imports": [
+        "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineResourcePacksEvent.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePack.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java",
+        "core/src/main/java/org/geysermc/geyser/pack/GeyserResourcePack.java",
+        "core/src/main/java/org/geysermc/geyser/pack/ResourcePackHolder.java",
+        "core/src/main/java/org/geysermc/geyser/util/GeyserIntegratedPackUtil.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java",
+        "core/src/main/java/org/geysermc/geyser/util/GeyserIntegratedPackUtil.java"
+      ],
+      "unportedDeps": [
+        "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineResourcePacksEvent.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java",
+        "core/src/main/java/org/geysermc/geyser/pack/GeyserResourcePack.java",
+        "core/src/main/java/org/geysermc/geyser/pack/ResourcePackHolder.java",
+        "core/src/main/java/org/geysermc/geyser/util/GeyserIntegratedPackUtil.java"
+      ],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 2
+    },
+    {
       "javaFile": "GeyserUrlPackCodec",
       "javaPath": "core/src/main/java/org/geysermc/geyser/pack/url/GeyserUrlPackCodec.java",
       "ported": false,
@@ -5484,36 +5479,6 @@
         "core/src/main/java/org/geysermc/geyser/pack/GeyserResourcePack.java",
         "core/src/main/java/org/geysermc/geyser/pack/ResourcePackHolder.java",
         "core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java"
-      ],
-      "unportedExternalDeps": [],
-      "readyToPort": false,
-      "priority": 2
-    },
-    {
-      "javaFile": "GeyserDefineResourcePacksEventImpl",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java",
-      "ported": false,
-      "imports": [
-        "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineResourcePacksEvent.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePack.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java",
-        "core/src/main/java/org/geysermc/geyser/pack/GeyserResourcePack.java",
-        "core/src/main/java/org/geysermc/geyser/pack/ResourcePackHolder.java",
-        "core/src/main/java/org/geysermc/geyser/util/GeyserIntegratedPackUtil.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java",
-        "core/src/main/java/org/geysermc/geyser/util/GeyserIntegratedPackUtil.java"
-      ],
-      "unportedDeps": [
-        "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineResourcePacksEvent.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java",
-        "core/src/main/java/org/geysermc/geyser/pack/GeyserResourcePack.java",
-        "core/src/main/java/org/geysermc/geyser/pack/ResourcePackHolder.java",
-        "core/src/main/java/org/geysermc/geyser/util/GeyserIntegratedPackUtil.java"
       ],
       "unportedExternalDeps": [],
       "readyToPort": false,
@@ -6469,6 +6434,47 @@
       "priority": 1
     },
     {
+      "javaFile": "GeyserPriorityOption",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/option/GeyserPriorityOption.java",
+      "ported": false,
+      "imports": [
+        "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePack.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/option/PriorityOption.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java"
+      ],
+      "unportedDeps": [
+        "api/src/main/java/org/geysermc/geyser/api/pack/option/PriorityOption.java"
+      ],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "GeyserSubpackOption",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/option/GeyserSubpackOption.java",
+      "ported": false,
+      "imports": [
+        "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePack.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePackManifest.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/option/SubpackOption.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java"
+      ],
+      "unportedDeps": [
+        "api/src/main/java/org/geysermc/geyser/api/pack/option/SubpackOption.java"
+      ],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
       "javaFile": "NewsHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/NewsHandler.java",
       "ported": false,
@@ -6645,6 +6651,28 @@
       ],
       "unportedDeps": [
         "core/src/main/java/org/geysermc/geyser/event/type/SessionDisconnectEventImpl.java"
+      ],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "SessionLoadResourcePacksEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionLoadResourcePacksEvent.java",
+      "ported": false,
+      "imports": [
+        "api/src/main/java/org/geysermc/geyser/api/connection/GeyserConnection.java",
+        "api/src/main/java/org/geysermc/geyser/api/event/connection/ConnectionEvent.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePack.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePackManifest.java"
+      ],
+      "unportedDeps": [
+        "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java"
       ],
       "unportedExternalDeps": [],
       "readyToPort": false,
@@ -6830,43 +6858,22 @@
       "priority": 1
     },
     {
-      "javaFile": "GeyserPriorityOption",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/option/GeyserPriorityOption.java",
+      "javaFile": "GeyserUrlFallbackOption",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/option/GeyserUrlFallbackOption.java",
       "ported": false,
       "imports": [
         "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePack.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/UrlPackCodec.java",
         "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/option/PriorityOption.java"
+        "api/src/main/java/org/geysermc/geyser/api/pack/option/UrlFallbackOption.java"
       ],
       "externalImports": [],
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java"
       ],
       "unportedDeps": [
-        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/option/PriorityOption.java"
-      ],
-      "unportedExternalDeps": [],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
-      "javaFile": "GeyserSubpackOption",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/option/GeyserSubpackOption.java",
-      "ported": false,
-      "imports": [
-        "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePack.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePackManifest.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/option/SubpackOption.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java"
-      ],
-      "unportedDeps": [
-        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/option/SubpackOption.java"
+        "api/src/main/java/org/geysermc/geyser/api/pack/UrlPackCodec.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/option/UrlFallbackOption.java"
       ],
       "unportedExternalDeps": [],
       "readyToPort": false,
@@ -7146,29 +7153,6 @@
           "ported": false
         }
       ],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
-      "javaFile": "SessionLoadResourcePacksEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionLoadResourcePacksEvent.java",
-      "ported": false,
-      "imports": [
-        "api/src/main/java/org/geysermc/geyser/api/connection/GeyserConnection.java",
-        "api/src/main/java/org/geysermc/geyser/api/event/connection/ConnectionEvent.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePack.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePackManifest.java"
-      ],
-      "unportedDeps": [
-        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java"
-      ],
-      "unportedExternalDeps": [],
       "readyToPort": false,
       "priority": 1
     },
@@ -7456,29 +7440,6 @@
           "ported": false
         }
       ],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
-      "javaFile": "GeyserUrlFallbackOption",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/option/GeyserUrlFallbackOption.java",
-      "ported": false,
-      "imports": [
-        "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePack.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/UrlPackCodec.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/option/UrlFallbackOption.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java"
-      ],
-      "unportedDeps": [
-        "api/src/main/java/org/geysermc/geyser/api/pack/UrlPackCodec.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/option/UrlFallbackOption.java"
-      ],
-      "unportedExternalDeps": [],
       "readyToPort": false,
       "priority": 1
     },
@@ -9591,6 +9552,41 @@
       "priority": 1
     },
     {
+      "javaFile": "GeyserIntegratedPackUtil",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/util/GeyserIntegratedPackUtil.java",
+      "ported": false,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/PackCodec.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/PathPackCodec.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePack.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePackManifest.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/UrlPackCodec.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/option/PriorityOption.java",
+        "core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java",
+        "core/src/main/java/org/geysermc/geyser/pack/GeyserResourcePack.java",
+        "core/src/main/java/org/geysermc/geyser/pack/ResourcePackHolder.java",
+        "core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java"
+      ],
+      "unportedDeps": [
+        "api/src/main/java/org/geysermc/geyser/api/pack/PathPackCodec.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/UrlPackCodec.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/option/PriorityOption.java",
+        "core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java",
+        "core/src/main/java/org/geysermc/geyser/pack/GeyserResourcePack.java",
+        "core/src/main/java/org/geysermc/geyser/pack/ResourcePackHolder.java",
+        "core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java"
+      ],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
       "javaFile": "MappingsReader_v1",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader_v1.java",
       "ported": false,
@@ -9636,42 +9632,6 @@
         "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockData.java",
         "core/src/main/java/org/geysermc/geyser/level/block/GeyserGeometryComponent.java",
         "core/src/main/java/org/geysermc/geyser/level/block/GeyserMaterialInstance.java"
-      ],
-      "unportedExternalDeps": [],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
-      "javaFile": "GeyserIntegratedPackUtil",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/util/GeyserIntegratedPackUtil.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/PackCodec.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/PathPackCodec.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePack.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePackManifest.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/UrlPackCodec.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/option/PriorityOption.java",
-        "core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java",
-        "core/src/main/java/org/geysermc/geyser/pack/GeyserResourcePack.java",
-        "core/src/main/java/org/geysermc/geyser/pack/ResourcePackHolder.java",
-        "core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java"
-      ],
-      "unportedDeps": [
-        "api/src/main/java/org/geysermc/geyser/api/pack/PathPackCodec.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/UrlPackCodec.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/option/PriorityOption.java",
-        "core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java",
-        "core/src/main/java/org/geysermc/geyser/pack/GeyserResourcePack.java",
-        "core/src/main/java/org/geysermc/geyser/pack/ResourcePackHolder.java",
-        "core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java"
       ],
       "unportedExternalDeps": [],
       "readyToPort": false,
@@ -14452,6 +14412,27 @@
         "core/src/main/java/org/geysermc/geyser/entity/vehicle/BoostableVehicleComponent.java",
         "core/src/main/java/org/geysermc/geyser/entity/vehicle/VehicleComponent.java",
         "core/src/main/java/org/geysermc/geyser/skin/FakeHeadProvider.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 8
+    },
+    {
+      "javaFile": "ResourcePackException",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java",
+        "core/src/main/java/org/geysermc/geyser/pack/option/GeyserPriorityOption.java",
+        "core/src/main/java/org/geysermc/geyser/pack/option/GeyserSubpackOption.java",
+        "core/src/main/java/org/geysermc/geyser/pack/option/GeyserUrlFallbackOption.java",
+        "core/src/main/java/org/geysermc/geyser/util/GeyserIntegratedPackUtil.java",
+        "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionLoadResourcePacksEvent.java",
+        "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineResourcePacksEvent.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],

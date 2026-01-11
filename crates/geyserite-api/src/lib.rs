@@ -10,6 +10,7 @@ pub mod entity;
 pub mod event;
 pub mod extension;
 pub mod network;
+pub mod pack;
 pub mod permission;
 pub mod util;
 
@@ -20,5 +21,7 @@ pub use entity::*;
 pub use event::*;
 pub use extension::*;
 pub use network::*;
+pub use pack::*;
 pub use permission::*;
 pub use util::*;
+// Re-reading to update
