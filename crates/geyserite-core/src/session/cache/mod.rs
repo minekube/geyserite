@@ -19,6 +19,7 @@ pub mod item_frame_cache;
 pub mod lodestone_cache;
 pub mod preferences;
 pub mod registry;
+pub mod registry_cache;
 pub mod scoreboard;
 pub mod skull_cache;
 pub mod structure_block;
@@ -47,7 +48,8 @@ pub use structure_block::StructureBlockCache;
 pub use tag_cache::{item_tags, registry as tag_registry, TagCache};
 pub use waypoint_cache::{Waypoint, WaypointCache, WaypointColor, WaypointOperation, WaypointType};
 pub use preferences::{CooldownType, PreferencesCache};
-pub use registry::{
+pub use registry::{JavaRegistry, JavaRegistryKey, JavaRegistryProvider, RegistryEntryContext, RegistryLookup, SimpleJavaRegistry, Tag};
+pub use registry_cache::{
     BiomeData, ChatDecoration, ChatDecorationParameter, ChatType, DamageType, DimensionType,
     EnchantmentData, JukeboxSong, RegistryCache, RegistryEntryData, RegistryUnit, TrimMaterial,
     TrimPattern,
