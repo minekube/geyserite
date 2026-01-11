@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-11T10:35:51.799Z
+Generated: 2026-01-11T10:53:40.879Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   456 (72%)
-  - No Rust port found:   176
+  - With Rust port ref:   458 (72%)
+  - No Rust port found:   174
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,7 +219,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (176):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (174):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
@@ -238,9 +238,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 api/src/main/java/org/geysermc/geyser/api/event/lifecycle/
      - GeyserDefineEntityPropertiesEvent.java
      - GeyserDefineResourcePacksEvent.java
-  📁 api/src/main/java/org/geysermc/geyser/api/pack/
-     - PathPackCodec.java
-     - UrlPackCodec.java
   📁 api/src/main/java/org/geysermc/geyser/api/pack/option/
      - PriorityOption.java
      - ResourcePackOption.java
@@ -468,7 +465,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 core/src/main/java/org/geysermc/geyser/util/metrics/
      - ProvidedMetricsPlatform.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (456):
+✅ JAVA FILES WITH RUST PORT REFERENCE (458):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -808,6 +805,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   ParrotEntity.java → crates/geyserite-core/src/entity/tameable_animals.rs
   ParsedInputs.java → crates/geyserite-core/src/session/dialog/input.rs
   ParticleMapping.java → crates/geyserite-core/src/registry/type/particle_mapping.rs
+  PathPackCodec.java → crates/geyserite-api/src/pack/path_pack_codec.rs
   PendingMicrosoftAuthentication.java → crates/geyserite-core/src/session/pending_auth.rs
   PermissionChecker.java → crates/geyserite-api/src/permission.rs
   Permissions.java → crates/geyserite-core/src/permissions.rs
@@ -906,6 +904,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   TropicalFishEntity.java → crates/geyserite-core/src/entity/water.rs
   TurtleEntity.java → crates/geyserite-core/src/entity/special_animals.rs
   UpdateType.java → crates/geyserite-core/src/session/cache/scoreboard.rs
+  UrlPackCodec.java → crates/geyserite-api/src/pack/url_pack_codec.rs
   UtilMappings.java → crates/geyserite-core/src/registry/type/util_mappings.rs
   VehicleComponent.java → crates/geyserite-core/src/entity/vehicle.rs
   VersionCommand.java → crates/geyserite-core/src/command/defaults/version.rs
