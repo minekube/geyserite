@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-10T18:59:24.397Z",
+  "generated": "2026-01-10T19:28:49.279Z",
   "stats": {
-    "total": 285,
+    "total": 286,
     "emptyBodies": 0,
-    "defaultReturns": 271,
+    "defaultReturns": 272,
     "panicUnimplemented": 14,
     "singleLineTrivial": 0,
     "highSeverity": 16,
     "mediumSeverity": 29,
-    "lowSeverity": 240
+    "lowSeverity": 241
   },
   "stubs": [
     {
@@ -2461,7 +2461,7 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/mod.rs",
-      "line": 26,
+      "line": 27,
       "name": "translate",
       "signature": "fn translate(&self, session: &GeyserSession, packet: P);  /// Whether this translator should exe",
       "stubType": "default_return",
@@ -2476,6 +2476,15 @@
       "stubType": "default_return",
       "returnExpr": "false",
       "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/protocol/packet_translator.rs",
+      "line": 18,
+      "name": "translate",
+      "signature": "fn translate(&self, session: &mut GeyserSession, packet: &T);  /// Determines if this packet sho",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
     },
     {
       "file": "crates/geyserite-protocol-java/src/data/chunk/palette.rs",

@@ -1,23 +1,23 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-10T18:59:24.395Z
+Generated: 2026-01-10T19:28:49.277Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     285
+Total stub functions:     286
   - Empty bodies:         0
-  - Default returns:      271
+  - Default returns:      272
   - panic!/todo!:         14
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:                16
   🟡 Medium:              29
-  🟢 Low:                 240
+  🟢 Low:                 241
 
 ================================================================================
 🔴 HIGH SEVERITY (16 stubs)
@@ -117,7 +117,7 @@ BY SEVERITY:
    L 122 fn is_console() → RETURNS false
 
 ================================================================================
-🟢 LOW SEVERITY (240 stubs)
+🟢 LOW SEVERITY (241 stubs)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/src/packet/add_entity.rs
@@ -608,7 +608,10 @@ BY SEVERITY:
    L 170 fn requires_block_state() → RETURNS true
 
 📁 crates/geyserite-core/src/translator/mod.rs
-   L  26 fn translate() → RETURNS true
+   L  27 fn translate() → RETURNS true
+
+📁 crates/geyserite-core/src/translator/protocol/packet_translator.rs
+   L  18 fn translate() → RETURNS true
 
 📁 crates/geyserite-protocol-java/src/data/chunk/palette.rs
    L  73 fn size() → RETURNS 1

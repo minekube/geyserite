@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-10T18:59:24.388Z",
+  "generated": "2026-01-10T19:28:49.272Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 445,
-    "readyToPort": 94,
+    "ported": 449,
+    "readyToPort": 90,
     "blocked": 93
   },
   "readyToPort": [
@@ -302,12 +302,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "PacketTranslator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/protocol/PacketTranslator.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "PathPackCodec",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/PathPackCodec.java",
       "priority": 0,
@@ -470,12 +464,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "SoundTranslator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/sound/SoundTranslator.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "SoundTranslatorRegistryLoader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/SoundTranslatorRegistryLoader.java",
       "priority": 0,
@@ -512,12 +500,6 @@
       "importedBy": []
     },
     {
-      "javaFile": "Translator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/protocol/Translator.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
       "javaFile": "TrapDoorBlock",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/TrapDoorBlock.java",
       "priority": 0,
@@ -544,12 +526,6 @@
     {
       "javaFile": "UrlPackCodec",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/UrlPackCodec.java",
-      "priority": 0,
-      "importedBy": []
-    },
-    {
-      "javaFile": "UtilMappings",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/UtilMappings.java",
       "priority": 0,
       "importedBy": []
     },
@@ -1756,18 +1732,6 @@
       "priority": 0
     },
     {
-      "javaFile": "PacketTranslator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/protocol/PacketTranslator.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "PathPackCodec",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/PathPackCodec.java",
       "ported": false,
@@ -2099,18 +2063,6 @@
       "priority": 0
     },
     {
-      "javaFile": "SoundTranslator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/sound/SoundTranslator.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
       "javaFile": "SoundTranslatorRegistryLoader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/SoundTranslatorRegistryLoader.java",
       "ported": false,
@@ -2173,18 +2125,6 @@
     {
       "javaFile": "TransformationComponent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/component/TransformationComponent.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "Translator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/protocol/Translator.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -2258,18 +2198,6 @@
     {
       "javaFile": "UrlPackCodec",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/UrlPackCodec.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
-    },
-    {
-      "javaFile": "UtilMappings",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/UtilMappings.java",
       "ported": false,
       "imports": [],
       "externalImports": [],
@@ -17294,6 +17222,18 @@
       "priority": 0
     },
     {
+      "javaFile": "PacketTranslator",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/protocol/PacketTranslator.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "PaintingEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/PaintingEntity.java",
       "ported": true,
@@ -19241,6 +19181,18 @@
       "priority": 0
     },
     {
+      "javaFile": "SoundTranslator",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/sound/SoundTranslator.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "SoundUtils",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/SoundUtils.java",
       "ported": true,
@@ -19998,6 +19950,18 @@
       "priority": 0
     },
     {
+      "javaFile": "Translator",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/protocol/Translator.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
       "javaFile": "TridentEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/TridentEntity.java",
       "ported": true,
@@ -20093,6 +20057,18 @@
     {
       "javaFile": "UpdateType",
       "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/UpdateType.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "UtilMappings",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/UtilMappings.java",
       "ported": true,
       "imports": [],
       "externalImports": [],

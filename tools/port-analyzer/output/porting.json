@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-10T18:59:24.385Z",
+  "generated": "2026-01-10T19:28:49.269Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 445,
-    "javaFilesMissing": 187
+    "javaFilesPorted": 449,
+    "javaFilesMissing": 183
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1929,13 +1929,6 @@
       "ported": false
     },
     {
-      "javaFile": "PacketTranslator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/protocol/PacketTranslator.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "ParticleTypesRegistryLoader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/ParticleTypesRegistryLoader.java",
       "rustFile": null,
@@ -2272,13 +2265,6 @@
       "ported": false
     },
     {
-      "javaFile": "SoundTranslator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/sound/SoundTranslator.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "SoundTranslatorRegistryLoader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/SoundTranslatorRegistryLoader.java",
       "rustFile": null,
@@ -2356,13 +2342,6 @@
       "ported": false
     },
     {
-      "javaFile": "Translator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/protocol/Translator.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "TrapDoorBlock",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/TrapDoorBlock.java",
       "rustFile": null,
@@ -2407,13 +2386,6 @@
     {
       "javaFile": "UrlPackCodec",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/UrlPackCodec.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "UtilMappings",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/UtilMappings.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4771,6 +4743,13 @@
       "ported": true
     },
     {
+      "javaFile": "PacketTranslator",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/protocol/PacketTranslator.java",
+      "rustFile": "packet_translator",
+      "rustPath": "crates/geyserite-core/src/translator/protocol/packet_translator.rs",
+      "ported": true
+    },
+    {
       "javaFile": "PaintingEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/PaintingEntity.java",
       "rustFile": "painting",
@@ -5268,6 +5247,13 @@
       "ported": true
     },
     {
+      "javaFile": "SoundTranslator",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/sound/SoundTranslator.java",
+      "rustFile": "mod",
+      "rustPath": "crates/geyserite-core/src/translator/sound/mod.rs",
+      "ported": true
+    },
+    {
       "javaFile": "SoundUtils",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/SoundUtils.java",
       "rustFile": "sound",
@@ -5429,6 +5415,13 @@
       "ported": true
     },
     {
+      "javaFile": "Translator",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/protocol/Translator.java",
+      "rustFile": "mod",
+      "rustPath": "crates/geyserite-core/src/translator/protocol/mod.rs",
+      "ported": true
+    },
+    {
       "javaFile": "TridentEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/TridentEntity.java",
       "rustFile": "projectile_entities",
@@ -5461,6 +5454,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/UpdateType.java",
       "rustFile": "scoreboard",
       "rustPath": "crates/geyserite-core/src/session/cache/scoreboard.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "UtilMappings",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/UtilMappings.java",
+      "rustFile": "util_mappings",
+      "rustPath": "crates/geyserite-core/src/registry/type/util_mappings.rs",
       "ported": true
     },
     {
