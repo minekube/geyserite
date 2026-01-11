@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-11T11:21:47.374Z",
+  "generated": "2026-01-11T11:36:18.191Z",
   "stats": {
-    "total": 487,
-    "todos": 30,
+    "total": 490,
+    "todos": 31,
     "skips": 25,
-    "placeholders": 72,
+    "placeholders": 74,
     "incomplete": 1,
     "underscoreArgs": 359,
-    "highSeverity": 50,
-    "mediumSeverity": 436,
+    "highSeverity": 51,
+    "mediumSeverity": 438,
     "lowSeverity": 1
   },
   "items": [
@@ -1853,35 +1853,27 @@
       "severity": "medium"
     },
     {
-      "file": "crates/geyserite-api/src/event/java/server_transfer_event.rs",
-      "line": 51,
-      "type": "doc",
-      "content": "# TODO",
+      "file": "crates/geyserite-api/src/block/custom/custom_block_permutation.rs",
+      "line": 6,
+      "type": "line",
+      "content": "TODO: Port CustomBlockComponents and BoxComponent",
       "category": "todo",
       "severity": "high"
     },
     {
-      "file": "crates/geyserite-api/src/event/java/server_transfer_event.rs",
-      "line": 52,
+      "file": "crates/geyserite-api/src/block/custom/custom_block_permutation.rs",
+      "line": 7,
       "type": "doc",
-      "content": "This is a temporary constructor until we properly handle connection trait objects",
+      "content": "Placeholder for CustomBlockComponents",
       "category": "placeholder",
       "severity": "medium"
     },
     {
-      "file": "crates/geyserite-api/src/event/java/server_transfer_event.rs",
-      "line": 78,
-      "type": "line",
-      "content": "Unused parameter _reason in function disconnect - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-api/src/event/java/server_transfer_event.rs",
-      "line": 79,
-      "type": "line",
-      "content": "Unused parameter _message in function send_message - may indicate missing port",
-      "category": "underscore_arg",
+      "file": "crates/geyserite-api/src/block/custom/custom_block_permutation.rs",
+      "line": 11,
+      "type": "doc",
+      "content": "Placeholder for BoxComponent",
+      "category": "placeholder",
       "severity": "medium"
     },
     {
@@ -1911,6 +1903,38 @@
     {
       "file": "crates/geyserite-api/src/event/bedrock/session_disconnect_event.rs",
       "line": 60,
+      "type": "line",
+      "content": "Unused parameter _message in function send_message - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-api/src/event/java/server_transfer_event.rs",
+      "line": 51,
+      "type": "doc",
+      "content": "# TODO",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-api/src/event/java/server_transfer_event.rs",
+      "line": 52,
+      "type": "doc",
+      "content": "This is a temporary constructor until we properly handle connection trait objects",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-api/src/event/java/server_transfer_event.rs",
+      "line": 78,
+      "type": "line",
+      "content": "Unused parameter _reason in function disconnect - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-api/src/event/java/server_transfer_event.rs",
+      "line": 79,
       "type": "line",
       "content": "Unused parameter _message in function send_message - may indicate missing port",
       "category": "underscore_arg",

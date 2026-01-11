@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-11T11:21:47.380Z",
+  "generated": "2026-01-11T11:36:18.204Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 463,
-    "javaFilesMissing": 169
+    "javaFilesPorted": 465,
+    "javaFilesMissing": 167
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1901,13 +1901,6 @@
       "ported": false
     },
     {
-      "javaFile": "PlacementConditions",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/component/PlacementConditions.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "PlayerEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/player/PlayerEntity.java",
       "rustFile": null,
@@ -2246,13 +2239,6 @@
     {
       "javaFile": "TooltipOptions",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/TooltipOptions.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "TransformationComponent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/component/TransformationComponent.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4827,6 +4813,13 @@
       "ported": true
     },
     {
+      "javaFile": "PlacementConditions",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/component/PlacementConditions.java",
+      "rustFile": "placement_conditions",
+      "rustPath": "crates/geyserite-api/src/block/custom/component/placement_conditions.rs",
+      "ported": true
+    },
+    {
       "javaFile": "PlatformType",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/util/PlatformType.java",
       "rustFile": "platform_type",
@@ -5398,6 +5391,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/TraderLlamaEntity.java",
       "rustFile": "horse",
       "rustPath": "crates/geyserite-core/src/entity/horse.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "TransformationComponent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/component/TransformationComponent.java",
+      "rustFile": "transformation_component",
+      "rustPath": "crates/geyserite-api/src/block/custom/component/transformation_component.rs",
       "ported": true
     },
     {
