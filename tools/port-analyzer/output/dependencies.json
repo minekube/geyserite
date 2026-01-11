@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-10T18:20:55.021Z",
+  "generated": "2026-01-10T18:55:32.619Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 443,
+    "ported": 444,
     "readyToPort": 95,
-    "blocked": 94
+    "blocked": 93
   },
   "readyToPort": [
     {
@@ -654,12 +654,6 @@
     {
       "javaFile": "GeyserDirtyMetadata",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/GeyserDirtyMetadata.java",
-      "unportedDeps": [],
-      "priority": 0
-    },
-    {
-      "javaFile": "GeyserHolderSet",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/tags/GeyserHolderSet.java",
       "unportedDeps": [],
       "priority": 0
     },
@@ -2701,38 +2695,6 @@
           "javaPath": "org/cloudburstmc/protocol/bedrock/data/entity/EntityDataType.java",
           "upstream": "CloudburstMC/Protocol",
           "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 0
-    },
-    {
-      "javaFile": "GeyserHolderSet",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/tags/GeyserHolderSet.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtMap.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": true
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/HolderSet.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/HolderSet.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
           "ported": false
         }
       ],
@@ -13703,6 +13665,31 @@
       "ported": true,
       "imports": [],
       "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "GeyserHolderSet",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/tags/GeyserHolderSet.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/nbt/NbtMap.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock/nbtx",
+          "ported": true
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/HolderSet.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        }
+      ],
       "importedBy": [],
       "unportedDeps": [],
       "unportedExternalDeps": [],
