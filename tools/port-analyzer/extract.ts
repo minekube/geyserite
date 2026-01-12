@@ -300,8 +300,11 @@ const UPSTREAM_MAPPINGS: UpstreamMapping[] = [
   },
   {
     packagePrefix: "org.cloudburstmc.math",
-    submodulePath: "upstream/CloudburstMC/Protocol", // math types in common
-    sourceRoots: ["common/src/main/java"],
+    submodulePath: "upstream/CloudburstMC/math",
+    sourceRoots: [
+      "api/src/main/java",
+      "immutable/src/main/java",
+    ],
     rustCratePath: "crates/bedrock-protocol-rs",
     rustSourceRoot: "src/types",
   },
@@ -325,6 +328,31 @@ const UPSTREAM_MAPPINGS: UpstreamMapping[] = [
     sourceRoots: ["src/main/java"],
     rustCratePath: "crates/geyserite-core",
     rustSourceRoot: "src/auth",
+  },
+  {
+    packagePrefix: "net.kyori.adventure",
+    submodulePath: "upstream/KyoriPowered/adventure",
+    sourceRoots: [
+      "api/src/main/java",
+      "key/src/main/java",
+      "text-serializer-gson/src/main/java",
+      "text-serializer-legacy/src/main/java",
+      "text-serializer-plain/src/main/java",
+      "text-serializer-json/src/main/java",
+      "nbt/src/main/java",
+    ],
+    rustCratePath: "crates/geyserite-core",
+    rustSourceRoot: "src/text",
+  },
+  {
+    packagePrefix: "com.nukkitx.network.raknet",
+    submodulePath: "upstream/CloudburstMC/Network",
+    sourceRoots: [
+      "raknet/src/main/java",
+      "common/src/main/java",
+    ],
+    rustCratePath: "crates/bedrock-protocol-rs",
+    rustSourceRoot: "src/network",
   },
 ];
 

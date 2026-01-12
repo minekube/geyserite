@@ -22,3 +22,15 @@
 	path = upstream/RaphiMC/MinecraftAuth
 	url = https://github.com/RaphiMC/MinecraftAuth.git
 	branch = main
+[submodule "upstream/KyoriPowered/adventure"]
+	path = upstream/KyoriPowered/adventure
+	url = https://github.com/KyoriPowered/adventure.git
+	branch = main
+[submodule "upstream/CloudburstMC/math"]
+	path = upstream/CloudburstMC/math
+	url = https://github.com/CloudburstMC/math.git
+	branch = master
+[submodule "upstream/CloudburstMC/Network"]
+	path = upstream/CloudburstMC/Network
+	url = https://github.com/CloudburstMC/Network.git
+	branch = master
