@@ -267,6 +267,12 @@ const EXCLUDED_IMPORT_PATTERNS = [
 // Files to EXCLUDE from ready-to-port list (out of scope for porting)
 const EXCLUDED_FROM_READY_TO_PORT = [
   "core/src/main/java/org/geysermc/geyser/GeyserLogger.java", // Logger interface implemented per platform, not standalone
+  // Command infrastructure - requires complex command framework
+  "core/src/main/java/org/geysermc/geyser/command/defaults/DumpCommand.java",
+  "core/src/main/java/org/geysermc/geyser/command/defaults/ListCommand.java",
+  "core/src/main/java/org/geysermc/geyser/command/defaults/ReloadCommand.java",
+  "core/src/main/java/org/geysermc/geyser/extension/command/GeyserExtensionCommand.java",
+  "core/src/main/java/org/geysermc/geyser/command/standalone/StandaloneCloudCommandManager.java",
 ];
 
 // =============================================================================

@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-12T20:21:53.108Z",
+  "generated": "2026-01-12T20:22:42.559Z",
   "stats": {
     "totalFiles": 632,
     "ported": 478,
-    "readyToPort": 31,
-    "blocked": 123
+    "readyToPort": 26,
+    "blocked": 128
   },
   "readyToPort": [
     {
@@ -92,15 +92,6 @@
       ]
     },
     {
-      "javaFile": "GeyserExtensionCommand",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/extension/command/GeyserExtensionCommand.java",
-      "priority": 2,
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java",
-        "core/src/main/java/org/geysermc/geyser/command/CommandRegistry.java"
-      ]
-    },
-    {
       "javaFile": "GeyserLegacyPingPassthrough",
       "javaPath": "core/src/main/java/org/geysermc/geyser/ping/GeyserLegacyPingPassthrough.java",
       "priority": 2,
@@ -125,14 +116,6 @@
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/tameable/WolfEntity.java",
         "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/tameable/CatEntity.java"
-      ]
-    },
-    {
-      "javaFile": "DumpCommand",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/DumpCommand.java",
-      "priority": 1,
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/command/CommandRegistry.java"
       ]
     },
     {
@@ -165,14 +148,6 @@
       "priority": 1,
       "importedBy": [
         "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java"
-      ]
-    },
-    {
-      "javaFile": "ListCommand",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/ListCommand.java",
-      "priority": 1,
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/command/CommandRegistry.java"
       ]
     },
     {
@@ -232,14 +207,6 @@
       ]
     },
     {
-      "javaFile": "ReloadCommand",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/ReloadCommand.java",
-      "priority": 1,
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/command/CommandRegistry.java"
-      ]
-    },
-    {
       "javaFile": "ScaffoldingCollision",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/collision/ScaffoldingCollision.java",
       "priority": 1,
@@ -269,14 +236,6 @@
       "priority": 1,
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
-      ]
-    },
-    {
-      "javaFile": "StandaloneCloudCommandManager",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/command/standalone/StandaloneCloudCommandManager.java",
-      "priority": 1,
-      "importedBy": [
-        "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java"
       ]
     },
     {
@@ -578,6 +537,12 @@
       "priority": 3
     },
     {
+      "javaFile": "GeyserExtensionCommand",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/extension/command/GeyserExtensionCommand.java",
+      "unportedDeps": [],
+      "priority": 2
+    },
+    {
       "javaFile": "DoorBlock",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/DoorBlock.java",
       "unportedDeps": [],
@@ -757,6 +722,30 @@
         "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistries.java"
       ],
       "priority": 2
+    },
+    {
+      "javaFile": "DumpCommand",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/DumpCommand.java",
+      "unportedDeps": [],
+      "priority": 1
+    },
+    {
+      "javaFile": "ListCommand",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/ListCommand.java",
+      "unportedDeps": [],
+      "priority": 1
+    },
+    {
+      "javaFile": "ReloadCommand",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/ReloadCommand.java",
+      "unportedDeps": [],
+      "priority": 1
+    },
+    {
+      "javaFile": "StandaloneCloudCommandManager",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/command/standalone/StandaloneCloudCommandManager.java",
+      "unportedDeps": [],
+      "priority": 1
     },
     {
       "javaFile": "CamelHuskEntity",
@@ -1059,53 +1048,6 @@
         "core/src/main/java/org/geysermc/geyser/registry/type/ItemMapping.java"
       ],
       "priority": 1
-    },
-    {
-      "javaFile": "FireworkStarItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/FireworkStarItem.java",
-      "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/item/TooltipOptions.java",
-        "core/src/main/java/org/geysermc/geyser/registry/type/ItemMapping.java"
-      ],
-      "priority": 1
-    },
-    {
-      "javaFile": "GeyserIntegratedPackUtil",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/util/GeyserIntegratedPackUtil.java",
-      "unportedDeps": [
-        "api/src/main/java/org/geysermc/geyser/api/pack/option/PriorityOption.java",
-        "core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java",
-        "core/src/main/java/org/geysermc/geyser/pack/ResourcePackHolder.java",
-        "core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java"
-      ],
-      "priority": 1
-    },
-    {
-      "javaFile": "LecternBlock",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/LecternBlock.java",
-      "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/BlockEntityTranslator.java"
-      ],
-      "priority": 1
-    },
-    {
-      "javaFile": "MappingsReader_v1",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader_v1.java",
-      "unportedDeps": [
-        "api/src/main/java/org/geysermc/geyser/api/block/custom/component/MaterialInstance.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockComponents.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockData.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/GeyserMaterialInstance.java"
-      ],
-      "priority": 1
-    },
-    {
-      "javaFile": "PlayerHeadItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/PlayerHeadItem.java",
-      "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/item/TooltipOptions.java"
-      ],
-      "priority": 1
     }
   ],
   "allDependencies": [
@@ -1268,31 +1210,6 @@
       "priority": 2
     },
     {
-      "javaFile": "GeyserExtensionCommand",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/extension/command/GeyserExtensionCommand.java",
-      "ported": false,
-      "imports": [
-        "api/src/main/java/org/geysermc/geyser/api/command/Command.java",
-        "api/src/main/java/org/geysermc/geyser/api/command/CommandExecutor.java",
-        "api/src/main/java/org/geysermc/geyser/api/command/CommandSource.java",
-        "api/src/main/java/org/geysermc/geyser/api/connection/GeyserConnection.java",
-        "api/src/main/java/org/geysermc/geyser/api/extension/Extension.java",
-        "api/src/main/java/org/geysermc/geyser/api/util/TriState.java",
-        "core/src/main/java/org/geysermc/geyser/command/GeyserCommand.java",
-        "core/src/main/java/org/geysermc/geyser/command/GeyserCommandSource.java",
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java",
-        "core/src/main/java/org/geysermc/geyser/command/CommandRegistry.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 2
-    },
-    {
       "javaFile": "GeyserLegacyPingPassthrough",
       "javaPath": "core/src/main/java/org/geysermc/geyser/ping/GeyserLegacyPingPassthrough.java",
       "ported": false,
@@ -1357,31 +1274,6 @@
       "priority": 2
     },
     {
-      "javaFile": "DumpCommand",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/DumpCommand.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
-        "api/src/main/java/org/geysermc/geyser/api/util/TriState.java",
-        "core/src/main/java/org/geysermc/geyser/command/GeyserCommand.java",
-        "core/src/main/java/org/geysermc/geyser/command/GeyserCommandSource.java",
-        "core/src/main/java/org/geysermc/geyser/dump/DumpInfo.java",
-        "core/src/main/java/org/geysermc/geyser/text/AsteriskSerializer.java",
-        "core/src/main/java/org/geysermc/geyser/text/ChatColor.java",
-        "core/src/main/java/org/geysermc/geyser/text/GeyserLocale.java",
-        "core/src/main/java/org/geysermc/geyser/util/JsonUtils.java",
-        "core/src/main/java/org/geysermc/geyser/util/WebUtils.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/command/CommandRegistry.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 1
-    },
-    {
       "javaFile": "GeyserboundHandshakePacketHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/erosion/GeyserboundHandshakePacketHandler.java",
       "ported": false,
@@ -1441,27 +1333,6 @@
       "externalImports": [],
       "importedBy": [
         "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 1
-    },
-    {
-      "javaFile": "ListCommand",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/ListCommand.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
-        "api/src/main/java/org/geysermc/geyser/api/util/TriState.java",
-        "core/src/main/java/org/geysermc/geyser/command/GeyserCommand.java",
-        "core/src/main/java/org/geysermc/geyser/command/GeyserCommandSource.java",
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
-        "core/src/main/java/org/geysermc/geyser/text/GeyserLocale.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/command/CommandRegistry.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],
@@ -1600,26 +1471,6 @@
       "priority": 1
     },
     {
-      "javaFile": "ReloadCommand",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/ReloadCommand.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
-        "api/src/main/java/org/geysermc/geyser/api/util/TriState.java",
-        "core/src/main/java/org/geysermc/geyser/command/GeyserCommand.java",
-        "core/src/main/java/org/geysermc/geyser/command/GeyserCommandSource.java",
-        "core/src/main/java/org/geysermc/geyser/text/GeyserLocale.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/command/CommandRegistry.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 1
-    },
-    {
       "javaFile": "ScaffoldingCollision",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/collision/ScaffoldingCollision.java",
       "ported": false,
@@ -1690,29 +1541,6 @@
       "externalImports": [],
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 1
-    },
-    {
-      "javaFile": "StandaloneCloudCommandManager",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/command/standalone/StandaloneCloudCommandManager.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
-        "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserRegisterPermissionCheckersEvent.java",
-        "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserRegisterPermissionsEvent.java",
-        "api/src/main/java/org/geysermc/geyser/api/permission/PermissionChecker.java",
-        "api/src/main/java/org/geysermc/geyser/api/util/TriState.java",
-        "core/src/main/java/org/geysermc/geyser/command/CommandRegistry.java",
-        "core/src/main/java/org/geysermc/geyser/command/GeyserCommandSource.java",
-        "core/src/main/java/org/geysermc/geyser/util/FileUtils.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],
@@ -4000,6 +3828,31 @@
       "priority": 3
     },
     {
+      "javaFile": "GeyserExtensionCommand",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/extension/command/GeyserExtensionCommand.java",
+      "ported": false,
+      "imports": [
+        "api/src/main/java/org/geysermc/geyser/api/command/Command.java",
+        "api/src/main/java/org/geysermc/geyser/api/command/CommandExecutor.java",
+        "api/src/main/java/org/geysermc/geyser/api/command/CommandSource.java",
+        "api/src/main/java/org/geysermc/geyser/api/connection/GeyserConnection.java",
+        "api/src/main/java/org/geysermc/geyser/api/extension/Extension.java",
+        "api/src/main/java/org/geysermc/geyser/api/util/TriState.java",
+        "core/src/main/java/org/geysermc/geyser/command/GeyserCommand.java",
+        "core/src/main/java/org/geysermc/geyser/command/GeyserCommandSource.java",
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java",
+        "core/src/main/java/org/geysermc/geyser/command/CommandRegistry.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 2
+    },
+    {
       "javaFile": "DoorBlock",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/DoorBlock.java",
       "ported": false,
@@ -5648,6 +5501,95 @@
       ],
       "readyToPort": false,
       "priority": 2
+    },
+    {
+      "javaFile": "DumpCommand",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/DumpCommand.java",
+      "ported": false,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
+        "api/src/main/java/org/geysermc/geyser/api/util/TriState.java",
+        "core/src/main/java/org/geysermc/geyser/command/GeyserCommand.java",
+        "core/src/main/java/org/geysermc/geyser/command/GeyserCommandSource.java",
+        "core/src/main/java/org/geysermc/geyser/dump/DumpInfo.java",
+        "core/src/main/java/org/geysermc/geyser/text/AsteriskSerializer.java",
+        "core/src/main/java/org/geysermc/geyser/text/ChatColor.java",
+        "core/src/main/java/org/geysermc/geyser/text/GeyserLocale.java",
+        "core/src/main/java/org/geysermc/geyser/util/JsonUtils.java",
+        "core/src/main/java/org/geysermc/geyser/util/WebUtils.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/command/CommandRegistry.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "ListCommand",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/ListCommand.java",
+      "ported": false,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
+        "api/src/main/java/org/geysermc/geyser/api/util/TriState.java",
+        "core/src/main/java/org/geysermc/geyser/command/GeyserCommand.java",
+        "core/src/main/java/org/geysermc/geyser/command/GeyserCommandSource.java",
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
+        "core/src/main/java/org/geysermc/geyser/text/GeyserLocale.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/command/CommandRegistry.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "ReloadCommand",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/ReloadCommand.java",
+      "ported": false,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
+        "api/src/main/java/org/geysermc/geyser/api/util/TriState.java",
+        "core/src/main/java/org/geysermc/geyser/command/GeyserCommand.java",
+        "core/src/main/java/org/geysermc/geyser/command/GeyserCommandSource.java",
+        "core/src/main/java/org/geysermc/geyser/text/GeyserLocale.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/command/CommandRegistry.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "StandaloneCloudCommandManager",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/command/standalone/StandaloneCloudCommandManager.java",
+      "ported": false,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
+        "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserRegisterPermissionCheckersEvent.java",
+        "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserRegisterPermissionsEvent.java",
+        "api/src/main/java/org/geysermc/geyser/api/permission/PermissionChecker.java",
+        "api/src/main/java/org/geysermc/geyser/api/util/TriState.java",
+        "core/src/main/java/org/geysermc/geyser/command/CommandRegistry.java",
+        "core/src/main/java/org/geysermc/geyser/command/GeyserCommandSource.java",
+        "core/src/main/java/org/geysermc/geyser/util/FileUtils.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
     },
     {
       "javaFile": "CamelHuskEntity",
