@@ -1,13 +1,13 @@
 {
-  "generated": "2026-01-12T21:31:27.563Z",
+  "generated": "2026-01-12T21:41:13.862Z",
   "stats": {
-    "total": 504,
-    "todos": 37,
+    "total": 509,
+    "todos": 42,
     "skips": 25,
     "placeholders": 75,
     "incomplete": 1,
     "underscoreArgs": 366,
-    "highSeverity": 57,
+    "highSeverity": 62,
     "mediumSeverity": 446,
     "lowSeverity": 1
   },
@@ -3531,6 +3531,46 @@
       "content": "Unused parameter _player_collision in function before_correct_position - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/scoreboard/scoreboard_updater.rs",
+      "line": 65,
+      "type": "line",
+      "content": "TODO: Blocked on WorldCache.scoreboard_session() - need per-session scoreboard state",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/scoreboard/scoreboard_updater.rs",
+      "line": 72,
+      "type": "line",
+      "content": "TODO: Get scoreboard_session from world_cache",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/scoreboard/scoreboard_updater.rs",
+      "line": 78,
+      "type": "line",
+      "content": "TODO: Check if updates need to be pushed",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/scoreboard/scoreboard_updater.rs",
+      "line": 87,
+      "type": "line",
+      "content": "TODO: Blocked on WorldCache.scoreboard() - need scoreboard integration",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/scoreboard/scoreboard_updater.rs",
+      "line": 94,
+      "type": "line",
+      "content": "TODO: Implement scoreboard update throttling logic",
+      "category": "todo",
+      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",

@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-12T21:31:27.564Z
+Generated: 2026-01-12T21:41:13.863Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   487 (77%)
-  - No Rust port found:   145
+  - With Rust port ref:   488 (77%)
+  - No Rust port found:   144
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,7 +219,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (145):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (144):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
@@ -390,7 +390,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - ItemMapping.java
      - ItemMappings.java
   📁 core/src/main/java/org/geysermc/geyser/scoreboard/
-     - ScoreboardUpdater.java
      - ScoreReference.java
   📁 core/src/main/java/org/geysermc/geyser/scoreboard/display/score/
      - PlayerlistDisplayScore.java
@@ -431,7 +430,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - PluginMessageUtils.java
      - VersionCheckUtils.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (487):
+✅ JAVA FILES WITH RUST PORT REFERENCE (488):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -832,6 +831,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   ResourcePackOption.java → crates/geyserite-api/src/pack/option/resource_pack_option.rs
   ScaffoldingCollision.java → crates/geyserite-core/src/translator/collision/scaffolding_collision.rs
   Scoreboard.java → crates/geyserite-core/src/session/cache/scoreboard.rs
+  ScoreboardUpdater.java → crates/geyserite-core/src/scoreboard/scoreboard_updater.rs
   SessionDisconnectEvent.java → crates/geyserite-api/src/event/bedrock/session_disconnect_event.rs
   SessionDisconnectEventImpl.java → crates/geyserite-core/src/event/r#type/session_disconnect_event_impl.rs
   SessionLoadResourcePacksEvent.java → crates/geyserite-api/src/event/bedrock/session_load_resource_packs_event.rs

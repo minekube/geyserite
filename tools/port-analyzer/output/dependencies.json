@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-12T21:31:27.566Z",
+  "generated": "2026-01-12T21:41:13.865Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 487,
-    "readyToPort": 17,
+    "ported": 488,
+    "readyToPort": 16,
     "blocked": 128
   },
   "readyToPort": [
@@ -146,14 +146,6 @@
       "priority": 1,
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java"
-      ]
-    },
-    {
-      "javaFile": "ScoreboardUpdater",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreboardUpdater.java",
-      "priority": 1,
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java"
       ]
     },
     {
@@ -1271,26 +1263,6 @@
       "externalImports": [],
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 1
-    },
-    {
-      "javaFile": "ScoreboardUpdater",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreboardUpdater.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
-        "core/src/main/java/org/geysermc/geyser/configuration/GeyserConfig.java",
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
-        "core/src/main/java/org/geysermc/geyser/session/cache/WorldCache.java",
-        "core/src/main/java/org/geysermc/geyser/text/GeyserLocale.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],
@@ -26876,6 +26848,26 @@
       ],
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/session/cache/WorldCache.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "ScoreboardUpdater",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreboardUpdater.java",
+      "ported": true,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
+        "core/src/main/java/org/geysermc/geyser/configuration/GeyserConfig.java",
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
+        "core/src/main/java/org/geysermc/geyser/session/cache/WorldCache.java",
+        "core/src/main/java/org/geysermc/geyser/text/GeyserLocale.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],

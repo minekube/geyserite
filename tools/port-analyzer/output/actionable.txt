@@ -1,15 +1,15 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-12T21:31:27.561Z
+Generated: 2026-01-12T21:41:13.860Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     504
-  - TODOs/FIXMEs:     37
+Total actionable:     509
+  - TODOs/FIXMEs:     42
   - Skips:            25
   - Placeholders:     75
   - Incomplete:       1
@@ -17,12 +17,12 @@ Total actionable:     504
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            57
+  🔴 High:            62
   🟡 Medium:          446
   🟢 Low:             1
 
 ================================================================================
-🔴 HIGH SEVERITY (57 items)
+🔴 HIGH SEVERITY (62 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -131,6 +131,13 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/level/jukebox_song.rs
    L  27 [TODO      ] TODO: Port read() method when RegistryEntryContext and SoundUtils::read_sound_event are available
+
+📁 crates/geyserite-core/src/scoreboard/scoreboard_updater.rs
+   L  65 [TODO      ] TODO: Blocked on WorldCache.scoreboard_session() - need per-session scoreboard state
+   L  72 [TODO      ] TODO: Get scoreboard_session from world_cache
+   L  78 [TODO      ] TODO: Check if updates need to be pushed
+   L  87 [TODO      ] TODO: Blocked on WorldCache.scoreboard() - need scoreboard integration
+   L  94 [TODO      ] TODO: Implement scoreboard update throttling logic
 
 📁 crates/geyserite-core/src/session/cache/registry/registry_entry_context.rs
    L  41 [TODO      ] TODO: not a fan of this. With JavaRegistryKey#key now being a thing, I'd rather have that always used,
