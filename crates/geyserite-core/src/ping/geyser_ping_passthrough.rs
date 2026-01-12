@@ -1,23 +1,55 @@
-//! Ping passthrough trait for retrieving Java server information
+//! Ping passthrough implementations for retrieving Java server information
 //!
-//! Ported from: org/geysermc/geyser/ping/IGeyserPingPassthrough.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/ping/IGeyserPingPassthrough.java
+//! Ported from: org/geysermc/geyser/ping/
+//! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/ping
 
+use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 
+/// Player count information
+///
+/// Ported from: org/geysermc/geyser/ping/GeyserPingInfo.Players
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct Players {
+    /// Maximum players
+    pub max: i32,
+    /// Online players
+    pub online: i32,
+}
+
+impl Players {
+    pub fn new(max: i32, online: i32) -> Self {
+        Self { max, online }
+    }
+}
+
 /// Ping information from the Java server
-#[derive(Debug, Clone)]
+///
+/// Ported from: org/geysermc/geyser/ping/GeyserPingInfo.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/ping/GeyserPingInfo.java
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct PingInfo {
-    /// The server MOTD
-    pub motd: String,
-    /// Current player count
-    pub players: i32,
-    /// Maximum player count
-    pub max_players: i32,
-    /// Protocol version
-    pub protocol_version: i32,
-    /// Version string
-    pub version_string: String,
+    /// The server MOTD/description (nullable)
+    #[serde(default)]
+    pub description: Option<String>,
+    /// Player count information
+    pub players: Players,
+}
+
+impl PingInfo {
+    pub fn new(description: Option<String>, players: Players) -> Self {
+        Self {
+            description,
+            players,
+        }
+    }
+
+    pub fn with_player_counts(description: Option<String>, max_players: i32, online_players: i32) -> Self {
+        Self {
+            description,
+            players: Players::new(max_players, online_players),
+        }
+    }
 }
 
 /// Trait for retrieving ping information from a Java server
