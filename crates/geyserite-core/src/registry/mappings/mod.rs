@@ -7,6 +7,7 @@ pub mod custom_block_components;
 pub mod custom_block_mapping;
 pub mod custom_block_state;
 pub mod custom_block_state_builder;
+pub mod versions;
 
 pub use custom_block_components::CustomBlockComponentsMapping;
 pub use custom_block_mapping::{CustomBlockMapping, CustomBlockStateMapping};
