@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-12T21:12:35.942Z",
+  "generated": "2026-01-12T21:16:56.017Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 486,
-    "readyToPort": 20,
+    "ported": 487,
+    "readyToPort": 19,
     "blocked": 126
   },
   "readyToPort": [
@@ -130,14 +130,6 @@
       "priority": 1,
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/registry/Registries.java"
-      ]
-    },
-    {
-      "javaFile": "ProvidedMetricsPlatform",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/util/metrics/ProvidedMetricsPlatform.java",
-      "priority": 1,
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/GeyserBootstrap.java"
       ]
     },
     {
@@ -1259,22 +1251,6 @@
       ],
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/registry/Registries.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 1
-    },
-    {
-      "javaFile": "ProvidedMetricsPlatform",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/util/metrics/ProvidedMetricsPlatform.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/GeyserBootstrap.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],
@@ -25807,6 +25783,22 @@
       ],
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/entity/EntityDefinitions.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "ProvidedMetricsPlatform",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/util/metrics/ProvidedMetricsPlatform.java",
+      "ported": true,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/GeyserBootstrap.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],
