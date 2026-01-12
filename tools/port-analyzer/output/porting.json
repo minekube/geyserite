@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-12T21:59:17.837Z",
+  "generated": "2026-01-12T22:04:33.932Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 489,
-    "javaFilesMissing": 143
+    "javaFilesPorted": 490,
+    "javaFilesMissing": 142
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1525,13 +1525,6 @@
     {
       "javaFile": "GeyserIntegratedPackUtil",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/GeyserIntegratedPackUtil.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserLegacyPingPassthrough",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/ping/GeyserLegacyPingPassthrough.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -3858,6 +3851,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/GeyserJavaBlockState.java",
       "rustFile": "geyser_java_block_state",
       "rustPath": "crates/geyserite-core/src/level/block/geyser_java_block_state.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserLegacyPingPassthrough",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/ping/GeyserLegacyPingPassthrough.java",
+      "rustFile": "legacy_ping_passthrough",
+      "rustPath": "crates/geyserite-core/src/ping/legacy_ping_passthrough.rs",
       "ported": true
     },
     {

@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-12T21:59:17.832Z
+Generated: 2026-01-12T22:04:33.929Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     509
+Total actionable:     510
   - TODOs/FIXMEs:     42
   - Skips:            25
   - Placeholders:     75
   - Incomplete:       1
-  - Unused args (_):  366
+  - Unused args (_):  367
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            62
-  🟡 Medium:          446
+  🟡 Medium:          447
   🟢 Low:             1
 
 ================================================================================
@@ -172,7 +172,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (446 items)
+🟡 MEDIUM SEVERITY (447 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -669,6 +669,9 @@ BY SEVERITY:
    L 437 [UNUSED_ARG] Unused parameter _packet in function handle_client_handshake - may indicate missing port
    L 447 [UNUSED_ARG] Unused parameter _packet in function handle_player_auth_input - may indicate missing port
    L 473 [UNUSED_ARG] Unused parameter _packet in function handle_player_initialized - may indicate missing port
+
+📁 crates/geyserite-core/src/ping/legacy_ping_passthrough.rs
+   L 228 [UNUSED_ARG] Unused parameter _address in function get_ping_information - may indicate missing port
 
 📁 crates/geyserite-core/src/registry/loader/registry_loaders.rs
    L  47 [UNUSED_ARG] Unused parameter _input in function load - may indicate missing port

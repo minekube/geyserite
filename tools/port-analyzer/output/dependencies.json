@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-12T21:59:17.838Z",
+  "generated": "2026-01-12T22:04:33.933Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 489,
-    "readyToPort": 15,
+    "ported": 490,
+    "readyToPort": 14,
     "blocked": 128
   },
   "readyToPort": [
@@ -63,15 +63,6 @@
       "priority": 2,
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/GeyserBootstrap.java",
-        "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java"
-      ]
-    },
-    {
-      "javaFile": "GeyserLegacyPingPassthrough",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/ping/GeyserLegacyPingPassthrough.java",
-      "priority": 2,
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
         "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java"
       ]
     },
@@ -1057,32 +1048,6 @@
       "externalImports": [],
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/GeyserBootstrap.java",
-        "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 2
-    },
-    {
-      "javaFile": "GeyserLegacyPingPassthrough",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/ping/GeyserLegacyPingPassthrough.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
-        "core/src/main/java/org/geysermc/geyser/network/GameProtocol.java",
-        "core/src/main/java/org/geysermc/geyser/util/JsonUtils.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/nbt/util/VarInts.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": true
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
         "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java"
       ],
       "unportedDeps": [],
@@ -18886,6 +18851,32 @@
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/entity/properties/type/IntProperty.java",
         "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineEntityPropertiesEvent.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 2
+    },
+    {
+      "javaFile": "GeyserLegacyPingPassthrough",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/ping/GeyserLegacyPingPassthrough.java",
+      "ported": true,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
+        "core/src/main/java/org/geysermc/geyser/network/GameProtocol.java",
+        "core/src/main/java/org/geysermc/geyser/util/JsonUtils.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/nbt/util/VarInts.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock/nbtx",
+          "ported": true
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
+        "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],

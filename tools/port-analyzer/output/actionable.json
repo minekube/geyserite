@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-12T21:59:17.835Z",
+  "generated": "2026-01-12T22:04:33.930Z",
   "stats": {
-    "total": 509,
+    "total": 510,
     "todos": 42,
     "skips": 25,
     "placeholders": 75,
     "incomplete": 1,
-    "underscoreArgs": 366,
+    "underscoreArgs": 367,
     "highSeverity": 62,
-    "mediumSeverity": 446,
+    "mediumSeverity": 447,
     "lowSeverity": 1
   },
   "items": [
@@ -2361,6 +2361,14 @@
       "line": 322,
       "type": "line",
       "content": "Unused parameter _player_uuid in function get_bedrock_skin_info - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/ping/legacy_ping_passthrough.rs",
+      "line": 228,
+      "type": "line",
+      "content": "Unused parameter _address in function get_ping_information - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
