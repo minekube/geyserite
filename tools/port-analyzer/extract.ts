@@ -264,6 +264,11 @@ const EXCLUDED_IMPORT_PATTERNS = [
   /\.platform\.mod\./,          // Generic mod platform
 ];
 
+// Files to EXCLUDE from ready-to-port list (out of scope for porting)
+const EXCLUDED_FROM_READY_TO_PORT = [
+  "core/src/main/java/org/geysermc/geyser/GeyserLogger.java", // Logger interface implemented per platform, not standalone
+];
+
 // =============================================================================
 // External Upstream Dependencies
 // =============================================================================
@@ -1380,16 +1385,22 @@ async function analyzeDependencies(
       dep.readyToPort = false; // Already ported
       continue;
     }
-    
+
+    // Check if this file is excluded from ready-to-port list
+    if (EXCLUDED_FROM_READY_TO_PORT.includes(relPath)) {
+      dep.readyToPort = false; // Excluded from porting
+      continue;
+    }
+
     // Find unported internal dependencies
     dep.unportedDeps = dep.imports.filter((imp) => {
       const impDep = dependencies.get(imp);
       return impDep && !impDep.ported;
     });
-    
+
     // Find unported external dependencies
     dep.unportedExternalDeps = dep.externalImports.filter(ext => !ext.ported);
-    
+
     // Ready to port if no unported dependencies (internal OR external)
     dep.readyToPort = dep.unportedDeps.length === 0 && dep.unportedExternalDeps.length === 0;
   }

@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-12T19:44:06.199Z",
+  "generated": "2026-01-12T20:21:53.106Z",
   "stats": {
-    "total": 500,
-    "todos": 34,
+    "total": 502,
+    "todos": 35,
     "skips": 25,
-    "placeholders": 74,
+    "placeholders": 75,
     "incomplete": 1,
     "underscoreArgs": 366,
-    "highSeverity": 54,
-    "mediumSeverity": 445,
+    "highSeverity": 55,
+    "mediumSeverity": 446,
     "lowSeverity": 1
   },
   "items": [
@@ -714,6 +714,14 @@
       "type": "line",
       "content": "Unused parameter _fields in function generate_default_hook_impl - may indicate missing port",
       "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-api/src/pack/resource_pack.rs",
+      "line": 11,
+      "type": "doc",
+      "content": "This is a placeholder trait - implementations are in geyserite-core",
+      "category": "placeholder",
       "severity": "medium"
     },
     {
@@ -3811,6 +3819,14 @@
       "content": "Unused parameter _index in function get - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/jukebox_song.rs",
+      "line": 27,
+      "type": "line",
+      "content": "TODO: Port read() method when RegistryEntryContext and SoundUtils::read_sound_event are available",
+      "category": "todo",
+      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/level/block/geyser_java_block_state.rs",
