@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-12T19:24:00.772Z",
+  "generated": "2026-01-12T19:44:06.201Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 476,
-    "javaFilesMissing": 156
+    "javaFilesPorted": 477,
+    "javaFilesMissing": 155
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1595,13 +1595,6 @@
     {
       "javaFile": "GeyserRemoteConfig",
       "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/GeyserRemoteConfig.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserResourcePack",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/GeyserResourcePack.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4026,6 +4019,13 @@
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserRegisterPermissionsEvent.java",
       "rustFile": "register_permissions",
       "rustPath": "crates/geyserite-core/src/event/lifecycle/register_permissions.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserResourcePack",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/GeyserResourcePack.java",
+      "rustFile": "geyser_resource_pack",
+      "rustPath": "crates/geyserite-core/src/pack/geyser_resource_pack.rs",
       "ported": true
     },
     {

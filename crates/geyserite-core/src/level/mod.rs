@@ -9,6 +9,7 @@ pub mod chunk;
 pub mod firework_color;
 pub mod fluid;
 pub mod java_dimension;
+pub mod jukebox_song;
 pub mod painting_type;
 pub mod game_rule;
 pub mod physics;
@@ -21,6 +22,7 @@ pub use block::{
 pub use chunk::{BlockStorage, GeyserChunkSection};
 pub use game_rule::{GameRule, GameRuleType};
 pub use java_dimension::JavaDimension;
+pub use jukebox_song::JukeboxSong;
 pub use physics::{BoundingBox, CollisionManager};
 pub use firework_color::FireworkColor;
 pub use fluid::Fluid;
