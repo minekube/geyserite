@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-12T21:41:13.864Z",
+  "generated": "2026-01-12T21:48:09.182Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 488,
-    "javaFilesMissing": 144
+    "javaFilesPorted": 489,
+    "javaFilesMissing": 143
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -2113,13 +2113,6 @@
     {
       "javaFile": "TropicalFishBucketItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/TropicalFishBucketItem.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "UIInventoryUpdater",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/updater/UIInventoryUpdater.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -5419,6 +5412,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/TurtleEntity.java",
       "rustFile": "special_animals",
       "rustPath": "crates/geyserite-core/src/entity/special_animals.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "UIInventoryUpdater",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/updater/UIInventoryUpdater.java",
+      "rustFile": "ui_inventory_updater",
+      "rustPath": "crates/geyserite-core/src/inventory/updater/ui_inventory_updater.rs",
       "ported": true
     },
     {
