@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-12T20:34:57.943Z",
+  "generated": "2026-01-12T20:44:20.831Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 478,
+    "ported": 479,
     "readyToPort": 26,
-    "blocked": 128
+    "blocked": 127
   },
   "readyToPort": [
     {
@@ -33,21 +33,6 @@
         "api/src/main/java/org/geysermc/geyser/api/block/custom/component/CustomBlockComponents.java",
         "api/src/main/java/org/geysermc/geyser/api/block/custom/nonvanilla/JavaBlockState.java",
         "api/src/main/java/org/geysermc/geyser/api/block/custom/CustomBlockData.java"
-      ]
-    },
-    {
-      "javaFile": "GeyserConfig",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/GeyserConfig.java",
-      "priority": 8,
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/GeyserBootstrap.java",
-        "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreboardUpdater.java",
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
-        "core/src/main/java/org/geysermc/geyser/command/defaults/ConnectionTestCommand.java",
-        "core/src/main/java/org/geysermc/geyser/session/cache/PreferencesCache.java",
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
-        "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java"
       ]
     },
     {
@@ -212,6 +197,14 @@
       "priority": 1,
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/level/physics/CollisionManager.java"
+      ]
+    },
+    {
+      "javaFile": "ScoreboardUpdater",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreboardUpdater.java",
+      "priority": 1,
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java"
       ]
     },
     {
@@ -838,14 +831,6 @@
       "priority": 1
     },
     {
-      "javaFile": "ScoreboardUpdater",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreboardUpdater.java",
-      "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/configuration/GeyserConfig.java"
-      ],
-      "priority": 1
-    },
-    {
       "javaFile": "SoundTranslatorRegistryLoader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/SoundTranslatorRegistryLoader.java",
       "unportedDeps": [
@@ -1048,6 +1033,15 @@
         "core/src/main/java/org/geysermc/geyser/registry/type/ItemMapping.java"
       ],
       "priority": 1
+    },
+    {
+      "javaFile": "FireworkStarItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/FireworkStarItem.java",
+      "unportedDeps": [
+        "core/src/main/java/org/geysermc/geyser/item/TooltipOptions.java",
+        "core/src/main/java/org/geysermc/geyser/registry/type/ItemMapping.java"
+      ],
+      "priority": 1
     }
   ],
   "allDependencies": [
@@ -1094,37 +1088,6 @@
       "unportedExternalDeps": [],
       "readyToPort": true,
       "priority": 21
-    },
-    {
-      "javaFile": "GeyserConfig",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/GeyserConfig.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/Constants.java",
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
-        "api/src/main/java/org/geysermc/geyser/api/network/AuthType.java",
-        "api/src/main/java/org/geysermc/geyser/api/network/BedrockListener.java",
-        "api/src/main/java/org/geysermc/geyser/api/network/RemoteServer.java",
-        "core/src/main/java/org/geysermc/geyser/network/GameProtocol.java",
-        "core/src/main/java/org/geysermc/geyser/text/AsteriskSerializer.java",
-        "core/src/main/java/org/geysermc/geyser/text/GeyserLocale.java",
-        "core/src/main/java/org/geysermc/geyser/util/CooldownUtils.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/GeyserBootstrap.java",
-        "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreboardUpdater.java",
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
-        "core/src/main/java/org/geysermc/geyser/command/defaults/ConnectionTestCommand.java",
-        "core/src/main/java/org/geysermc/geyser/session/cache/PreferencesCache.java",
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
-        "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 8
     },
     {
       "javaFile": "GeyserCustomBlockComponents",
@@ -1482,6 +1445,26 @@
       "externalImports": [],
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/level/physics/CollisionManager.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": true,
+      "priority": 1
+    },
+    {
+      "javaFile": "ScoreboardUpdater",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreboardUpdater.java",
+      "ported": false,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
+        "core/src/main/java/org/geysermc/geyser/configuration/GeyserConfig.java",
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
+        "core/src/main/java/org/geysermc/geyser/session/cache/WorldCache.java",
+        "core/src/main/java/org/geysermc/geyser/text/GeyserLocale.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],
@@ -5960,28 +5943,6 @@
           "ported": false
         }
       ],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
-      "javaFile": "ScoreboardUpdater",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreboardUpdater.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
-        "core/src/main/java/org/geysermc/geyser/configuration/GeyserConfig.java",
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
-        "core/src/main/java/org/geysermc/geyser/session/cache/WorldCache.java",
-        "core/src/main/java/org/geysermc/geyser/text/GeyserLocale.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java"
-      ],
-      "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/configuration/GeyserConfig.java"
-      ],
-      "unportedExternalDeps": [],
       "readyToPort": false,
       "priority": 1
     },
@@ -13499,6 +13460,37 @@
         "core/src/main/java/org/geysermc/geyser/registry/populator/ItemRegistryPopulator.java",
         "core/src/main/java/org/geysermc/geyser/registry/populator/DataComponentRegistryPopulator.java",
         "core/src/main/java/org/geysermc/geyser/text/GeyserLocale.java",
+        "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 8
+    },
+    {
+      "javaFile": "GeyserConfig",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/GeyserConfig.java",
+      "ported": true,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/Constants.java",
+        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
+        "api/src/main/java/org/geysermc/geyser/api/network/AuthType.java",
+        "api/src/main/java/org/geysermc/geyser/api/network/BedrockListener.java",
+        "api/src/main/java/org/geysermc/geyser/api/network/RemoteServer.java",
+        "core/src/main/java/org/geysermc/geyser/network/GameProtocol.java",
+        "core/src/main/java/org/geysermc/geyser/text/AsteriskSerializer.java",
+        "core/src/main/java/org/geysermc/geyser/text/GeyserLocale.java",
+        "core/src/main/java/org/geysermc/geyser/util/CooldownUtils.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/GeyserBootstrap.java",
+        "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java",
+        "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreboardUpdater.java",
+        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
+        "core/src/main/java/org/geysermc/geyser/command/defaults/ConnectionTestCommand.java",
+        "core/src/main/java/org/geysermc/geyser/session/cache/PreferencesCache.java",
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
         "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java"
       ],
       "unportedDeps": [],

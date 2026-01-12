@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-12T20:34:57.947Z",
+  "generated": "2026-01-12T20:44:20.835Z",
   "stats": {
-    "total": 294,
+    "total": 295,
     "emptyBodies": 0,
-    "defaultReturns": 280,
+    "defaultReturns": 281,
     "panicUnimplemented": 14,
     "singleLineTrivial": 0,
     "highSeverity": 18,
     "mediumSeverity": 31,
-    "lowSeverity": 245
+    "lowSeverity": 246
   },
   "stubs": [
     {
@@ -1872,6 +1872,15 @@
       "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
       "stubType": "default_return",
       "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/config/mod.rs",
+      "line": 107,
+      "name": "default_true",
+      "signature": "fn default_true() -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
       "severity": "low"
     },
     {

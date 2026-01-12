@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-12T20:34:57.941Z
+Generated: 2026-01-12T20:44:20.829Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   478 (76%)
-  - No Rust port found:   154
+  - With Rust port ref:   479 (76%)
+  - No Rust port found:   153
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,7 +219,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (154):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (153):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
@@ -249,7 +249,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - StandaloneCloudCommandManager.java
   📁 core/src/main/java/org/geysermc/geyser/configuration/
      - ConfigLoader.java
-     - GeyserConfig.java
      - GeyserPluginConfig.java
      - GeyserRemoteConfig.java
   📁 core/src/main/java/org/geysermc/geyser/entity/
@@ -442,7 +441,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 core/src/main/java/org/geysermc/geyser/util/metrics/
      - ProvidedMetricsPlatform.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (478):
+✅ JAVA FILES WITH RUST PORT REFERENCE (479):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -658,6 +657,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   GeyserChunkSection.java → crates/geyserite-core/src/level/chunk/section.rs
   GeyserCommand.java → crates/geyserite-core/src/command/geyser_command.rs
   GeyserCommandSource.java → crates/geyserite-core/src/command/source.rs
+  GeyserConfig.java → crates/geyserite-core/src/config/mod.rs
   GeyserConnection.java → crates/geyserite-api/src/connection.rs
   GeyserCustomBlockState.java → crates/geyserite-core/src/block/custom/data.rs
   GeyserCustomItemData.java → crates/geyserite-core/src/item/geyser_custom_item_data.rs

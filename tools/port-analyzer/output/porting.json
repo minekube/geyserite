@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-12T20:34:57.942Z",
+  "generated": "2026-01-12T20:44:20.830Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 478,
-    "javaFilesMissing": 154
+    "javaFilesPorted": 479,
+    "javaFilesMissing": 153
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1462,13 +1462,6 @@
     {
       "javaFile": "GeyserCameraPosition",
       "javaPath": "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraPosition.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserConfig",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/GeyserConfig.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -3746,6 +3739,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/GeyserCommandSource.java",
       "rustFile": "source",
       "rustPath": "crates/geyserite-core/src/command/source.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserConfig",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/GeyserConfig.java",
+      "rustFile": "mod",
+      "rustPath": "crates/geyserite-core/src/config/mod.rs",
       "ported": true
     },
     {
