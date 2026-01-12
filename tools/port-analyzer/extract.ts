@@ -266,11 +266,33 @@ const EXCLUDED_IMPORT_PATTERNS = [
 
 // Patterns to EXCLUDE from ready-to-port list (out of scope for porting)
 const EXCLUDED_FROM_READY_TO_PORT_PATTERNS = [
+  // Platform-specific interfaces
   /\/GeyserLogger\.java$/,           // Logger interface implemented per platform, not standalone
-  /\/command\/defaults\/\w+Command\.java$/, // Command implementations require command framework
+
+  // Configurate-specific (Rust uses serde_yaml)
+  /\/ConfigLoader\.java$/,            // Java configurate loader
+  /\/ConfigMigrations\.java$/,        // Java configurate migration system
+  /\/ConfigurationCommentMover\.java$/, // Java configurate comment preservation
+  /\/ExcludePlatform\.java$/,         // Annotation processor for platform-specific config
+  /\/GeyserPluginConfig\.java$/,      // Plugin platform config (not standalone)
+  /\/GeyserRemoteConfig\.java$/,      // Remote config interface (Rust uses unified GeyserConfig)
+  /\/LowercaseEnumSerializer\.java$/, // Java configurate serializer
+  /\/PluginSpecific\.java$/,          // Annotation for plugin-specific config
+
+  // Command framework (requires full command system)
+  /\/command\/defaults\/\w+Command\.java$/, // Command implementations
   /\/command\/\w+Command\.java$/,    // Any command in command package
   /\/extension\/command\//,           // Extension command infrastructure
   /CommandManager\.java$/,            // Command manager infrastructure
+
+  // Netty-specific infrastructure (Rust uses tokio + rak-rs)
+  /\/netty\/handler\/Rak.*\.java$/,   // RakNet channel handlers (rak-rs handles internally)
+  /\/netty\/Bootstraps\.java$/,       // Netty bootstrap configuration
+  /\/netty\/.*ChannelWrapper.*\.java$/, // Netty channel wrappers
+  /\/netty\/DefaultChannelPipelinePublic\.java$/, // Netty pipeline utility
+  /\/netty\/GeyserInjector\.java$/,   // Plugin injector (plugin platforms only)
+  /\/netty\/IoHandlerWrapper\.java$/, // Netty IO handler
+  /\/netty\/LocalSession\.java$/,     // Local server session (plugin mode)
 ];
 
 // =============================================================================

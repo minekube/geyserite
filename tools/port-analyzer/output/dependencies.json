@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-12T22:04:33.933Z",
+  "generated": "2026-01-12T22:09:40.452Z",
   "stats": {
     "totalFiles": 632,
     "ported": 490,
-    "readyToPort": 14,
-    "blocked": 128
+    "readyToPort": 8,
+    "blocked": 134
   },
   "readyToPort": [
     {
@@ -58,15 +58,6 @@
       ]
     },
     {
-      "javaFile": "ConfigLoader",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/ConfigLoader.java",
-      "priority": 2,
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/GeyserBootstrap.java",
-        "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java"
-      ]
-    },
-    {
       "javaFile": "SkullResourcePackManager",
       "javaPath": "core/src/main/java/org/geysermc/geyser/pack/SkullResourcePackManager.java",
       "priority": 2,
@@ -92,51 +83,11 @@
       ]
     },
     {
-      "javaFile": "GeyserPluginConfig",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/GeyserPluginConfig.java",
-      "priority": 1,
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java"
-      ]
-    },
-    {
-      "javaFile": "GeyserRemoteConfig",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/GeyserRemoteConfig.java",
-      "priority": 1,
-      "importedBy": [
-        "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java"
-      ]
-    },
-    {
       "javaFile": "PacketRegistryPopulator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/PacketRegistryPopulator.java",
       "priority": 1,
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/registry/Registries.java"
-      ]
-    },
-    {
-      "javaFile": "RakConnectionRequestHandler",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakConnectionRequestHandler.java",
-      "priority": 1,
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java"
-      ]
-    },
-    {
-      "javaFile": "RakGeyserRateLimiter",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakGeyserRateLimiter.java",
-      "priority": 1,
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java"
-      ]
-    },
-    {
-      "javaFile": "RakPingHandler",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakPingHandler.java",
-      "priority": 1,
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java"
       ]
     },
     {
@@ -429,6 +380,12 @@
       "priority": 3
     },
     {
+      "javaFile": "ConfigLoader",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/ConfigLoader.java",
+      "unportedDeps": [],
+      "priority": 2
+    },
+    {
       "javaFile": "GeyserExtensionCommand",
       "javaPath": "core/src/main/java/org/geysermc/geyser/extension/command/GeyserExtensionCommand.java",
       "unportedDeps": [],
@@ -616,8 +573,44 @@
       "priority": 1
     },
     {
+      "javaFile": "GeyserPluginConfig",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/GeyserPluginConfig.java",
+      "unportedDeps": [],
+      "priority": 1
+    },
+    {
+      "javaFile": "GeyserRemoteConfig",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/GeyserRemoteConfig.java",
+      "unportedDeps": [],
+      "priority": 1
+    },
+    {
       "javaFile": "ListCommand",
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/ListCommand.java",
+      "unportedDeps": [],
+      "priority": 1
+    },
+    {
+      "javaFile": "LocalSession",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/LocalSession.java",
+      "unportedDeps": [],
+      "priority": 1
+    },
+    {
+      "javaFile": "RakConnectionRequestHandler",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakConnectionRequestHandler.java",
+      "unportedDeps": [],
+      "priority": 1
+    },
+    {
+      "javaFile": "RakGeyserRateLimiter",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakGeyserRateLimiter.java",
+      "unportedDeps": [],
+      "priority": 1
+    },
+    {
+      "javaFile": "RakPingHandler",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakPingHandler.java",
       "unportedDeps": [],
       "priority": 1
     },
@@ -883,67 +876,6 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/SessionDisconnectListener.java",
       "unportedDeps": [],
       "priority": 1
-    },
-    {
-      "javaFile": "ShieldItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/ShieldItem.java",
-      "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/item/TooltipOptions.java"
-      ],
-      "priority": 1
-    },
-    {
-      "javaFile": "SingleChestInventoryTranslator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/inventory/chest/SingleChestInventoryTranslator.java",
-      "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/ChestBlock.java"
-      ],
-      "priority": 1
-    },
-    {
-      "javaFile": "ZombieNautilusEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/ZombieNautilusEntity.java",
-      "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/TemperatureVariantAnimal.java",
-        "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistries.java"
-      ],
-      "priority": 1
-    },
-    {
-      "javaFile": "DataComponentRegistryPopulator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/DataComponentRegistryPopulator.java",
-      "unportedDeps": [],
-      "priority": 1
-    },
-    {
-      "javaFile": "DecoratedPotItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/DecoratedPotItem.java",
-      "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/item/TooltipOptions.java",
-        "core/src/main/java/org/geysermc/geyser/registry/type/ItemMapping.java"
-      ],
-      "priority": 1
-    },
-    {
-      "javaFile": "FireworkStarItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/FireworkStarItem.java",
-      "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/item/TooltipOptions.java",
-        "core/src/main/java/org/geysermc/geyser/registry/type/ItemMapping.java"
-      ],
-      "priority": 1
-    },
-    {
-      "javaFile": "GeyserIntegratedPackUtil",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/util/GeyserIntegratedPackUtil.java",
-      "unportedDeps": [
-        "api/src/main/java/org/geysermc/geyser/api/pack/option/PriorityOption.java",
-        "core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java",
-        "core/src/main/java/org/geysermc/geyser/pack/ResourcePackHolder.java",
-        "core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java"
-      ],
-      "priority": 1
     }
   ],
   "allDependencies": [
@@ -1036,26 +968,6 @@
       "priority": 4
     },
     {
-      "javaFile": "ConfigLoader",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/ConfigLoader.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/GeyserBootstrap.java",
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
-        "api/src/main/java/org/geysermc/geyser/api/util/PlatformType.java",
-        "core/src/main/java/org/geysermc/geyser/text/GeyserLocale.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/GeyserBootstrap.java",
-        "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 2
-    },
-    {
       "javaFile": "SkullResourcePackManager",
       "javaPath": "core/src/main/java/org/geysermc/geyser/pack/SkullResourcePackManager.java",
       "ported": false,
@@ -1115,36 +1027,6 @@
       "priority": 1
     },
     {
-      "javaFile": "GeyserPluginConfig",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/GeyserPluginConfig.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 1
-    },
-    {
-      "javaFile": "GeyserRemoteConfig",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/GeyserRemoteConfig.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/text/AsteriskSerializer.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 1
-    },
-    {
       "javaFile": "PacketRegistryPopulator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/PacketRegistryPopulator.java",
       "ported": false,
@@ -1171,55 +1053,6 @@
       ],
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/registry/Registries.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 1
-    },
-    {
-      "javaFile": "RakConnectionRequestHandler",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakConnectionRequestHandler.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 1
-    },
-    {
-      "javaFile": "RakGeyserRateLimiter",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakGeyserRateLimiter.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
-        "core/src/main/java/org/geysermc/geyser/session/SessionManager.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 1
-    },
-    {
-      "javaFile": "RakPingHandler",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakPingHandler.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],
@@ -3530,6 +3363,26 @@
       "priority": 3
     },
     {
+      "javaFile": "ConfigLoader",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/ConfigLoader.java",
+      "ported": false,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/GeyserBootstrap.java",
+        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
+        "api/src/main/java/org/geysermc/geyser/api/util/PlatformType.java",
+        "core/src/main/java/org/geysermc/geyser/text/GeyserLocale.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/GeyserBootstrap.java",
+        "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 2
+    },
+    {
       "javaFile": "GeyserExtensionCommand",
       "javaPath": "core/src/main/java/org/geysermc/geyser/extension/command/GeyserExtensionCommand.java",
       "ported": false,
@@ -5256,6 +5109,36 @@
       "priority": 1
     },
     {
+      "javaFile": "GeyserPluginConfig",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/GeyserPluginConfig.java",
+      "ported": false,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "GeyserRemoteConfig",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/GeyserRemoteConfig.java",
+      "ported": false,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/text/AsteriskSerializer.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
       "javaFile": "ListCommand",
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/ListCommand.java",
       "ported": false,
@@ -5270,6 +5153,100 @@
       "externalImports": [],
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/command/CommandRegistry.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "LocalSession",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/LocalSession.java",
+      "ported": false,
+      "imports": [],
+      "externalImports": [
+        {
+          "javaPath": "org/geysermc/mcprotocollib/network/helper/NettyHelper.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/network/netty/MinecraftChannelInitializer.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/network/packet/PacketProtocol.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/network/session/ClientNetworkSession.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/MinecraftProtocol.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "RakConnectionRequestHandler",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakConnectionRequestHandler.java",
+      "ported": false,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "RakGeyserRateLimiter",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakGeyserRateLimiter.java",
+      "ported": false,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
+        "core/src/main/java/org/geysermc/geyser/session/SessionManager.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "RakPingHandler",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakPingHandler.java",
+      "ported": false,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],
@@ -7538,82 +7515,6 @@
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponents.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
-      "javaFile": "LocalSession",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/LocalSession.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [
-        {
-          "javaPath": "org/geysermc/mcprotocollib/network/helper/NettyHelper.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/network/netty/MinecraftChannelInitializer.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/network/packet/PacketProtocol.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/network/session/ClientNetworkSession.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/MinecraftProtocol.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/geysermc/mcprotocollib/network/helper/NettyHelper.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/network/netty/MinecraftChannelInitializer.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/network/packet/PacketProtocol.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/network/session/ClientNetworkSession.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/MinecraftProtocol.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
           "ported": false

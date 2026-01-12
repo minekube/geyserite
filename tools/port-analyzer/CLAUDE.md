@@ -60,15 +60,36 @@ This generates reports in `output/`:
 
 Some files are automatically excluded from the `readyToPort` list even if their dependencies are satisfied:
 
-**Excluded Patterns (in `extract.ts`):**
-- `GeyserLogger.java` - Platform-specific interface (standalone has its own implementation)
+**Platform-specific:**
+- `GeyserLogger.java` - Logger interface implemented per-platform (standalone has its own)
+
+**Configurate-specific (Rust uses serde_yaml):**
+- `ConfigLoader.java` - Java configurate loader
+- `ConfigMigrations.java` - Java configurate migration system
+- `ConfigurationCommentMover.java` - Java configurate comment preservation
+- `ExcludePlatform.java` - Annotation processor for platform-specific config
+- `GeyserPluginConfig.java` - Plugin platform config (not standalone)
+- `GeyserRemoteConfig.java` - Remote config interface (Rust uses unified GeyserConfig)
+- `LowercaseEnumSerializer.java` - Java configurate serializer
+- `PluginSpecific.java` - Annotation for plugin-specific config
+
+**Command framework:**
 - `*/command/defaults/*Command.java` - Command implementations require command framework
 - `*/command/*Command.java` - Any command file in command package
 - `*/extension/command/*` - Extension command infrastructure
 - `*CommandManager.java` - Command manager infrastructure
 
+**Netty-specific infrastructure (Rust uses tokio + rak-rs):**
+- `*/netty/handler/Rak*.java` - RakNet channel handlers (rak-rs handles internally)
+- `*/netty/Bootstraps.java` - Netty bootstrap configuration
+- `*/netty/*ChannelWrapper*.java` - Netty channel wrappers
+- `*/netty/DefaultChannelPipelinePublic.java` - Netty pipeline utility
+- `*/netty/GeyserInjector.java` - Plugin injector (plugin platforms only)
+- `*/netty/IoHandlerWrapper.java` - Netty IO handler
+- `*/netty/LocalSession.java` - Local server session (plugin mode)
+
 **Why pattern-based exclusions?**
-New command files added upstream will be automatically excluded without needing code changes. To add new exclusions, edit `EXCLUDED_FROM_READY_TO_PORT_PATTERNS` in `extract.ts`.
+New files matching these patterns will be automatically excluded without needing code changes. To add new exclusions, edit `EXCLUDED_FROM_READY_TO_PORT_PATTERNS` in `extract.ts`.
 
 ## Finding Work
 
