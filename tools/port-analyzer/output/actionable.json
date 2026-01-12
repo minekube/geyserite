@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-12T19:17:13.386Z",
+  "generated": "2026-01-12T19:24:00.770Z",
   "stats": {
-    "total": 498,
+    "total": 500,
     "todos": 34,
     "skips": 25,
     "placeholders": 74,
     "incomplete": 1,
-    "underscoreArgs": 364,
+    "underscoreArgs": 366,
     "highSeverity": 54,
-    "mediumSeverity": 443,
+    "mediumSeverity": 445,
     "lowSeverity": 1
   },
   "items": [
@@ -3561,6 +3561,22 @@
       "line": 134,
       "type": "line",
       "content": "Unused parameter _java_id in function is_bundle_item - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/loader/registry_loaders.rs",
+      "line": 47,
+      "type": "line",
+      "content": "Unused parameter _input in function load - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/loader/registry_loaders.rs",
+      "line": 58,
+      "type": "line",
+      "content": "Unused parameter _input in function load - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },

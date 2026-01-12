@@ -1,26 +1,26 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-12T19:17:13.392Z
+Generated: 2026-01-12T19:24:00.776Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     293
+Total stub functions:     294
   - Empty bodies:         0
-  - Default returns:      279
+  - Default returns:      280
   - panic!/todo!:         14
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:                17
+  🔴 High:                18
   🟡 Medium:              31
   🟢 Low:                 245
 
 ================================================================================
-🔴 HIGH SEVERITY (17 stubs)
+🔴 HIGH SEVERITY (18 stubs)
 ================================================================================
 
 📁 crates/bedrock/addon/src/behavior/mod.rs
@@ -36,6 +36,9 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/level/block/geyser_java_block_state.rs
    L  60 fn pick_item() → RETURNS None
+
+📁 crates/geyserite-core/src/registry/loader/registry_loaders.rs
+   L  58 fn load() → RETURNS None
 
 📁 crates/geyserite-core/src/text/legacy_hover.rs
    L  81 fn serialize_show_item() → RETURNS String::new()

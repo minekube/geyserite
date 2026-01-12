@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-12T19:17:13.388Z",
+  "generated": "2026-01-12T19:24:00.772Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 474,
-    "javaFilesMissing": 158
+    "javaFilesPorted": 476,
+    "javaFilesMissing": 156
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1607,13 +1607,6 @@
       "ported": false
     },
     {
-      "javaFile": "GeyserResourcePackManifest",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/GeyserResourcePackManifest.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "GeyserStandaloneLogger",
       "javaPath": "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneLogger.java",
       "rustFile": null,
@@ -1952,13 +1945,6 @@
     {
       "javaFile": "RakPingHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakPingHandler.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "RegistryLoaders",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/RegistryLoaders.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4043,6 +4029,13 @@
       "ported": true
     },
     {
+      "javaFile": "GeyserResourcePackManifest",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/GeyserResourcePackManifest.java",
+      "rustFile": "geyser_resource_pack_manifest",
+      "rustPath": "crates/geyserite-core/src/pack/geyser_resource_pack_manifest.rs",
+      "ported": true
+    },
+    {
       "javaFile": "GeyserServer",
       "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java",
       "rustFile": "server",
@@ -4964,6 +4957,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/RegistryLoader.java",
       "rustFile": "registry_loader",
       "rustPath": "crates/geyserite-core/src/registry/loader/registry_loader.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "RegistryLoaders",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/RegistryLoaders.java",
+      "rustFile": "registry_loaders",
+      "rustPath": "crates/geyserite-core/src/registry/loader/registry_loaders.rs",
       "ported": true
     },
     {

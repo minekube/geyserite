@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-12T19:17:13.384Z
+Generated: 2026-01-12T19:24:00.769Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     498
+Total actionable:     500
   - TODOs/FIXMEs:     34
   - Skips:            25
   - Placeholders:     74
   - Incomplete:       1
-  - Unused args (_):  364
+  - Unused args (_):  366
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            54
-  🟡 Medium:          443
+  🟡 Medium:          445
   🟢 Low:             1
 
 ================================================================================
@@ -158,7 +158,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (443 items)
+🟡 MEDIUM SEVERITY (445 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -652,6 +652,10 @@ BY SEVERITY:
    L 437 [UNUSED_ARG] Unused parameter _packet in function handle_client_handshake - may indicate missing port
    L 447 [UNUSED_ARG] Unused parameter _packet in function handle_player_auth_input - may indicate missing port
    L 473 [UNUSED_ARG] Unused parameter _packet in function handle_player_initialized - may indicate missing port
+
+📁 crates/geyserite-core/src/registry/loader/registry_loaders.rs
+   L  47 [UNUSED_ARG] Unused parameter _input in function load - may indicate missing port
+   L  58 [UNUSED_ARG] Unused parameter _input in function load - may indicate missing port
 
 📁 crates/geyserite-core/src/registry/populator/block.rs
    L 283 [PLACEHOLDER] For now, use "air" as placeholder for blocks without explicit mapping

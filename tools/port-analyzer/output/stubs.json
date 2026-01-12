@@ -1,12 +1,12 @@
 {
-  "generated": "2026-01-12T19:17:13.393Z",
+  "generated": "2026-01-12T19:24:00.777Z",
   "stats": {
-    "total": 293,
+    "total": 294,
     "emptyBodies": 0,
-    "defaultReturns": 279,
+    "defaultReturns": 280,
     "panicUnimplemented": 14,
     "singleLineTrivial": 0,
-    "highSeverity": 17,
+    "highSeverity": 18,
     "mediumSeverity": 31,
     "lowSeverity": 245
   },
@@ -2404,6 +2404,15 @@
       "stubType": "default_return",
       "returnExpr": "0",
       "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/loader/registry_loaders.rs",
+      "line": 58,
+      "name": "load",
+      "signature": "fn load(&self, _input: I) -> Option<V>",
+      "stubType": "default_return",
+      "returnExpr": "None",
+      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/command/geyser_command.rs",

@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-12T19:17:13.387Z
+Generated: 2026-01-12T19:24:00.771Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   474 (75%)
-  - No Rust port found:   158
+  - With Rust port ref:   476 (75%)
+  - No Rust port found:   156
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,7 +219,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (158):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (156):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
@@ -364,7 +364,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - ProxyServerHandler.java
   📁 core/src/main/java/org/geysermc/geyser/pack/
      - GeyserResourcePack.java
-     - GeyserResourcePackManifest.java
      - ResourcePackHolder.java
      - SkullResourcePackManager.java
   📁 core/src/main/java/org/geysermc/geyser/pack/option/
@@ -383,7 +382,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - ParticleTypesRegistryLoader.java
      - PotionMixRegistryLoader.java
      - ProviderRegistryLoader.java
-     - RegistryLoaders.java
      - ResourcePackLoader.java
      - SoundEventsRegistryLoader.java
      - SoundTranslatorRegistryLoader.java
@@ -447,7 +445,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 core/src/main/java/org/geysermc/geyser/util/metrics/
      - ProvidedMetricsPlatform.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (474):
+✅ JAVA FILES WITH RUST PORT REFERENCE (476):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -701,6 +699,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   GeyserRecipe.java → crates/geyserite-core/src/inventory/recipe/geyser_recipe.rs
   GeyserRegisterPermissionCheckersEvent.java → crates/geyserite-core/src/event/lifecycle/register_permission_checkers.rs
   GeyserRegisterPermissionsEvent.java → crates/geyserite-core/src/event/lifecycle/register_permissions.rs
+  GeyserResourcePackManifest.java → crates/geyserite-core/src/pack/geyser_resource_pack_manifest.rs
   GeyserServer.java → crates/geyserite-core/src/network/server.rs
   GeyserServerInitializer.java → crates/geyserite-core/src/network/connection_handler.rs
   GeyserSession.java → crates/geyserite-core/src/session/cache/item_frame_cache.rs
@@ -833,6 +832,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   RegistryEntryContext.java → crates/geyserite-core/src/session/cache/registry/registry_entry_context.rs
   RegistryEntryData.java → crates/geyserite-core/src/session/cache/registry_cache.rs
   RegistryLoader.java → crates/geyserite-core/src/registry/loader/registry_loader.rs
+  RegistryLoaders.java → crates/geyserite-core/src/registry/loader/registry_loaders.rs
   RegistryUnit.java → crates/geyserite-core/src/session/cache/registry/registry_unit.rs
   RemoteServer.java → crates/geyserite-core/src/network/remote_server.rs
   ResourcePack.java → crates/geyserite-core/src/pack/resource_pack.rs
