@@ -5,10 +5,13 @@
 //! - org/geysermc/geyser/level/block/type/BannerBlock.java
 //! - org/geysermc/geyser/level/block/type/BedBlock.java
 //! - org/geysermc/geyser/level/block/type/WaterBlock.java
+//! - org/geysermc/geyser/level/block/type/WallSkullBlock.java
 //!
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/level/block/type
 //!
 //! Defines specialized block types with extra data.
+
+use crate::level::physics::Direction;
 
 /// Base block definition
 ///
@@ -447,6 +450,42 @@ impl BlockState {
     }
 }
 
+/// Wall skull block
+///
+/// Ported from: org/geysermc/geyser/level/block/type/WallSkullBlock.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/block/type/WallSkullBlock.java
+#[derive(Debug, Clone)]
+pub struct WallSkullBlock {
+    /// Base block data
+    pub base: Block,
+}
+
+impl WallSkullBlock {
+    /// Create a new wall skull block
+    pub fn new(java_identifier: impl Into<String>, builder: BlockBuilder) -> Self {
+        Self {
+            base: Block::with_builder(java_identifier, builder),
+        }
+    }
+
+    /// Get the rotation degrees for a given direction
+    ///
+    /// # Parameters
+    /// - `direction`: The horizontal facing direction
+    ///
+    /// # Returns
+    /// The rotation in degrees based on the direction
+    pub fn get_degrees(direction: Direction) -> i32 {
+        match direction {
+            Direction::North => 180,
+            Direction::West => 90,
+            Direction::East => 270,
+            Direction::South => 0,
+            _ => panic!("Invalid direction for wall skull: {:?}", direction),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -501,5 +540,19 @@ mod tests {
     fn test_water_block() {
         let water = WaterBlock::new("minecraft:water", BlockBuilder::new());
         assert_eq!(water.base.java_identifier, "minecraft:water");
+    }
+
+    #[test]
+    fn test_wall_skull_block_degrees() {
+        assert_eq!(WallSkullBlock::get_degrees(Direction::North), 180);
+        assert_eq!(WallSkullBlock::get_degrees(Direction::West), 90);
+        assert_eq!(WallSkullBlock::get_degrees(Direction::East), 270);
+        assert_eq!(WallSkullBlock::get_degrees(Direction::South), 0);
+    }
+
+    #[test]
+    fn test_wall_skull_block_creation() {
+        let skull = WallSkullBlock::new("minecraft:skeleton_wall_skull", BlockBuilder::new());
+        assert_eq!(skull.base.java_identifier, "minecraft:skeleton_wall_skull");
     }
 }

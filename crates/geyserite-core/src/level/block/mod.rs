@@ -21,5 +21,5 @@ pub use geyser_java_block_state::GeyserJavaBlockState;
 pub use property::{BasicEnumProperty, ChestType, FrontAndTop, Property};
 pub use types::{
     BannerBlock, BedBlock, Block, BlockBuilder, ButtonBlock, DoorBlock, DyeColor, FenceGateBlock,
-    PressurePlateBlock, SlabBlock, StairsBlock, TrapdoorBlock, WaterBlock,
+    PressurePlateBlock, SlabBlock, StairsBlock, TrapdoorBlock, WallSkullBlock, WaterBlock,
 };

@@ -26,7 +26,7 @@ pub trait ResourcePackHeader {
 /// Geyser requires to send it to the client.
 ///
 /// Ported from: org/geysermc/geyser/api/pack/ResourcePack.java
-pub trait ResourcePack {
+pub trait ResourcePack: Send + Sync {
     /// The PackCodec for this pack
     fn codec(&self) -> &dyn PackCodec;
 
