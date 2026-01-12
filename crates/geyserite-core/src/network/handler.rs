@@ -289,7 +289,7 @@ impl PacketHandler {
         // Online mode check: require valid Xbox Live authentication
         // Get auth_type from config to determine if Xbox Live auth is required
         let validate_bedrock_login = Geyser::try_instance()
-            .map(|g| g.config().auth_type.requires_xbox_auth())
+            .map(|g| g.config().remote.auth_type.requires_xbox_auth())
             .unwrap_or(false);
 
         if validate_bedrock_login {

@@ -7,11 +7,11 @@
 //! in the login sequence - it's sent when the Bedrock client has finished loading
 //! the world and is ready to play.
 
-use crate::config::AuthType;
 use crate::geyser::Geyser;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::util::login_encryption;
+use geyserite_api::AuthType;
 
 /// Bedrock set local player as initialized packet
 #[derive(Debug, Clone)]
@@ -69,11 +69,11 @@ impl PacketTranslator<ServerboundSetLocalPlayerAsInitializedPacket>
         // Handle authentication for online mode servers
         let geyser = Geyser::instance();
         let config = geyser.config();
-        if config.auth_type == AuthType::Online && !session.is_logged_in() {
+        if config.remote.auth_type == AuthType::Online && !session.is_logged_in() {
             let bedrock_username = session.bedrock_username();
 
             // Check if this user is in the saved_user_logins list
-            if config.advanced.saved_user_logins.contains(&bedrock_username) {
+            if config.saved_user_logins.contains(&bedrock_username) {
                 // User is in saved logins - check if we have a cached auth chain
                 if geyser.auth_chain_for(&bedrock_username).is_none() {
                     // No saved auth chain - show consent window to ask if user wants to save

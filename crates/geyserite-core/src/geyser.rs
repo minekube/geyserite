@@ -66,7 +66,7 @@ impl Geyser {
             let skin_manager = SkinManager::with_uploader();
 
             // Create pending auth cache with configured timeout
-            let auth_timeout = config.advanced.pending_authentication_timeout;
+            let auth_timeout = config.pending_authentication_timeout;
             let pending_auth = PendingMicrosoftAuthentication::new(auth_timeout);
 
             Self {
@@ -248,7 +248,7 @@ impl Geyser {
     pub fn save_auth_chain(&self, bedrock_username: &str, auth_chain_json: String) {
         // Only save for users in the config
         let config = self.config.read();
-        if config.advanced.saved_user_logins.contains(&bedrock_username.to_string()) {
+        if config.saved_user_logins.contains(&bedrock_username.to_string()) {
             drop(config); // Release read lock before acquiring write
             self.saved_auth_chains.write().insert(bedrock_username.to_string(), auth_chain_json);
             tracing::debug!("Saved auth chain for {}", bedrock_username);

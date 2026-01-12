@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 /// Authentication type for connecting to Java servers
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum AuthType {
     /// Online mode - requires Microsoft authentication
     #[default]
@@ -16,6 +17,13 @@ pub enum AuthType {
     Offline,
     /// Floodgate - authentication via Floodgate plugin
     Floodgate,
+}
+
+impl AuthType {
+    /// Check if this auth type requires Xbox Live authentication
+    pub fn requires_xbox_auth(&self) -> bool {
+        matches!(self, AuthType::Online)
+    }
 }
 
 /// Configuration for the Bedrock listener
@@ -62,6 +70,10 @@ pub struct RemoteServer {
     pub port: u16,
     /// Authentication type
     pub auth_type: AuthType,
+    /// Whether to forward the hostname that the Bedrock client used to connect to the Java server.
+    /// Designed for forced hosts on proxies.
+    #[serde(default, rename = "forward-hostname")]
+    pub forward_hostname: bool,
 }
 
 impl Default for RemoteServer {
@@ -70,6 +82,7 @@ impl Default for RemoteServer {
             address: "127.0.0.1".to_string(),
             port: 25565,
             auth_type: AuthType::Online,
+            forward_hostname: false,
         }
     }
 }

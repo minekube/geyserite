@@ -91,7 +91,7 @@ async fn main() -> Result<()> {
         info!("Remote port override: {}", port);
     }
     if args.debug {
-        config.advanced.debug_mode = true;
+        config.debug_mode = true;
     }
 
     // Create and initialize bootstrap

@@ -49,6 +49,6 @@ pub trait GeyserBootstrap: Send + Sync {
 
     /// Returns whether debug mode is enabled
     fn is_debug_mode(&self) -> bool {
-        self.config().advanced.debug_mode
+        self.config().debug_mode
     }
 }

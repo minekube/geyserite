@@ -96,7 +96,7 @@ impl GeyserServer {
             self.config.bedrock.motd2.clone(),
             DEFAULT_BEDROCK_VERSION.to_string(),
             DEFAULT_BEDROCK_PROTOCOL,
-            self.config.advanced.max_players,
+            self.config.motd.max_players,
             0, // Initial player count
             self.address,
             false, // nintendo_limited
