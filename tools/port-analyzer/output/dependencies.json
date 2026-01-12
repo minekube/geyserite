@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-12T21:00:02.931Z",
+  "generated": "2026-01-12T21:12:35.942Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 482,
-    "readyToPort": 23,
-    "blocked": 127
+    "ported": 486,
+    "readyToPort": 20,
+    "blocked": 126
   },
   "readyToPort": [
     {
@@ -85,15 +85,6 @@
       ]
     },
     {
-      "javaFile": "VariantIntHolder",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/VariantIntHolder.java",
-      "priority": 2,
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/tameable/WolfEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/tameable/CatEntity.java"
-      ]
-    },
-    {
       "javaFile": "GeyserboundHandshakePacketHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/erosion/GeyserboundHandshakePacketHandler.java",
       "priority": 1,
@@ -123,14 +114,6 @@
       "priority": 1,
       "importedBy": [
         "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java"
-      ]
-    },
-    {
-      "javaFile": "MappingsReader",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader.java",
-      "priority": 1,
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/mappings/MappingsConfigReader.java"
       ]
     },
     {
@@ -179,14 +162,6 @@
       "priority": 1,
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java"
-      ]
-    },
-    {
-      "javaFile": "ScaffoldingCollision",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/collision/ScaffoldingCollision.java",
-      "priority": 1,
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/level/physics/CollisionManager.java"
       ]
     },
     {
@@ -565,12 +540,6 @@
       "priority": 2
     },
     {
-      "javaFile": "VariantHolder",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/VariantHolder.java",
-      "unportedDeps": [],
-      "priority": 2
-    },
-    {
       "javaFile": "FishingRodItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/FishingRodItem.java",
       "unportedDeps": [
@@ -770,6 +739,14 @@
       "priority": 1
     },
     {
+      "javaFile": "MappingsConfigReader",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/MappingsConfigReader.java",
+      "unportedDeps": [
+        "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader_v1.java"
+      ],
+      "priority": 1
+    },
+    {
       "javaFile": "NewsHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/NewsHandler.java",
       "unportedDeps": [
@@ -864,15 +841,6 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/MapItem.java",
       "unportedDeps": [
         "core/src/main/java/org/geysermc/geyser/item/TooltipOptions.java"
-      ],
-      "priority": 1
-    },
-    {
-      "javaFile": "MappingsConfigReader",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/MappingsConfigReader.java",
-      "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader.java",
-        "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader_v1.java"
       ],
       "priority": 1
     },
@@ -989,6 +957,15 @@
       "unportedDeps": [
         "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java",
         "core/src/main/java/org/geysermc/geyser/level/block/type/ChestBlock.java"
+      ],
+      "priority": 1
+    },
+    {
+      "javaFile": "ZombieNautilusEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/ZombieNautilusEntity.java",
+      "unportedDeps": [
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/TemperatureVariantAnimal.java",
+        "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistries.java"
       ],
       "priority": 1
     },
@@ -1176,21 +1153,6 @@
       "priority": 2
     },
     {
-      "javaFile": "VariantIntHolder",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/VariantIntHolder.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/tameable/WolfEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/tameable/CatEntity.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 2
-    },
-    {
       "javaFile": "GeyserboundHandshakePacketHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/erosion/GeyserboundHandshakePacketHandler.java",
       "ported": false,
@@ -1250,25 +1212,6 @@
       "externalImports": [],
       "importedBy": [
         "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 1
-    },
-    {
-      "javaFile": "MappingsReader",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader.java",
-      "ported": false,
-      "imports": [
-        "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomItemData.java",
-        "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomRenderOffsets.java",
-        "core/src/main/java/org/geysermc/geyser/item/exception/InvalidCustomMappingsFileException.java",
-        "core/src/main/java/org/geysermc/geyser/registry/mappings/util/CustomBlockMapping.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/mappings/MappingsConfigReader.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],
@@ -1381,24 +1324,6 @@
       "externalImports": [],
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 1
-    },
-    {
-      "javaFile": "ScaffoldingCollision",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/collision/ScaffoldingCollision.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/level/block/type/BlockState.java",
-        "core/src/main/java/org/geysermc/geyser/level/physics/BoundingBox.java",
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/level/physics/CollisionManager.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],
@@ -3968,40 +3893,6 @@
       "priority": 2
     },
     {
-      "javaFile": "VariantHolder",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/VariantHolder.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
-        "core/src/main/java/org/geysermc/geyser/session/cache/RegistryCache.java",
-        "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistryKey.java",
-        "core/src/main/java/org/geysermc/geyser/util/MinecraftKey.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/metadata/type/IntEntityMetadata.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/ZombieNautilusEntity.java",
-        "core/src/main/java/org/geysermc/geyser/session/cache/RegistryCache.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/metadata/type/IntEntityMetadata.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 2
-    },
-    {
       "javaFile": "FishingRodItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/FishingRodItem.java",
       "ported": false,
@@ -5702,6 +5593,28 @@
       "priority": 1
     },
     {
+      "javaFile": "MappingsConfigReader",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/MappingsConfigReader.java",
+      "ported": false,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
+        "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomItemData.java",
+        "core/src/main/java/org/geysermc/geyser/registry/mappings/util/CustomBlockMapping.java",
+        "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader.java",
+        "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader_v1.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/registry/populator/CustomBlockRegistryPopulator.java"
+      ],
+      "unportedDeps": [
+        "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader_v1.java"
+      ],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
       "javaFile": "NewsHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/NewsHandler.java",
       "ported": false,
@@ -6175,29 +6088,6 @@
           "ported": false
         }
       ],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
-      "javaFile": "MappingsConfigReader",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/MappingsConfigReader.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
-        "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomItemData.java",
-        "core/src/main/java/org/geysermc/geyser/registry/mappings/util/CustomBlockMapping.java",
-        "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader.java",
-        "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader_v1.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/populator/CustomBlockRegistryPopulator.java"
-      ],
-      "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader.java",
-        "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader_v1.java"
-      ],
-      "unportedExternalDeps": [],
       "readyToPort": false,
       "priority": 1
     },
@@ -6891,6 +6781,44 @@
       "priority": 1
     },
     {
+      "javaFile": "ZombieNautilusEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/ZombieNautilusEntity.java",
+      "ported": false,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/entity/EntityDefinition.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/TemperatureVariantAnimal.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/VariantHolder.java",
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
+        "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistries.java",
+        "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistryKey.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/entity/EntityDefinitions.java"
+      ],
+      "unportedDeps": [
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/TemperatureVariantAnimal.java",
+        "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistries.java"
+      ],
+      "unportedExternalDeps": [
+        {
+          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        }
+      ],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
       "javaFile": "DataComponentRegistryPopulator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/DataComponentRegistryPopulator.java",
       "ported": false,
@@ -7349,45 +7277,6 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/PotionContents.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
-      "javaFile": "ZombieNautilusEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/ZombieNautilusEntity.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/entity/EntityDefinition.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/TemperatureVariantAnimal.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/VariantHolder.java",
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
-        "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistries.java",
-        "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistryKey.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/entity/EntityDefinitions.java"
-      ],
-      "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/TemperatureVariantAnimal.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/VariantHolder.java",
-        "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistries.java"
-      ],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
           "ported": false
         }
       ],
@@ -19322,6 +19211,48 @@
       "priority": 2
     },
     {
+      "javaFile": "VariantHolder",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/VariantHolder.java",
+      "ported": true,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
+        "core/src/main/java/org/geysermc/geyser/session/cache/RegistryCache.java",
+        "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistryKey.java",
+        "core/src/main/java/org/geysermc/geyser/util/MinecraftKey.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/metadata/type/IntEntityMetadata.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/ZombieNautilusEntity.java",
+        "core/src/main/java/org/geysermc/geyser/session/cache/RegistryCache.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 2
+    },
+    {
+      "javaFile": "VariantIntHolder",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/VariantIntHolder.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/tameable/WolfEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/tameable/CatEntity.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 2
+    },
+    {
       "javaFile": "VillagerEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/merchant/VillagerEntity.java",
       "ported": true,
@@ -25140,6 +25071,25 @@
       "priority": 1
     },
     {
+      "javaFile": "MappingsReader",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader.java",
+      "ported": true,
+      "imports": [
+        "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomItemData.java",
+        "api/src/main/java/org/geysermc/geyser/api/item/custom/CustomRenderOffsets.java",
+        "core/src/main/java/org/geysermc/geyser/item/exception/InvalidCustomMappingsFileException.java",
+        "core/src/main/java/org/geysermc/geyser/registry/mappings/util/CustomBlockMapping.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/registry/mappings/MappingsConfigReader.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
       "javaFile": "MinecartEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/MinecartEntity.java",
       "ported": true,
@@ -26061,6 +26011,24 @@
       "externalImports": [],
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/session/cache/RegistryCache.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "ScaffoldingCollision",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/collision/ScaffoldingCollision.java",
+      "ported": true,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/level/block/type/BlockState.java",
+        "core/src/main/java/org/geysermc/geyser/level/physics/BoundingBox.java",
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/level/physics/CollisionManager.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],

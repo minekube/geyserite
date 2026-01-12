@@ -1,15 +1,15 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-12T21:00:02.927Z
+Generated: 2026-01-12T21:12:35.938Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     502
-  - TODOs/FIXMEs:     35
+Total actionable:     504
+  - TODOs/FIXMEs:     37
   - Skips:            25
   - Placeholders:     75
   - Incomplete:       1
@@ -17,12 +17,12 @@ Total actionable:     502
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            55
+  🔴 High:            57
   🟡 Medium:          446
   🟢 Low:             1
 
 ================================================================================
-🔴 HIGH SEVERITY (55 items)
+🔴 HIGH SEVERITY (57 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -142,6 +142,10 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/skin/uploader.rs
    L 409 [TODO      ] Note: Java Geyser also has this unimplemented ("//todo")
+
+📁 crates/geyserite-core/src/translator/collision/scaffolding_collision.rs
+   L  40 [TODO      ] Hack to not check below the player
+   L  56 [TODO      ] Hack to check slightly below the player
 
 📁 crates/geyserite-core/src/translator/protocol/bedrock/container_close.rs
    L 112 [TODO      ] Schedule retry using NetworkStackLatency hack

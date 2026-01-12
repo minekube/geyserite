@@ -1,13 +1,13 @@
 {
-  "generated": "2026-01-12T21:00:02.929Z",
+  "generated": "2026-01-12T21:12:35.940Z",
   "stats": {
-    "total": 502,
-    "todos": 35,
+    "total": 504,
+    "todos": 37,
     "skips": 25,
     "placeholders": 75,
     "incomplete": 1,
     "underscoreArgs": 366,
-    "highSeverity": 55,
+    "highSeverity": 57,
     "mediumSeverity": 446,
     "lowSeverity": 1
   },
@@ -3483,6 +3483,22 @@
       "content": "Unused parameter _block_state in function from_block_state - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/collision/scaffolding_collision.rs",
+      "line": 40,
+      "type": "line",
+      "content": "Hack to not check below the player",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/collision/scaffolding_collision.rs",
+      "line": 56,
+      "type": "line",
+      "content": "Hack to check slightly below the player",
+      "category": "todo",
+      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/translator/collision/block_collision.rs",

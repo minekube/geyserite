@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-12T21:00:02.931Z",
+  "generated": "2026-01-12T21:12:35.942Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 482,
-    "javaFilesMissing": 150
+    "javaFilesPorted": 486,
+    "javaFilesMissing": 146
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1726,13 +1726,6 @@
       "ported": false
     },
     {
-      "javaFile": "MappingsReader",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "MappingsReader_v1",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader_v1.java",
       "rustFile": null,
@@ -1950,13 +1943,6 @@
       "ported": false
     },
     {
-      "javaFile": "ScaffoldingCollision",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/collision/ScaffoldingCollision.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "ScoreboardUpdater",
       "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreboardUpdater.java",
       "rustFile": null,
@@ -2162,20 +2148,6 @@
     {
       "javaFile": "UrlFallbackOption",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/option/UrlFallbackOption.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "VariantHolder",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/VariantHolder.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "VariantIntHolder",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/VariantIntHolder.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4498,6 +4470,13 @@
       "ported": true
     },
     {
+      "javaFile": "MappingsReader",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader.java",
+      "rustFile": "mappings_reader",
+      "rustPath": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader.rs",
+      "ported": true
+    },
+    {
       "javaFile": "MathUtils",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/MathUtils.java",
       "rustFile": "math",
@@ -4988,6 +4967,13 @@
       "ported": true
     },
     {
+      "javaFile": "ScaffoldingCollision",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/collision/ScaffoldingCollision.java",
+      "rustFile": "scaffolding_collision",
+      "rustPath": "crates/geyserite-core/src/translator/collision/scaffolding_collision.rs",
+      "ported": true
+    },
+    {
       "javaFile": "Scoreboard",
       "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/Scoreboard.java",
       "rustFile": "scoreboard",
@@ -5454,6 +5440,20 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/UtilMappings.java",
       "rustFile": "util_mappings",
       "rustPath": "crates/geyserite-core/src/registry/type/util_mappings.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "VariantHolder",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/VariantHolder.java",
+      "rustFile": "variant_holder",
+      "rustPath": "crates/geyserite-core/src/entity/type/living/animal/variant_holder.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "VariantIntHolder",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/VariantIntHolder.java",
+      "rustFile": "variant_int_holder",
+      "rustPath": "crates/geyserite-core/src/entity/type/living/animal/variant_int_holder.rs",
       "ported": true
     },
     {
