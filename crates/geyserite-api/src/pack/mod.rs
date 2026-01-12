@@ -7,10 +7,12 @@ pub mod exception;
 pub mod option;
 pub mod pack_codec;
 pub mod path_pack_codec;
+pub mod resource_pack;
 pub mod url_pack_codec;
 
 pub use exception::*;
 pub use option::*;
 pub use pack_codec::PackCodec;
 pub use path_pack_codec::PathPackCodec;
+pub use resource_pack::{ResourcePack, ResourcePackBuilder, ResourcePackHeader, ResourcePackManifest};
 pub use url_pack_codec::UrlPackCodec;

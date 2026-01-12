@@ -1,0 +1,64 @@
+//! Resource pack trait
+//!
+//! Ported from: org/geysermc/geyser/api/pack/ResourcePack.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/pack/ResourcePack.java
+
+use super::PackCodec;
+use uuid::Uuid;
+
+/// Represents a resource pack manifest
+///
+/// This is a placeholder trait - implementations are in geyserite-core
+pub trait ResourcePackManifest {
+    /// Get the manifest header
+    fn header(&self) -> &dyn ResourcePackHeader;
+}
+
+/// Resource pack manifest header
+pub trait ResourcePackHeader {
+    /// Get the pack UUID
+    fn uuid(&self) -> Uuid;
+}
+
+/// Represents a resource pack sent to Bedrock clients
+///
+/// This representation of a resource pack only contains what
+/// Geyser requires to send it to the client.
+///
+/// Ported from: org/geysermc/geyser/api/pack/ResourcePack.java
+pub trait ResourcePack {
+    /// The PackCodec for this pack
+    fn codec(&self) -> &dyn PackCodec;
+
+    /// Gets the resource pack manifest
+    fn manifest(&self) -> &dyn ResourcePackManifest;
+
+    /// Gets the content key of the resource pack.
+    /// Lack of a content key is represented by an empty String.
+    fn content_key(&self) -> &str;
+
+    /// Shortcut for getting the UUID from the ResourcePackManifest
+    fn uuid(&self) -> Uuid {
+        self.manifest().header().uuid()
+    }
+}
+
+/// A builder for a resource pack
+///
+/// It allows providing a content key manually.
+pub trait ResourcePackBuilder {
+    /// Get the ResourcePackManifest of this resource pack
+    fn manifest(&self) -> &dyn ResourcePackManifest;
+
+    /// Get the PackCodec of this resource pack
+    fn codec(&self) -> &dyn PackCodec;
+
+    /// Get the current content key, or an empty string if not set
+    fn content_key(&self) -> &str;
+
+    /// Sets a content key for this resource pack
+    fn set_content_key(&mut self, content_key: String);
+
+    /// Build the resource pack
+    fn build(self) -> Box<dyn ResourcePack>;
+}

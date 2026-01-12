@@ -5,6 +5,7 @@
 
 pub mod geyser_define_custom_skulls_event;
 pub mod geyser_define_entity_properties_event;
+pub mod geyser_define_resource_packs_event;
 pub mod geyser_load_resource_packs_event;
 pub mod geyser_post_initialize_event;
 pub mod geyser_post_reload_event;
@@ -15,6 +16,7 @@ pub mod geyser_shutdown_event;
 
 pub use geyser_define_custom_skulls_event::*;
 pub use geyser_define_entity_properties_event::*;
+pub use geyser_define_resource_packs_event::*;
 pub use geyser_load_resource_packs_event::*;
 pub use geyser_post_initialize_event::*;
 pub use geyser_post_reload_event::*;
