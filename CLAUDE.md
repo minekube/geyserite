@@ -81,6 +81,44 @@ cd tools/port-analyzer && bun run extract --check
 - **Test your changes** - `cargo test` minimum
 - **Never leave worse** - if you can't finish, don't start
 
+### No Shortcuts: Port Dependencies When Needed
+
+**CRITICAL: Do not look for "simple" or "minimal" work to avoid demanding ports.**
+
+When porting a file:
+
+❌ **WRONG Approach:**
+- "Let me find simple files first"
+- "This needs Block base class (368 lines), let me skip it"
+- "Let me look for files with minimal dependencies"
+- "Let me be pragmatic and avoid infrastructure work"
+
+✅ **RIGHT Approach:**
+- Pick the file to port (e.g., WallSkullBlock)
+- Does it need SkullBlock? Port SkullBlock first
+- Does SkullBlock need Block base class? Port Block base class first
+- Port all dependencies completely, then port the target file
+- **Hold through demanding work** - that's what complete porting means
+
+**Porting is demanding. That's expected.**
+
+If a file requires 500 lines of infrastructure, you port 500 lines of infrastructure. The alternative is incomplete work, which violates the core principle.
+
+**When given "port 20 files":**
+- Commit to porting 20 files properly
+- Each file may require porting several dependencies
+- That's fine - port the dependencies too
+- Don't quit because work is harder than expected
+- Don't optimize for "files completed" - optimize for "complete ports"
+
+**Example:** If WallSkullBlock needs:
+1. Block base class (368 lines)
+2. SkullBlock (85 lines)
+3. BlockState methods
+4. Property system
+
+Then you port ALL of that before completing WallSkullBlock. That's one properly ported file worth more than 10 incomplete ones.
+
 ### Integrity: Always Reference Java, Never Guess
 
 **The upstream Java source is the truth.** Before writing ANY Rust code:
@@ -283,10 +321,14 @@ geyserite/
 1. **Check upstream for new commits** (see `upstream/CLAUDE.md`)
 2. **Run port analyzer** to see current state
 3. **Pick a file to port** from `dependencies.json` (prioritize high-impact)
+   - **Do not filter for "simple" or "easy" files**
+   - High-priority files are high-priority for a reason
+   - If dependencies are needed, port them too
 4. **Read the Java source** in `upstream/GeyserMC/Geyser/`
-5. **Implement in Rust** following patterns below
-6. **Test** with `cargo test` and `e2e/` if applicable
-7. **Commit** with proper message format
+5. **Port all dependencies first** if the file needs them
+6. **Implement in Rust** following patterns below
+7. **Test** with `cargo test` and `e2e/` if applicable
+8. **Commit** with proper message format
 
 ### Commit Message Format
 
