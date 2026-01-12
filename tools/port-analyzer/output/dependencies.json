@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-12T20:50:36.503Z",
+  "generated": "2026-01-12T21:00:02.931Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 479,
-    "readyToPort": 26,
+    "ported": 482,
+    "readyToPort": 23,
     "blocked": 127
   },
   "readyToPort": [
@@ -55,16 +55,6 @@
         "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java",
         "core/src/main/java/org/geysermc/geyser/registry/populator/CustomBlockRegistryPopulator.java",
         "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader_v1.java"
-      ]
-    },
-    {
-      "javaFile": "WallSkullBlock",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/WallSkullBlock.java",
-      "priority": 3,
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/entity/type/player/SkullPlayerEntity.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java",
-        "core/src/main/java/org/geysermc/geyser/session/cache/SkullCache.java"
       ]
     },
     {
@@ -216,22 +206,6 @@
       ]
     },
     {
-      "javaFile": "SessionLoadResourcePacksEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionLoadResourcePacksEvent.java",
-      "priority": 1,
-      "importedBy": [
-        "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePackManifest.java"
-      ]
-    },
-    {
-      "javaFile": "SessionLoginEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionLoginEvent.java",
-      "priority": 1,
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
-      ]
-    },
-    {
       "javaFile": "UIInventoryUpdater",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/updater/UIInventoryUpdater.java",
       "priority": 1,
@@ -307,8 +281,7 @@
         "core/src/main/java/org/geysermc/geyser/level/block/type/LecternBlock.java",
         "core/src/main/java/org/geysermc/geyser/level/block/type/MovingPistonBlock.java",
         "core/src/main/java/org/geysermc/geyser/level/block/type/PistonBlock.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/SkullBlock.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/WallSkullBlock.java"
+        "core/src/main/java/org/geysermc/geyser/level/block/type/SkullBlock.java"
       ],
       "priority": 27
     },
@@ -1134,25 +1107,6 @@
       "priority": 4
     },
     {
-      "javaFile": "WallSkullBlock",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/WallSkullBlock.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/level/block/property/Properties.java",
-        "core/src/main/java/org/geysermc/geyser/level/physics/Direction.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/entity/type/player/SkullPlayerEntity.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java",
-        "core/src/main/java/org/geysermc/geyser/session/cache/SkullCache.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 3
-    },
-    {
       "javaFile": "ConfigLoader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/ConfigLoader.java",
       "ported": false,
@@ -1485,45 +1439,6 @@
       "externalImports": [],
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/GeyserImpl.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 1
-    },
-    {
-      "javaFile": "SessionLoadResourcePacksEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionLoadResourcePacksEvent.java",
-      "ported": false,
-      "imports": [
-        "api/src/main/java/org/geysermc/geyser/api/connection/GeyserConnection.java",
-        "api/src/main/java/org/geysermc/geyser/api/event/connection/ConnectionEvent.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePack.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePackManifest.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 1
-    },
-    {
-      "javaFile": "SessionLoginEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionLoginEvent.java",
-      "ported": false,
-      "imports": [
-        "api/src/main/java/org/geysermc/geyser/api/connection/GeyserConnection.java",
-        "api/src/main/java/org/geysermc/geyser/api/event/connection/ConnectionEvent.java",
-        "api/src/main/java/org/geysermc/geyser/api/network/RemoteServer.java",
-        "api/src/main/java/org/geysermc/geyser/api/util/PlatformType.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],
@@ -1940,8 +1855,7 @@
         "core/src/main/java/org/geysermc/geyser/level/block/type/LecternBlock.java",
         "core/src/main/java/org/geysermc/geyser/level/block/type/MovingPistonBlock.java",
         "core/src/main/java/org/geysermc/geyser/level/block/type/PistonBlock.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/SkullBlock.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/WallSkullBlock.java"
+        "core/src/main/java/org/geysermc/geyser/level/block/type/SkullBlock.java"
       ],
       "unportedExternalDeps": [
         {
@@ -17738,6 +17652,25 @@
       "priority": 3
     },
     {
+      "javaFile": "WallSkullBlock",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/WallSkullBlock.java",
+      "ported": true,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/level/block/property/Properties.java",
+        "core/src/main/java/org/geysermc/geyser/level/physics/Direction.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/entity/type/player/SkullPlayerEntity.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java",
+        "core/src/main/java/org/geysermc/geyser/session/cache/SkullCache.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 3
+    },
+    {
       "javaFile": "WolfEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/tameable/WolfEntity.java",
       "ported": true,
@@ -26189,6 +26122,45 @@
       ],
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/session/cache/WorldCache.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "SessionLoadResourcePacksEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionLoadResourcePacksEvent.java",
+      "ported": true,
+      "imports": [
+        "api/src/main/java/org/geysermc/geyser/api/connection/GeyserConnection.java",
+        "api/src/main/java/org/geysermc/geyser/api/event/connection/ConnectionEvent.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePack.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/exception/ResourcePackException.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePackManifest.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "SessionLoginEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionLoginEvent.java",
+      "ported": true,
+      "imports": [
+        "api/src/main/java/org/geysermc/geyser/api/connection/GeyserConnection.java",
+        "api/src/main/java/org/geysermc/geyser/api/event/connection/ConnectionEvent.java",
+        "api/src/main/java/org/geysermc/geyser/api/network/RemoteServer.java",
+        "api/src/main/java/org/geysermc/geyser/api/util/PlatformType.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],

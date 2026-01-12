@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-12T20:50:36.501Z
+Generated: 2026-01-12T21:00:02.930Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   479 (76%)
-  - No Rust port found:   153
+  - With Rust port ref:   482 (76%)
+  - No Rust port found:   150
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,7 +219,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (153):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (150):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
@@ -229,8 +229,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - MaterialInstance.java
   📁 api/src/main/java/org/geysermc/geyser/api/event/bedrock/
      - SessionAcceptCodeOfConductEvent.java
-     - SessionLoadResourcePacksEvent.java
-     - SessionLoginEvent.java
   📁 api/src/main/java/org/geysermc/geyser/api/event/java/
      - ServerCodeOfConductEvent.java
   📁 api/src/main/java/org/geysermc/geyser/api/pack/option/
@@ -348,7 +346,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - MovingPistonBlock.java
      - PistonBlock.java
      - SkullBlock.java
-     - WallSkullBlock.java
   📁 core/src/main/java/org/geysermc/geyser/network/
      - GeyserBedrockPeer.java
   📁 core/src/main/java/org/geysermc/geyser/network/netty/
@@ -441,7 +438,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 core/src/main/java/org/geysermc/geyser/util/metrics/
      - ProvidedMetricsPlatform.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (479):
+✅ JAVA FILES WITH RUST PORT REFERENCE (482):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -841,6 +838,8 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   Scoreboard.java → crates/geyserite-core/src/session/cache/scoreboard.rs
   SessionDisconnectEvent.java → crates/geyserite-api/src/event/bedrock/session_disconnect_event.rs
   SessionDisconnectEventImpl.java → crates/geyserite-core/src/event/r#type/session_disconnect_event_impl.rs
+  SessionLoadResourcePacksEvent.java → crates/geyserite-api/src/event/bedrock/session_load_resource_packs_event.rs
+  SessionLoginEvent.java → crates/geyserite-api/src/event/bedrock/session_login_event.rs
   SessionManager.java → crates/geyserite-core/src/session/manager.rs
   SessionPlayerEntity.java → crates/geyserite-core/src/translator/protocol/bedrock/player_auth_input.rs
   SessionSkinApplyEvent.java → crates/geyserite-core/src/event/bedrock/skin_apply.rs
@@ -908,6 +907,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   VexEntity.java → crates/geyserite-core/src/entity/vex.rs
   VillagerEntity.java → crates/geyserite-core/src/entity/villager.rs
   VindicatorEntity.java → crates/geyserite-core/src/entity/raid.rs
+  WallSkullBlock.java → crates/geyserite-core/src/level/block/types.rs
   WardenEntity.java → crates/geyserite-core/src/entity/warden.rs
   WaterBlock.java → crates/geyserite-core/src/level/block/type/water_block.rs
   WaypointCache.java → crates/geyserite-core/src/session/cache/waypoint_cache.rs

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-12T20:50:36.502Z",
+  "generated": "2026-01-12T21:00:02.931Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 479,
-    "javaFilesMissing": 153
+    "javaFilesPorted": 482,
+    "javaFilesMissing": 150
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1992,20 +1992,6 @@
       "ported": false
     },
     {
-      "javaFile": "SessionLoadResourcePacksEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionLoadResourcePacksEvent.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "SessionLoginEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionLoginEvent.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "ShieldItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/ShieldItem.java",
       "rustFile": null,
@@ -2197,13 +2183,6 @@
     {
       "javaFile": "VersionCheckUtils",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/VersionCheckUtils.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "WallSkullBlock",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/WallSkullBlock.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -5030,6 +5009,20 @@
       "ported": true
     },
     {
+      "javaFile": "SessionLoadResourcePacksEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionLoadResourcePacksEvent.java",
+      "rustFile": "session_load_resource_packs_event",
+      "rustPath": "crates/geyserite-api/src/event/bedrock/session_load_resource_packs_event.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "SessionLoginEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionLoginEvent.java",
+      "rustFile": "session_login_event",
+      "rustPath": "crates/geyserite-api/src/event/bedrock/session_login_event.rs",
+      "ported": true
+    },
+    {
       "javaFile": "SessionManager",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/SessionManager.java",
       "rustFile": "manager",
@@ -5496,6 +5489,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/raid/VindicatorEntity.java",
       "rustFile": "raid",
       "rustPath": "crates/geyserite-core/src/entity/raid.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "WallSkullBlock",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/WallSkullBlock.java",
+      "rustFile": "types",
+      "rustPath": "crates/geyserite-core/src/level/block/types.rs",
       "ported": true
     },
     {
