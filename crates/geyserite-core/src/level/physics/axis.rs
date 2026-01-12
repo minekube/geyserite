@@ -5,6 +5,8 @@
 //!
 //! Represents one of the three spatial axes.
 
+use bedrock_protocol_rs::types::Vector3d;
+
 /// Represents one of the three spatial axes (X, Y, Z)
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Axis {
@@ -19,6 +21,15 @@ pub enum Axis {
 impl Axis {
     /// All axis values in order
     pub const VALUES: [Axis; 3] = [Axis::X, Axis::Y, Axis::Z];
+
+    /// Get the component of a vector in this axis (Java API compatibility)
+    pub fn choose_vector(&self, vector: &Vector3d) -> f64 {
+        match self {
+            Axis::X => vector.x,
+            Axis::Y => vector.y,
+            Axis::Z => vector.z,
+        }
+    }
 
     /// Get the component of a vector in this axis
     pub fn choose(&self, x: f64, y: f64, z: f64) -> f64 {

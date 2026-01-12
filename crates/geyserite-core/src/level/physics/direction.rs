@@ -4,6 +4,8 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/physics/Direction.java
 
 use super::Axis;
+use bedrock_protocol_rs::types::Vector3i;
+use geyserite_protocol_java::packets::common::Direction as McplDirection;
 
 /// Direction enum representing the six cardinal directions
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -48,14 +50,14 @@ impl Direction {
     }
 
     /// Get the unit vector for this direction
-    pub fn unit_vector(&self) -> (i32, i32, i32) {
+    pub fn unit_vector(&self) -> Vector3i {
         match self {
-            Direction::Down => (0, -1, 0),
-            Direction::Up => (0, 1, 0),
-            Direction::North => (0, 0, -1),
-            Direction::South => (0, 0, 1),
-            Direction::West => (-1, 0, 0),
-            Direction::East => (1, 0, 0),
+            Direction::Down => Vector3i::new(0, -1, 0),
+            Direction::Up => Vector3i::unit_y(),
+            Direction::North => Vector3i::new(0, 0, -1),
+            Direction::South => Vector3i::unit_z(),
+            Direction::West => Vector3i::new(-1, 0, 0),
+            Direction::East => Vector3i::unit_x(),
         }
     }
 
@@ -90,5 +92,29 @@ impl Direction {
             return Direction::Down;
         }
         Self::VALUES[id as usize]
+    }
+
+    /// Get the MCProtocolLib Direction equivalent
+    pub fn mcpl(&self) -> McplDirection {
+        match self {
+            Direction::Down => McplDirection::Down,
+            Direction::Up => McplDirection::Up,
+            Direction::North => McplDirection::North,
+            Direction::South => McplDirection::South,
+            Direction::West => McplDirection::West,
+            Direction::East => McplDirection::East,
+        }
+    }
+
+    /// Convert from MCProtocolLib Direction
+    pub fn from_mcpl(mcpl: McplDirection) -> Direction {
+        match mcpl {
+            McplDirection::Down => Direction::Down,
+            McplDirection::Up => Direction::Up,
+            McplDirection::North => Direction::North,
+            McplDirection::South => Direction::South,
+            McplDirection::West => Direction::West,
+            McplDirection::East => Direction::East,
+        }
     }
 }
