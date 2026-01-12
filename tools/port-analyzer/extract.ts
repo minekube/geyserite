@@ -264,15 +264,13 @@ const EXCLUDED_IMPORT_PATTERNS = [
   /\.platform\.mod\./,          // Generic mod platform
 ];
 
-// Files to EXCLUDE from ready-to-port list (out of scope for porting)
-const EXCLUDED_FROM_READY_TO_PORT = [
-  "core/src/main/java/org/geysermc/geyser/GeyserLogger.java", // Logger interface implemented per platform, not standalone
-  // Command infrastructure - requires complex command framework
-  "core/src/main/java/org/geysermc/geyser/command/defaults/DumpCommand.java",
-  "core/src/main/java/org/geysermc/geyser/command/defaults/ListCommand.java",
-  "core/src/main/java/org/geysermc/geyser/command/defaults/ReloadCommand.java",
-  "core/src/main/java/org/geysermc/geyser/extension/command/GeyserExtensionCommand.java",
-  "core/src/main/java/org/geysermc/geyser/command/standalone/StandaloneCloudCommandManager.java",
+// Patterns to EXCLUDE from ready-to-port list (out of scope for porting)
+const EXCLUDED_FROM_READY_TO_PORT_PATTERNS = [
+  /\/GeyserLogger\.java$/,           // Logger interface implemented per platform, not standalone
+  /\/command\/defaults\/\w+Command\.java$/, // Command implementations require command framework
+  /\/command\/\w+Command\.java$/,    // Any command in command package
+  /\/extension\/command\//,           // Extension command infrastructure
+  /CommandManager\.java$/,            // Command manager infrastructure
 ];
 
 // =============================================================================
@@ -1392,8 +1390,9 @@ async function analyzeDependencies(
       continue;
     }
 
-    // Check if this file is excluded from ready-to-port list
-    if (EXCLUDED_FROM_READY_TO_PORT.includes(relPath)) {
+    // Check if this file matches any exclusion pattern
+    const isExcluded = EXCLUDED_FROM_READY_TO_PORT_PATTERNS.some(pattern => pattern.test(relPath));
+    if (isExcluded) {
       dep.readyToPort = false; // Excluded from porting
       continue;
     }

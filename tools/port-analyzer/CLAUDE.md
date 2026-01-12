@@ -56,6 +56,20 @@ This generates reports in `output/`:
 - `dependencies.json` - Dependency graph for prioritizing work
 - `stubs.json` - Functions with empty/placeholder implementations
 
+## Exclusions from Ready-to-Port
+
+Some files are automatically excluded from the `readyToPort` list even if their dependencies are satisfied:
+
+**Excluded Patterns (in `extract.ts`):**
+- `GeyserLogger.java` - Platform-specific interface (standalone has its own implementation)
+- `*/command/defaults/*Command.java` - Command implementations require command framework
+- `*/command/*Command.java` - Any command file in command package
+- `*/extension/command/*` - Extension command infrastructure
+- `*CommandManager.java` - Command manager infrastructure
+
+**Why pattern-based exclusions?**
+New command files added upstream will be automatically excluded without needing code changes. To add new exclusions, edit `EXCLUDED_FROM_READY_TO_PORT_PATTERNS` in `extract.ts`.
+
 ## Finding Work
 
 ### Get highest-priority files to port
