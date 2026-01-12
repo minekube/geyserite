@@ -23,6 +23,7 @@ pub mod player_inventory;
 pub mod potion;
 pub mod recipe;
 pub mod slot;
+pub mod updater;
 
 // Re-exports for convenience
 pub use click::{Click, ClickPlan, ContainerAction, ContainerActionType};
@@ -50,3 +51,4 @@ pub use banner::{
     is_ominous_banner, is_ominous_banner_nbt,
 };
 pub use instrument::{BedrockInstrument, GeyserInstrument};
+pub use updater::{DefaultInventoryUpdater, InventoryUpdater, UIInventoryUpdater, UI_INVENTORY_UPDATER};
