@@ -80,6 +80,7 @@ cd tools/port-analyzer && bun run extract --check
 - **Port completely** - no placeholders, no "for now we..."
 - **Test your changes** - `cargo test` minimum
 - **Never leave worse** - if you can't finish, don't start
+- **NEVER delegate to subagents** - do all work yourself, no Task tool with background agents
 
 ### No Shortcuts: Port Dependencies When Needed
 
