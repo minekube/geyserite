@@ -10,7 +10,9 @@ use std::collections::{HashMap, HashSet};
 ///
 /// This trait defines all the components that can be applied to a custom block
 /// or custom block permutation in Bedrock Edition.
-pub trait CustomBlockComponents {
+pub trait CustomBlockComponents: Send + Sync {
+    /// Clone this components object into a Box
+    fn clone_box(&self) -> Box<dyn CustomBlockComponents>;
     /// Gets the selection box component (minecraft:selection_box)
     fn selection_box(&self) -> Option<&BoxComponent>;
 

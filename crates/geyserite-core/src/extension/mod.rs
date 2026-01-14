@@ -3,7 +3,9 @@
 //! Ported from: org/geysermc/geyser/api/extension/
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/api/src/main/java/org/geysermc/geyser/api/extension
 
+pub mod command;
 pub mod description;
+pub mod event;
 pub mod event_bus;
 pub mod geyser_extension_loader;
 pub mod geyser_extension_manager;

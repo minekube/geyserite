@@ -8,8 +8,10 @@
 //!
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/api/src/main/java/org/geysermc/geyser/api/util
 
+pub mod creative_category;
 pub mod identifier;
 
+pub use creative_category::CreativeCategory;
 pub use identifier::{Identifier, IdentifierError, DEFAULT_NAMESPACE};
 
 /// Platform type for Geyser deployment

@@ -3,8 +3,8 @@
 //! Ported from: org/geysermc/geyser/api/block/custom/NonVanillaCustomBlockData.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/block/custom/NonVanillaCustomBlockData.java
 
-use super::component::CustomBlockComponents;
-use super::custom_block_permutation::CustomBlockPermutation;
+use crate::block::custom::component::CustomBlockComponents;
+use crate::block::custom::custom_block_permutation::CustomBlockPermutation;
 use crate::util::CreativeCategory;
 
 /// Represents a completely custom block that is not based on an existing vanilla Minecraft block
@@ -64,7 +64,7 @@ pub trait NonVanillaCustomBlockData: Send + Sync {
     ///
     /// # Returns
     /// The block's components, or `None` if using defaults
-    fn components(&self) -> Option<&CustomBlockComponents>;
+    fn components(&self) -> Option<&dyn CustomBlockComponents>;
 
     /// Gets the list of the custom block's permutations
     ///
@@ -88,7 +88,6 @@ pub trait NonVanillaCustomBlockData: Send + Sync {
 ///     .name("custom_ore")
 ///     .included_in_creative_inventory(true)
 ///     .creative_category(Some(CreativeCategory::Construction))
-///     .components(components)
 ///     .build();
 /// ```
 pub trait NonVanillaCustomBlockDataBuilder: Send + Sync {
@@ -126,7 +125,7 @@ pub trait NonVanillaCustomBlockDataBuilder: Send + Sync {
     ///
     /// # Arguments
     /// * `components` - The block components defining behavior
-    fn components(&mut self, components: CustomBlockComponents) -> &mut Self;
+    fn components(&mut self, components: Box<dyn CustomBlockComponents>) -> &mut Self;
 
     /// Adds a boolean property to the block
     ///

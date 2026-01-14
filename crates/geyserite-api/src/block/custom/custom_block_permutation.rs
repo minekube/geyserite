@@ -7,18 +7,26 @@ use crate::block::custom::component::CustomBlockComponents;
 
 /// Custom block permutation
 ///
-/// Represents a conditional state of a custom block with specific components.
-#[derive(Debug, Clone)]
-pub struct CustomBlockPermutation<T: CustomBlockComponents> {
-    pub components: T,
+/// Contains custom block components mapped to a Molang query that should return true or false.
+pub struct CustomBlockPermutation {
+    pub components: Box<dyn CustomBlockComponents>,
     pub condition: String,
 }
 
-impl<T: CustomBlockComponents> CustomBlockPermutation<T> {
-    pub fn new(components: T, condition: String) -> Self {
+impl CustomBlockPermutation {
+    pub fn new(components: Box<dyn CustomBlockComponents>, condition: String) -> Self {
         Self {
             components,
             condition,
+        }
+    }
+}
+
+impl Clone for CustomBlockPermutation {
+    fn clone(&self) -> Self {
+        Self {
+            components: self.components.clone_box(),
+            condition: self.condition.clone(),
         }
     }
 }

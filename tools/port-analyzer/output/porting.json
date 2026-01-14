@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-14T13:21:44.761Z",
+  "generated": "2026-01-14T13:23:27.257Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 25,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 553,
-    "javaFilesMissing": 79
+    "javaFilesPorted": 554,
+    "javaFilesMissing": 78
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1509,13 +1509,6 @@
     {
       "javaFile": "MapItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/MapItem.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "MappingsConfigReader",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/MappingsConfigReader.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4311,6 +4304,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/MagmaCubeEntity.java",
       "rustFile": "slime",
       "rustPath": "crates/geyserite-core/src/entity/slime.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "MappingsConfigReader",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/MappingsConfigReader.java",
+      "rustFile": "mappings_config_reader",
+      "rustPath": "crates/geyserite-core/src/registry/mappings/mappings_config_reader.rs",
       "ported": true
     },
     {

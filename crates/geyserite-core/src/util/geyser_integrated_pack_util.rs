@@ -92,7 +92,8 @@ pub trait GeyserIntegratedPackUtil {
         INTEGRATED_PACK_VERSION.get_or_init(|| Arc::new(integrated.manifest().header().version().clone()));
 
         // Register the pack
-        match event.register(&integrated, Some(&[&PriorityOption::Low])) {
+        let low_priority = PriorityOption::new(PriorityOption::LOW).unwrap();
+        match event.register(&integrated, Some(&[&low_priority])) {
             Ok(_) => {
                 PACK_ENABLED.get_or_init(|| true);
             }
