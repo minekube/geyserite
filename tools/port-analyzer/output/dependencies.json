@@ -1,12 +1,47 @@
 {
-  "generated": "2026-01-14T15:22:41.227Z",
+  "generated": "2026-01-14T15:25:48.613Z",
   "stats": {
     "totalFiles": 632,
     "ported": 598,
-    "readyToPort": 0,
-    "blocked": 34
+    "readyToPort": 1,
+    "blocked": 33
   },
-  "readyToPort": [],
+  "readyToPort": [
+    {
+      "javaFile": "Blocks",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java",
+      "priority": 27,
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/util/ChunkUtils.java",
+        "core/src/main/java/org/geysermc/geyser/entity/vehicle/VehicleComponent.java",
+        "core/src/main/java/org/geysermc/geyser/entity/vehicle/HappyGhastVehicleComponent.java",
+        "core/src/main/java/org/geysermc/geyser/entity/vehicle/BoatVehicleComponent.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/FurnaceMinecartEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/SpawnerMinecartEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/player/SessionPlayerEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/player/AvatarEntity.java",
+        "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/BedrockInventoryTransactionTranslator.java",
+        "core/src/main/java/org/geysermc/geyser/translator/inventory/furnace/FurnaceInventoryTranslator.java",
+        "core/src/main/java/org/geysermc/geyser/translator/inventory/furnace/SmokerInventoryTranslator.java",
+        "core/src/main/java/org/geysermc/geyser/translator/inventory/furnace/BlastFurnaceInventoryTranslator.java",
+        "core/src/main/java/org/geysermc/geyser/translator/inventory/CraftingInventoryTranslator.java",
+        "core/src/main/java/org/geysermc/geyser/translator/inventory/chest/SingleChestInventoryTranslator.java",
+        "core/src/main/java/org/geysermc/geyser/translator/inventory/chest/DoubleChestInventoryTranslator.java",
+        "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/PistonBlockEntity.java",
+        "core/src/main/java/org/geysermc/geyser/item/hashing/DataComponentHashers.java",
+        "core/src/main/java/org/geysermc/geyser/item/Items.java",
+        "core/src/main/java/org/geysermc/geyser/inventory/Generic9X3Container.java",
+        "core/src/main/java/org/geysermc/geyser/registry/BlockRegistries.java",
+        "core/src/main/java/org/geysermc/geyser/registry/populator/BlockRegistryPopulator.java",
+        "core/src/main/java/org/geysermc/geyser/registry/populator/CustomBlockRegistryPopulator.java",
+        "core/src/main/java/org/geysermc/geyser/level/physics/CollisionManager.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/type/PistonBlock.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/type/FlowerPotBlock.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/type/Block.java",
+        "core/src/main/java/org/geysermc/geyser/session/cache/BlockBreakHandler.java"
+      ]
+    }
+  ],
   "blocked": [
     {
       "javaFile": "Items",
@@ -15,12 +50,6 @@
         "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java"
       ],
       "priority": 46
-    },
-    {
-      "javaFile": "Blocks",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java",
-      "unportedDeps": [],
-      "priority": 27
     },
     {
       "javaFile": "EntityDefinitions",
@@ -265,6 +294,76 @@
   ],
   "allDependencies": [
     {
+      "javaFile": "Blocks",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java",
+      "ported": false,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/level/block/property/ChestType.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/property/FrontAndTop.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/type/BannerBlock.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/type/BedBlock.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/type/Block.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/type/ButtonBlock.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/type/CauldronBlock.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/type/ChestBlock.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/type/DoorBlock.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/type/FlowerPotBlock.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/type/FurnaceBlock.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/type/LecternBlock.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/type/MovingPistonBlock.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/type/PistonBlock.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/type/SkullBlock.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/type/TrapDoorBlock.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/type/WallSkullBlock.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/type/WaterBlock.java",
+        "core/src/main/java/org/geysermc/geyser/level/physics/Axis.java",
+        "core/src/main/java/org/geysermc/geyser/level/physics/Direction.java",
+        "core/src/main/java/org/geysermc/geyser/level/physics/PistonBehavior.java",
+        "core/src/main/java/org/geysermc/geyser/registry/BlockRegistries.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/level/block/BlockEntityType.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": true
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/util/ChunkUtils.java",
+        "core/src/main/java/org/geysermc/geyser/entity/vehicle/VehicleComponent.java",
+        "core/src/main/java/org/geysermc/geyser/entity/vehicle/HappyGhastVehicleComponent.java",
+        "core/src/main/java/org/geysermc/geyser/entity/vehicle/BoatVehicleComponent.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/FurnaceMinecartEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/SpawnerMinecartEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/player/SessionPlayerEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/player/AvatarEntity.java",
+        "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/BedrockInventoryTransactionTranslator.java",
+        "core/src/main/java/org/geysermc/geyser/translator/inventory/furnace/FurnaceInventoryTranslator.java",
+        "core/src/main/java/org/geysermc/geyser/translator/inventory/furnace/SmokerInventoryTranslator.java",
+        "core/src/main/java/org/geysermc/geyser/translator/inventory/furnace/BlastFurnaceInventoryTranslator.java",
+        "core/src/main/java/org/geysermc/geyser/translator/inventory/CraftingInventoryTranslator.java",
+        "core/src/main/java/org/geysermc/geyser/translator/inventory/chest/SingleChestInventoryTranslator.java",
+        "core/src/main/java/org/geysermc/geyser/translator/inventory/chest/DoubleChestInventoryTranslator.java",
+        "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/PistonBlockEntity.java",
+        "core/src/main/java/org/geysermc/geyser/item/hashing/DataComponentHashers.java",
+        "core/src/main/java/org/geysermc/geyser/item/Items.java",
+        "core/src/main/java/org/geysermc/geyser/inventory/Generic9X3Container.java",
+        "core/src/main/java/org/geysermc/geyser/registry/BlockRegistries.java",
+        "core/src/main/java/org/geysermc/geyser/registry/populator/BlockRegistryPopulator.java",
+        "core/src/main/java/org/geysermc/geyser/registry/populator/CustomBlockRegistryPopulator.java",
+        "core/src/main/java/org/geysermc/geyser/level/physics/CollisionManager.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/type/PistonBlock.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/type/FlowerPotBlock.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/type/Block.java",
+        "core/src/main/java/org/geysermc/geyser/session/cache/BlockBreakHandler.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": true,
+      "priority": 27
+    },
+    {
       "javaFile": "Items",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/Items.java",
       "ported": false,
@@ -358,83 +457,6 @@
       "unportedExternalDeps": [],
       "readyToPort": false,
       "priority": 46
-    },
-    {
-      "javaFile": "Blocks",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/level/block/property/ChestType.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/property/FrontAndTop.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/BannerBlock.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/BedBlock.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/Block.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/ButtonBlock.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/CauldronBlock.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/ChestBlock.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/DoorBlock.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/FlowerPotBlock.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/FurnaceBlock.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/LecternBlock.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/MovingPistonBlock.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/PistonBlock.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/SkullBlock.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/TrapDoorBlock.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/WallSkullBlock.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/WaterBlock.java",
-        "core/src/main/java/org/geysermc/geyser/level/physics/Axis.java",
-        "core/src/main/java/org/geysermc/geyser/level/physics/Direction.java",
-        "core/src/main/java/org/geysermc/geyser/level/physics/PistonBehavior.java",
-        "core/src/main/java/org/geysermc/geyser/registry/BlockRegistries.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/level/block/BlockEntityType.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/util/ChunkUtils.java",
-        "core/src/main/java/org/geysermc/geyser/entity/vehicle/VehicleComponent.java",
-        "core/src/main/java/org/geysermc/geyser/entity/vehicle/HappyGhastVehicleComponent.java",
-        "core/src/main/java/org/geysermc/geyser/entity/vehicle/BoatVehicleComponent.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/FurnaceMinecartEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/SpawnerMinecartEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/player/SessionPlayerEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/player/AvatarEntity.java",
-        "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/BedrockInventoryTransactionTranslator.java",
-        "core/src/main/java/org/geysermc/geyser/translator/inventory/furnace/FurnaceInventoryTranslator.java",
-        "core/src/main/java/org/geysermc/geyser/translator/inventory/furnace/SmokerInventoryTranslator.java",
-        "core/src/main/java/org/geysermc/geyser/translator/inventory/furnace/BlastFurnaceInventoryTranslator.java",
-        "core/src/main/java/org/geysermc/geyser/translator/inventory/CraftingInventoryTranslator.java",
-        "core/src/main/java/org/geysermc/geyser/translator/inventory/chest/SingleChestInventoryTranslator.java",
-        "core/src/main/java/org/geysermc/geyser/translator/inventory/chest/DoubleChestInventoryTranslator.java",
-        "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/PistonBlockEntity.java",
-        "core/src/main/java/org/geysermc/geyser/item/hashing/DataComponentHashers.java",
-        "core/src/main/java/org/geysermc/geyser/item/Items.java",
-        "core/src/main/java/org/geysermc/geyser/inventory/Generic9X3Container.java",
-        "core/src/main/java/org/geysermc/geyser/registry/BlockRegistries.java",
-        "core/src/main/java/org/geysermc/geyser/registry/populator/BlockRegistryPopulator.java",
-        "core/src/main/java/org/geysermc/geyser/registry/populator/CustomBlockRegistryPopulator.java",
-        "core/src/main/java/org/geysermc/geyser/level/physics/CollisionManager.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/PistonBlock.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/FlowerPotBlock.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/Block.java",
-        "core/src/main/java/org/geysermc/geyser/session/cache/BlockBreakHandler.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/level/block/BlockEntityType.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 27
     },
     {
       "javaFile": "EntityDefinitions",
@@ -5628,7 +5650,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/level/block/BlockEntityType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         }
       ],
       "importedBy": [
@@ -6218,7 +6240,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/level/block/BlockEntityType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/level/event/LevelEvent.java",
@@ -8395,7 +8417,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/level/block/BlockEntityType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         }
       ],
       "importedBy": [
@@ -9763,7 +9785,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/level/block/BlockEntityType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         }
       ],
       "importedBy": [
@@ -12219,7 +12241,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/level/block/BlockEntityType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         }
       ],
       "importedBy": [
@@ -17394,7 +17416,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/level/block/BlockEntityType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         }
       ],
       "importedBy": [
@@ -17420,7 +17442,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/level/block/BlockEntityType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         }
       ],
       "importedBy": [
@@ -19026,7 +19048,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/level/block/BlockEntityType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         }
       ],
       "importedBy": [
