@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-14T14:19:40.352Z
+Generated: 2026-01-14T14:28:52.742Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   579 (92%)
-  - No Rust port found:   53
+  - With Rust port ref:   586 (93%)
+  - No Rust port found:   46
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (25)
@@ -240,7 +240,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (53):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (46):
 ----------------------------------------
   📁 core/src/main/java/org/geysermc/geyser/command/defaults/
      - DumpCommand.java
@@ -250,24 +250,19 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - ConfigLoader.java
   📁 core/src/main/java/org/geysermc/geyser/entity/
      - EntityDefinitions.java
-  📁 core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/
-     - CamelHuskEntity.java
   📁 core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/
      - AbstractNautilusEntity.java
      - ZombieNautilusEntity.java
   📁 core/src/main/java/org/geysermc/geyser/entity/type/player/
      - AvatarEntity.java
-     - MannequinEntity.java
      - PlayerEntity.java
   📁 core/src/main/java/org/geysermc/geyser/entity/vehicle/
      - HappyGhastVehicleComponent.java
-     - HorseVehicleComponent.java
      - NautilusVehicleComponent.java
   📁 core/src/main/java/org/geysermc/geyser/event/type/
      - GeyserBedrockPingEventImpl.java
   📁 core/src/main/java/org/geysermc/geyser/impl/camera/
      - GeyserCameraData.java
-     - GeyserCameraPosition.java
   📁 core/src/main/java/org/geysermc/geyser/inventory/click/
      - ClickPlan.java
   📁 core/src/main/java/org/geysermc/geyser/inventory/recipe/
@@ -283,11 +278,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - Blocks.java
   📁 core/src/main/java/org/geysermc/geyser/level/block/type/
      - FlowerPotBlock.java
-     - LecternBlock.java
-     - MovingPistonBlock.java
      - PistonBlock.java
-  📁 core/src/main/java/org/geysermc/geyser/network/
-     - GeyserBedrockPeer.java
   📁 core/src/main/java/org/geysermc/geyser/network/netty/proxy/
      - ProxyServerHandler.java
   📁 core/src/main/java/org/geysermc/geyser/registry/loader/
@@ -326,7 +317,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - PluginMessageUtils.java
      - VersionCheckUtils.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (579):
+✅ JAVA FILES WITH RUST PORT REFERENCE (586):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -412,6 +403,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   BundleInventoryTranslator.java → crates/geyserite-core/src/translator/inventory/bundle.rs
   ButtonBlock.java → crates/geyserite-core/src/level/block/type/button_block.rs
   CamelEntity.java → crates/geyserite-core/src/entity/horse_entities.rs
+  CamelHuskEntity.java → crates/geyserite-core/src/entity/type/living/animal/horse/camel_husk_entity.rs
   CamelVehicleComponent.java → crates/geyserite-core/src/entity/vehicle.rs
   CameraData.java → crates/geyserite-core/src/camera/api.rs
   CameraDefinitions.java → crates/geyserite-core/src/camera/definitions.rs
@@ -553,11 +545,13 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   GeyserApi.java → crates/geyserite-api/src/geyser_api.rs
   GeyserAttributeType.java → crates/geyserite-core/src/entity/attribute/mod.rs
   GeyserBedrockBlock.java → crates/geyserite-core/src/registry/type/geyser_bedrock_block.rs
+  GeyserBedrockPeer.java → crates/geyserite-core/src/network/geyser_bedrock_peer.rs
   GeyserBedrockPingEvent.java → crates/geyserite-core/src/event/connection.rs
   GeyserBooleanEntityProperty.java → crates/geyserite-core/src/entity/api/boolean_property.rs
   GeyserBootstrap.java → crates/geyserite-core/src/bootstrap.rs
   GeyserboundHandshakePacketHandler.java → crates/geyserite-core/src/erosion/geyserbound_handshake_packet_handler.rs
   GeyserCameraFade.java → crates/geyserite-core/src/camera/fade.rs
+  GeyserCameraPosition.java → crates/geyserite-core/src/impl/camera/geyser_camera_position.rs
   GeyserChunk.java → crates/geyserite-core/src/level/chunk/mod.rs
   GeyserChunkSection.java → crates/geyserite-core/src/level/chunk/section.rs
   GeyserCommand.java → crates/geyserite-core/src/command/geyser_command.rs
@@ -649,6 +643,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   HelpCommand.java → crates/geyserite-core/src/command/defaults/help.rs
   HoglinEntity.java → crates/geyserite-core/src/entity/remaining_animals.rs
   HorseEntity.java → crates/geyserite-core/src/entity/horse_entities.rs
+  HorseVehicleComponent.java → crates/geyserite-core/src/entity/vehicle/horse_vehicle_component.rs
   Identifier.java → crates/geyserite-api/src/util/identifier.rs
   IdentifierImpl.java → crates/geyserite-core/src/impl_types/identifier_impl.rs
   IGeyserPingPassthrough.java → crates/geyserite-core/src/ping/geyser_ping_passthrough.rs
@@ -688,6 +683,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   JukeboxSong.java → crates/geyserite-core/src/session/cache/registry_cache.rs
   Leashable.java → crates/geyserite-core/src/entity/r#type/leashable.rs
   LeashKnotEntity.java → crates/geyserite-core/src/entity/leash_knot.rs
+  LecternBlock.java → crates/geyserite-core/src/level/block/type/lectern_block.rs
   LecternContainer.java → crates/geyserite-core/src/inventory/container.rs
   LevelEventTranslator.java → crates/geyserite-core/src/translator/level/event.rs
   LightItem.java → crates/geyserite-core/src/item/r#type/light_item.rs
@@ -701,6 +697,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   LoginEncryptionUtils.java → crates/geyserite-core/src/util/login_encryption.rs
   LoopbackUtil.java → crates/geyserite-core/src/util/loopback_util.rs
   MagmaCubeEntity.java → crates/geyserite-core/src/entity/slime.rs
+  MannequinEntity.java → crates/geyserite-core/src/entity/type/player/mannequin_entity.rs
   MapItem.java → crates/geyserite-core/src/item/r#type/map_item.rs
   MappingsConfigReader.java → crates/geyserite-core/src/registry/mappings/mappings_config_reader.rs
   MappingsReader.java → crates/geyserite-core/src/registry/mappings/versions/mappings_reader.rs
@@ -718,6 +715,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   MobEntity.java → crates/geyserite-core/src/entity/mob.rs
   MonsterEntity.java → crates/geyserite-core/src/entity/monster.rs
   MooshroomEntity.java → crates/geyserite-core/src/entity/misc_animals.rs
+  MovingPistonBlock.java → crates/geyserite-core/src/level/block/type/moving_piston_block.rs
   NautilusEntity.java → crates/geyserite-core/src/entity/type/living/animal/nautilus/nautilus_entity.rs
   NewsHandler.java → crates/geyserite-core/src/util/news_handler.rs
   NonVanillaCustomBlockData.java → crates/geyserite-api/src/block/custom/nonvanilla/non_vanilla_custom_block_data.rs

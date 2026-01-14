@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-14T14:19:40.354Z",
+  "generated": "2026-01-14T14:28:52.744Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 579,
+    "ported": 586,
     "readyToPort": 0,
-    "blocked": 53
+    "blocked": 46
   },
   "readyToPort": [],
   "blocked": [
@@ -21,8 +21,6 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java",
       "unportedDeps": [
         "core/src/main/java/org/geysermc/geyser/level/block/type/FlowerPotBlock.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/LecternBlock.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/MovingPistonBlock.java",
         "core/src/main/java/org/geysermc/geyser/level/block/type/PistonBlock.java"
       ],
       "priority": 27
@@ -31,11 +29,9 @@
       "javaFile": "EntityDefinitions",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/EntityDefinitions.java",
       "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/CamelHuskEntity.java",
         "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/AbstractNautilusEntity.java",
         "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/ZombieNautilusEntity.java",
         "core/src/main/java/org/geysermc/geyser/entity/type/player/AvatarEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/player/MannequinEntity.java",
         "core/src/main/java/org/geysermc/geyser/entity/type/player/PlayerEntity.java"
       ],
       "priority": 24
@@ -166,20 +162,8 @@
       "priority": 1
     },
     {
-      "javaFile": "CamelHuskEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/CamelHuskEntity.java",
-      "unportedDeps": [],
-      "priority": 1
-    },
-    {
       "javaFile": "GeyserBedrockPingEventImpl",
       "javaPath": "core/src/main/java/org/geysermc/geyser/event/type/GeyserBedrockPingEventImpl.java",
-      "unportedDeps": [],
-      "priority": 1
-    },
-    {
-      "javaFile": "GeyserCameraPosition",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraPosition.java",
       "unportedDeps": [],
       "priority": 1
     },
@@ -202,6 +186,12 @@
       "priority": 1
     },
     {
+      "javaFile": "ProxyServerHandler",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/proxy/ProxyServerHandler.java",
+      "unportedDeps": [],
+      "priority": 1
+    },
+    {
       "javaFile": "TeleportCache",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/TeleportCache.java",
       "unportedDeps": [],
@@ -214,26 +204,8 @@
       "priority": 1
     },
     {
-      "javaFile": "GeyserBedrockPeer",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/GeyserBedrockPeer.java",
-      "unportedDeps": [],
-      "priority": 1
-    },
-    {
       "javaFile": "GeyserWorldManager",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/GeyserWorldManager.java",
-      "unportedDeps": [],
-      "priority": 1
-    },
-    {
-      "javaFile": "HorseVehicleComponent",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/HorseVehicleComponent.java",
-      "unportedDeps": [],
-      "priority": 1
-    },
-    {
-      "javaFile": "MovingPistonBlock",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/MovingPistonBlock.java",
       "unportedDeps": [],
       "priority": 1
     },
@@ -257,14 +229,6 @@
       "javaFile": "PluginMessageUtils",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/PluginMessageUtils.java",
       "unportedDeps": [],
-      "priority": 1
-    },
-    {
-      "javaFile": "ProxyServerHandler",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/proxy/ProxyServerHandler.java",
-      "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/network/GeyserBedrockPeer.java"
-      ],
       "priority": 1
     },
     {
@@ -294,12 +258,6 @@
       "priority": 1
     },
     {
-      "javaFile": "LecternBlock",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/LecternBlock.java",
-      "unportedDeps": [],
-      "priority": 1
-    },
-    {
       "javaFile": "SessionDisconnectListener",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/SessionDisconnectListener.java",
       "unportedDeps": [],
@@ -317,12 +275,6 @@
       "unportedDeps": [
         "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java"
       ],
-      "priority": 1
-    },
-    {
-      "javaFile": "MannequinEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/player/MannequinEntity.java",
-      "unportedDeps": [],
       "priority": 1
     },
     {
@@ -557,8 +509,6 @@
       ],
       "unportedDeps": [
         "core/src/main/java/org/geysermc/geyser/level/block/type/FlowerPotBlock.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/LecternBlock.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/MovingPistonBlock.java",
         "core/src/main/java/org/geysermc/geyser/level/block/type/PistonBlock.java"
       ],
       "unportedExternalDeps": [
@@ -785,11 +735,9 @@
         "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
       ],
       "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/CamelHuskEntity.java",
         "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/AbstractNautilusEntity.java",
         "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/ZombieNautilusEntity.java",
         "core/src/main/java/org/geysermc/geyser/entity/type/player/AvatarEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/player/MannequinEntity.java",
         "core/src/main/java/org/geysermc/geyser/entity/type/player/PlayerEntity.java"
       ],
       "unportedExternalDeps": [
@@ -2672,40 +2620,6 @@
       "priority": 1
     },
     {
-      "javaFile": "CamelHuskEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/CamelHuskEntity.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/entity/EntityDefinition.java",
-        "core/src/main/java/org/geysermc/geyser/item/type/Item.java",
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
-        "core/src/main/java/org/geysermc/geyser/session/cache/tags/ItemTag.java",
-        "core/src/main/java/org/geysermc/geyser/session/cache/tags/Tag.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
-          "upstream": "CloudburstMC/math",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/entity/EntityDefinitions.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
-          "upstream": "CloudburstMC/math",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
       "javaFile": "GeyserBedrockPingEventImpl",
       "javaPath": "core/src/main/java/org/geysermc/geyser/event/type/GeyserBedrockPingEventImpl.java",
       "ported": false,
@@ -2728,38 +2642,6 @@
         {
           "javaPath": "org/cloudburstmc/protocol/bedrock/BedrockPong.java",
           "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
-      "javaFile": "GeyserCameraPosition",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraPosition.java",
-      "ported": false,
-      "imports": [
-        "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/CameraEaseType.java",
-        "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/CameraFade.java",
-        "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/CameraPosition.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
-          "upstream": "CloudburstMC/math",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
-          "upstream": "CloudburstMC/math",
           "rustCrate": "bedrock-protocol-rs",
           "ported": false
         }
@@ -2881,6 +2763,37 @@
       "priority": 1
     },
     {
+      "javaFile": "ProxyServerHandler",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/proxy/ProxyServerHandler.java",
+      "ported": false,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
+        "core/src/main/java/org/geysermc/geyser/network/GeyserBedrockPeer.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/BedrockPeer.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/BedrockPeer.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        }
+      ],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
       "javaFile": "TeleportCache",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/TeleportCache.java",
       "ported": false,
@@ -2944,46 +2857,6 @@
       "priority": 1
     },
     {
-      "javaFile": "GeyserBedrockPeer",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/GeyserBedrockPeer.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/BedrockPeer.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/BedrockSessionFactory.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/network/netty/proxy/ProxyServerHandler.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/BedrockPeer.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/BedrockSessionFactory.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
       "javaFile": "GeyserWorldManager",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/GeyserWorldManager.java",
       "ported": false,
@@ -3020,104 +2893,6 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/player/GameMode.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
-      "javaFile": "HorseVehicleComponent",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/HorseVehicleComponent.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/AbstractHorseEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/SkeletonHorseEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/player/SessionPlayerEntity.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/math/TrigMath.java",
-          "upstream": "CloudburstMC/math",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
-          "upstream": "CloudburstMC/math",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/data/entity/EntityFlag.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": true
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/Effect.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": true
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/AbstractHorseEntity.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/cloudburstmc/math/TrigMath.java",
-          "upstream": "CloudburstMC/math",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
-          "upstream": "CloudburstMC/math",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
-      "javaFile": "MovingPistonBlock",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/MovingPistonBlock.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3i.java",
-          "upstream": "CloudburstMC/math",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/data/definitions/BlockDefinition.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3i.java",
-          "upstream": "CloudburstMC/math",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/data/definitions/BlockDefinition.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
           "ported": false
         }
       ],
@@ -3235,39 +3010,6 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/packet/common/serverbound/ServerboundCustomPayloadPacket.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
-      "javaFile": "ProxyServerHandler",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/proxy/ProxyServerHandler.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
-        "core/src/main/java/org/geysermc/geyser/network/GeyserBedrockPeer.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/BedrockPeer.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java"
-      ],
-      "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/network/GeyserBedrockPeer.java"
-      ],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/BedrockPeer.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
           "ported": false
         }
       ],
@@ -3487,70 +3229,6 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/advancement/Advancement/DisplayData/AdvancementType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
-      "javaFile": "LecternBlock",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/LecternBlock.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/level/block/property/Properties.java",
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
-        "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/BedrockChunkWantsBlockEntityTag.java",
-        "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/BlockEntityTranslator.java",
-        "core/src/main/java/org/geysermc/geyser/util/BlockEntityUtils.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3i.java",
-          "upstream": "CloudburstMC/math",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtMap.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": true
-        },
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtMapBuilder.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtType.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": false
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3i.java",
-          "upstream": "CloudburstMC/math",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtMapBuilder.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtType.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
           "ported": false
         }
       ],
@@ -3789,81 +3467,6 @@
           "javaPath": "org/cloudburstmc/protocol/bedrock/data/definitions/BlockDefinition.java",
           "upstream": "CloudburstMC/Protocol",
           "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
-      "javaFile": "MannequinEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/player/MannequinEntity.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/entity/EntityDefinition.java",
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
-        "core/src/main/java/org/geysermc/geyser/skin/SkinManager.java",
-        "core/src/main/java/org/geysermc/geyser/util/PlayerListUtils.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "net/kyori/adventure/text/Component.java",
-          "upstream": "KyoriPowered/adventure",
-          "rustCrate": "geyserite-core",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
-          "upstream": "CloudburstMC/math",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/packet/PlayerListPacket.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": true
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/metadata/EntityMetadata.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/player/ResolvableProfile.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/entity/EntityDefinitions.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "net/kyori/adventure/text/Component.java",
-          "upstream": "KyoriPowered/adventure",
-          "rustCrate": "geyserite-core",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
-          "upstream": "CloudburstMC/math",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/metadata/EntityMetadata.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/player/ResolvableProfile.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
           "ported": false
         }
       ],
@@ -18726,6 +18329,33 @@
       "priority": 1
     },
     {
+      "javaFile": "CamelHuskEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/CamelHuskEntity.java",
+      "ported": true,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/entity/EntityDefinition.java",
+        "core/src/main/java/org/geysermc/geyser/item/type/Item.java",
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
+        "core/src/main/java/org/geysermc/geyser/session/cache/tags/ItemTag.java",
+        "core/src/main/java/org/geysermc/geyser/session/cache/tags/Tag.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
+          "upstream": "CloudburstMC/math",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/entity/EntityDefinitions.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
       "javaFile": "CamelVehicleComponent",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/CamelVehicleComponent.java",
       "ported": true,
@@ -21211,6 +20841,33 @@
       "priority": 1
     },
     {
+      "javaFile": "GeyserBedrockPeer",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/GeyserBedrockPeer.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/BedrockPeer.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        },
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/BedrockSessionFactory.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/network/netty/proxy/ProxyServerHandler.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
       "javaFile": "GeyserBedrockPingEvent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/connection/GeyserBedrockPingEvent.java",
       "ported": true,
@@ -21248,6 +20905,31 @@
         "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/CameraFade.java"
       ],
       "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "GeyserCameraPosition",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraPosition.java",
+      "ported": true,
+      "imports": [
+        "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/CameraEaseType.java",
+        "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/CameraFade.java",
+        "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/CameraPosition.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
+          "upstream": "CloudburstMC/math",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        }
+      ],
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java"
       ],
@@ -22374,6 +22056,49 @@
       "priority": 1
     },
     {
+      "javaFile": "HorseVehicleComponent",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/HorseVehicleComponent.java",
+      "ported": true,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/AbstractHorseEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/SkeletonHorseEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/player/SessionPlayerEntity.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/math/TrigMath.java",
+          "upstream": "CloudburstMC/math",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        },
+        {
+          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
+          "upstream": "CloudburstMC/math",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        },
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/data/entity/EntityFlag.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": true
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/Effect.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": true
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/AbstractHorseEntity.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
       "javaFile": "InputCache",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/InputCache.java",
       "ported": true,
@@ -23057,6 +22782,51 @@
       "priority": 1
     },
     {
+      "javaFile": "LecternBlock",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/LecternBlock.java",
+      "ported": true,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/level/block/property/Properties.java",
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
+        "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/BedrockChunkWantsBlockEntityTag.java",
+        "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/BlockEntityTranslator.java",
+        "core/src/main/java/org/geysermc/geyser/util/BlockEntityUtils.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/math/vector/Vector3i.java",
+          "upstream": "CloudburstMC/math",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        },
+        {
+          "javaPath": "org/cloudburstmc/nbt/NbtMap.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock/nbtx",
+          "ported": true
+        },
+        {
+          "javaPath": "org/cloudburstmc/nbt/NbtMapBuilder.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock/nbtx",
+          "ported": false
+        },
+        {
+          "javaPath": "org/cloudburstmc/nbt/NbtType.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock/nbtx",
+          "ported": false
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
       "javaFile": "LightItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/LightItem.java",
       "ported": true,
@@ -23407,6 +23177,56 @@
       "priority": 1
     },
     {
+      "javaFile": "MannequinEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/player/MannequinEntity.java",
+      "ported": true,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/entity/EntityDefinition.java",
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
+        "core/src/main/java/org/geysermc/geyser/skin/SkinManager.java",
+        "core/src/main/java/org/geysermc/geyser/util/PlayerListUtils.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "net/kyori/adventure/text/Component.java",
+          "upstream": "KyoriPowered/adventure",
+          "rustCrate": "geyserite-core",
+          "ported": false
+        },
+        {
+          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
+          "upstream": "CloudburstMC/math",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        },
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/packet/PlayerListPacket.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": true
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/metadata/EntityMetadata.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/player/ResolvableProfile.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/entity/EntityDefinitions.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
       "javaFile": "MapItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/MapItem.java",
       "ported": true,
@@ -23643,6 +23463,35 @@
       ],
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/entity/EntityDefinitions.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "MovingPistonBlock",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/MovingPistonBlock.java",
+      "ported": true,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/math/vector/Vector3i.java",
+          "upstream": "CloudburstMC/math",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        },
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/data/definitions/BlockDefinition.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],

@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T14:19:40.349Z
+Generated: 2026-01-14T14:28:52.737Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     749
-  - TODOs/FIXMEs:     109
+Total actionable:     752
+  - TODOs/FIXMEs:     111
   - Skips:            26
-  - Placeholders:     174
+  - Placeholders:     175
   - Incomplete:       1
   - Unused args (_):  439
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            130
-  🟡 Medium:          618
+  🔴 High:            132
+  🟡 Medium:          619
   🟢 Low:             1
 
 ================================================================================
-🔴 HIGH SEVERITY (130 items)
+🔴 HIGH SEVERITY (132 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -145,6 +145,10 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/entity/type/living/animal/temperature_variant_animal.rs
    L  80 [TODO      ] TODO: Apply property to property manager
    L  81 [TODO      ] TODO: Update Bedrock entity properties
+
+📁 crates/geyserite-core/src/entity/type/player/mannequin_entity.rs
+   L  77 [TODO      ] Sets the description (TODO: implement)
+   L  79 [TODO      ] TODO: implement description handling
 
 📁 crates/geyserite-core/src/erosion/geyserbound_handshake_packet_handler.rs
    L  26 [TODO      ] TODO: Implement handshake handling
@@ -310,7 +314,7 @@ BY SEVERITY:
    L  63 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (618 items)
+🟡 MEDIUM SEVERITY (619 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -806,6 +810,9 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/entity/throwable.rs
    L  27 [UNUSED_ARG] Unused parameter _session in function draw_tick - may indicate missing port
+
+📁 crates/geyserite-core/src/entity/vehicle/horse_vehicle_component.rs
+   L 100 [PLACEHOLDER] Placeholder - implement based on context
 
 📁 crates/geyserite-core/src/erosion/geyserbound_handshake_packet_handler.rs
    L  39 [PLACEHOLDER] Placeholder for GeyserboundHandshakePacket

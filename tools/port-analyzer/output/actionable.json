@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T14:19:40.351Z",
+  "generated": "2026-01-14T14:28:52.740Z",
   "stats": {
-    "total": 749,
-    "todos": 109,
+    "total": 752,
+    "todos": 111,
     "skips": 26,
-    "placeholders": 174,
+    "placeholders": 175,
     "incomplete": 1,
     "underscoreArgs": 439,
-    "highSeverity": 130,
-    "mediumSeverity": 618,
+    "highSeverity": 132,
+    "mediumSeverity": 619,
     "lowSeverity": 1
   },
   "items": [
@@ -2653,6 +2653,14 @@
       "severity": "high"
     },
     {
+      "file": "crates/geyserite-core/src/entity/vehicle/horse_vehicle_component.rs",
+      "line": 100,
+      "type": "line",
+      "content": "Placeholder - implement based on context",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/entity/metadata.rs",
       "line": 941,
       "type": "doc",
@@ -2777,6 +2785,22 @@
       "line": 81,
       "type": "line",
       "content": "TODO: Update Bedrock entity properties",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/type/player/mannequin_entity.rs",
+      "line": 77,
+      "type": "doc",
+      "content": "Sets the description (TODO: implement)",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/type/player/mannequin_entity.rs",
+      "line": 79,
+      "type": "line",
+      "content": "TODO: implement description handling",
       "category": "todo",
       "severity": "high"
     },

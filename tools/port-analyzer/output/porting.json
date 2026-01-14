@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-14T14:19:40.353Z",
+  "generated": "2026-01-14T14:28:52.743Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 25,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 579,
-    "javaFilesMissing": 53
+    "javaFilesPorted": 586,
+    "javaFilesMissing": 46
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1255,13 +1255,6 @@
       "ported": false
     },
     {
-      "javaFile": "CamelHuskEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/CamelHuskEntity.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "ClickPlan",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/click/ClickPlan.java",
       "rustFile": null,
@@ -1353,13 +1346,6 @@
       "ported": false
     },
     {
-      "javaFile": "GeyserBedrockPeer",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/GeyserBedrockPeer.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "GeyserBedrockPingEventImpl",
       "javaPath": "core/src/main/java/org/geysermc/geyser/event/type/GeyserBedrockPingEventImpl.java",
       "rustFile": null,
@@ -1369,13 +1355,6 @@
     {
       "javaFile": "GeyserCameraData",
       "javaPath": "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraData.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserCameraPosition",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraPosition.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -1395,13 +1374,6 @@
       "ported": false
     },
     {
-      "javaFile": "HorseVehicleComponent",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/HorseVehicleComponent.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "Items",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/Items.java",
       "rustFile": null,
@@ -1416,29 +1388,8 @@
       "ported": false
     },
     {
-      "javaFile": "LecternBlock",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/LecternBlock.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "MannequinEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/player/MannequinEntity.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "MinecraftTranslationRegistry",
       "javaPath": "core/src/main/java/org/geysermc/geyser/text/MinecraftTranslationRegistry.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "MovingPistonBlock",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/MovingPistonBlock.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -2183,6 +2134,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/CamelEntity.java",
       "rustFile": "horse_entities",
       "rustPath": "crates/geyserite-core/src/entity/horse_entities.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "CamelHuskEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/CamelHuskEntity.java",
+      "rustFile": "camel_husk_entity",
+      "rustPath": "crates/geyserite-core/src/entity/type/living/animal/horse/camel_husk_entity.rs",
       "ported": true
     },
     {
@@ -3173,6 +3131,13 @@
       "ported": true
     },
     {
+      "javaFile": "GeyserBedrockPeer",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/GeyserBedrockPeer.java",
+      "rustFile": "geyser_bedrock_peer",
+      "rustPath": "crates/geyserite-core/src/network/geyser_bedrock_peer.rs",
+      "ported": true
+    },
+    {
       "javaFile": "GeyserBedrockPingEvent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/connection/GeyserBedrockPingEvent.java",
       "rustFile": "connection",
@@ -3205,6 +3170,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraFade.java",
       "rustFile": "fade",
       "rustPath": "crates/geyserite-core/src/camera/fade.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserCameraPosition",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraPosition.java",
+      "rustFile": "geyser_camera_position",
+      "rustPath": "crates/geyserite-core/src/impl/camera/geyser_camera_position.rs",
       "ported": true
     },
     {
@@ -3845,6 +3817,13 @@
       "ported": true
     },
     {
+      "javaFile": "HorseVehicleComponent",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/HorseVehicleComponent.java",
+      "rustFile": "horse_vehicle_component",
+      "rustPath": "crates/geyserite-core/src/entity/vehicle/horse_vehicle_component.rs",
+      "ported": true
+    },
+    {
       "javaFile": "Identifier",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/util/Identifier.java",
       "rustFile": "identifier",
@@ -4118,6 +4097,13 @@
       "ported": true
     },
     {
+      "javaFile": "LecternBlock",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/LecternBlock.java",
+      "rustFile": "lectern_block",
+      "rustPath": "crates/geyserite-core/src/level/block/type/lectern_block.rs",
+      "ported": true
+    },
+    {
       "javaFile": "LecternContainer",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/LecternContainer.java",
       "rustFile": "container",
@@ -4206,6 +4192,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/MagmaCubeEntity.java",
       "rustFile": "slime",
       "rustPath": "crates/geyserite-core/src/entity/slime.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "MannequinEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/player/MannequinEntity.java",
+      "rustFile": "mannequin_entity",
+      "rustPath": "crates/geyserite-core/src/entity/type/player/mannequin_entity.rs",
       "ported": true
     },
     {
@@ -4325,6 +4318,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/MooshroomEntity.java",
       "rustFile": "misc_animals",
       "rustPath": "crates/geyserite-core/src/entity/misc_animals.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "MovingPistonBlock",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/MovingPistonBlock.java",
+      "rustFile": "moving_piston_block",
+      "rustPath": "crates/geyserite-core/src/level/block/type/moving_piston_block.rs",
       "ported": true
     },
     {

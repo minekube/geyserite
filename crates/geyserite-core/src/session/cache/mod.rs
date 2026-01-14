@@ -25,6 +25,7 @@ pub mod skull_cache;
 pub mod structure_block;
 pub mod tag_cache;
 pub mod tags;
+pub mod teleport_cache;
 pub mod waypoint_cache;
 pub mod world_border;
 pub mod world_cache;
@@ -46,6 +47,7 @@ pub use scoreboard::{
 };
 pub use structure_block::StructureBlockCache;
 pub use tag_cache::{item_tags, registry as tag_registry, TagCache};
+pub use teleport_cache::{TeleportCache, TeleportType};
 pub use waypoint_cache::{Waypoint, WaypointCache, WaypointColor, WaypointOperation, WaypointType};
 pub use preferences::{CooldownType, PreferencesCache};
 pub use registry::{JavaRegistry, JavaRegistryKey, JavaRegistryProvider, RegistryEntryContext, RegistryLookup, SimpleJavaRegistry, Tag};
