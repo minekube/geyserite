@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T10:45:44.818Z",
+  "generated": "2026-01-14T10:54:27.377Z",
   "stats": {
-    "total": 512,
+    "total": 513,
     "todos": 41,
     "skips": 25,
-    "placeholders": 76,
+    "placeholders": 77,
     "incomplete": 1,
     "underscoreArgs": 369,
     "highSeverity": 61,
-    "mediumSeverity": 450,
+    "mediumSeverity": 451,
     "lowSeverity": 1
   },
   "items": [
@@ -3907,6 +3907,14 @@
       "content": "TODO: Port read() method when RegistryEntryContext and SoundUtils::read_sound_event are available",
       "category": "todo",
       "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/geyser_custom_block_data.rs",
+      "line": 12,
+      "type": "line",
+      "content": "Placeholder for CreativeCategory until ported",
+      "category": "placeholder",
+      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/level/block/geyser_java_block_state.rs",

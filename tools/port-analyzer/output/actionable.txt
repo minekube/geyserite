@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T10:45:44.816Z
+Generated: 2026-01-14T10:54:27.375Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     512
+Total actionable:     513
   - TODOs/FIXMEs:     41
   - Skips:            25
-  - Placeholders:     76
+  - Placeholders:     77
   - Incomplete:       1
   - Unused args (_):  369
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            61
-  🟡 Medium:          450
+  🟡 Medium:          451
   🟢 Low:             1
 
 ================================================================================
@@ -169,7 +169,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (450 items)
+🟡 MEDIUM SEVERITY (451 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -655,6 +655,9 @@ BY SEVERITY:
    L  12 [PLACEHOLDER] Data components placeholder
    L  36 [UNUSED_ARG] Unused parameter _component in function show_in_tooltip - may indicate missing port
    L  45 [UNUSED_ARG] Unused parameter _component in function show_in_tooltip - may indicate missing port
+
+📁 crates/geyserite-core/src/level/block/geyser_custom_block_data.rs
+   L  12 [PLACEHOLDER] Placeholder for CreativeCategory until ported
 
 📁 crates/geyserite-core/src/level/block/geyser_java_block_state.rs
    L 144 [UNUSED_ARG] Unused parameter _pick_item in function pick_item - may indicate missing port

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-14T10:45:44.820Z",
+  "generated": "2026-01-14T10:54:27.379Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 497,
-    "javaFilesMissing": 135
+    "javaFilesPorted": 498,
+    "javaFilesMissing": 134
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1441,13 +1441,6 @@
     {
       "javaFile": "GeyserCameraPosition",
       "javaPath": "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraPosition.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserCustomBlockData",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockData.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -3655,6 +3648,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockComponents.java",
       "rustFile": "custom_block_components",
       "rustPath": "crates/geyserite-core/src/level/block/custom_block_components.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserCustomBlockData",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockData.java",
+      "rustFile": "geyser_custom_block_data",
+      "rustPath": "crates/geyserite-core/src/level/block/geyser_custom_block_data.rs",
       "ported": true
     },
     {
