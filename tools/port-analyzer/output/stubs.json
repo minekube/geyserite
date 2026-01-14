@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T12:44:33.979Z",
+  "generated": "2026-01-14T13:21:44.766Z",
   "stats": {
-    "total": 333,
+    "total": 340,
     "emptyBodies": 0,
-    "defaultReturns": 312,
-    "panicUnimplemented": 21,
+    "defaultReturns": 316,
+    "panicUnimplemented": 24,
     "singleLineTrivial": 0,
-    "highSeverity": 39,
-    "mediumSeverity": 39,
-    "lowSeverity": 255
+    "highSeverity": 43,
+    "mediumSeverity": 41,
+    "lowSeverity": 256
   },
   "stubs": [
     {
@@ -2289,6 +2289,60 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 114,
+      "name": "channel",
+      "signature": "fn channel(&self) -> &Channel",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "unimplemented!()",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 120,
+      "name": "alloc",
+      "signature": "fn alloc(&self) -> &ByteBufAllocator",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "unimplemented!()",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 131,
+      "name": "config",
+      "signature": "fn config(&self) -> &ChannelConfig",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "unimplemented!()",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 189,
+      "name": "readable_bytes",
+      "signature": "fn readable_bytes(&self) -> usize",
+      "stubType": "default_return",
+      "returnExpr": "0",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 193,
+      "name": "reader_index",
+      "signature": "fn reader_index(&self) -> usize",
+      "stubType": "default_return",
+      "returnExpr": "0",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 207,
+      "name": "equals",
+      "signature": "fn equals(&self, _other: &ByteBuf) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
       "file": "crates/geyserite-core/src/translator/protocol/bedrock/command_request.rs",
       "line": 122,
       "name": "is_console",
@@ -2647,6 +2701,15 @@
       "stubType": "default_return",
       "returnExpr": "0",
       "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/loader/potion_mix_registry_loader.rs",
+      "line": 137,
+      "name": "get_mapping",
+      "signature": "fn get_mapping(&self, _item: Item) -> Option<ItemMapping>",
+      "stubType": "default_return",
+      "returnExpr": "None",
+      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/registry/loader/registry_loaders.rs",

@@ -1,13 +1,13 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-14T12:44:33.974Z
+Generated: 2026-01-14T13:21:44.760Z
 
 SUMMARY:
 ----------------------------------------
 Files missing headers:    0
-Unimplemented macros:     22
-  - unimplemented!():     15
+Unimplemented macros:     25
+  - unimplemented!():     18
   - todo!():              7
   - panic!("not impl"):   0
 
@@ -18,11 +18,11 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   550 (87%)
-  - No Rust port found:   82
+  - With Rust port ref:   553 (88%)
+  - No Rust port found:   79
 
 ================================================================================
-🚧 UNIMPLEMENTED MACROS (22)
+🚧 UNIMPLEMENTED MACROS (25)
 ================================================================================
 
 Code-level markers indicating incomplete implementation:
@@ -49,6 +49,11 @@ Code-level markers indicating incomplete implementation:
 
 📁 crates/geyserite-core/src/level/block/cauldron_block.rs
    L  61 todo          blocked on nbtx NbtMap type
+
+📁 crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs
+   L 115 unimplemented (no message)
+   L 121 unimplemented (no message)
+   L 132 unimplemented (no message)
 
 📁 crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs
    L  51 unimplemented (no message)
@@ -235,7 +240,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (82):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (79):
 ----------------------------------------
   📁 core/src/main/java/org/geysermc/geyser/command/defaults/
      - DumpCommand.java
@@ -306,15 +311,11 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - PistonBlock.java
   📁 core/src/main/java/org/geysermc/geyser/network/
      - GeyserBedrockPeer.java
-  📁 core/src/main/java/org/geysermc/geyser/network/netty/handler/
-     - RakConnectionRequestHandler.java
   📁 core/src/main/java/org/geysermc/geyser/network/netty/proxy/
      - ProxyServerHandler.java
   📁 core/src/main/java/org/geysermc/geyser/registry/loader/
      - BlockEntityRegistryLoader.java
      - ParticleTypesRegistryLoader.java
-     - PotionMixRegistryLoader.java
-     - ProviderRegistryLoader.java
      - ResourcePackLoader.java
      - SoundEventsRegistryLoader.java
      - SoundTranslatorRegistryLoader.java
@@ -355,7 +356,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - PluginMessageUtils.java
      - VersionCheckUtils.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (550):
+✅ JAVA FILES WITH RUST PORT REFERENCE (553):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -771,6 +772,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   PolarBearEntity.java → crates/geyserite-core/src/entity/remaining_animals.rs
   Potion.java → crates/geyserite-core/src/inventory/potion.rs
   PotionItem.java → crates/geyserite-core/src/item/potion_item.rs
+  PotionMixRegistryLoader.java → crates/geyserite-core/src/registry/loader/potion_mix_registry_loader.rs
   PreferencesCache.java → crates/geyserite-core/src/session/cache/preferences.rs
   PriorityOption.java → crates/geyserite-api/src/pack/option.rs
   Properties.java → crates/geyserite-core/src/level/block/property/properties.rs
@@ -779,11 +781,13 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   PropertyType.java → crates/geyserite-core/src/block/custom/data.rs
   ProvidedMetricsPlatform.java → crates/geyserite-core/src/util/metrics/provided_metrics_platform.rs
   ProvidedSkins.java → crates/geyserite-core/src/skin/provided.rs
+  ProviderRegistryLoader.java → crates/geyserite-core/src/registry/loader/provider_registry_loader.rs
   ProviderSupplier.java → crates/geyserite-core/src/registry/provider/provider_supplier.rs
   PufferFishEntity.java → crates/geyserite-core/src/entity/water.rs
   QuickActionsCommand.java → crates/geyserite-core/src/command/defaults/quick_actions.rs
   RabbitEntity.java → crates/geyserite-core/src/entity/more_animals.rs
   RaidParticipantEntity.java → crates/geyserite-core/src/entity/raid.rs
+  RakConnectionRequestHandler.java → crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs
   RakGeyserRateLimiter.java → crates/geyserite-core/src/network/netty/handler/rak_geyser_rate_limiter.rs
   RakPingHandler.java → crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs
   Rarity.java → crates/geyserite-core/src/item/rarity.rs

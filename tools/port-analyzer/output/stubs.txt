@@ -1,26 +1,26 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-14T12:44:33.978Z
+Generated: 2026-01-14T13:21:44.765Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     333
+Total stub functions:     340
   - Empty bodies:         0
-  - Default returns:      312
-  - panic!/todo!:         21
+  - Default returns:      316
+  - panic!/todo!:         24
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:                39
-  🟡 Medium:              39
-  🟢 Low:                 255
+  🔴 High:                43
+  🟡 Medium:              41
+  🟢 Low:                 256
 
 ================================================================================
-🔴 HIGH SEVERITY (39 stubs)
+🔴 HIGH SEVERITY (43 stubs)
 ================================================================================
 
 📁 crates/bedrock/addon/src/behavior/mod.rs
@@ -56,9 +56,17 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/level/world_manager.rs
    L 137 fn get_biome_identifiers() → RETURNS None
 
+📁 crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs
+   L 114 fn channel() → PANIC/TODO
+   L 120 fn alloc() → PANIC/TODO
+   L 131 fn config() → PANIC/TODO
+
 📁 crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs
    L  50 fn channel() → PANIC/TODO
    L  63 fn config() → PANIC/TODO
+
+📁 crates/geyserite-core/src/registry/loader/potion_mix_registry_loader.rs
+   L 137 fn get_mapping() → RETURNS None
 
 📁 crates/geyserite-core/src/registry/loader/registry_loaders.rs
    L  58 fn load() → RETURNS None
@@ -95,7 +103,7 @@ BY SEVERITY:
    L8834 fn serialize() → PANIC/TODO
 
 ================================================================================
-🟡 MEDIUM SEVERITY (39 stubs)
+🟡 MEDIUM SEVERITY (41 stubs)
 ================================================================================
 
 📁 crates/bedrock/nbtx/src/de.rs
@@ -172,6 +180,10 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/level/block/geyser_java_block_state.rs
    L  68 fn has_block_entity() → RETURNS false
 
+📁 crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs
+   L 189 fn readable_bytes() → RETURNS 0
+   L 193 fn reader_index() → RETURNS 0
+
 📁 crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs
    L  72 fn get_option() → RETURNS 0
 
@@ -188,7 +200,7 @@ BY SEVERITY:
    L 122 fn is_console() → RETURNS false
 
 ================================================================================
-🟢 LOW SEVERITY (255 stubs)
+🟢 LOW SEVERITY (256 stubs)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/src/packet/add_entity.rs
@@ -693,6 +705,9 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/level/block/geyser_java_block_state.rs
    L 144 fn pick_item() → RETURNS self
+
+📁 crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs
+   L 207 fn equals() → RETURNS true
 
 📁 crates/geyserite-core/src/text/chat_decoration.rs
    L 113 fn as_any() → RETURNS self

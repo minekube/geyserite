@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T12:44:33.971Z
+Generated: 2026-01-14T13:21:44.756Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     705
+Total actionable:     740
   - TODOs/FIXMEs:     102
   - Skips:            26
-  - Placeholders:     160
+  - Placeholders:     172
   - Incomplete:       1
-  - Unused args (_):  416
+  - Unused args (_):  439
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            123
-  🟡 Medium:          581
+  🟡 Medium:          616
   🟢 Low:             1
 
 ================================================================================
@@ -291,7 +291,7 @@ BY SEVERITY:
    L  63 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (581 items)
+🟡 MEDIUM SEVERITY (616 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -886,6 +886,31 @@ BY SEVERITY:
    L 447 [UNUSED_ARG] Unused parameter _packet in function handle_player_auth_input - may indicate missing port
    L 473 [UNUSED_ARG] Unused parameter _packet in function handle_player_initialized - may indicate missing port
 
+📁 crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs
+   L 110 [PLACEHOLDER] Placeholder for ChannelHandlerContext
+   L 127 [PLACEHOLDER] Placeholder for Channel
+   L 136 [PLACEHOLDER] Placeholder for ChannelConfig
+   L 145 [PLACEHOLDER] Placeholder for RakChannelOption
+   L 151 [PLACEHOLDER] Placeholder for Message enum
+   L 157 [PLACEHOLDER] Placeholder for DatagramPacket
+   L 180 [PLACEHOLDER] Placeholder for ByteBuf
+   L 218 [PLACEHOLDER] Placeholder for ByteBufAllocator
+   L 118 [UNUSED_ARG] Unused parameter _msg in function fire_channel_read - may indicate missing port
+   L 124 [UNUSED_ARG] Unused parameter _msg in function write_and_flush - may indicate missing port
+   L 140 [UNUSED_ARG] Unused parameter _option in function get_option - may indicate missing port
+   L 164 [UNUSED_ARG] Unused parameter _buf in function new - may indicate missing port
+   L 164 [UNUSED_ARG] Unused parameter _recipient in function new - may indicate missing port
+   L 197 [UNUSED_ARG] Unused parameter _index in function set_reader_index - may indicate missing port
+   L 203 [UNUSED_ARG] Unused parameter _length in function read_slice - may indicate missing port
+   L 207 [UNUSED_ARG] Unused parameter _other in function equals - may indicate missing port
+   L 211 [UNUSED_ARG] Unused parameter _value in function write_byte - may indicate missing port
+   L 213 [UNUSED_ARG] Unused parameter _src in function write_bytes - may indicate missing port
+   L 213 [UNUSED_ARG] Unused parameter _src_index in function write_bytes - may indicate missing port
+   L 213 [UNUSED_ARG] Unused parameter _length in function write_bytes - may indicate missing port
+   L 215 [UNUSED_ARG] Unused parameter _value in function write_long - may indicate missing port
+   L 222 [UNUSED_ARG] Unused parameter _initial in function io_buffer - may indicate missing port
+   L 222 [UNUSED_ARG] Unused parameter _max in function io_buffer - may indicate missing port
+
 📁 crates/geyserite-core/src/network/netty/handler/rak_geyser_rate_limiter.rs
    L  53 [PLACEHOLDER] Placeholder for RakServerChannel
 
@@ -934,6 +959,22 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/ping/legacy_ping_passthrough.rs
    L 228 [UNUSED_ARG] Unused parameter _address in function get_ping_information - may indicate missing port
+
+📁 crates/geyserite-core/src/registry/loader/potion_mix_registry_loader.rs
+   L 133 [PLACEHOLDER] Placeholder for ItemMappings
+   L 142 [PLACEHOLDER] Placeholder for Item
+   L 137 [UNUSED_ARG] Unused parameter _item in function get_mapping - may indicate missing port
+
+📁 crates/geyserite-core/src/registry/loader/provider_registry_loader.rs
+   L 147 [PLACEHOLDER] Placeholder type markers for the registry
+   L 168 [PLACEHOLDER] Placeholder implementations
+   L 171 [UNUSED_ARG] Unused parameter _namespace in function of - may indicate missing port
+   L 171 [UNUSED_ARG] Unused parameter _path in function of - may indicate missing port
+   L 178 [UNUSED_ARG] Unused parameter _extension in function new - may indicate missing port
+   L 227 [UNUSED_ARG] Unused parameter _arg in function new - may indicate missing port
+   L 237 [UNUSED_ARG] Unused parameter _priority in function new - may indicate missing port
+   L 244 [UNUSED_ARG] Unused parameter _name in function new - may indicate missing port
+   L 251 [UNUSED_ARG] Unused parameter _enabled in function new - may indicate missing port
 
 📁 crates/geyserite-core/src/registry/loader/registry_loaders.rs
    L  47 [UNUSED_ARG] Unused parameter _input in function load - may indicate missing port

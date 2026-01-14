@@ -1,17 +1,17 @@
 {
-  "generated": "2026-01-14T12:44:33.975Z",
+  "generated": "2026-01-14T13:21:44.761Z",
   "stats": {
     "missingHeaders": 0,
-    "macroCallsTotal": 22,
-    "unimplementedMacros": 15,
+    "macroCallsTotal": 25,
+    "unimplementedMacros": 18,
     "todoMacros": 7,
     "panicMacros": 0,
     "javaTranslators": 151,
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 550,
-    "javaFilesMissing": 82
+    "javaFilesPorted": 553,
+    "javaFilesMissing": 79
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -120,6 +120,24 @@
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
       "line": 64,
+      "macro": "unimplemented",
+      "message": "(no message)"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 115,
+      "macro": "unimplemented",
+      "message": "(no message)"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 121,
+      "macro": "unimplemented",
+      "message": "(no message)"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 132,
       "macro": "unimplemented",
       "message": "(no message)"
     },
@@ -1601,29 +1619,8 @@
       "ported": false
     },
     {
-      "javaFile": "PotionMixRegistryLoader",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/PotionMixRegistryLoader.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "ProviderRegistryLoader",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "ProxyServerHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/proxy/ProxyServerHandler.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "RakConnectionRequestHandler",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakConnectionRequestHandler.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4681,6 +4678,13 @@
       "ported": true
     },
     {
+      "javaFile": "PotionMixRegistryLoader",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/PotionMixRegistryLoader.java",
+      "rustFile": "potion_mix_registry_loader",
+      "rustPath": "crates/geyserite-core/src/registry/loader/potion_mix_registry_loader.rs",
+      "ported": true
+    },
+    {
       "javaFile": "PreferencesCache",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/PreferencesCache.java",
       "rustFile": "preferences",
@@ -4737,6 +4741,13 @@
       "ported": true
     },
     {
+      "javaFile": "ProviderRegistryLoader",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java",
+      "rustFile": "provider_registry_loader",
+      "rustPath": "crates/geyserite-core/src/registry/loader/provider_registry_loader.rs",
+      "ported": true
+    },
+    {
       "javaFile": "ProviderSupplier",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/provider/ProviderSupplier.java",
       "rustFile": "provider_supplier",
@@ -4769,6 +4780,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/raid/RaidParticipantEntity.java",
       "rustFile": "raid",
       "rustPath": "crates/geyserite-core/src/entity/raid.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "RakConnectionRequestHandler",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakConnectionRequestHandler.java",
+      "rustFile": "rak_connection_request_handler",
+      "rustPath": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
       "ported": true
     },
     {

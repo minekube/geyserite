@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T12:44:33.973Z",
+  "generated": "2026-01-14T13:21:44.759Z",
   "stats": {
-    "total": 705,
+    "total": 740,
     "todos": 102,
     "skips": 26,
-    "placeholders": 160,
+    "placeholders": 172,
     "incomplete": 1,
-    "underscoreArgs": 416,
+    "underscoreArgs": 439,
     "highSeverity": 123,
-    "mediumSeverity": 581,
+    "mediumSeverity": 616,
     "lowSeverity": 1
   },
   "items": [
@@ -3117,6 +3117,190 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 110,
+      "type": "doc",
+      "content": "Placeholder for ChannelHandlerContext",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 127,
+      "type": "doc",
+      "content": "Placeholder for Channel",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 136,
+      "type": "doc",
+      "content": "Placeholder for ChannelConfig",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 145,
+      "type": "doc",
+      "content": "Placeholder for RakChannelOption",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 151,
+      "type": "doc",
+      "content": "Placeholder for Message enum",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 157,
+      "type": "doc",
+      "content": "Placeholder for DatagramPacket",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 180,
+      "type": "doc",
+      "content": "Placeholder for ByteBuf",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 218,
+      "type": "doc",
+      "content": "Placeholder for ByteBufAllocator",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 118,
+      "type": "line",
+      "content": "Unused parameter _msg in function fire_channel_read - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 124,
+      "type": "line",
+      "content": "Unused parameter _msg in function write_and_flush - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 140,
+      "type": "line",
+      "content": "Unused parameter _option in function get_option - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 164,
+      "type": "line",
+      "content": "Unused parameter _buf in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 164,
+      "type": "line",
+      "content": "Unused parameter _recipient in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 197,
+      "type": "line",
+      "content": "Unused parameter _index in function set_reader_index - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 203,
+      "type": "line",
+      "content": "Unused parameter _length in function read_slice - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 207,
+      "type": "line",
+      "content": "Unused parameter _other in function equals - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 211,
+      "type": "line",
+      "content": "Unused parameter _value in function write_byte - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 213,
+      "type": "line",
+      "content": "Unused parameter _src in function write_bytes - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 213,
+      "type": "line",
+      "content": "Unused parameter _src_index in function write_bytes - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 213,
+      "type": "line",
+      "content": "Unused parameter _length in function write_bytes - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 215,
+      "type": "line",
+      "content": "Unused parameter _value in function write_long - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 222,
+      "type": "line",
+      "content": "Unused parameter _initial in function io_buffer - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 222,
+      "type": "line",
+      "content": "Unused parameter _max in function io_buffer - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/network/netty/local_session.rs",
       "line": 107,
       "type": "doc",
@@ -4929,6 +5113,102 @@
       "line": 134,
       "type": "line",
       "content": "Unused parameter _java_id in function is_bundle_item - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/loader/potion_mix_registry_loader.rs",
+      "line": 133,
+      "type": "doc",
+      "content": "Placeholder for ItemMappings",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/loader/potion_mix_registry_loader.rs",
+      "line": 142,
+      "type": "doc",
+      "content": "Placeholder for Item",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/loader/potion_mix_registry_loader.rs",
+      "line": 137,
+      "type": "line",
+      "content": "Unused parameter _item in function get_mapping - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/loader/provider_registry_loader.rs",
+      "line": 147,
+      "type": "line",
+      "content": "Placeholder type markers for the registry",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/loader/provider_registry_loader.rs",
+      "line": 168,
+      "type": "line",
+      "content": "Placeholder implementations",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/loader/provider_registry_loader.rs",
+      "line": 171,
+      "type": "line",
+      "content": "Unused parameter _namespace in function of - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/loader/provider_registry_loader.rs",
+      "line": 171,
+      "type": "line",
+      "content": "Unused parameter _path in function of - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/loader/provider_registry_loader.rs",
+      "line": 178,
+      "type": "line",
+      "content": "Unused parameter _extension in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/loader/provider_registry_loader.rs",
+      "line": 227,
+      "type": "line",
+      "content": "Unused parameter _arg in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/loader/provider_registry_loader.rs",
+      "line": 237,
+      "type": "line",
+      "content": "Unused parameter _priority in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/loader/provider_registry_loader.rs",
+      "line": 244,
+      "type": "line",
+      "content": "Unused parameter _name in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/loader/provider_registry_loader.rs",
+      "line": 251,
+      "type": "line",
+      "content": "Unused parameter _enabled in function new - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
