@@ -51,7 +51,7 @@ impl Block {
 }
 
 /// Builder for Block
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct BlockBuilder {
     /// Whether special handling is required
     pub requires_special_handling: bool,
@@ -59,6 +59,34 @@ pub struct BlockBuilder {
     pub is_air: bool,
     /// Whether this has block entity
     pub has_block_entity: bool,
+    /// Whether correct tool is required for drops
+    pub requires_correct_tool_for_drops: bool,
+    /// Block destroy time
+    pub destroy_time: f32,
+    /// Piston push reaction
+    pub push_reaction: Option<String>, // TODO: Use PistonBehavior enum
+    /// Block entity type
+    pub block_entity_type: Option<String>, // TODO: Use BlockEntityType enum
+    /// Java block state ID (for blocks that need specific IDs)
+    pub java_id: Option<i32>,
+    // Properties are stored but not used yet - would need property system
+    pub properties: Vec<String>,
+}
+
+impl Default for BlockBuilder {
+    fn default() -> Self {
+        Self {
+            requires_special_handling: false,
+            is_air: false,
+            has_block_entity: false,
+            requires_correct_tool_for_drops: false,
+            destroy_time: 0.0,
+            push_reaction: None,
+            block_entity_type: None,
+            java_id: None,
+            properties: Vec::new(),
+        }
+    }
 }
 
 impl BlockBuilder {
@@ -82,6 +110,55 @@ impl BlockBuilder {
     /// Set has block entity
     pub fn has_block_entity(mut self) -> Self {
         self.has_block_entity = true;
+        self
+    }
+
+    /// Set requires correct tool for drops
+    pub fn requires_correct_tool_for_drops(mut self) -> Self {
+        self.requires_correct_tool_for_drops = true;
+        self
+    }
+
+    /// Set destroy time (hardness)
+    pub fn destroy_time(mut self, time: f32) -> Self {
+        self.destroy_time = time;
+        self
+    }
+
+    /// Set piston push reaction
+    pub fn push_reaction(mut self, reaction: &str) -> Self {
+        self.push_reaction = Some(reaction.to_string());
+        self
+    }
+
+    /// Set block entity type
+    pub fn set_block_entity(mut self, entity_type: &str) -> Self {
+        self.block_entity_type = Some(entity_type.to_string());
+        self.has_block_entity = true;
+        self
+    }
+
+    /// Set Java block state ID
+    pub fn java_id(mut self, id: i32) -> Self {
+        self.java_id = Some(id);
+        self
+    }
+
+    /// Add boolean property (placeholder - properties not fully implemented)
+    pub fn boolean_state(mut self, _property: &str) -> Self {
+        // TODO: Implement property system
+        self
+    }
+
+    /// Add int property (placeholder - properties not fully implemented)
+    pub fn int_state(mut self, _property: &str) -> Self {
+        // TODO: Implement property system
+        self
+    }
+
+    /// Add enum property (placeholder - properties not fully implemented)
+    pub fn enum_state(mut self, _property: &str, _values: &[&str]) -> Self {
+        // TODO: Implement property system
         self
     }
 }
