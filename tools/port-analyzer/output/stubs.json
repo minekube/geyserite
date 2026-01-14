@@ -1,13 +1,13 @@
 {
-  "generated": "2026-01-14T11:12:18.484Z",
+  "generated": "2026-01-14T11:20:40.862Z",
   "stats": {
-    "total": 297,
+    "total": 298,
     "emptyBodies": 0,
-    "defaultReturns": 283,
+    "defaultReturns": 284,
     "panicUnimplemented": 14,
     "singleLineTrivial": 0,
     "highSeverity": 19,
-    "mediumSeverity": 32,
+    "mediumSeverity": 33,
     "lowSeverity": 246
   },
   "stubs": [
@@ -2233,6 +2233,15 @@
       "stubType": "default_return",
       "returnExpr": "true",
       "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/erosion/geyserbound_handshake_packet_handler.rs",
+      "line": 34,
+      "name": "is_active",
+      "signature": "pub fn is_active(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/translator/protocol/bedrock/command_request.rs",

@@ -9,6 +9,7 @@ pub mod geyser_resource_pack_manifest;
 pub mod manifest;
 pub mod option;
 pub mod resource_pack;
+pub mod resource_pack_holder;
 
 pub use codec::PackCodec;
 pub use geyser_resource_pack::{GeyserResourcePack, GeyserResourcePackBuilder, CHUNK_SIZE};
@@ -17,5 +18,6 @@ pub use manifest::{
     ManifestDependency, ManifestHeader, ManifestModule, ManifestSetting, ManifestSubpack,
     ManifestVersion, ResourcePackManifest,
 };
-pub use option::{GeyserPriorityOption, GeyserSubpackOption, GeyserUrlFallbackOption};
+pub use option::{GeyserPriorityOption, GeyserSubpackOption, GeyserUrlFallbackOption, OptionHolder};
 pub use resource_pack::{ResourcePack, ResourcePackBuilder};
+pub use resource_pack_holder::ResourcePackHolder;

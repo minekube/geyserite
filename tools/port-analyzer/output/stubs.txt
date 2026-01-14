@@ -1,22 +1,22 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-14T11:12:18.483Z
+Generated: 2026-01-14T11:20:40.861Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     297
+Total stub functions:     298
   - Empty bodies:         0
-  - Default returns:      283
+  - Default returns:      284
   - panic!/todo!:         14
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:                19
-  🟡 Medium:              32
+  🟡 Medium:              33
   🟢 Low:                 246
 
 ================================================================================
@@ -59,7 +59,7 @@ BY SEVERITY:
    L8834 fn serialize() → PANIC/TODO
 
 ================================================================================
-🟡 MEDIUM SEVERITY (32 stubs)
+🟡 MEDIUM SEVERITY (33 stubs)
 ================================================================================
 
 📁 crates/bedrock/nbtx/src/de.rs
@@ -108,6 +108,9 @@ BY SEVERITY:
    L 145 fn can_be_leashed() → RETURNS false
    L 303 fn can_be_leashed() → RETURNS false
    L 373 fn can_be_leashed() → RETURNS false
+
+📁 crates/geyserite-core/src/erosion/geyserbound_handshake_packet_handler.rs
+   L  34 fn is_active() → RETURNS false
 
 📁 crates/geyserite-core/src/inventory/player_inventory.rs
    L 190 fn should_confirm_container_close() → RETURNS false

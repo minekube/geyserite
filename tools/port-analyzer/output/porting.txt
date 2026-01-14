@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-14T11:12:18.478Z
+Generated: 2026-01-14T11:20:40.852Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   505 (80%)
-  - No Rust port found:   127
+  - With Rust port ref:   508 (80%)
+  - No Rust port found:   124
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,7 +219,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (127):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (124):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
@@ -264,7 +264,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - HorseVehicleComponent.java
      - NautilusVehicleComponent.java
   📁 core/src/main/java/org/geysermc/geyser/erosion/
-     - GeyserboundHandshakePacketHandler.java
      - UnixSocketClientListener.java
   📁 core/src/main/java/org/geysermc/geyser/event/type/
      - GeyserBedrockPingEventImpl.java
@@ -341,8 +340,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 core/src/main/java/org/geysermc/geyser/pack/
      - ResourcePackHolder.java
      - SkullResourcePackManager.java
-  📁 core/src/main/java/org/geysermc/geyser/pack/option/
-     - OptionHolder.java
   📁 core/src/main/java/org/geysermc/geyser/pack/path/
      - GeyserPathPackCodec.java
   📁 core/src/main/java/org/geysermc/geyser/pack/url/
@@ -362,7 +359,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 core/src/main/java/org/geysermc/geyser/registry/populator/
      - CustomBlockRegistryPopulator.java
      - DataComponentRegistryPopulator.java
-     - PacketRegistryPopulator.java
      - TagRegistryPopulator.java
   📁 core/src/main/java/org/geysermc/geyser/registry/type/
      - ItemMapping.java
@@ -408,7 +404,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - PluginMessageUtils.java
      - VersionCheckUtils.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (505):
+✅ JAVA FILES WITH RUST PORT REFERENCE (508):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -622,6 +618,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   GeyserBedrockPingEvent.java → crates/geyserite-core/src/event/connection.rs
   GeyserBooleanEntityProperty.java → crates/geyserite-core/src/entity/api/boolean_property.rs
   GeyserBootstrap.java → crates/geyserite-core/src/bootstrap.rs
+  GeyserboundHandshakePacketHandler.java → crates/geyserite-core/src/erosion/geyserbound_handshake_packet_handler.rs
   GeyserCameraFade.java → crates/geyserite-core/src/camera/fade.rs
   GeyserChunk.java → crates/geyserite-core/src/level/chunk/mod.rs
   GeyserChunkSection.java → crates/geyserite-core/src/level/chunk/section.rs
@@ -765,8 +762,10 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   Objective.java → crates/geyserite-core/src/scoreboard/objective.rs
   OcelotEntity.java → crates/geyserite-core/src/entity/remaining_animals.rs
   OffhandCommand.java → crates/geyserite-core/src/command/defaults/offhand.rs
+  OptionHolder.java → crates/geyserite-core/src/pack/option/option_holder.rs
   OtherCollision.java → crates/geyserite-core/src/translator/collision/block_collision.rs
   PackCodec.java → crates/geyserite-core/src/pack/codec.rs
+  PacketRegistryPopulator.java → crates/geyserite-core/src/registry/populator/packet_registry_populator.rs
   PacketTranslator.java → crates/geyserite-core/src/translator/protocol/packet_translator.rs
   PaintingEntity.java → crates/geyserite-core/src/entity/painting.rs
   PaintingType.java → crates/geyserite-core/src/level/painting_type.rs

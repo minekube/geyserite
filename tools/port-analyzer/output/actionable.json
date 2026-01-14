@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T11:12:18.477Z",
+  "generated": "2026-01-14T11:20:40.851Z",
   "stats": {
-    "total": 524,
-    "todos": 47,
+    "total": 530,
+    "todos": 51,
     "skips": 25,
-    "placeholders": 79,
+    "placeholders": 80,
     "incomplete": 1,
-    "underscoreArgs": 372,
-    "highSeverity": 67,
-    "mediumSeverity": 456,
+    "underscoreArgs": 373,
+    "highSeverity": 71,
+    "mediumSeverity": 458,
     "lowSeverity": 1
   },
   "items": [
@@ -2629,6 +2629,38 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/erosion/geyserbound_handshake_packet_handler.rs",
+      "line": 26,
+      "type": "line",
+      "content": "TODO: Implement handshake handling",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/erosion/geyserbound_handshake_packet_handler.rs",
+      "line": 39,
+      "type": "doc",
+      "content": "Placeholder for GeyserboundHandshakePacket",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/erosion/geyserbound_handshake_packet_handler.rs",
+      "line": 40,
+      "type": "doc",
+      "content": "TODO: Port from org.geysermc.erosion.packet.geyserbound.GeyserboundHandshakePacket",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/erosion/geyserbound_handshake_packet_handler.rs",
+      "line": 25,
+      "type": "line",
+      "content": "Unused parameter _packet in function handle_handshake - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/network/handler.rs",
       "line": 437,
       "type": "line",
@@ -3755,6 +3787,22 @@
       "content": "Unused parameter _input in function load - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/populator/packet_registry_populator.rs",
+      "line": 21,
+      "type": "line",
+      "content": "TODO: Register Java packet translators as they are ported",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/populator/packet_registry_populator.rs",
+      "line": 29,
+      "type": "line",
+      "content": "TODO: Register Bedrock packet translators as they are ported",
+      "category": "todo",
+      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/registry/populator/block.rs",

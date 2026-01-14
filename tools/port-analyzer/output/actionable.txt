@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T11:12:18.475Z
+Generated: 2026-01-14T11:20:40.849Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     524
-  - TODOs/FIXMEs:     47
+Total actionable:     530
+  - TODOs/FIXMEs:     51
   - Skips:            25
-  - Placeholders:     79
+  - Placeholders:     80
   - Incomplete:       1
-  - Unused args (_):  372
+  - Unused args (_):  373
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            67
-  🟡 Medium:          456
+  🔴 High:            71
+  🟡 Medium:          458
   🟢 Low:             1
 
 ================================================================================
-🔴 HIGH SEVERITY (67 items)
+🔴 HIGH SEVERITY (71 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -122,6 +122,10 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/entity/properties/property_type.rs
    L  31 [TODO      ] TODO: Implement when GeyserEntityPropertyManager is ported
 
+📁 crates/geyserite-core/src/erosion/geyserbound_handshake_packet_handler.rs
+   L  26 [TODO      ] TODO: Implement handshake handling
+   L  40 [TODO      ] TODO: Port from org.geysermc.erosion.packet.geyserbound.GeyserboundHandshakePacket
+
 📁 crates/geyserite-core/src/event/lifecycle/define_commands.rs
    L  13 [TODO      ] TODO: Import Command from geyserite_api when it's moved there
 
@@ -142,6 +146,10 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/pack/option/geyser_url_fallback_option.rs
    L  22 [TODO      ] TODO: Validate that pack.codec() is UrlPackCodec
+
+📁 crates/geyserite-core/src/registry/populator/packet_registry_populator.rs
+   L  21 [TODO      ] TODO: Register Java packet translators as they are ported
+   L  29 [TODO      ] TODO: Register Bedrock packet translators as they are ported
 
 📁 crates/geyserite-core/src/scoreboard/scoreboard_updater.rs
    L  65 [TODO      ] TODO: Blocked on WorldCache.scoreboard_session() - need per-session scoreboard state
@@ -183,7 +191,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (456 items)
+🟡 MEDIUM SEVERITY (458 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -654,6 +662,10 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/entity/throwable.rs
    L  27 [UNUSED_ARG] Unused parameter _session in function draw_tick - may indicate missing port
+
+📁 crates/geyserite-core/src/erosion/geyserbound_handshake_packet_handler.rs
+   L  39 [PLACEHOLDER] Placeholder for GeyserboundHandshakePacket
+   L  25 [UNUSED_ARG] Unused parameter _packet in function handle_handshake - may indicate missing port
 
 📁 crates/geyserite-core/src/event/connection.rs
    L  91 [PLACEHOLDER] Session ID (placeholder - would be actual connection in real impl)
