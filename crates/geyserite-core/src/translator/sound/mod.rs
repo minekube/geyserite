@@ -15,3 +15,7 @@
 //! - ignoreSneakingWhileHolding: whether interaction continues when player is holding something
 //!
 //! In Rust, these parameters are handled through the translator registration system.
+
+pub mod sound_interaction_translator;
+
+pub use sound_interaction_translator::SoundInteractionTranslator;
