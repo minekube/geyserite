@@ -8,11 +8,12 @@ pub mod block;
 pub mod chunk;
 pub mod firework_color;
 pub mod fluid;
+pub mod game_rule;
 pub mod java_dimension;
 pub mod jukebox_song;
 pub mod painting_type;
-pub mod game_rule;
 pub mod physics;
+pub mod world_manager;
 
 pub use bedrock_dimension::BedrockDimension;
 pub use block::{
@@ -27,3 +28,4 @@ pub use physics::{BoundingBox, CollisionManager};
 pub use firework_color::FireworkColor;
 pub use fluid::Fluid;
 pub use painting_type::PaintingType;
+pub use world_manager::{Difficulty, GameMode, WorldManager, WorldManagerExt};
