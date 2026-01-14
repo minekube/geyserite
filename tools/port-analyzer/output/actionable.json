@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T12:07:57.672Z",
+  "generated": "2026-01-14T12:11:12.053Z",
   "stats": {
-    "total": 594,
+    "total": 596,
     "todos": 90,
     "skips": 26,
-    "placeholders": 94,
+    "placeholders": 95,
     "incomplete": 1,
-    "underscoreArgs": 383,
-    "highSeverity": 110,
-    "mediumSeverity": 483,
+    "underscoreArgs": 384,
+    "highSeverity": 111,
+    "mediumSeverity": 484,
     "lowSeverity": 1
   },
   "items": [
@@ -699,6 +699,22 @@
       "content": "Does a little hack to make sure it isn't reading a key that it doesn't want to",
       "category": "todo",
       "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-standalone/src/geyser_standalone_logger.rs",
+      "line": 63,
+      "type": "line",
+      "content": "For now, we just track the flag but can't change tracing's level at runtime.",
+      "category": "placeholder",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-standalone/src/geyser_standalone_logger.rs",
+      "line": 89,
+      "type": "line",
+      "content": "Unused parameter _permission in function has_permission - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
     },
     {
       "file": "crates/bedrock-protocol-macros/src/lib.rs",

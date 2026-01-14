@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T12:07:57.679Z",
+  "generated": "2026-01-14T12:11:12.060Z",
   "stats": {
-    "total": 301,
+    "total": 302,
     "emptyBodies": 0,
-    "defaultReturns": 287,
+    "defaultReturns": 288,
     "panicUnimplemented": 14,
     "singleLineTrivial": 0,
     "highSeverity": 20,
     "mediumSeverity": 33,
-    "lowSeverity": 248
+    "lowSeverity": 249
   },
   "stubs": [
     {
@@ -163,6 +163,15 @@
       "stubType": "panic_unimplemented",
       "returnExpr": "unimplemented!()",
       "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-standalone/src/geyser_standalone_logger.rs",
+      "line": 80,
+      "name": "is_console",
+      "signature": "fn is_console(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
     },
     {
       "file": "crates/bedrock-protocol-rs/src/packet/take_item_entity.rs",

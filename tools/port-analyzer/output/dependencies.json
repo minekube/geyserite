@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-14T12:07:57.675Z",
+  "generated": "2026-01-14T12:11:12.056Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 527,
-    "readyToPort": 3,
+    "ported": 528,
+    "readyToPort": 2,
     "blocked": 102
   },
   "readyToPort": [
@@ -22,12 +22,6 @@
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/GeyserImpl.java"
       ]
-    },
-    {
-      "javaFile": "GeyserStandaloneLogger",
-      "javaPath": "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneLogger.java",
-      "priority": 0,
-      "importedBy": []
     }
   ],
   "blocked": [
@@ -818,23 +812,6 @@
       "unportedExternalDeps": [],
       "readyToPort": true,
       "priority": 1
-    },
-    {
-      "javaFile": "GeyserStandaloneLogger",
-      "javaPath": "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneLogger.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
-        "core/src/main/java/org/geysermc/geyser/GeyserLogger.java",
-        "core/src/main/java/org/geysermc/geyser/command/GeyserCommandSource.java",
-        "core/src/main/java/org/geysermc/geyser/text/ChatColor.java"
-      ],
-      "externalImports": [],
-      "importedBy": [],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 0
     },
     {
       "javaFile": "Items",
@@ -28157,6 +28134,23 @@
       "ported": true,
       "imports": [
         "core/src/main/java/org/geysermc/geyser/dump/BootstrapDumpInfo.java"
+      ],
+      "externalImports": [],
+      "importedBy": [],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 0
+    },
+    {
+      "javaFile": "GeyserStandaloneLogger",
+      "javaPath": "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneLogger.java",
+      "ported": true,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
+        "core/src/main/java/org/geysermc/geyser/GeyserLogger.java",
+        "core/src/main/java/org/geysermc/geyser/command/GeyserCommandSource.java",
+        "core/src/main/java/org/geysermc/geyser/text/ChatColor.java"
       ],
       "externalImports": [],
       "importedBy": [],

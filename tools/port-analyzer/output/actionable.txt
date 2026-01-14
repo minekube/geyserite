@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T12:07:57.670Z
+Generated: 2026-01-14T12:11:12.051Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     594
+Total actionable:     596
   - TODOs/FIXMEs:     90
   - Skips:            26
-  - Placeholders:     94
+  - Placeholders:     95
   - Incomplete:       1
-  - Unused args (_):  383
+  - Unused args (_):  384
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            110
-  🟡 Medium:          483
+  🔴 High:            111
+  🟡 Medium:          484
   🟢 Low:             1
 
 ================================================================================
-🔴 HIGH SEVERITY (110 items)
+🔴 HIGH SEVERITY (111 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -259,8 +259,11 @@ BY SEVERITY:
 📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
+📁 crates/geyserite-standalone/src/geyser_standalone_logger.rs
+   L  63 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
+
 ================================================================================
-🟡 MEDIUM SEVERITY (483 items)
+🟡 MEDIUM SEVERITY (484 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -1139,6 +1142,9 @@ BY SEVERITY:
 📁 crates/geyserite-protocol-java/src/registry.rs
    L 219 [SKIP      ] Use this to maintain correct packet ID ordering when skipping
    L 249 [SKIP      ] Use this to maintain correct packet ID ordering when skipping
+
+📁 crates/geyserite-standalone/src/geyser_standalone_logger.rs
+   L  89 [UNUSED_ARG] Unused parameter _permission in function has_permission - may indicate missing port
 
 ================================================================================
 🟢 LOW SEVERITY (1 items)

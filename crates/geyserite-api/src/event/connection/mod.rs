@@ -5,6 +5,8 @@
 
 pub mod connection_event;
 pub mod connection_request_event;
+pub mod geyser_bedrock_ping_event;
 
 pub use connection_event::*;
 pub use connection_request_event::*;
+pub use geyser_bedrock_ping_event::*;

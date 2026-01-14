@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-14T12:07:57.674Z",
+  "generated": "2026-01-14T12:11:12.055Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 527,
-    "javaFilesMissing": 105
+    "javaFilesPorted": 528,
+    "javaFilesMissing": 104
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1469,13 +1469,6 @@
     {
       "javaFile": "GeyserRemoteConfig",
       "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/GeyserRemoteConfig.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserStandaloneLogger",
-      "javaPath": "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneLogger.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -3872,6 +3865,13 @@
       "javaPath": "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneDumpInfo.java",
       "rustFile": "geyser_standalone_dump_info",
       "rustPath": "crates/geyserite-standalone/src/geyser_standalone_dump_info.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserStandaloneLogger",
+      "javaPath": "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneLogger.java",
+      "rustFile": "geyser_standalone_logger",
+      "rustPath": "crates/geyserite-standalone/src/geyser_standalone_logger.rs",
       "ported": true
     },
     {

@@ -1,23 +1,23 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-14T12:07:57.679Z
+Generated: 2026-01-14T12:11:12.059Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     301
+Total stub functions:     302
   - Empty bodies:         0
-  - Default returns:      287
+  - Default returns:      288
   - panic!/todo!:         14
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:                20
   🟡 Medium:              33
-  🟢 Low:                 248
+  🟢 Low:                 249
 
 ================================================================================
 🔴 HIGH SEVERITY (20 stubs)
@@ -141,7 +141,7 @@ BY SEVERITY:
    L 122 fn is_console() → RETURNS false
 
 ================================================================================
-🟢 LOW SEVERITY (248 stubs)
+🟢 LOW SEVERITY (249 stubs)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/src/packet/add_entity.rs
@@ -659,3 +659,6 @@ BY SEVERITY:
 
 📁 crates/geyserite-protocol-java/src/registry.rs
    L  22 fn serialize() → RETURNS true
+
+📁 crates/geyserite-standalone/src/geyser_standalone_logger.rs
+   L  80 fn is_console() → RETURNS true

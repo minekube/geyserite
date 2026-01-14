@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-14T12:07:57.673Z
+Generated: 2026-01-14T12:11:12.054Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   527 (83%)
-  - No Rust port found:   105
+  - With Rust port ref:   528 (84%)
+  - No Rust port found:   104
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,10 +219,8 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (105):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (104):
 ----------------------------------------
-  📁 bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/
-     - GeyserStandaloneLogger.java
   📁 core/src/main/java/org/geysermc/geyser/command/defaults/
      - DumpCommand.java
   📁 core/src/main/java/org/geysermc/geyser/command/standalone/
@@ -371,7 +369,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - PluginMessageUtils.java
      - VersionCheckUtils.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (527):
+✅ JAVA FILES WITH RUST PORT REFERENCE (528):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -654,6 +652,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   GeyserSmithingRecipe.java → crates/geyserite-core/src/inventory/recipe.rs
   GeyserStandaloneBootstrap.java → crates/geyserite-standalone/src/main.rs
   GeyserStandaloneDumpInfo.java → crates/geyserite-standalone/src/geyser_standalone_dump_info.rs
+  GeyserStandaloneLogger.java → crates/geyserite-standalone/src/geyser_standalone_logger.rs
   GeyserStonecutterData.java → crates/geyserite-core/src/inventory/recipe/geyser_stonecutter_data.rs
   GeyserStringEnumProperty.java → crates/geyserite-api/src/entity/property.rs
   GeyserSubpackOption.java → crates/geyserite-core/src/pack/option/geyser_subpack_option.rs
