@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-14T10:43:40.171Z
+Generated: 2026-01-14T10:45:44.819Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   496 (78%)
-  - No Rust port found:   136
+  - With Rust port ref:   497 (79%)
+  - No Rust port found:   135
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,7 +219,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (136):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (135):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
@@ -324,7 +324,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 core/src/main/java/org/geysermc/geyser/level/block/
      - Blocks.java
      - GeyserCustomBlockData.java
-     - GeyserMaterialInstance.java
      - GeyserNonVanillaCustomBlockData.java
   📁 core/src/main/java/org/geysermc/geyser/level/block/type/
      - CauldronBlock.java
@@ -418,7 +417,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - PluginMessageUtils.java
      - VersionCheckUtils.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (496):
+✅ JAVA FILES WITH RUST PORT REFERENCE (497):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -669,6 +668,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   GeyserLoadResourcePacksEvent.java → crates/geyserite-core/src/event/lifecycle/load_resource_packs.rs
   GeyserLocale.java → crates/geyserite-core/src/text/geyser_locale.rs
   GeyserMappingItem.java → crates/geyserite-core/src/registry/type/geyser_mapping_item.rs
+  GeyserMaterialInstance.java → crates/geyserite-core/src/level/block/geyser_material_instance.rs
   GeyserNonVanillaCustomItemData.java → crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs
   GeyserPingInfo.java → crates/geyserite-core/src/ping/info.rs
   GeyserPlayerEntity.java → crates/geyserite-core/src/entity/api/geyser_entity.rs

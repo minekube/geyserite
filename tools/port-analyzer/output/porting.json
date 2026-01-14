@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-14T10:43:40.172Z",
+  "generated": "2026-01-14T10:45:44.820Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 496,
-    "javaFilesMissing": 136
+    "javaFilesPorted": 497,
+    "javaFilesMissing": 135
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1504,13 +1504,6 @@
     {
       "javaFile": "GeyserLogger",
       "javaPath": "core/src/main/java/org/geysermc/geyser/GeyserLogger.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserMaterialInstance",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/GeyserMaterialInstance.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -3865,6 +3858,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/GeyserMappingItem.java",
       "rustFile": "geyser_mapping_item",
       "rustPath": "crates/geyserite-core/src/registry/type/geyser_mapping_item.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserMaterialInstance",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/GeyserMaterialInstance.java",
+      "rustFile": "geyser_material_instance",
+      "rustPath": "crates/geyserite-core/src/level/block/geyser_material_instance.rs",
       "ported": true
     },
     {
