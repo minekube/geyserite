@@ -31,6 +31,7 @@ pub mod settings_utils;
 pub mod sign;
 pub mod sound;
 pub mod statistics;
+pub mod throwing_bi_consumer;
 pub mod tri_state;
 pub mod file_utils;
 pub mod web;

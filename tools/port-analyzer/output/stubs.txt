@@ -1,26 +1,26 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-14T00:02:39.752Z
+Generated: 2026-01-14T10:43:40.176Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     295
+Total stub functions:     297
   - Empty bodies:         0
-  - Default returns:      281
+  - Default returns:      283
   - panic!/todo!:         14
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:                18
-  🟡 Medium:              31
+  🔴 High:                19
+  🟡 Medium:              32
   🟢 Low:                 246
 
 ================================================================================
-🔴 HIGH SEVERITY (18 stubs)
+🔴 HIGH SEVERITY (19 stubs)
 ================================================================================
 
 📁 crates/bedrock/addon/src/behavior/mod.rs
@@ -33,6 +33,9 @@ BY SEVERITY:
 
 📁 crates/bedrock/server/src/server/mod.rs
    L  30 fn accept() → PANIC/TODO
+
+📁 crates/geyserite-core/src/item/tooltip_options.rs
+   L  16 fn tooltip_display() → RETURNS None
 
 📁 crates/geyserite-core/src/level/block/geyser_java_block_state.rs
    L  60 fn pick_item() → RETURNS None
@@ -56,7 +59,7 @@ BY SEVERITY:
    L8834 fn serialize() → PANIC/TODO
 
 ================================================================================
-🟡 MEDIUM SEVERITY (31 stubs)
+🟡 MEDIUM SEVERITY (32 stubs)
 ================================================================================
 
 📁 crates/bedrock/nbtx/src/de.rs
@@ -112,6 +115,9 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/inventory/recipe.rs
    L 147 fn is_shaped() → RETURNS false
+
+📁 crates/geyserite-core/src/item/tooltip_options.rs
+   L  45 fn show_in_tooltip() → RETURNS false
 
 📁 crates/geyserite-core/src/item/types.rs
    L  82 fn ignore_damage() → RETURNS false

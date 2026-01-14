@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T00:02:39.744Z
+Generated: 2026-01-14T10:43:40.168Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     509
-  - TODOs/FIXMEs:     42
+Total actionable:     512
+  - TODOs/FIXMEs:     41
   - Skips:            25
-  - Placeholders:     74
+  - Placeholders:     76
   - Incomplete:       1
-  - Unused args (_):  367
+  - Unused args (_):  369
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            62
-  🟡 Medium:          446
+  🔴 High:            61
+  🟡 Medium:          450
   🟢 Low:             1
 
 ================================================================================
-🔴 HIGH SEVERITY (62 items)
+🔴 HIGH SEVERITY (61 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -85,9 +85,6 @@ BY SEVERITY:
 
 📁 crates/bedrock/nbtx/src/error.rs
    L  53 [TODO      ] TODO: std::io::Error does not implement Clone while the ProtoCodec error type requires it.
-
-📁 crates/geyserite-api/src/block/custom/custom_block_permutation.rs
-   L   6 [TODO      ] TODO: Port CustomBlockComponents
 
 📁 crates/geyserite-api/src/event/bedrock/session_disconnect_event.rs
    L  33 [TODO      ] # TODO
@@ -172,7 +169,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (446 items)
+🟡 MEDIUM SEVERITY (450 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -546,9 +543,6 @@ BY SEVERITY:
 📁 crates/bedrock/proto_core/src/lib.rs
    L   1 [PLACEHOLDER] Placeholder
 
-📁 crates/geyserite-api/src/block/custom/custom_block_permutation.rs
-   L   7 [PLACEHOLDER] Placeholder for CustomBlockComponents
-
 📁 crates/geyserite-api/src/event/bedrock/session_disconnect_event.rs
    L  34 [PLACEHOLDER] This is a temporary constructor until we properly handle connection trait objects
    L  59 [UNUSED_ARG] Unused parameter _reason in function disconnect - may indicate missing port
@@ -656,6 +650,12 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs
    L 218 [UNUSED_ARG] Unused parameter _custom_item_options in function custom_item_options - may indicate missing port
 
+📁 crates/geyserite-core/src/item/tooltip_options.rs
+   L   8 [PLACEHOLDER] Data component type placeholder
+   L  12 [PLACEHOLDER] Data components placeholder
+   L  36 [UNUSED_ARG] Unused parameter _component in function show_in_tooltip - may indicate missing port
+   L  45 [UNUSED_ARG] Unused parameter _component in function show_in_tooltip - may indicate missing port
+
 📁 crates/geyserite-core/src/level/block/geyser_java_block_state.rs
    L 144 [UNUSED_ARG] Unused parameter _pick_item in function pick_item - may indicate missing port
 
@@ -684,6 +684,9 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/registry/registries.rs
    L 134 [UNUSED_ARG] Unused parameter _java_id in function is_bundle_item - may indicate missing port
+
+📁 crates/geyserite-core/src/registry/type/geyser_bedrock_block.rs
+   L   8 [PLACEHOLDER] NBT tag placeholder
 
 📁 crates/geyserite-core/src/session/cache/lodestone_cache.rs
    L   6 [PLACEHOLDER] A temporary cache for lodestone information.

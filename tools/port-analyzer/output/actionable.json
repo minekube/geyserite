@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T00:02:39.746Z",
+  "generated": "2026-01-14T10:43:40.170Z",
   "stats": {
-    "total": 509,
-    "todos": 42,
+    "total": 512,
+    "todos": 41,
     "skips": 25,
-    "placeholders": 74,
+    "placeholders": 76,
     "incomplete": 1,
-    "underscoreArgs": 367,
-    "highSeverity": 62,
-    "mediumSeverity": 446,
+    "underscoreArgs": 369,
+    "highSeverity": 61,
+    "mediumSeverity": 450,
     "lowSeverity": 1
   },
   "items": [
@@ -786,22 +786,6 @@
       "type": "line",
       "content": "Unused parameter _message in function send_message - may indicate missing port",
       "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-api/src/block/custom/custom_block_permutation.rs",
-      "line": 6,
-      "type": "line",
-      "content": "TODO: Port CustomBlockComponents",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-api/src/block/custom/custom_block_permutation.rs",
-      "line": 7,
-      "type": "doc",
-      "content": "Placeholder for CustomBlockComponents",
-      "category": "placeholder",
       "severity": "medium"
     },
     {
@@ -3581,6 +3565,38 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/item/tooltip_options.rs",
+      "line": 8,
+      "type": "doc",
+      "content": "Data component type placeholder",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/tooltip_options.rs",
+      "line": 12,
+      "type": "doc",
+      "content": "Data components placeholder",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/tooltip_options.rs",
+      "line": 36,
+      "type": "line",
+      "content": "Unused parameter _component in function show_in_tooltip - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/tooltip_options.rs",
+      "line": 45,
+      "type": "line",
+      "content": "Unused parameter _component in function show_in_tooltip - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/inventory/item_stack.rs",
       "line": 26,
       "type": "doc",
@@ -3618,6 +3634,14 @@
       "type": "line",
       "content": "Unused parameter _args in function create - may indicate missing port",
       "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/geyser_bedrock_block.rs",
+      "line": 8,
+      "type": "doc",
+      "content": "NBT tag placeholder",
+      "category": "placeholder",
       "severity": "medium"
     },
     {

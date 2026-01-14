@@ -47,6 +47,7 @@ pub mod enderman;
 pub mod ender_eye;
 pub mod evoker_fangs;
 pub mod exp_orb;
+pub mod factory;
 pub mod fireball;
 pub mod falling_block;
 pub mod firework;

@@ -1,13 +1,13 @@
 {
-  "generated": "2026-01-14T00:02:39.752Z",
+  "generated": "2026-01-14T10:43:40.177Z",
   "stats": {
-    "total": 295,
+    "total": 297,
     "emptyBodies": 0,
-    "defaultReturns": 281,
+    "defaultReturns": 283,
     "panicUnimplemented": 14,
     "singleLineTrivial": 0,
-    "highSeverity": 18,
-    "mediumSeverity": 31,
+    "highSeverity": 19,
+    "mediumSeverity": 32,
     "lowSeverity": 246
   },
   "stubs": [
@@ -2368,6 +2368,24 @@
       "stubType": "default_return",
       "returnExpr": "true",
       "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/tooltip_options.rs",
+      "line": 16,
+      "name": "tooltip_display",
+      "signature": "pub fn tooltip_display(&self) -> Option<&TooltipDisplay>",
+      "stubType": "default_return",
+      "returnExpr": "None",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/tooltip_options.rs",
+      "line": 45,
+      "name": "show_in_tooltip",
+      "signature": "fn show_in_tooltip(&self, _component: &DataComponentType) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/inventory/inventory.rs",

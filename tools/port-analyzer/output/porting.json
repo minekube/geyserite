@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-14T00:02:39.748Z",
+  "generated": "2026-01-14T10:43:40.172Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 491,
-    "javaFilesMissing": 141
+    "javaFilesPorted": 496,
+    "javaFilesMissing": 136
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1355,13 +1355,6 @@
       "ported": false
     },
     {
-      "javaFile": "EntityFactory",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/factory/EntityFactory.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "EntityUtils",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/EntityUtils.java",
       "rustFile": null,
@@ -1397,13 +1390,6 @@
       "ported": false
     },
     {
-      "javaFile": "FishingRodItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/FishingRodItem.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "FlowerPotBlock",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/FlowerPotBlock.java",
       "rustFile": null,
@@ -1420,13 +1406,6 @@
     {
       "javaFile": "GeyserApi",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/GeyserApi.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserBedrockBlock",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/GeyserBedrockBlock.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -1511,13 +1490,6 @@
     {
       "javaFile": "GeyserExtensionManager",
       "javaPath": "core/src/main/java/org/geysermc/geyser/extension/GeyserExtensionManager.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserGeometryComponent",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/GeyserGeometryComponent.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -2083,13 +2055,6 @@
       "ported": false
     },
     {
-      "javaFile": "TooltipOptions",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/TooltipOptions.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "TrimRecipe",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/recipe/TrimRecipe.java",
       "rustFile": null,
@@ -2421,8 +2386,8 @@
     {
       "javaFile": "BedrockContainerSlot",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/BedrockContainerSlot.java",
-      "rustFile": "bedrock_container_slot",
-      "rustPath": "crates/geyserite-core/src/inventory/bedrock_container_slot.rs",
+      "rustFile": "slot",
+      "rustPath": "crates/geyserite-core/src/inventory/slot.rs",
       "ported": true
     },
     {
@@ -3350,6 +3315,13 @@
       "ported": true
     },
     {
+      "javaFile": "EntityFactory",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/factory/EntityFactory.java",
+      "rustFile": "factory",
+      "rustPath": "crates/geyserite-core/src/entity/factory.rs",
+      "ported": true
+    },
+    {
       "javaFile": "EntityMetadataTranslator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/entity/EntityMetadataTranslator.java",
       "rustFile": "metadata",
@@ -3483,6 +3455,13 @@
       "ported": true
     },
     {
+      "javaFile": "FishingRodItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/FishingRodItem.java",
+      "rustFile": "fishing_rod_item",
+      "rustPath": "crates/geyserite-core/src/item/type/fishing_rod_item.rs",
+      "ported": true
+    },
+    {
       "javaFile": "FloatProperty",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/FloatProperty.java",
       "rustFile": "float_property",
@@ -3599,6 +3578,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/attribute/GeyserAttributeType.java",
       "rustFile": "mod",
       "rustPath": "crates/geyserite-core/src/entity/attribute/mod.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserBedrockBlock",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/GeyserBedrockBlock.java",
+      "rustFile": "geyser_bedrock_block",
+      "rustPath": "crates/geyserite-core/src/registry/type/geyser_bedrock_block.rs",
       "ported": true
     },
     {
@@ -3802,6 +3788,13 @@
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserFloatEntityProperty.java",
       "rustFile": "property",
       "rustPath": "crates/geyserite-api/src/entity/property.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserGeometryComponent",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/GeyserGeometryComponent.java",
+      "rustFile": "geyser_geometry_component_ported",
+      "rustPath": "crates/geyserite-core/src/level/block/geyser_geometry_component_ported.rs",
       "ported": true
     },
     {
@@ -5144,8 +5137,8 @@
     {
       "javaFile": "SlotType",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/SlotType.java",
-      "rustFile": "slot_type",
-      "rustPath": "crates/geyserite-core/src/inventory/slot_type.rs",
+      "rustFile": "slot",
+      "rustPath": "crates/geyserite-core/src/inventory/slot.rs",
       "ported": true
     },
     {
@@ -5356,6 +5349,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/TNTEntity.java",
       "rustFile": "misc_entities",
       "rustPath": "crates/geyserite-core/src/entity/misc_entities.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "TooltipOptions",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/TooltipOptions.java",
+      "rustFile": "tooltip_options",
+      "rustPath": "crates/geyserite-core/src/item/tooltip_options.rs",
       "ported": true
     },
     {

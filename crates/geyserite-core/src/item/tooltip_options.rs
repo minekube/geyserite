@@ -1,0 +1,85 @@
+//! Tooltip display options
+//!
+//! Ported from: org/geysermc/geyser/item/TooltipOptions.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/item/TooltipOptions.java
+
+use std::collections::HashSet;
+
+/// Data component type placeholder
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct DataComponentType;
+
+/// Data components placeholder
+pub struct DataComponents;
+
+impl DataComponents {
+    pub fn tooltip_display(&self) -> Option<&TooltipDisplay> {
+        None
+    }
+}
+
+/// Tooltip display component
+pub struct TooltipDisplay {
+    pub hide_tooltip: bool,
+    pub hidden_components: HashSet<DataComponentType>,
+}
+
+/// Determines which components should be shown in item tooltips
+pub trait TooltipOptions {
+    fn show_in_tooltip(&self, component: &DataComponentType) -> bool;
+}
+
+/// Show all components in tooltip
+pub struct AllShown;
+
+impl TooltipOptions for AllShown {
+    fn show_in_tooltip(&self, _component: &DataComponentType) -> bool {
+        true
+    }
+}
+
+/// Hide all components in tooltip
+pub struct AllHidden;
+
+impl TooltipOptions for AllHidden {
+    fn show_in_tooltip(&self, _component: &DataComponentType) -> bool {
+        false
+    }
+}
+
+/// Show components except those in the hidden set
+pub struct CustomTooltip {
+    hidden: HashSet<DataComponentType>,
+}
+
+impl TooltipOptions for CustomTooltip {
+    fn show_in_tooltip(&self, component: &DataComponentType) -> bool {
+        !self.hidden.contains(component)
+    }
+}
+
+/// Create tooltip options from data components
+pub fn from_components(components: &DataComponents) -> Box<dyn TooltipOptions> {
+    // Check for TOOLTIP_DISPLAY component
+    if let Some(display) = components.tooltip_display() {
+        if display.hide_tooltip {
+            return Box::new(AllHidden);
+        } else if display.hidden_components.is_empty() {
+            return Box::new(AllShown);
+        } else {
+            return Box::new(CustomTooltip {
+                hidden: display.hidden_components.clone(),
+            });
+        }
+    }
+    Box::new(AllShown)
+}
+
+/// Check if tooltip should be hidden entirely
+pub fn hide_tooltip(components: &DataComponents) -> bool {
+    if let Some(display) = components.tooltip_display() {
+        display.hide_tooltip
+    } else {
+        false
+    }
+}

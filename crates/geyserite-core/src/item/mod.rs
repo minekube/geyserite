@@ -18,6 +18,7 @@ pub mod geyser_custom_item_options;
 pub mod geyser_non_vanilla_custom_item_data;
 pub mod hashing;
 pub mod rarity;
+pub mod tooltip_options;
 pub mod r#type;
 pub mod types;
 
