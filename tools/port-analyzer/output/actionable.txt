@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-12T22:09:40.448Z
+Generated: 2026-01-14T00:02:39.744Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     510
+Total actionable:     509
   - TODOs/FIXMEs:     42
   - Skips:            25
-  - Placeholders:     75
+  - Placeholders:     74
   - Incomplete:       1
   - Unused args (_):  367
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            62
-  🟡 Medium:          447
+  🟡 Medium:          446
   🟢 Low:             1
 
 ================================================================================
@@ -87,7 +87,7 @@ BY SEVERITY:
    L  53 [TODO      ] TODO: std::io::Error does not implement Clone while the ProtoCodec error type requires it.
 
 📁 crates/geyserite-api/src/block/custom/custom_block_permutation.rs
-   L   6 [TODO      ] TODO: Port CustomBlockComponents and BoxComponent
+   L   6 [TODO      ] TODO: Port CustomBlockComponents
 
 📁 crates/geyserite-api/src/event/bedrock/session_disconnect_event.rs
    L  33 [TODO      ] # TODO
@@ -172,7 +172,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (447 items)
+🟡 MEDIUM SEVERITY (446 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -548,7 +548,6 @@ BY SEVERITY:
 
 📁 crates/geyserite-api/src/block/custom/custom_block_permutation.rs
    L   7 [PLACEHOLDER] Placeholder for CustomBlockComponents
-   L  11 [PLACEHOLDER] Placeholder for BoxComponent
 
 📁 crates/geyserite-api/src/event/bedrock/session_disconnect_event.rs
    L  34 [PLACEHOLDER] This is a temporary constructor until we properly handle connection trait objects

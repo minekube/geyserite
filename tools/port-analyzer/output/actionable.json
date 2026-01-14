@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-12T22:09:40.449Z",
+  "generated": "2026-01-14T00:02:39.746Z",
   "stats": {
-    "total": 510,
+    "total": 509,
     "todos": 42,
     "skips": 25,
-    "placeholders": 75,
+    "placeholders": 74,
     "incomplete": 1,
     "underscoreArgs": 367,
     "highSeverity": 62,
-    "mediumSeverity": 447,
+    "mediumSeverity": 446,
     "lowSeverity": 1
   },
   "items": [
@@ -792,7 +792,7 @@
       "file": "crates/geyserite-api/src/block/custom/custom_block_permutation.rs",
       "line": 6,
       "type": "line",
-      "content": "TODO: Port CustomBlockComponents and BoxComponent",
+      "content": "TODO: Port CustomBlockComponents",
       "category": "todo",
       "severity": "high"
     },
@@ -801,14 +801,6 @@
       "line": 7,
       "type": "doc",
       "content": "Placeholder for CustomBlockComponents",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-api/src/block/custom/custom_block_permutation.rs",
-      "line": 11,
-      "type": "doc",
-      "content": "Placeholder for BoxComponent",
       "category": "placeholder",
       "severity": "medium"
     },

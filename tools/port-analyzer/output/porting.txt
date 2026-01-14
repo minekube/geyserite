@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-12T22:09:40.450Z
+Generated: 2026-01-14T00:02:39.747Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   490 (78%)
-  - No Rust port found:   142
+  - With Rust port ref:   491 (78%)
+  - No Rust port found:   141
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,14 +219,12 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (142):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (141):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
   📁 api/src/main/java/org/geysermc/geyser/api/block/custom/
      - NonVanillaCustomBlockData.java
-  📁 api/src/main/java/org/geysermc/geyser/api/block/custom/component/
-     - MaterialInstance.java
   📁 api/src/main/java/org/geysermc/geyser/api/event/bedrock/
      - SessionAcceptCodeOfConductEvent.java
   📁 api/src/main/java/org/geysermc/geyser/api/event/java/
@@ -329,8 +327,8 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - WorldManager.java
   📁 core/src/main/java/org/geysermc/geyser/level/block/
      - Blocks.java
-     - GeyserCustomBlockComponents.java
      - GeyserCustomBlockData.java
+     - GeyserGeometryComponent.java
      - GeyserMaterialInstance.java
      - GeyserNonVanillaCustomBlockData.java
   📁 core/src/main/java/org/geysermc/geyser/level/block/type/
@@ -426,7 +424,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - PluginMessageUtils.java
      - VersionCheckUtils.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (490):
+✅ JAVA FILES WITH RUST PORT REFERENCE (491):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -644,6 +642,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   GeyserCommandSource.java → crates/geyserite-core/src/command/source.rs
   GeyserConfig.java → crates/geyserite-core/src/config/mod.rs
   GeyserConnection.java → crates/geyserite-api/src/connection.rs
+  GeyserCustomBlockComponents.java → crates/geyserite-core/src/level/block/custom_block_components.rs
   GeyserCustomBlockState.java → crates/geyserite-core/src/block/custom/data.rs
   GeyserCustomItemData.java → crates/geyserite-core/src/item/geyser_custom_item_data.rs
   GeyserCustomItemOptions.java → crates/geyserite-core/src/item/geyser_custom_item_options.rs
@@ -662,7 +661,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   GeyserEventBus.java → crates/geyserite-core/src/event/mod.rs
   GeyserEventRegistrar.java → crates/geyserite-core/src/event/registrar.rs
   GeyserFloatEntityProperty.java → crates/geyserite-api/src/entity/property.rs
-  GeyserGeometryComponent.java → crates/geyserite-core/src/level/block/geyser_geometry_component.rs
   GeyserHolderSet.java → crates/geyserite-core/src/session/cache/tags/geyser_holder_set.rs
   GeyserImpl.java → crates/geyserite-core/src/geyser.rs
   GeyserInstrument.java → crates/geyserite-core/src/inventory/instrument.rs
@@ -755,6 +753,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   LoopbackUtil.java → crates/geyserite-core/src/util/loopback_util.rs
   MagmaCubeEntity.java → crates/geyserite-core/src/entity/slime.rs
   MappingsReader.java → crates/geyserite-core/src/registry/mappings/versions/mappings_reader.rs
+  MaterialInstance.java → crates/geyserite-api/src/block/custom/component/material_instance.rs
   MathUtils.java → crates/geyserite-core/src/util/math.rs
   MessageTranslator.java → crates/geyserite-core/src/translator/text.rs
   MetricsPlatform.java → crates/geyserite-core/src/util/metrics/platform.rs
