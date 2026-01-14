@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T12:40:27.097Z",
+  "generated": "2026-01-14T12:43:10.797Z",
   "stats": {
-    "total": 668,
+    "total": 692,
     "todos": 102,
     "skips": 26,
-    "placeholders": 138,
+    "placeholders": 151,
     "incomplete": 1,
-    "underscoreArgs": 401,
+    "underscoreArgs": 412,
     "highSeverity": 123,
-    "mediumSeverity": 544,
+    "mediumSeverity": 568,
     "lowSeverity": 1
   },
   "items": [
@@ -3009,6 +3009,198 @@
       "line": 473,
       "type": "line",
       "content": "Unused parameter _packet in function handle_player_initialized - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
+      "line": 107,
+      "type": "doc",
+      "content": "Placeholder for EventLoopGroup",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
+      "line": 119,
+      "type": "doc",
+      "content": "Placeholder for DefaultThreadFactory",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
+      "line": 128,
+      "type": "doc",
+      "content": "Placeholder for ChannelFactory",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
+      "line": 137,
+      "type": "doc",
+      "content": "Placeholder for LocalChannelWithRemoteAddress",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
+      "line": 148,
+      "type": "doc",
+      "content": "Placeholder for Bootstrap",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
+      "line": 155,
+      "type": "doc",
+      "content": "Placeholder for ChannelOption",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
+      "line": 160,
+      "type": "doc",
+      "content": "Placeholder for Channel",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
+      "line": 163,
+      "type": "doc",
+      "content": "Placeholder for MinecraftChannelInitializer",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
+      "line": 175,
+      "type": "doc",
+      "content": "Placeholder for MinecraftProtocol",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
+      "line": 178,
+      "type": "doc",
+      "content": "Placeholder for Executor",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
+      "line": 181,
+      "type": "doc",
+      "content": "Placeholder for PreferredDirectByteBufAllocator",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
+      "line": 193,
+      "type": "doc",
+      "content": "Placeholder for ByteBufAllocator",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
+      "line": 202,
+      "type": "doc",
+      "content": "Placeholder for NettyHelper",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
+      "line": 112,
+      "type": "line",
+      "content": "Unused parameter _factory in function new_default - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
+      "line": 116,
+      "type": "line",
+      "content": "Unused parameter _quiet_period_ms in function shutdown_gracefully - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
+      "line": 116,
+      "type": "line",
+      "content": "Unused parameter _timeout_ms in function shutdown_gracefully - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
+      "line": 123,
+      "type": "line",
+      "content": "Unused parameter _name in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
+      "line": 123,
+      "type": "line",
+      "content": "Unused parameter _daemon in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
+      "line": 152,
+      "type": "line",
+      "content": "Unused parameter _option in function set_option - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
+      "line": 152,
+      "type": "line",
+      "content": "Unused parameter _value in function set_option - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
+      "line": 167,
+      "type": "line",
+      "content": "Unused parameter _init_fn in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
+      "line": 167,
+      "type": "line",
+      "content": "Unused parameter _client in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
+      "line": 190,
+      "type": "line",
+      "content": "Unused parameter _allocator in function update_allocator - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
+      "line": 206,
+      "type": "line",
+      "content": "Unused parameter _channel in function initialize_haproxy_support - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },

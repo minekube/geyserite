@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T12:40:27.095Z
+Generated: 2026-01-14T12:43:10.795Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     668
+Total actionable:     692
   - TODOs/FIXMEs:     102
   - Skips:            26
-  - Placeholders:     138
+  - Placeholders:     151
   - Incomplete:       1
-  - Unused args (_):  401
+  - Unused args (_):  412
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            123
-  🟡 Medium:          544
+  🟡 Medium:          568
   🟢 Low:             1
 
 ================================================================================
@@ -291,7 +291,7 @@ BY SEVERITY:
    L  63 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (544 items)
+🟡 MEDIUM SEVERITY (568 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -885,6 +885,32 @@ BY SEVERITY:
    L 437 [UNUSED_ARG] Unused parameter _packet in function handle_client_handshake - may indicate missing port
    L 447 [UNUSED_ARG] Unused parameter _packet in function handle_player_auth_input - may indicate missing port
    L 473 [UNUSED_ARG] Unused parameter _packet in function handle_player_initialized - may indicate missing port
+
+📁 crates/geyserite-core/src/network/netty/local_session.rs
+   L 107 [PLACEHOLDER] Placeholder for EventLoopGroup
+   L 119 [PLACEHOLDER] Placeholder for DefaultThreadFactory
+   L 128 [PLACEHOLDER] Placeholder for ChannelFactory
+   L 137 [PLACEHOLDER] Placeholder for LocalChannelWithRemoteAddress
+   L 148 [PLACEHOLDER] Placeholder for Bootstrap
+   L 155 [PLACEHOLDER] Placeholder for ChannelOption
+   L 160 [PLACEHOLDER] Placeholder for Channel
+   L 163 [PLACEHOLDER] Placeholder for MinecraftChannelInitializer
+   L 175 [PLACEHOLDER] Placeholder for MinecraftProtocol
+   L 178 [PLACEHOLDER] Placeholder for Executor
+   L 181 [PLACEHOLDER] Placeholder for PreferredDirectByteBufAllocator
+   L 193 [PLACEHOLDER] Placeholder for ByteBufAllocator
+   L 202 [PLACEHOLDER] Placeholder for NettyHelper
+   L 112 [UNUSED_ARG] Unused parameter _factory in function new_default - may indicate missing port
+   L 116 [UNUSED_ARG] Unused parameter _quiet_period_ms in function shutdown_gracefully - may indicate missing port
+   L 116 [UNUSED_ARG] Unused parameter _timeout_ms in function shutdown_gracefully - may indicate missing port
+   L 123 [UNUSED_ARG] Unused parameter _name in function new - may indicate missing port
+   L 123 [UNUSED_ARG] Unused parameter _daemon in function new - may indicate missing port
+   L 152 [UNUSED_ARG] Unused parameter _option in function set_option - may indicate missing port
+   L 152 [UNUSED_ARG] Unused parameter _value in function set_option - may indicate missing port
+   L 167 [UNUSED_ARG] Unused parameter _init_fn in function new - may indicate missing port
+   L 167 [UNUSED_ARG] Unused parameter _client in function new - may indicate missing port
+   L 190 [UNUSED_ARG] Unused parameter _allocator in function update_allocator - may indicate missing port
+   L 206 [UNUSED_ARG] Unused parameter _channel in function initialize_haproxy_support - may indicate missing port
 
 📁 crates/geyserite-core/src/pack/path/geyser_path_pack_codec.rs
    L 125 [PLACEHOLDER] Placeholder for ResourcePack

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-14T12:40:27.099Z",
+  "generated": "2026-01-14T12:43:10.800Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 20,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 546,
-    "javaFilesMissing": 86
+    "javaFilesPorted": 548,
+    "javaFilesMissing": 84
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1414,13 +1414,6 @@
       "ported": false
     },
     {
-      "javaFile": "GeyserIntegratedPackUtil",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/util/GeyserIntegratedPackUtil.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "GeyserWorldManager",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/GeyserWorldManager.java",
       "rustFile": null,
@@ -1472,13 +1465,6 @@
     {
       "javaFile": "LightItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/LightItem.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "LocalSession",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/LocalSession.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -3598,6 +3584,13 @@
       "ported": true
     },
     {
+      "javaFile": "GeyserIntegratedPackUtil",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/util/GeyserIntegratedPackUtil.java",
+      "rustFile": "geyser_integrated_pack_util",
+      "rustPath": "crates/geyserite-core/src/util/geyser_integrated_pack_util.rs",
+      "ported": true
+    },
+    {
       "javaFile": "GeyserIntEntityProperty",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserIntEntityProperty.java",
       "rustFile": "property",
@@ -4288,6 +4281,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/LlamaEntity.java",
       "rustFile": "horse_entities",
       "rustPath": "crates/geyserite-core/src/entity/horse_entities.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "LocalSession",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/LocalSession.java",
+      "rustFile": "local_session",
+      "rustPath": "crates/geyserite-core/src/network/netty/local_session.rs",
       "ported": true
     },
     {

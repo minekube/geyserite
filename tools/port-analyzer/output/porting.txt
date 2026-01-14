@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-14T12:40:27.098Z
+Generated: 2026-01-14T12:43:10.799Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   546 (86%)
-  - No Rust port found:   86
+  - With Rust port ref:   548 (87%)
+  - No Rust port found:   84
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (20)
@@ -231,7 +231,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (86):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (84):
 ----------------------------------------
   📁 core/src/main/java/org/geysermc/geyser/command/defaults/
      - DumpCommand.java
@@ -302,8 +302,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - PistonBlock.java
   📁 core/src/main/java/org/geysermc/geyser/network/
      - GeyserBedrockPeer.java
-  📁 core/src/main/java/org/geysermc/geyser/network/netty/
-     - LocalSession.java
   📁 core/src/main/java/org/geysermc/geyser/network/netty/handler/
      - RakConnectionRequestHandler.java
      - RakGeyserRateLimiter.java
@@ -350,13 +348,12 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - SoundLevelEventTranslator.java
   📁 core/src/main/java/org/geysermc/geyser/util/
      - EntityUtils.java
-     - GeyserIntegratedPackUtil.java
      - ItemUtils.java
      - NewsHandler.java
      - PluginMessageUtils.java
      - VersionCheckUtils.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (546):
+✅ JAVA FILES WITH RUST PORT REFERENCE (548):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -615,6 +612,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   GeyserHolderSet.java → crates/geyserite-core/src/session/cache/tags/geyser_holder_set.rs
   GeyserImpl.java → crates/geyserite-core/src/geyser.rs
   GeyserInstrument.java → crates/geyserite-core/src/inventory/instrument.rs
+  GeyserIntegratedPackUtil.java → crates/geyserite-core/src/util/geyser_integrated_pack_util.rs
   GeyserIntEntityProperty.java → crates/geyserite-api/src/entity/property.rs
   GeyserItemStack.java → crates/geyserite-core/src/inventory/item_stack.rs
   GeyserJavaBlockState.java → crates/geyserite-core/src/level/block/geyser_java_block_state.rs
@@ -714,6 +712,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   ListRegistry.java → crates/geyserite-core/src/registry/list_registry.rs
   LivingEntity.java → crates/geyserite-core/src/entity/living.rs
   LlamaEntity.java → crates/geyserite-core/src/entity/horse_entities.rs
+  LocalSession.java → crates/geyserite-core/src/network/netty/local_session.rs
   LodestoneCache.java → crates/geyserite-core/src/session/cache/lodestone_cache.rs
   LoginEncryptionUtils.java → crates/geyserite-core/src/util/login_encryption.rs
   LoopbackUtil.java → crates/geyserite-core/src/util/loopback_util.rs
