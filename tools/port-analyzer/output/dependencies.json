@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-14T11:34:52.557Z",
+  "generated": "2026-01-14T11:38:28.250Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 516,
+    "ported": 517,
     "readyToPort": 3,
-    "blocked": 113
+    "blocked": 112
   },
   "readyToPort": [
     {
@@ -105,7 +105,6 @@
       "javaFile": "EntityDefinitions",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/EntityDefinitions.java",
       "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/TemperatureVariantAnimal.java",
         "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/CamelHuskEntity.java",
         "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/AbstractNautilusEntity.java",
         "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/ZombieNautilusEntity.java",
@@ -137,12 +136,6 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/GeyserLogger.java",
       "unportedDeps": [],
       "priority": 9
-    },
-    {
-      "javaFile": "TemperatureVariantAnimal",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/TemperatureVariantAnimal.java",
-      "unportedDeps": [],
-      "priority": 8
     },
     {
       "javaFile": "BlockEntityTranslator",
@@ -565,6 +558,12 @@
       "priority": 1
     },
     {
+      "javaFile": "ZombieNautilusEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/ZombieNautilusEntity.java",
+      "unportedDeps": [],
+      "priority": 1
+    },
+    {
       "javaFile": "BlockEntityRegistryLoader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/BlockEntityRegistryLoader.java",
       "unportedDeps": [
@@ -684,14 +683,6 @@
       "priority": 1
     },
     {
-      "javaFile": "ZombieNautilusEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/ZombieNautilusEntity.java",
-      "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/TemperatureVariantAnimal.java"
-      ],
-      "priority": 1
-    },
-    {
       "javaFile": "CrossbowItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/CrossbowItem.java",
       "unportedDeps": [],
@@ -787,6 +778,12 @@
     {
       "javaFile": "TagRegistryPopulator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/TagRegistryPopulator.java",
+      "unportedDeps": [],
+      "priority": 1
+    },
+    {
+      "javaFile": "FireworkRocketItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/FireworkRocketItem.java",
       "unportedDeps": [],
       "priority": 1
     }
@@ -1325,7 +1322,6 @@
         "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
       ],
       "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/TemperatureVariantAnimal.java",
         "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/CamelHuskEntity.java",
         "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/AbstractNautilusEntity.java",
         "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/ZombieNautilusEntity.java",
@@ -1663,47 +1659,6 @@
       "unportedExternalDeps": [],
       "readyToPort": false,
       "priority": 9
-    },
-    {
-      "javaFile": "TemperatureVariantAnimal",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/TemperatureVariantAnimal.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/entity/EntityDefinition.java",
-        "core/src/main/java/org/geysermc/geyser/entity/properties/type/EnumProperty.java",
-        "core/src/main/java/org/geysermc/geyser/impl/IdentifierImpl.java",
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
-        "core/src/main/java/org/geysermc/geyser/session/cache/RegistryCache.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
-          "upstream": "CloudburstMC/math",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/entity/EntityDefinitions.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/ChickenEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/CowEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/PigEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/ZombieNautilusEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/ThrowableEggEntity.java",
-        "core/src/main/java/org/geysermc/geyser/session/cache/RegistryCache.java",
-        "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistries.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
-          "upstream": "CloudburstMC/math",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 8
     },
     {
       "javaFile": "BlockEntityTranslator",
@@ -4981,6 +4936,41 @@
       "priority": 1
     },
     {
+      "javaFile": "ZombieNautilusEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/ZombieNautilusEntity.java",
+      "ported": false,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/entity/EntityDefinition.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/TemperatureVariantAnimal.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/VariantHolder.java",
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
+        "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistries.java",
+        "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistryKey.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
+          "upstream": "CloudburstMC/math",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/entity/EntityDefinitions.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [
+        {
+          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
+          "upstream": "CloudburstMC/math",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        }
+      ],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
       "javaFile": "BlockEntityRegistryLoader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/BlockEntityRegistryLoader.java",
       "ported": false,
@@ -5820,43 +5810,6 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/PotionContents.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
-      "javaFile": "ZombieNautilusEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/ZombieNautilusEntity.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/entity/EntityDefinition.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/TemperatureVariantAnimal.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/VariantHolder.java",
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
-        "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistries.java",
-        "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistryKey.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
-          "upstream": "CloudburstMC/math",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/entity/EntityDefinitions.java"
-      ],
-      "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/TemperatureVariantAnimal.java"
-      ],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
-          "upstream": "CloudburstMC/math",
-          "rustCrate": "bedrock-protocol-rs",
           "ported": false
         }
       ],
@@ -13003,6 +12956,40 @@
         "core/src/main/java/org/geysermc/geyser/pack/ResourcePackHolder.java",
         "core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java",
         "api/src/main/java/org/geysermc/geyser/api/pack/option/SubpackOption.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 8
+    },
+    {
+      "javaFile": "TemperatureVariantAnimal",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/TemperatureVariantAnimal.java",
+      "ported": true,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/entity/EntityDefinition.java",
+        "core/src/main/java/org/geysermc/geyser/entity/properties/type/EnumProperty.java",
+        "core/src/main/java/org/geysermc/geyser/impl/IdentifierImpl.java",
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
+        "core/src/main/java/org/geysermc/geyser/session/cache/RegistryCache.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
+          "upstream": "CloudburstMC/math",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/entity/EntityDefinitions.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/ChickenEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/CowEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/PigEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/ZombieNautilusEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/ThrowableEggEntity.java",
+        "core/src/main/java/org/geysermc/geyser/session/cache/RegistryCache.java",
+        "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistries.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],

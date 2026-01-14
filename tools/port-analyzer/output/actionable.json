@@ -1,13 +1,13 @@
 {
-  "generated": "2026-01-14T11:34:52.554Z",
+  "generated": "2026-01-14T11:38:28.247Z",
   "stats": {
-    "total": 580,
-    "todos": 81,
+    "total": 582,
+    "todos": 83,
     "skips": 25,
     "placeholders": 94,
     "incomplete": 1,
     "underscoreArgs": 379,
-    "highSeverity": 101,
+    "highSeverity": 103,
     "mediumSeverity": 478,
     "lowSeverity": 1
   },
@@ -2683,6 +2683,22 @@
       "content": "Unused parameter _session in function tick - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/type/living/animal/temperature_variant_animal.rs",
+      "line": 80,
+      "type": "line",
+      "content": "TODO: Apply property to property manager",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/type/living/animal/temperature_variant_animal.rs",
+      "line": 81,
+      "type": "line",
+      "content": "TODO: Update Bedrock entity properties",
+      "category": "todo",
+      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/entity/properties/property_type.rs",

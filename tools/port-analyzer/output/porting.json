@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-14T11:34:52.556Z",
+  "generated": "2026-01-14T11:38:28.249Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 516,
-    "javaFilesMissing": 116
+    "javaFilesPorted": 517,
+    "javaFilesMissing": 115
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1910,13 +1910,6 @@
     {
       "javaFile": "TeleportCache",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/TeleportCache.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "TemperatureVariantAnimal",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/TemperatureVariantAnimal.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -5286,6 +5279,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/Team.java",
       "rustFile": "team",
       "rustPath": "crates/geyserite-core/src/scoreboard/team.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "TemperatureVariantAnimal",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/TemperatureVariantAnimal.java",
+      "rustFile": "temperature_variant_animal",
+      "rustPath": "crates/geyserite-core/src/entity/type/living/animal/temperature_variant_animal.rs",
       "ported": true
     },
     {

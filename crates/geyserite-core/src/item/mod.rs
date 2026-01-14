@@ -11,6 +11,7 @@
 pub mod builder;
 pub mod custom;
 pub mod custom_mapping_data;
+pub mod enchantment;
 pub mod enchantment_component;
 pub mod exception;
 pub mod geyser_custom_item_data;
@@ -28,6 +29,7 @@ pub use custom::{
     CustomRenderOffsets, HandOffsets, RenderOffset,
 };
 pub use custom_mapping_data::GeyserCustomMappingData;
+pub use enchantment::Enchantment;
 pub use enchantment_component::EnchantmentComponent;
 pub use exception::InvalidCustomMappingsFileException;
 pub use geyser_custom_item_data::GeyserCustomItemData;

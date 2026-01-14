@@ -1,15 +1,15 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T11:34:52.553Z
+Generated: 2026-01-14T11:38:28.246Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     580
-  - TODOs/FIXMEs:     81
+Total actionable:     582
+  - TODOs/FIXMEs:     83
   - Skips:            25
   - Placeholders:     94
   - Incomplete:       1
@@ -17,12 +17,12 @@ Total actionable:     580
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            101
+  🔴 High:            103
   🟡 Medium:          478
   🟢 Low:             1
 
 ================================================================================
-🔴 HIGH SEVERITY (101 items)
+🔴 HIGH SEVERITY (103 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -121,6 +121,10 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/entity/properties/property_type.rs
    L  31 [TODO      ] TODO: Implement when GeyserEntityPropertyManager is ported
+
+📁 crates/geyserite-core/src/entity/type/living/animal/temperature_variant_animal.rs
+   L  80 [TODO      ] TODO: Apply property to property manager
+   L  81 [TODO      ] TODO: Update Bedrock entity properties
 
 📁 crates/geyserite-core/src/erosion/geyserbound_handshake_packet_handler.rs
    L  26 [TODO      ] TODO: Implement handshake handling
