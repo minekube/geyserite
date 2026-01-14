@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-14T14:18:18.129Z",
+  "generated": "2026-01-14T14:19:40.351Z",
   "stats": {
     "total": 749,
     "todos": 109,
@@ -4806,7 +4806,7 @@
     },
     {
       "file": "crates/geyserite-core/src/item/r#type/mod.rs",
-      "line": 52,
+      "line": 54,
       "type": "line",
       "content": "Forward BannerItem (placeholder - needs to be ported)",
       "category": "placeholder",
