@@ -16,6 +16,7 @@ pub mod chat_decoration;
 pub mod geyser_locale;
 pub mod legacy_hover;
 pub mod minecraft_locale;
+pub mod minecraft_translation_registry;
 
 pub use asterisk::{
     censor_if_sensitive, is_sensitive_ip, set_show_sensitive, show_sensitive,
@@ -30,3 +31,4 @@ pub use chat_decoration::{ChatDecoration, ChatParameter, ChatTypeDecoration};
 pub use geyser_locale::GeyserLocale;
 pub use legacy_hover::{DummyLegacyHoverEventSerializer, ShowEntity, ShowItem};
 pub use minecraft_locale::MinecraftLocale;
+pub use minecraft_translation_registry::MinecraftTranslationRegistry;
