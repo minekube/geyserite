@@ -34,6 +34,7 @@ pub mod statistics;
 pub mod throwing_bi_consumer;
 pub mod tri_state;
 pub mod file_utils;
+pub mod geyser_integrated_pack_util;
 pub mod web;
 
 pub use attribute::{calculate_value as calculate_attribute_value, Attribute, AttributeModifier, ModifierOperation};
@@ -67,3 +68,4 @@ pub use block_utils::{BlockPos, Direction, get_clean_identifier, get_block_posit
 pub use cpu_utils::try_get_processor_name;
 pub use web::{FormData, RemotePackMetadata, SrvRecord, WebError, WebResult, get_user_agent, url_encode};
 pub use file_utils::{FileError, load_json, load_json_file, write_json, read_to_string, read_to_bytes, ensure_dir};
+pub use geyser_integrated_pack_util::{GeyserIntegratedPackUtil, INTEGRATED_PACK_UUID, OPTIONAL_PACK_UUID};

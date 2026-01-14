@@ -20,6 +20,7 @@ pub mod downstream;
 pub mod handler;
 pub mod java_config_handler;
 pub mod java_handler;
+pub mod netty;
 pub mod protocol;
 pub mod remote_server;
 pub mod server;

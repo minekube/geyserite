@@ -1,23 +1,23 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-14T12:37:47.550Z
+Generated: 2026-01-14T12:40:27.103Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     329
+Total stub functions:     330
   - Empty bodies:         0
-  - Default returns:      310
+  - Default returns:      311
   - panic!/todo!:         19
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:                37
   🟡 Medium:              38
-  🟢 Low:                 254
+  🟢 Low:                 255
 
 ================================================================================
 🔴 HIGH SEVERITY (37 stubs)
@@ -181,7 +181,7 @@ BY SEVERITY:
    L 122 fn is_console() → RETURNS false
 
 ================================================================================
-🟢 LOW SEVERITY (254 stubs)
+🟢 LOW SEVERITY (255 stubs)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/src/packet/add_entity.rs
@@ -603,6 +603,9 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/config/mod.rs
    L 107 fn default_true() → RETURNS true
+
+📁 crates/geyserite-core/src/configuration/geyser_plugin_config.rs
+   L  28 fn address() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/animal.rs
    L 247 fn is_living_entity() → RETURNS true

@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T12:37:47.538Z
+Generated: 2026-01-14T12:40:27.095Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     667
+Total actionable:     668
   - TODOs/FIXMEs:     102
   - Skips:            26
-  - Placeholders:     137
+  - Placeholders:     138
   - Incomplete:       1
   - Unused args (_):  401
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            123
-  🟡 Medium:          543
+  🟡 Medium:          544
   🟢 Low:             1
 
 ================================================================================
@@ -291,7 +291,7 @@ BY SEVERITY:
    L  63 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (543 items)
+🟡 MEDIUM SEVERITY (544 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -797,6 +797,9 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/event/lifecycle/define_commands.rs
    L  54 [UNUSED_ARG] Unused parameter _command in function register - may indicate missing port
+
+📁 crates/geyserite-core/src/event/r#type/geyser_define_resource_packs_event_impl.rs
+   L 166 [PLACEHOLDER] Placeholder for ResourcePackOptionType
 
 📁 crates/geyserite-core/src/event/registrar.rs
    L  39 [PLACEHOLDER] For now, this is a stub

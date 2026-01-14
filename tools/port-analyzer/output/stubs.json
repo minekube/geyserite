@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T12:37:47.551Z",
+  "generated": "2026-01-14T12:40:27.104Z",
   "stats": {
-    "total": 329,
+    "total": 330,
     "emptyBodies": 0,
-    "defaultReturns": 310,
+    "defaultReturns": 311,
     "panicUnimplemented": 19,
     "singleLineTrivial": 0,
     "highSeverity": 37,
     "mediumSeverity": 38,
-    "lowSeverity": 254
+    "lowSeverity": 255
   },
   "stubs": [
     {
@@ -1881,6 +1881,15 @@
       "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
       "stubType": "default_return",
       "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/configuration/geyser_plugin_config.rs",
+      "line": 28,
+      "name": "address",
+      "signature": "fn address(&self) -> &str;  /// Sets the address of the Java server fn set_address(&mut self, ad",
+      "stubType": "default_return",
+      "returnExpr": "true",
       "severity": "low"
     },
     {

@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T12:37:47.540Z",
+  "generated": "2026-01-14T12:40:27.097Z",
   "stats": {
-    "total": 667,
+    "total": 668,
     "todos": 102,
     "skips": 26,
-    "placeholders": 137,
+    "placeholders": 138,
     "incomplete": 1,
     "underscoreArgs": 401,
     "highSeverity": 123,
-    "mediumSeverity": 543,
+    "mediumSeverity": 544,
     "lowSeverity": 1
   },
   "items": [
@@ -5162,6 +5162,14 @@
       "type": "line",
       "content": "Unused parameter _command in function register - may indicate missing port",
       "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/event/r#type/geyser_define_resource_packs_event_impl.rs",
+      "line": 166,
+      "type": "doc",
+      "content": "Placeholder for ResourcePackOptionType",
+      "category": "placeholder",
       "severity": "medium"
     },
     {
