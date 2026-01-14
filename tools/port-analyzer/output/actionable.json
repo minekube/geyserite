@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T12:22:09.679Z",
+  "generated": "2026-01-14T12:31:28.936Z",
   "stats": {
-    "total": 616,
-    "todos": 98,
+    "total": 666,
+    "todos": 102,
     "skips": 26,
-    "placeholders": 106,
+    "placeholders": 136,
     "incomplete": 1,
-    "underscoreArgs": 385,
-    "highSeverity": 119,
-    "mediumSeverity": 496,
+    "underscoreArgs": 401,
+    "highSeverity": 123,
+    "mediumSeverity": 542,
     "lowSeverity": 1
   },
   "items": [
@@ -2757,6 +2757,110 @@
       "severity": "high"
     },
     {
+      "file": "crates/geyserite-core/src/entity/properties/geyser_entity_properties.rs",
+      "line": 67,
+      "type": "line",
+      "content": "TODO: Check if registries are frozen",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/properties/geyser_entity_properties.rs",
+      "line": 168,
+      "type": "doc",
+      "content": "Placeholder for PropertyType",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/properties/geyser_entity_properties.rs",
+      "line": 182,
+      "type": "doc",
+      "content": "Placeholder for NbtMap",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/properties/geyser_entity_properties.rs",
+      "line": 186,
+      "type": "doc",
+      "content": "Placeholder for NbtMapBuilder",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/properties/geyser_entity_properties.rs",
+      "line": 194,
+      "type": "line",
+      "content": "Unused parameter _key in function put_list - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/properties/geyser_entity_properties.rs",
+      "line": 194,
+      "type": "line",
+      "content": "Unused parameter _value in function put_list - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/properties/geyser_entity_properties.rs",
+      "line": 195,
+      "type": "line",
+      "content": "Unused parameter _key in function put_string - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/properties/geyser_entity_properties.rs",
+      "line": 195,
+      "type": "line",
+      "content": "Unused parameter _value in function put_string - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/properties/geyser_entity_property_manager.rs",
+      "line": 118,
+      "type": "doc",
+      "content": "Placeholder for PropertyType",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/properties/geyser_entity_property_manager.rs",
+      "line": 121,
+      "type": "doc",
+      "content": "Placeholder for IntEntityProperty",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/properties/geyser_entity_property_manager.rs",
+      "line": 125,
+      "type": "doc",
+      "content": "Placeholder for FloatEntityProperty",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/properties/geyser_entity_property_manager.rs",
+      "line": 129,
+      "type": "doc",
+      "content": "Placeholder for EntityProperty enum",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/properties/geyser_entity_property_manager.rs",
+      "line": 135,
+      "type": "doc",
+      "content": "Placeholder for NbtMap",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/entity/properties/property_type.rs",
       "line": 28,
       "type": "doc",
@@ -4029,6 +4133,142 @@
       "severity": "high"
     },
     {
+      "file": "crates/geyserite-core/src/item/potion_item.rs",
+      "line": 66,
+      "type": "line",
+      "content": "TODO: Log unknown potion",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/potion_item.rs",
+      "line": 99,
+      "type": "line",
+      "content": "TODO: Set potion contents component",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/potion_item.rs",
+      "line": 114,
+      "type": "doc",
+      "content": "Placeholder for Item",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/potion_item.rs",
+      "line": 144,
+      "type": "doc",
+      "content": "Placeholder for ItemBuilder",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/potion_item.rs",
+      "line": 147,
+      "type": "doc",
+      "content": "Placeholder for DataComponents",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/potion_item.rs",
+      "line": 156,
+      "type": "doc",
+      "content": "Placeholder for PotionContents",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/potion_item.rs",
+      "line": 165,
+      "type": "doc",
+      "content": "Placeholder for CustomItemTranslator",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/potion_item.rs",
+      "line": 177,
+      "type": "doc",
+      "content": "Placeholder for ItemMapping",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/potion_item.rs",
+      "line": 186,
+      "type": "doc",
+      "content": "Placeholder for ItemMappings",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/potion_item.rs",
+      "line": 189,
+      "type": "doc",
+      "content": "Placeholder for ItemDefinition",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/potion_item.rs",
+      "line": 193,
+      "type": "doc",
+      "content": "Placeholder for ItemData",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/potion_item.rs",
+      "line": 202,
+      "type": "doc",
+      "content": "Placeholder for ItemDataBuilder",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/potion_item.rs",
+      "line": 118,
+      "type": "line",
+      "content": "Unused parameter _java_identifier in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/potion_item.rs",
+      "line": 118,
+      "type": "line",
+      "content": "Unused parameter _builder in function new - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/potion_item.rs",
+      "line": 210,
+      "type": "line",
+      "content": "Unused parameter _definition in function definition - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/potion_item.rs",
+      "line": 214,
+      "type": "line",
+      "content": "Unused parameter _damage in function damage - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/potion_item.rs",
+      "line": 218,
+      "type": "line",
+      "content": "Unused parameter _count in function count - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
       "line": 218,
       "type": "line",
@@ -4099,6 +4339,86 @@
       "content": "Next state ID (used for click plan hack)",
       "category": "todo",
       "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/merchant_container.rs",
+      "line": 111,
+      "type": "line",
+      "content": "TODO: Implement metadata update",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/merchant_container.rs",
+      "line": 130,
+      "type": "doc",
+      "content": "Placeholder for Entity",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/merchant_container.rs",
+      "line": 133,
+      "type": "doc",
+      "content": "Placeholder for VillagerTrade",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/merchant_container.rs",
+      "line": 146,
+      "type": "doc",
+      "content": "Placeholder for Item",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/merchant_container.rs",
+      "line": 149,
+      "type": "doc",
+      "content": "Placeholder for ClientboundMerchantOffersPacket",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/merchant_container.rs",
+      "line": 152,
+      "type": "doc",
+      "content": "Placeholder for ContainerType",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/merchant_container.rs",
+      "line": 155,
+      "type": "doc",
+      "content": "Placeholder for Container",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/merchant_container.rs",
+      "line": 169,
+      "type": "line",
+      "content": "Unused parameter _slot in function set_item - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/merchant_container.rs",
+      "line": 169,
+      "type": "line",
+      "content": "Unused parameter _item in function set_item - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/merchant_container.rs",
+      "line": 169,
+      "type": "line",
+      "content": "Unused parameter _session in function set_item - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/registry/provider/provider_supplier.rs",
@@ -4586,6 +4906,86 @@
       "type": "line",
       "content": "Replace {0}, {1}, etc. style placeholders",
       "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/text/chat_decoration.rs",
+      "line": 145,
+      "type": "doc",
+      "content": "Placeholder for ChatType",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/text/chat_decoration.rs",
+      "line": 156,
+      "type": "doc",
+      "content": "Placeholder for RegistryEntryContext",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/text/chat_decoration.rs",
+      "line": 165,
+      "type": "doc",
+      "content": "Placeholder for NbtMap",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/text/chat_decoration.rs",
+      "line": 182,
+      "type": "doc",
+      "content": "Placeholder for NbtValue",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/text/chat_decoration.rs",
+      "line": 191,
+      "type": "doc",
+      "content": "Placeholder for Style",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/text/chat_decoration.rs",
+      "line": 195,
+      "type": "doc",
+      "content": "Placeholder for MessageTranslator",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/text/chat_decoration.rs",
+      "line": 169,
+      "type": "line",
+      "content": "Unused parameter _key in function get_compound - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/text/chat_decoration.rs",
+      "line": 173,
+      "type": "line",
+      "content": "Unused parameter _key in function get_string - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/text/chat_decoration.rs",
+      "line": 177,
+      "type": "line",
+      "content": "Unused parameter _key in function get_list - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/text/chat_decoration.rs",
+      "line": 199,
+      "type": "line",
+      "content": "Unused parameter _tag in function get_style_from_nbt_map - may indicate missing port",
+      "category": "underscore_arg",
       "severity": "medium"
     },
     {

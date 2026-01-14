@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T12:22:09.687Z",
+  "generated": "2026-01-14T12:31:28.945Z",
   "stats": {
-    "total": 312,
+    "total": 329,
     "emptyBodies": 0,
-    "defaultReturns": 296,
-    "panicUnimplemented": 16,
+    "defaultReturns": 310,
+    "panicUnimplemented": 19,
     "singleLineTrivial": 0,
-    "highSeverity": 28,
-    "mediumSeverity": 35,
-    "lowSeverity": 249
+    "highSeverity": 37,
+    "mediumSeverity": 38,
+    "lowSeverity": 254
   },
   "stubs": [
     {
@@ -2460,6 +2460,78 @@
       "severity": "low"
     },
     {
+      "file": "crates/geyserite-core/src/item/potion_item.rs",
+      "line": 109,
+      "name": "ignore_damage",
+      "signature": "pub fn ignore_damage(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/potion_item.rs",
+      "line": 151,
+      "name": "get_potion_contents",
+      "signature": "pub fn get_potion_contents(&self) -> Option<&PotionContents>",
+      "stubType": "default_return",
+      "returnExpr": "None",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/potion_item.rs",
+      "line": 160,
+      "name": "potion_id",
+      "signature": "pub fn potion_id(&self) -> i32",
+      "stubType": "default_return",
+      "returnExpr": "0",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/potion_item.rs",
+      "line": 169,
+      "name": "get_custom_item",
+      "signature": "pub fn get_custom_item( _components: Option<&DataComponents>, _mapping: &ItemMapping, ) -> Optio",
+      "stubType": "default_return",
+      "returnExpr": "None",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/potion_item.rs",
+      "line": 197,
+      "name": "damage",
+      "signature": "pub fn damage(&self) -> i32",
+      "stubType": "default_return",
+      "returnExpr": "0",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/potion_item.rs",
+      "line": 210,
+      "name": "definition",
+      "signature": "pub fn definition(self, _definition: ItemDefinition) -> Self",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/potion_item.rs",
+      "line": 214,
+      "name": "damage",
+      "signature": "pub fn damage(self, _damage: i32) -> Self",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/potion_item.rs",
+      "line": 218,
+      "name": "count",
+      "signature": "pub fn count(self, _count: i32) -> Self",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
       "file": "crates/geyserite-core/src/item/tooltip_options.rs",
       "line": 16,
       "name": "tooltip_display",
@@ -2502,6 +2574,24 @@
       "signature": "fn is_shaped(&self) -> bool",
       "stubType": "default_return",
       "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/merchant_container.rs",
+      "line": 137,
+      "name": "result",
+      "signature": "pub fn result(&self) -> &Item",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "todo!()",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/inventory/merchant_container.rs",
+      "line": 141,
+      "name": "xp",
+      "signature": "pub fn xp(&self) -> i32",
+      "stubType": "default_return",
+      "returnExpr": "0",
       "severity": "medium"
     },
     {
@@ -2745,6 +2835,69 @@
       "signature": "pub fn serialize_show_entity(&self, _input: &ShowEntity) -> String",
       "stubType": "default_return",
       "returnExpr": "String::new()",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/text/chat_decoration.rs",
+      "line": 108,
+      "name": "style",
+      "signature": "fn style(&self) -> &NbtMap",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "panic!(\"ChatDecoration::style()",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/text/chat_decoration.rs",
+      "line": 113,
+      "name": "as_any",
+      "signature": "fn as_any(&self) -> &dyn std::any::Any",
+      "stubType": "default_return",
+      "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/text/chat_decoration.rs",
+      "line": 160,
+      "name": "data",
+      "signature": "pub fn data(&self) -> &NbtMap",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "todo!()",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/text/chat_decoration.rs",
+      "line": 169,
+      "name": "get_compound",
+      "signature": "pub fn get_compound(&self, _key: &str) -> Option<&NbtMap>",
+      "stubType": "default_return",
+      "returnExpr": "None",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/text/chat_decoration.rs",
+      "line": 173,
+      "name": "get_string",
+      "signature": "pub fn get_string(&self, _key: &str) -> Option<String>",
+      "stubType": "default_return",
+      "returnExpr": "None",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/text/chat_decoration.rs",
+      "line": 177,
+      "name": "get_list",
+      "signature": "pub fn get_list(&self, _key: &str) -> Option<Vec<NbtValue>>",
+      "stubType": "default_return",
+      "returnExpr": "None",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/text/chat_decoration.rs",
+      "line": 186,
+      "name": "as_string",
+      "signature": "pub fn as_string(&self) -> Option<&str>",
+      "stubType": "default_return",
+      "returnExpr": "None",
       "severity": "high"
     },
     {

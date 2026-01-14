@@ -1,26 +1,26 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-14T12:22:09.686Z
+Generated: 2026-01-14T12:31:28.943Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     312
+Total stub functions:     329
   - Empty bodies:         0
-  - Default returns:      296
-  - panic!/todo!:         16
+  - Default returns:      310
+  - panic!/todo!:         19
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:                28
-  🟡 Medium:              35
-  🟢 Low:                 249
+  🔴 High:                37
+  🟡 Medium:              38
+  🟢 Low:                 254
 
 ================================================================================
-🔴 HIGH SEVERITY (28 stubs)
+🔴 HIGH SEVERITY (37 stubs)
 ================================================================================
 
 📁 crates/bedrock/addon/src/behavior/mod.rs
@@ -37,6 +37,13 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/geyser_logger.rs
    L 187 fn player_uuid() → RETURNS None
 
+📁 crates/geyserite-core/src/inventory/merchant_container.rs
+   L 137 fn result() → PANIC/TODO
+
+📁 crates/geyserite-core/src/item/potion_item.rs
+   L 151 fn get_potion_contents() → RETURNS None
+   L 169 fn get_custom_item() → RETURNS None
+
 📁 crates/geyserite-core/src/item/tooltip_options.rs
    L  16 fn tooltip_display() → RETURNS None
 
@@ -51,6 +58,14 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/registry/loader/registry_loaders.rs
    L  58 fn load() → RETURNS None
+
+📁 crates/geyserite-core/src/text/chat_decoration.rs
+   L 108 fn style() → PANIC/TODO
+   L 160 fn data() → PANIC/TODO
+   L 169 fn get_compound() → RETURNS None
+   L 173 fn get_string() → RETURNS None
+   L 177 fn get_list() → RETURNS None
+   L 186 fn as_string() → RETURNS None
 
 📁 crates/geyserite-core/src/text/legacy_hover.rs
    L  81 fn serialize_show_item() → RETURNS String::new()
@@ -76,7 +91,7 @@ BY SEVERITY:
    L8834 fn serialize() → PANIC/TODO
 
 ================================================================================
-🟡 MEDIUM SEVERITY (35 stubs)
+🟡 MEDIUM SEVERITY (38 stubs)
 ================================================================================
 
 📁 crates/bedrock/nbtx/src/de.rs
@@ -129,12 +144,19 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/erosion/geyserbound_handshake_packet_handler.rs
    L  34 fn is_active() → RETURNS false
 
+📁 crates/geyserite-core/src/inventory/merchant_container.rs
+   L 141 fn xp() → RETURNS 0
+
 📁 crates/geyserite-core/src/inventory/player_inventory.rs
    L 190 fn should_confirm_container_close() → RETURNS false
    L 195 fn java_id() → RETURNS 0
 
 📁 crates/geyserite-core/src/inventory/recipe.rs
    L 147 fn is_shaped() → RETURNS false
+
+📁 crates/geyserite-core/src/item/potion_item.rs
+   L 160 fn potion_id() → RETURNS 0
+   L 197 fn damage() → RETURNS 0
 
 📁 crates/geyserite-core/src/item/tooltip_options.rs
    L  45 fn show_in_tooltip() → RETURNS false
@@ -159,7 +181,7 @@ BY SEVERITY:
    L 122 fn is_console() → RETURNS false
 
 ================================================================================
-🟢 LOW SEVERITY (249 stubs)
+🟢 LOW SEVERITY (254 stubs)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/src/packet/add_entity.rs
@@ -648,6 +670,12 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/inventory/recipe.rs
    L 116 fn is_shaped() → RETURNS true
 
+📁 crates/geyserite-core/src/item/potion_item.rs
+   L 109 fn ignore_damage() → RETURNS true
+   L 210 fn definition() → RETURNS self
+   L 214 fn damage() → RETURNS self
+   L 218 fn count() → RETURNS self
+
 📁 crates/geyserite-core/src/item/types.rs
    L 197 fn ignore_damage() → RETURNS true
    L 238 fn ignore_damage() → RETURNS true
@@ -655,6 +683,9 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/level/block/geyser_java_block_state.rs
    L 144 fn pick_item() → RETURNS self
+
+📁 crates/geyserite-core/src/text/chat_decoration.rs
+   L 113 fn as_any() → RETURNS self
 
 📁 crates/geyserite-core/src/translator/inventory/base.rs
    L 138 fn prepare_inventory() → RETURNS true

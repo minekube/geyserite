@@ -18,6 +18,7 @@ pub mod enchantment;
 pub mod holder;
 pub mod instrument;
 pub mod inventory;
+pub mod item;
 pub mod item_stack;
 pub mod player_inventory;
 pub mod potion;
@@ -52,3 +53,4 @@ pub use banner::{
 };
 pub use instrument::{BedrockInstrument, GeyserInstrument};
 pub use updater::{DefaultInventoryUpdater, InventoryUpdater, UIInventoryUpdater, UI_INVENTORY_UPDATER};
+pub use item::StoredItemMappings;

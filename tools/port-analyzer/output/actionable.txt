@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T12:22:09.677Z
+Generated: 2026-01-14T12:31:28.934Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     616
-  - TODOs/FIXMEs:     98
+Total actionable:     666
+  - TODOs/FIXMEs:     102
   - Skips:            26
-  - Placeholders:     106
+  - Placeholders:     136
   - Incomplete:       1
-  - Unused args (_):  385
+  - Unused args (_):  401
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            119
-  🟡 Medium:          496
+  🔴 High:            123
+  🟡 Medium:          542
   🟢 Low:             1
 
 ================================================================================
-🔴 HIGH SEVERITY (119 items)
+🔴 HIGH SEVERITY (123 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -136,6 +136,9 @@ BY SEVERITY:
    L   9 [TODO      ] TODO: Use bedrock-protocol-rs types when they're exported
    L  21 [TODO      ] TODO: Use bedrock-protocol-rs::types::entity_data::EntityDataMap when exported
 
+📁 crates/geyserite-core/src/entity/properties/geyser_entity_properties.rs
+   L  67 [TODO      ] TODO: Check if registries are frozen
+
 📁 crates/geyserite-core/src/entity/properties/property_type.rs
    L  31 [TODO      ] TODO: Implement when GeyserEntityPropertyManager is ported
 
@@ -180,6 +183,13 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/inventory/inventory.rs
    L 122 [TODO      ] Next state ID (used for click plan hack)
+
+📁 crates/geyserite-core/src/inventory/merchant_container.rs
+   L 111 [TODO      ] TODO: Implement metadata update
+
+📁 crates/geyserite-core/src/item/potion_item.rs
+   L  66 [TODO      ] TODO: Log unknown potion
+   L  99 [TODO      ] TODO: Set potion contents component
 
 📁 crates/geyserite-core/src/level/block/cauldron_block.rs
    L  53 [TODO      ] TODO: Implement with actual NbtMap type
@@ -281,7 +291,7 @@ BY SEVERITY:
    L  63 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (496 items)
+🟡 MEDIUM SEVERITY (542 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -750,6 +760,22 @@ BY SEVERITY:
    L 944 [UNUSED_ARG] Unused parameter _entity in function translate_enderman_screaming - may indicate missing port
    L 944 [UNUSED_ARG] Unused parameter _metadata in function translate_enderman_screaming - may indicate missing port
 
+📁 crates/geyserite-core/src/entity/properties/geyser_entity_properties.rs
+   L 168 [PLACEHOLDER] Placeholder for PropertyType
+   L 182 [PLACEHOLDER] Placeholder for NbtMap
+   L 186 [PLACEHOLDER] Placeholder for NbtMapBuilder
+   L 194 [UNUSED_ARG] Unused parameter _key in function put_list - may indicate missing port
+   L 194 [UNUSED_ARG] Unused parameter _value in function put_list - may indicate missing port
+   L 195 [UNUSED_ARG] Unused parameter _key in function put_string - may indicate missing port
+   L 195 [UNUSED_ARG] Unused parameter _value in function put_string - may indicate missing port
+
+📁 crates/geyserite-core/src/entity/properties/geyser_entity_property_manager.rs
+   L 118 [PLACEHOLDER] Placeholder for PropertyType
+   L 121 [PLACEHOLDER] Placeholder for IntEntityProperty
+   L 125 [PLACEHOLDER] Placeholder for FloatEntityProperty
+   L 129 [PLACEHOLDER] Placeholder for EntityProperty enum
+   L 135 [PLACEHOLDER] Placeholder for NbtMap
+
 📁 crates/geyserite-core/src/entity/properties/property_type.rs
    L  28 [PLACEHOLDER] For now, this is a placeholder that will be properly implemented when the manager exists
 
@@ -792,8 +818,36 @@ BY SEVERITY:
    L  32 [PLACEHOLDER] Placeholder for item components/NBT data
    L 394 [PLACEHOLDER] For now, this uses the Java ID directly as a placeholder.
 
+📁 crates/geyserite-core/src/inventory/merchant_container.rs
+   L 130 [PLACEHOLDER] Placeholder for Entity
+   L 133 [PLACEHOLDER] Placeholder for VillagerTrade
+   L 146 [PLACEHOLDER] Placeholder for Item
+   L 149 [PLACEHOLDER] Placeholder for ClientboundMerchantOffersPacket
+   L 152 [PLACEHOLDER] Placeholder for ContainerType
+   L 155 [PLACEHOLDER] Placeholder for Container
+   L 169 [UNUSED_ARG] Unused parameter _slot in function set_item - may indicate missing port
+   L 169 [UNUSED_ARG] Unused parameter _item in function set_item - may indicate missing port
+   L 169 [UNUSED_ARG] Unused parameter _session in function set_item - may indicate missing port
+
 📁 crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs
    L 218 [UNUSED_ARG] Unused parameter _custom_item_options in function custom_item_options - may indicate missing port
+
+📁 crates/geyserite-core/src/item/potion_item.rs
+   L 114 [PLACEHOLDER] Placeholder for Item
+   L 144 [PLACEHOLDER] Placeholder for ItemBuilder
+   L 147 [PLACEHOLDER] Placeholder for DataComponents
+   L 156 [PLACEHOLDER] Placeholder for PotionContents
+   L 165 [PLACEHOLDER] Placeholder for CustomItemTranslator
+   L 177 [PLACEHOLDER] Placeholder for ItemMapping
+   L 186 [PLACEHOLDER] Placeholder for ItemMappings
+   L 189 [PLACEHOLDER] Placeholder for ItemDefinition
+   L 193 [PLACEHOLDER] Placeholder for ItemData
+   L 202 [PLACEHOLDER] Placeholder for ItemDataBuilder
+   L 118 [UNUSED_ARG] Unused parameter _java_identifier in function new - may indicate missing port
+   L 118 [UNUSED_ARG] Unused parameter _builder in function new - may indicate missing port
+   L 210 [UNUSED_ARG] Unused parameter _definition in function definition - may indicate missing port
+   L 214 [UNUSED_ARG] Unused parameter _damage in function damage - may indicate missing port
+   L 218 [UNUSED_ARG] Unused parameter _count in function count - may indicate missing port
 
 📁 crates/geyserite-core/src/item/tooltip_options.rs
    L   8 [PLACEHOLDER] Data component type placeholder
@@ -907,6 +961,18 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/skin/provider.rs
    L 300 [UNUSED_ARG] Unused parameter _player_uuid in function request_skin - may indicate missing port
+
+📁 crates/geyserite-core/src/text/chat_decoration.rs
+   L 145 [PLACEHOLDER] Placeholder for ChatType
+   L 156 [PLACEHOLDER] Placeholder for RegistryEntryContext
+   L 165 [PLACEHOLDER] Placeholder for NbtMap
+   L 182 [PLACEHOLDER] Placeholder for NbtValue
+   L 191 [PLACEHOLDER] Placeholder for Style
+   L 195 [PLACEHOLDER] Placeholder for MessageTranslator
+   L 169 [UNUSED_ARG] Unused parameter _key in function get_compound - may indicate missing port
+   L 173 [UNUSED_ARG] Unused parameter _key in function get_string - may indicate missing port
+   L 177 [UNUSED_ARG] Unused parameter _key in function get_list - may indicate missing port
+   L 199 [UNUSED_ARG] Unused parameter _tag in function get_style_from_nbt_map - may indicate missing port
 
 📁 crates/geyserite-core/src/text/geyser_locale.rs
    L 198 [PLACEHOLDER] Replace placeholders
