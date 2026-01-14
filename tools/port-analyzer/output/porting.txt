@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-14T11:38:28.248Z
+Generated: 2026-01-14T11:44:35.383Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   517 (82%)
-  - No Rust port found:   115
+  - With Rust port ref:   519 (82%)
+  - No Rust port found:   113
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,10 +219,8 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (115):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (113):
 ----------------------------------------
-  📁 api/src/main/java/org/geysermc/geyser/api/
-     - GeyserApi.java
   📁 api/src/main/java/org/geysermc/geyser/api/block/custom/
      - NonVanillaCustomBlockData.java
   📁 api/src/main/java/org/geysermc/geyser/api/event/bedrock/
@@ -279,8 +277,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - TrimRecipe.java
   📁 core/src/main/java/org/geysermc/geyser/item/
      - Items.java
-  📁 core/src/main/java/org/geysermc/geyser/item/enchantment/
-     - Enchantment.java
   📁 core/src/main/java/org/geysermc/geyser/item/hashing/
      - DataComponentHashers.java
   📁 core/src/main/java/org/geysermc/geyser/item/type/
@@ -388,7 +384,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - PluginMessageUtils.java
      - VersionCheckUtils.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (517):
+✅ JAVA FILES WITH RUST PORT REFERENCE (519):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -549,6 +545,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   DyeItem.java → crates/geyserite-core/src/item/type/dye_item.rs
   ElderGuardianEntity.java → crates/geyserite-core/src/entity/guardian.rs
   EmptyBlockEntityTranslator.java → crates/geyserite-core/src/translator/level/block/entity/empty_block_entity_translator.rs
+  Enchantment.java → crates/geyserite-core/src/item/enchantment/enchantment.rs
   EnchantmentComponent.java → crates/geyserite-core/src/item/enchantment_component.rs
   EnderCrystalEntity.java → crates/geyserite-core/src/entity/ender_crystal.rs
   EnderDragonEntity.java → crates/geyserite-core/src/entity/ender_dragon.rs
@@ -597,6 +594,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   GameRule.java → crates/geyserite-core/src/level/game_rule.rs
   Generic9X3Container.java → crates/geyserite-core/src/inventory/container.rs
   GeometryComponent.java → crates/geyserite-core/src/block/custom/geometry_component.rs
+  GeyserApi.java → crates/geyserite-api/src/geyser_api.rs
   GeyserAttributeType.java → crates/geyserite-core/src/entity/attribute/mod.rs
   GeyserBedrockBlock.java → crates/geyserite-core/src/registry/type/geyser_bedrock_block.rs
   GeyserBedrockPingEvent.java → crates/geyserite-core/src/event/connection.rs
@@ -807,7 +805,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   ResourcePackException.java → crates/geyserite-api/src/pack/exception/resource_pack_exception.rs
   ResourcePackHolder.java → crates/geyserite-core/src/pack/resource_pack_holder.rs
   ResourcePackManifest.java → crates/geyserite-core/src/pack/manifest.rs
-  ResourcePackOption.java → crates/geyserite-api/src/pack/option/resource_pack_option.rs
+  ResourcePackOption.java → crates/geyserite-api/src/pack/option.rs
   ScaffoldingCollision.java → crates/geyserite-core/src/translator/collision/scaffolding_collision.rs
   Scoreboard.java → crates/geyserite-core/src/session/cache/scoreboard.rs
   ScoreboardUpdater.java → crates/geyserite-core/src/scoreboard/scoreboard_updater.rs

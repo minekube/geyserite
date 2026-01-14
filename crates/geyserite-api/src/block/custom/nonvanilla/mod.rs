@@ -5,6 +5,8 @@
 
 pub mod java_bounding_box;
 pub mod java_block_state;
+pub mod non_vanilla_custom_block_data;
 
 pub use java_bounding_box::*;
 pub use java_block_state::*;
+pub use non_vanilla_custom_block_data::*;

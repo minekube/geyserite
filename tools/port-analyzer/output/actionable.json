@@ -1,13 +1,13 @@
 {
-  "generated": "2026-01-14T11:38:28.247Z",
+  "generated": "2026-01-14T11:44:35.382Z",
   "stats": {
-    "total": 582,
-    "todos": 83,
+    "total": 584,
+    "todos": 85,
     "skips": 25,
     "placeholders": 94,
     "incomplete": 1,
     "underscoreArgs": 379,
-    "highSeverity": 103,
+    "highSeverity": 105,
     "mediumSeverity": 478,
     "lowSeverity": 1
   },
@@ -763,6 +763,22 @@
       "content": "This is a placeholder trait - implementations are in geyserite-core",
       "category": "placeholder",
       "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-api/src/geyser_api.rs",
+      "line": 47,
+      "type": "line",
+      "content": "TODO: Add extension_manager() when ExtensionManager trait is ported",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-api/src/geyser_api.rs",
+      "line": 65,
+      "type": "line",
+      "content": "TODO: Add event_bus() when EventBus is made object-safe or a concrete type is available",
+      "category": "todo",
+      "severity": "high"
     },
     {
       "file": "crates/geyserite-api/src/event/java/server_transfer_event.rs",

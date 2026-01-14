@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-14T11:38:28.249Z",
+  "generated": "2026-01-14T11:44:35.384Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 517,
-    "javaFilesMissing": 115
+    "javaFilesPorted": 519,
+    "javaFilesMissing": 113
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1341,13 +1341,6 @@
       "ported": false
     },
     {
-      "javaFile": "Enchantment",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/enchantment/Enchantment.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "EntityDefinitions",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/EntityDefinitions.java",
       "rustFile": null,
@@ -1399,13 +1392,6 @@
     {
       "javaFile": "GeyserAdvancement",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/GeyserAdvancement.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserApi",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/GeyserApi.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -3091,6 +3077,13 @@
       "ported": true
     },
     {
+      "javaFile": "Enchantment",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/enchantment/Enchantment.java",
+      "rustFile": "enchantment",
+      "rustPath": "crates/geyserite-core/src/item/enchantment/enchantment.rs",
+      "ported": true
+    },
+    {
       "javaFile": "EnchantmentComponent",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/enchantment/EnchantmentComponent.java",
       "rustFile": "enchantment_component",
@@ -3424,6 +3417,13 @@
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/component/GeometryComponent.java",
       "rustFile": "geometry_component",
       "rustPath": "crates/geyserite-core/src/block/custom/geometry_component.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserApi",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/GeyserApi.java",
+      "rustFile": "geyser_api",
+      "rustPath": "crates/geyserite-api/src/geyser_api.rs",
       "ported": true
     },
     {
@@ -4899,8 +4899,8 @@
     {
       "javaFile": "ResourcePackOption",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/option/ResourcePackOption.java",
-      "rustFile": "resource_pack_option",
-      "rustPath": "crates/geyserite-api/src/pack/option/resource_pack_option.rs",
+      "rustFile": "option",
+      "rustPath": "crates/geyserite-api/src/pack/option.rs",
       "ported": true
     },
     {

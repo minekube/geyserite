@@ -1,15 +1,15 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T11:38:28.246Z
+Generated: 2026-01-14T11:44:35.380Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     582
-  - TODOs/FIXMEs:     83
+Total actionable:     584
+  - TODOs/FIXMEs:     85
   - Skips:            25
   - Placeholders:     94
   - Incomplete:       1
@@ -17,12 +17,12 @@ Total actionable:     582
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            103
+  🔴 High:            105
   🟡 Medium:          478
   🟢 Low:             1
 
 ================================================================================
-🔴 HIGH SEVERITY (103 items)
+🔴 HIGH SEVERITY (105 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -91,6 +91,10 @@ BY SEVERITY:
 
 📁 crates/geyserite-api/src/event/java/server_transfer_event.rs
    L  51 [TODO      ] # TODO
+
+📁 crates/geyserite-api/src/geyser_api.rs
+   L  47 [TODO      ] TODO: Add extension_manager() when ExtensionManager trait is ported
+   L  65 [TODO      ] TODO: Add event_bus() when EventBus is made object-safe or a concrete type is available
 
 📁 crates/geyserite-api/src/pack/option.rs
    L  96 [TODO      ] TODO: Validate that the pack has subpacks
