@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T11:31:31.787Z",
+  "generated": "2026-01-14T11:33:10.483Z",
   "stats": {
-    "total": 575,
-    "todos": 78,
+    "total": 577,
+    "todos": 79,
     "skips": 25,
-    "placeholders": 92,
+    "placeholders": 93,
     "incomplete": 1,
     "underscoreArgs": 379,
-    "highSeverity": 98,
-    "mediumSeverity": 476,
+    "highSeverity": 99,
+    "mediumSeverity": 477,
     "lowSeverity": 1
   },
   "items": [
@@ -4563,6 +4563,22 @@
       "content": "For now, return a placeholder",
       "category": "placeholder",
       "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/registry/java_registries.rs",
+      "line": 10,
+      "type": "doc",
+      "content": "Placeholder for various registry types",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/registry/java_registries.rs",
+      "line": 11,
+      "type": "doc",
+      "content": "TODO: Replace with actual types when ported",
+      "category": "todo",
+      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/session/dialog/action.rs",

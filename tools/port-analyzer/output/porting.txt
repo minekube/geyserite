@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-14T11:31:31.788Z
+Generated: 2026-01-14T11:33:10.484Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   514 (81%)
-  - No Rust port found:   118
+  - With Rust port ref:   515 (81%)
+  - No Rust port found:   117
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,7 +219,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (118):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (117):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
@@ -366,8 +366,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - SessionDisconnectListener.java
   📁 core/src/main/java/org/geysermc/geyser/session/cache/
      - TeleportCache.java
-  📁 core/src/main/java/org/geysermc/geyser/session/cache/registry/
-     - JavaRegistries.java
   📁 core/src/main/java/org/geysermc/geyser/skin/
      - FakeHeadProvider.java
   📁 core/src/main/java/org/geysermc/geyser/text/
@@ -394,7 +392,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - PluginMessageUtils.java
      - VersionCheckUtils.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (514):
+✅ JAVA FILES WITH RUST PORT REFERENCE (515):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -719,6 +717,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   JavaDimension.java → crates/geyserite-core/src/level/java_dimension.rs
   JavaMerchantOffersTranslator.java → crates/geyserite-core/src/translator/protocol/java/inventory/merchant_offers.rs
   JavaOpenBookTranslator.java → crates/geyserite-core/src/translator/protocol/java/inventory/open_book.rs
+  JavaRegistries.java → crates/geyserite-core/src/session/cache/registry/java_registries.rs
   JavaRegistry.java → crates/geyserite-core/src/session/cache/registry/java_registry.rs
   JavaRegistryKey.java → crates/geyserite-core/src/session/cache/registry/java_registry_key.rs
   JavaRegistryProvider.java → crates/geyserite-core/src/session/cache/registry/java_registry_provider.rs

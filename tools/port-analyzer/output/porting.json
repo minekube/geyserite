@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-14T11:31:31.789Z",
+  "generated": "2026-01-14T11:33:10.485Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 514,
-    "javaFilesMissing": 118
+    "javaFilesPorted": 515,
+    "javaFilesMissing": 117
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1560,13 +1560,6 @@
     {
       "javaFile": "ItemUtils",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/ItemUtils.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "JavaRegistries",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistries.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4257,6 +4250,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/protocol/java/inventory/JavaOpenBookTranslator.java",
       "rustFile": "open_book",
       "rustPath": "crates/geyserite-core/src/translator/protocol/java/inventory/open_book.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "JavaRegistries",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistries.java",
+      "rustFile": "java_registries",
+      "rustPath": "crates/geyserite-core/src/session/cache/registry/java_registries.rs",
       "ported": true
     },
     {

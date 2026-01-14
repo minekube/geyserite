@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T11:31:31.786Z
+Generated: 2026-01-14T11:33:10.482Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     575
-  - TODOs/FIXMEs:     78
+Total actionable:     577
+  - TODOs/FIXMEs:     79
   - Skips:            25
-  - Placeholders:     92
+  - Placeholders:     93
   - Incomplete:       1
   - Unused args (_):  379
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            98
-  🟡 Medium:          476
+  🔴 High:            99
+  🟡 Medium:          477
   🟢 Low:             1
 
 ================================================================================
-🔴 HIGH SEVERITY (98 items)
+🔴 HIGH SEVERITY (99 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -199,6 +199,9 @@ BY SEVERITY:
    L  87 [TODO      ] TODO: Blocked on WorldCache.scoreboard() - need scoreboard integration
    L  94 [TODO      ] TODO: Implement scoreboard update throttling logic
 
+📁 crates/geyserite-core/src/session/cache/registry/java_registries.rs
+   L  11 [TODO      ] TODO: Replace with actual types when ported
+
 📁 crates/geyserite-core/src/session/cache/registry/registry_entry_context.rs
    L  41 [TODO      ] TODO: not a fan of this. With JavaRegistryKey#key now being a thing, I'd rather have that always used,
    L  67 [TODO      ] TODO: Use MessageTranslator::deserialize_description when available
@@ -232,7 +235,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (476 items)
+🟡 MEDIUM SEVERITY (477 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -795,6 +798,9 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/session/cache/lodestone_cache.rs
    L   6 [PLACEHOLDER] A temporary cache for lodestone information.
+
+📁 crates/geyserite-core/src/session/cache/registry/java_registries.rs
+   L  10 [PLACEHOLDER] Placeholder for various registry types
 
 📁 crates/geyserite-core/src/session/cache/registry/registry_entry_context.rs
    L  68 [PLACEHOLDER] For now, return a placeholder
