@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-14T11:33:10.485Z",
+  "generated": "2026-01-14T11:34:52.556Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 515,
-    "javaFilesMissing": 117
+    "javaFilesPorted": 516,
+    "javaFilesMissing": 116
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1784,13 +1784,6 @@
     {
       "javaFile": "ResourcePackLoader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "ScoreReference",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreReference.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4936,6 +4929,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreboardUpdater.java",
       "rustFile": "scoreboard_updater",
       "rustPath": "crates/geyserite-core/src/scoreboard/scoreboard_updater.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "ScoreReference",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreReference.java",
+      "rustFile": "score_reference",
+      "rustPath": "crates/geyserite-core/src/scoreboard/score_reference.rs",
       "ported": true
     },
     {

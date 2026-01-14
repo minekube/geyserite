@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T11:33:10.482Z
+Generated: 2026-01-14T11:34:52.553Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     577
-  - TODOs/FIXMEs:     79
+Total actionable:     580
+  - TODOs/FIXMEs:     81
   - Skips:            25
-  - Placeholders:     93
+  - Placeholders:     94
   - Incomplete:       1
   - Unused args (_):  379
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            99
-  🟡 Medium:          477
+  🔴 High:            101
+  🟡 Medium:          478
   🟢 Low:             1
 
 ================================================================================
-🔴 HIGH SEVERITY (99 items)
+🔴 HIGH SEVERITY (101 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -192,6 +192,10 @@ BY SEVERITY:
    L 102 [TODO      ] TODO: Extract ID from ItemStack
    L 137 [TODO      ] TODO: Implement complete lookup logic from ItemData
 
+📁 crates/geyserite-core/src/scoreboard/score_reference.rs
+   L  10 [TODO      ] TODO: Port from mcprotocollib when available
+   L 178 [TODO      ] TODO: Use proper GeyserSession when available
+
 📁 crates/geyserite-core/src/scoreboard/scoreboard_updater.rs
    L  65 [TODO      ] TODO: Blocked on WorldCache.scoreboard_session() - need per-session scoreboard state
    L  72 [TODO      ] TODO: Get scoreboard_session from world_cache
@@ -235,7 +239,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (477 items)
+🟡 MEDIUM SEVERITY (478 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -795,6 +799,9 @@ BY SEVERITY:
    L  95 [UNUSED_ARG] Unused parameter _item_stack in function get_mapping_from_stack - may indicate missing port
    L 101 [UNUSED_ARG] Unused parameter _item_stack in function get_mapping_from_java_stack - may indicate missing port
    L 136 [UNUSED_ARG] Unused parameter _data in function get_mapping_from_item_data - may indicate missing port
+
+📁 crates/geyserite-core/src/scoreboard/score_reference.rs
+   L   9 [PLACEHOLDER] Placeholder for NumberFormat
 
 📁 crates/geyserite-core/src/session/cache/lodestone_cache.rs
    L   6 [PLACEHOLDER] A temporary cache for lodestone information.

@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-14T11:33:10.487Z",
+  "generated": "2026-01-14T11:34:52.557Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 515,
+    "ported": 516,
     "readyToPort": 3,
-    "blocked": 114
+    "blocked": 113
   },
   "readyToPort": [
     {
@@ -151,17 +151,10 @@
       "priority": 8
     },
     {
-      "javaFile": "ScoreReference",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreReference.java",
-      "unportedDeps": [],
-      "priority": 7
-    },
-    {
       "javaFile": "DisplaySlot",
       "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/DisplaySlot.java",
       "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/entity/type/player/PlayerEntity.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreReference.java"
+        "core/src/main/java/org/geysermc/geyser/entity/type/player/PlayerEntity.java"
       ],
       "priority": 5
     },
@@ -645,6 +638,14 @@
       "priority": 1
     },
     {
+      "javaFile": "PlayerlistDisplayScore",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/display/score/PlayerlistDisplayScore.java",
+      "unportedDeps": [
+        "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/DisplaySlot.java"
+      ],
+      "priority": 1
+    },
+    {
       "javaFile": "PluginMessageUtils",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/PluginMessageUtils.java",
       "unportedDeps": [],
@@ -715,15 +716,6 @@
       "priority": 1
     },
     {
-      "javaFile": "PlayerlistDisplayScore",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/display/score/PlayerlistDisplayScore.java",
-      "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreReference.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/DisplaySlot.java"
-      ],
-      "priority": 1
-    },
-    {
       "javaFile": "SessionDisconnectListener",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/SessionDisconnectListener.java",
       "unportedDeps": [],
@@ -767,25 +759,35 @@
       "priority": 1
     },
     {
-      "javaFile": "TagRegistryPopulator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/TagRegistryPopulator.java",
-      "unportedDeps": [],
-      "priority": 1
-    },
-    {
-      "javaFile": "FireworkRocketItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/FireworkRocketItem.java",
-      "unportedDeps": [],
-      "priority": 1
-    },
-    {
       "javaFile": "PlayerlistDisplaySlot",
       "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/PlayerlistDisplaySlot.java",
       "unportedDeps": [
         "core/src/main/java/org/geysermc/geyser/entity/type/player/PlayerEntity.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreReference.java",
         "core/src/main/java/org/geysermc/geyser/scoreboard/display/score/PlayerlistDisplayScore.java"
       ],
+      "priority": 1
+    },
+    {
+      "javaFile": "SidebarDisplayScore",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/display/score/SidebarDisplayScore.java",
+      "unportedDeps": [
+        "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/DisplaySlot.java"
+      ],
+      "priority": 1
+    },
+    {
+      "javaFile": "SidebarDisplaySlot",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/SidebarDisplaySlot.java",
+      "unportedDeps": [
+        "core/src/main/java/org/geysermc/geyser/entity/type/player/PlayerEntity.java",
+        "core/src/main/java/org/geysermc/geyser/scoreboard/display/score/SidebarDisplayScore.java"
+      ],
+      "priority": 1
+    },
+    {
+      "javaFile": "TagRegistryPopulator",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/TagRegistryPopulator.java",
+      "unportedDeps": [],
       "priority": 1
     }
   ],
@@ -1773,54 +1775,6 @@
       "priority": 8
     },
     {
-      "javaFile": "ScoreReference",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreReference.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/translator/text/MessageTranslator.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "net/kyori/adventure/text/Component.java",
-          "upstream": "KyoriPowered/adventure",
-          "rustCrate": "geyserite-core",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/chat/numbers/NumberFormat.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/scoreboard/display/score/SidebarDisplayScore.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/display/score/BelownameDisplayScore.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/display/score/PlayerlistDisplayScore.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/DisplaySlot.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/PlayerlistDisplaySlot.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/SidebarDisplaySlot.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/BelownameDisplaySlot.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "net/kyori/adventure/text/Component.java",
-          "upstream": "KyoriPowered/adventure",
-          "rustCrate": "geyserite-core",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/chat/numbers/NumberFormat.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 7
-    },
-    {
       "javaFile": "DisplaySlot",
       "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/DisplaySlot.java",
       "ported": false,
@@ -1871,8 +1825,7 @@
         "core/src/main/java/org/geysermc/geyser/scoreboard/Objective.java"
       ],
       "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/entity/type/player/PlayerEntity.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreReference.java"
+        "core/src/main/java/org/geysermc/geyser/entity/type/player/PlayerEntity.java"
       ],
       "unportedExternalDeps": [
         {
@@ -5548,6 +5501,40 @@
       "priority": 1
     },
     {
+      "javaFile": "PlayerlistDisplayScore",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/display/score/PlayerlistDisplayScore.java",
+      "ported": false,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/scoreboard/Objective.java",
+        "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreReference.java",
+        "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/DisplaySlot.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/data/ScoreInfo.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/PlayerlistDisplaySlot.java"
+      ],
+      "unportedDeps": [
+        "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/DisplaySlot.java"
+      ],
+      "unportedExternalDeps": [
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/data/ScoreInfo.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        }
+      ],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
       "javaFile": "PluginMessageUtils",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/PluginMessageUtils.java",
       "ported": false,
@@ -6139,41 +6126,6 @@
       "priority": 1
     },
     {
-      "javaFile": "PlayerlistDisplayScore",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/display/score/PlayerlistDisplayScore.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/scoreboard/Objective.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreReference.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/DisplaySlot.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/data/ScoreInfo.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/PlayerlistDisplaySlot.java"
-      ],
-      "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreReference.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/DisplaySlot.java"
-      ],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/data/ScoreInfo.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
       "javaFile": "SessionDisconnectListener",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/SessionDisconnectListener.java",
       "ported": false,
@@ -6579,6 +6531,169 @@
       "priority": 1
     },
     {
+      "javaFile": "PlayerlistDisplaySlot",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/PlayerlistDisplaySlot.java",
+      "ported": false,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/entity/type/player/PlayerEntity.java",
+        "core/src/main/java/org/geysermc/geyser/scoreboard/Objective.java",
+        "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreReference.java",
+        "core/src/main/java/org/geysermc/geyser/scoreboard/UpdateType.java",
+        "core/src/main/java/org/geysermc/geyser/scoreboard/display/score/PlayerlistDisplayScore.java",
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/data/ScoreInfo.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/scoreboard/ScoreboardPosition.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/scoreboard/Scoreboard.java"
+      ],
+      "unportedDeps": [
+        "core/src/main/java/org/geysermc/geyser/entity/type/player/PlayerEntity.java",
+        "core/src/main/java/org/geysermc/geyser/scoreboard/display/score/PlayerlistDisplayScore.java"
+      ],
+      "unportedExternalDeps": [
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/data/ScoreInfo.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/scoreboard/ScoreboardPosition.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        }
+      ],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "SidebarDisplayScore",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/display/score/SidebarDisplayScore.java",
+      "ported": false,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/scoreboard/Objective.java",
+        "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreReference.java",
+        "core/src/main/java/org/geysermc/geyser/scoreboard/Team.java",
+        "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/DisplaySlot.java",
+        "core/src/main/java/org/geysermc/geyser/text/ChatColor.java",
+        "core/src/main/java/org/geysermc/geyser/translator/text/MessageTranslator.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/data/ScoreInfo.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/chat/numbers/FixedFormat.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/chat/numbers/NumberFormat.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/SidebarDisplaySlot.java"
+      ],
+      "unportedDeps": [
+        "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/DisplaySlot.java"
+      ],
+      "unportedExternalDeps": [
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/data/ScoreInfo.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/chat/numbers/FixedFormat.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/chat/numbers/NumberFormat.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        }
+      ],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "SidebarDisplaySlot",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/SidebarDisplaySlot.java",
+      "ported": false,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/entity/type/player/PlayerEntity.java",
+        "core/src/main/java/org/geysermc/geyser/scoreboard/Objective.java",
+        "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreReference.java",
+        "core/src/main/java/org/geysermc/geyser/scoreboard/Team.java",
+        "core/src/main/java/org/geysermc/geyser/scoreboard/UpdateType.java",
+        "core/src/main/java/org/geysermc/geyser/scoreboard/display/score/SidebarDisplayScore.java",
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
+        "core/src/main/java/org/geysermc/geyser/text/ChatColor.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/data/ScoreInfo.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/scoreboard/ScoreboardPosition.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/scoreboard/Scoreboard.java"
+      ],
+      "unportedDeps": [
+        "core/src/main/java/org/geysermc/geyser/entity/type/player/PlayerEntity.java",
+        "core/src/main/java/org/geysermc/geyser/scoreboard/display/score/SidebarDisplayScore.java"
+      ],
+      "unportedExternalDeps": [
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/data/ScoreInfo.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/scoreboard/ScoreboardPosition.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        }
+      ],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
       "javaFile": "TagRegistryPopulator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/TagRegistryPopulator.java",
       "ported": false,
@@ -6741,172 +6856,6 @@
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/Fireworks.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
-      "javaFile": "PlayerlistDisplaySlot",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/PlayerlistDisplaySlot.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/entity/type/player/PlayerEntity.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/Objective.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreReference.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/UpdateType.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/display/score/PlayerlistDisplayScore.java",
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/data/ScoreInfo.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/scoreboard/ScoreboardPosition.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/scoreboard/Scoreboard.java"
-      ],
-      "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/entity/type/player/PlayerEntity.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreReference.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/display/score/PlayerlistDisplayScore.java"
-      ],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/data/ScoreInfo.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/scoreboard/ScoreboardPosition.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
-      "javaFile": "SidebarDisplayScore",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/display/score/SidebarDisplayScore.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/scoreboard/Objective.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreReference.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/Team.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/DisplaySlot.java",
-        "core/src/main/java/org/geysermc/geyser/text/ChatColor.java",
-        "core/src/main/java/org/geysermc/geyser/translator/text/MessageTranslator.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/data/ScoreInfo.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/chat/numbers/FixedFormat.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/chat/numbers/NumberFormat.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/SidebarDisplaySlot.java"
-      ],
-      "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreReference.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/DisplaySlot.java"
-      ],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/data/ScoreInfo.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/chat/numbers/FixedFormat.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/chat/numbers/NumberFormat.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
-      "javaFile": "SidebarDisplaySlot",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/SidebarDisplaySlot.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/entity/type/player/PlayerEntity.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/Objective.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreReference.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/Team.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/UpdateType.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/display/score/SidebarDisplayScore.java",
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
-        "core/src/main/java/org/geysermc/geyser/text/ChatColor.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/data/ScoreInfo.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/scoreboard/ScoreboardPosition.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/scoreboard/Scoreboard.java"
-      ],
-      "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/entity/type/player/PlayerEntity.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreReference.java",
-        "core/src/main/java/org/geysermc/geyser/scoreboard/display/score/SidebarDisplayScore.java"
-      ],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/data/ScoreInfo.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/scoreboard/ScoreboardPosition.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
           "ported": false
@@ -13250,6 +13199,41 @@
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
           "ported": true
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/scoreboard/display/score/SidebarDisplayScore.java",
+        "core/src/main/java/org/geysermc/geyser/scoreboard/display/score/BelownameDisplayScore.java",
+        "core/src/main/java/org/geysermc/geyser/scoreboard/display/score/PlayerlistDisplayScore.java",
+        "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/DisplaySlot.java",
+        "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/PlayerlistDisplaySlot.java",
+        "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/SidebarDisplaySlot.java",
+        "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/BelownameDisplaySlot.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 7
+    },
+    {
+      "javaFile": "ScoreReference",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreReference.java",
+      "ported": true,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/translator/text/MessageTranslator.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "net/kyori/adventure/text/Component.java",
+          "upstream": "KyoriPowered/adventure",
+          "rustCrate": "geyserite-core",
+          "ported": false
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/chat/numbers/NumberFormat.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
         }
       ],
       "importedBy": [

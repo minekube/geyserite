@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T11:33:10.483Z",
+  "generated": "2026-01-14T11:34:52.554Z",
   "stats": {
-    "total": 577,
-    "todos": 79,
+    "total": 580,
+    "todos": 81,
     "skips": 25,
-    "placeholders": 93,
+    "placeholders": 94,
     "incomplete": 1,
     "underscoreArgs": 379,
-    "highSeverity": 99,
-    "mediumSeverity": 477,
+    "highSeverity": 101,
+    "mediumSeverity": 478,
     "lowSeverity": 1
   },
   "items": [
@@ -3849,6 +3849,30 @@
       "line": 94,
       "type": "line",
       "content": "TODO: Implement scoreboard update throttling logic",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/scoreboard/score_reference.rs",
+      "line": 9,
+      "type": "line",
+      "content": "Placeholder for NumberFormat",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/scoreboard/score_reference.rs",
+      "line": 10,
+      "type": "line",
+      "content": "TODO: Port from mcprotocollib when available",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/scoreboard/score_reference.rs",
+      "line": 178,
+      "type": "line",
+      "content": "TODO: Use proper GeyserSession when available",
       "category": "todo",
       "severity": "high"
     },
