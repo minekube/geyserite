@@ -5,6 +5,8 @@
 
 pub mod description;
 pub mod event_bus;
+pub mod geyser_extension_loader;
+pub mod geyser_extension_manager;
 pub mod loader;
 pub mod logger;
 pub mod manager;
@@ -12,6 +14,8 @@ pub mod traits;
 
 pub use description::ExtensionDescription;
 pub use event_bus::ExtensionEventBus;
+pub use geyser_extension_loader::GeyserExtensionLoader;
+pub use geyser_extension_manager::GeyserExtensionManager;
 pub use loader::ExtensionLoader;
 pub use logger::ExtensionLogger;
 pub use manager::ExtensionManager;
