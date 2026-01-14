@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-14T11:44:35.383Z
+Generated: 2026-01-14T11:46:51.338Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   519 (82%)
-  - No Rust port found:   113
+  - With Rust port ref:   520 (82%)
+  - No Rust port found:   112
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,10 +219,8 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (113):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (112):
 ----------------------------------------
-  📁 api/src/main/java/org/geysermc/geyser/api/block/custom/
-     - NonVanillaCustomBlockData.java
   📁 api/src/main/java/org/geysermc/geyser/api/event/bedrock/
      - SessionAcceptCodeOfConductEvent.java
   📁 api/src/main/java/org/geysermc/geyser/api/event/java/
@@ -384,7 +382,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - PluginMessageUtils.java
      - VersionCheckUtils.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (519):
+✅ JAVA FILES WITH RUST PORT REFERENCE (520):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -743,6 +741,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   MonsterEntity.java → crates/geyserite-core/src/entity/monster.rs
   MooshroomEntity.java → crates/geyserite-core/src/entity/misc_animals.rs
   NautilusEntity.java → crates/geyserite-core/src/entity/type/living/animal/nautilus/nautilus_entity.rs
+  NonVanillaCustomBlockData.java → crates/geyserite-api/src/block/custom/nonvanilla/non_vanilla_custom_block_data.rs
   NonVanillaCustomItemData.java → crates/geyserite-core/src/item/custom/non_vanilla.rs
   NonVanillaItemRegistration.java → crates/geyserite-core/src/registry/type/non_vanilla_item_registration.rs
   Objective.java → crates/geyserite-core/src/scoreboard/objective.rs

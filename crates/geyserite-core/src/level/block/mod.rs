@@ -10,6 +10,7 @@ pub mod geyser_custom_block_property;
 pub mod geyser_custom_block_state;
 pub mod geyser_java_block_state;
 pub mod geyser_material_instance;
+pub mod geyser_non_vanilla_custom_block_data;
 pub mod property;
 pub mod types;
 
@@ -26,6 +27,7 @@ pub use geyser_custom_block_property::GeyserCustomBlockProperty;
 pub use geyser_custom_block_state::{GeyserCustomBlockState, GeyserCustomBlockStateBuilder};
 pub use geyser_java_block_state::GeyserJavaBlockState;
 pub use geyser_material_instance::{GeyserMaterialInstance, GeyserMaterialInstanceBuilder};
+pub use geyser_non_vanilla_custom_block_data::{GeyserNonVanillaCustomBlockData, GeyserNonVanillaCustomBlockDataBuilder};
 pub use property::{BasicEnumProperty, ChestType, FrontAndTop, Property};
 pub use types::{
     BannerBlock, BedBlock, Block, BlockBuilder, ButtonBlock, DoorBlock, DyeColor, FenceGateBlock,
