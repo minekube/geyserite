@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T15:05:13.821Z",
+  "generated": "2026-01-14T15:16:09.680Z",
   "stats": {
-    "total": 791,
+    "total": 792,
     "todos": 122,
     "skips": 26,
     "placeholders": 183,
     "incomplete": 1,
-    "underscoreArgs": 459,
+    "underscoreArgs": 460,
     "highSeverity": 143,
-    "mediumSeverity": 647,
+    "mediumSeverity": 648,
     "lowSeverity": 1
   },
   "items": [
@@ -5343,6 +5343,14 @@
     {
       "file": "crates/geyserite-core/src/registry/loader/registry_loaders.rs",
       "line": 58,
+      "type": "line",
+      "content": "Unused parameter _input in function load - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/loader/block_entity_registry_loader.rs",
+      "line": 17,
       "type": "line",
       "content": "Unused parameter _input in function load - may indicate missing port",
       "category": "underscore_arg",

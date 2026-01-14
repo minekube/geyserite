@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T15:05:13.818Z
+Generated: 2026-01-14T15:16:09.678Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     791
+Total actionable:     792
   - TODOs/FIXMEs:     122
   - Skips:            26
   - Placeholders:     183
   - Incomplete:       1
-  - Unused args (_):  459
+  - Unused args (_):  460
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            143
-  🟡 Medium:          647
+  🟡 Medium:          648
   🟢 Low:             1
 
 ================================================================================
@@ -333,7 +333,7 @@ BY SEVERITY:
    L  63 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (647 items)
+🟡 MEDIUM SEVERITY (648 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -1037,6 +1037,9 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/ping/legacy_ping_passthrough.rs
    L 228 [UNUSED_ARG] Unused parameter _address in function get_ping_information - may indicate missing port
+
+📁 crates/geyserite-core/src/registry/loader/block_entity_registry_loader.rs
+   L  17 [UNUSED_ARG] Unused parameter _input in function load - may indicate missing port
 
 📁 crates/geyserite-core/src/registry/loader/potion_mix_registry_loader.rs
    L 133 [PLACEHOLDER] Placeholder for ItemMappings

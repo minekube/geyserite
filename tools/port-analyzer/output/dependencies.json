@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-14T15:05:13.825Z",
+  "generated": "2026-01-14T15:16:09.683Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 597,
+    "ported": 598,
     "readyToPort": 0,
-    "blocked": 35
+    "blocked": 34
   },
   "readyToPort": [],
   "blocked": [
@@ -133,12 +133,6 @@
     {
       "javaFile": "StandaloneCloudCommandManager",
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/standalone/StandaloneCloudCommandManager.java",
-      "unportedDeps": [],
-      "priority": 1
-    },
-    {
-      "javaFile": "BlockEntityRegistryLoader",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/BlockEntityRegistryLoader.java",
       "unportedDeps": [],
       "priority": 1
     },
@@ -2397,39 +2391,6 @@
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
-      "javaFile": "BlockEntityRegistryLoader",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/BlockEntityRegistryLoader.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/BlockEntity.java",
-        "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/BlockEntityTranslator.java",
-        "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/EmptyBlockEntityTranslator.java",
-        "core/src/main/java/org/geysermc/geyser/util/FileUtils.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/level/block/BlockEntityType.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/Registries.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/level/block/BlockEntityType.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
       "readyToPort": false,
       "priority": 1
     },
@@ -17438,6 +17399,32 @@
       ],
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/registry/loader/BlockEntityRegistryLoader.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "BlockEntityRegistryLoader",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/BlockEntityRegistryLoader.java",
+      "ported": true,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/BlockEntity.java",
+        "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/BlockEntityTranslator.java",
+        "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/EmptyBlockEntityTranslator.java",
+        "core/src/main/java/org/geysermc/geyser/util/FileUtils.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/level/block/BlockEntityType.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/registry/Registries.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-14T15:05:13.824Z",
+  "generated": "2026-01-14T15:16:09.682Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 25,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 597,
-    "javaFilesMissing": 35
+    "javaFilesPorted": 598,
+    "javaFilesMissing": 34
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1241,13 +1241,6 @@
       "ported": false
     },
     {
-      "javaFile": "BlockEntityRegistryLoader",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/BlockEntityRegistryLoader.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "Blocks",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java",
       "rustFile": null,
@@ -1861,6 +1854,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/BlockEntity.java",
       "rustFile": "annotation",
       "rustPath": "crates/geyserite-core/src/translator/level/block/entity/annotation.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "BlockEntityRegistryLoader",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/BlockEntityRegistryLoader.java",
+      "rustFile": "block_entity_registry_loader",
+      "rustPath": "crates/geyserite-core/src/registry/loader/block_entity_registry_loader.rs",
       "ported": true
     },
     {
