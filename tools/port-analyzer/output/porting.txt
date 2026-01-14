@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-14T14:28:52.742Z
+Generated: 2026-01-14T14:36:48.924Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   586 (93%)
-  - No Rust port found:   46
+  - With Rust port ref:   591 (94%)
+  - No Rust port found:   41
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (25)
@@ -240,7 +240,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (46):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (41):
 ----------------------------------------
   📁 core/src/main/java/org/geysermc/geyser/command/defaults/
      - DumpCommand.java
@@ -298,8 +298,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - SidebarDisplaySlot.java
   📁 core/src/main/java/org/geysermc/geyser/session/
      - SessionDisconnectListener.java
-  📁 core/src/main/java/org/geysermc/geyser/session/cache/
-     - TeleportCache.java
   📁 core/src/main/java/org/geysermc/geyser/skin/
      - FakeHeadProvider.java
   📁 core/src/main/java/org/geysermc/geyser/text/
@@ -307,17 +305,12 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 core/src/main/java/org/geysermc/geyser/translator/inventory/chest/
      - DoubleChestInventoryTranslator.java
      - SingleChestInventoryTranslator.java
-  📁 core/src/main/java/org/geysermc/geyser/translator/level/event/
-     - PlaySoundEventTranslator.java
-     - SoundEventEventTranslator.java
-     - SoundLevelEventTranslator.java
   📁 core/src/main/java/org/geysermc/geyser/util/
      - EntityUtils.java
      - ItemUtils.java
-     - PluginMessageUtils.java
      - VersionCheckUtils.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (586):
+✅ JAVA FILES WITH RUST PORT REFERENCE (591):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -754,6 +747,8 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   PlayerHeadItem.java → crates/geyserite-core/src/item/r#type/player_head_item.rs
   PlayerInventory.java → crates/geyserite-core/src/inventory/player_inventory.rs
   PlayerListUtils.java → crates/geyserite-core/src/util/player_list_utils.rs
+  PlaySoundEventTranslator.java → crates/geyserite-core/src/translator/level/event/play_sound_event_translator.rs
+  PluginMessageUtils.java → crates/geyserite-core/src/util/plugin_message_utils.rs
   PolarBearEntity.java → crates/geyserite-core/src/entity/remaining_animals.rs
   Potion.java → crates/geyserite-core/src/inventory/potion.rs
   PotionItem.java → crates/geyserite-core/src/item/potion_item.rs
@@ -831,7 +826,9 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   SnifferEntity.java → crates/geyserite-core/src/entity/misc_animals.rs
   SnowGolemEntity.java → crates/geyserite-core/src/entity/golem.rs
   SolidCollision.java → crates/geyserite-core/src/translator/collision/solid_collision.rs
+  SoundEventEventTranslator.java → crates/geyserite-core/src/translator/level/event/sound_event_event_translator.rs
   SoundInteractionTranslator.java → crates/geyserite-core/src/translator/sound/sound_interaction_translator.rs
+  SoundLevelEventTranslator.java → crates/geyserite-core/src/translator/level/event/sound_level_event_translator.rs
   SoundMapping.java → crates/geyserite-core/src/registry/type/sound_mapping.rs
   SoundRegistryLoader.java → crates/geyserite-core/src/registry/loader/sound.rs
   SoundTranslator.java → crates/geyserite-core/src/translator/sound/mod.rs
@@ -854,6 +851,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   TagCache.java → crates/geyserite-core/src/session/cache/tag_cache.rs
   TameableEntity.java → crates/geyserite-core/src/entity/tameable_animals.rs
   Team.java → crates/geyserite-core/src/scoreboard/team.rs
+  TeleportCache.java → crates/geyserite-core/src/session/cache/teleport_cache.rs
   TemperatureVariantAnimal.java → crates/geyserite-core/src/entity/type/living/animal/temperature_variant_animal.rs
   TextDisplayEntity.java → crates/geyserite-core/src/entity/special_entities.rs
   ThrowableEggEntity.java → crates/geyserite-core/src/entity/projectile_entities.rs

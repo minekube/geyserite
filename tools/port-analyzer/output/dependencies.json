@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-14T14:28:52.744Z",
+  "generated": "2026-01-14T14:36:48.926Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 586,
+    "ported": 591,
     "readyToPort": 0,
-    "blocked": 46
+    "blocked": 41
   },
   "readyToPort": [],
   "blocked": [
@@ -180,20 +180,8 @@
       "priority": 1
     },
     {
-      "javaFile": "PlaySoundEventTranslator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/level/event/PlaySoundEventTranslator.java",
-      "unportedDeps": [],
-      "priority": 1
-    },
-    {
       "javaFile": "ProxyServerHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/proxy/ProxyServerHandler.java",
-      "unportedDeps": [],
-      "priority": 1
-    },
-    {
-      "javaFile": "TeleportCache",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/TeleportCache.java",
       "unportedDeps": [],
       "priority": 1
     },
@@ -226,12 +214,6 @@
       "priority": 1
     },
     {
-      "javaFile": "PluginMessageUtils",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/util/PluginMessageUtils.java",
-      "unportedDeps": [],
-      "priority": 1
-    },
-    {
       "javaFile": "SingleChestInventoryTranslator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/inventory/chest/SingleChestInventoryTranslator.java",
       "unportedDeps": [
@@ -240,14 +222,8 @@
       "priority": 1
     },
     {
-      "javaFile": "SoundEventEventTranslator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/level/event/SoundEventEventTranslator.java",
-      "unportedDeps": [],
-      "priority": 1
-    },
-    {
-      "javaFile": "SoundLevelEventTranslator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/level/event/SoundLevelEventTranslator.java",
+      "javaFile": "SoundEventsRegistryLoader",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/SoundEventsRegistryLoader.java",
       "unportedDeps": [],
       "priority": 1
     },
@@ -314,16 +290,6 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/CustomBlockRegistryPopulator.java",
       "unportedDeps": [
         "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java"
-      ],
-      "priority": 1
-    },
-    {
-      "javaFile": "SoundEventsRegistryLoader",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/SoundEventsRegistryLoader.java",
-      "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/translator/level/event/PlaySoundEventTranslator.java",
-        "core/src/main/java/org/geysermc/geyser/translator/level/event/SoundEventEventTranslator.java",
-        "core/src/main/java/org/geysermc/geyser/translator/level/event/SoundLevelEventTranslator.java"
       ],
       "priority": 1
     },
@@ -2721,48 +2687,6 @@
       "priority": 1
     },
     {
-      "javaFile": "PlaySoundEventTranslator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/level/event/PlaySoundEventTranslator.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundLevelEventPacket.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": true
-        },
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
-          "upstream": "CloudburstMC/math",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/packet/PlaySoundPacket.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": true
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/loader/SoundEventsRegistryLoader.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
-          "upstream": "CloudburstMC/math",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
       "javaFile": "ProxyServerHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/proxy/ProxyServerHandler.java",
       "ported": false,
@@ -2786,34 +2710,6 @@
         {
           "javaPath": "org/cloudburstmc/protocol/bedrock/BedrockPeer.java",
           "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
-      "javaFile": "TeleportCache",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/TeleportCache.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
-          "upstream": "CloudburstMC/math",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
-          "upstream": "CloudburstMC/math",
           "rustCrate": "bedrock-protocol-rs",
           "ported": false
         }
@@ -2974,49 +2870,6 @@
       "priority": 1
     },
     {
-      "javaFile": "PluginMessageUtils",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/util/PluginMessageUtils.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "net/kyori/adventure/key/Key.java",
-          "upstream": "KyoriPowered/adventure",
-          "rustCrate": "geyserite-core",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/packet/common/serverbound/ServerboundCustomPayloadPacket.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/skin/FloodgateSkinUploader.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "net/kyori/adventure/key/Key.java",
-          "upstream": "KyoriPowered/adventure",
-          "rustCrate": "geyserite-core",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/packet/common/serverbound/ServerboundCustomPayloadPacket.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
       "javaFile": "SingleChestInventoryTranslator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/inventory/chest/SingleChestInventoryTranslator.java",
       "ported": false,
@@ -3073,79 +2926,17 @@
       "priority": 1
     },
     {
-      "javaFile": "SoundEventEventTranslator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/level/event/SoundEventEventTranslator.java",
+      "javaFile": "SoundEventsRegistryLoader",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/SoundEventsRegistryLoader.java",
       "ported": false,
       "imports": [
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
+        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
+        "core/src/main/java/org/geysermc/geyser/translator/level/event/LevelEventTranslator.java",
+        "core/src/main/java/org/geysermc/geyser/translator/level/event/PlaySoundEventTranslator.java",
+        "core/src/main/java/org/geysermc/geyser/translator/level/event/SoundEventEventTranslator.java",
+        "core/src/main/java/org/geysermc/geyser/translator/level/event/SoundLevelEventTranslator.java"
       ],
       "externalImports": [
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundLevelEventPacket.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": true
-        },
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
-          "upstream": "CloudburstMC/math",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/data/SoundEvent.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/packet/LevelSoundEventPacket.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": true
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/loader/SoundEventsRegistryLoader.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
-          "upstream": "CloudburstMC/math",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/data/SoundEvent.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
-      "javaFile": "SoundLevelEventTranslator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/level/event/SoundLevelEventTranslator.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundLevelEventPacket.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": true
-        },
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
-          "upstream": "CloudburstMC/math",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        },
         {
           "javaPath": "org/cloudburstmc/protocol/bedrock/data/LevelEventType.java",
           "upstream": "CloudburstMC/Protocol",
@@ -3153,27 +2944,27 @@
           "ported": false
         },
         {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/packet/LevelEventPacket.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": true
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/level/event/LevelEvent.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
         }
       ],
       "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/loader/SoundEventsRegistryLoader.java"
+        "core/src/main/java/org/geysermc/geyser/registry/Registries.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [
         {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
-          "upstream": "CloudburstMC/math",
+          "javaPath": "org/cloudburstmc/protocol/bedrock/data/LevelEventType.java",
+          "upstream": "CloudburstMC/Protocol",
           "rustCrate": "bedrock-protocol-rs",
           "ported": false
         },
         {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/data/LevelEventType.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/level/event/LevelEvent.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
           "ported": false
         }
       ],
@@ -3809,56 +3600,6 @@
           "javaPath": "org/cloudburstmc/protocol/bedrock/data/BlockPropertyData.java",
           "upstream": "CloudburstMC/Protocol",
           "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
-      "javaFile": "SoundEventsRegistryLoader",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/SoundEventsRegistryLoader.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
-        "core/src/main/java/org/geysermc/geyser/translator/level/event/LevelEventTranslator.java",
-        "core/src/main/java/org/geysermc/geyser/translator/level/event/PlaySoundEventTranslator.java",
-        "core/src/main/java/org/geysermc/geyser/translator/level/event/SoundEventEventTranslator.java",
-        "core/src/main/java/org/geysermc/geyser/translator/level/event/SoundLevelEventTranslator.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/data/LevelEventType.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/level/event/LevelEvent.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/Registries.java"
-      ],
-      "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/translator/level/event/PlaySoundEventTranslator.java",
-        "core/src/main/java/org/geysermc/geyser/translator/level/event/SoundEventEventTranslator.java",
-        "core/src/main/java/org/geysermc/geyser/translator/level/event/SoundLevelEventTranslator.java"
-      ],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/data/LevelEventType.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/level/event/LevelEvent.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
           "ported": false
         }
       ],
@@ -24225,6 +23966,71 @@
       "priority": 1
     },
     {
+      "javaFile": "PlaySoundEventTranslator",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/level/event/PlaySoundEventTranslator.java",
+      "ported": true,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundLevelEventPacket.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": true
+        },
+        {
+          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
+          "upstream": "CloudburstMC/math",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        },
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/packet/PlaySoundPacket.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": true
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/registry/loader/SoundEventsRegistryLoader.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "PluginMessageUtils",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/util/PluginMessageUtils.java",
+      "ported": true,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "net/kyori/adventure/key/Key.java",
+          "upstream": "KyoriPowered/adventure",
+          "rustCrate": "geyserite-core",
+          "ported": false
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/packet/common/serverbound/ServerboundCustomPayloadPacket.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/skin/FloodgateSkinUploader.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
       "javaFile": "PolarBearEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/PolarBearEntity.java",
       "ported": true,
@@ -25353,6 +25159,88 @@
       "priority": 1
     },
     {
+      "javaFile": "SoundEventEventTranslator",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/level/event/SoundEventEventTranslator.java",
+      "ported": true,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundLevelEventPacket.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": true
+        },
+        {
+          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
+          "upstream": "CloudburstMC/math",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        },
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/data/SoundEvent.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        },
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/packet/LevelSoundEventPacket.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": true
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/registry/loader/SoundEventsRegistryLoader.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "SoundLevelEventTranslator",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/level/event/SoundLevelEventTranslator.java",
+      "ported": true,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundLevelEventPacket.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": true
+        },
+        {
+          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
+          "upstream": "CloudburstMC/math",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        },
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/data/LevelEventType.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        },
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/packet/LevelEventPacket.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": true
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/registry/loader/SoundEventsRegistryLoader.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
       "javaFile": "SoundRegistryLoader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/SoundRegistryLoader.java",
       "ported": true,
@@ -25708,6 +25596,27 @@
       ],
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/entity/EntityDefinitions.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "TeleportCache",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/TeleportCache.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
+          "upstream": "CloudburstMC/math",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],

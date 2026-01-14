@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T14:28:52.740Z",
+  "generated": "2026-01-14T14:36:48.922Z",
   "stats": {
-    "total": 752,
-    "todos": 111,
+    "total": 755,
+    "todos": 112,
     "skips": 26,
-    "placeholders": 175,
+    "placeholders": 176,
     "incomplete": 1,
-    "underscoreArgs": 439,
-    "highSeverity": 132,
-    "mediumSeverity": 619,
+    "underscoreArgs": 440,
+    "highSeverity": 133,
+    "mediumSeverity": 621,
     "lowSeverity": 1
   },
   "items": [
@@ -2619,6 +2619,30 @@
       "content": "Special handling for NOTE sounds",
       "category": "todo",
       "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/util/plugin_message_utils.rs",
+      "line": 12,
+      "type": "line",
+      "content": "Placeholder for when ServerboundCustomPayloadPacket is ported",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/util/plugin_message_utils.rs",
+      "line": 45,
+      "type": "line",
+      "content": "TODO: session.send_downstream_packet(packet);",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/util/plugin_message_utils.rs",
+      "line": 43,
+      "type": "line",
+      "content": "Unused parameter _session in function send_message - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/util/dimension.rs",

@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T14:28:52.737Z
+Generated: 2026-01-14T14:36:48.919Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     752
-  - TODOs/FIXMEs:     111
+Total actionable:     755
+  - TODOs/FIXMEs:     112
   - Skips:            26
-  - Placeholders:     175
+  - Placeholders:     176
   - Incomplete:       1
-  - Unused args (_):  439
+  - Unused args (_):  440
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            132
-  🟡 Medium:          619
+  🔴 High:            133
+  🟡 Medium:          621
   🟢 Low:             1
 
 ================================================================================
-🔴 HIGH SEVERITY (132 items)
+🔴 HIGH SEVERITY (133 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -307,6 +307,9 @@ BY SEVERITY:
    L 127 [TODO      ] TODO: doesn't work, it's called before we know the op level
    L 186 [TODO      ] TODO: implement
 
+📁 crates/geyserite-core/src/util/plugin_message_utils.rs
+   L  45 [TODO      ] TODO: session.send_downstream_packet(packet);
+
 📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
@@ -314,7 +317,7 @@ BY SEVERITY:
    L  63 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (619 items)
+🟡 MEDIUM SEVERITY (621 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -1307,6 +1310,10 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/util/dimension.rs
    L  31 [PLACEHOLDER] Gets the fake, temporary dimension we send clients to so we aren't switching
+
+📁 crates/geyserite-core/src/util/plugin_message_utils.rs
+   L  12 [PLACEHOLDER] Placeholder for when ServerboundCustomPayloadPacket is ported
+   L  43 [UNUSED_ARG] Unused parameter _session in function send_message - may indicate missing port
 
 📁 crates/geyserite-core/src/util/sound.rs
    L  99 [PLACEHOLDER] For now, use the ID as a placeholder

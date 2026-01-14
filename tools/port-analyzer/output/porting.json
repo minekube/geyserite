@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-14T14:28:52.743Z",
+  "generated": "2026-01-14T14:36:48.925Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 25,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 586,
-    "javaFilesMissing": 46
+    "javaFilesPorted": 591,
+    "javaFilesMissing": 41
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1437,20 +1437,6 @@
       "ported": false
     },
     {
-      "javaFile": "PlaySoundEventTranslator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/level/event/PlaySoundEventTranslator.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "PluginMessageUtils",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/util/PluginMessageUtils.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "ProxyServerHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/proxy/ProxyServerHandler.java",
       "rustFile": null,
@@ -1486,22 +1472,8 @@
       "ported": false
     },
     {
-      "javaFile": "SoundEventEventTranslator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/level/event/SoundEventEventTranslator.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "SoundEventsRegistryLoader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/SoundEventsRegistryLoader.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "SoundLevelEventTranslator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/level/event/SoundLevelEventTranslator.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -1516,13 +1488,6 @@
     {
       "javaFile": "TagRegistryPopulator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/TagRegistryPopulator.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "TeleportCache",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/TeleportCache.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4594,6 +4559,20 @@
       "ported": true
     },
     {
+      "javaFile": "PlaySoundEventTranslator",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/level/event/PlaySoundEventTranslator.java",
+      "rustFile": "play_sound_event_translator",
+      "rustPath": "crates/geyserite-core/src/translator/level/event/play_sound_event_translator.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "PluginMessageUtils",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/util/PluginMessageUtils.java",
+      "rustFile": "plugin_message_utils",
+      "rustPath": "crates/geyserite-core/src/util/plugin_message_utils.rs",
+      "ported": true
+    },
+    {
       "javaFile": "PolarBearEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/PolarBearEntity.java",
       "rustFile": "remaining_animals",
@@ -5133,10 +5112,24 @@
       "ported": true
     },
     {
+      "javaFile": "SoundEventEventTranslator",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/level/event/SoundEventEventTranslator.java",
+      "rustFile": "sound_event_event_translator",
+      "rustPath": "crates/geyserite-core/src/translator/level/event/sound_event_event_translator.rs",
+      "ported": true
+    },
+    {
       "javaFile": "SoundInteractionTranslator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/sound/SoundInteractionTranslator.java",
       "rustFile": "sound_interaction_translator",
       "rustPath": "crates/geyserite-core/src/translator/sound/sound_interaction_translator.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "SoundLevelEventTranslator",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/level/event/SoundLevelEventTranslator.java",
+      "rustFile": "sound_level_event_translator",
+      "rustPath": "crates/geyserite-core/src/translator/level/event/sound_level_event_translator.rs",
       "ported": true
     },
     {
@@ -5291,6 +5284,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/Team.java",
       "rustFile": "team",
       "rustPath": "crates/geyserite-core/src/scoreboard/team.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "TeleportCache",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/TeleportCache.java",
+      "rustFile": "teleport_cache",
+      "rustPath": "crates/geyserite-core/src/session/cache/teleport_cache.rs",
       "ported": true
     },
     {
