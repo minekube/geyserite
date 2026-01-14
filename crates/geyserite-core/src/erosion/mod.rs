@@ -9,6 +9,7 @@
 pub mod error;
 pub mod geyserbound_handshake_packet_handler;
 pub mod handler;
+pub mod unix_socket_client_listener;
 
 pub use error::ErosionCancellationError;
 pub use geyserbound_handshake_packet_handler::{
@@ -19,3 +20,4 @@ pub use handler::{
     BlockLookupFailPacket, BlockPlacePacket, GeyserboundPacket, GeyserboundPacketHandler,
     PickBlockPacket, PistonEventPacket,
 };
+pub use unix_socket_client_listener::UnixSocketClientListener;
