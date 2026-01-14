@@ -4,5 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/api/src/main/java/org/geysermc/geyser/api/event/connection
 
 pub mod connection_event;
+pub mod connection_request_event;
 
 pub use connection_event::*;
+pub use connection_request_event::*;
