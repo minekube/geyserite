@@ -3,6 +3,7 @@
 //! Contains block-related utilities like block state value extraction and block types.
 
 pub mod block_state_values;
+pub mod chest_block;
 pub mod custom_block_components;
 pub mod fluid;
 pub mod geyser_custom_block_data;
@@ -29,7 +30,8 @@ pub use geyser_java_block_state::GeyserJavaBlockState;
 pub use geyser_material_instance::{GeyserMaterialInstance, GeyserMaterialInstanceBuilder};
 pub use geyser_non_vanilla_custom_block_data::{GeyserNonVanillaCustomBlockData, GeyserNonVanillaCustomBlockDataBuilder};
 pub use property::{BasicEnumProperty, ChestType, FrontAndTop, Property};
+pub use chest_block::ChestBlock;
 pub use types::{
-    BannerBlock, BedBlock, Block, BlockBuilder, ButtonBlock, DoorBlock, DyeColor, FenceGateBlock,
+    BannerBlock, BedBlock, Block, BlockBuilder, BlockState, ButtonBlock, DoorBlock, DyeColor, FenceGateBlock,
     PressurePlateBlock, SlabBlock, StairsBlock, TrapdoorBlock, WallSkullBlock, WaterBlock,
 };
