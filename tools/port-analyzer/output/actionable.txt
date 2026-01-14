@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T14:36:48.919Z
+Generated: 2026-01-14T15:02:49.018Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     755
-  - TODOs/FIXMEs:     112
+Total actionable:     791
+  - TODOs/FIXMEs:     122
   - Skips:            26
-  - Placeholders:     176
+  - Placeholders:     183
   - Incomplete:       1
-  - Unused args (_):  440
+  - Unused args (_):  459
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            133
-  🟡 Medium:          621
+  🔴 High:            143
+  🟡 Medium:          647
   🟢 Low:             1
 
 ================================================================================
-🔴 HIGH SEVERITY (133 items)
+🔴 HIGH SEVERITY (143 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -224,6 +224,18 @@ BY SEVERITY:
    L  65 [TODO      ] TODO: Implement skull cache
    L  72 [TODO      ] TODO: Call super.sendBlockUpdatePacket(session, state, definition, position);
 
+📁 crates/geyserite-core/src/level/block/types.rs
+   L  67 [TODO      ] TODO: Use PistonBehavior enum
+   L  69 [TODO      ] TODO: Use BlockEntityType enum
+   L 149 [TODO      ] TODO: Implement property system
+   L 155 [TODO      ] TODO: Implement property system
+   L 161 [TODO      ] TODO: Implement property system
+
+📁 crates/geyserite-core/src/level/geyser_world_manager.rs
+   L  56 [TODO      ] TODO: implement erosion handler check
+   L  75 [TODO      ] TODO: implement erosion handler check
+   L  85 [TODO      ] TODO: implement erosion handler check
+
 📁 crates/geyserite-core/src/level/jukebox_song.rs
    L  27 [TODO      ] TODO: Port read() method when RegistryEntryContext and SoundUtils::read_sound_event are available
 
@@ -278,6 +290,10 @@ BY SEVERITY:
    L2277 [TODO      ] Uses the NetworkStackLatency packet hack to trigger another open attempt
    L5987 [TODO      ] TODO: Update to use proper connection once GeyserSession implements GeyserConnection
 
+📁 crates/geyserite-core/src/session/session_disconnect_listener.rs
+   L  78 [TODO      ] TODO: implement SessionDisconnectEventImpl methods:
+   L  90 [TODO      ] TODO: implement MessageTranslator::convertMessage
+
 📁 crates/geyserite-core/src/skin/uploader.rs
    L 409 [TODO      ] Note: Java Geyser also has this unimplemented ("//todo")
 
@@ -317,7 +333,7 @@ BY SEVERITY:
    L  63 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (621 items)
+🟡 MEDIUM SEVERITY (647 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -827,6 +843,9 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/event/lifecycle/define_commands.rs
    L  54 [UNUSED_ARG] Unused parameter _command in function register - may indicate missing port
 
+📁 crates/geyserite-core/src/event/r#type/geyser_bedrock_ping_event_impl.rs
+   L   8 [PLACEHOLDER] Placeholder for BedrockPong
+
 📁 crates/geyserite-core/src/event/r#type/geyser_define_resource_packs_event_impl.rs
    L 166 [PLACEHOLDER] Placeholder for ResourcePackOptionType
 
@@ -908,10 +927,34 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/level/block/skull_block.rs
    L 128 [PLACEHOLDER] Placeholder for BlockDefinition
 
+📁 crates/geyserite-core/src/level/block/types.rs
+   L 147 [PLACEHOLDER] Add boolean property (placeholder - properties not fully implemented)
+   L 153 [PLACEHOLDER] Add int property (placeholder - properties not fully implemented)
+   L 159 [PLACEHOLDER] Add enum property (placeholder - properties not fully implemented)
+   L 148 [UNUSED_ARG] Unused parameter _property in function boolean_state - may indicate missing port
+   L 154 [UNUSED_ARG] Unused parameter _property in function int_state - may indicate missing port
+   L 160 [UNUSED_ARG] Unused parameter _property in function enum_state - may indicate missing port
+   L 160 [UNUSED_ARG] Unused parameter _values in function enum_state - may indicate missing port
+
 📁 crates/geyserite-core/src/level/chunk/bitarray/singleton.rs
    L  19 [UNUSED_ARG] Unused parameter _index in function set - may indicate missing port
    L  19 [UNUSED_ARG] Unused parameter _value in function set - may indicate missing port
    L  23 [UNUSED_ARG] Unused parameter _index in function get - may indicate missing port
+
+📁 crates/geyserite-core/src/level/geyser_world_manager.rs
+   L  13 [PLACEHOLDER] Placeholder for WorldManager base
+   L  21 [UNUSED_ARG] Unused parameter _session in function set_game_rule - may indicate missing port
+   L  21 [UNUSED_ARG] Unused parameter _name in function set_game_rule - may indicate missing port
+   L  21 [UNUSED_ARG] Unused parameter _value in function set_game_rule - may indicate missing port
+   L  33 [UNUSED_ARG] Unused parameter _session in function get_blocks_at - may indicate missing port
+   L  33 [UNUSED_ARG] Unused parameter _iter in function get_blocks_at - may indicate missing port
+   L  55 [UNUSED_ARG] Unused parameter _session in function get_block_at - may indicate missing port
+   L  55 [UNUSED_ARG] Unused parameter _x in function get_block_at - may indicate missing port
+   L  55 [UNUSED_ARG] Unused parameter _y in function get_block_at - may indicate missing port
+   L  55 [UNUSED_ARG] Unused parameter _z in function get_block_at - may indicate missing port
+   L 102 [UNUSED_ARG] Unused parameter _session in function get_game_rule_bool - may indicate missing port
+   L 111 [UNUSED_ARG] Unused parameter _session in function get_game_rule_int - may indicate missing port
+   L 120 [UNUSED_ARG] Unused parameter _session in function get_default_game_mode - may indicate missing port
 
 📁 crates/geyserite-core/src/level/world_manager.rs
    L 137 [UNUSED_ARG] Unused parameter _with_tags in function get_biome_identifiers - may indicate missing port
@@ -1076,6 +1119,13 @@ BY SEVERITY:
    L1871 [UNUSED_ARG] Unused parameter _randomly in function handle_inventory_drop - may indicate missing port
    L5023 [UNUSED_ARG] Unused parameter _geyser_id in function waypoint_unlist_player - may indicate missing port
    L6230 [UNUSED_ARG] Unused parameter _reason in function disconnect - may indicate missing port
+
+📁 crates/geyserite-core/src/session/session_disconnect_listener.rs
+   L  10 [PLACEHOLDER] Placeholder types (not exported)
+   L  31 [PLACEHOLDER] Placeholder for Component types
+   L  77 [UNUSED_ARG] Unused parameter _event in function on_session_disconnect - may indicate missing port
+   L  89 [UNUSED_ARG] Unused parameter _component in function convert_message - may indicate missing port
+   L  89 [UNUSED_ARG] Unused parameter _locale in function convert_message - may indicate missing port
 
 📁 crates/geyserite-core/src/skin/manager.rs
    L 322 [UNUSED_ARG] Unused parameter _session in function get_bedrock_skin_info - may indicate missing port

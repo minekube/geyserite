@@ -1,26 +1,26 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-14T14:36:48.929Z
+Generated: 2026-01-14T15:02:49.029Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     343
+Total stub functions:     344
   - Empty bodies:         0
-  - Default returns:      319
+  - Default returns:      320
   - panic!/todo!:         24
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:                43
+  🔴 High:                44
   🟡 Medium:              41
   🟢 Low:                 259
 
 ================================================================================
-🔴 HIGH SEVERITY (43 stubs)
+🔴 HIGH SEVERITY (44 stubs)
 ================================================================================
 
 📁 crates/bedrock/addon/src/behavior/mod.rs
@@ -52,6 +52,9 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/level/block/geyser_java_block_state.rs
    L  60 fn pick_item() → RETURNS None
+
+📁 crates/geyserite-core/src/level/geyser_world_manager.rs
+   L  33 fn get_blocks_at() → RETURNS Vec::new()
 
 📁 crates/geyserite-core/src/level/world_manager.rs
    L 137 fn get_biome_identifiers() → RETURNS None

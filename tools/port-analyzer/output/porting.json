@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-14T14:36:48.925Z",
+  "generated": "2026-01-14T15:02:49.024Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 25,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 591,
-    "javaFilesMissing": 41
+    "javaFilesPorted": 597,
+    "javaFilesMissing": 35
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1332,13 +1332,6 @@
       "ported": false
     },
     {
-      "javaFile": "FlowerPotBlock",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/FlowerPotBlock.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "GeyserAdvancement",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/GeyserAdvancement.java",
       "rustFile": null,
@@ -1346,22 +1339,8 @@
       "ported": false
     },
     {
-      "javaFile": "GeyserBedrockPingEventImpl",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/event/type/GeyserBedrockPingEventImpl.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "GeyserCameraData",
       "javaPath": "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraData.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserWorldManager",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/GeyserWorldManager.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -1388,13 +1367,6 @@
       "ported": false
     },
     {
-      "javaFile": "MinecraftTranslationRegistry",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/text/MinecraftTranslationRegistry.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "NautilusVehicleComponent",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/NautilusVehicleComponent.java",
       "rustFile": null,
@@ -1404,13 +1376,6 @@
     {
       "javaFile": "ParticleTypesRegistryLoader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/ParticleTypesRegistryLoader.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "PistonBlock",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/PistonBlock.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -1439,13 +1404,6 @@
     {
       "javaFile": "ProxyServerHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/proxy/ProxyServerHandler.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "SessionDisconnectListener",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/SessionDisconnectListener.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -2977,6 +2935,13 @@
       "ported": true
     },
     {
+      "javaFile": "FlowerPotBlock",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/FlowerPotBlock.java",
+      "rustFile": "types",
+      "rustPath": "crates/geyserite-core/src/level/block/types.rs",
+      "ported": true
+    },
+    {
       "javaFile": "Fluid",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/Fluid.java",
       "rustFile": "fluid",
@@ -3107,6 +3072,13 @@
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/connection/GeyserBedrockPingEvent.java",
       "rustFile": "connection",
       "rustPath": "crates/geyserite-core/src/event/connection.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserBedrockPingEventImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/event/type/GeyserBedrockPingEventImpl.java",
+      "rustFile": "geyser_bedrock_ping_event_impl",
+      "rustPath": "crates/geyserite-core/src/event/r#type/geyser_bedrock_ping_event_impl.rs",
       "ported": true
     },
     {
@@ -3691,6 +3663,13 @@
       "ported": true
     },
     {
+      "javaFile": "GeyserWorldManager",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/GeyserWorldManager.java",
+      "rustFile": "geyser_world_manager",
+      "rustPath": "crates/geyserite-core/src/level/geyser_world_manager.rs",
+      "ported": true
+    },
+    {
       "javaFile": "GhastEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/GhastEntity.java",
       "rustFile": "flying",
@@ -4078,8 +4057,8 @@
     {
       "javaFile": "LevelEventTranslator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/level/event/LevelEventTranslator.java",
-      "rustFile": "event",
-      "rustPath": "crates/geyserite-core/src/translator/level/event.rs",
+      "rustFile": "level_event",
+      "rustPath": "crates/geyserite-core/src/translator/level/level_event.rs",
       "ported": true
     },
     {
@@ -4248,6 +4227,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/text/MinecraftLocale.java",
       "rustFile": "minecraft_locale",
       "rustPath": "crates/geyserite-core/src/text/minecraft_locale.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "MinecraftTranslationRegistry",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/text/MinecraftTranslationRegistry.java",
+      "rustFile": "minecraft_translation_registry",
+      "rustPath": "crates/geyserite-core/src/text/minecraft_translation_registry.rs",
       "ported": true
     },
     {
@@ -4507,6 +4493,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/physics/PistonBehavior.java",
       "rustFile": "piston_behavior",
       "rustPath": "crates/geyserite-core/src/level/physics/piston_behavior.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "PistonBlock",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/PistonBlock.java",
+      "rustFile": "types",
+      "rustPath": "crates/geyserite-core/src/level/block/types.rs",
       "ported": true
     },
     {
@@ -4892,6 +4885,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/event/type/SessionDisconnectEventImpl.java",
       "rustFile": "session_disconnect_event_impl",
       "rustPath": "crates/geyserite-core/src/event/r#type/session_disconnect_event_impl.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "SessionDisconnectListener",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/session/SessionDisconnectListener.java",
+      "rustFile": "session_disconnect_listener",
+      "rustPath": "crates/geyserite-core/src/session/session_disconnect_listener.rs",
       "ported": true
     },
     {

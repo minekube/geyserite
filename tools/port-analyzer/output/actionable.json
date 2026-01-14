@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T14:36:48.922Z",
+  "generated": "2026-01-14T15:02:49.021Z",
   "stats": {
-    "total": 755,
-    "todos": 112,
+    "total": 791,
+    "todos": 122,
     "skips": 26,
-    "placeholders": 176,
+    "placeholders": 183,
     "incomplete": 1,
-    "underscoreArgs": 440,
-    "highSeverity": 133,
-    "mediumSeverity": 621,
+    "underscoreArgs": 459,
+    "highSeverity": 143,
+    "mediumSeverity": 647,
     "lowSeverity": 1
   },
   "items": [
@@ -5725,6 +5725,134 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/level/geyser_world_manager.rs",
+      "line": 13,
+      "type": "line",
+      "content": "Placeholder for WorldManager base",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/geyser_world_manager.rs",
+      "line": 56,
+      "type": "line",
+      "content": "TODO: implement erosion handler check",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/geyser_world_manager.rs",
+      "line": 75,
+      "type": "line",
+      "content": "TODO: implement erosion handler check",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/geyser_world_manager.rs",
+      "line": 85,
+      "type": "line",
+      "content": "TODO: implement erosion handler check",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/geyser_world_manager.rs",
+      "line": 21,
+      "type": "line",
+      "content": "Unused parameter _session in function set_game_rule - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/geyser_world_manager.rs",
+      "line": 21,
+      "type": "line",
+      "content": "Unused parameter _name in function set_game_rule - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/geyser_world_manager.rs",
+      "line": 21,
+      "type": "line",
+      "content": "Unused parameter _value in function set_game_rule - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/geyser_world_manager.rs",
+      "line": 33,
+      "type": "line",
+      "content": "Unused parameter _session in function get_blocks_at - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/geyser_world_manager.rs",
+      "line": 33,
+      "type": "line",
+      "content": "Unused parameter _iter in function get_blocks_at - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/geyser_world_manager.rs",
+      "line": 55,
+      "type": "line",
+      "content": "Unused parameter _session in function get_block_at - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/geyser_world_manager.rs",
+      "line": 55,
+      "type": "line",
+      "content": "Unused parameter _x in function get_block_at - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/geyser_world_manager.rs",
+      "line": 55,
+      "type": "line",
+      "content": "Unused parameter _y in function get_block_at - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/geyser_world_manager.rs",
+      "line": 55,
+      "type": "line",
+      "content": "Unused parameter _z in function get_block_at - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/geyser_world_manager.rs",
+      "line": 102,
+      "type": "line",
+      "content": "Unused parameter _session in function get_game_rule_bool - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/geyser_world_manager.rs",
+      "line": 111,
+      "type": "line",
+      "content": "Unused parameter _session in function get_game_rule_int - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/geyser_world_manager.rs",
+      "line": 120,
+      "type": "line",
+      "content": "Unused parameter _session in function get_default_game_mode - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/level/jukebox_song.rs",
       "line": 27,
       "type": "line",
@@ -5746,6 +5874,102 @@
       "type": "doc",
       "content": "Placeholder for NbtMap from nbtx",
       "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/types.rs",
+      "line": 67,
+      "type": "line",
+      "content": "TODO: Use PistonBehavior enum",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/types.rs",
+      "line": 69,
+      "type": "line",
+      "content": "TODO: Use BlockEntityType enum",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/types.rs",
+      "line": 147,
+      "type": "doc",
+      "content": "Add boolean property (placeholder - properties not fully implemented)",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/types.rs",
+      "line": 149,
+      "type": "line",
+      "content": "TODO: Implement property system",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/types.rs",
+      "line": 153,
+      "type": "doc",
+      "content": "Add int property (placeholder - properties not fully implemented)",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/types.rs",
+      "line": 155,
+      "type": "line",
+      "content": "TODO: Implement property system",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/types.rs",
+      "line": 159,
+      "type": "doc",
+      "content": "Add enum property (placeholder - properties not fully implemented)",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/types.rs",
+      "line": 161,
+      "type": "line",
+      "content": "TODO: Implement property system",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/types.rs",
+      "line": 148,
+      "type": "line",
+      "content": "Unused parameter _property in function boolean_state - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/types.rs",
+      "line": 154,
+      "type": "line",
+      "content": "Unused parameter _property in function int_state - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/types.rs",
+      "line": 160,
+      "type": "line",
+      "content": "Unused parameter _property in function enum_state - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/types.rs",
+      "line": 160,
+      "type": "line",
+      "content": "Unused parameter _values in function enum_state - may indicate missing port",
+      "category": "underscore_arg",
       "severity": "medium"
     },
     {
@@ -5865,6 +6089,14 @@
       "line": 166,
       "type": "doc",
       "content": "Placeholder for ResourcePackOptionType",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/event/r#type/geyser_bedrock_ping_event_impl.rs",
+      "line": 8,
+      "type": "line",
+      "content": "Placeholder for BedrockPong",
       "category": "placeholder",
       "severity": "medium"
     },
@@ -6049,6 +6281,62 @@
       "line": 287,
       "type": "line",
       "content": "Unused parameter _inputs in function build_and_send_form - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/session_disconnect_listener.rs",
+      "line": 10,
+      "type": "line",
+      "content": "Placeholder types (not exported)",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/session_disconnect_listener.rs",
+      "line": 31,
+      "type": "line",
+      "content": "Placeholder for Component types",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/session_disconnect_listener.rs",
+      "line": 78,
+      "type": "line",
+      "content": "TODO: implement SessionDisconnectEventImpl methods:",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/session_disconnect_listener.rs",
+      "line": 90,
+      "type": "line",
+      "content": "TODO: implement MessageTranslator::convertMessage",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/session_disconnect_listener.rs",
+      "line": 77,
+      "type": "line",
+      "content": "Unused parameter _event in function on_session_disconnect - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/session_disconnect_listener.rs",
+      "line": 89,
+      "type": "line",
+      "content": "Unused parameter _component in function convert_message - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/session_disconnect_listener.rs",
+      "line": 89,
+      "type": "line",
+      "content": "Unused parameter _locale in function convert_message - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     }

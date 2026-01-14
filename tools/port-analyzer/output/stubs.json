@@ -1,12 +1,12 @@
 {
-  "generated": "2026-01-14T14:36:48.930Z",
+  "generated": "2026-01-14T15:02:49.030Z",
   "stats": {
-    "total": 343,
+    "total": 344,
     "emptyBodies": 0,
-    "defaultReturns": 319,
+    "defaultReturns": 320,
     "panicUnimplemented": 24,
     "singleLineTrivial": 0,
-    "highSeverity": 43,
+    "highSeverity": 44,
     "mediumSeverity": 41,
     "lowSeverity": 259
   },
@@ -3033,6 +3033,15 @@
       "signature": "fn get_biome_identifiers(&self, _with_tags: bool) -> Option<Vec<String>>",
       "stubType": "default_return",
       "returnExpr": "None",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/geyser_world_manager.rs",
+      "line": 33,
+      "name": "get_blocks_at",
+      "signature": "fn get_blocks_at(&self, _session: &GeyserSession, _iter: &dyn Iterator<Item = (i32, i32, i32)>)",
+      "stubType": "default_return",
+      "returnExpr": "Vec::new()",
       "severity": "high"
     },
     {
