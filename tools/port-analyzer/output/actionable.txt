@@ -1,15 +1,15 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T14:13:25.823Z
+Generated: 2026-01-14T14:15:53.430Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     746
-  - TODOs/FIXMEs:     106
+Total actionable:     747
+  - TODOs/FIXMEs:     107
   - Skips:            26
   - Placeholders:     174
   - Incomplete:       1
@@ -17,12 +17,12 @@ Total actionable:     746
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            127
+  🔴 High:            128
   🟡 Medium:          618
   🟢 Low:             1
 
 ================================================================================
-🔴 HIGH SEVERITY (127 items)
+🔴 HIGH SEVERITY (128 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -196,6 +196,9 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/item/r#type/filled_map_item.rs
    L  38 [TODO      ] TODO if this is *still* broken, let's move it to translateComponentsToBedrock
+
+📁 crates/geyserite-core/src/item/r#type/tropical_fish_bucket_item.rs
+   L  54 [TODO      ] TODO test this for 1.21.5
 
 📁 crates/geyserite-core/src/level/block/cauldron_block.rs
    L  53 [TODO      ] TODO: Implement with actual NbtMap type
@@ -866,7 +869,7 @@ BY SEVERITY:
    L 218 [UNUSED_ARG] Unused parameter _count in function count - may indicate missing port
 
 📁 crates/geyserite-core/src/item/r#type/mod.rs
-   L  38 [PLACEHOLDER] Forward BannerItem (placeholder - needs to be ported)
+   L  46 [PLACEHOLDER] Forward BannerItem (placeholder - needs to be ported)
 
 📁 crates/geyserite-core/src/item/tooltip_options.rs
    L   8 [PLACEHOLDER] Data component type placeholder

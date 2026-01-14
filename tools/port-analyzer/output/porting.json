@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-14T14:13:25.827Z",
+  "generated": "2026-01-14T14:15:53.434Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 25,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 572,
-    "javaFilesMissing": 60
+    "javaFilesPorted": 576,
+    "javaFilesMissing": 56
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1269,13 +1269,6 @@
       "ported": false
     },
     {
-      "javaFile": "CompassItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/CompassItem.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "ConfigLoader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/ConfigLoader.java",
       "rustFile": null,
@@ -1355,13 +1348,6 @@
     {
       "javaFile": "FireworkRocketItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/FireworkRocketItem.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "FireworkStarItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/FireworkStarItem.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -1500,13 +1486,6 @@
       "ported": false
     },
     {
-      "javaFile": "PlayerHeadItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/PlayerHeadItem.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "PlayerlistDisplayScore",
       "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/display/score/PlayerlistDisplayScore.java",
       "rustFile": null,
@@ -1621,13 +1600,6 @@
     {
       "javaFile": "TrimRecipe",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/recipe/TrimRecipe.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "TropicalFishBucketItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/TropicalFishBucketItem.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -2466,6 +2438,13 @@
       "ported": true
     },
     {
+      "javaFile": "CompassItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/CompassItem.java",
+      "rustFile": "compass_item",
+      "rustPath": "crates/geyserite-core/src/item/r#type/compass_item.rs",
+      "ported": true
+    },
+    {
       "javaFile": "ConnectionEvent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/connection/ConnectionEvent.java",
       "rustFile": "connection",
@@ -3044,6 +3023,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/FireworkEntity.java",
       "rustFile": "firework",
       "rustPath": "crates/geyserite-core/src/entity/firework.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "FireworkStarItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/FireworkStarItem.java",
+      "rustFile": "firework_star_item",
+      "rustPath": "crates/geyserite-core/src/item/r#type/firework_star_item.rs",
       "ported": true
     },
     {
@@ -4594,6 +4580,13 @@
       "ported": true
     },
     {
+      "javaFile": "PlayerHeadItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/PlayerHeadItem.java",
+      "rustFile": "player_head_item",
+      "rustPath": "crates/geyserite-core/src/item/r#type/player_head_item.rs",
+      "ported": true
+    },
+    {
       "javaFile": "PlayerInventory",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/PlayerInventory.java",
       "rustFile": "player_inventory",
@@ -5410,6 +5403,13 @@
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/util/TriState.java",
       "rustFile": "tri_state",
       "rustPath": "crates/geyserite-core/src/util/tri_state.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "TropicalFishBucketItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/TropicalFishBucketItem.java",
+      "rustFile": "tropical_fish_bucket_item",
+      "rustPath": "crates/geyserite-core/src/item/r#type/tropical_fish_bucket_item.rs",
       "ported": true
     },
     {

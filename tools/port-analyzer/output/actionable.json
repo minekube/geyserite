@@ -1,13 +1,13 @@
 {
-  "generated": "2026-01-14T14:13:25.825Z",
+  "generated": "2026-01-14T14:15:53.432Z",
   "stats": {
-    "total": 746,
-    "todos": 106,
+    "total": 747,
+    "todos": 107,
     "skips": 26,
     "placeholders": 174,
     "incomplete": 1,
     "underscoreArgs": 439,
-    "highSeverity": 127,
+    "highSeverity": 128,
     "mediumSeverity": 618,
     "lowSeverity": 1
   },
@@ -4790,11 +4790,19 @@
     },
     {
       "file": "crates/geyserite-core/src/item/r#type/mod.rs",
-      "line": 38,
+      "line": 46,
       "type": "line",
       "content": "Forward BannerItem (placeholder - needs to be ported)",
       "category": "placeholder",
       "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/r#type/tropical_fish_bucket_item.rs",
+      "line": 54,
+      "type": "line",
+      "content": "TODO test this for 1.21.5",
+      "category": "todo",
+      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/item/r#type/decorated_pot_item.rs",

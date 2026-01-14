@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T14:13:25.834Z",
+  "generated": "2026-01-14T14:15:53.439Z",
   "stats": {
-    "total": 342,
+    "total": 343,
     "emptyBodies": 0,
-    "defaultReturns": 318,
+    "defaultReturns": 319,
     "panicUnimplemented": 24,
     "singleLineTrivial": 0,
     "highSeverity": 43,
     "mediumSeverity": 41,
-    "lowSeverity": 258
+    "lowSeverity": 259
   },
   "stubs": [
     {
@@ -2619,6 +2619,15 @@
       "signature": "pub fn count(self, _count: i32) -> Self",
       "stubType": "default_return",
       "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/r#type/firework_star_item.rs",
+      "line": 89,
+      "name": "ignore_damage",
+      "signature": "pub fn ignore_damage(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
       "severity": "low"
     },
     {
