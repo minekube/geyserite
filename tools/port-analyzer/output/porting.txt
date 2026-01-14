@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-14T11:25:03.294Z
+Generated: 2026-01-14T11:27:29.432Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   511 (81%)
-  - No Rust port found:   121
+  - With Rust port ref:   512 (81%)
+  - No Rust port found:   120
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,7 +219,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (121):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (120):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
@@ -333,8 +333,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - RakPingHandler.java
   📁 core/src/main/java/org/geysermc/geyser/network/netty/proxy/
      - ProxyServerHandler.java
-  📁 core/src/main/java/org/geysermc/geyser/pack/
-     - SkullResourcePackManager.java
   📁 core/src/main/java/org/geysermc/geyser/pack/path/
      - GeyserPathPackCodec.java
   📁 core/src/main/java/org/geysermc/geyser/pack/url/
@@ -399,7 +397,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - PluginMessageUtils.java
      - VersionCheckUtils.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (511):
+✅ JAVA FILES WITH RUST PORT REFERENCE (512):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -841,6 +839,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   SkinProvider.java → crates/geyserite-core/src/skin/texture.rs
   SkullCache.java → crates/geyserite-core/src/session/cache/skull_cache.rs
   SkullPlayerEntity.java → crates/geyserite-core/src/entity/skull.rs
+  SkullResourcePackManager.java → crates/geyserite-core/src/pack/skull_resource_pack_manager.rs
   SkullSkinManager.java → crates/geyserite-core/src/skin/skull_skin.rs
   SlimeEntity.java → crates/geyserite-core/src/entity/slime.rs
   SlotType.java → crates/geyserite-core/src/inventory/slot.rs

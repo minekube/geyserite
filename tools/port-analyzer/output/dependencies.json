@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-14T11:25:03.296Z",
+  "generated": "2026-01-14T11:27:29.434Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 511,
-    "readyToPort": 3,
+    "ported": 512,
+    "readyToPort": 2,
     "blocked": 118
   },
   "readyToPort": [
@@ -33,15 +33,6 @@
         "api/src/main/java/org/geysermc/geyser/api/block/custom/component/CustomBlockComponents.java",
         "api/src/main/java/org/geysermc/geyser/api/block/custom/nonvanilla/JavaBlockState.java",
         "api/src/main/java/org/geysermc/geyser/api/block/custom/CustomBlockData.java"
-      ]
-    },
-    {
-      "javaFile": "SkullResourcePackManager",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/SkullResourcePackManager.java",
-      "priority": 2,
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java",
-        "core/src/main/java/org/geysermc/geyser/registry/populator/CustomSkullRegistryPopulator.java"
       ]
     },
     {
@@ -211,7 +202,6 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java",
       "unportedDeps": [
         "core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java",
-        "core/src/main/java/org/geysermc/geyser/pack/SkullResourcePackManager.java",
         "core/src/main/java/org/geysermc/geyser/pack/path/GeyserPathPackCodec.java",
         "core/src/main/java/org/geysermc/geyser/pack/url/GeyserUrlPackCodec.java"
       ],
@@ -870,29 +860,6 @@
       "unportedExternalDeps": [],
       "readyToPort": true,
       "priority": 21
-    },
-    {
-      "javaFile": "SkullResourcePackManager",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/SkullResourcePackManager.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/Constants.java",
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
-        "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePackManifest.java",
-        "core/src/main/java/org/geysermc/geyser/registry/BlockRegistries.java",
-        "core/src/main/java/org/geysermc/geyser/registry/type/CustomSkull.java",
-        "core/src/main/java/org/geysermc/geyser/skin/SkinProvider.java",
-        "core/src/main/java/org/geysermc/geyser/util/FileUtils.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java",
-        "core/src/main/java/org/geysermc/geyser/registry/populator/CustomSkullRegistryPopulator.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 2
     },
     {
       "javaFile": "MappingsReader_v1",
@@ -2481,7 +2448,6 @@
       ],
       "unportedDeps": [
         "core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java",
-        "core/src/main/java/org/geysermc/geyser/pack/SkullResourcePackManager.java",
         "core/src/main/java/org/geysermc/geyser/pack/path/GeyserPathPackCodec.java",
         "core/src/main/java/org/geysermc/geyser/pack/url/GeyserUrlPackCodec.java"
       ],
@@ -19006,6 +18972,29 @@
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/entity/EntityDefinitions.java",
         "core/src/main/java/org/geysermc/geyser/entity/vehicle/HorseVehicleComponent.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 2
+    },
+    {
+      "javaFile": "SkullResourcePackManager",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/SkullResourcePackManager.java",
+      "ported": true,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/Constants.java",
+        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
+        "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePackManifest.java",
+        "core/src/main/java/org/geysermc/geyser/registry/BlockRegistries.java",
+        "core/src/main/java/org/geysermc/geyser/registry/type/CustomSkull.java",
+        "core/src/main/java/org/geysermc/geyser/skin/SkinProvider.java",
+        "core/src/main/java/org/geysermc/geyser/util/FileUtils.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java",
+        "core/src/main/java/org/geysermc/geyser/registry/populator/CustomSkullRegistryPopulator.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],

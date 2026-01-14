@@ -1,15 +1,15 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T11:25:03.292Z
+Generated: 2026-01-14T11:27:29.430Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     551
-  - TODOs/FIXMEs:     69
+Total actionable:     552
+  - TODOs/FIXMEs:     70
   - Skips:            25
   - Placeholders:     80
   - Incomplete:       1
@@ -17,12 +17,12 @@ Total actionable:     551
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            89
+  🔴 High:            90
   🟡 Medium:          461
   🟢 Low:             1
 
 ================================================================================
-🔴 HIGH SEVERITY (89 items)
+🔴 HIGH SEVERITY (90 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -172,6 +172,9 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/pack/resource_pack_holder.rs
    L  27 [TODO      ] TODO: Use PriorityOption::NORMAL when available
    L  31 [TODO      ] TODO: Implement with_pack and with_option_holder when Clone is available for both types
+
+📁 crates/geyserite-core/src/pack/skull_resource_pack_manager.rs
+   L  45 [TODO      ] TODO: Implement pack generation
 
 📁 crates/geyserite-core/src/registry/populator/packet_registry_populator.rs
    L  21 [TODO      ] TODO: Register Java packet translators as they are ported

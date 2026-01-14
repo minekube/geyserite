@@ -1,13 +1,13 @@
 {
-  "generated": "2026-01-14T11:25:03.293Z",
+  "generated": "2026-01-14T11:27:29.431Z",
   "stats": {
-    "total": 551,
-    "todos": 69,
+    "total": 552,
+    "todos": 70,
     "skips": 25,
     "placeholders": 80,
     "incomplete": 1,
     "underscoreArgs": 376,
-    "highSeverity": 89,
+    "highSeverity": 90,
     "mediumSeverity": 461,
     "lowSeverity": 1
   },
@@ -2865,6 +2865,14 @@
       "line": 22,
       "type": "line",
       "content": "TODO: Validate that pack.codec() is UrlPackCodec",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/pack/skull_resource_pack_manager.rs",
+      "line": 45,
+      "type": "line",
+      "content": "TODO: Implement pack generation",
       "category": "todo",
       "severity": "high"
     },

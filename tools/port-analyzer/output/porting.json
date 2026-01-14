@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-14T11:25:03.295Z",
+  "generated": "2026-01-14T11:27:29.433Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 511,
-    "javaFilesMissing": 121
+    "javaFilesPorted": 512,
+    "javaFilesMissing": 120
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1875,13 +1875,6 @@
     {
       "javaFile": "SkullBlock",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/SkullBlock.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "SkullResourcePackManager",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/SkullResourcePackManager.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -5097,6 +5090,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/player/SkullPlayerEntity.java",
       "rustFile": "skull",
       "rustPath": "crates/geyserite-core/src/entity/skull.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "SkullResourcePackManager",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/SkullResourcePackManager.java",
+      "rustFile": "skull_resource_pack_manager",
+      "rustPath": "crates/geyserite-core/src/pack/skull_resource_pack_manager.rs",
       "ported": true
     },
     {
