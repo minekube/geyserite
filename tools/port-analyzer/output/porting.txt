@@ -1,13 +1,13 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-14T12:43:10.799Z
+Generated: 2026-01-14T12:44:33.974Z
 
 SUMMARY:
 ----------------------------------------
 Files missing headers:    0
-Unimplemented macros:     20
-  - unimplemented!():     13
+Unimplemented macros:     22
+  - unimplemented!():     15
   - todo!():              7
   - panic!("not impl"):   0
 
@@ -18,11 +18,11 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   548 (87%)
-  - No Rust port found:   84
+  - With Rust port ref:   550 (87%)
+  - No Rust port found:   82
 
 ================================================================================
-🚧 UNIMPLEMENTED MACROS (20)
+🚧 UNIMPLEMENTED MACROS (22)
 ================================================================================
 
 Code-level markers indicating incomplete implementation:
@@ -49,6 +49,10 @@ Code-level markers indicating incomplete implementation:
 
 📁 crates/geyserite-core/src/level/block/cauldron_block.rs
    L  61 todo          blocked on nbtx NbtMap type
+
+📁 crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs
+   L  51 unimplemented (no message)
+   L  64 unimplemented (no message)
 
 📁 crates/geyserite-core/src/text/chat_decoration.rs
    L 161 todo          (no message)
@@ -231,7 +235,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (84):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (82):
 ----------------------------------------
   📁 core/src/main/java/org/geysermc/geyser/command/defaults/
      - DumpCommand.java
@@ -304,8 +308,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - GeyserBedrockPeer.java
   📁 core/src/main/java/org/geysermc/geyser/network/netty/handler/
      - RakConnectionRequestHandler.java
-     - RakGeyserRateLimiter.java
-     - RakPingHandler.java
   📁 core/src/main/java/org/geysermc/geyser/network/netty/proxy/
      - ProxyServerHandler.java
   📁 core/src/main/java/org/geysermc/geyser/registry/loader/
@@ -353,7 +355,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - PluginMessageUtils.java
      - VersionCheckUtils.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (548):
+✅ JAVA FILES WITH RUST PORT REFERENCE (550):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -782,6 +784,8 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   QuickActionsCommand.java → crates/geyserite-core/src/command/defaults/quick_actions.rs
   RabbitEntity.java → crates/geyserite-core/src/entity/more_animals.rs
   RaidParticipantEntity.java → crates/geyserite-core/src/entity/raid.rs
+  RakGeyserRateLimiter.java → crates/geyserite-core/src/network/netty/handler/rak_geyser_rate_limiter.rs
+  RakPingHandler.java → crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs
   Rarity.java → crates/geyserite-core/src/item/rarity.rs
   RavagerEntity.java → crates/geyserite-core/src/entity/raid.rs
   Registries.java → crates/geyserite-core/src/registry/entity.rs

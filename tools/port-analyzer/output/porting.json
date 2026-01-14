@@ -1,17 +1,17 @@
 {
-  "generated": "2026-01-14T12:43:10.800Z",
+  "generated": "2026-01-14T12:44:33.975Z",
   "stats": {
     "missingHeaders": 0,
-    "macroCallsTotal": 20,
-    "unimplementedMacros": 13,
+    "macroCallsTotal": 22,
+    "unimplementedMacros": 15,
     "todoMacros": 7,
     "panicMacros": 0,
     "javaTranslators": 151,
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 548,
-    "javaFilesMissing": 84
+    "javaFilesPorted": 550,
+    "javaFilesMissing": 82
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -108,6 +108,18 @@
     {
       "file": "crates/bedrock/addon/src/resource/mod.rs",
       "line": 55,
+      "macro": "unimplemented",
+      "message": "(no message)"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
+      "line": 51,
+      "macro": "unimplemented",
+      "message": "(no message)"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
+      "line": 64,
       "macro": "unimplemented",
       "message": "(no message)"
     },
@@ -1612,20 +1624,6 @@
     {
       "javaFile": "RakConnectionRequestHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakConnectionRequestHandler.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "RakGeyserRateLimiter",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakGeyserRateLimiter.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "RakPingHandler",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakPingHandler.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4771,6 +4769,20 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/raid/RaidParticipantEntity.java",
       "rustFile": "raid",
       "rustPath": "crates/geyserite-core/src/entity/raid.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "RakGeyserRateLimiter",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakGeyserRateLimiter.java",
+      "rustFile": "rak_geyser_rate_limiter",
+      "rustPath": "crates/geyserite-core/src/network/netty/handler/rak_geyser_rate_limiter.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "RakPingHandler",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakPingHandler.java",
+      "rustFile": "rak_ping_handler",
+      "rustPath": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
       "ported": true
     },
     {

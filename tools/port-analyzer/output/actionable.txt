@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T12:43:10.795Z
+Generated: 2026-01-14T12:44:33.971Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     692
+Total actionable:     705
   - TODOs/FIXMEs:     102
   - Skips:            26
-  - Placeholders:     151
+  - Placeholders:     160
   - Incomplete:       1
-  - Unused args (_):  412
+  - Unused args (_):  416
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            123
-  🟡 Medium:          568
+  🟡 Medium:          581
   🟢 Low:             1
 
 ================================================================================
@@ -291,7 +291,7 @@ BY SEVERITY:
    L  63 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (568 items)
+🟡 MEDIUM SEVERITY (581 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -885,6 +885,23 @@ BY SEVERITY:
    L 437 [UNUSED_ARG] Unused parameter _packet in function handle_client_handshake - may indicate missing port
    L 447 [UNUSED_ARG] Unused parameter _packet in function handle_player_auth_input - may indicate missing port
    L 473 [UNUSED_ARG] Unused parameter _packet in function handle_player_initialized - may indicate missing port
+
+📁 crates/geyserite-core/src/network/netty/handler/rak_geyser_rate_limiter.rs
+   L  53 [PLACEHOLDER] Placeholder for RakServerChannel
+
+📁 crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs
+   L  46 [PLACEHOLDER] Placeholder for ChannelHandlerContext
+   L  59 [PLACEHOLDER] Placeholder for Channel
+   L  68 [PLACEHOLDER] Placeholder for ChannelConfig
+   L  77 [PLACEHOLDER] Placeholder for RakChannelOption
+   L  82 [PLACEHOLDER] Placeholder for RakPing
+   L  97 [PLACEHOLDER] Placeholder for RakPong
+   L 100 [PLACEHOLDER] Placeholder for ByteBuf
+   L 103 [PLACEHOLDER] Placeholder for PongData
+   L  54 [UNUSED_ARG] Unused parameter _pong in function write_and_flush - may indicate missing port
+   L  72 [UNUSED_ARG] Unused parameter _option in function get_option - may indicate missing port
+   L  92 [UNUSED_ARG] Unused parameter _guid in function reply - may indicate missing port
+   L  92 [UNUSED_ARG] Unused parameter _data in function reply - may indicate missing port
 
 📁 crates/geyserite-core/src/network/netty/local_session.rs
    L 107 [PLACEHOLDER] Placeholder for EventLoopGroup

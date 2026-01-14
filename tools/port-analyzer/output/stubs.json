@@ -1,13 +1,13 @@
 {
-  "generated": "2026-01-14T12:43:10.804Z",
+  "generated": "2026-01-14T12:44:33.979Z",
   "stats": {
-    "total": 330,
+    "total": 333,
     "emptyBodies": 0,
-    "defaultReturns": 311,
-    "panicUnimplemented": 19,
+    "defaultReturns": 312,
+    "panicUnimplemented": 21,
     "singleLineTrivial": 0,
-    "highSeverity": 37,
-    "mediumSeverity": 38,
+    "highSeverity": 39,
+    "mediumSeverity": 39,
     "lowSeverity": 255
   },
   "stubs": [
@@ -2259,6 +2259,33 @@
       "signature": "pub fn is_active(&self) -> bool",
       "stubType": "default_return",
       "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
+      "line": 50,
+      "name": "channel",
+      "signature": "fn channel(&self) -> &Channel",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "unimplemented!()",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
+      "line": 63,
+      "name": "config",
+      "signature": "fn config(&self) -> &ChannelConfig",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "unimplemented!()",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
+      "line": 72,
+      "name": "get_option",
+      "signature": "fn get_option(&self, _option: RakChannelOption) -> u64",
+      "stubType": "default_return",
+      "returnExpr": "0",
       "severity": "medium"
     },
     {

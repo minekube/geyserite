@@ -1,0 +1,225 @@
+//! RakNet connection request handler
+//!
+//! Ported from: org/geysermc/geyser/network/netty/handler/RakConnectionRequestHandler.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/netty/handler/RakConnectionRequestHandler.java
+
+use crate::network::server::GeyserServer;
+use std::net::SocketAddr;
+
+/// RakNet packet IDs
+const ID_CONNECTION_BANNED: u8 = 0x17;
+const ID_OPEN_CONNECTION_REQUEST_1: u8 = 0x05;
+
+/// Handler for RakNet connection requests
+///
+/// Validates connection requests and sends ban messages if rejected.
+pub struct RakConnectionRequestHandler {
+    server: GeyserServer,
+}
+
+impl RakConnectionRequestHandler {
+    /// Handler name for the Netty pipeline
+    pub const NAME: &'static str = "rak-connection-request-handler";
+
+    /// Creates a new connection request handler
+    ///
+    /// # Arguments
+    /// * `server` - The Geyser server
+    pub fn new(server: GeyserServer) -> Self {
+        Self { server }
+    }
+
+    /// Handles incoming channel data
+    ///
+    /// # Arguments
+    /// * `ctx` - The channel context
+    /// * `msg` - The incoming message
+    pub fn channel_read(&self, ctx: &mut ChannelHandlerContext, msg: Message) {
+        // Only handle DatagramPacket messages
+        let packet = match msg {
+            Message::Datagram(packet) => packet,
+            _ => {
+                ctx.fire_channel_read(msg);
+                return;
+            }
+        };
+
+        let buf = packet.content();
+        if buf.readable_bytes() == 0 {
+            return; // No packet ID
+        }
+
+        let mut readable_magic = true;
+        let start_index = buf.reader_index();
+
+        // Try to read packet ID and validate magic
+        {
+            if let Ok(packet_id) = buf.read_unsigned_byte() {
+                if packet_id == ID_OPEN_CONNECTION_REQUEST_1 {
+                    let magic_buf = ctx.channel().config().get_option(RakChannelOption::RakUnconnectedMagic);
+                    if buf.readable_bytes() < magic_buf.readable_bytes()
+                        || !buf.read_slice(magic_buf.readable_bytes()).equals(&magic_buf)
+                    {
+                        readable_magic = false;
+                    }
+                } else {
+                    readable_magic = false;
+                }
+            }
+            buf.set_reader_index(start_index);
+        }
+
+        if !readable_magic {
+            ctx.fire_channel_read(msg);
+            return;
+        }
+
+        let magic_buf = ctx.channel().config().get_option(RakChannelOption::RakUnconnectedMagic);
+        let guid = ctx.channel().config().get_option(RakChannelOption::RakGuid);
+
+        // Check if connection is allowed
+        if !self.server.on_connection_request(packet.sender()) {
+            self.send_connection_banned(ctx, packet.sender(), magic_buf, guid);
+        } else {
+            ctx.fire_channel_read(msg);
+        }
+    }
+
+    /// Sends a connection banned message to the client
+    ///
+    /// # Arguments
+    /// * `ctx` - The channel context
+    /// * `recipient` - The recipient address
+    /// * `magic_buf` - The magic buffer
+    /// * `guid` - The server GUID
+    fn send_connection_banned(
+        &self,
+        ctx: &mut ChannelHandlerContext,
+        recipient: SocketAddr,
+        magic_buf: ByteBuf,
+        guid: u64,
+    ) {
+        let mut buffer = ctx.alloc().io_buffer(25, 25);
+        buffer.write_byte(ID_CONNECTION_BANNED);
+        buffer.write_bytes(&magic_buf, magic_buf.reader_index(), magic_buf.readable_bytes());
+        buffer.write_long(guid);
+        ctx.write_and_flush(Message::Datagram(DatagramPacket::new(buffer, recipient)));
+    }
+}
+
+/// Placeholder for ChannelHandlerContext
+pub struct ChannelHandlerContext;
+
+impl ChannelHandlerContext {
+    fn channel(&self) -> &Channel {
+        unimplemented!()
+    }
+
+    fn fire_channel_read(&self, _msg: Message) {}
+
+    fn alloc(&self) -> &ByteBufAllocator {
+        unimplemented!()
+    }
+
+    fn write_and_flush(&self, _msg: Message) {}
+}
+
+/// Placeholder for Channel
+pub struct Channel;
+
+impl Channel {
+    fn config(&self) -> &ChannelConfig {
+        unimplemented!()
+    }
+}
+
+/// Placeholder for ChannelConfig
+pub struct ChannelConfig;
+
+impl ChannelConfig {
+    fn get_option(&self, _option: RakChannelOption) -> ByteBuf {
+        ByteBuf::new()
+    }
+}
+
+/// Placeholder for RakChannelOption
+pub enum RakChannelOption {
+    RakUnconnectedMagic,
+    RakGuid,
+}
+
+/// Placeholder for Message enum
+pub enum Message {
+    Datagram(DatagramPacket),
+    Other,
+}
+
+/// Placeholder for DatagramPacket
+pub struct DatagramPacket {
+    content: ByteBuf,
+    sender: SocketAddr,
+}
+
+impl DatagramPacket {
+    fn new(_buf: ByteBuf, _recipient: SocketAddr) -> Self {
+        Self {
+            content: ByteBuf::new(),
+            sender: "0.0.0.0:0".parse().unwrap(),
+        }
+    }
+
+    fn content(&self) -> &ByteBuf {
+        &self.content
+    }
+
+    fn sender(&self) -> SocketAddr {
+        self.sender
+    }
+}
+
+/// Placeholder for ByteBuf
+#[derive(Clone)]
+pub struct ByteBuf;
+
+impl ByteBuf {
+    fn new() -> Self {
+        Self
+    }
+
+    fn readable_bytes(&self) -> usize {
+        0
+    }
+
+    fn reader_index(&self) -> usize {
+        0
+    }
+
+    fn set_reader_index(&self, _index: usize) {}
+
+    fn read_unsigned_byte(&self) -> Result<u8, ()> {
+        Ok(0)
+    }
+
+    fn read_slice(&self, _length: usize) -> ByteBuf {
+        ByteBuf::new()
+    }
+
+    fn equals(&self, _other: &ByteBuf) -> bool {
+        true
+    }
+
+    fn write_byte(&mut self, _value: u8) {}
+
+    fn write_bytes(&mut self, _src: &ByteBuf, _src_index: usize, _length: usize) {}
+
+    fn write_long(&mut self, _value: u64) {}
+}
+
+/// Placeholder for ByteBufAllocator
+pub struct ByteBufAllocator;
+
+impl ByteBufAllocator {
+    fn io_buffer(&self, _initial: usize, _max: usize) -> ByteBuf {
+        ByteBuf::new()
+    }
+}

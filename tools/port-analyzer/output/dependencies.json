@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-14T12:43:10.800Z",
+  "generated": "2026-01-14T12:44:33.976Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 548,
+    "ported": 550,
     "readyToPort": 4,
-    "blocked": 80
+    "blocked": 78
   },
   "readyToPort": [
     {
@@ -218,18 +218,6 @@
     {
       "javaFile": "RakConnectionRequestHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakConnectionRequestHandler.java",
-      "unportedDeps": [],
-      "priority": 1
-    },
-    {
-      "javaFile": "RakGeyserRateLimiter",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakGeyserRateLimiter.java",
-      "unportedDeps": [],
-      "priority": 1
-    },
-    {
-      "javaFile": "RakPingHandler",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakPingHandler.java",
       "unportedDeps": [],
       "priority": 1
     },
@@ -3007,39 +2995,6 @@
     {
       "javaFile": "RakConnectionRequestHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakConnectionRequestHandler.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
-      "javaFile": "RakGeyserRateLimiter",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakGeyserRateLimiter.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
-        "core/src/main/java/org/geysermc/geyser/session/SessionManager.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
-      "javaFile": "RakPingHandler",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakPingHandler.java",
       "ported": false,
       "imports": [
         "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java"
@@ -25695,6 +25650,39 @@
       ],
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/entity/EntityDefinitions.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "RakGeyserRateLimiter",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakGeyserRateLimiter.java",
+      "ported": true,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
+        "core/src/main/java/org/geysermc/geyser/session/SessionManager.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "RakPingHandler",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakPingHandler.java",
+      "ported": true,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],

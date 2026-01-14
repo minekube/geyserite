@@ -1,26 +1,26 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-14T12:43:10.803Z
+Generated: 2026-01-14T12:44:33.978Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     330
+Total stub functions:     333
   - Empty bodies:         0
-  - Default returns:      311
-  - panic!/todo!:         19
+  - Default returns:      312
+  - panic!/todo!:         21
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:                37
-  🟡 Medium:              38
+  🔴 High:                39
+  🟡 Medium:              39
   🟢 Low:                 255
 
 ================================================================================
-🔴 HIGH SEVERITY (37 stubs)
+🔴 HIGH SEVERITY (39 stubs)
 ================================================================================
 
 📁 crates/bedrock/addon/src/behavior/mod.rs
@@ -55,6 +55,10 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/level/world_manager.rs
    L 137 fn get_biome_identifiers() → RETURNS None
+
+📁 crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs
+   L  50 fn channel() → PANIC/TODO
+   L  63 fn config() → PANIC/TODO
 
 📁 crates/geyserite-core/src/registry/loader/registry_loaders.rs
    L  58 fn load() → RETURNS None
@@ -91,7 +95,7 @@ BY SEVERITY:
    L8834 fn serialize() → PANIC/TODO
 
 ================================================================================
-🟡 MEDIUM SEVERITY (38 stubs)
+🟡 MEDIUM SEVERITY (39 stubs)
 ================================================================================
 
 📁 crates/bedrock/nbtx/src/de.rs
@@ -167,6 +171,9 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/level/block/geyser_java_block_state.rs
    L  68 fn has_block_entity() → RETURNS false
+
+📁 crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs
+   L  72 fn get_option() → RETURNS 0
 
 📁 crates/geyserite-core/src/translator/inventory/base.rs
    L  39 fn size() → RETURNS -1

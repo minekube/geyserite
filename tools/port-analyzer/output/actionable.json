@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T12:43:10.797Z",
+  "generated": "2026-01-14T12:44:33.973Z",
   "stats": {
-    "total": 692,
+    "total": 705,
     "todos": 102,
     "skips": 26,
-    "placeholders": 151,
+    "placeholders": 160,
     "incomplete": 1,
-    "underscoreArgs": 412,
+    "underscoreArgs": 416,
     "highSeverity": 123,
-    "mediumSeverity": 568,
+    "mediumSeverity": 581,
     "lowSeverity": 1
   },
   "items": [
@@ -3010,6 +3010,110 @@
       "type": "line",
       "content": "Unused parameter _packet in function handle_player_initialized - may indicate missing port",
       "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
+      "line": 46,
+      "type": "doc",
+      "content": "Placeholder for ChannelHandlerContext",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
+      "line": 59,
+      "type": "doc",
+      "content": "Placeholder for Channel",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
+      "line": 68,
+      "type": "doc",
+      "content": "Placeholder for ChannelConfig",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
+      "line": 77,
+      "type": "doc",
+      "content": "Placeholder for RakChannelOption",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
+      "line": 82,
+      "type": "doc",
+      "content": "Placeholder for RakPing",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
+      "line": 97,
+      "type": "doc",
+      "content": "Placeholder for RakPong",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
+      "line": 100,
+      "type": "doc",
+      "content": "Placeholder for ByteBuf",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
+      "line": 103,
+      "type": "doc",
+      "content": "Placeholder for PongData",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
+      "line": 54,
+      "type": "line",
+      "content": "Unused parameter _pong in function write_and_flush - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
+      "line": 72,
+      "type": "line",
+      "content": "Unused parameter _option in function get_option - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
+      "line": 92,
+      "type": "line",
+      "content": "Unused parameter _guid in function reply - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
+      "line": 92,
+      "type": "line",
+      "content": "Unused parameter _data in function reply - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_geyser_rate_limiter.rs",
+      "line": 53,
+      "type": "doc",
+      "content": "Placeholder for RakServerChannel",
+      "category": "placeholder",
       "severity": "medium"
     },
     {
