@@ -7,9 +7,13 @@
 //! for block-related operations.
 
 pub mod error;
+pub mod geyserbound_handshake_packet_handler;
 pub mod handler;
 
 pub use error::ErosionCancellationError;
+pub use geyserbound_handshake_packet_handler::{
+    GeyserboundHandshakePacket, GeyserboundHandshakePacketHandler, TransportType,
+};
 pub use handler::{
     AbstractGeyserboundPacketHandler, BatchBlockIdPacket, BlockEntityPacket, BlockIdPacket,
     BlockLookupFailPacket, BlockPlacePacket, GeyserboundPacket, GeyserboundPacketHandler,
