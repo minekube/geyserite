@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-14T11:27:29.432Z
+Generated: 2026-01-14T11:31:31.788Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   512 (81%)
-  - No Rust port found:   120
+  - With Rust port ref:   514 (81%)
+  - No Rust port found:   118
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,7 +219,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (120):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (118):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
@@ -353,9 +353,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - CustomBlockRegistryPopulator.java
      - DataComponentRegistryPopulator.java
      - TagRegistryPopulator.java
-  📁 core/src/main/java/org/geysermc/geyser/registry/type/
-     - ItemMapping.java
-     - ItemMappings.java
   📁 core/src/main/java/org/geysermc/geyser/scoreboard/
      - ScoreReference.java
   📁 core/src/main/java/org/geysermc/geyser/scoreboard/display/score/
@@ -397,7 +394,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - PluginMessageUtils.java
      - VersionCheckUtils.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (512):
+✅ JAVA FILES WITH RUST PORT REFERENCE (514):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -711,6 +708,8 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   Item.java → crates/geyserite-core/src/item/types.rs
   ItemEntity.java → crates/geyserite-core/src/entity/item.rs
   ItemFrameEntity.java → crates/geyserite-core/src/entity/item_frame.rs
+  ItemMapping.java → crates/geyserite-core/src/registry/type/item_mapping.rs
+  ItemMappings.java → crates/geyserite-core/src/registry/type/item_mappings.rs
   ItemRegistryPopulator.java → crates/geyserite-core/src/registry/populator/item.rs
   ItemTag.java → crates/geyserite-core/src/session/cache/tag_cache.rs
   ItemTranslator.java → crates/geyserite-core/src/translator/item.rs

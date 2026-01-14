@@ -3,6 +3,7 @@
 //! Ported from: org/geysermc/geyser/session/cache/registry/
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/session/cache/registry
 
+mod java_registries;
 mod java_registry;
 mod java_registry_key;
 mod java_registry_provider;
@@ -10,6 +11,7 @@ mod registry_entry_context;
 mod simple_java_registry;
 mod tag;
 
+pub use java_registries::JavaRegistries;
 pub use java_registry::JavaRegistry;
 pub use java_registry_key::{JavaRegistryKey, RegistryLookup};
 pub use java_registry_provider::JavaRegistryProvider;

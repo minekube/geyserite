@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T11:27:29.430Z
+Generated: 2026-01-14T11:31:31.786Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     552
-  - TODOs/FIXMEs:     70
+Total actionable:     575
+  - TODOs/FIXMEs:     78
   - Skips:            25
-  - Placeholders:     80
+  - Placeholders:     92
   - Incomplete:       1
-  - Unused args (_):  376
+  - Unused args (_):  379
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            90
-  🟡 Medium:          461
+  🔴 High:            98
+  🟡 Medium:          476
   🟢 Low:             1
 
 ================================================================================
-🔴 HIGH SEVERITY (90 items)
+🔴 HIGH SEVERITY (98 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -180,6 +180,18 @@ BY SEVERITY:
    L  21 [TODO      ] TODO: Register Java packet translators as they are ported
    L  29 [TODO      ] TODO: Register Bedrock packet translators as they are ported
 
+📁 crates/geyserite-core/src/registry/type/item_mapping.rs
+   L   9 [TODO      ] TODO: Use bedrock-protocol-rs types when available
+   L  24 [TODO      ] TODO: Use bedrock-protocol-rs types when available
+   L  32 [TODO      ] TODO: Port from geyserite-api when available
+   L  39 [TODO      ] TODO: Use actual Item type when ported
+
+📁 crates/geyserite-core/src/registry/type/item_mappings.rs
+   L  10 [TODO      ] Placeholder types - TODO: Port these from their respective modules
+   L  96 [TODO      ] TODO: Extract Java ID from GeyserItemStack
+   L 102 [TODO      ] TODO: Extract ID from ItemStack
+   L 137 [TODO      ] TODO: Implement complete lookup logic from ItemData
+
 📁 crates/geyserite-core/src/scoreboard/scoreboard_updater.rs
    L  65 [TODO      ] TODO: Blocked on WorldCache.scoreboard_session() - need per-session scoreboard state
    L  72 [TODO      ] TODO: Get scoreboard_session from world_cache
@@ -220,7 +232,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (461 items)
+🟡 MEDIUM SEVERITY (476 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -761,6 +773,25 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/registry/type/geyser_bedrock_block.rs
    L   8 [PLACEHOLDER] NBT tag placeholder
+
+📁 crates/geyserite-core/src/registry/type/item_mapping.rs
+   L   8 [PLACEHOLDER] Placeholder for ItemDefinition from CloudburstMC/Protocol
+   L  23 [PLACEHOLDER] Placeholder for BlockDefinition from CloudburstMC/Protocol
+   L  31 [PLACEHOLDER] Placeholder for CustomItemOptions
+   L  38 [PLACEHOLDER] Placeholder for Item type
+
+📁 crates/geyserite-core/src/registry/type/item_mappings.rs
+   L  11 [PLACEHOLDER] Placeholder
+   L  12 [PLACEHOLDER] Placeholder
+   L  13 [PLACEHOLDER] Placeholder
+   L  14 [PLACEHOLDER] Placeholder
+   L  15 [PLACEHOLDER] Placeholder
+   L  16 [PLACEHOLDER] Placeholder
+   L  17 [PLACEHOLDER] Placeholder
+   L  46 [PLACEHOLDER] Using String identifier as placeholder
+   L  95 [UNUSED_ARG] Unused parameter _item_stack in function get_mapping_from_stack - may indicate missing port
+   L 101 [UNUSED_ARG] Unused parameter _item_stack in function get_mapping_from_java_stack - may indicate missing port
+   L 136 [UNUSED_ARG] Unused parameter _data in function get_mapping_from_item_data - may indicate missing port
 
 📁 crates/geyserite-core/src/session/cache/lodestone_cache.rs
    L   6 [PLACEHOLDER] A temporary cache for lodestone information.

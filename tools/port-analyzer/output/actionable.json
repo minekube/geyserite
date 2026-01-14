@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T11:27:29.431Z",
+  "generated": "2026-01-14T11:31:31.787Z",
   "stats": {
-    "total": 552,
-    "todos": 70,
+    "total": 575,
+    "todos": 78,
     "skips": 25,
-    "placeholders": 80,
+    "placeholders": 92,
     "incomplete": 1,
-    "underscoreArgs": 376,
-    "highSeverity": 90,
-    "mediumSeverity": 461,
+    "underscoreArgs": 379,
+    "highSeverity": 98,
+    "mediumSeverity": 476,
     "lowSeverity": 1
   },
   "items": [
@@ -3938,6 +3938,190 @@
       "type": "doc",
       "content": "NBT tag placeholder",
       "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/item_mapping.rs",
+      "line": 8,
+      "type": "line",
+      "content": "Placeholder for ItemDefinition from CloudburstMC/Protocol",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/item_mapping.rs",
+      "line": 9,
+      "type": "line",
+      "content": "TODO: Use bedrock-protocol-rs types when available",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/item_mapping.rs",
+      "line": 23,
+      "type": "line",
+      "content": "Placeholder for BlockDefinition from CloudburstMC/Protocol",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/item_mapping.rs",
+      "line": 24,
+      "type": "line",
+      "content": "TODO: Use bedrock-protocol-rs types when available",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/item_mapping.rs",
+      "line": 31,
+      "type": "line",
+      "content": "Placeholder for CustomItemOptions",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/item_mapping.rs",
+      "line": 32,
+      "type": "line",
+      "content": "TODO: Port from geyserite-api when available",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/item_mapping.rs",
+      "line": 38,
+      "type": "line",
+      "content": "Placeholder for Item type",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/item_mapping.rs",
+      "line": 39,
+      "type": "line",
+      "content": "TODO: Use actual Item type when ported",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
+      "line": 10,
+      "type": "line",
+      "content": "Placeholder types - TODO: Port these from their respective modules",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
+      "line": 11,
+      "type": "line",
+      "content": "Placeholder",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
+      "line": 12,
+      "type": "line",
+      "content": "Placeholder",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
+      "line": 13,
+      "type": "line",
+      "content": "Placeholder",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
+      "line": 14,
+      "type": "line",
+      "content": "Placeholder",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
+      "line": 15,
+      "type": "line",
+      "content": "Placeholder",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
+      "line": 16,
+      "type": "line",
+      "content": "Placeholder",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
+      "line": 17,
+      "type": "line",
+      "content": "Placeholder",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
+      "line": 46,
+      "type": "line",
+      "content": "Using String identifier as placeholder",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
+      "line": 96,
+      "type": "line",
+      "content": "TODO: Extract Java ID from GeyserItemStack",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
+      "line": 102,
+      "type": "line",
+      "content": "TODO: Extract ID from ItemStack",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
+      "line": 137,
+      "type": "line",
+      "content": "TODO: Implement complete lookup logic from ItemData",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
+      "line": 95,
+      "type": "line",
+      "content": "Unused parameter _item_stack in function get_mapping_from_stack - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
+      "line": 101,
+      "type": "line",
+      "content": "Unused parameter _item_stack in function get_mapping_from_java_stack - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
+      "line": 136,
+      "type": "line",
+      "content": "Unused parameter _data in function get_mapping_from_item_data - may indicate missing port",
+      "category": "underscore_arg",
       "severity": "medium"
     },
     {

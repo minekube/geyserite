@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-14T11:27:29.433Z",
+  "generated": "2026-01-14T11:31:31.789Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 512,
-    "javaFilesMissing": 120
+    "javaFilesPorted": 514,
+    "javaFilesMissing": 118
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1546,20 +1546,6 @@
     {
       "javaFile": "HorseVehicleComponent",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/HorseVehicleComponent.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "ItemMapping",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/ItemMapping.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "ItemMappings",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/ItemMappings.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4194,6 +4180,20 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/ItemFrameEntity.java",
       "rustFile": "item_frame",
       "rustPath": "crates/geyserite-core/src/entity/item_frame.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "ItemMapping",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/ItemMapping.java",
+      "rustFile": "item_mapping",
+      "rustPath": "crates/geyserite-core/src/registry/type/item_mapping.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "ItemMappings",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/ItemMappings.java",
+      "rustFile": "item_mappings",
+      "rustPath": "crates/geyserite-core/src/registry/type/item_mappings.rs",
       "ported": true
     },
     {
