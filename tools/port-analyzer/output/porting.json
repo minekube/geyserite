@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-14T14:11:41.081Z",
+  "generated": "2026-01-14T14:13:25.827Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 25,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 566,
-    "javaFilesMissing": 66
+    "javaFilesPorted": 572,
+    "javaFilesMissing": 60
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1325,13 +1325,6 @@
       "ported": false
     },
     {
-      "javaFile": "DyeableArmorItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/DyeableArmorItem.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "EnchantedBookItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/EnchantedBookItem.java",
       "rustFile": null,
@@ -1355,13 +1348,6 @@
     {
       "javaFile": "FakeHeadProvider",
       "javaPath": "core/src/main/java/org/geysermc/geyser/skin/FakeHeadProvider.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "FilledMapItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/FilledMapItem.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -1472,13 +1458,6 @@
       "ported": false
     },
     {
-      "javaFile": "MapItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/MapItem.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "MinecraftTranslationRegistry",
       "javaPath": "core/src/main/java/org/geysermc/geyser/text/MinecraftTranslationRegistry.java",
       "rustFile": null,
@@ -1495,13 +1474,6 @@
     {
       "javaFile": "NautilusVehicleComponent",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/NautilusVehicleComponent.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "OminousBottleItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/OminousBottleItem.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -1663,20 +1635,6 @@
     {
       "javaFile": "VersionCheckUtils",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/VersionCheckUtils.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "WritableBookItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/WritableBookItem.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "WrittenBookItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/WrittenBookItem.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -2830,6 +2788,13 @@
       "ported": true
     },
     {
+      "javaFile": "DyeableArmorItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/DyeableArmorItem.java",
+      "rustFile": "dyeable_armor_item",
+      "rustPath": "crates/geyserite-core/src/item/r#type/dyeable_armor_item.rs",
+      "ported": true
+    },
+    {
       "javaFile": "DyeColor",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/item/DyeColor.java",
       "rustFile": "banner",
@@ -3051,6 +3016,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/FileUtils.java",
       "rustFile": "file_utils",
       "rustPath": "crates/geyserite-core/src/util/file_utils.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "FilledMapItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/FilledMapItem.java",
+      "rustFile": "filled_map_item",
+      "rustPath": "crates/geyserite-core/src/item/r#type/filled_map_item.rs",
       "ported": true
     },
     {
@@ -4258,6 +4230,13 @@
       "ported": true
     },
     {
+      "javaFile": "MapItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/MapItem.java",
+      "rustFile": "map_item",
+      "rustPath": "crates/geyserite-core/src/item/r#type/map_item.rs",
+      "ported": true
+    },
+    {
       "javaFile": "MappingsConfigReader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/MappingsConfigReader.java",
       "rustFile": "mappings_config_reader",
@@ -4423,6 +4402,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/OffhandCommand.java",
       "rustFile": "offhand",
       "rustPath": "crates/geyserite-core/src/command/defaults/offhand.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "OminousBottleItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/OminousBottleItem.java",
+      "rustFile": "ominous_bottle_item",
+      "rustPath": "crates/geyserite-core/src/item/r#type/ominous_bottle_item.rs",
       "ported": true
     },
     {
@@ -5613,6 +5599,20 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/WorldManager.java",
       "rustFile": "world_manager",
       "rustPath": "crates/geyserite-core/src/level/world_manager.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "WritableBookItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/WritableBookItem.java",
+      "rustFile": "writable_book_item",
+      "rustPath": "crates/geyserite-core/src/item/r#type/writable_book_item.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "WrittenBookItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/WrittenBookItem.java",
+      "rustFile": "written_book_item",
+      "rustPath": "crates/geyserite-core/src/item/r#type/written_book_item.rs",
       "ported": true
     },
     {

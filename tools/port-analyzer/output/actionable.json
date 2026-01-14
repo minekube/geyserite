@@ -1,13 +1,13 @@
 {
-  "generated": "2026-01-14T14:11:41.078Z",
+  "generated": "2026-01-14T14:13:25.825Z",
   "stats": {
-    "total": 745,
-    "todos": 105,
+    "total": 746,
+    "todos": 106,
     "skips": 26,
     "placeholders": 174,
     "incomplete": 1,
     "underscoreArgs": 439,
-    "highSeverity": 126,
+    "highSeverity": 127,
     "mediumSeverity": 618,
     "lowSeverity": 1
   },
@@ -4781,8 +4781,16 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/item/r#type/filled_map_item.rs",
+      "line": 38,
+      "type": "line",
+      "content": "TODO if this is *still* broken, let's move it to translateComponentsToBedrock",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
       "file": "crates/geyserite-core/src/item/r#type/mod.rs",
-      "line": 26,
+      "line": 38,
       "type": "line",
       "content": "Forward BannerItem (placeholder - needs to be ported)",
       "category": "placeholder",
