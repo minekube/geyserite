@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T15:31:47.387Z
+Generated: 2026-01-14T17:32:14.075Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
@@ -1007,30 +1007,30 @@ BY SEVERITY:
    L  92 [UNUSED_ARG] Unused parameter _data in function reply - may indicate missing port
 
 📁 crates/geyserite-core/src/network/netty/local_session.rs
-   L 107 [PLACEHOLDER] Placeholder for EventLoopGroup
-   L 119 [PLACEHOLDER] Placeholder for DefaultThreadFactory
-   L 128 [PLACEHOLDER] Placeholder for ChannelFactory
-   L 137 [PLACEHOLDER] Placeholder for LocalChannelWithRemoteAddress
-   L 148 [PLACEHOLDER] Placeholder for Bootstrap
-   L 155 [PLACEHOLDER] Placeholder for ChannelOption
-   L 160 [PLACEHOLDER] Placeholder for Channel
-   L 163 [PLACEHOLDER] Placeholder for MinecraftChannelInitializer
-   L 175 [PLACEHOLDER] Placeholder for MinecraftProtocol
-   L 178 [PLACEHOLDER] Placeholder for Executor
-   L 181 [PLACEHOLDER] Placeholder for PreferredDirectByteBufAllocator
-   L 193 [PLACEHOLDER] Placeholder for ByteBufAllocator
-   L 202 [PLACEHOLDER] Placeholder for NettyHelper
-   L 112 [UNUSED_ARG] Unused parameter _factory in function new_default - may indicate missing port
-   L 116 [UNUSED_ARG] Unused parameter _quiet_period_ms in function shutdown_gracefully - may indicate missing port
-   L 116 [UNUSED_ARG] Unused parameter _timeout_ms in function shutdown_gracefully - may indicate missing port
-   L 123 [UNUSED_ARG] Unused parameter _name in function new - may indicate missing port
-   L 123 [UNUSED_ARG] Unused parameter _daemon in function new - may indicate missing port
-   L 152 [UNUSED_ARG] Unused parameter _option in function set_option - may indicate missing port
-   L 152 [UNUSED_ARG] Unused parameter _value in function set_option - may indicate missing port
-   L 167 [UNUSED_ARG] Unused parameter _init_fn in function new - may indicate missing port
-   L 167 [UNUSED_ARG] Unused parameter _client in function new - may indicate missing port
-   L 190 [UNUSED_ARG] Unused parameter _allocator in function update_allocator - may indicate missing port
-   L 206 [UNUSED_ARG] Unused parameter _channel in function initialize_haproxy_support - may indicate missing port
+   L 108 [PLACEHOLDER] Placeholder for EventLoopGroup
+   L 120 [PLACEHOLDER] Placeholder for DefaultThreadFactory
+   L 129 [PLACEHOLDER] Placeholder for ChannelFactory
+   L 138 [PLACEHOLDER] Placeholder for LocalChannelWithRemoteAddress
+   L 149 [PLACEHOLDER] Placeholder for Bootstrap
+   L 156 [PLACEHOLDER] Placeholder for ChannelOption
+   L 161 [PLACEHOLDER] Placeholder for Channel
+   L 164 [PLACEHOLDER] Placeholder for MinecraftChannelInitializer
+   L 176 [PLACEHOLDER] Placeholder for MinecraftProtocol
+   L 179 [PLACEHOLDER] Placeholder for Executor
+   L 182 [PLACEHOLDER] Placeholder for PreferredDirectByteBufAllocator
+   L 194 [PLACEHOLDER] Placeholder for ByteBufAllocator
+   L 203 [PLACEHOLDER] Placeholder for NettyHelper
+   L 113 [UNUSED_ARG] Unused parameter _factory in function new_default - may indicate missing port
+   L 117 [UNUSED_ARG] Unused parameter _quiet_period_ms in function shutdown_gracefully - may indicate missing port
+   L 117 [UNUSED_ARG] Unused parameter _timeout_ms in function shutdown_gracefully - may indicate missing port
+   L 124 [UNUSED_ARG] Unused parameter _name in function new - may indicate missing port
+   L 124 [UNUSED_ARG] Unused parameter _daemon in function new - may indicate missing port
+   L 153 [UNUSED_ARG] Unused parameter _option in function set_option - may indicate missing port
+   L 153 [UNUSED_ARG] Unused parameter _value in function set_option - may indicate missing port
+   L 168 [UNUSED_ARG] Unused parameter _init_fn in function new - may indicate missing port
+   L 168 [UNUSED_ARG] Unused parameter _client in function new - may indicate missing port
+   L 191 [UNUSED_ARG] Unused parameter _allocator in function update_allocator - may indicate missing port
+   L 207 [UNUSED_ARG] Unused parameter _channel in function initialize_haproxy_support - may indicate missing port
 
 📁 crates/geyserite-core/src/pack/path/geyser_path_pack_codec.rs
    L 125 [PLACEHOLDER] Placeholder for ResourcePack

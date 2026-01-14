@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-14T15:31:47.390Z
+Generated: 2026-01-14T17:32:14.079Z
 
 SUMMARY:
 ----------------------------------------
@@ -654,7 +654,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   ItemMappings.java → crates/geyserite-core/src/registry/type/item_mappings.rs
   ItemRegistryPopulator.java → crates/geyserite-core/src/registry/populator/item.rs
   ItemTag.java → crates/geyserite-core/src/session/cache/tag_cache.rs
-  ItemTranslator.java → crates/geyserite-core/src/translator/item.rs
+  ItemTranslator.java → crates/geyserite-core/src/translator/item/item_translator.rs
   JavaBlockDestructionTranslator.java → crates/geyserite-core/src/translator/protocol/java/block_destruction.rs
   JavaBlockState.java → crates/geyserite-core/src/block/custom/nonvanilla/java_block_state.rs
   JavaBoundingBox.java → crates/geyserite-core/src/block/custom/nonvanilla/java_bounding_box.rs

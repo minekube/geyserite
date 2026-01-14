@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-14T15:31:47.391Z",
+  "generated": "2026-01-14T17:32:14.079Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 25,
@@ -3938,8 +3938,8 @@
     {
       "javaFile": "ItemTranslator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/item/ItemTranslator.java",
-      "rustFile": "item",
-      "rustPath": "crates/geyserite-core/src/translator/item.rs",
+      "rustFile": "item_translator",
+      "rustPath": "crates/geyserite-core/src/translator/item/item_translator.rs",
       "ported": true
     },
     {
