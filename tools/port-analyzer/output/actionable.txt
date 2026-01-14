@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T11:10:39.334Z
+Generated: 2026-01-14T11:12:18.475Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     526
+Total actionable:     524
   - TODOs/FIXMEs:     47
   - Skips:            25
   - Placeholders:     79
   - Incomplete:       1
-  - Unused args (_):  374
+  - Unused args (_):  372
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            67
-  🟡 Medium:          458
+  🟡 Medium:          456
   🟢 Low:             1
 
 ================================================================================
@@ -138,10 +138,10 @@ BY SEVERITY:
    L  27 [TODO      ] TODO: Port read() method when RegistryEntryContext and SoundUtils::read_sound_event are available
 
 📁 crates/geyserite-core/src/pack/option/geyser_subpack_option.rs
-   L  39 [TODO      ] TODO: Validate that the pack has a subpack with this name
+   L  27 [TODO      ] TODO: Validate that the pack has a subpack with this name
 
 📁 crates/geyserite-core/src/pack/option/geyser_url_fallback_option.rs
-   L  42 [TODO      ] TODO: Validate that pack.codec() is UrlPackCodec
+   L  22 [TODO      ] TODO: Validate that pack.codec() is UrlPackCodec
 
 📁 crates/geyserite-core/src/scoreboard/scoreboard_updater.rs
    L  65 [TODO      ] TODO: Blocked on WorldCache.scoreboard_session() - need per-session scoreboard state
@@ -183,7 +183,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (458 items)
+🟡 MEDIUM SEVERITY (456 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -694,12 +694,6 @@ BY SEVERITY:
    L 437 [UNUSED_ARG] Unused parameter _packet in function handle_client_handshake - may indicate missing port
    L 447 [UNUSED_ARG] Unused parameter _packet in function handle_player_auth_input - may indicate missing port
    L 473 [UNUSED_ARG] Unused parameter _packet in function handle_player_initialized - may indicate missing port
-
-📁 crates/geyserite-core/src/pack/option/geyser_subpack_option.rs
-   L  33 [UNUSED_ARG] Unused parameter _pack in function validate - may indicate missing port
-
-📁 crates/geyserite-core/src/pack/option/geyser_url_fallback_option.rs
-   L  41 [UNUSED_ARG] Unused parameter _pack in function validate - may indicate missing port
 
 📁 crates/geyserite-core/src/ping/legacy_ping_passthrough.rs
    L 228 [UNUSED_ARG] Unused parameter _address in function get_ping_information - may indicate missing port
