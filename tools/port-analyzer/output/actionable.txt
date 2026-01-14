@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T12:15:26.312Z
+Generated: 2026-01-14T12:22:09.677Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     596
-  - TODOs/FIXMEs:     90
+Total actionable:     616
+  - TODOs/FIXMEs:     98
   - Skips:            26
-  - Placeholders:     95
+  - Placeholders:     106
   - Incomplete:       1
-  - Unused args (_):  384
+  - Unused args (_):  385
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            111
-  🟡 Medium:          484
+  🔴 High:            119
+  🟡 Medium:          496
   🟢 Low:             1
 
 ================================================================================
-🔴 HIGH SEVERITY (111 items)
+🔴 HIGH SEVERITY (119 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -181,6 +181,20 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/inventory/inventory.rs
    L 122 [TODO      ] Next state ID (used for click plan hack)
 
+📁 crates/geyserite-core/src/level/block/cauldron_block.rs
+   L  53 [TODO      ] TODO: Implement with actual NbtMap type
+
+📁 crates/geyserite-core/src/level/block/chest_block.rs
+   L  55 [TODO      ] TODO: Port block entity handling
+   L  84 [TODO      ] TODO: Implement when property system is complete
+
+📁 crates/geyserite-core/src/level/block/door_block.rs
+   L  52 [TODO      ] TODO: Port full door update logic
+
+📁 crates/geyserite-core/src/level/block/skull_block.rs
+   L  65 [TODO      ] TODO: Implement skull cache
+   L  72 [TODO      ] TODO: Call super.sendBlockUpdatePacket(session, state, definition, position);
+
 📁 crates/geyserite-core/src/level/jukebox_song.rs
    L  27 [TODO      ] TODO: Port read() method when RegistryEntryContext and SoundUtils::read_sound_event are available
 
@@ -242,6 +256,10 @@ BY SEVERITY:
    L  40 [TODO      ] Hack to not check below the player
    L  56 [TODO      ] Hack to check slightly below the player
 
+📁 crates/geyserite-core/src/translator/item/custom_item_translator.rs
+   L 135 [TODO      ] TODO: Replace with actual types from geyserite-protocol-java and bedrock-protocol-rs
+   L 213 [TODO      ] TODO: Add real tests once dependencies are ported
+
 📁 crates/geyserite-core/src/translator/protocol/bedrock/container_close.rs
    L 112 [TODO      ] Schedule retry using NetworkStackLatency hack
 
@@ -263,7 +281,7 @@ BY SEVERITY:
    L  63 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (484 items)
+🟡 MEDIUM SEVERITY (496 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -783,16 +801,28 @@ BY SEVERITY:
    L  36 [UNUSED_ARG] Unused parameter _component in function show_in_tooltip - may indicate missing port
    L  45 [UNUSED_ARG] Unused parameter _component in function show_in_tooltip - may indicate missing port
 
+📁 crates/geyserite-core/src/level/block/cauldron_block.rs
+   L  65 [PLACEHOLDER] Placeholder for NbtMap from nbtx
+
+📁 crates/geyserite-core/src/level/block/chest_block.rs
+   L  77 [PLACEHOLDER] Placeholder implementation for BlockState methods
+
 📁 crates/geyserite-core/src/level/block/geyser_custom_block_data.rs
    L  12 [PLACEHOLDER] Placeholder for CreativeCategory until ported
 
 📁 crates/geyserite-core/src/level/block/geyser_java_block_state.rs
    L 144 [UNUSED_ARG] Unused parameter _pick_item in function pick_item - may indicate missing port
 
+📁 crates/geyserite-core/src/level/block/skull_block.rs
+   L 128 [PLACEHOLDER] Placeholder for BlockDefinition
+
 📁 crates/geyserite-core/src/level/chunk/bitarray/singleton.rs
    L  19 [UNUSED_ARG] Unused parameter _index in function set - may indicate missing port
    L  19 [UNUSED_ARG] Unused parameter _value in function set - may indicate missing port
    L  23 [UNUSED_ARG] Unused parameter _index in function get - may indicate missing port
+
+📁 crates/geyserite-core/src/level/world_manager.rs
+   L 137 [UNUSED_ARG] Unused parameter _with_tags in function get_biome_identifiers - may indicate missing port
 
 📁 crates/geyserite-core/src/network/handler.rs
    L 437 [UNUSED_ARG] Unused parameter _packet in function handle_client_handshake - may indicate missing port
@@ -1010,6 +1040,16 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/translator/inventory/stonecutter.rs
    L  65 [UNUSED_ARG] Unused parameter _force in function close_inventory - may indicate missing port
+
+📁 crates/geyserite-core/src/translator/item/custom_item_translator.rs
+   L 134 [PLACEHOLDER] Placeholder types for external dependencies
+   L 137 [PLACEHOLDER] Placeholder for DataComponents from MCProtocolLib
+   L 154 [PLACEHOLDER] Placeholder for CustomModelData
+   L 159 [PLACEHOLDER] Placeholder for ItemDefinition from CloudburstMC Protocol
+   L 163 [PLACEHOLDER] Placeholder for ItemMapping
+   L 176 [PLACEHOLDER] Placeholder for JavaItem
+   L 185 [PLACEHOLDER] Placeholder for CustomItemOptions
+   L 212 [PLACEHOLDER] Placeholder test
 
 📁 crates/geyserite-core/src/translator/level/block/entity/piston.rs
    L  37 [UNUSED_ARG] Unused parameter _block_state in function from_block_state - may indicate missing port

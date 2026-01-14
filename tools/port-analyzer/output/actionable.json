@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T12:15:26.314Z",
+  "generated": "2026-01-14T12:22:09.679Z",
   "stats": {
-    "total": 596,
-    "todos": 90,
+    "total": 616,
+    "todos": 98,
     "skips": 26,
-    "placeholders": 95,
+    "placeholders": 106,
     "incomplete": 1,
-    "underscoreArgs": 384,
-    "highSeverity": 111,
-    "mediumSeverity": 484,
+    "underscoreArgs": 385,
+    "highSeverity": 119,
+    "mediumSeverity": 496,
     "lowSeverity": 1
   },
   "items": [
@@ -3173,6 +3173,86 @@
       "severity": "high"
     },
     {
+      "file": "crates/geyserite-core/src/translator/item/custom_item_translator.rs",
+      "line": 134,
+      "type": "line",
+      "content": "Placeholder types for external dependencies",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/item/custom_item_translator.rs",
+      "line": 135,
+      "type": "line",
+      "content": "TODO: Replace with actual types from geyserite-protocol-java and bedrock-protocol-rs",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/item/custom_item_translator.rs",
+      "line": 137,
+      "type": "doc",
+      "content": "Placeholder for DataComponents from MCProtocolLib",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/item/custom_item_translator.rs",
+      "line": 154,
+      "type": "doc",
+      "content": "Placeholder for CustomModelData",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/item/custom_item_translator.rs",
+      "line": 159,
+      "type": "doc",
+      "content": "Placeholder for ItemDefinition from CloudburstMC Protocol",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/item/custom_item_translator.rs",
+      "line": 163,
+      "type": "doc",
+      "content": "Placeholder for ItemMapping",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/item/custom_item_translator.rs",
+      "line": 176,
+      "type": "doc",
+      "content": "Placeholder for JavaItem",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/item/custom_item_translator.rs",
+      "line": 185,
+      "type": "doc",
+      "content": "Placeholder for CustomItemOptions",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/item/custom_item_translator.rs",
+      "line": 212,
+      "type": "line",
+      "content": "Placeholder test",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/item/custom_item_translator.rs",
+      "line": 213,
+      "type": "line",
+      "content": "TODO: Add real tests once dependencies are ported",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
       "file": "crates/geyserite-core/src/translator/inventory/stonecutter.rs",
       "line": 65,
       "type": "line",
@@ -4533,10 +4613,58 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/level/world_manager.rs",
+      "line": 137,
+      "type": "line",
+      "content": "Unused parameter _with_tags in function get_biome_identifiers - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/level/jukebox_song.rs",
       "line": 27,
       "type": "line",
       "content": "TODO: Port read() method when RegistryEntryContext and SoundUtils::read_sound_event are available",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/cauldron_block.rs",
+      "line": 53,
+      "type": "line",
+      "content": "TODO: Implement with actual NbtMap type",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/cauldron_block.rs",
+      "line": 65,
+      "type": "doc",
+      "content": "Placeholder for NbtMap from nbtx",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/chest_block.rs",
+      "line": 55,
+      "type": "line",
+      "content": "TODO: Port block entity handling",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/chest_block.rs",
+      "line": 77,
+      "type": "line",
+      "content": "Placeholder implementation for BlockState methods",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/chest_block.rs",
+      "line": 84,
+      "type": "line",
+      "content": "TODO: Implement when property system is complete",
       "category": "todo",
       "severity": "high"
     },
@@ -4549,12 +4677,44 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/level/block/skull_block.rs",
+      "line": 65,
+      "type": "line",
+      "content": "TODO: Implement skull cache",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/skull_block.rs",
+      "line": 72,
+      "type": "line",
+      "content": "TODO: Call super.sendBlockUpdatePacket(session, state, definition, position);",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/skull_block.rs",
+      "line": 128,
+      "type": "doc",
+      "content": "Placeholder for BlockDefinition",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/level/block/geyser_java_block_state.rs",
       "line": 144,
       "type": "line",
       "content": "Unused parameter _pick_item in function pick_item - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/door_block.rs",
+      "line": 52,
+      "type": "line",
+      "content": "TODO: Port full door update logic",
+      "category": "todo",
+      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/geyser_logger.rs",

@@ -1,17 +1,17 @@
 {
-  "generated": "2026-01-14T12:15:26.316Z",
+  "generated": "2026-01-14T12:22:09.682Z",
   "stats": {
     "missingHeaders": 0,
-    "macroCallsTotal": 16,
+    "macroCallsTotal": 18,
     "unimplementedMacros": 13,
-    "todoMacros": 3,
+    "todoMacros": 5,
     "panicMacros": 0,
     "javaTranslators": 151,
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 528,
-    "javaFilesMissing": 104
+    "javaFilesPorted": 534,
+    "javaFilesMissing": 98
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -110,6 +110,18 @@
       "line": 55,
       "macro": "unimplemented",
       "message": "(no message)"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/item/custom_item_translator.rs",
+      "line": 172,
+      "macro": "todo",
+      "message": "(no message)"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/cauldron_block.rs",
+      "line": 61,
+      "macro": "todo",
+      "message": "blocked on nbtx NbtMap type"
     }
   ],
   "translators": [
@@ -1208,22 +1220,8 @@
       "ported": false
     },
     {
-      "javaFile": "CauldronBlock",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/CauldronBlock.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "ChatDecoration",
       "javaPath": "core/src/main/java/org/geysermc/geyser/text/ChatDecoration.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "ChestBlock",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/ChestBlock.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -1264,13 +1262,6 @@
       "ported": false
     },
     {
-      "javaFile": "CustomItemTranslator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/item/CustomItemTranslator.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "DataComponentHashers",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/hashing/DataComponentHashers.java",
       "rustFile": null,
@@ -1294,13 +1285,6 @@
     {
       "javaFile": "DisplaySlot",
       "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/DisplaySlot.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "DoorBlock",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/DoorBlock.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -1768,13 +1752,6 @@
       "ported": false
     },
     {
-      "javaFile": "SkullBlock",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/SkullBlock.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "SoundEventEventTranslator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/level/event/SoundEventEventTranslator.java",
       "rustFile": null,
@@ -1868,13 +1845,6 @@
     {
       "javaFile": "WolfArmorItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/WolfArmorItem.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "WorldManager",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/WorldManager.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -2566,10 +2536,24 @@
       "ported": true
     },
     {
+      "javaFile": "CauldronBlock",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/CauldronBlock.java",
+      "rustFile": "cauldron_block",
+      "rustPath": "crates/geyserite-core/src/level/block/cauldron_block.rs",
+      "ported": true
+    },
+    {
       "javaFile": "ChatColor",
       "javaPath": "core/src/main/java/org/geysermc/geyser/text/ChatColor.java",
       "rustFile": "chat_color",
       "rustPath": "crates/geyserite-core/src/text/chat_color.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "ChestBlock",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/ChestBlock.java",
+      "rustFile": "chest_block",
+      "rustPath": "crates/geyserite-core/src/level/block/chest_block.rs",
       "ported": true
     },
     {
@@ -2874,6 +2858,13 @@
       "ported": true
     },
     {
+      "javaFile": "CustomItemTranslator",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/item/CustomItemTranslator.java",
+      "rustFile": "custom_item_translator",
+      "rustPath": "crates/geyserite-core/src/translator/item/custom_item_translator.rs",
+      "ported": true
+    },
+    {
       "javaFile": "CustomOptionsCommand",
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/CustomOptionsCommand.java",
       "rustFile": "options",
@@ -2969,6 +2960,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/DolphinEntity.java",
       "rustFile": "water",
       "rustPath": "crates/geyserite-core/src/entity/water.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "DoorBlock",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/DoorBlock.java",
+      "rustFile": "door_block",
+      "rustPath": "crates/geyserite-core/src/level/block/door_block.rs",
       "ported": true
     },
     {
@@ -5072,6 +5070,13 @@
       "ported": true
     },
     {
+      "javaFile": "SkullBlock",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/SkullBlock.java",
+      "rustFile": "skull_block",
+      "rustPath": "crates/geyserite-core/src/level/block/skull_block.rs",
+      "ported": true
+    },
+    {
       "javaFile": "SkullCache",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/SkullCache.java",
       "rustFile": "skull_cache",
@@ -5559,6 +5564,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/WorldCache.java",
       "rustFile": "world_cache",
       "rustPath": "crates/geyserite-core/src/session/cache/world_cache.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "WorldManager",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/WorldManager.java",
+      "rustFile": "world_manager",
+      "rustPath": "crates/geyserite-core/src/level/world_manager.rs",
       "ported": true
     },
     {

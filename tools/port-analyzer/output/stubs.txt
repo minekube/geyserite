@@ -1,26 +1,26 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-14T12:15:26.320Z
+Generated: 2026-01-14T12:22:09.686Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     302
+Total stub functions:     312
   - Empty bodies:         0
-  - Default returns:      288
-  - panic!/todo!:         14
+  - Default returns:      296
+  - panic!/todo!:         16
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:                20
-  🟡 Medium:              33
+  🔴 High:                28
+  🟡 Medium:              35
   🟢 Low:                 249
 
 ================================================================================
-🔴 HIGH SEVERITY (20 stubs)
+🔴 HIGH SEVERITY (28 stubs)
 ================================================================================
 
 📁 crates/bedrock/addon/src/behavior/mod.rs
@@ -40,8 +40,14 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/item/tooltip_options.rs
    L  16 fn tooltip_display() → RETURNS None
 
+📁 crates/geyserite-core/src/level/block/cauldron_block.rs
+   L  47 fn create_tag() → PANIC/TODO
+
 📁 crates/geyserite-core/src/level/block/geyser_java_block_state.rs
    L  60 fn pick_item() → RETURNS None
+
+📁 crates/geyserite-core/src/level/world_manager.rs
+   L 137 fn get_biome_identifiers() → RETURNS None
 
 📁 crates/geyserite-core/src/registry/loader/registry_loaders.rs
    L  58 fn load() → RETURNS None
@@ -49,6 +55,14 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/text/legacy_hover.rs
    L  81 fn serialize_show_item() → RETURNS String::new()
    L  86 fn serialize_show_entity() → RETURNS String::new()
+
+📁 crates/geyserite-core/src/translator/item/custom_item_translator.rs
+   L 141 fn get_custom_model_data() → RETURNS None
+   L 145 fn get_damage() → RETURNS None
+   L 149 fn get_unbreakable() → RETURNS None
+   L 171 fn java_item() → PANIC/TODO
+   L 193 fn damage_predicate() → RETURNS None
+   L 197 fn custom_model_data() → RETURNS None
 
 📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
    L7886 fn serialize() → PANIC/TODO
@@ -62,7 +76,7 @@ BY SEVERITY:
    L8834 fn serialize() → PANIC/TODO
 
 ================================================================================
-🟡 MEDIUM SEVERITY (33 stubs)
+🟡 MEDIUM SEVERITY (35 stubs)
 ================================================================================
 
 📁 crates/bedrock/nbtx/src/de.rs
@@ -136,6 +150,10 @@ BY SEVERITY:
    L  39 fn size() → RETURNS -1
    L  47 fn requires_opening_delay() → RETURNS false
    L  70 fn prepare_inventory() → RETURNS false
+
+📁 crates/geyserite-core/src/translator/item/custom_item_translator.rs
+   L 180 fn default_max_damage() → RETURNS 0
+   L 201 fn default_item() → RETURNS false
 
 📁 crates/geyserite-core/src/translator/protocol/bedrock/command_request.rs
    L 122 fn is_console() → RETURNS false

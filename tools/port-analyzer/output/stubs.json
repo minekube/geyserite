@@ -1,13 +1,13 @@
 {
-  "generated": "2026-01-14T12:15:26.321Z",
+  "generated": "2026-01-14T12:22:09.687Z",
   "stats": {
-    "total": 302,
+    "total": 312,
     "emptyBodies": 0,
-    "defaultReturns": 288,
-    "panicUnimplemented": 14,
+    "defaultReturns": 296,
+    "panicUnimplemented": 16,
     "singleLineTrivial": 0,
-    "highSeverity": 20,
-    "mediumSeverity": 33,
+    "highSeverity": 28,
+    "mediumSeverity": 35,
     "lowSeverity": 249
   },
   "stubs": [
@@ -2280,6 +2280,78 @@
       "severity": "low"
     },
     {
+      "file": "crates/geyserite-core/src/translator/item/custom_item_translator.rs",
+      "line": 141,
+      "name": "get_custom_model_data",
+      "signature": "pub fn get_custom_model_data(&self) -> Option<&CustomModelData>",
+      "stubType": "default_return",
+      "returnExpr": "None",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/item/custom_item_translator.rs",
+      "line": 145,
+      "name": "get_damage",
+      "signature": "pub fn get_damage(&self) -> Option<i32>",
+      "stubType": "default_return",
+      "returnExpr": "None",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/item/custom_item_translator.rs",
+      "line": 149,
+      "name": "get_unbreakable",
+      "signature": "pub fn get_unbreakable(&self) -> Option<()>",
+      "stubType": "default_return",
+      "returnExpr": "None",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/item/custom_item_translator.rs",
+      "line": 171,
+      "name": "java_item",
+      "signature": "pub fn java_item(&self) -> &JavaItem",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "todo!()",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/item/custom_item_translator.rs",
+      "line": 180,
+      "name": "default_max_damage",
+      "signature": "pub fn default_max_damage(&self) -> i32",
+      "stubType": "default_return",
+      "returnExpr": "0",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/item/custom_item_translator.rs",
+      "line": 193,
+      "name": "damage_predicate",
+      "signature": "pub fn damage_predicate(&self) -> Option<i32>",
+      "stubType": "default_return",
+      "returnExpr": "None",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/item/custom_item_translator.rs",
+      "line": 197,
+      "name": "custom_model_data",
+      "signature": "pub fn custom_model_data(&self) -> Option<i32>",
+      "stubType": "default_return",
+      "returnExpr": "None",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/item/custom_item_translator.rs",
+      "line": 201,
+      "name": "default_item",
+      "signature": "pub fn default_item(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/translator/inventory/base.rs",
       "line": 39,
       "name": "size",
@@ -2673,6 +2745,24 @@
       "signature": "pub fn serialize_show_entity(&self, _input: &ShowEntity) -> String",
       "stubType": "default_return",
       "returnExpr": "String::new()",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/world_manager.rs",
+      "line": 137,
+      "name": "get_biome_identifiers",
+      "signature": "fn get_biome_identifiers(&self, _with_tags: bool) -> Option<Vec<String>>",
+      "stubType": "default_return",
+      "returnExpr": "None",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/cauldron_block.rs",
+      "line": 47,
+      "name": "create_tag",
+      "signature": "pub fn create_tag( &self, _session: &GeyserSession, position: (i32, i32, i32), _block_state: &Bl",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "todo!(\"blocked on nbtx NbtMap type\")",
       "severity": "high"
     },
     {
