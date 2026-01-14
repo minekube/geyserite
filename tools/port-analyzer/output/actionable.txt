@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T12:31:28.934Z
+Generated: 2026-01-14T12:37:47.538Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     666
+Total actionable:     667
   - TODOs/FIXMEs:     102
   - Skips:            26
-  - Placeholders:     136
+  - Placeholders:     137
   - Incomplete:       1
   - Unused args (_):  401
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            123
-  🟡 Medium:          542
+  🟡 Medium:          543
   🟢 Low:             1
 
 ================================================================================
@@ -291,7 +291,7 @@ BY SEVERITY:
    L  63 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (542 items)
+🟡 MEDIUM SEVERITY (543 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -882,6 +882,9 @@ BY SEVERITY:
    L 437 [UNUSED_ARG] Unused parameter _packet in function handle_client_handshake - may indicate missing port
    L 447 [UNUSED_ARG] Unused parameter _packet in function handle_player_auth_input - may indicate missing port
    L 473 [UNUSED_ARG] Unused parameter _packet in function handle_player_initialized - may indicate missing port
+
+📁 crates/geyserite-core/src/pack/path/geyser_path_pack_codec.rs
+   L 125 [PLACEHOLDER] Placeholder for ResourcePack
 
 📁 crates/geyserite-core/src/ping/legacy_ping_passthrough.rs
    L 228 [UNUSED_ARG] Unused parameter _address in function get_ping_information - may indicate missing port

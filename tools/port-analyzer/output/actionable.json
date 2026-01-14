@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T12:31:28.936Z",
+  "generated": "2026-01-14T12:37:47.540Z",
   "stats": {
-    "total": 666,
+    "total": 667,
     "todos": 102,
     "skips": 26,
-    "placeholders": 136,
+    "placeholders": 137,
     "incomplete": 1,
     "underscoreArgs": 401,
     "highSeverity": 123,
-    "mediumSeverity": 542,
+    "mediumSeverity": 543,
     "lowSeverity": 1
   },
   "items": [
@@ -3027,6 +3027,14 @@
       "content": "TODO: Implement with_pack and with_option_holder when Clone is available for both types",
       "category": "todo",
       "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/pack/path/geyser_path_pack_codec.rs",
+      "line": 125,
+      "type": "doc",
+      "content": "Placeholder for ResourcePack",
+      "category": "placeholder",
+      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/pack/option/geyser_subpack_option.rs",

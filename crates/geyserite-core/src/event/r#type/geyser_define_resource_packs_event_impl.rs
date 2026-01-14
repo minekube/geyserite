@@ -1,0 +1,172 @@
+//! Implementation of GeyserDefineResourcePacksEvent
+//!
+//! Ported from: org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java
+
+use crate::pack::{GeyserResourcePack, ResourcePackHolder};
+use crate::util::GeyserIntegratedPackUtil;
+use geyserite_api::pack::option::ResourcePackOption;
+use geyserite_api::pack::{ResourcePack, ResourcePackException, ResourcePackExceptionCause};
+use std::collections::HashMap;
+use uuid::Uuid;
+
+/// Implementation of GeyserDefineResourcePacksEvent
+pub struct GeyserDefineResourcePacksEventImpl {
+    packs: HashMap<Uuid, ResourcePackHolder>,
+}
+
+impl GeyserDefineResourcePacksEventImpl {
+    /// Creates a new resource packs event implementation
+    ///
+    /// # Arguments
+    /// * `pack_map` - Map of pack UUIDs to pack holders
+    pub fn new(pack_map: HashMap<Uuid, ResourcePackHolder>) -> Self {
+        let mut event = Self { packs: pack_map };
+        GeyserIntegratedPackUtil::register_geyser_pack(&mut event);
+        event
+    }
+
+    /// Returns the packs map
+    pub fn packs(&self) -> &HashMap<Uuid, ResourcePackHolder> {
+        &self.packs
+    }
+
+    /// Returns all registered resource packs
+    pub fn resource_packs(&self) -> Vec<&dyn ResourcePack> {
+        self.packs
+            .values()
+            .map(|holder| holder.resource_pack())
+            .collect()
+    }
+
+    /// Registers a resource pack with optional options
+    ///
+    /// # Arguments
+    /// * `resource_pack` - The resource pack to register
+    /// * `options` - Optional resource pack options
+    ///
+    /// # Errors
+    /// Returns an error if the pack is not a GeyserResourcePack or if a duplicate UUID exists
+    pub fn register(
+        &mut self,
+        resource_pack: &GeyserResourcePack,
+        options: Option<&[&dyn ResourcePackOption]>,
+    ) -> Result<(), ResourcePackException> {
+        GeyserIntegratedPackUtil::pre_process_pack(resource_pack);
+
+        let uuid = resource_pack.uuid();
+        if self.packs.contains_key(&uuid) {
+            return Err(ResourcePackException::new(ResourcePackExceptionCause::Duplicate));
+        }
+
+        let mut holder = ResourcePackHolder::of(resource_pack.clone());
+        self.attempt_register_options(&mut holder, options)?;
+        self.packs.insert(uuid, holder);
+        Ok(())
+    }
+
+    /// Registers options for an existing resource pack
+    ///
+    /// # Arguments
+    /// * `uuid` - The UUID of the pack
+    /// * `options` - The options to register
+    ///
+    /// # Errors
+    /// Returns an error if the pack is not found
+    pub fn register_options(
+        &mut self,
+        uuid: Uuid,
+        options: &[&dyn ResourcePackOption],
+    ) -> Result<(), ResourcePackException> {
+        let holder = self
+            .packs
+            .get_mut(&uuid)
+            .ok_or_else(|| ResourcePackException::new(ResourcePackExceptionCause::PackNotFound))?;
+
+        self.attempt_register_options(holder, Some(options))
+    }
+
+    /// Returns all options for a pack
+    ///
+    /// # Arguments
+    /// * `uuid` - The UUID of the pack
+    ///
+    /// # Returns
+    /// Collection of options
+    ///
+    /// # Errors
+    /// Returns an error if the pack is not found
+    pub fn options(&self, uuid: Uuid) -> Result<Vec<&dyn ResourcePackOption>, ResourcePackException> {
+        let pack_holder = self
+            .packs
+            .get(&uuid)
+            .ok_or_else(|| ResourcePackException::new(ResourcePackExceptionCause::PackNotFound))?;
+
+        Ok(pack_holder.option_holder().immutable_values())
+    }
+
+    /// Returns a specific option for a pack
+    ///
+    /// # Arguments
+    /// * `uuid` - The UUID of the pack
+    /// * `option_type` - The type of option to retrieve
+    ///
+    /// # Returns
+    /// The option, or None if not found
+    ///
+    /// # Errors
+    /// Returns an error if the pack is not found
+    pub fn option(
+        &self,
+        uuid: Uuid,
+        option_type: ResourcePackOptionType,
+    ) -> Result<Option<&dyn ResourcePackOption>, ResourcePackException> {
+        let pack_holder = self
+            .packs
+            .get(&uuid)
+            .ok_or_else(|| ResourcePackException::new(ResourcePackExceptionCause::PackNotFound))?;
+
+        Ok(pack_holder.option_holder().get(option_type))
+    }
+
+    /// Unregisters a resource pack
+    ///
+    /// # Arguments
+    /// * `uuid` - The UUID of the pack to unregister
+    pub fn unregister(&mut self, uuid: Uuid) {
+        self.packs.remove(&uuid);
+    }
+
+    /// Attempts to register options on a holder
+    fn attempt_register_options(
+        &self,
+        holder: &mut ResourcePackHolder,
+        options: Option<&[&dyn ResourcePackOption]>,
+    ) -> Result<(), ResourcePackException> {
+        if let Some(options) = options {
+            holder
+                .option_holder_mut()
+                .validate_and_add(holder.pack(), options)?;
+        }
+        Ok(())
+    }
+}
+
+impl GeyserIntegratedPackUtil for GeyserDefineResourcePacksEventImpl {
+    fn unregister_integrated_pack(&mut self) {
+        self.unregister(GeyserIntegratedPackUtil::INTEGRATED_PACK_UUID);
+    }
+
+    fn integrated_pack_registered(&self) -> bool {
+        self.packs
+            .contains_key(&GeyserIntegratedPackUtil::INTEGRATED_PACK_UUID)
+    }
+}
+
+/// Placeholder for ResourcePackOptionType
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ResourcePackOptionType {
+    Priority,
+    Subpack,
+    UrlFallback,
+}

@@ -9,6 +9,7 @@ pub mod bootstrap;
 pub mod camera;
 pub mod command;
 pub mod config;
+pub mod configuration;
 pub mod constants;
 pub mod dump;
 pub mod entity;

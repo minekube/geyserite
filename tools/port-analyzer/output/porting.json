@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-14T12:31:28.939Z",
+  "generated": "2026-01-14T12:37:47.545Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 20,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 540,
-    "javaFilesMissing": 92
+    "javaFilesPorted": 543,
+    "javaFilesMissing": 89
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1428,13 +1428,6 @@
       "ported": false
     },
     {
-      "javaFile": "GeyserPathPackCodec",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/path/GeyserPathPackCodec.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "GeyserPluginConfig",
       "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/GeyserPluginConfig.java",
       "rustFile": null,
@@ -1444,13 +1437,6 @@
     {
       "javaFile": "GeyserRemoteConfig",
       "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/GeyserRemoteConfig.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserUrlPackCodec",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/url/GeyserUrlPackCodec.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -1759,13 +1745,6 @@
     {
       "javaFile": "StandaloneCloudCommandManager",
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/standalone/StandaloneCloudCommandManager.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "StoredItemMappings",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/item/StoredItemMappings.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -3710,6 +3689,13 @@
       "ported": true
     },
     {
+      "javaFile": "GeyserPathPackCodec",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/path/GeyserPathPackCodec.java",
+      "rustFile": "geyser_path_pack_codec",
+      "rustPath": "crates/geyserite-core/src/pack/path/geyser_path_pack_codec.rs",
+      "ported": true
+    },
+    {
       "javaFile": "GeyserPingInfo",
       "javaPath": "core/src/main/java/org/geysermc/geyser/ping/GeyserPingInfo.java",
       "rustFile": "info",
@@ -3889,6 +3875,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/pack/option/GeyserUrlFallbackOption.java",
       "rustFile": "geyser_url_fallback_option",
       "rustPath": "crates/geyserite-core/src/pack/option/geyser_url_fallback_option.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserUrlPackCodec",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/url/GeyserUrlPackCodec.java",
+      "rustFile": "geyser_url_pack_codec",
+      "rustPath": "crates/geyserite-core/src/pack/url/geyser_url_pack_codec.rs",
       "ported": true
     },
     {
@@ -5233,6 +5226,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/StopCommand.java",
       "rustFile": "stop",
       "rustPath": "crates/geyserite-core/src/command/defaults/stop.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "StoredItemMappings",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/item/StoredItemMappings.java",
+      "rustFile": "stored_item_mappings",
+      "rustPath": "crates/geyserite-core/src/inventory/item/stored_item_mappings.rs",
       "ported": true
     },
     {
