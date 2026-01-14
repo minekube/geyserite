@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-14T10:54:27.379Z",
+  "generated": "2026-01-14T11:10:39.337Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 498,
-    "javaFilesMissing": 134
+    "javaFilesPorted": 505,
+    "javaFilesMissing": 127
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1453,13 +1453,6 @@
       "ported": false
     },
     {
-      "javaFile": "GeyserDirtyMetadata",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/GeyserDirtyMetadata.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "GeyserEntityProperties",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/GeyserEntityProperties.java",
       "rustFile": null,
@@ -1523,13 +1516,6 @@
       "ported": false
     },
     {
-      "javaFile": "GeyserPriorityOption",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/option/GeyserPriorityOption.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "GeyserRemoteConfig",
       "javaPath": "core/src/main/java/org/geysermc/geyser/configuration/GeyserRemoteConfig.java",
       "rustFile": null,
@@ -1539,20 +1525,6 @@
     {
       "javaFile": "GeyserStandaloneLogger",
       "javaPath": "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneLogger.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserSubpackOption",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/option/GeyserSubpackOption.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GeyserUrlFallbackOption",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/option/GeyserUrlFallbackOption.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -1817,13 +1789,6 @@
       "ported": false
     },
     {
-      "javaFile": "PriorityOption",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/option/PriorityOption.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "ProviderRegistryLoader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java",
       "rustFile": null,
@@ -2006,13 +1971,6 @@
       "ported": false
     },
     {
-      "javaFile": "SubpackOption",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/option/SubpackOption.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "TagRegistryPopulator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/TagRegistryPopulator.java",
       "rustFile": null,
@@ -2057,13 +2015,6 @@
     {
       "javaFile": "UnixSocketClientListener",
       "javaPath": "core/src/main/java/org/geysermc/geyser/erosion/UnixSocketClientListener.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "UrlFallbackOption",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/option/UrlFallbackOption.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -3735,6 +3686,13 @@
       "ported": true
     },
     {
+      "javaFile": "GeyserDirtyMetadata",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/GeyserDirtyMetadata.java",
+      "rustFile": "geyser_dirty_metadata",
+      "rustPath": "crates/geyserite-core/src/entity/geyser_dirty_metadata.rs",
+      "ported": true
+    },
+    {
       "javaFile": "GeyserEntity",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/type/GeyserEntity.java",
       "rustFile": "geyser_entity",
@@ -3917,6 +3875,13 @@
       "ported": true
     },
     {
+      "javaFile": "GeyserPriorityOption",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/option/GeyserPriorityOption.java",
+      "rustFile": "geyser_priority_option",
+      "rustPath": "crates/geyserite-core/src/pack/option/geyser_priority_option.rs",
+      "ported": true
+    },
+    {
       "javaFile": "GeyserRecipe",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/recipe/GeyserRecipe.java",
       "rustFile": "geyser_recipe",
@@ -4026,6 +3991,20 @@
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserStringEnumProperty.java",
       "rustFile": "property",
       "rustPath": "crates/geyserite-api/src/entity/property.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserSubpackOption",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/option/GeyserSubpackOption.java",
+      "rustFile": "geyser_subpack_option",
+      "rustPath": "crates/geyserite-core/src/pack/option/geyser_subpack_option.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserUrlFallbackOption",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/option/GeyserUrlFallbackOption.java",
+      "rustFile": "geyser_url_fallback_option",
+      "rustPath": "crates/geyserite-core/src/pack/option/geyser_url_fallback_option.rs",
       "ported": true
     },
     {
@@ -4771,6 +4750,13 @@
       "ported": true
     },
     {
+      "javaFile": "PriorityOption",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/option/PriorityOption.java",
+      "rustFile": "option",
+      "rustPath": "crates/geyserite-api/src/pack/option.rs",
+      "ported": true
+    },
+    {
       "javaFile": "Properties",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/Properties.java",
       "rustFile": "properties",
@@ -5268,6 +5254,13 @@
       "ported": true
     },
     {
+      "javaFile": "SubpackOption",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/option/SubpackOption.java",
+      "rustFile": "option",
+      "rustPath": "crates/geyserite-api/src/pack/option.rs",
+      "ported": true
+    },
+    {
       "javaFile": "TadpoleEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/TadpoleEntity.java",
       "rustFile": "water",
@@ -5426,6 +5419,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/UpdateType.java",
       "rustFile": "scoreboard",
       "rustPath": "crates/geyserite-core/src/session/cache/scoreboard.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "UrlFallbackOption",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/option/UrlFallbackOption.java",
+      "rustFile": "option",
+      "rustPath": "crates/geyserite-api/src/pack/option.rs",
       "ported": true
     },
     {

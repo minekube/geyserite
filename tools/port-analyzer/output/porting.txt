@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-14T10:54:27.378Z
+Generated: 2026-01-14T11:10:39.336Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   498 (79%)
-  - No Rust port found:   134
+  - With Rust port ref:   505 (80%)
+  - No Rust port found:   127
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (16)
@@ -219,7 +219,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (134):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (127):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/
      - GeyserApi.java
@@ -229,10 +229,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - SessionAcceptCodeOfConductEvent.java
   📁 api/src/main/java/org/geysermc/geyser/api/event/java/
      - ServerCodeOfConductEvent.java
-  📁 api/src/main/java/org/geysermc/geyser/api/pack/option/
-     - PriorityOption.java
-     - SubpackOption.java
-     - UrlFallbackOption.java
   📁 bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/
      - GeyserStandaloneLogger.java
   📁 core/src/main/java/org/geysermc/geyser/
@@ -249,7 +245,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - GeyserRemoteConfig.java
   📁 core/src/main/java/org/geysermc/geyser/entity/
      - EntityDefinitions.java
-     - GeyserDirtyMetadata.java
   📁 core/src/main/java/org/geysermc/geyser/entity/properties/
      - GeyserEntityProperties.java
      - GeyserEntityPropertyManager.java
@@ -347,9 +342,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - ResourcePackHolder.java
      - SkullResourcePackManager.java
   📁 core/src/main/java/org/geysermc/geyser/pack/option/
-     - GeyserPriorityOption.java
-     - GeyserSubpackOption.java
-     - GeyserUrlFallbackOption.java
      - OptionHolder.java
   📁 core/src/main/java/org/geysermc/geyser/pack/path/
      - GeyserPathPackCodec.java
@@ -416,7 +408,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - PluginMessageUtils.java
      - VersionCheckUtils.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (498):
+✅ JAVA FILES WITH RUST PORT REFERENCE (505):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -650,6 +642,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   GeyserDefineCustomSkullsEvent.java → crates/geyserite-core/src/event/lifecycle/define_custom_skulls.rs
   GeyserDefineEntityPropertiesEvent.java → crates/geyserite-api/src/event/lifecycle/geyser_define_entity_properties_event.rs
   GeyserDefineResourcePacksEvent.java → crates/geyserite-api/src/event/lifecycle/geyser_define_resource_packs_event.rs
+  GeyserDirtyMetadata.java → crates/geyserite-core/src/entity/geyser_dirty_metadata.rs
   GeyserEntity.java → crates/geyserite-core/src/entity/api/geyser_entity.rs
   GeyserEntityData.java → crates/geyserite-core/src/entity/api/entity_data.rs
   GeyserEntityProperty.java → crates/geyserite-api/src/entity/property.rs
@@ -676,6 +669,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   GeyserPostReloadEvent.java → crates/geyserite-core/src/event/lifecycle/reload.rs
   GeyserPreInitializeEvent.java → crates/geyserite-core/src/event/lifecycle/initialize.rs
   GeyserPreReloadEvent.java → crates/geyserite-core/src/event/lifecycle/reload.rs
+  GeyserPriorityOption.java → crates/geyserite-core/src/pack/option/geyser_priority_option.rs
   GeyserRecipe.java → crates/geyserite-core/src/inventory/recipe/geyser_recipe.rs
   GeyserRegisterPermissionCheckersEvent.java → crates/geyserite-core/src/event/lifecycle/register_permission_checkers.rs
   GeyserRegisterPermissionsEvent.java → crates/geyserite-core/src/event/lifecycle/register_permissions.rs
@@ -692,6 +686,8 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   GeyserStandaloneDumpInfo.java → crates/geyserite-standalone/src/geyser_standalone_dump_info.rs
   GeyserStonecutterData.java → crates/geyserite-core/src/inventory/recipe/geyser_stonecutter_data.rs
   GeyserStringEnumProperty.java → crates/geyserite-api/src/entity/property.rs
+  GeyserSubpackOption.java → crates/geyserite-core/src/pack/option/geyser_subpack_option.rs
+  GeyserUrlFallbackOption.java → crates/geyserite-core/src/pack/option/geyser_url_fallback_option.rs
   GhastEntity.java → crates/geyserite-core/src/entity/flying.rs
   GiantEntity.java → crates/geyserite-core/src/entity/giant.rs
   GlowSquidEntity.java → crates/geyserite-core/src/entity/type/living/glow_squid_entity.rs
@@ -798,6 +794,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   PolarBearEntity.java → crates/geyserite-core/src/entity/remaining_animals.rs
   Potion.java → crates/geyserite-core/src/inventory/potion.rs
   PreferencesCache.java → crates/geyserite-core/src/session/cache/preferences.rs
+  PriorityOption.java → crates/geyserite-api/src/pack/option.rs
   Properties.java → crates/geyserite-core/src/level/block/property/properties.rs
   Property.java → crates/geyserite-core/src/level/block/property/mod.rs
   PropertyType.java → crates/geyserite-core/src/entity/properties/property_type.rs
@@ -869,6 +866,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   StriderEntity.java → crates/geyserite-core/src/entity/misc_animals.rs
   StringEnumProperty.java → crates/geyserite-core/src/entity/properties/string_enum_property.rs
   StructureBlockCache.java → crates/geyserite-core/src/session/cache/structure_block.rs
+  SubpackOption.java → crates/geyserite-api/src/pack/option.rs
   TadpoleEntity.java → crates/geyserite-core/src/entity/water.rs
   Tag.java → crates/geyserite-core/src/session/cache/registry/tag.rs
   TagCache.java → crates/geyserite-core/src/session/cache/tag_cache.rs
@@ -892,6 +890,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   TurtleEntity.java → crates/geyserite-core/src/entity/special_animals.rs
   UIInventoryUpdater.java → crates/geyserite-core/src/inventory/updater/ui_inventory_updater.rs
   UpdateType.java → crates/geyserite-core/src/session/cache/scoreboard.rs
+  UrlFallbackOption.java → crates/geyserite-api/src/pack/option.rs
   UrlPackCodec.java → crates/geyserite-api/src/pack/url_pack_codec.rs
   UtilMappings.java → crates/geyserite-core/src/registry/type/util_mappings.rs
   VariantHolder.java → crates/geyserite-core/src/entity/type/living/animal/variant_holder.rs

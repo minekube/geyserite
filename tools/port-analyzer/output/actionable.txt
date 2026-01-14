@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T10:54:27.375Z
+Generated: 2026-01-14T11:10:39.334Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     513
-  - TODOs/FIXMEs:     41
+Total actionable:     526
+  - TODOs/FIXMEs:     47
   - Skips:            25
-  - Placeholders:     77
+  - Placeholders:     79
   - Incomplete:       1
-  - Unused args (_):  369
+  - Unused args (_):  374
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            61
-  🟡 Medium:          451
+  🔴 High:            67
+  🟡 Medium:          458
   🟢 Low:             1
 
 ================================================================================
-🔴 HIGH SEVERITY (61 items)
+🔴 HIGH SEVERITY (67 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -92,6 +92,10 @@ BY SEVERITY:
 📁 crates/geyserite-api/src/event/java/server_transfer_event.rs
    L  51 [TODO      ] # TODO
 
+📁 crates/geyserite-api/src/pack/option.rs
+   L  96 [TODO      ] TODO: Validate that the pack has subpacks
+   L 125 [TODO      ] TODO: Validate URL format
+
 📁 crates/geyserite-core/src/command/defaults/connection_test.rs
    L 213 [TODO      ] TODO: Blocked on async command execution infrastructure
 
@@ -111,6 +115,10 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/entity/display.rs
    L 106 [TODO      ] TODO: Use in text positioning
 
+📁 crates/geyserite-core/src/entity/geyser_dirty_metadata.rs
+   L   9 [TODO      ] TODO: Use bedrock-protocol-rs types when they're exported
+   L  21 [TODO      ] TODO: Use bedrock-protocol-rs::types::entity_data::EntityDataMap when exported
+
 📁 crates/geyserite-core/src/entity/properties/property_type.rs
    L  31 [TODO      ] TODO: Implement when GeyserEntityPropertyManager is ported
 
@@ -128,6 +136,12 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/level/jukebox_song.rs
    L  27 [TODO      ] TODO: Port read() method when RegistryEntryContext and SoundUtils::read_sound_event are available
+
+📁 crates/geyserite-core/src/pack/option/geyser_subpack_option.rs
+   L  39 [TODO      ] TODO: Validate that the pack has a subpack with this name
+
+📁 crates/geyserite-core/src/pack/option/geyser_url_fallback_option.rs
+   L  42 [TODO      ] TODO: Validate that pack.codec() is UrlPackCodec
 
 📁 crates/geyserite-core/src/scoreboard/scoreboard_updater.rs
    L  65 [TODO      ] TODO: Blocked on WorldCache.scoreboard_session() - need per-session scoreboard state
@@ -169,7 +183,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (451 items)
+🟡 MEDIUM SEVERITY (458 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -553,6 +567,11 @@ BY SEVERITY:
    L  78 [UNUSED_ARG] Unused parameter _reason in function disconnect - may indicate missing port
    L  79 [UNUSED_ARG] Unused parameter _message in function send_message - may indicate missing port
 
+📁 crates/geyserite-api/src/pack/option.rs
+   L  60 [UNUSED_ARG] Unused parameter _pack in function validate - may indicate missing port
+   L  95 [UNUSED_ARG] Unused parameter _pack in function validate - may indicate missing port
+   L 124 [UNUSED_ARG] Unused parameter _pack in function validate - may indicate missing port
+
 📁 crates/geyserite-api/src/pack/resource_pack.rs
    L  11 [PLACEHOLDER] This is a placeholder trait - implementations are in geyserite-core
 
@@ -609,6 +628,10 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/entity/enderman.rs
    L  56 [UNUSED_ARG] Unused parameter _screaming in function set_screaming - may indicate missing port
+
+📁 crates/geyserite-core/src/entity/geyser_dirty_metadata.rs
+   L   8 [PLACEHOLDER] Placeholder for EntityDataValue
+   L  20 [PLACEHOLDER] Placeholder for EntityDataMap
 
 📁 crates/geyserite-core/src/entity/item_frame.rs
    L 443 [PLACEHOLDER] Fallback placeholder when block mappings not loaded
@@ -671,6 +694,12 @@ BY SEVERITY:
    L 437 [UNUSED_ARG] Unused parameter _packet in function handle_client_handshake - may indicate missing port
    L 447 [UNUSED_ARG] Unused parameter _packet in function handle_player_auth_input - may indicate missing port
    L 473 [UNUSED_ARG] Unused parameter _packet in function handle_player_initialized - may indicate missing port
+
+📁 crates/geyserite-core/src/pack/option/geyser_subpack_option.rs
+   L  33 [UNUSED_ARG] Unused parameter _pack in function validate - may indicate missing port
+
+📁 crates/geyserite-core/src/pack/option/geyser_url_fallback_option.rs
+   L  41 [UNUSED_ARG] Unused parameter _pack in function validate - may indicate missing port
 
 📁 crates/geyserite-core/src/ping/legacy_ping_passthrough.rs
    L 228 [UNUSED_ARG] Unused parameter _address in function get_ping_information - may indicate missing port

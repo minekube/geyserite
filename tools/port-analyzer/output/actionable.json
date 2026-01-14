@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T10:54:27.377Z",
+  "generated": "2026-01-14T11:10:39.335Z",
   "stats": {
-    "total": 513,
-    "todos": 41,
+    "total": 526,
+    "todos": 47,
     "skips": 25,
-    "placeholders": 77,
+    "placeholders": 79,
     "incomplete": 1,
-    "underscoreArgs": 369,
-    "highSeverity": 61,
-    "mediumSeverity": 451,
+    "underscoreArgs": 374,
+    "highSeverity": 67,
+    "mediumSeverity": 458,
     "lowSeverity": 1
   },
   "items": [
@@ -713,6 +713,46 @@
       "line": 638,
       "type": "line",
       "content": "Unused parameter _fields in function generate_default_hook_impl - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-api/src/pack/option.rs",
+      "line": 96,
+      "type": "line",
+      "content": "TODO: Validate that the pack has subpacks",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-api/src/pack/option.rs",
+      "line": 125,
+      "type": "line",
+      "content": "TODO: Validate URL format",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-api/src/pack/option.rs",
+      "line": 60,
+      "type": "line",
+      "content": "Unused parameter _pack in function validate - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-api/src/pack/option.rs",
+      "line": 95,
+      "type": "line",
+      "content": "Unused parameter _pack in function validate - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-api/src/pack/option.rs",
+      "line": 124,
+      "type": "line",
+      "content": "Unused parameter _pack in function validate - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
@@ -2541,6 +2581,38 @@
       "severity": "high"
     },
     {
+      "file": "crates/geyserite-core/src/entity/geyser_dirty_metadata.rs",
+      "line": 8,
+      "type": "line",
+      "content": "Placeholder for EntityDataValue",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/geyser_dirty_metadata.rs",
+      "line": 9,
+      "type": "line",
+      "content": "TODO: Use bedrock-protocol-rs types when they're exported",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/geyser_dirty_metadata.rs",
+      "line": 20,
+      "type": "line",
+      "content": "Placeholder for EntityDataMap",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/geyser_dirty_metadata.rs",
+      "line": 21,
+      "type": "line",
+      "content": "TODO: Use bedrock-protocol-rs::types::entity_data::EntityDataMap when exported",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
       "file": "crates/geyserite-core/src/entity/tameable_animals.rs",
       "line": 302,
       "type": "line",
@@ -2577,6 +2649,38 @@
       "line": 473,
       "type": "line",
       "content": "Unused parameter _packet in function handle_player_initialized - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/pack/option/geyser_subpack_option.rs",
+      "line": 39,
+      "type": "line",
+      "content": "TODO: Validate that the pack has a subpack with this name",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/pack/option/geyser_subpack_option.rs",
+      "line": 33,
+      "type": "line",
+      "content": "Unused parameter _pack in function validate - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/pack/option/geyser_url_fallback_option.rs",
+      "line": 42,
+      "type": "line",
+      "content": "TODO: Validate that pack.codec() is UrlPackCodec",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/pack/option/geyser_url_fallback_option.rs",
+      "line": 41,
+      "type": "line",
+      "content": "Unused parameter _pack in function validate - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
