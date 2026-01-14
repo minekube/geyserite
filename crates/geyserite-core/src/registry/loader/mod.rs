@@ -7,8 +7,10 @@ pub mod potion_mix_registry_loader;
 pub mod provider_registry_loader;
 pub mod registry_loader;
 pub mod registry_loaders;
+pub mod resource_pack_loader;
 
 pub use potion_mix_registry_loader::{PotionMixData, PotionMixRegistryLoader};
 pub use provider_registry_loader::ProviderRegistryLoader;
 pub use registry_loader::{load_registry, RegistryLoader};
 pub use registry_loaders::RegistryLoaders;
+pub use resource_pack_loader::ResourcePackLoader;
