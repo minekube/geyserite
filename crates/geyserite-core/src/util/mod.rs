@@ -25,6 +25,7 @@ pub mod math;
 pub mod metrics;
 pub mod minecraft_key;
 pub mod minecraft_version;
+pub mod news_handler;
 pub mod platform_type;
 pub mod player_list_utils;
 pub mod settings_utils;
@@ -64,6 +65,7 @@ pub use login_encryption::{
 pub use fraction::Fraction;
 pub use interaction_result::InteractionResult;
 pub use minecraft_version::MinecraftVersion;
+pub use news_handler::{NewsHandler, NewsItem, NewsItemAction, NewsItemType};
 pub use block_utils::{BlockPos, Direction, get_clean_identifier, get_block_position_on_face, reciprocal, get_mining_speed_amplification, get_mining_fatigue_slowdown};
 pub use cpu_utils::try_get_processor_name;
 pub use web::{FormData, RemotePackMetadata, SrvRecord, WebError, WebResult, get_user_agent, url_encode};
