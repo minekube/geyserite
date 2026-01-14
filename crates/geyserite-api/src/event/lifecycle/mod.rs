@@ -12,6 +12,7 @@ pub mod geyser_post_reload_event;
 pub mod geyser_pre_initialize_event;
 pub mod geyser_pre_reload_event;
 pub mod geyser_register_permission_checkers_event;
+pub mod geyser_register_permissions_event;
 pub mod geyser_shutdown_event;
 
 pub use geyser_define_custom_skulls_event::*;
@@ -23,4 +24,5 @@ pub use geyser_post_reload_event::*;
 pub use geyser_pre_initialize_event::*;
 pub use geyser_pre_reload_event::*;
 pub use geyser_register_permission_checkers_event::*;
+pub use geyser_register_permissions_event::*;
 pub use geyser_shutdown_event::*;
