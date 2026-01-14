@@ -288,6 +288,9 @@ impl BlockEntityType {
 }
 
 /// Trait for translating block entity data from Java to Bedrock
+///
+/// Ported from: org/geysermc/geyser/translator/level/block/entity/BlockEntityTranslator.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/level/block/entity/BlockEntityTranslator.java
 pub trait BlockEntityTranslator: Send + Sync {
     /// Translate the Java NBT to Bedrock NBT for this block entity
     ///
@@ -299,6 +302,90 @@ pub trait BlockEntityTranslator: Send + Sync {
         block_state: i32,
         builder: &mut BlockEntityNbtBuilder,
     );
+}
+
+impl dyn BlockEntityTranslator {
+    /// Gets the complete block entity tag for translation
+    ///
+    /// # Arguments
+    /// * `session` - The Geyser session
+    /// * `entity_type` - The block entity type
+    /// * `x`, `y`, `z` - Block position
+    /// * `java_nbt` - Optional Java NBT data
+    /// * `block_state` - Java block state ID
+    ///
+    /// # Returns
+    /// The complete Bedrock block entity NBT
+    pub fn get_block_entity_tag(
+        &self,
+        session: &crate::session::GeyserSession,
+        entity_type: BlockEntityType,
+        x: i32,
+        y: i32,
+        z: i32,
+        java_nbt: Option<&nbtx::Value>,
+        block_state: i32,
+    ) -> BlockEntityNbtBuilder {
+        let mut tag_builder = get_constant_bedrock_tag_from_type(entity_type, x, y, z);
+
+        // Always process tags if the block state is part of the tag
+        // (see: banner base colors) or if Java NBT exists
+        if java_nbt.is_some() || self.requires_block_state() {
+            self.translate_tag(java_nbt, block_state, &mut tag_builder);
+        }
+
+        tag_builder
+    }
+
+    /// Checks if this translator requires block state
+    ///
+    /// Default implementation returns false. Override if implementing RequiresBlockState.
+    fn requires_block_state(&self) -> bool {
+        false
+    }
+}
+
+/// Gets a constant Bedrock block entity tag with base fields
+///
+/// # Arguments
+/// * `entity_type` - The block entity type
+/// * `x`, `y`, `z` - Block position
+///
+/// # Returns
+/// A builder with id, x, y, z fields set
+pub fn get_constant_bedrock_tag_from_type(entity_type: BlockEntityType, x: i32, y: i32, z: i32) -> BlockEntityNbtBuilder {
+    let bedrock_id = crate::util::block_entity_utils::get_bedrock_block_entity_id(entity_type);
+    get_constant_bedrock_tag(bedrock_id, x, y, z)
+}
+
+/// Gets a constant Bedrock block entity tag with base fields
+///
+/// # Arguments
+/// * `bedrock_id` - The Bedrock block entity identifier
+/// * `position` - Block position vector
+///
+/// # Returns
+/// A builder with id, x, y, z fields set
+pub fn get_constant_bedrock_tag_vec(bedrock_id: &str, position: (i32, i32, i32)) -> BlockEntityNbtBuilder {
+    get_constant_bedrock_tag(bedrock_id, position.0, position.1, position.2)
+}
+
+/// Gets a constant Bedrock block entity tag with base fields
+///
+/// # Arguments
+/// * `bedrock_id` - The Bedrock block entity identifier
+/// * `x`, `y`, `z` - Block position
+///
+/// # Returns
+/// A builder with id, x, y, z fields set
+pub fn get_constant_bedrock_tag(bedrock_id: &str, x: i32, y: i32, z: i32) -> BlockEntityNbtBuilder {
+    BlockEntityNbtBuilder {
+        id: bedrock_id.to_string(),
+        x,
+        y,
+        z,
+        fields: Vec::new(),
+    }
 }
 
 /// Marker trait for block entity translators that require block state
