@@ -6,10 +6,12 @@
 use std::any::Any;
 
 pub mod bedrock;
+pub mod connection;
 pub mod java;
 pub mod lifecycle;
 
 pub use bedrock::*;
+pub use connection::*;
 pub use java::*;
 pub use lifecycle::*;
 
