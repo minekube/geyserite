@@ -3,6 +3,7 @@
 //! Ported from: org/geysermc/geyser/item/type/
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/item/type
 
+pub mod banner_item;
 pub mod compass_item;
 pub mod crossbow_item;
 pub mod decorated_pot_item;
@@ -24,6 +25,7 @@ pub mod wolf_armor_item;
 pub mod writable_book_item;
 pub mod written_book_item;
 
+pub use banner_item::BannerItem;
 pub use compass_item::CompassItem;
 pub use crossbow_item::CrossbowItem;
 pub use decorated_pot_item::DecoratedPotItem;

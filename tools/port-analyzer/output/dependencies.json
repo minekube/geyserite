@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-14T14:17:16.275Z",
+  "generated": "2026-01-14T14:18:18.132Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 578,
+    "ported": 579,
     "readyToPort": 0,
-    "blocked": 54
+    "blocked": 53
   },
   "readyToPort": [],
   "blocked": [
@@ -12,7 +12,6 @@
       "javaFile": "Items",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/Items.java",
       "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/item/type/FireworkRocketItem.java",
         "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java"
       ],
       "priority": 46
@@ -367,12 +366,6 @@
       "priority": 1
     },
     {
-      "javaFile": "FireworkRocketItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/FireworkRocketItem.java",
-      "unportedDeps": [],
-      "priority": 1
-    },
-    {
       "javaFile": "SoundEventsRegistryLoader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/SoundEventsRegistryLoader.java",
       "unportedDeps": [
@@ -491,7 +484,6 @@
         "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
       ],
       "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/item/type/FireworkRocketItem.java",
         "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java"
       ],
       "unportedExternalDeps": [],
@@ -4214,100 +4206,6 @@
           "javaPath": "org/cloudburstmc/protocol/bedrock/data/BlockPropertyData.java",
           "upstream": "CloudburstMC/Protocol",
           "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
-      "javaFile": "FireworkRocketItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/FireworkRocketItem.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/item/TooltipOptions.java",
-        "core/src/main/java/org/geysermc/geyser/level/FireworkColor.java",
-        "core/src/main/java/org/geysermc/geyser/registry/type/ItemMapping.java",
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
-        "core/src/main/java/org/geysermc/geyser/translator/item/BedrockItemBuilder.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtList.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtMap.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": true
-        },
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtMapBuilder.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtType.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponentTypes.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": true
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponents.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/Fireworks.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/item/Items.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtList.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtMapBuilder.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtType.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponents.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/Fireworks.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
           "ported": false
         }
       ],
@@ -20858,6 +20756,69 @@
       ],
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/entity/EntityDefinitions.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "FireworkRocketItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/FireworkRocketItem.java",
+      "ported": true,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/item/TooltipOptions.java",
+        "core/src/main/java/org/geysermc/geyser/level/FireworkColor.java",
+        "core/src/main/java/org/geysermc/geyser/registry/type/ItemMapping.java",
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
+        "core/src/main/java/org/geysermc/geyser/translator/item/BedrockItemBuilder.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/nbt/NbtList.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock/nbtx",
+          "ported": false
+        },
+        {
+          "javaPath": "org/cloudburstmc/nbt/NbtMap.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock/nbtx",
+          "ported": true
+        },
+        {
+          "javaPath": "org/cloudburstmc/nbt/NbtMapBuilder.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock/nbtx",
+          "ported": false
+        },
+        {
+          "javaPath": "org/cloudburstmc/nbt/NbtType.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock/nbtx",
+          "ported": false
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponentTypes.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": true
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponents.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/Fireworks.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/item/Items.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],

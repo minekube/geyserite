@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-14T14:17:16.273Z
+Generated: 2026-01-14T14:18:18.130Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    632
-  - With Rust port ref:   578 (91%)
-  - No Rust port found:   54
+  - With Rust port ref:   579 (92%)
+  - No Rust port found:   53
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (25)
@@ -240,7 +240,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (54):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (53):
 ----------------------------------------
   📁 core/src/main/java/org/geysermc/geyser/command/defaults/
      - DumpCommand.java
@@ -276,8 +276,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - Items.java
   📁 core/src/main/java/org/geysermc/geyser/item/hashing/
      - DataComponentHashers.java
-  📁 core/src/main/java/org/geysermc/geyser/item/type/
-     - FireworkRocketItem.java
   📁 core/src/main/java/org/geysermc/geyser/level/
      - GeyserAdvancement.java
      - GeyserWorldManager.java
@@ -328,7 +326,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - PluginMessageUtils.java
      - VersionCheckUtils.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (578):
+✅ JAVA FILES WITH RUST PORT REFERENCE (579):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -532,6 +530,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   FireballEntity.java → crates/geyserite-core/src/entity/fireball.rs
   FireworkColor.java → crates/geyserite-core/src/level/firework_color.rs
   FireworkEntity.java → crates/geyserite-core/src/entity/firework.rs
+  FireworkRocketItem.java → crates/geyserite-core/src/item/r#type/firework_rocket_item.rs
   FireworkStarItem.java → crates/geyserite-core/src/item/r#type/firework_star_item.rs
   FishingHookEntity.java → crates/geyserite-core/src/entity/throwable.rs
   FishingRodItem.java → crates/geyserite-core/src/item/type/fishing_rod_item.rs

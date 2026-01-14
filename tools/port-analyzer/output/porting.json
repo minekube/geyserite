@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-14T14:17:16.274Z",
+  "generated": "2026-01-14T14:18:18.131Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 25,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 578,
-    "javaFilesMissing": 54
+    "javaFilesPorted": 579,
+    "javaFilesMissing": 53
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1334,13 +1334,6 @@
     {
       "javaFile": "FakeHeadProvider",
       "javaPath": "core/src/main/java/org/geysermc/geyser/skin/FakeHeadProvider.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "FireworkRocketItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/FireworkRocketItem.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -3016,6 +3009,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/FireworkEntity.java",
       "rustFile": "firework",
       "rustPath": "crates/geyserite-core/src/entity/firework.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "FireworkRocketItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/FireworkRocketItem.java",
+      "rustFile": "firework_rocket_item",
+      "rustPath": "crates/geyserite-core/src/item/r#type/firework_rocket_item.rs",
       "ported": true
     },
     {

@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T14:17:16.268Z
+Generated: 2026-01-14T14:18:18.127Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
@@ -875,7 +875,7 @@ BY SEVERITY:
    L 218 [UNUSED_ARG] Unused parameter _count in function count - may indicate missing port
 
 📁 crates/geyserite-core/src/item/r#type/mod.rs
-   L  50 [PLACEHOLDER] Forward BannerItem (placeholder - needs to be ported)
+   L  52 [PLACEHOLDER] Forward BannerItem (placeholder - needs to be ported)
 
 📁 crates/geyserite-core/src/item/tooltip_options.rs
    L   8 [PLACEHOLDER] Data component type placeholder
