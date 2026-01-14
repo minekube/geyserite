@@ -14,6 +14,7 @@ use geyserite_core::{Geyser, GeyserBootstrap};
 use geyserite_core::config::GeyserConfig;
 
 mod bootstrap;
+mod geyser_standalone_logger;
 
 use bootstrap::StandaloneBootstrap;
 

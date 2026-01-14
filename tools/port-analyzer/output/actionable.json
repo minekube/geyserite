@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T12:02:37.240Z",
+  "generated": "2026-01-14T12:07:57.672Z",
   "stats": {
-    "total": 591,
-    "todos": 88,
-    "skips": 25,
+    "total": 594,
+    "todos": 90,
+    "skips": 26,
     "placeholders": 94,
     "incomplete": 1,
     "underscoreArgs": 383,
-    "highSeverity": 108,
-    "mediumSeverity": 482,
+    "highSeverity": 110,
+    "mediumSeverity": 483,
     "lowSeverity": 1
   },
   "items": [
@@ -781,6 +781,14 @@
       "severity": "high"
     },
     {
+      "file": "crates/geyserite-api/src/event/java/server_code_of_conduct_event.rs",
+      "line": 85,
+      "type": "line",
+      "content": "TODO: Create mock connection for testing",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
       "file": "crates/geyserite-api/src/event/java/server_transfer_event.rs",
       "line": 51,
       "type": "doc",
@@ -843,6 +851,22 @@
       "content": "Unused parameter _message in function send_message - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-api/src/event/bedrock/session_accept_code_of_conduct_event.rs",
+      "line": 57,
+      "type": "doc",
+      "content": "`true` if saving should be skipped",
+      "category": "skip",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-api/src/event/bedrock/session_accept_code_of_conduct_event.rs",
+      "line": 85,
+      "type": "line",
+      "content": "TODO: Create mock connection for testing",
+      "category": "todo",
+      "severity": "high"
     },
     {
       "file": "crates/bedrock-protocol-rs/examples/macro_demo.rs",

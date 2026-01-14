@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-14T12:02:37.242Z",
+  "generated": "2026-01-14T12:07:57.674Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 525,
-    "javaFilesMissing": 107
+    "javaFilesPorted": 527,
+    "javaFilesMissing": 105
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1728,20 +1728,6 @@
     {
       "javaFile": "ResourcePackLoader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "ServerCodeOfConductEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/java/ServerCodeOfConductEvent.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "SessionAcceptCodeOfConductEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionAcceptCodeOfConductEvent.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4929,6 +4915,20 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreReference.java",
       "rustFile": "score_reference",
       "rustPath": "crates/geyserite-core/src/scoreboard/score_reference.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "ServerCodeOfConductEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/java/ServerCodeOfConductEvent.java",
+      "rustFile": "server_code_of_conduct_event",
+      "rustPath": "crates/geyserite-api/src/event/java/server_code_of_conduct_event.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "SessionAcceptCodeOfConductEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionAcceptCodeOfConductEvent.java",
+      "rustFile": "session_accept_code_of_conduct_event",
+      "rustPath": "crates/geyserite-api/src/event/bedrock/session_accept_code_of_conduct_event.rs",
       "ported": true
     },
     {

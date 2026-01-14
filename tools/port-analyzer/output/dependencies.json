@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-14T12:02:37.243Z",
+  "generated": "2026-01-14T12:07:57.675Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 525,
+    "ported": 527,
     "readyToPort": 3,
-    "blocked": 104
+    "blocked": 102
   },
   "readyToPort": [
     {
@@ -221,22 +221,6 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/pack/url/GeyserUrlPackCodec.java",
       "unportedDeps": [
         "core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java"
-      ],
-      "priority": 2
-    },
-    {
-      "javaFile": "ServerCodeOfConductEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/java/ServerCodeOfConductEvent.java",
-      "unportedDeps": [
-        "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionAcceptCodeOfConductEvent.java"
-      ],
-      "priority": 2
-    },
-    {
-      "javaFile": "SessionAcceptCodeOfConductEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionAcceptCodeOfConductEvent.java",
-      "unportedDeps": [
-        "api/src/main/java/org/geysermc/geyser/api/event/java/ServerCodeOfConductEvent.java"
       ],
       "priority": 2
     },
@@ -752,6 +736,21 @@
     {
       "javaFile": "WritableBookItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/WritableBookItem.java",
+      "unportedDeps": [],
+      "priority": 1
+    },
+    {
+      "javaFile": "CustomBlockRegistryPopulator",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/CustomBlockRegistryPopulator.java",
+      "unportedDeps": [
+        "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java",
+        "core/src/main/java/org/geysermc/geyser/registry/mappings/MappingsConfigReader.java"
+      ],
+      "priority": 1
+    },
+    {
+      "javaFile": "WrittenBookItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/WrittenBookItem.java",
       "unportedDeps": [],
       "priority": 1
     }
@@ -2539,48 +2538,6 @@
       ],
       "unportedDeps": [
         "core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java"
-      ],
-      "unportedExternalDeps": [],
-      "readyToPort": false,
-      "priority": 2
-    },
-    {
-      "javaFile": "ServerCodeOfConductEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/java/ServerCodeOfConductEvent.java",
-      "ported": false,
-      "imports": [
-        "api/src/main/java/org/geysermc/geyser/api/connection/GeyserConnection.java",
-        "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionAcceptCodeOfConductEvent.java",
-        "api/src/main/java/org/geysermc/geyser/api/event/connection/ConnectionEvent.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/util/CodeOfConductManager.java",
-        "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionAcceptCodeOfConductEvent.java"
-      ],
-      "unportedDeps": [
-        "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionAcceptCodeOfConductEvent.java"
-      ],
-      "unportedExternalDeps": [],
-      "readyToPort": false,
-      "priority": 2
-    },
-    {
-      "javaFile": "SessionAcceptCodeOfConductEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionAcceptCodeOfConductEvent.java",
-      "ported": false,
-      "imports": [
-        "api/src/main/java/org/geysermc/geyser/api/connection/GeyserConnection.java",
-        "api/src/main/java/org/geysermc/geyser/api/event/connection/ConnectionEvent.java",
-        "api/src/main/java/org/geysermc/geyser/api/event/java/ServerCodeOfConductEvent.java"
-      ],
-      "externalImports": [],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/util/CodeOfConductManager.java",
-        "api/src/main/java/org/geysermc/geyser/api/event/java/ServerCodeOfConductEvent.java"
-      ],
-      "unportedDeps": [
-        "api/src/main/java/org/geysermc/geyser/api/event/java/ServerCodeOfConductEvent.java"
       ],
       "unportedExternalDeps": [],
       "readyToPort": false,
@@ -18590,6 +18547,44 @@
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/registry/Registries.java",
         "core/src/main/java/org/geysermc/geyser/registry/BlockRegistries.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 2
+    },
+    {
+      "javaFile": "ServerCodeOfConductEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/java/ServerCodeOfConductEvent.java",
+      "ported": true,
+      "imports": [
+        "api/src/main/java/org/geysermc/geyser/api/connection/GeyserConnection.java",
+        "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionAcceptCodeOfConductEvent.java",
+        "api/src/main/java/org/geysermc/geyser/api/event/connection/ConnectionEvent.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/util/CodeOfConductManager.java",
+        "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionAcceptCodeOfConductEvent.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 2
+    },
+    {
+      "javaFile": "SessionAcceptCodeOfConductEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionAcceptCodeOfConductEvent.java",
+      "ported": true,
+      "imports": [
+        "api/src/main/java/org/geysermc/geyser/api/connection/GeyserConnection.java",
+        "api/src/main/java/org/geysermc/geyser/api/event/connection/ConnectionEvent.java",
+        "api/src/main/java/org/geysermc/geyser/api/event/java/ServerCodeOfConductEvent.java"
+      ],
+      "externalImports": [],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/util/CodeOfConductManager.java",
+        "api/src/main/java/org/geysermc/geyser/api/event/java/ServerCodeOfConductEvent.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],

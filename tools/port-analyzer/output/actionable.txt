@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T12:02:37.237Z
+Generated: 2026-01-14T12:07:57.670Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     591
-  - TODOs/FIXMEs:     88
-  - Skips:            25
+Total actionable:     594
+  - TODOs/FIXMEs:     90
+  - Skips:            26
   - Placeholders:     94
   - Incomplete:       1
   - Unused args (_):  383
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            108
-  🟡 Medium:          482
+  🔴 High:            110
+  🟡 Medium:          483
   🟢 Low:             1
 
 ================================================================================
-🔴 HIGH SEVERITY (108 items)
+🔴 HIGH SEVERITY (110 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -86,8 +86,14 @@ BY SEVERITY:
 📁 crates/bedrock/nbtx/src/error.rs
    L  53 [TODO      ] TODO: std::io::Error does not implement Clone while the ProtoCodec error type requires it.
 
+📁 crates/geyserite-api/src/event/bedrock/session_accept_code_of_conduct_event.rs
+   L  85 [TODO      ] TODO: Create mock connection for testing
+
 📁 crates/geyserite-api/src/event/bedrock/session_disconnect_event.rs
    L  33 [TODO      ] # TODO
+
+📁 crates/geyserite-api/src/event/java/server_code_of_conduct_event.rs
+   L  85 [TODO      ] TODO: Create mock connection for testing
 
 📁 crates/geyserite-api/src/event/java/server_transfer_event.rs
    L  51 [TODO      ] # TODO
@@ -254,7 +260,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (482 items)
+🟡 MEDIUM SEVERITY (483 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -627,6 +633,9 @@ BY SEVERITY:
 
 📁 crates/bedrock/proto_core/src/lib.rs
    L   1 [PLACEHOLDER] Placeholder
+
+📁 crates/geyserite-api/src/event/bedrock/session_accept_code_of_conduct_event.rs
+   L  57 [SKIP      ] `true` if saving should be skipped
 
 📁 crates/geyserite-api/src/event/bedrock/session_disconnect_event.rs
    L  34 [PLACEHOLDER] This is a temporary constructor until we properly handle connection trait objects
