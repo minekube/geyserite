@@ -377,6 +377,52 @@ impl WaterBlock {
     }
 }
 
+/// Flower pot block with plant content
+///
+/// Ported from: org/geysermc/geyser/level/block/type/FlowerPotBlock.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/block/type/FlowerPotBlock.java
+#[derive(Debug, Clone)]
+pub struct FlowerPotBlock {
+    /// Base block data
+    pub base: Block,
+    /// The flower/plant inside the pot (AIR if empty)
+    pub flower: Box<Block>,
+}
+
+impl FlowerPotBlock {
+    /// Create a new flower pot block
+    pub fn new(java_identifier: impl Into<String>, flower: Block, builder: BlockBuilder) -> Self {
+        Self {
+            base: Block::with_builder(java_identifier, builder),
+            flower: Box::new(flower),
+        }
+    }
+
+    /// Get the flower block
+    pub fn flower(&self) -> &Block {
+        &self.flower
+    }
+}
+
+/// Piston block (normal or sticky)
+///
+/// Ported from: org/geysermc/geyser/level/block/type/PistonBlock.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/block/type/PistonBlock.java
+#[derive(Debug, Clone)]
+pub struct PistonBlock {
+    /// Base block data
+    pub base: Block,
+}
+
+impl PistonBlock {
+    /// Create a new piston block
+    pub fn new(java_identifier: impl Into<String>, builder: BlockBuilder) -> Self {
+        Self {
+            base: Block::with_builder(java_identifier, builder),
+        }
+    }
+}
+
 /// Block state representation
 ///
 /// Ported from: org/geysermc/geyser/level/block/type/BlockState.java

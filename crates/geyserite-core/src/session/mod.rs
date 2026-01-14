@@ -9,6 +9,7 @@ pub mod dialog;
 mod manager;
 pub mod pending_auth;
 mod session;
+pub mod session_disconnect_listener;
 
 pub use manager::SessionManager;
 pub use pending_auth::{
@@ -18,6 +19,7 @@ pub use pending_auth::{
 // MsaDeviceCode is now in auth::microsoft
 pub use crate::auth::microsoft::MsaDeviceCode;
 pub use session::{CustomFormElement, FormButton, FormButtonImage, GeyserSession, InventoryHolderRef};
+pub use session_disconnect_listener::{Component, SessionDisconnectListener};
 
 // Re-export dialog types for convenience
 pub use dialog::{

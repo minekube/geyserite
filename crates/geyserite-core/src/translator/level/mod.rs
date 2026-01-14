@@ -6,6 +6,7 @@
 mod biome;
 pub mod block;
 pub mod event;
+pub mod level_event;
 
 pub use biome::BiomeTranslator;
 pub use block::{

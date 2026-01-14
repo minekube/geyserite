@@ -39,5 +39,6 @@ pub use door_block::DoorBlock;
 pub use skull_block::{SkullBlock, SkullType};
 pub use types::{
     BannerBlock, BedBlock, Block, BlockBuilder, BlockState, ButtonBlock, DyeColor, FenceGateBlock,
-    PressurePlateBlock, SlabBlock, StairsBlock, TrapdoorBlock, WallSkullBlock, WaterBlock,
+    FlowerPotBlock, PistonBlock, PressurePlateBlock, SlabBlock, StairsBlock, TrapdoorBlock,
+    WallSkullBlock, WaterBlock,
 };
