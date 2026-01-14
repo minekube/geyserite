@@ -1,26 +1,26 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-14T11:56:56.448Z
+Generated: 2026-01-14T12:02:37.246Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     298
+Total stub functions:     301
   - Empty bodies:         0
-  - Default returns:      284
+  - Default returns:      287
   - panic!/todo!:         14
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:                19
+  🔴 High:                20
   🟡 Medium:              33
-  🟢 Low:                 246
+  🟢 Low:                 248
 
 ================================================================================
-🔴 HIGH SEVERITY (19 stubs)
+🔴 HIGH SEVERITY (20 stubs)
 ================================================================================
 
 📁 crates/bedrock/addon/src/behavior/mod.rs
@@ -33,6 +33,9 @@ BY SEVERITY:
 
 📁 crates/bedrock/server/src/server/mod.rs
    L  30 fn accept() → PANIC/TODO
+
+📁 crates/geyserite-core/src/geyser_logger.rs
+   L 187 fn player_uuid() → RETURNS None
 
 📁 crates/geyserite-core/src/item/tooltip_options.rs
    L  16 fn tooltip_display() → RETURNS None
@@ -138,7 +141,7 @@ BY SEVERITY:
    L 122 fn is_console() → RETURNS false
 
 ================================================================================
-🟢 LOW SEVERITY (246 stubs)
+🟢 LOW SEVERITY (248 stubs)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/src/packet/add_entity.rs
@@ -616,6 +619,10 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/entity/zombie.rs
    L 105 fn use_arm_swing_attack() → RETURNS true
+
+📁 crates/geyserite-core/src/geyser_logger.rs
+   L 183 fn is_console() → RETURNS true
+   L 191 fn has_permission() → RETURNS true
 
 📁 crates/geyserite-core/src/inventory/inventory.rs
    L 320 fn should_confirm_container_close() → RETURNS true

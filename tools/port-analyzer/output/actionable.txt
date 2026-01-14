@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T11:56:56.440Z
+Generated: 2026-01-14T12:02:37.237Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     584
-  - TODOs/FIXMEs:     85
+Total actionable:     591
+  - TODOs/FIXMEs:     88
   - Skips:            25
   - Placeholders:     94
   - Incomplete:       1
-  - Unused args (_):  379
+  - Unused args (_):  383
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            105
-  🟡 Medium:          478
+  🔴 High:            108
+  🟡 Medium:          482
   🟢 Low:             1
 
 ================================================================================
-🔴 HIGH SEVERITY (105 items)
+🔴 HIGH SEVERITY (108 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -106,9 +106,16 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/command/defaults/extensions.rs
    L  50 [TODO      ] TODO: Pagination
 
+📁 crates/geyserite-core/src/command/defaults/list_command.rs
+   L  85 [TODO      ] TODO: Create a mock Geyser instance for testing
+
 📁 crates/geyserite-core/src/command/defaults/quick_actions.rs
    L  55 [TODO      ] TODO: Implement GeyserSession::open_quick_actions()
    L  56 [TODO      ] TODO: Implement GeyserSession::has_form_open()
+
+📁 crates/geyserite-core/src/command/defaults/reload_command.rs
+   L  54 [TODO      ] FIXME: Without this wait, players don't get kicked - same issue on shutdown
+   L  88 [TODO      ] TODO: Create a mock Geyser instance for testing
 
 📁 crates/geyserite-core/src/command/defaults/stop.rs
    L  49 [TODO      ] TODO: Shutdown the Geyser instance - requires GeyserImpl integration
@@ -247,7 +254,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (478 items)
+🟡 MEDIUM SEVERITY (482 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -654,6 +661,9 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/command/defaults/help.rs
    L  47 [UNUSED_ARG] Unused parameter _args in function execute - may indicate missing port
 
+📁 crates/geyserite-core/src/command/defaults/list_command.rs
+   L  39 [UNUSED_ARG] Unused parameter _args in function execute - may indicate missing port
+
 📁 crates/geyserite-core/src/command/defaults/offhand.rs
    L  49 [UNUSED_ARG] Unused parameter _args in function execute - may indicate missing port
 
@@ -662,6 +672,9 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/command/defaults/quick_actions.rs
    L  53 [UNUSED_ARG] Unused parameter _args in function execute - may indicate missing port
+
+📁 crates/geyserite-core/src/command/defaults/reload_command.rs
+   L  40 [UNUSED_ARG] Unused parameter _args in function execute - may indicate missing port
 
 📁 crates/geyserite-core/src/command/defaults/settings.rs
    L  50 [UNUSED_ARG] Unused parameter _args in function execute - may indicate missing port
@@ -739,6 +752,10 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/extension/geyser_extension_manager.rs
    L  61 [UNUSED_ARG] Unused parameter _extension in function enable_extension - may indicate missing port
    L  74 [UNUSED_ARG] Unused parameter _extension in function disable_extension - may indicate missing port
+
+📁 crates/geyserite-core/src/geyser_logger.rs
+   L 114 [UNUSED_ARG] Unused parameter _permission in function has_permission - may indicate missing port
+   L 191 [UNUSED_ARG] Unused parameter _permission in function has_permission - may indicate missing port
 
 📁 crates/geyserite-core/src/inventory/item_stack.rs
    L  26 [PLACEHOLDER] Item components/NBT data (placeholder - will be expanded)

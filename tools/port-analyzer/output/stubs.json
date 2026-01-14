@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T11:56:56.449Z",
+  "generated": "2026-01-14T12:02:37.247Z",
   "stats": {
-    "total": 298,
+    "total": 301,
     "emptyBodies": 0,
-    "defaultReturns": 284,
+    "defaultReturns": 287,
     "panicUnimplemented": 14,
     "singleLineTrivial": 0,
-    "highSeverity": 19,
+    "highSeverity": 20,
     "mediumSeverity": 33,
-    "lowSeverity": 246
+    "lowSeverity": 248
   },
   "stubs": [
     {
@@ -2691,6 +2691,33 @@
       "signature": "pub fn pick_item(&mut self, _pick_item: Option<String>) -> &mut Self",
       "stubType": "default_return",
       "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/geyser_logger.rs",
+      "line": 183,
+      "name": "is_console",
+      "signature": "fn is_console(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/geyser_logger.rs",
+      "line": 187,
+      "name": "player_uuid",
+      "signature": "fn player_uuid(&self) -> Option<Uuid>",
+      "stubType": "default_return",
+      "returnExpr": "None",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/geyser_logger.rs",
+      "line": 191,
+      "name": "has_permission",
+      "signature": "fn has_permission(&self, _permission: &str) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
       "severity": "low"
     }
   ]

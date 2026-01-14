@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T11:56:56.442Z",
+  "generated": "2026-01-14T12:02:37.240Z",
   "stats": {
-    "total": 584,
-    "todos": 85,
+    "total": 591,
+    "todos": 88,
     "skips": 25,
     "placeholders": 94,
     "incomplete": 1,
-    "underscoreArgs": 379,
-    "highSeverity": 105,
-    "mediumSeverity": 478,
+    "underscoreArgs": 383,
+    "highSeverity": 108,
+    "mediumSeverity": 482,
     "lowSeverity": 1
   },
   "items": [
@@ -4293,8 +4293,48 @@
       "severity": "high"
     },
     {
+      "file": "crates/geyserite-core/src/command/defaults/reload_command.rs",
+      "line": 54,
+      "type": "line",
+      "content": "FIXME: Without this wait, players don't get kicked - same issue on shutdown",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/reload_command.rs",
+      "line": 88,
+      "type": "line",
+      "content": "TODO: Create a mock Geyser instance for testing",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/reload_command.rs",
+      "line": 40,
+      "type": "line",
+      "content": "Unused parameter _args in function execute - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/command/defaults/version.rs",
       "line": 42,
+      "type": "line",
+      "content": "Unused parameter _args in function execute - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/list_command.rs",
+      "line": 85,
+      "type": "line",
+      "content": "TODO: Create a mock Geyser instance for testing",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/list_command.rs",
+      "line": 39,
       "type": "line",
       "content": "Unused parameter _args in function execute - may indicate missing port",
       "category": "underscore_arg",
@@ -4473,6 +4513,22 @@
       "line": 144,
       "type": "line",
       "content": "Unused parameter _pick_item in function pick_item - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/geyser_logger.rs",
+      "line": 114,
+      "type": "line",
+      "content": "Unused parameter _permission in function has_permission - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/geyser_logger.rs",
+      "line": 191,
+      "type": "line",
+      "content": "Unused parameter _permission in function has_permission - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },

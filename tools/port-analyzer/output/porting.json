@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-14T11:56:56.444Z",
+  "generated": "2026-01-14T12:02:37.242Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 522,
-    "javaFilesMissing": 110
+    "javaFilesPorted": 525,
+    "javaFilesMissing": 107
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1453,13 +1453,6 @@
       "ported": false
     },
     {
-      "javaFile": "GeyserLogger",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/GeyserLogger.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "GeyserPathPackCodec",
       "javaPath": "core/src/main/java/org/geysermc/geyser/pack/path/GeyserPathPackCodec.java",
       "rustFile": null,
@@ -1546,13 +1539,6 @@
     {
       "javaFile": "LightItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/LightItem.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "ListCommand",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/ListCommand.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -1735,13 +1721,6 @@
     {
       "javaFile": "RakPingHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakPingHandler.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "ReloadCommand",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/ReloadCommand.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -3728,6 +3707,13 @@
       "ported": true
     },
     {
+      "javaFile": "GeyserLogger",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/GeyserLogger.java",
+      "rustFile": "geyser_logger",
+      "rustPath": "crates/geyserite-core/src/geyser_logger.rs",
+      "ported": true
+    },
+    {
       "javaFile": "GeyserMappingItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/GeyserMappingItem.java",
       "rustFile": "geyser_mapping_item",
@@ -4309,6 +4295,13 @@
       "ported": true
     },
     {
+      "javaFile": "ListCommand",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/ListCommand.java",
+      "rustFile": "list_command",
+      "rustPath": "crates/geyserite-core/src/command/defaults/list_command.rs",
+      "ported": true
+    },
+    {
       "javaFile": "ListRegistry",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/ListRegistry.java",
       "rustFile": "list_registry",
@@ -4859,6 +4852,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/RegistryUnit.java",
       "rustFile": "registry_unit",
       "rustPath": "crates/geyserite-core/src/session/cache/registry/registry_unit.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "ReloadCommand",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/ReloadCommand.java",
+      "rustFile": "reload_command",
+      "rustPath": "crates/geyserite-core/src/command/defaults/reload_command.rs",
       "ported": true
     },
     {
