@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T14:04:21.020Z",
+  "generated": "2026-01-14T14:11:41.078Z",
   "stats": {
-    "total": 743,
-    "todos": 104,
+    "total": 745,
+    "todos": 105,
     "skips": 26,
-    "placeholders": 173,
+    "placeholders": 174,
     "incomplete": 1,
     "underscoreArgs": 439,
-    "highSeverity": 125,
-    "mediumSeverity": 617,
+    "highSeverity": 126,
+    "mediumSeverity": 618,
     "lowSeverity": 1
   },
   "items": [
@@ -4779,6 +4779,22 @@
       "content": "Unused parameter _count in function count - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/r#type/mod.rs",
+      "line": 26,
+      "type": "line",
+      "content": "Forward BannerItem (placeholder - needs to be ported)",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/r#type/decorated_pot_item.rs",
+      "line": 36,
+      "type": "line",
+      "content": "TODO maybe unbox in MCProtocolLib",
+      "category": "todo",
+      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",

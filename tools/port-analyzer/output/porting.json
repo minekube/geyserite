@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-14T14:04:21.022Z",
+  "generated": "2026-01-14T14:11:41.081Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 25,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 561,
-    "javaFilesMissing": 71
+    "javaFilesPorted": 566,
+    "javaFilesMissing": 66
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1283,13 +1283,6 @@
       "ported": false
     },
     {
-      "javaFile": "CrossbowItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/CrossbowItem.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "CustomBlockRegistryPopulator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/CustomBlockRegistryPopulator.java",
       "rustFile": null,
@@ -1306,13 +1299,6 @@
     {
       "javaFile": "DataComponentRegistryPopulator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/DataComponentRegistryPopulator.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "DecoratedPotItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/DecoratedPotItem.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -1591,13 +1577,6 @@
       "ported": false
     },
     {
-      "javaFile": "ShieldItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/ShieldItem.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "ShulkerBoxItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/ShulkerBoxItem.java",
       "rustFile": null,
@@ -1668,13 +1647,6 @@
       "ported": false
     },
     {
-      "javaFile": "TippedArrowItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/TippedArrowItem.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "TrimRecipe",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/recipe/TrimRecipe.java",
       "rustFile": null,
@@ -1691,13 +1663,6 @@
     {
       "javaFile": "VersionCheckUtils",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/VersionCheckUtils.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "WolfArmorItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/WolfArmorItem.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -2641,6 +2606,13 @@
       "ported": true
     },
     {
+      "javaFile": "CrossbowItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/CrossbowItem.java",
+      "rustFile": "crossbow_item",
+      "rustPath": "crates/geyserite-core/src/item/r#type/crossbow_item.rs",
+      "ported": true
+    },
+    {
       "javaFile": "CustomBlockComponents",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/component/CustomBlockComponents.java",
       "rustFile": "data",
@@ -2750,6 +2722,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/CustomSkullRegistryPopulator.java",
       "rustFile": "custom_skull",
       "rustPath": "crates/geyserite-core/src/registry/populator/custom_skull.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "DecoratedPotItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/DecoratedPotItem.java",
+      "rustFile": "decorated_pot_item",
+      "rustPath": "crates/geyserite-core/src/item/r#type/decorated_pot_item.rs",
       "ported": true
     },
     {
@@ -5021,6 +5000,13 @@
       "ported": true
     },
     {
+      "javaFile": "ShieldItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/ShieldItem.java",
+      "rustFile": "shield_item",
+      "rustPath": "crates/geyserite-core/src/item/r#type/shield_item.rs",
+      "ported": true
+    },
+    {
       "javaFile": "ShulkerEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/ShulkerEntity.java",
       "rustFile": "shulker",
@@ -5378,6 +5364,13 @@
       "ported": true
     },
     {
+      "javaFile": "TippedArrowItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/TippedArrowItem.java",
+      "rustFile": "tipped_arrow_item",
+      "rustPath": "crates/geyserite-core/src/item/r#type/tipped_arrow_item.rs",
+      "ported": true
+    },
+    {
       "javaFile": "TNTEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/TNTEntity.java",
       "rustFile": "misc_entities",
@@ -5585,6 +5578,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/WitherSkullEntity.java",
       "rustFile": "wither_skull",
       "rustPath": "crates/geyserite-core/src/entity/wither_skull.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "WolfArmorItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/WolfArmorItem.java",
+      "rustFile": "wolf_armor_item",
+      "rustPath": "crates/geyserite-core/src/item/r#type/wolf_armor_item.rs",
       "ported": true
     },
     {

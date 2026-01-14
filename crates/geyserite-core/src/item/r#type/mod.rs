@@ -5,19 +5,31 @@
 
 pub mod crossbow_item;
 pub mod decorated_pot_item;
+pub mod dyeable_armor_item;
+pub mod filled_map_item;
 pub mod goat_horn_item;
 pub mod light_item;
+pub mod map_item;
+pub mod ominous_bottle_item;
 pub mod shield_item;
 pub mod tipped_arrow_item;
 pub mod wolf_armor_item;
+pub mod writable_book_item;
+pub mod written_book_item;
 
 pub use crossbow_item::CrossbowItem;
 pub use decorated_pot_item::DecoratedPotItem;
+pub use dyeable_armor_item::DyeableArmorItem;
+pub use filled_map_item::FilledMapItem;
 pub use goat_horn_item::GoatHornItem;
 pub use light_item::LightItem;
+pub use map_item::MapItem;
+pub use ominous_bottle_item::OminousBottleItem;
 pub use shield_item::ShieldItem;
 pub use tipped_arrow_item::TippedArrowItem;
 pub use wolf_armor_item::WolfArmorItem;
+pub use writable_book_item::WritableBookItem;
+pub use written_book_item::WrittenBookItem;
 
 // Re-export base types from parent module
 pub use super::types::{ArrowItem, BlockItem, Item};
