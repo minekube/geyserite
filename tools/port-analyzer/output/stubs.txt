@@ -1,23 +1,23 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-14T13:23:27.260Z
+Generated: 2026-01-14T14:04:21.026Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     340
+Total stub functions:     341
   - Empty bodies:         0
-  - Default returns:      316
+  - Default returns:      317
   - panic!/todo!:         24
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:                43
   🟡 Medium:              41
-  🟢 Low:                 256
+  🟢 Low:                 257
 
 ================================================================================
 🔴 HIGH SEVERITY (43 stubs)
@@ -200,7 +200,7 @@ BY SEVERITY:
    L 122 fn is_console() → RETURNS false
 
 ================================================================================
-🟢 LOW SEVERITY (256 stubs)
+🟢 LOW SEVERITY (257 stubs)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/src/packet/add_entity.rs
@@ -697,6 +697,9 @@ BY SEVERITY:
    L 210 fn definition() → RETURNS self
    L 214 fn damage() → RETURNS self
    L 218 fn count() → RETURNS self
+
+📁 crates/geyserite-core/src/item/r#type/goat_horn_item.rs
+   L 100 fn ignore_damage() → RETURNS true
 
 📁 crates/geyserite-core/src/item/types.rs
    L 197 fn ignore_damage() → RETURNS true

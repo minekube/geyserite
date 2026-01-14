@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T13:23:27.253Z
+Generated: 2026-01-14T14:04:21.017Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     740
-  - TODOs/FIXMEs:     102
+Total actionable:     743
+  - TODOs/FIXMEs:     104
   - Skips:            26
-  - Placeholders:     172
+  - Placeholders:     173
   - Incomplete:       1
   - Unused args (_):  439
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            123
-  🟡 Medium:          616
+  🔴 High:            125
+  🟡 Medium:          617
   🟢 Low:             1
 
 ================================================================================
-🔴 HIGH SEVERITY (123 items)
+🔴 HIGH SEVERITY (125 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -103,8 +103,8 @@ BY SEVERITY:
    L  65 [TODO      ] TODO: Add event_bus() when EventBus is made object-safe or a concrete type is available
 
 📁 crates/geyserite-api/src/pack/option.rs
-   L  96 [TODO      ] TODO: Validate that the pack has subpacks
-   L 125 [TODO      ] TODO: Validate URL format
+   L 106 [TODO      ] TODO: Validate that the pack has subpacks
+   L 139 [TODO      ] TODO: Validate URL format
 
 📁 crates/geyserite-core/src/command/defaults/connection_test.rs
    L 213 [TODO      ] TODO: Blocked on async command execution infrastructure
@@ -284,6 +284,10 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/util/login_encryption.rs
    L  12 [TODO      ] Magic timestamp for the form image loading hack.
 
+📁 crates/geyserite-core/src/util/news_handler.rs
+   L 127 [TODO      ] TODO: doesn't work, it's called before we know the op level
+   L 186 [TODO      ] TODO: implement
+
 📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
@@ -291,7 +295,7 @@ BY SEVERITY:
    L  63 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (616 items)
+🟡 MEDIUM SEVERITY (617 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -679,9 +683,9 @@ BY SEVERITY:
    L  79 [UNUSED_ARG] Unused parameter _message in function send_message - may indicate missing port
 
 📁 crates/geyserite-api/src/pack/option.rs
-   L  60 [UNUSED_ARG] Unused parameter _pack in function validate - may indicate missing port
-   L  95 [UNUSED_ARG] Unused parameter _pack in function validate - may indicate missing port
-   L 124 [UNUSED_ARG] Unused parameter _pack in function validate - may indicate missing port
+   L  66 [UNUSED_ARG] Unused parameter _pack in function validate - may indicate missing port
+   L 105 [UNUSED_ARG] Unused parameter _pack in function validate - may indicate missing port
+   L 138 [UNUSED_ARG] Unused parameter _pack in function validate - may indicate missing port
 
 📁 crates/geyserite-api/src/pack/resource_pack.rs
    L  11 [PLACEHOLDER] This is a placeholder trait - implementations are in geyserite-core
@@ -804,6 +808,9 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/event/registrar.rs
    L  39 [PLACEHOLDER] For now, this is a stub
    L  34 [UNUSED_ARG] Unused parameter _handler in function subscribe - may indicate missing port
+
+📁 crates/geyserite-core/src/extension/command/geyser_extension_command.rs
+   L 207 [PLACEHOLDER] Placeholder for Extension
 
 📁 crates/geyserite-core/src/extension/geyser_extension_loader.rs
    L  28 [UNUSED_ARG] Unused parameter _path in function load_extension - may indicate missing port

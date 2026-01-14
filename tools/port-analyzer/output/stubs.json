@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T13:23:27.261Z",
+  "generated": "2026-01-14T14:04:21.027Z",
   "stats": {
-    "total": 340,
+    "total": 341,
     "emptyBodies": 0,
-    "defaultReturns": 316,
+    "defaultReturns": 317,
     "panicUnimplemented": 24,
     "singleLineTrivial": 0,
     "highSeverity": 43,
     "mediumSeverity": 41,
-    "lowSeverity": 256
+    "lowSeverity": 257
   },
   "stubs": [
     {
@@ -2619,6 +2619,15 @@
       "signature": "pub fn count(self, _count: i32) -> Self",
       "stubType": "default_return",
       "returnExpr": "self",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/r#type/goat_horn_item.rs",
+      "line": 100,
+      "name": "ignore_damage",
+      "signature": "pub fn ignore_damage(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
       "severity": "low"
     },
     {

@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T13:23:27.255Z",
+  "generated": "2026-01-14T14:04:21.020Z",
   "stats": {
-    "total": 740,
-    "todos": 102,
+    "total": 743,
+    "todos": 104,
     "skips": 26,
-    "placeholders": 172,
+    "placeholders": 173,
     "incomplete": 1,
     "underscoreArgs": 439,
-    "highSeverity": 123,
-    "mediumSeverity": 616,
+    "highSeverity": 125,
+    "mediumSeverity": 617,
     "lowSeverity": 1
   },
   "items": [
@@ -734,7 +734,7 @@
     },
     {
       "file": "crates/geyserite-api/src/pack/option.rs",
-      "line": 96,
+      "line": 106,
       "type": "line",
       "content": "TODO: Validate that the pack has subpacks",
       "category": "todo",
@@ -742,7 +742,7 @@
     },
     {
       "file": "crates/geyserite-api/src/pack/option.rs",
-      "line": 125,
+      "line": 139,
       "type": "line",
       "content": "TODO: Validate URL format",
       "category": "todo",
@@ -750,7 +750,7 @@
     },
     {
       "file": "crates/geyserite-api/src/pack/option.rs",
-      "line": 60,
+      "line": 66,
       "type": "line",
       "content": "Unused parameter _pack in function validate - may indicate missing port",
       "category": "underscore_arg",
@@ -758,7 +758,7 @@
     },
     {
       "file": "crates/geyserite-api/src/pack/option.rs",
-      "line": 95,
+      "line": 105,
       "type": "line",
       "content": "Unused parameter _pack in function validate - may indicate missing port",
       "category": "underscore_arg",
@@ -766,7 +766,7 @@
     },
     {
       "file": "crates/geyserite-api/src/pack/option.rs",
-      "line": 124,
+      "line": 138,
       "type": "line",
       "content": "Unused parameter _pack in function validate - may indicate missing port",
       "category": "underscore_arg",
@@ -2565,10 +2565,34 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/extension/command/geyser_extension_command.rs",
+      "line": 207,
+      "type": "doc",
+      "content": "Placeholder for Extension",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/util/login_encryption.rs",
       "line": 12,
       "type": "doc",
       "content": "Magic timestamp for the form image loading hack.",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/util/news_handler.rs",
+      "line": 127,
+      "type": "line",
+      "content": "TODO: doesn't work, it's called before we know the op level",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/util/news_handler.rs",
+      "line": 186,
+      "type": "line",
+      "content": "TODO: implement",
       "category": "todo",
       "severity": "high"
     },

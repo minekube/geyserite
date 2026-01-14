@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-14T13:23:27.257Z",
+  "generated": "2026-01-14T14:04:21.022Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 25,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 554,
-    "javaFilesMissing": 78
+    "javaFilesPorted": 561,
+    "javaFilesMissing": 71
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1437,22 +1437,8 @@
       "ported": false
     },
     {
-      "javaFile": "GeyserExtensionCommand",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/extension/command/GeyserExtensionCommand.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "GeyserWorldManager",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/GeyserWorldManager.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "GoatHornItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/GoatHornItem.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -1493,13 +1479,6 @@
       "ported": false
     },
     {
-      "javaFile": "LightItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/LightItem.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "MannequinEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/player/MannequinEntity.java",
       "rustFile": null,
@@ -1509,13 +1488,6 @@
     {
       "javaFile": "MapItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/MapItem.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "MappingsReader_v1",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader_v1.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -1537,13 +1509,6 @@
     {
       "javaFile": "NautilusVehicleComponent",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/NautilusVehicleComponent.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "NewsHandler",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/util/NewsHandler.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -1619,13 +1584,6 @@
       "ported": false
     },
     {
-      "javaFile": "ResourcePackLoader",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "SessionDisconnectListener",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/SessionDisconnectListener.java",
       "rustFile": null,
@@ -1684,13 +1642,6 @@
     {
       "javaFile": "SoundLevelEventTranslator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/level/event/SoundLevelEventTranslator.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "SoundTranslatorRegistryLoader",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/SoundTranslatorRegistryLoader.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -3530,6 +3481,13 @@
       "ported": true
     },
     {
+      "javaFile": "GeyserExtensionCommand",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/extension/command/GeyserExtensionCommand.java",
+      "rustFile": "geyser_extension_command",
+      "rustPath": "crates/geyserite-core/src/extension/command/geyser_extension_command.rs",
+      "ported": true
+    },
+    {
       "javaFile": "GeyserExtensionManager",
       "javaPath": "core/src/main/java/org/geysermc/geyser/extension/GeyserExtensionManager.java",
       "rustFile": "geyser_extension_manager",
@@ -3894,6 +3852,13 @@
       "ported": true
     },
     {
+      "javaFile": "GoatHornItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/GoatHornItem.java",
+      "rustFile": "goat_horn_item",
+      "rustPath": "crates/geyserite-core/src/item/r#type/goat_horn_item.rs",
+      "ported": true
+    },
+    {
       "javaFile": "GolemEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/GolemEntity.java",
       "rustFile": "golem_entity",
@@ -4237,6 +4202,13 @@
       "ported": true
     },
     {
+      "javaFile": "LightItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/LightItem.java",
+      "rustFile": "light_item",
+      "rustPath": "crates/geyserite-core/src/item/r#type/light_item.rs",
+      "ported": true
+    },
+    {
       "javaFile": "LightningEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/LightningEntity.java",
       "rustFile": "lightning",
@@ -4318,6 +4290,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader.java",
       "rustFile": "mappings_reader",
       "rustPath": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "MappingsReader_v1",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader_v1.java",
+      "rustFile": "mappings_reader_v1",
+      "rustPath": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
       "ported": true
     },
     {
@@ -4416,6 +4395,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/NautilusEntity.java",
       "rustFile": "nautilus_entity",
       "rustPath": "crates/geyserite-core/src/entity/type/living/animal/nautilus/nautilus_entity.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "NewsHandler",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/util/NewsHandler.java",
+      "rustFile": "news_handler",
+      "rustPath": "crates/geyserite-core/src/util/news_handler.rs",
       "ported": true
     },
     {
@@ -4902,6 +4888,13 @@
       "ported": true
     },
     {
+      "javaFile": "ResourcePackLoader",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java",
+      "rustFile": "resource_pack_loader",
+      "rustPath": "crates/geyserite-core/src/registry/loader/resource_pack_loader.rs",
+      "ported": true
+    },
+    {
       "javaFile": "ResourcePackManifest",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePackManifest.java",
       "rustFile": "manifest",
@@ -5200,6 +5193,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/sound/SoundTranslator.java",
       "rustFile": "mod",
       "rustPath": "crates/geyserite-core/src/translator/sound/mod.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "SoundTranslatorRegistryLoader",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/SoundTranslatorRegistryLoader.java",
+      "rustFile": "sound_translator_registry_loader",
+      "rustPath": "crates/geyserite-core/src/registry/loader/sound_translator_registry_loader.rs",
       "ported": true
     },
     {
