@@ -6,18 +6,19 @@
 use std::net::SocketAddr;
 use std::sync::OnceLock;
 
+/// Shared event loop group for all local sessions
+static DEFAULT_EVENT_LOOP_GROUP: OnceLock<EventLoopGroup> = OnceLock::new();
+
+/// Optional direct ByteBuf allocator (only set on BungeeCord)
+static PREFERRED_DIRECT_BYTE_BUF_ALLOCATOR: OnceLock<PreferredDirectByteBufAllocator> =
+    OnceLock::new();
+
 /// Manages a Minecraft Java session over LocalChannel implementations
 pub struct LocalSession {
     spoofed_remote_address: SocketAddr,
 }
 
 impl LocalSession {
-    /// Shared event loop group for all local sessions
-    static DEFAULT_EVENT_LOOP_GROUP: OnceLock<EventLoopGroup> = OnceLock::new();
-
-    /// Optional direct ByteBuf allocator (only set on BungeeCord)
-    static PREFERRED_DIRECT_BYTE_BUF_ALLOCATOR: OnceLock<PreferredDirectByteBufAllocator> =
-        OnceLock::new();
 
     /// Creates a new local session
     ///
