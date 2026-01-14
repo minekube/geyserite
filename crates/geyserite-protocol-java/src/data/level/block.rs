@@ -1,8 +1,7 @@
 //! Block entity types for Java protocol
 //!
-//! Ported from: org/geysermc/mcprotocollib/protocol/data/game/level/block/
-//! - org/geysermc/mcprotocollib/protocol/data/game/level/block/BlockEntityType.java
-//! - org/geysermc/mcprotocollib/protocol/data/game/level/block/BlockEntityInfo.java
+//! Ported from: org/geysermc/mcprotocollib/protocol/data/game/level/block/BlockEntityType.java
+//! Ported from: org/geysermc/mcprotocollib/protocol/data/game/level/block/BlockEntityInfo.java
 //! Link: https://github.com/GeyserMC/MCProtocolLib/tree/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/data/game/level/block
 
 use nbtx::Value as NbtValue;
