@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-14T11:20:40.849Z
+Generated: 2026-01-14T11:25:03.292Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     530
-  - TODOs/FIXMEs:     51
+Total actionable:     551
+  - TODOs/FIXMEs:     69
   - Skips:            25
   - Placeholders:     80
   - Incomplete:       1
-  - Unused args (_):  373
+  - Unused args (_):  376
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            71
-  🟡 Medium:          458
+  🔴 High:            89
+  🟡 Medium:          461
   🟢 Low:             1
 
 ================================================================================
-🔴 HIGH SEVERITY (71 items)
+🔴 HIGH SEVERITY (89 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -126,6 +126,12 @@ BY SEVERITY:
    L  26 [TODO      ] TODO: Implement handshake handling
    L  40 [TODO      ] TODO: Port from org.geysermc.erosion.packet.geyserbound.GeyserboundHandshakePacket
 
+📁 crates/geyserite-core/src/erosion/unix_socket_client_listener.rs
+   L  10 [TODO      ] TODO: Add tokio runtime handle when implementing
+   L  20 [TODO      ] TODO: Initialize tokio runtime if needed
+   L  30 [TODO      ] TODO: Implement Unix socket connection using tokio::net::UnixStream
+   L  40 [TODO      ] TODO: Implement graceful shutdown
+
 📁 crates/geyserite-core/src/event/lifecycle/define_commands.rs
    L  13 [TODO      ] TODO: Import Command from geyserite_api when it's moved there
 
@@ -134,6 +140,22 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/event/registrar.rs
    L  38 [TODO      ] TODO: Implement event subscription when EventBus is implemented
+
+📁 crates/geyserite-core/src/extension/geyser_extension_loader.rs
+   L   8 [TODO      ] TODO: Add fields for extension path, classloaders, etc.
+   L  18 [TODO      ] TODO: Implement extension loading
+   L  29 [TODO      ] TODO: Implement single extension loading
+
+📁 crates/geyserite-core/src/extension/geyser_extension_manager.rs
+   L  12 [TODO      ] TODO: Use proper Extension trait
+   L  27 [TODO      ] TODO: Implement extension loading
+   L  44 [TODO      ] TODO: Implement extension enabling
+   L  53 [TODO      ] TODO: Implement extension disabling
+   L  62 [TODO      ] TODO: Implement
+   L  69 [TODO      ] TODO: Iterate through extensions and enable each one
+   L  75 [TODO      ] TODO: Implement
+   L  82 [TODO      ] TODO: Iterate through extensions and disable each one
+   L 103 [TODO      ] TODO: Use extension_loader to discover and load extensions
 
 📁 crates/geyserite-core/src/inventory/inventory.rs
    L 122 [TODO      ] Next state ID (used for click plan hack)
@@ -146,6 +168,10 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/pack/option/geyser_url_fallback_option.rs
    L  22 [TODO      ] TODO: Validate that pack.codec() is UrlPackCodec
+
+📁 crates/geyserite-core/src/pack/resource_pack_holder.rs
+   L  27 [TODO      ] TODO: Use PriorityOption::NORMAL when available
+   L  31 [TODO      ] TODO: Implement with_pack and with_option_holder when Clone is available for both types
 
 📁 crates/geyserite-core/src/registry/populator/packet_registry_populator.rs
    L  21 [TODO      ] TODO: Register Java packet translators as they are ported
@@ -191,7 +217,7 @@ BY SEVERITY:
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (458 items)
+🟡 MEDIUM SEVERITY (461 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -676,6 +702,13 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/event/registrar.rs
    L  39 [PLACEHOLDER] For now, this is a stub
    L  34 [UNUSED_ARG] Unused parameter _handler in function subscribe - may indicate missing port
+
+📁 crates/geyserite-core/src/extension/geyser_extension_loader.rs
+   L  28 [UNUSED_ARG] Unused parameter _path in function load_extension - may indicate missing port
+
+📁 crates/geyserite-core/src/extension/geyser_extension_manager.rs
+   L  61 [UNUSED_ARG] Unused parameter _extension in function enable_extension - may indicate missing port
+   L  74 [UNUSED_ARG] Unused parameter _extension in function disable_extension - may indicate missing port
 
 📁 crates/geyserite-core/src/inventory/item_stack.rs
    L  26 [PLACEHOLDER] Item components/NBT data (placeholder - will be expanded)

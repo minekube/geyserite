@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T11:20:40.851Z",
+  "generated": "2026-01-14T11:25:03.293Z",
   "stats": {
-    "total": 530,
-    "todos": 51,
+    "total": 551,
+    "todos": 69,
     "skips": 25,
     "placeholders": 80,
     "incomplete": 1,
-    "underscoreArgs": 373,
-    "highSeverity": 71,
-    "mediumSeverity": 458,
+    "underscoreArgs": 376,
+    "highSeverity": 89,
+    "mediumSeverity": 461,
     "lowSeverity": 1
   },
   "items": [
@@ -2389,6 +2389,126 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/extension/geyser_extension_loader.rs",
+      "line": 8,
+      "type": "line",
+      "content": "TODO: Add fields for extension path, classloaders, etc.",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/extension/geyser_extension_loader.rs",
+      "line": 18,
+      "type": "line",
+      "content": "TODO: Implement extension loading",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/extension/geyser_extension_loader.rs",
+      "line": 29,
+      "type": "line",
+      "content": "TODO: Implement single extension loading",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/extension/geyser_extension_loader.rs",
+      "line": 28,
+      "type": "line",
+      "content": "Unused parameter _path in function load_extension - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/extension/geyser_extension_manager.rs",
+      "line": 12,
+      "type": "line",
+      "content": "TODO: Use proper Extension trait",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/extension/geyser_extension_manager.rs",
+      "line": 27,
+      "type": "line",
+      "content": "TODO: Implement extension loading",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/extension/geyser_extension_manager.rs",
+      "line": 44,
+      "type": "line",
+      "content": "TODO: Implement extension enabling",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/extension/geyser_extension_manager.rs",
+      "line": 53,
+      "type": "line",
+      "content": "TODO: Implement extension disabling",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/extension/geyser_extension_manager.rs",
+      "line": 62,
+      "type": "line",
+      "content": "TODO: Implement",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/extension/geyser_extension_manager.rs",
+      "line": 69,
+      "type": "line",
+      "content": "TODO: Iterate through extensions and enable each one",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/extension/geyser_extension_manager.rs",
+      "line": 75,
+      "type": "line",
+      "content": "TODO: Implement",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/extension/geyser_extension_manager.rs",
+      "line": 82,
+      "type": "line",
+      "content": "TODO: Iterate through extensions and disable each one",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/extension/geyser_extension_manager.rs",
+      "line": 103,
+      "type": "line",
+      "content": "TODO: Use extension_loader to discover and load extensions",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/extension/geyser_extension_manager.rs",
+      "line": 61,
+      "type": "line",
+      "content": "Unused parameter _extension in function enable_extension - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/extension/geyser_extension_manager.rs",
+      "line": 74,
+      "type": "line",
+      "content": "Unused parameter _extension in function disable_extension - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/util/login_encryption.rs",
       "line": 12,
       "type": "doc",
@@ -2661,6 +2781,38 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/erosion/unix_socket_client_listener.rs",
+      "line": 10,
+      "type": "line",
+      "content": "TODO: Add tokio runtime handle when implementing",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/erosion/unix_socket_client_listener.rs",
+      "line": 20,
+      "type": "line",
+      "content": "TODO: Initialize tokio runtime if needed",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/erosion/unix_socket_client_listener.rs",
+      "line": 30,
+      "type": "line",
+      "content": "TODO: Implement Unix socket connection using tokio::net::UnixStream",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/erosion/unix_socket_client_listener.rs",
+      "line": 40,
+      "type": "line",
+      "content": "TODO: Implement graceful shutdown",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
       "file": "crates/geyserite-core/src/network/handler.rs",
       "line": 437,
       "type": "line",
@@ -2683,6 +2835,22 @@
       "content": "Unused parameter _packet in function handle_player_initialized - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/pack/resource_pack_holder.rs",
+      "line": 27,
+      "type": "line",
+      "content": "TODO: Use PriorityOption::NORMAL when available",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/pack/resource_pack_holder.rs",
+      "line": 31,
+      "type": "line",
+      "content": "TODO: Implement with_pack and with_option_holder when Clone is available for both types",
+      "category": "todo",
+      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/pack/option/geyser_subpack_option.rs",

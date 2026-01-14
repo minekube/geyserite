@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-14T11:20:40.853Z",
+  "generated": "2026-01-14T11:25:03.295Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 16,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 508,
-    "javaFilesMissing": 124
+    "javaFilesPorted": 511,
+    "javaFilesMissing": 121
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1467,13 +1467,6 @@
       "ported": false
     },
     {
-      "javaFile": "GeyserExtensionManager",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/extension/GeyserExtensionManager.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "GeyserIntegratedPackUtil",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/GeyserIntegratedPackUtil.java",
       "rustFile": null,
@@ -1810,13 +1803,6 @@
       "ported": false
     },
     {
-      "javaFile": "ResourcePackHolder",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/ResourcePackHolder.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "ResourcePackLoader",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java",
       "rustFile": null,
@@ -1987,13 +1973,6 @@
     {
       "javaFile": "TropicalFishBucketItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/TropicalFishBucketItem.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "UnixSocketClientListener",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/erosion/UnixSocketClientListener.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -3721,6 +3700,13 @@
       "ported": true
     },
     {
+      "javaFile": "GeyserExtensionManager",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/extension/GeyserExtensionManager.java",
+      "rustFile": "geyser_extension_manager",
+      "rustPath": "crates/geyserite-core/src/extension/geyser_extension_manager.rs",
+      "ported": true
+    },
+    {
       "javaFile": "GeyserFloatEntityProperty",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/property/type/GeyserFloatEntityProperty.java",
       "rustFile": "property",
@@ -4918,6 +4904,13 @@
       "ported": true
     },
     {
+      "javaFile": "ResourcePackHolder",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/ResourcePackHolder.java",
+      "rustFile": "resource_pack_holder",
+      "rustPath": "crates/geyserite-core/src/pack/resource_pack_holder.rs",
+      "ported": true
+    },
+    {
       "javaFile": "ResourcePackManifest",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/ResourcePackManifest.java",
       "rustFile": "manifest",
@@ -5412,6 +5405,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/updater/UIInventoryUpdater.java",
       "rustFile": "ui_inventory_updater",
       "rustPath": "crates/geyserite-core/src/inventory/updater/ui_inventory_updater.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "UnixSocketClientListener",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/erosion/UnixSocketClientListener.java",
+      "rustFile": "unix_socket_client_listener",
+      "rustPath": "crates/geyserite-core/src/erosion/unix_socket_client_listener.rs",
       "ported": true
     },
     {
