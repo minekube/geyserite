@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-14T14:15:53.435Z",
+  "generated": "2026-01-14T14:17:16.275Z",
   "stats": {
     "totalFiles": 632,
-    "ported": 576,
+    "ported": 578,
     "readyToPort": 0,
-    "blocked": 56
+    "blocked": 54
   },
   "readyToPort": [],
   "blocked": [
@@ -12,9 +12,7 @@
       "javaFile": "Items",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/Items.java",
       "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/item/type/EnchantedBookItem.java",
         "core/src/main/java/org/geysermc/geyser/item/type/FireworkRocketItem.java",
-        "core/src/main/java/org/geysermc/geyser/item/type/ShulkerBoxItem.java",
         "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java"
       ],
       "priority": 46
@@ -291,12 +289,6 @@
       "priority": 1
     },
     {
-      "javaFile": "EnchantedBookItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/EnchantedBookItem.java",
-      "unportedDeps": [],
-      "priority": 1
-    },
-    {
       "javaFile": "GeyserAdvancement",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/GeyserAdvancement.java",
       "unportedDeps": [],
@@ -407,14 +399,6 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraData.java",
       "unportedDeps": [],
       "priority": 1
-    },
-    {
-      "javaFile": "ShulkerBoxItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/ShulkerBoxItem.java",
-      "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/item/Items.java"
-      ],
-      "priority": 1
     }
   ],
   "allDependencies": [
@@ -507,9 +491,7 @@
         "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
       ],
       "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/item/type/EnchantedBookItem.java",
         "core/src/main/java/org/geysermc/geyser/item/type/FireworkRocketItem.java",
-        "core/src/main/java/org/geysermc/geyser/item/type/ShulkerBoxItem.java",
         "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java"
       ],
       "unportedExternalDeps": [],
@@ -3465,79 +3447,6 @@
       "priority": 1
     },
     {
-      "javaFile": "EnchantedBookItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/EnchantedBookItem.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
-        "core/src/main/java/org/geysermc/geyser/inventory/item/BedrockEnchantment.java",
-        "core/src/main/java/org/geysermc/geyser/item/TooltipOptions.java",
-        "core/src/main/java/org/geysermc/geyser/item/enchantment/Enchantment.java",
-        "core/src/main/java/org/geysermc/geyser/registry/type/ItemMapping.java",
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
-        "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistries.java",
-        "core/src/main/java/org/geysermc/geyser/translator/item/BedrockItemBuilder.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtMap.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": true
-        },
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtType.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponentTypes.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": true
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponents.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/ItemEnchantments.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/item/Items.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtType.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponents.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/ItemEnchantments.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
       "javaFile": "GeyserAdvancement",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/GeyserAdvancement.java",
       "ported": false,
@@ -4790,119 +4699,6 @@
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/player/GameMode.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
-      "javaFile": "ShulkerBoxItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/ShulkerBoxItem.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/inventory/item/Potion.java",
-        "core/src/main/java/org/geysermc/geyser/item/Items.java",
-        "core/src/main/java/org/geysermc/geyser/item/TooltipOptions.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/Block.java",
-        "core/src/main/java/org/geysermc/geyser/registry/type/ItemMapping.java",
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
-        "core/src/main/java/org/geysermc/geyser/text/ChatColor.java",
-        "core/src/main/java/org/geysermc/geyser/translator/item/BedrockItemBuilder.java",
-        "core/src/main/java/org/geysermc/geyser/translator/item/CustomItemTranslator.java",
-        "core/src/main/java/org/geysermc/geyser/translator/item/ItemTranslator.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtMap.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": true
-        },
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtMapBuilder.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtType.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/data/definitions/ItemDefinition.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/ItemStack.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponentTypes.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": true
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponents.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/PotionContents.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/item/Items.java"
-      ],
-      "unportedDeps": [
-        "core/src/main/java/org/geysermc/geyser/item/Items.java"
-      ],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtMapBuilder.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtType.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": false
-        },
-        {
-          "javaPath": "org/cloudburstmc/protocol/bedrock/data/definitions/ItemDefinition.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/ItemStack.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponents.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/PotionContents.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
           "ported": false
@@ -20387,6 +20183,60 @@
       "priority": 1
     },
     {
+      "javaFile": "EnchantedBookItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/EnchantedBookItem.java",
+      "ported": true,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/GeyserImpl.java",
+        "core/src/main/java/org/geysermc/geyser/inventory/item/BedrockEnchantment.java",
+        "core/src/main/java/org/geysermc/geyser/item/TooltipOptions.java",
+        "core/src/main/java/org/geysermc/geyser/item/enchantment/Enchantment.java",
+        "core/src/main/java/org/geysermc/geyser/registry/type/ItemMapping.java",
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
+        "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistries.java",
+        "core/src/main/java/org/geysermc/geyser/translator/item/BedrockItemBuilder.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/nbt/NbtMap.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock/nbtx",
+          "ported": true
+        },
+        {
+          "javaPath": "org/cloudburstmc/nbt/NbtType.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock/nbtx",
+          "ported": false
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponentTypes.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": true
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponents.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/ItemEnchantments.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/item/Items.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
       "javaFile": "EnderCrystalEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/EnderCrystalEntity.java",
       "ported": true,
@@ -25275,6 +25125,80 @@
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponents.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/item/Items.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "ShulkerBoxItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/ShulkerBoxItem.java",
+      "ported": true,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/inventory/item/Potion.java",
+        "core/src/main/java/org/geysermc/geyser/item/Items.java",
+        "core/src/main/java/org/geysermc/geyser/item/TooltipOptions.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/type/Block.java",
+        "core/src/main/java/org/geysermc/geyser/registry/type/ItemMapping.java",
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
+        "core/src/main/java/org/geysermc/geyser/text/ChatColor.java",
+        "core/src/main/java/org/geysermc/geyser/translator/item/BedrockItemBuilder.java",
+        "core/src/main/java/org/geysermc/geyser/translator/item/CustomItemTranslator.java",
+        "core/src/main/java/org/geysermc/geyser/translator/item/ItemTranslator.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/nbt/NbtMap.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock/nbtx",
+          "ported": true
+        },
+        {
+          "javaPath": "org/cloudburstmc/nbt/NbtMapBuilder.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock/nbtx",
+          "ported": false
+        },
+        {
+          "javaPath": "org/cloudburstmc/nbt/NbtType.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock/nbtx",
+          "ported": false
+        },
+        {
+          "javaPath": "org/cloudburstmc/protocol/bedrock/data/definitions/ItemDefinition.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": false
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/ItemStack.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponentTypes.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": true
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponents.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/PotionContents.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
           "ported": false

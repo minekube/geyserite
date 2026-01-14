@@ -1,13 +1,13 @@
 {
-  "generated": "2026-01-14T14:15:53.432Z",
+  "generated": "2026-01-14T14:17:16.271Z",
   "stats": {
-    "total": 747,
-    "todos": 107,
+    "total": 749,
+    "todos": 109,
     "skips": 26,
     "placeholders": 174,
     "incomplete": 1,
     "underscoreArgs": 439,
-    "highSeverity": 128,
+    "highSeverity": 130,
     "mediumSeverity": 618,
     "lowSeverity": 1
   },
@@ -4781,6 +4781,14 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/item/r#type/shulker_box_item.rs",
+      "line": 91,
+      "type": "line",
+      "content": "??? TODO might not be needed",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
       "file": "crates/geyserite-core/src/item/r#type/filled_map_item.rs",
       "line": 38,
       "type": "line",
@@ -4789,8 +4797,16 @@
       "severity": "high"
     },
     {
+      "file": "crates/geyserite-core/src/item/r#type/enchanted_book_item.rs",
+      "line": 43,
+      "type": "line",
+      "content": "TODO don't duplicate code?",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
       "file": "crates/geyserite-core/src/item/r#type/mod.rs",
-      "line": 46,
+      "line": 50,
       "type": "line",
       "content": "Forward BannerItem (placeholder - needs to be ported)",
       "category": "placeholder",

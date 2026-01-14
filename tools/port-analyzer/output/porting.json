@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-14T14:15:53.434Z",
+  "generated": "2026-01-14T14:17:16.274Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 25,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 576,
-    "javaFilesMissing": 56
+    "javaFilesPorted": 578,
+    "javaFilesMissing": 54
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1318,13 +1318,6 @@
       "ported": false
     },
     {
-      "javaFile": "EnchantedBookItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/EnchantedBookItem.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "EntityDefinitions",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/EntityDefinitions.java",
       "rustFile": null,
@@ -1523,13 +1516,6 @@
     {
       "javaFile": "SessionDisconnectListener",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/SessionDisconnectListener.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "ShulkerBoxItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/ShulkerBoxItem.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -2799,6 +2785,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/EmptyBlockEntityTranslator.java",
       "rustFile": "empty_block_entity_translator",
       "rustPath": "crates/geyserite-core/src/translator/level/block/entity/empty_block_entity_translator.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "EnchantedBookItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/EnchantedBookItem.java",
+      "rustFile": "enchanted_book_item",
+      "rustPath": "crates/geyserite-core/src/item/r#type/enchanted_book_item.rs",
       "ported": true
     },
     {
@@ -4983,6 +4976,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/ShieldItem.java",
       "rustFile": "shield_item",
       "rustPath": "crates/geyserite-core/src/item/r#type/shield_item.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "ShulkerBoxItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/ShulkerBoxItem.java",
+      "rustFile": "shulker_box_item",
+      "rustPath": "crates/geyserite-core/src/item/r#type/shulker_box_item.rs",
       "ported": true
     },
     {
