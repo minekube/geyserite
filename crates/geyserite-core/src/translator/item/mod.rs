@@ -1,0 +1,8 @@
+//! Item translation modules
+//!
+//! Ported from: org/geysermc/geyser/translator/item/
+//! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/translator/item
+
+pub mod custom_item_translator;
+
+pub use custom_item_translator::CustomItemTranslator;
