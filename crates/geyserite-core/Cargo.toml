@@ -55,6 +55,9 @@ bedrock-protocol-rs.workspace = true
 bedrockrs_shared.workspace = true
 nbtx.workspace = true
 
+# Archive support
+zip = "2.2"
+
 # Java protocol
 geyserite-protocol-java.workspace = true
 

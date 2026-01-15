@@ -5,4 +5,7 @@
 
 pub mod click_plan;
 
-pub use click_plan::{ClickAction, ClickActionType, ClickPlan};
+pub use click_plan::{
+    calculate_bundle_weight, capacity_for_item_stack, Click, ClickAction, ClickActionType,
+    ClickPlan, ContainerAction, ContainerActionType,
+};
