@@ -3,7 +3,7 @@
 //! Ported from: org/geysermc/geyser/entity/EntityDefinitions.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/entity/EntityDefinitions.java
 
-use crate::entity::definition::EntityDefinition;
+use crate::entity::definitions::EntityDefinition;
 use std::collections::HashMap;
 use once_cell::sync::Lazy;
 
