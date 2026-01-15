@@ -4,16 +4,9 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/scoreboard/ScoreReference.java
 
 use crate::scoreboard::Scoreboard;
+use crate::translator::text::MessageTranslator;
+use geyserite_protocol_java::packets::clientbound::NumberFormat;
 use std::time::{SystemTime, UNIX_EPOCH};
-
-// Placeholder for NumberFormat
-// TODO: Port from mcprotocollib when available
-#[derive(Debug, Clone, PartialEq)]
-pub enum NumberFormat {
-    Blank,
-    Styled,
-    Fixed(String),
-}
 
 /// A reference to a score in a scoreboard objective
 pub struct ScoreReference {
@@ -45,8 +38,10 @@ impl ScoreReference {
     const LAST_UPDATE_REMOVE: i64 = -2;
 
     /// Creates a new ScoreReference
+    /// Note: In Java, displayName is a Component that gets converted to String via MessageTranslator
+    /// For simplicity, we accept Option<String> directly
     pub fn new(
-        _scoreboard: &Scoreboard,
+        scoreboard: &Scoreboard,
         name: String,
         score: i32,
         display_name: Option<String>,
@@ -55,14 +50,19 @@ impl ScoreReference {
         // Hidden is a sidebar exclusive feature - entries starting with '#' are hidden
         let hidden = name.starts_with('#');
 
-        Self {
+        let mut score_ref = Self {
             name,
             hidden,
-            display_name,
-            score,
-            number_format,
+            display_name: None,
+            score: 0,
+            number_format: None,
             last_update: Self::LAST_UPDATE_DEFAULT,
-        }
+        };
+
+        score_ref.update_properties(scoreboard, score, display_name, number_format);
+        score_ref.last_update = Self::LAST_UPDATE_DEFAULT;
+
+        score_ref
     }
 
     /// Gets the name of the score owner
