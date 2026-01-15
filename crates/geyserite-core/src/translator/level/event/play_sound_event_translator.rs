@@ -6,7 +6,7 @@
 use crate::session::GeyserSession;
 use bedrock_protocol_rs::packet::PlaySoundPacket;
 use bedrock_protocol_rs::types::Vec3;
-use geyserite_protocol_java::packets::clientbound::level::ClientboundLevelEventPacket;
+use geyserite_protocol_java::packets::clientbound::ClientboundLevelEventPacket;
 use rand::Rng;
 
 /// Play sound event translator with randomized pitch

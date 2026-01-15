@@ -7,7 +7,7 @@ use crate::session::GeyserSession;
 use bedrock_protocol_rs::packet::LevelSoundEventPacket;
 use bedrock_protocol_rs::types::enums::SoundEvent;
 use bedrock_protocol_rs::types::Vec3;
-use geyserite_protocol_java::packets::clientbound::level::ClientboundLevelEventPacket;
+use geyserite_protocol_java::packets::clientbound::ClientboundLevelEventPacket;
 
 /// Sound event translator using Bedrock SoundEvent enum
 #[derive(Debug, Clone)]
