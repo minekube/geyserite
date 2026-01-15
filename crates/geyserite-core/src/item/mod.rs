@@ -37,7 +37,14 @@ pub use geyser_custom_item_data::GeyserCustomItemData;
 pub use geyser_custom_item_options::GeyserCustomItemOptions;
 pub use geyser_non_vanilla_custom_item_data::GeyserNonVanillaCustomItemData;
 pub use hashing::FireworkExplosionShape;
-pub use items::{ItemDefinition, ITEMS};
+pub use items::{
+    ItemDefinition, BARRIER, BLAZE_POWDER, BREEZE_ROD, COBWEB, COMPASS, DRAGON_BREATH,
+    FERMENTED_SPIDER_EYE, GHAST_TEAR, GLASS_BOTTLE, GLISTERING_MELON_SLICE, GLOWSTONE_DUST,
+    GOLDEN_CARROT, GUNPOWDER, ITEMS, LINGERING_POTION, MAGMA_CREAM, MILK_BUCKET, NETHER_WART,
+    NETHERITE_UPGRADE_SMITHING_TEMPLATE, PHANTOM_MEMBRANE, POTION, POWDER_SNOW_BUCKET, PUFFERFISH,
+    RABBIT_FOOT, REDSTONE, SLIME_BLOCK, SPIDER_EYE, SPLASH_POTION, STONE, SUGAR, TOTEM_OF_UNDYING,
+    TURTLE_HELMET, WHEAT, WRITABLE_BOOK, WRITTEN_BOOK,
+};
 pub use r#type::BedrockRequiresTagItem;
 pub use rarity::Rarity;
 pub use types::{

@@ -11,7 +11,7 @@ use crate::registry::Registries;
 use crate::session::GeyserSession;
 use crate::text::GeyserLocale;
 use crate::util::file_utils::FileUtils;
-use crate::util::web::WebUtils;
+use crate::util::WebUtils;
 use crate::GeyserImpl;
 use geyserite_api::event::lifecycle::GeyserLoadResourcePacksEvent;
 use geyserite_api::pack::{PackCodec, PathPackCodec, ResourcePack, ResourcePackManifest, UrlPackCodec};

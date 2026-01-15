@@ -41,6 +41,7 @@ pub mod file_utils;
 pub mod geyser_integrated_pack_util;
 pub mod version_check_utils;
 pub mod web;
+pub mod web_utils;
 
 pub use attribute::{calculate_value as calculate_attribute_value, Attribute, AttributeModifier, ModifierOperation};
 pub use chunk::{index_yzx_to_xzy, index_xzy_to_yzx, block_position, square_to_circle, EMPTY_BIOME_DATA, EMPTY_CHUNK_SECTION_SIZE};
@@ -74,5 +75,6 @@ pub use news_handler::{NewsHandler, NewsItem, NewsItemAction, NewsItemType};
 pub use block_utils::{BlockUtils, BlockPos, Direction, get_clean_identifier, get_block_position_on_face, reciprocal, get_mining_speed_amplification, get_mining_fatigue_slowdown};
 pub use cpu_utils::try_get_processor_name;
 pub use web::{FormData, RemotePackMetadata, SrvRecord, WebError, WebResult, get_user_agent, url_encode};
+pub use web_utils::WebUtils;
 pub use file_utils::{FileError, FileUtils, load_json, load_json_file, write_json, read_to_string, read_to_bytes, ensure_dir};
 pub use geyser_integrated_pack_util::{GeyserIntegratedPackUtil, INTEGRATED_PACK_UUID, OPTIONAL_PACK_UUID};

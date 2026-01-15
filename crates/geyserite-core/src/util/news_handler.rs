@@ -6,7 +6,7 @@
 use crate::constants::{NEWS_OVERVIEW_URL, NEWS_PROJECT_NAME};
 use crate::session::GeyserSession;
 use crate::text::GREEN;
-use crate::util::web::WebUtils;
+use crate::util::WebUtils;
 use crate::GeyserImpl;
 use serde::Deserialize;
 use serde_json::Value as JsonValue;

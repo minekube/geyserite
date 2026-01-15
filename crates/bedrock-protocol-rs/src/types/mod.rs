@@ -2,11 +2,13 @@
 //!
 //! Ported from: org/cloudburstmc/protocol/common/util/VarInts.java
 
+pub mod enums;
 mod entity_data;
 mod varint;
 mod vector;
 
 pub use entity_data::*;
+pub use enums::*;
 pub use varint::*;
 pub use vector::*;
 

@@ -174,7 +174,7 @@ impl GeyserLogger for ConsoleLogger {
     }
 }
 
-impl GeyserCommandSource for ConsoleLogger {
+impl CommandSource for ConsoleLogger {
     fn name(&self) -> String {
         "CONSOLE".to_string()
     }
@@ -193,6 +193,12 @@ impl GeyserCommandSource for ConsoleLogger {
 
     fn has_permission(&self, _permission: &str) -> bool {
         true
+    }
+}
+
+impl GeyserCommandSource for ConsoleLogger {
+    fn connection(&self) -> Option<std::sync::Arc<crate::session::GeyserSession>> {
+        None
     }
 }
 

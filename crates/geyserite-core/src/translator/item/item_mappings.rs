@@ -1,0 +1,28 @@
+//! Item mappings stub
+//!
+//! TODO: Port from: org/geysermc/geyser/translator/item/ItemMappings.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/item/ItemMappings.java
+
+/// Item mappings between Java and Bedrock editions (stub)
+pub struct ItemMappings;
+
+impl ItemMappings {
+    /// Get the global instance
+    pub fn instance() -> &'static Self {
+        &INSTANCE
+    }
+
+    /// Map a Java item to Bedrock
+    pub fn map_java_item(&self, _java_id: i32) -> Option<i32> {
+        // TODO: Implement item mapping logic
+        todo!("ItemMappings::map_java_item requires porting mapping data")
+    }
+
+    /// Map a Bedrock item to Java
+    pub fn map_bedrock_item(&self, _bedrock_id: i32) -> Option<i32> {
+        // TODO: Implement item mapping logic
+        todo!("ItemMappings::map_bedrock_item requires porting mapping data")
+    }
+}
+
+static INSTANCE: ItemMappings = ItemMappings;

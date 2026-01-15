@@ -14,6 +14,9 @@ use geyserite_api::GeyserConnection;
 
 /// Base trait for any command source
 pub trait CommandSource: Send + Sync {
+    /// Get the name of this command source
+    fn name(&self) -> String;
+
     /// Send a message to this source
     fn send_message(&self, message: &str);
 
@@ -58,6 +61,10 @@ pub trait GeyserCommandSource: CommandSource {
 pub struct ConsoleCommandSource;
 
 impl CommandSource for ConsoleCommandSource {
+    fn name(&self) -> String {
+        "CONSOLE".to_string()
+    }
+
     fn send_message(&self, message: &str) {
         tracing::info!("[Console] {}", message);
     }
@@ -90,6 +97,10 @@ impl PlayerCommandSource {
 }
 
 impl CommandSource for PlayerCommandSource {
+    fn name(&self) -> String {
+        self.session.player_name()
+    }
+
     fn send_message(&self, message: &str) {
         self.session.send_message(message);
     }
