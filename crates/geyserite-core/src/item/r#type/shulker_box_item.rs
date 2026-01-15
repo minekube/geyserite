@@ -10,7 +10,7 @@ use crate::level::block::r#type::Block;
 use crate::session::GeyserSession;
 use crate::text::ChatColor;
 use crate::translator::item::{BedrockItemBuilder, CustomItemTranslator, ItemTranslator};
-use geyserite_protocol_java::protocol::data::game::item::component::{DataComponents, DataComponentTypes};
+use geyserite_protocol_java::data::component::{DataComponents, DataComponentType};
 
 /// Shulker box with stored container contents
 pub struct ShulkerBoxItem {

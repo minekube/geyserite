@@ -7,7 +7,7 @@ use crate::item::r#type::{BannerItem, Item};
 use crate::item::TooltipOptions;
 use crate::session::GeyserSession;
 use crate::translator::item::BedrockItemBuilder;
-use geyserite_protocol_java::protocol::data::game::item::component::{DataComponents, DataComponentTypes};
+use geyserite_protocol_java::data::component::{DataComponents, DataComponentType};
 
 /// Shield item that stores banner patterns and base color
 pub struct ShieldItem {

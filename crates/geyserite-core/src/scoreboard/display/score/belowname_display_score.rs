@@ -3,7 +3,7 @@
 //! Ported from: org/geysermc/geyser/scoreboard/display/score/BelownameDisplayScore.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/scoreboard/display/score/BelownameDisplayScore.java
 
-use crate::entity::r#type::player::PlayerEntity;
+use crate::entity::player::PlayerEntity;
 use crate::scoreboard::{Objective, ScoreReference};
 
 /// Display score shown below a player's name

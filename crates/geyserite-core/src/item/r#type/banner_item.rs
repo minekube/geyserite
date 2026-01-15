@@ -12,7 +12,7 @@ use crate::session::cache::registry::JavaRegistries;
 use crate::session::GeyserSession;
 use crate::translator::item::BedrockItemBuilder;
 use crate::util::MinecraftKey;
-use geyserite_protocol_java::protocol::data::game::item::component::{
+use geyserite_protocol_java::data::game::item::component::{
     BannerPatternLayer, DataComponents, DataComponentTypes, Holder, TooltipDisplay
 };
 

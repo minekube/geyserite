@@ -9,8 +9,8 @@ use crate::session::GeyserSession;
 use crate::skin::SkinManager;
 use crate::util::PlayerListUtils;
 use bedrock_protocol_rs::types::Vec3;
-use geyserite_protocol_java::protocol::data::game::entity::metadata::EntityMetadata;
-use geyserite_protocol_java::protocol::data::game::entity::player::ResolvableProfile;
+use geyserite_protocol_java::data::game::entity::metadata::EntityMetadata;
+use geyserite_protocol_java::data::game::entity::player::ResolvableProfile;
 use uuid::Uuid;
 
 /// Mannequin entity for decorative purposes

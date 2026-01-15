@@ -10,7 +10,7 @@ use crate::session::GeyserSession;
 use crate::text::MinecraftLocale;
 use crate::translator::item::BedrockItemBuilder;
 use crate::translator::text::MessageTranslator;
-use geyserite_protocol_java::protocol::data::game::item::component::{DataComponents, DataComponentTypes};
+use geyserite_protocol_java::data::component::{DataComponents, DataComponentType};
 
 /// Tropical fish bucket with fish type and color lore
 pub struct TropicalFishBucketItem {

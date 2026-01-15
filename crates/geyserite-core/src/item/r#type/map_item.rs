@@ -7,7 +7,7 @@ use crate::item::r#type::Item;
 use crate::item::TooltipOptions;
 use crate::session::GeyserSession;
 use crate::translator::item::BedrockItemBuilder;
-use geyserite_protocol_java::protocol::data::game::item::component::{DataComponents, DataComponentTypes};
+use geyserite_protocol_java::data::component::{DataComponents, DataComponentType};
 
 /// Map item that stores map ID for Bedrock
 pub struct MapItem {

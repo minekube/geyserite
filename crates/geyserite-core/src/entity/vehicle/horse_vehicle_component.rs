@@ -3,11 +3,11 @@
 //! Ported from: org/geysermc/geyser/entity/vehicle/HorseVehicleComponent.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/entity/vehicle/HorseVehicleComponent.java
 
-use crate::entity::r#type::living::animal::horse::{AbstractHorseEntity, SkeletonHorseEntity};
+use crate::entity::horse::{AbstractHorseEntity, SkeletonHorseEntity};
 use crate::entity::vehicle::{VehicleComponent, VehicleContext};
 use bedrock_protocol_rs::types::entity::EntityFlag;
 use bedrock_protocol_rs::types::Vec3;
-use geyserite_protocol_java::protocol::data::game::entity::Effect;
+use geyserite_protocol_java::data::effect::Effect;
 
 /// Horse vehicle component handling horse-specific movement
 pub struct HorseVehicleComponent {

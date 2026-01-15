@@ -8,7 +8,7 @@ use crate::item::TooltipOptions;
 use crate::session::GeyserSession;
 use crate::translator::item::BedrockItemBuilder;
 use crate::translator::text::MessageTranslator;
-use geyserite_protocol_java::protocol::data::game::item::component::{DataComponents, DataComponentTypes};
+use geyserite_protocol_java::data::component::{DataComponents, DataComponentType};
 
 /// Written book (signed book) with title, author, generation, and pages
 pub struct WrittenBookItem {

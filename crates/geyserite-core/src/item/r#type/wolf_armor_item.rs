@@ -7,7 +7,7 @@ use crate::item::r#type::Item;
 use crate::item::TooltipOptions;
 use crate::session::GeyserSession;
 use crate::translator::item::BedrockItemBuilder;
-use geyserite_protocol_java::protocol::data::game::item::component::DataComponents;
+use geyserite_protocol_java::data::game::item::component::DataComponents;
 
 /// Wolf armor item that supports dyeable colors
 pub struct WolfArmorItem {

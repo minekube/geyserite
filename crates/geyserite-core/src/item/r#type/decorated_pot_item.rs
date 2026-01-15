@@ -8,7 +8,7 @@ use crate::item::TooltipOptions;
 use crate::level::block::r#type::Block;
 use crate::session::GeyserSession;
 use crate::translator::item::BedrockItemBuilder;
-use geyserite_protocol_java::protocol::data::game::item::component::{DataComponents, DataComponentTypes};
+use geyserite_protocol_java::data::component::{DataComponents, DataComponentType};
 
 /// Decorated pot item that stores pottery sherd decorations
 pub struct DecoratedPotItem {

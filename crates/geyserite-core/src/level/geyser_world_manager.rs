@@ -5,7 +5,7 @@
 
 use crate::level::GameRule;
 use crate::session::GeyserSession;
-use geyserite_protocol_java::protocol::data::game::entity::player::GameMode;
+use geyserite_protocol_java::data::game::entity::player::GameMode;
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;

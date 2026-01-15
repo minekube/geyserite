@@ -9,7 +9,7 @@ use crate::level::FireworkColor;
 use crate::registry::r#type::ItemMapping;
 use crate::session::GeyserSession;
 use crate::translator::item::BedrockItemBuilder;
-use geyserite_protocol_java::protocol::data::game::item::component::{
+use geyserite_protocol_java::data::game::item::component::{
     DataComponents, DataComponentTypes, Fireworks
 };
 

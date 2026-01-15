@@ -10,7 +10,7 @@ use crate::session::GeyserSession;
 use crate::skin::SkinManager;
 use crate::text::{ChatColor, MinecraftLocale};
 use crate::translator::item::BedrockItemBuilder;
-use geyserite_protocol_java::protocol::data::game::item::component::{DataComponents, DataComponentTypes};
+use geyserite_protocol_java::data::component::{DataComponents, DataComponentType};
 
 /// Player head item with skin profile resolution
 pub struct PlayerHeadItem {

@@ -7,7 +7,7 @@ use crate::item::r#type::MapItem;
 use crate::registry::r#type::{ItemMapping, ItemMappings};
 use crate::session::GeyserSession;
 use bedrock_protocol_rs::types::item_stack::ItemStack as ItemData;
-use geyserite_protocol_java::protocol::data::game::item::component::{DataComponents, DataComponentTypes};
+use geyserite_protocol_java::data::component::{DataComponents, DataComponentType};
 
 /// Filled map item with explorer map color types
 pub struct FilledMapItem {

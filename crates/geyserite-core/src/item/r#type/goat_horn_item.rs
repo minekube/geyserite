@@ -11,8 +11,8 @@ use crate::registry::r#type::{ItemMapping, ItemMappings};
 use crate::session::GeyserSession;
 use crate::translator::item::BedrockItemBuilder;
 use bedrock_protocol_rs::types::item_stack::ItemStack as ItemData;
-use geyserite_protocol_java::protocol::data::game::item::component::{DataComponents, DataComponentTypes, InstrumentComponent};
-use geyserite_protocol_java::protocol::data::game::Holder;
+use geyserite_protocol_java::data::game::item::component::{DataComponents, DataComponentTypes, InstrumentComponent};
+use geyserite_protocol_java::data::game::Holder;
 
 /// Goat horn item that stores instrument type in damage value
 pub struct GoatHornItem {

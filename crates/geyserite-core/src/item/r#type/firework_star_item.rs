@@ -8,7 +8,7 @@ use crate::item::TooltipOptions;
 use crate::registry::r#type::ItemMapping;
 use crate::session::GeyserSession;
 use crate::translator::item::BedrockItemBuilder;
-use geyserite_protocol_java::protocol::data::game::item::component::{DataComponents, DataComponentTypes};
+use geyserite_protocol_java::data::component::{DataComponents, DataComponentType};
 
 /// Firework star with explosion effects and color
 pub struct FireworkStarItem {

@@ -7,7 +7,7 @@ use crate::item::r#type::ArmorItem;
 use crate::item::TooltipOptions;
 use crate::session::GeyserSession;
 use crate::translator::item::BedrockItemBuilder;
-use geyserite_protocol_java::protocol::data::game::item::component::DataComponents;
+use geyserite_protocol_java::data::game::item::component::DataComponents;
 
 /// Dyeable armor item (leather armor, horse armor)
 pub struct DyeableArmorItem {
