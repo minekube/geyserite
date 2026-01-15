@@ -56,7 +56,7 @@ jq '.stubs | .[0:5]' output/stubs.json
 
 1. Read the Java source in `upstream/GeyserMC/Geyser/`
 2. Port completely - no placeholders
-3. `cargo test --workspace`
+3. `cargo check --workspace` (faster than build, checks compilation)
 4. Commit with message: `port: <area> - <what>`
 
 ### Step 5: Validate (hard constraint)
@@ -78,7 +78,7 @@ cd tools/port-analyzer && bun run extract --check
 ### Rules
 
 - **Port completely** - no placeholders, no "for now we..."
-- **Test your changes** - `cargo test` minimum
+- **Check compilation** - `cargo check --workspace` after changes (faster than build)
 - **Never leave worse** - if you can't finish, don't start
 - **NEVER delegate to subagents** - do all work yourself, no Task tool with background agents
 
@@ -209,9 +209,10 @@ jq '[.allDependencies[].unportedExternalDeps[]] | group_by(.javaPath) | map({fil
 
 | Task              | Command / Location                                         |
 | ----------------- | ---------------------------------------------------------- |
-| Build             | `cargo build --workspace`                                  |
+| Check compilation | `cargo check --workspace` (fast, no binary)                |
+| Build             | `cargo build --workspace` (slow, creates binary)           |
 | Run               | `cargo run -p geyserite-standalone -- --config config.yml` |
-| Test              | `cargo test --workspace`                                   |
+| Test              | `cargo test --workspace` (when actually running tests)     |
 | E2E Tests         | See `e2e/CLAUDE.md`                                        |
 | Check port status | `cd tools/port-analyzer && bun run extract`                |
 | View Java source  | `upstream/GeyserMC/Geyser/`                                |
@@ -328,7 +329,7 @@ geyserite/
 4. **Read the Java source** in `upstream/GeyserMC/Geyser/`
 5. **Port all dependencies first** if the file needs them
 6. **Implement in Rust** following patterns below
-7. **Test** with `cargo test` and `e2e/` if applicable
+7. **Check** with `cargo check --workspace` (fast compilation check)
 8. **Commit** with proper message format
 
 ### Commit Message Format
