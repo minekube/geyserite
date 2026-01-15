@@ -7,7 +7,7 @@ use crate::inventory::item::Potion;
 use crate::item::r#type::ArrowItem;
 use crate::registry::r#type::{ItemMapping, ItemMappings};
 use crate::session::GeyserSession;
-use bedrockrs_proto_core::types::item_stack::ItemStack as ItemData;
+use bedrock_protocol_rs::types::item_stack::ItemStack as ItemData;
 use geyserite_protocol_java::protocol::data::game::item::component::{DataComponents, DataComponentTypes};
 
 /// Tipped arrow item that stores potion effects in damage value

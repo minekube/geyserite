@@ -11,7 +11,7 @@ use geyserite_api::util::TriState;
 pub struct GeyserExtensionCommand {
     extension: Extension,
     root_command: String,
-    base: GeyserCommand,
+    base: Box<dyn GeyserCommand>,
 }
 
 impl GeyserExtensionCommand {

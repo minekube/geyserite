@@ -88,11 +88,64 @@ export async function checkDocker(): Promise<boolean> {
 }
 
 /**
+ * Check if native Paper is available
+ */
+export async function checkNativePaper(): Promise<boolean> {
+  try {
+    const scriptPath = import.meta.dir + "/../scripts/native-paper.sh";
+    await $`test -x ${scriptPath}`.quiet();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Start Paper server via Docker Compose
  */
 export async function startPaperDocker(): Promise<void> {
   console.log("Starting Paper server via Docker...");
   await $`docker compose up -d paper`.cwd(import.meta.dir + "/..");
+}
+
+/**
+ * Start Paper server natively (no Docker)
+ */
+export async function startPaperNative(): Promise<void> {
+  console.log("Starting Paper server natively (no Docker)...");
+  const scriptPath = import.meta.dir + "/../scripts/native-paper.sh";
+  await $`${scriptPath} start`;
+}
+
+/**
+ * Stop native Paper server
+ */
+export async function stopPaperNative(): Promise<void> {
+  console.log("Stopping native Paper server...");
+  const scriptPath = import.meta.dir + "/../scripts/native-paper.sh";
+  await $`${scriptPath} stop`;
+}
+
+/**
+ * Get native Paper server logs
+ */
+export async function getNativePaperLogs(): Promise<string> {
+  const logPath = "/tmp/geyserite-e2e-paper/server.log";
+  try {
+    const file = await Bun.file(logPath);
+    return await file.text();
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Clean native Paper server (delete /tmp data)
+ */
+export async function cleanPaperNative(): Promise<void> {
+  console.log("Cleaning native Paper server...");
+  const scriptPath = import.meta.dir + "/../scripts/native-paper.sh";
+  await $`${scriptPath} clean`;
 }
 
 /**
@@ -109,6 +162,74 @@ export async function stopDocker(): Promise<void> {
 export async function getDockerLogs(service: string): Promise<string> {
   const result = await $`docker compose logs ${service}`.cwd(import.meta.dir + "/..");
   return result.text();
+}
+
+export type ServerMode = "native" | "docker";
+
+export interface ServerEnvironment {
+  mode: ServerMode;
+  paperHost: string;
+  paperPort: number;
+}
+
+/**
+ * Detect best server mode (prefer native on macOS for disk/performance)
+ */
+export async function detectServerMode(): Promise<ServerMode> {
+  // Prefer native if available (lighter weight, no VM needed on macOS)
+  if (await checkNativePaper()) {
+    return "native";
+  }
+
+  // Fall back to Docker if available
+  if (await checkDocker()) {
+    return "docker";
+  }
+
+  throw new Error(
+    "No server backend available. Need either Docker or native Paper script."
+  );
+}
+
+/**
+ * Start Paper server (auto-detect native vs Docker)
+ */
+export async function startPaper(mode?: ServerMode): Promise<ServerEnvironment> {
+  const selectedMode = mode ?? (await detectServerMode());
+
+  if (selectedMode === "native") {
+    await startPaperNative();
+  } else {
+    await startPaperDocker();
+  }
+
+  return {
+    mode: selectedMode,
+    paperHost: "localhost",
+    paperPort: 25565,
+  };
+}
+
+/**
+ * Stop Paper server
+ */
+export async function stopPaper(mode: ServerMode): Promise<void> {
+  if (mode === "native") {
+    await stopPaperNative();
+  } else {
+    await stopDocker();
+  }
+}
+
+/**
+ * Get Paper server logs
+ */
+export async function getPaperLogs(mode: ServerMode): Promise<string> {
+  if (mode === "native") {
+    return await getNativePaperLogs();
+  } else {
+    return await getDockerLogs("paper");
+  }
 }
 
 export interface ProcessHandle {

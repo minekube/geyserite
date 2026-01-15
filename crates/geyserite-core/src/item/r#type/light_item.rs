@@ -8,7 +8,7 @@ use crate::level::block::property::Properties;
 use crate::level::block::r#type::Block;
 use crate::registry::r#type::{ItemMapping, ItemMappings};
 use crate::session::GeyserSession;
-use bedrockrs_proto_core::types::item_stack::ItemStack as ItemData;
+use bedrock_protocol_rs::types::item_stack::ItemStack as ItemData;
 use geyserite_protocol_java::protocol::data::game::item::component::{BlockStateProperties, DataComponents, DataComponentTypes};
 
 /// Light block item that maps to different light level variants

@@ -5,7 +5,7 @@
 
 use crate::level::block::r#type::{Block, BlockState};
 use crate::session::GeyserSession;
-use bedrockrs_proto_core::types::Vec3;
+use bedrock_protocol_rs::types::Vec3;
 
 /// Moving piston block - prevents placement to avoid flicker
 pub struct MovingPistonBlock {
@@ -27,7 +27,7 @@ impl MovingPistonBlock {
         &self,
         _session: &GeyserSession,
         _state: &BlockState,
-        _definition: &bedrockrs_proto_core::types::block::BlockDefinition,
+        _definition: &bedrock_protocol_rs::types::block::BlockDefinition,
         _position: Vec3<i32>,
     ) {
         // Intentionally empty - prevents packet from being sent

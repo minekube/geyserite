@@ -8,7 +8,7 @@ use crate::level::block::r#type::{Block, BlockState};
 use crate::session::GeyserSession;
 use crate::translator::level::block::entity::{BedrockChunkWantsBlockEntityTag, BlockEntityTranslator};
 use crate::util::BlockEntityUtils;
-use bedrockrs_proto_core::types::Vec3;
+use bedrock_protocol_rs::types::Vec3;
 
 /// Lectern block that displays book state
 pub struct LecternBlock {

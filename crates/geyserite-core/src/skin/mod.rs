@@ -11,6 +11,7 @@
 
 pub mod cache;
 pub mod cape;
+pub mod fake_head_provider;
 pub mod manager;
 pub mod provided;
 pub mod provider;
@@ -20,6 +21,7 @@ pub mod types;
 pub mod uploader;
 
 pub use cape::ApiCape;
+pub use fake_head_provider::{FakeHeadEntity, FakeHeadProvider};
 pub use types::{Cape, Skin, SkinData, SkinGeometry, SkinAndCape, GameProfileData};
 pub use provider::SkinProvider;
 pub use manager::SkinManager;

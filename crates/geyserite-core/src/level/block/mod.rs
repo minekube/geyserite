@@ -3,6 +3,7 @@
 //! Contains block-related utilities like block state value extraction and block types.
 
 pub mod block_state_values;
+pub mod blocks;
 pub mod cauldron_block;
 pub mod chest_block;
 pub mod custom_block_components;

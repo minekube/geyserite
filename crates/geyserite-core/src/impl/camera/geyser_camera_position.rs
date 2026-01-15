@@ -3,7 +3,7 @@
 //! Ported from: org/geysermc/geyser/impl/camera/GeyserCameraPosition.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraPosition.java
 
-use bedrockrs_proto_core::types::Vec3;
+use bedrock_protocol_rs::types::Vec3;
 use geyserite_api::bedrock::camera::{CameraEaseType, CameraFade, CameraPosition};
 
 /// Camera position with transition settings

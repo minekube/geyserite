@@ -8,7 +8,7 @@ use crate::entity::EntityDefinition;
 use crate::session::GeyserSession;
 use crate::skin::SkinManager;
 use crate::util::PlayerListUtils;
-use bedrockrs_proto_core::types::Vec3;
+use bedrock_protocol_rs::types::Vec3;
 use geyserite_protocol_java::protocol::data::game::entity::metadata::EntityMetadata;
 use geyserite_protocol_java::protocol::data::game::entity::player::ResolvableProfile;
 use uuid::Uuid;
@@ -56,15 +56,15 @@ impl MannequinEntity {
         PlayerListUtils::batch_send_player_list(
             &self.base.session(),
             &[SkinManager::build_cached_entry(&self.base.session(), self)],
-            bedrockrs_proto::packets::PlayerListAction::Add,
+            bedrock_protocol_rs::packet::PlayerListAction::Add,
         );
 
         let uuid = self.base.uuid();
         self.base.set_skin(entity_metadata.value(), true, move || {
             PlayerListUtils::batch_send_player_list(
                 &self.base.session(),
-                &[bedrockrs_proto::packets::PlayerListEntry { uuid }],
-                bedrockrs_proto::packets::PlayerListAction::Remove,
+                &[bedrock_protocol_rs::packet::PlayerListEntry { uuid }],
+                bedrock_protocol_rs::packet::PlayerListAction::Remove,
             );
         });
     }

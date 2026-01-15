@@ -10,7 +10,7 @@ use crate::item::TooltipOptions;
 use crate::registry::r#type::{ItemMapping, ItemMappings};
 use crate::session::GeyserSession;
 use crate::translator::item::BedrockItemBuilder;
-use bedrockrs_proto_core::types::item_stack::ItemStack as ItemData;
+use bedrock_protocol_rs::types::item_stack::ItemStack as ItemData;
 use geyserite_protocol_java::protocol::data::game::item::component::{DataComponents, DataComponentTypes, InstrumentComponent};
 use geyserite_protocol_java::protocol::data::game::Holder;
 

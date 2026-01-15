@@ -30,7 +30,7 @@ pub struct GeyserCustomBlockData {
     creative_group: Option<String>,
     components: Option<GeyserCustomBlockComponents>,
     properties: HashMap<String, GeyserCustomBlockProperty>,
-    permutations: Vec<CustomBlockPermutation<GeyserCustomBlockComponents>>,
+    permutations: Vec<CustomBlockPermutation>,
     default_properties: HashMap<String, PropertyValue>,
 }
 
@@ -67,7 +67,7 @@ impl GeyserCustomBlockData {
         &self.properties
     }
 
-    pub fn permutations(&self) -> &[CustomBlockPermutation<GeyserCustomBlockComponents>] {
+    pub fn permutations(&self) -> &[CustomBlockPermutation] {
         &self.permutations
     }
 
@@ -88,7 +88,7 @@ pub struct GeyserCustomBlockDataBuilder {
     creative_group: Option<String>,
     components: Option<GeyserCustomBlockComponents>,
     properties: HashMap<String, GeyserCustomBlockProperty>,
-    permutations: Vec<CustomBlockPermutation<GeyserCustomBlockComponents>>,
+    permutations: Vec<CustomBlockPermutation>,
 }
 
 impl GeyserCustomBlockDataBuilder {
@@ -162,7 +162,7 @@ impl GeyserCustomBlockDataBuilder {
         self
     }
 
-    pub fn permutations(mut self, permutations: Vec<CustomBlockPermutation<GeyserCustomBlockComponents>>) -> Self {
+    pub fn permutations(mut self, permutations: Vec<CustomBlockPermutation>) -> Self {
         self.permutations = permutations;
         self
     }

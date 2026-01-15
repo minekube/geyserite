@@ -4,10 +4,10 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/level/event/SoundEventEventTranslator.java
 
 use crate::session::GeyserSession;
-use bedrockrs_proto::packets::LevelSoundEventPacket;
-use bedrockrs_proto_core::types::enums::SoundEvent;
-use bedrockrs_proto_core::types::Vec3;
-use geyserite_protocol_java::packet::ingame::clientbound::level::ClientboundLevelEventPacket;
+use bedrock_protocol_rs::packet::LevelSoundEventPacket;
+use bedrock_protocol_rs::types::enums::SoundEvent;
+use bedrock_protocol_rs::types::Vec3;
+use geyserite_protocol_java::packets::clientbound::level::ClientboundLevelEventPacket;
 
 /// Sound event translator using Bedrock SoundEvent enum
 #[derive(Debug, Clone)]

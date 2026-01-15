@@ -16,6 +16,7 @@ pub mod beacon;
 pub mod brewing;
 pub mod bundle;
 pub mod cartography;
+pub mod chest;
 pub mod crafter;
 pub mod crafting;
 pub mod enchanting;

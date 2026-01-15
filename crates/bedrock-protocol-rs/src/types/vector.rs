@@ -236,6 +236,13 @@ pub struct Vector2i {
     pub y: i32,
 }
 
+// Type aliases for backwards compatibility
+pub type Vec3 = Vector3f;
+pub type Vec3i = Vector3i;
+pub type Vec3d = Vector3d;
+pub type Vec2 = Vector2f;
+pub type Vec2i = Vector2i;
+
 impl Vector2i {
     /// Create a new Vector2i
     pub fn new(x: i32, y: i32) -> Self {

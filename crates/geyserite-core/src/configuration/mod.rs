@@ -3,6 +3,7 @@
 //! Ported from: org/geysermc/geyser/configuration/
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/configuration
 
+pub mod config_loader;
 pub mod geyser_plugin_config;
 pub mod geyser_remote_config;
 

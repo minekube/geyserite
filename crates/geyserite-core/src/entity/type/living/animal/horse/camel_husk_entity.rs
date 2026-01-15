@@ -8,7 +8,7 @@ use crate::entity::EntityDefinition;
 use crate::item::r#type::Item;
 use crate::session::cache::tags::{ItemTag, Tag};
 use crate::session::GeyserSession;
-use bedrockrs_proto_core::types::Vec3;
+use bedrock_protocol_rs::types::Vec3;
 use uuid::Uuid;
 
 /// Camel husk entity (uses different food tag than regular camel)

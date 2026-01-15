@@ -18,6 +18,7 @@ pub mod geyser_custom_item_data;
 pub mod geyser_custom_item_options;
 pub mod geyser_non_vanilla_custom_item_data;
 pub mod hashing;
+pub mod items;
 pub mod rarity;
 pub mod tooltip_options;
 pub mod r#type;
@@ -36,9 +37,13 @@ pub use geyser_custom_item_data::GeyserCustomItemData;
 pub use geyser_custom_item_options::GeyserCustomItemOptions;
 pub use geyser_non_vanilla_custom_item_data::GeyserNonVanillaCustomItemData;
 pub use hashing::FireworkExplosionShape;
+pub use items::{ItemDefinition, ITEMS};
 pub use r#type::BedrockRequiresTagItem;
 pub use rarity::Rarity;
 pub use types::{
     ArmorItem, ArmorSlot, ArrowItem, AxolotlBucketItem, BlockItem, BlockToItemMap, BoatItem, Item,
     ItemBuilder, ItemType, TippedArrowItem,
 };
+
+// Alias for Java-style access
+pub use items as Items;

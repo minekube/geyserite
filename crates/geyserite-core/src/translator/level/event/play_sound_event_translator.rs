@@ -4,9 +4,9 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/level/event/PlaySoundEventTranslator.java
 
 use crate::session::GeyserSession;
-use bedrockrs_proto::packets::PlaySoundPacket;
-use bedrockrs_proto_core::types::Vec3;
-use geyserite_protocol_java::packet::ingame::clientbound::level::ClientboundLevelEventPacket;
+use bedrock_protocol_rs::packet::PlaySoundPacket;
+use bedrock_protocol_rs::types::Vec3;
+use geyserite_protocol_java::packets::clientbound::level::ClientboundLevelEventPacket;
 use rand::Rng;
 
 /// Play sound event translator with randomized pitch

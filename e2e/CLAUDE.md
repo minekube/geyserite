@@ -44,10 +44,42 @@ e2e/
 
 ## Running Tests
 
-### Local Development
+### Quick Start (Recommended)
 
 ```bash
-# Start backend services (Paper server)
+# Auto-setup everything (native Paper, no Docker needed on macOS)
+./quick-start.sh
+
+# Or force Docker mode
+./quick-start.sh --docker
+```
+
+### Local Development (Native Mode - Recommended for macOS)
+
+```bash
+# Start native Paper server (no Docker, faster, lighter)
+bun run paper:start
+# or: ./scripts/native-paper.sh start
+
+# Build Geyserite
+cargo build -p geyserite-standalone
+
+# Run tests
+bun test
+
+# View logs
+bun run paper:logs
+
+# Cleanup
+bun run paper:stop
+```
+
+See `scripts/README.md` for full native Paper documentation.
+
+### Local Development (Docker Mode)
+
+```bash
+# Start backend services (Paper server in Docker)
 bun run docker:up
 
 # Wait for Paper to be ready, then run tests

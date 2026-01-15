@@ -3,7 +3,7 @@
 //! Ported from: org/geysermc/geyser/GeyserLogger.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/GeyserLogger.java
 
-use crate::command::GeyserCommandSource;
+use crate::command::{source::CommandSource, GeyserCommandSource};
 use uuid::Uuid;
 
 /// Logger interface for Geyser
@@ -93,14 +93,14 @@ pub trait GeyserLogger: GeyserCommandSource + Send + Sync {
     fn is_debug(&self) -> bool;
 }
 
-/// Default implementation of GeyserCommandSource for GeyserLogger
-impl<T: GeyserLogger + ?Sized> GeyserCommandSource for Box<T> {
-    fn name(&self) -> String {
-        "CONSOLE".to_string()
-    }
-
+/// Default implementation of CommandSource for GeyserLogger
+impl<T: GeyserLogger + ?Sized> CommandSource for Box<T> {
     fn send_message(&self, message: &str) {
         self.as_ref().info(message);
+    }
+
+    fn has_permission(&self, _permission: &str) -> bool {
+        true
     }
 
     fn is_console(&self) -> bool {
@@ -110,9 +110,12 @@ impl<T: GeyserLogger + ?Sized> GeyserCommandSource for Box<T> {
     fn player_uuid(&self) -> Option<Uuid> {
         None
     }
+}
 
-    fn has_permission(&self, _permission: &str) -> bool {
-        true
+/// Default implementation of GeyserCommandSource for GeyserLogger
+impl<T: GeyserLogger + ?Sized> GeyserCommandSource for Box<T> {
+    fn connection(&self) -> Option<std::sync::Arc<crate::session::GeyserSession>> {
+        None
     }
 }
 

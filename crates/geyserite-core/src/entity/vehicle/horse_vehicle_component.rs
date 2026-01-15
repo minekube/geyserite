@@ -5,8 +5,8 @@
 
 use crate::entity::r#type::living::animal::horse::{AbstractHorseEntity, SkeletonHorseEntity};
 use crate::entity::vehicle::{VehicleComponent, VehicleContext};
-use bedrockrs_proto_core::types::entity::EntityFlag;
-use bedrockrs_proto_core::types::Vec3;
+use bedrock_protocol_rs::types::entity::EntityFlag;
+use bedrock_protocol_rs::types::Vec3;
 use geyserite_protocol_java::protocol::data::game::entity::Effect;
 
 /// Horse vehicle component handling horse-specific movement

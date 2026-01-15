@@ -19,8 +19,9 @@ use geyserite_api::block::custom::component::{
 use geyserite_api::block::custom::{CustomBlockData, CustomBlockPermutation, CustomBlockState};
 use geyserite_api::item::custom::{CustomItemData, CustomItemOptions};
 use geyserite_api::util::CreativeCategory;
+use indexmap::{IndexMap as LinkedHashMap, IndexSet as LinkedHashSet};
 use serde_json::{Map as JsonMap, Value as JsonValue};
-use std::collections::{HashMap, HashSet, LinkedHashMap};
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 /// Mappings reader for format version 1

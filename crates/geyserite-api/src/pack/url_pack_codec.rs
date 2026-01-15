@@ -14,7 +14,7 @@ use super::PackCodec;
 ///
 /// Ported from: org/geysermc/geyser/api/pack/UrlPackCodec.java
 /// Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/pack/UrlPackCodec.java
-pub trait UrlPackCodec: PackCodec {
+pub trait UrlPackCodec: PackCodec + Send + Sync {
     /// Get the URL to download the resource pack from
     fn url(&self) -> &str;
 }

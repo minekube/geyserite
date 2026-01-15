@@ -72,6 +72,35 @@ pub fn ceil(value: f64) -> i32 {
     }
 }
 
+/// MathUtils struct for Java-style static method access
+pub struct MathUtils;
+
+impl MathUtils {
+    pub fn wrap_degrees(value: f64) -> f64 {
+        wrap_degrees(value)
+    }
+
+    pub fn wrap_degrees_f32(value: f32) -> f32 {
+        wrap_degrees_f32(value)
+    }
+
+    pub fn clamp<T: PartialOrd>(value: T, min: T, max: T) -> T {
+        clamp(value, min, max)
+    }
+
+    pub fn floor_div(x: i32, y: i32) -> i32 {
+        floor_div(x, y)
+    }
+
+    pub fn floor(value: f64) -> i32 {
+        floor(value)
+    }
+
+    pub fn ceil(value: f64) -> i32 {
+        ceil(value)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -3,7 +3,7 @@
 //! Ported from: org/geysermc/geyser/session/cache/TeleportCache.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/TeleportCache.java
 
-use bedrockrs_proto_core::types::Vec3;
+use bedrock_protocol_rs::types::Vec3;
 
 /// Represents a teleport ID and corresponding coordinates that need to be confirmed.
 ///

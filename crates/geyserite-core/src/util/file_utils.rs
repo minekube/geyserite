@@ -112,6 +112,43 @@ pub fn calculate_file_hash(path: impl AsRef<Path>) -> Result<u64, FileError> {
     Ok(hasher.finish())
 }
 
+/// FileUtils struct for Java-style static method access
+pub struct FileUtils;
+
+impl FileUtils {
+    pub fn load_json<T: DeserializeOwned, R: Read>(reader: R) -> Result<T, FileError> {
+        load_json(reader)
+    }
+
+    pub fn load_json_file<T: DeserializeOwned>(path: impl AsRef<Path>) -> Result<T, FileError> {
+        load_json_file(path)
+    }
+
+    pub fn write_json<T: serde::Serialize>(path: impl AsRef<Path>, value: &T) -> Result<(), FileError> {
+        write_json(path, value)
+    }
+
+    pub fn read_to_string(path: impl AsRef<Path>) -> Result<String, FileError> {
+        read_to_string(path)
+    }
+
+    pub fn read_to_bytes(path: impl AsRef<Path>) -> Result<Vec<u8>, FileError> {
+        read_to_bytes(path)
+    }
+
+    pub fn write_string(path: impl AsRef<Path>, contents: &str) -> Result<(), FileError> {
+        write_string(path, contents)
+    }
+
+    pub fn write_bytes(path: impl AsRef<Path>, contents: &[u8]) -> Result<(), FileError> {
+        write_bytes(path, contents)
+    }
+
+    pub fn ensure_dir(path: impl AsRef<Path>) -> Result<(), FileError> {
+        ensure_dir(path)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

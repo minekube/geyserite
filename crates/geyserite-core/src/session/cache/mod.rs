@@ -14,6 +14,7 @@ pub mod piston_cache;
 pub mod effect_cache;
 pub mod entity_cache;
 pub mod form_cache;
+pub mod geyser_camera_data;
 pub mod input_cache;
 pub mod item_frame_cache;
 pub mod lodestone_cache;
@@ -41,6 +42,7 @@ pub use effect_cache::EntityEffectCache;
 // Re-export dialog types from the new dialog module for backward compatibility
 pub use super::dialog::{Dialog, DialogManager};
 pub use entity_cache::EntityCache;
+pub use geyser_camera_data::GeyserCameraData;
 pub use scoreboard::{
     CollisionRule, NameTagVisibility, Objective, ObjectiveRenderType, Score, Scoreboard,
     ScoreboardPosition, Team, UpdateType,

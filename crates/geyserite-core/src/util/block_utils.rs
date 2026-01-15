@@ -179,6 +179,31 @@ pub fn get_block_mining_progress_per_tick(
     destroy_speed / destroy_time / speed_multiplier as f32
 }
 
+/// BlockUtils struct for Java-style static method access
+pub struct BlockUtils;
+
+impl BlockUtils {
+    pub fn get_block_position_on_face(pos: BlockPos, face: Direction) -> BlockPos {
+        get_block_position_on_face(pos, face)
+    }
+
+    pub fn get_clean_identifier(full_identifier: &str) -> &str {
+        get_clean_identifier(full_identifier)
+    }
+
+    pub fn reciprocal(progress: f64) -> f64 {
+        reciprocal(progress)
+    }
+
+    pub fn get_mining_speed_amplification(haste_level: i32, conduit_power_level: i32) -> i32 {
+        get_mining_speed_amplification(haste_level, conduit_power_level)
+    }
+
+    pub fn get_mining_fatigue_slowdown(fatigue_level: i32) -> f32 {
+        get_mining_fatigue_slowdown(fatigue_level)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
