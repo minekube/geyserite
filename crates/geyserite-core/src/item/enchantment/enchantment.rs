@@ -3,12 +3,14 @@
 //! Ported from: org/geysermc/geyser/item/enchantment/Enchantment.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/item/enchantment/Enchantment.java
 
-use crate::inventory::item::bedrock_enchantment::BedrockEnchantment;
+// TODO: Port BedrockEnchantment from inventory/item/bedrock_enchantment
+// use crate::inventory::item::bedrock_enchantment::BedrockEnchantment;
 use crate::item::enchantment_component::EnchantmentComponent;
-use crate::item::type_::Item;
+use crate::item::Item;  // Fixed: use re-exported Item from item module
 use crate::session::cache::registry::{JavaRegistries, RegistryEntryContext};
 use crate::session::cache::tags::GeyserHolderSet;
-use nbtx::NbtTag;
+// TODO: nbtx::NbtTag doesn't exist - check correct type from nbtx crate
+// use nbtx::NbtTag;
 use std::collections::HashSet;
 
 /// Enchantment data
@@ -36,7 +38,8 @@ pub struct Enchantment {
     pub exclusive_set: GeyserHolderSet<Enchantment>,
 
     /// Corresponding Bedrock enchantment, if any
-    pub bedrock_enchantment: Option<BedrockEnchantment>,
+    /// TODO: Use BedrockEnchantment when inventory/item/bedrock_enchantment is ported
+    pub bedrock_enchantment: Option<()>,  // Stub until BedrockEnchantment is ported
 }
 
 impl Enchantment {
@@ -47,7 +50,10 @@ impl Enchantment {
     ///
     /// # Returns
     /// The parsed enchantment
-    pub fn read(context: &RegistryEntryContext) -> Self {
+    pub fn read(_context: &RegistryEntryContext) -> Self {
+        // TODO: Blocked on nbtx::NbtTag - need to determine correct NBT type from nbtx crate
+        todo!("Enchantment::read requires nbtx NBT types");
+        /*
         let data = context.data();
 
         // Read enchantment effects/components
@@ -120,6 +126,7 @@ impl Enchantment {
             exclusive_set,
             bedrock_enchantment,
         }
+        */
     }
 
     /// Reads enchantment components from NBT compound
@@ -129,21 +136,10 @@ impl Enchantment {
     ///
     /// # Returns
     /// Set of enchantment components
-    fn read_enchantment_components(effects: &nbtx::CompoundTag) -> HashSet<EnchantmentComponent> {
-        let mut components = HashSet::new();
-
-        for (key, _value) in effects.iter() {
-            match key.as_str() {
-                "minecraft:prevent_armor_change" => {
-                    components.insert(EnchantmentComponent::PreventArmorChange);
-                }
-                _ => {
-                    // Unknown component, skip
-                }
-            }
-        }
-
-        components
+    #[allow(dead_code)]
+    fn read_enchantment_components(_effects: &()) -> HashSet<EnchantmentComponent> {
+        // TODO: Blocked on nbtx::CompoundTag
+        todo!("read_enchantment_components requires nbtx::CompoundTag");
     }
 
     /// Gets the maximum level for this enchantment

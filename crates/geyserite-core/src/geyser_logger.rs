@@ -95,6 +95,10 @@ pub trait GeyserLogger: GeyserCommandSource + Send + Sync {
 
 /// Default implementation of CommandSource for GeyserLogger
 impl<T: GeyserLogger + ?Sized> CommandSource for Box<T> {
+    fn name(&self) -> String {
+        "CONSOLE".to_string()
+    }
+
     fn send_message(&self, message: &str) {
         self.as_ref().info(message);
     }
