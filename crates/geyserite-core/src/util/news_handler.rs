@@ -5,7 +5,7 @@
 
 use crate::constants::{NEWS_OVERVIEW_URL, NEWS_PROJECT_NAME};
 use crate::session::GeyserSession;
-use crate::text::ChatColor;
+use crate::text::GREEN;
 use crate::util::web::WebUtils;
 use crate::GeyserImpl;
 use serde::Deserialize;
@@ -130,7 +130,7 @@ impl NewsHandler {
                 for (_uuid, player) in GeyserImpl::instance().session_manager().sessions() {
                     if player.op_permission_level() >= 2 {
                         if let Some(session) = session {
-                            session.send_message(&format!("{}{}", ChatColor::GREEN, news.message));
+                            session.send_message(&format!("{}{}", GREEN, news.message));
                         }
                     }
                 }

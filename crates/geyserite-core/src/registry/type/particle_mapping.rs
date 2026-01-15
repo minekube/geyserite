@@ -3,7 +3,7 @@
 //! Ported from: org/geysermc/geyser/registry/type/ParticleMapping.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/type/ParticleMapping.java
 
-use crate::translator::level::event::BedrockLevelEventType;
+use crate::translator::level::BedrockLevelEventType;
 
 /// Maps Java particles to Bedrock level events or identifiers
 #[derive(Debug, Clone)]
