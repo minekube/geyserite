@@ -3,17 +3,12 @@
 //! Ported from: org/geysermc/geyser/scoreboard/display/score/DisplayScore.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/scoreboard/display/score/DisplayScore.java
 //!
-//! Uses composition pattern - DisplayScoreBase contains common fields,
-//! DisplayScore trait defines behavior, and concrete types like BelownameDisplayScore
-//! contain a DisplayScoreBase and implement DisplayScore.
+//! Simplified implementation - concrete display score types own their fields directly
 
 use crate::scoreboard::{Objective, ScoreReference};
-use crate::scoreboard::display::slot::DisplaySlot;
 
 /// Base fields for all display scores
 pub struct DisplayScoreBase {
-    /// The slot this score is displayed in
-    pub slot: Box<dyn DisplaySlot>,
     /// Unique ID for this display score
     pub id: i64,
     /// Reference to the actual score data
@@ -25,9 +20,8 @@ pub struct DisplayScoreBase {
 }
 
 impl DisplayScoreBase {
-    pub fn new(slot: Box<dyn DisplaySlot>, id: i64, reference: ScoreReference) -> Self {
+    pub fn new(id: i64, reference: ScoreReference) -> Self {
         Self {
-            slot,
             id,
             reference,
             last_team_update: 0,
