@@ -13,8 +13,8 @@ use bedrock_protocol_rs::types::Vec3;
 /// the teleport until we get a movement packet from Bedrock that the teleport was successful.
 #[derive(Debug, Clone)]
 pub struct TeleportCache {
-    position: Vec3<f32>,
-    velocity: Vec3<f32>,
+    position: Vec3,  // Vec3 is already Vector3f (f32)
+    velocity: Vec3,  // Vec3 is already Vector3f (f32)
     pitch: f32,
     yaw: f32,
     teleport_confirm_id: i32,
