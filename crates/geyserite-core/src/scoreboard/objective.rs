@@ -5,7 +5,8 @@
 
 use std::collections::HashMap;
 
-use super::display::score::{NumberFormat, ScoreReference};
+use super::ScoreReference;
+use geyserite_protocol_java::packets::clientbound::NumberFormat;
 
 /// Score type enum
 ///

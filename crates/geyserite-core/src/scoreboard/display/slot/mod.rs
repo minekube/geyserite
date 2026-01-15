@@ -7,6 +7,6 @@ pub mod display_slot;
 pub mod playerlist_display_slot;
 pub mod sidebar_display_slot;
 
-pub use display_slot::DisplaySlot;
+pub use display_slot::{DisplaySlot, ScoreboardPosition};
 pub use playerlist_display_slot::PlayerlistDisplaySlot;
 pub use sidebar_display_slot::SidebarDisplaySlot;

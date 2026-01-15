@@ -13,6 +13,6 @@ pub use block::{
     BlockEntityNbtBuilder, BlockEntityTranslator, BlockEntityType, NbtValue,
     get_block_entity_translator,
 };
-pub use event::{
+pub use level_event::{
     BedrockLevelEvent, BedrockLevelEventType, LevelEventData, LevelEventTranslator,
 };
