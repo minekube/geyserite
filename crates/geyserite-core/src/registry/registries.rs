@@ -7,11 +7,49 @@
 //! coordinates their initialization.
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::RwLock;
+use std::collections::HashMap;
+use uuid::Uuid;
+use once_cell::sync::Lazy;
 
 use super::{BiomeIdentifiers, BlockRegistries, BlockRegistryPopulator, EffectRegistries, EntityRegistries, ItemRegistries, ParticleRegistries, SoundRegistries};
+use crate::pack::ResourcePackHolder;
 
 /// Global flag to track if registries have been loaded
 static LOADED: AtomicBool = AtomicBool::new(false);
+
+/// Simple resource pack registry (stub)
+pub struct ResourcePackRegistry {
+    packs: RwLock<HashMap<Uuid, ResourcePackHolder>>,
+    loaded: AtomicBool,
+}
+
+impl ResourcePackRegistry {
+    fn new() -> Self {
+        Self {
+            packs: RwLock::new(HashMap::new()),
+            loaded: AtomicBool::new(false),
+        }
+    }
+
+    pub fn insert(&self, uuid: Uuid, holder: ResourcePackHolder) {
+        self.packs.write().unwrap().insert(uuid, holder);
+    }
+
+    pub fn remove(&self, uuid: &Uuid) {
+        self.packs.write().unwrap().remove(uuid);
+    }
+
+    pub fn get(&self) -> std::sync::RwLockReadGuard<HashMap<Uuid, ResourcePackHolder>> {
+        self.packs.read().unwrap()
+    }
+
+    pub fn loaded(&self) -> bool {
+        self.loaded.load(Ordering::Acquire)
+    }
+}
+
+static RESOURCE_PACK_REGISTRY: Lazy<ResourcePackRegistry> = Lazy::new(|| ResourcePackRegistry::new());
 
 /// Central registries coordinator
 ///
@@ -115,6 +153,11 @@ impl Registries {
     pub fn effects() -> &'static EffectRegistries {
         static INSTANCE: EffectRegistries = EffectRegistries;
         &INSTANCE
+    }
+
+    /// Get the resource pack registry
+    pub fn resource_packs() -> &'static ResourcePackRegistry {
+        &RESOURCE_PACK_REGISTRY
     }
 
     /// Get a singleton instance for non-static method calls
