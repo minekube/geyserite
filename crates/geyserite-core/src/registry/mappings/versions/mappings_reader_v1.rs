@@ -6,7 +6,7 @@
 use crate::item::exception::InvalidCustomMappingsFileException;
 use crate::level::block::{GeyserCustomBlockComponents, GeyserCustomBlockData, GeyserGeometryComponent, GeyserMaterialInstance};
 use crate::level::physics::BoundingBox;
-use crate::registry::block_registries::BlockRegistries;
+use crate::registry::BlockRegistries;
 use crate::registry::mappings::util::{CustomBlockComponentsMapping, CustomBlockMapping, CustomBlockStateBuilderMapping, CustomBlockStateMapping};
 use crate::registry::mappings::versions::MappingsReader;
 use crate::translator::collision::BlockCollision;

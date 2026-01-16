@@ -4,9 +4,10 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/loader/PotionMixRegistryLoader.java
 
 use crate::inventory::Potion;
-use crate::item::Items;
+use crate::item::{Item, Items};
 use crate::registry::Registries;
 use crate::registry::ItemMapping;
+use crate::registry::types::ItemMappings;
 use std::collections::{HashMap, HashSet};
 
 /// Generates a collection of PotionMixData that enables the
@@ -24,6 +25,9 @@ impl PotionMixRegistryLoader {
     /// # Returns
     /// Map of protocol version to set of potion mix data
     pub fn load() -> HashMap<i32, HashSet<PotionMixData>> {
+        todo!("Blocked on ItemRegistries::entries() method and full item mapping system");
+
+        /* TODO: Re-enable when ItemMappings and Registries are fully implemented
         let mut all_potion_mixes = HashMap::new();
 
         for (version, mappings) in Registries::items().entries() {
@@ -93,6 +97,7 @@ impl PotionMixRegistryLoader {
         }
 
         all_potion_mixes
+        */
     }
 
     /// Gets a non-null item mapping, panicking if not found
@@ -130,21 +135,3 @@ pub struct PotionMixData {
     pub output_meta: i32,
 }
 
-/// Placeholder for ItemMappings
-pub struct ItemMappings;
-
-impl ItemMappings {
-    fn get_mapping(&self, _item: Item) -> Option<ItemMapping> {
-        None
-    }
-}
-
-/// Placeholder for Item
-#[derive(Clone, Copy)]
-pub struct Item;
-
-impl Item {
-    fn java_identifier(&self) -> &str {
-        "unknown"
-    }
-}

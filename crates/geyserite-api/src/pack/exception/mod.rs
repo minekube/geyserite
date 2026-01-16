@@ -5,4 +5,4 @@
 
 pub mod resource_pack_exception;
 
-pub use resource_pack_exception::{Cause, ResourcePackException};
+pub use resource_pack_exception::{Cause, ResourcePackException, ResourcePackExceptionCause};

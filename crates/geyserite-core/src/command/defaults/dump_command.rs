@@ -31,7 +31,7 @@ impl DumpCommand {
     /// - `full`: Show sensitive information
     /// - `offline`: Write to file instead of uploading
     /// - `logs`: Include log files in dump
-    pub fn execute(&self, _source: &GeyserCommandSource, _args: &[String]) {
+    pub fn execute(&self, _source: &dyn GeyserCommandSource, _args: &[String]) {
         // TODO: Implement dump collection
         // - Gather system information
         // - Collect configuration

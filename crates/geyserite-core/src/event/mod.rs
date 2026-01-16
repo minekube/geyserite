@@ -7,6 +7,8 @@ pub mod bedrock;
 pub mod connection;
 pub mod lifecycle;
 pub mod registrar;
+// TODO: Subscribe module exposes pre-existing trait compatibility issues - needs architectural fixes
+// pub mod subscribe;
 #[path = "r#type/mod.rs"]
 pub mod r#type;
 

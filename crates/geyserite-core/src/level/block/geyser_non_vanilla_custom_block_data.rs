@@ -3,8 +3,8 @@
 //! Ported from: org/geysermc/geyser/level/block/GeyserNonVanillaCustomBlockData.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/block/GeyserNonVanillaCustomBlockData.java
 
-use super::custom_block_components::CustomBlockComponents;
 use super::geyser_custom_block_data::GeyserCustomBlockData;
+use geyserite_api::block::custom::component::CustomBlockComponents;
 use geyserite_api::block::custom::CustomBlockPermutation;
 use geyserite_api::util::CreativeCategory;
 

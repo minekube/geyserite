@@ -153,7 +153,8 @@ impl Enchantment {
     }
 
     /// Gets the Bedrock enchantment mapping, if any
-    pub fn bedrock_enchantment(&self) -> Option<BedrockEnchantment> {
+    /// TODO: Return Option<BedrockEnchantment> when inventory/item/bedrock_enchantment is ported
+    pub fn bedrock_enchantment(&self) -> Option<()> {
         self.bedrock_enchantment
     }
 

@@ -60,6 +60,9 @@ pub enum Face {
     East,
 }
 
+/// Type alias for compatibility
+pub type PlacementConditionsFace = Face;
+
 /// Type of block filter
 ///
 /// Specifies whether to filter by block ID or by block tag.
@@ -70,3 +73,6 @@ pub enum BlockFilterType {
     /// Filter by block tag
     Tag,
 }
+
+/// Type alias for compatibility
+pub type PlacementConditionsBlockFilterType = BlockFilterType;

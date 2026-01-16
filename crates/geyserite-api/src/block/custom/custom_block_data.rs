@@ -4,9 +4,38 @@
 //! and org/geysermc/geyser/api/block/custom/CustomBlockState.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/block/custom
 
-// CustomBlockData and CustomBlockState are implemented as concrete types in geyserite-core
-// to avoid complex trait object hierarchies. This file serves as documentation for the API.
-//
-// See:
-// - geyserite-core/src/level/block/geyser_custom_block_data.rs
-// - geyserite-core/src/level/block/geyser_custom_block_state.rs
+/// Custom block data stub
+///
+/// TODO: Port from CustomBlockData.java when custom block system is complete
+#[derive(Debug, Clone)]
+pub struct CustomBlockData {
+    /// Block identifier
+    pub identifier: String,
+}
+
+impl CustomBlockData {
+    /// Create a new custom block data
+    pub fn new(identifier: impl Into<String>) -> Self {
+        Self {
+            identifier: identifier.into(),
+        }
+    }
+}
+
+/// Custom block state stub
+///
+/// TODO: Port from CustomBlockState.java when custom block system is complete
+#[derive(Debug, Clone)]
+pub struct CustomBlockState {
+    /// Block identifier
+    pub identifier: String,
+}
+
+impl CustomBlockState {
+    /// Create a new custom block state
+    pub fn new(identifier: impl Into<String>) -> Self {
+        Self {
+            identifier: identifier.into(),
+        }
+    }
+}

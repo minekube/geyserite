@@ -9,6 +9,8 @@
 //! - Waterlogged block handling
 
 use once_cell::sync::Lazy;
+use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use super::{MappedRegistry, VersionedRegistry};
 use super::types::{BedrockBlock, BlockMapping, BlockMappings};
@@ -74,6 +76,15 @@ impl BlockRegistries {
     /// Level 0 = source, 1-7 = flowing, 8-15 = falling (8 = falling source, 9-15 = falling flow)
     pub fn lava_levels() -> &'static MappedRegistry<i32, i32> {
         static REGISTRY: Lazy<MappedRegistry<i32, i32>> = Lazy::new(MappedRegistry::new);
+        &REGISTRY
+    }
+
+    /// Java block state identifier to ID mapping
+    ///
+    /// Maps block state strings like "minecraft:stone[variant=granite]" to Java IDs.
+    /// Based on JAVA_BLOCK_STATE_IDENTIFIER_TO_ID in Java
+    pub fn java_block_state_identifier_to_id() -> &'static OnceLock<HashMap<String, i32>> {
+        static REGISTRY: OnceLock<HashMap<String, i32>> = OnceLock::new();
         &REGISTRY
     }
 

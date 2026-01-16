@@ -5,22 +5,22 @@
 
 use crate::session::GeyserSession;
 use bedrock_protocol_rs::packet::LevelEventPacket;
-use bedrock_protocol_rs::types::enums::LevelEventType;
+use bedrock_protocol_rs::types::enums::LevelEvent;
 use bedrock_protocol_rs::types::Vec3;
 use geyserite_protocol_java::packets::clientbound::ClientboundLevelEventPacket;
 
-/// Level event translator using Bedrock LevelEventType
+/// Level event translator using Bedrock LevelEvent enum
 #[derive(Debug, Clone)]
 pub struct SoundLevelEventTranslator {
     /// The Bedrock level event type
-    level_event_type: LevelEventType,
+    level_event_type: LevelEvent,
     /// Event data
     data: i32,
 }
 
 impl SoundLevelEventTranslator {
     /// Creates a new sound level event translator
-    pub fn new(level_event_type: LevelEventType, data: i32) -> Self {
+    pub fn new(level_event_type: LevelEvent, data: i32) -> Self {
         Self {
             level_event_type,
             data,
@@ -28,7 +28,7 @@ impl SoundLevelEventTranslator {
     }
 
     /// Gets the level event type
-    pub fn level_event_type(&self) -> LevelEventType {
+    pub fn level_event_type(&self) -> LevelEvent {
         self.level_event_type
     }
 
@@ -60,9 +60,9 @@ mod tests {
 
     #[test]
     fn test_translator_creation() {
-        let translator = SoundLevelEventTranslator::new(LevelEventType::SoundClick, 1000);
+        let translator = SoundLevelEventTranslator::new(LevelEvent::SoundClick, 1000);
 
-        assert_eq!(translator.level_event_type(), LevelEventType::SoundClick);
+        assert_eq!(translator.level_event_type(), LevelEvent::SoundClick);
         assert_eq!(translator.data(), 1000);
     }
 }

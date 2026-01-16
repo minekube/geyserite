@@ -84,3 +84,6 @@ impl fmt::Display for Cause {
         write!(f, "{}", self.message())
     }
 }
+
+/// Type alias for compatibility
+pub type ResourcePackExceptionCause = Cause;
