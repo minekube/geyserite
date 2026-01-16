@@ -750,25 +750,37 @@ impl MappingsReaderV1 {
 }
 
 impl MappingsReader for MappingsReaderV1 {
-    fn read_item_mappings<F>(
+    fn read_item_mappings(
         &self,
         file: &Path,
-        mappings_root: &JsonMap<String, JsonValue>,
-        consumer: &mut F,
-    ) where
-        F: FnMut(String, CustomItemData),
-    {
-        self.read_item_mappings_v1(file, mappings_root, consumer);
+        mappings_root: &JsonValue,
+        consumer: &mut dyn FnMut(&str, Box<dyn geyserite_api::item::custom::CustomItemData>),
+    ) {
+        // TODO: Implement conversion between CustomItemData types
+        // self.read_item_mappings_v1(file, mappings_root.as_object().unwrap(), consumer);
+        todo!("MappingsReaderV1::read_item_mappings needs type conversion")
     }
 
-    fn read_block_mappings<F>(
+    fn read_block_mappings(
         &self,
         file: &Path,
-        mappings_root: &JsonMap<String, JsonValue>,
-        consumer: &mut F,
-    ) where
-        F: FnMut(String, CustomBlockMapping),
-    {
-        self.read_block_mappings_v1(file, mappings_root, consumer);
+        mappings_root: &JsonValue,
+        consumer: &mut dyn FnMut(&str, CustomBlockMapping),
+    ) {
+        if let Some(obj) = mappings_root.as_object() {
+            self.read_block_mappings_v1(file, obj, &mut |key, val| consumer(&key, val));
+        }
+    }
+
+    fn read_item_mapping_entry(&self, node: &JsonValue) -> Result<Box<dyn geyserite_api::item::custom::CustomItemData>, crate::item::exception::InvalidCustomMappingsFileException> {
+        todo!("MappingsReaderV1::read_item_mapping_entry needs CustomItemData trait object")
+    }
+
+    fn read_block_mapping_entry(&self, identifier: &str, node: &JsonValue) -> Result<CustomBlockMapping, crate::item::exception::InvalidCustomMappingsFileException> {
+        if let Some(obj) = node.as_object() {
+            self.read_block_mapping_entry(identifier, obj)
+        } else {
+            Err(crate::item::exception::InvalidCustomMappingsFileException::new("Expected JSON object"))
+        }
     }
 }

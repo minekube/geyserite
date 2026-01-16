@@ -14,14 +14,10 @@ use std::path::Path;
 /// Implementations handle different versions of the mappings file format
 pub trait MappingsReader {
     /// Read all item mappings from a file and invoke the consumer for each entry
-    fn read_item_mappings<F>(&self, file: &Path, mappings_root: &JsonValue, consumer: F)
-    where
-        F: FnMut(&str, Box<dyn CustomItemData>);
+    fn read_item_mappings(&self, file: &Path, mappings_root: &JsonValue, consumer: &mut dyn FnMut(&str, Box<dyn CustomItemData>));
 
     /// Read all block mappings from a file and invoke the consumer for each entry
-    fn read_block_mappings<F>(&self, file: &Path, mappings_root: &JsonValue, consumer: F)
-    where
-        F: FnMut(&str, CustomBlockMapping);
+    fn read_block_mappings(&self, file: &Path, mappings_root: &JsonValue, consumer: &mut dyn FnMut(&str, CustomBlockMapping));
 
     /// Parse a single item mapping entry from JSON
     fn read_item_mapping_entry(&self, node: &JsonValue) -> Result<Box<dyn CustomItemData>, InvalidCustomMappingsFileException>;
