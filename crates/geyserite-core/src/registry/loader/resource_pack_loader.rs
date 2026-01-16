@@ -93,7 +93,7 @@ impl ResourcePackLoader {
                     }
                 }
                 Err(e) => {
-                    GeyserImpl::instance().logger().error(&GeyserLocale::get_locale_string_log(
+                    GeyserImpl::instance().logger().error(&GeyserLocale::get_locale_string_log_args(
                         "geyser.resource_pack.broken",
                         &[&path.display().to_string()],
                     ));
@@ -212,7 +212,7 @@ impl ResourcePackLoader {
             match GeyserUrlPackCodec::create(url) {
                 Ok(codec) => {
                     if let Err(e) = event.register(&codec, None) {
-                        instance.logger().error(&GeyserLocale::get_locale_string_log(
+                        instance.logger().error(&GeyserLocale::get_locale_string_log_args(
                             "geyser.resource_pack.broken",
                             &[url],
                         ));
@@ -220,7 +220,7 @@ impl ResourcePackLoader {
                     }
                 }
                 Err(e) => {
-                    instance.logger().error(&GeyserLocale::get_locale_string_log(
+                    instance.logger().error(&GeyserLocale::get_locale_string_log_args(
                         "geyser.resource_pack.broken",
                         &[url],
                     ));

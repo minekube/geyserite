@@ -71,7 +71,7 @@ pub trait WorldManager: Send + Sync {
     /// * `value` - The new value for the gamerule
     fn set_game_rule(&self, session: &mut GeyserSession, name: &str, value: &str) {
         let command = format!("gamerule {} {}", name, value);
-        session.send_command_packet(&command);
+        session.send_command(&command);
     }
 
     /// Gets a gamerule value as a boolean
@@ -112,7 +112,7 @@ pub trait WorldManager: Send + Sync {
     /// * `game_mode` - The new default game mode
     fn set_default_game_mode(&self, session: &mut GeyserSession, game_mode: GameMode) {
         let command = format!("defaultgamemode {}", game_mode.to_command_string());
-        session.send_command_packet(&command);
+        session.send_command(&command);
     }
 
     /// Changes the difficulty of the Java server
