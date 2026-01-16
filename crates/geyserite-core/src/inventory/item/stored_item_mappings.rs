@@ -61,7 +61,7 @@ impl StoredItemMappings {
         item_mappings
             .get(&item)
             .cloned()
-            .unwrap_or_else(|| panic!("Could not find item {}", item.java_identifier()))
+            .unwrap_or_else(|| panic!("Could not find item {}", &item.java_identifier))
     }
 
     /// Returns the barrier item mapping

@@ -41,7 +41,7 @@ impl GeyserCommand for ReloadCommand {
         // Notify the command source
         let message = GeyserLocale::get_player_locale_string(
             "geyser.commands.reload.message",
-            source.locale(),
+            &source.locale(),
             &[],
         );
         source.send_message(&message);
@@ -74,8 +74,8 @@ impl GeyserCommand for ReloadCommand {
         &self.permission
     }
 
-    fn aliases(&self) -> Vec<&str> {
-        vec![]
+    fn aliases(&self) -> &[&str] {
+        &[]
     }
 }
 

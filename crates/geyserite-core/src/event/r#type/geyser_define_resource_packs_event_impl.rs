@@ -4,9 +4,9 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java
 
 use crate::pack::{GeyserResourcePack, ResourcePackHolder};
-use crate::util::GeyserIntegratedPackUtil;
+use crate::util::{GeyserIntegratedPackUtil, INTEGRATED_PACK_UUID};
 use geyserite_api::pack::option::ResourcePackOption;
-use geyserite_api::pack::{ResourcePack, ResourcePackException, ResourcePackExceptionCause};
+use geyserite_api::pack::{ResourcePack, ResourcePackException, ResourcePackExceptionCause, ResourcePackOptionType};
 use std::collections::HashMap;
 use uuid::Uuid;
 
@@ -35,7 +35,7 @@ impl GeyserDefineResourcePacksEventImpl {
     pub fn resource_packs(&self) -> Vec<&dyn ResourcePack> {
         self.packs
             .values()
-            .map(|holder| holder.resource_pack())
+            .map(|holder| holder.pack() as &dyn ResourcePack)
             .collect()
     }
 
@@ -52,7 +52,7 @@ impl GeyserDefineResourcePacksEventImpl {
         resource_pack: &GeyserResourcePack,
         options: Option<&[&dyn ResourcePackOption]>,
     ) -> Result<(), ResourcePackException> {
-        GeyserIntegratedPackUtil::pre_process_pack(resource_pack);
+        <Self as GeyserIntegratedPackUtil>::pre_process_pack(resource_pack)?;
 
         let uuid = resource_pack.uuid();
         if self.packs.contains_key(&uuid) {
@@ -105,28 +105,28 @@ impl GeyserDefineResourcePacksEventImpl {
         Ok(pack_holder.option_holder().immutable_values())
     }
 
-    /// Returns a specific option for a pack
+    /// Checks if a pack has a specific option type registered
     ///
     /// # Arguments
     /// * `uuid` - The UUID of the pack
-    /// * `option_type` - The type of option to retrieve
+    /// * `option_type` - The type of option to check for
     ///
     /// # Returns
-    /// The option, or None if not found
+    /// True if the option exists, false otherwise
     ///
     /// # Errors
     /// Returns an error if the pack is not found
-    pub fn option(
+    pub fn has_option(
         &self,
         uuid: Uuid,
         option_type: ResourcePackOptionType,
-    ) -> Result<Option<&dyn ResourcePackOption>, ResourcePackException> {
+    ) -> Result<bool, ResourcePackException> {
         let pack_holder = self
             .packs
             .get(&uuid)
             .ok_or_else(|| ResourcePackException::new(ResourcePackExceptionCause::PackNotFound))?;
 
-        Ok(pack_holder.option_holder().get(option_type))
+        Ok(pack_holder.option_holder().contains_key(option_type))
     }
 
     /// Unregisters a resource pack
@@ -144,9 +144,16 @@ impl GeyserDefineResourcePacksEventImpl {
         options: Option<&[&dyn ResourcePackOption]>,
     ) -> Result<(), ResourcePackException> {
         if let Some(options) = options {
-            holder
-                .option_holder_mut()
-                .validate_and_add(holder.pack(), options)?;
+            // Get pack reference first to avoid borrow conflict
+            let pack: &dyn ResourcePack = holder.pack();
+            // Validate options against the pack
+            for option in options {
+                option.validate(pack)?;
+            }
+            // Then add them
+            for option in options {
+                holder.option_holder_mut().put(option.option_type(), ());
+            }
         }
         Ok(())
     }
@@ -154,19 +161,11 @@ impl GeyserDefineResourcePacksEventImpl {
 
 impl GeyserIntegratedPackUtil for GeyserDefineResourcePacksEventImpl {
     fn unregister_integrated_pack(&mut self) {
-        self.unregister(GeyserIntegratedPackUtil::INTEGRATED_PACK_UUID);
+        self.unregister(INTEGRATED_PACK_UUID);
     }
 
     fn integrated_pack_registered(&self) -> bool {
         self.packs
-            .contains_key(&GeyserIntegratedPackUtil::INTEGRATED_PACK_UUID)
+            .contains_key(&INTEGRATED_PACK_UUID)
     }
-}
-
-/// Placeholder for ResourcePackOptionType
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ResourcePackOptionType {
-    Priority,
-    Subpack,
-    UrlFallback,
 }

@@ -8,7 +8,5 @@ pub mod geyser_define_resource_packs_event_impl;
 pub mod session_disconnect_event_impl;
 
 pub use geyser_bedrock_ping_event_impl::{BedrockPong, GeyserBedrockPingEventImpl};
-pub use geyser_define_resource_packs_event_impl::{
-    GeyserDefineResourcePacksEventImpl, ResourcePackOptionType,
-};
+pub use geyser_define_resource_packs_event_impl::GeyserDefineResourcePacksEventImpl;
 pub use session_disconnect_event_impl::SessionDisconnectEventImpl;

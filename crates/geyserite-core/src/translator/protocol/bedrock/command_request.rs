@@ -109,6 +109,10 @@ struct SessionCommandSource<'a> {
 }
 
 impl<'a> crate::command::source::CommandSource for SessionCommandSource<'a> {
+    fn name(&self) -> String {
+        self.session.player_name().to_string()
+    }
+
     fn send_message(&self, message: &str) {
         use geyserite_api::GeyserConnection;
         self.session.send_message(message);

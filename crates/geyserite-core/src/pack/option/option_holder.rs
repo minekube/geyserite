@@ -3,7 +3,8 @@
 //! Ported from: org/geysermc/geyser/pack/option/OptionHolder.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/pack/option/OptionHolder.java
 
-use geyserite_api::pack::{ResourcePackOptionType, ResourcePack};
+use geyserite_api::pack::{ResourcePackOptionType, ResourcePack, ResourcePackException};
+use geyserite_api::pack::option::ResourcePackOption;
 use std::any::Any;
 use std::collections::HashMap;
 
@@ -35,6 +36,31 @@ impl OptionHolder {
     /// Adds an option to this holder (replaces if duplicate type exists)
     pub fn put<T: Any + Send + Sync>(&mut self, option_type: ResourcePackOptionType, option: T) {
         self.options.insert(option_type, Box::new(option));
+    }
+
+    /// Validates and adds multiple options to this holder
+    ///
+    /// # Arguments
+    /// * `pack` - The resource pack to validate against
+    /// * `options` - The options to validate and add
+    ///
+    /// # Errors
+    /// Returns an error if validation fails for any option
+    pub fn validate_and_add(
+        &mut self,
+        pack: &dyn ResourcePack,
+        options: &[&dyn ResourcePackOption],
+    ) -> Result<(), ResourcePackException> {
+        for option in options {
+            // Validate before adding
+            option.validate(pack)?;
+
+            // Add the option (replaces if duplicate type exists)
+            // Note: In Java this stores the option directly, but here we just mark that the type exists
+            // The actual value handling is done via the `put` method for typed values
+            self.options.insert(option.option_type(), Box::new(()));
+        }
+        Ok(())
     }
 
     /// Gets an option value by type, with fallback logic:

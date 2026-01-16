@@ -39,7 +39,7 @@ impl MappingsReaderV1 {
         mappings_root: &JsonMap<String, JsonValue>,
         consumer: &mut F,
     ) where
-        F: FnMut(String, CustomItemData),
+        F: FnMut(String, Box<dyn CustomItemData>),
     {
         if let Some(JsonValue::Object(items_node)) = mappings_root.get("items") {
             for (key, value) in items_node {
@@ -95,8 +95,8 @@ impl MappingsReaderV1 {
     }
 
     /// Read custom item options from JSON node
-    fn read_item_custom_item_options(&self, node: &JsonMap<String, JsonValue>) -> CustomItemOptions {
-        let mut builder = CustomItemOptions::builder();
+    fn read_item_custom_item_options(&self, node: &JsonMap<String, JsonValue>) -> Box<dyn CustomItemOptions> {
+        let mut builder = crate::item::GeyserCustomItemOptions::builder();
 
         if let Some(JsonValue::Number(n)) = node.get("custom_model_data") {
             if let Some(i) = n.as_i64() {
@@ -118,14 +118,14 @@ impl MappingsReaderV1 {
             builder = builder.default_item(*b);
         }
 
-        builder.build()
+        Box::new(builder.build())
     }
 
     /// Read a single item mapping entry
     fn read_item_mapping_entry(
         &self,
         node: &JsonMap<String, JsonValue>,
-    ) -> Result<CustomItemData, InvalidCustomMappingsFileException> {
+    ) -> Result<Box<dyn CustomItemData>, InvalidCustomMappingsFileException> {
         let name = node
             .get("name")
             .and_then(|v| v.as_str())
@@ -135,7 +135,7 @@ impl MappingsReaderV1 {
             return Err(InvalidCustomMappingsFileException::new("An item entry has no name"));
         }
 
-        let mut builder = CustomItemData::builder()
+        let mut builder = crate::item::GeyserCustomItemData::builder()
             .name(name.to_string())
             .custom_item_options(self.read_item_custom_item_options(node));
 
@@ -183,7 +183,8 @@ impl MappingsReaderV1 {
             builder = builder.tags(tags_set);
         }
 
-        Ok(builder.build())
+        let item_data = builder.build().map_err(|e| InvalidCustomMappingsFileException::new(e))?;
+        Ok(Box::new(item_data))
     }
 
     /// Read a block mapping entry

@@ -94,6 +94,10 @@ impl CustomBlockComponents for GeyserCustomBlockComponents {
     fn tags(&self) -> &HashSet<String> {
         &self.tags
     }
+
+    fn clone_box(&self) -> Box<dyn CustomBlockComponents> {
+        Box::new(self.clone())
+    }
 }
 
 /// Builder for GeyserCustomBlockComponents

@@ -82,7 +82,7 @@ impl MappingsConfigReader {
     /// * `consumer` - Function to call for each mapping (identifier, custom item data)
     pub fn load_item_mappings_from_json<F>(&self, mut consumer: F)
     where
-        F: FnMut(String, CustomItemData),
+        F: FnMut(&str, Box<dyn CustomItemData>),
     {
         if !self.ensure_mappings_directory(&self.custom_mappings_directory) {
             return;
@@ -100,7 +100,7 @@ impl MappingsConfigReader {
     /// * `consumer` - Function to call for each mapping (identifier, custom block mapping)
     pub fn load_block_mappings_from_json<F>(&self, mut consumer: F)
     where
-        F: FnMut(String, CustomBlockMapping),
+        F: FnMut(&str, CustomBlockMapping),
     {
         if !self.ensure_mappings_directory(&self.custom_mappings_directory) {
             return;
@@ -195,7 +195,7 @@ impl MappingsConfigReader {
     /// * `consumer` - Function to call for each mapping
     pub fn read_item_mappings_from_json<F>(&self, file: &Path, consumer: &mut F)
     where
-        F: FnMut(String, CustomItemData),
+        F: FnMut(&str, Box<dyn CustomItemData>),
     {
         let mappings_root = match self.get_mappings_root(file) {
             Some(root) => root,
@@ -207,8 +207,9 @@ impl MappingsConfigReader {
             return;
         }
 
+        let mappings_json = JsonValue::Object(mappings_root);
         if let Some(reader) = self.mapping_readers.get(&format_version) {
-            reader.read_item_mappings(file, &mappings_root, consumer);
+            reader.read_item_mappings(file, &mappings_json, consumer);
         }
     }
 
@@ -219,7 +220,7 @@ impl MappingsConfigReader {
     /// * `consumer` - Function to call for each mapping
     pub fn read_block_mappings_from_json<F>(&self, file: &Path, consumer: &mut F)
     where
-        F: FnMut(String, CustomBlockMapping),
+        F: FnMut(&str, CustomBlockMapping),
     {
         let mappings_root = match self.get_mappings_root(file) {
             Some(root) => root,
@@ -231,8 +232,9 @@ impl MappingsConfigReader {
             return;
         }
 
+        let mappings_json = JsonValue::Object(mappings_root);
         if let Some(reader) = self.mapping_readers.get(&format_version) {
-            reader.read_block_mappings(file, &mappings_root, consumer);
+            reader.read_block_mappings(file, &mappings_json, consumer);
         }
     }
 }

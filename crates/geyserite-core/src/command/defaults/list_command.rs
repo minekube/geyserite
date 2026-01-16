@@ -52,7 +52,7 @@ impl GeyserCommand for ListCommand {
         // Format the message using locale
         let message = GeyserLocale::get_player_locale_string(
             "geyser.commands.list.message",
-            source.locale(),
+            &source.locale(),
             &[&count.to_string(), &username_list],
         );
 
@@ -71,8 +71,8 @@ impl GeyserCommand for ListCommand {
         &self.permission
     }
 
-    fn aliases(&self) -> Vec<&str> {
-        vec![]
+    fn aliases(&self) -> &[&str] {
+        &[]
     }
 }
 

@@ -6,6 +6,7 @@
 use serde::{Deserialize, Deserializer};
 use std::fmt;
 use uuid::Uuid;
+use geyserite_api::pack::{ResourcePackManifest, ResourcePackHeader};
 
 /// Geyser resource pack manifest
 ///
@@ -160,6 +161,20 @@ where
     T: Deserialize<'de>,
 {
     Ok(Option::<Vec<T>>::deserialize(deserializer)?.unwrap_or_default())
+}
+
+// Implement ResourcePackHeader for Header
+impl ResourcePackHeader for Header {
+    fn uuid(&self) -> Uuid {
+        self.uuid
+    }
+}
+
+// Implement ResourcePackManifest for GeyserResourcePackManifest
+impl ResourcePackManifest for GeyserResourcePackManifest {
+    fn header(&self) -> &dyn ResourcePackHeader {
+        &self.header
+    }
 }
 
 #[cfg(test)]

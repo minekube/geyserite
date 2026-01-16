@@ -24,7 +24,7 @@ pub trait ResourcePackOption: Send + Sync {
     fn value_any(&self) -> &dyn Any;
 
     /// Validates this option for a specific pack
-    fn validate(&self, pack: &dyn Any) -> Result<(), String>;
+    fn validate(&self, pack: &dyn super::ResourcePack) -> Result<(), super::ResourcePackException>;
 }
 
 /// Priority option for resource packs
@@ -63,7 +63,7 @@ impl ResourcePackOption for PriorityOption {
         &self.priority
     }
 
-    fn validate(&self, _pack: &dyn Any) -> Result<(), String> {
+    fn validate(&self, _pack: &dyn super::ResourcePack) -> Result<(), super::ResourcePackException> {
         // Priority is valid for all packs
         Ok(())
     }
@@ -102,7 +102,7 @@ impl ResourcePackOption for SubpackOption {
         &self.subpack_name
     }
 
-    fn validate(&self, _pack: &dyn Any) -> Result<(), String> {
+    fn validate(&self, _pack: &dyn super::ResourcePack) -> Result<(), super::ResourcePackException> {
         // TODO: Validate that the pack has subpacks
         Ok(())
     }
@@ -135,7 +135,7 @@ impl ResourcePackOption for UrlFallbackOption {
         &self.url
     }
 
-    fn validate(&self, _pack: &dyn Any) -> Result<(), String> {
+    fn validate(&self, _pack: &dyn super::ResourcePack) -> Result<(), super::ResourcePackException> {
         // TODO: Validate URL format
         Ok(())
     }

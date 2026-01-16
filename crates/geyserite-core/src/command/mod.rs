@@ -14,7 +14,7 @@ pub mod source;
 pub mod standalone;
 
 pub use api::{Command, CommandExecutor, SimpleCommand, TriState};
-pub use geyser_command::GeyserCommand;
+pub use geyser_command::{GeyserCommand, CommandInfo};
 pub use registry::CommandRegistry;
 pub use source::{CommandSource, GeyserCommandSource};
 pub use standalone::StandaloneCloudCommandManager;

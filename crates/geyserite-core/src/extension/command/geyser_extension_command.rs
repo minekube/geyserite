@@ -3,15 +3,14 @@
 //! Ported from: org/geysermc/geyser/extension/command/GeyserExtensionCommand.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/extension/command/GeyserExtensionCommand.java
 
-use crate::command::GeyserCommand;
+use crate::command::{CommandInfo, geyser_command::TriState};
 use crate::session::GeyserSession;
-use geyserite_api::util::TriState;
 
 /// Base class for extension commands
 pub struct GeyserExtensionCommand {
     extension: Extension,
     root_command: String,
-    base: Box<dyn GeyserCommand>,
+    base: CommandInfo,
 }
 
 impl GeyserExtensionCommand {
@@ -43,14 +42,15 @@ impl GeyserExtensionCommand {
         Self {
             extension,
             root_command: root_command.clone(),
-            base: GeyserCommand::new(
+            base: CommandInfo {
                 name,
                 description,
                 permission,
                 permission_default,
                 player_only,
                 bedrock_only,
-            ),
+                aliases: Vec::new(),
+            },
         }
     }
 

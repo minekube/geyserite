@@ -3,7 +3,7 @@
 //! Ported from: org/geysermc/geyser/pack/GeyserResourcePack.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/pack/GeyserResourcePack.java
 
-use geyserite_api::pack::PackCodec;
+use geyserite_api::pack::{PackCodec, ResourcePack, ResourcePackManifest};
 use crate::pack::GeyserResourcePackManifest;
 use std::sync::Arc;
 use uuid::Uuid;
@@ -71,6 +71,21 @@ impl GeyserResourcePack {
     pub fn with_manifest(mut self, manifest: GeyserResourcePackManifest) -> Self {
         self.manifest = manifest;
         self
+    }
+}
+
+// Implement ResourcePack trait for GeyserResourcePack
+impl ResourcePack for GeyserResourcePack {
+    fn codec(&self) -> &dyn PackCodec {
+        self.codec.as_ref()
+    }
+
+    fn manifest(&self) -> &dyn ResourcePackManifest {
+        &self.manifest
+    }
+
+    fn content_key(&self) -> &str {
+        &self.content_key
     }
 }
 
