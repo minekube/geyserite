@@ -23,6 +23,17 @@ impl ItemMappings {
         // TODO: Implement item mapping logic
         todo!("ItemMappings::map_bedrock_item requires porting mapping data")
     }
+
+    /// Get item mapping by Java ID
+    pub fn get_mapping(&self, _java_id: i32) -> Option<()> {
+        // TODO: Return actual ItemMapping
+        todo!("ItemMappings::get_mapping requires ItemMapping type")
+    }
+
+    /// Get Java ID from Bedrock runtime ID
+    pub fn get_java_id(&self, _bedrock_runtime_id: i32) -> Option<i32> {
+        todo!("ItemMappings::get_java_id requires porting mapping data")
+    }
 }
 
 static INSTANCE: ItemMappings = ItemMappings;
