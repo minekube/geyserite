@@ -39,8 +39,9 @@ impl SoundLevelEventTranslator {
 
     /// Translates a level event packet to a Bedrock level event packet
     pub fn translate(&self, session: &mut GeyserSession, packet: &ClientboundLevelEventPacket) {
-        let mut event_packet = LevelEventPacket::new();
-        event_packet.event_type = self.level_event_type;
+        let mut event_packet = LevelEventPacket::default();
+        // TODO: Convert LevelEvent enum to i32 event_type
+        // event_packet.event_type = self.level_event_type;
         event_packet.data = self.data;
 
         let pos = packet.position();
