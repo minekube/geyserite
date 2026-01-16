@@ -6,6 +6,7 @@
 use crate::registry::provider::ProviderSupplier;
 use std::any::TypeId;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// Registers the provider data from the provider
 pub struct ProviderRegistryLoader;
@@ -19,13 +20,13 @@ impl ProviderRegistryLoader {
     /// # Returns
     /// The populated providers map
     pub fn load(
-        mut providers: HashMap<TypeId, ProviderSupplier>,
-    ) -> HashMap<TypeId, ProviderSupplier> {
+        mut providers: HashMap<TypeId, Box<dyn ProviderSupplier>>,
+    ) -> HashMap<TypeId, Box<dyn ProviderSupplier>> {
         // misc
         providers.insert(
             TypeId::of::<IdentifierBuilder>(),
             Box::new(|args| {
-                Box::new(IdentifierImpl::of(
+                Arc::new(IdentifierImpl::of(
                     args[0].downcast_ref::<String>().unwrap(),
                     args[1].downcast_ref::<String>().unwrap(),
                 ))
@@ -36,7 +37,7 @@ impl ProviderRegistryLoader {
         providers.insert(
             TypeId::of::<CommandBuilder>(),
             Box::new(|args| {
-                Box::new(GeyserExtensionCommandBuilder::new(
+                Arc::new(GeyserExtensionCommandBuilder::new(
                     args[0].downcast_ref::<Extension>().unwrap(),
                 ))
             }),
@@ -45,40 +46,40 @@ impl ProviderRegistryLoader {
         // custom blocks
         providers.insert(
             TypeId::of::<CustomBlockComponentsBuilder>(),
-            Box::new(|_| Box::new(GeyserCustomBlockComponentsBuilder::new())),
+            Box::new(|_| Arc::new(GeyserCustomBlockComponentsBuilder::new())),
         );
         providers.insert(
             TypeId::of::<CustomBlockDataBuilder>(),
-            Box::new(|_| Box::new(GeyserCustomBlockDataBuilder::new())),
+            Box::new(|_| Arc::new(GeyserCustomBlockDataBuilder::new())),
         );
         providers.insert(
             TypeId::of::<JavaBlockStateBuilder>(),
-            Box::new(|_| Box::new(GeyserJavaBlockStateBuilder::new())),
+            Box::new(|_| Arc::new(GeyserJavaBlockStateBuilder::new())),
         );
         providers.insert(
             TypeId::of::<NonVanillaCustomBlockDataBuilder>(),
-            Box::new(|_| Box::new(GeyserNonVanillaCustomBlockDataBuilder::new())),
+            Box::new(|_| Arc::new(GeyserNonVanillaCustomBlockDataBuilder::new())),
         );
         providers.insert(
             TypeId::of::<MaterialInstanceBuilder>(),
-            Box::new(|_| Box::new(GeyserMaterialInstanceBuilder::new())),
+            Box::new(|_| Arc::new(GeyserMaterialInstanceBuilder::new())),
         );
         providers.insert(
             TypeId::of::<GeometryComponentBuilder>(),
-            Box::new(|_| Box::new(GeyserGeometryComponentBuilder::new())),
+            Box::new(|_| Arc::new(GeyserGeometryComponentBuilder::new())),
         );
 
         // misc
         providers.insert(
             TypeId::of::<EventRegistrar>(),
-            Box::new(|args| Box::new(GeyserEventRegistrar::new(args[0].downcast_ref().unwrap()))),
+            Box::new(|args| Arc::new(GeyserEventRegistrar::new(args[0].downcast_ref().unwrap()))),
         );
 
         // packs
         providers.insert(
             TypeId::of::<PathPackCodecBuilder>(),
             Box::new(|args| {
-                Box::new(GeyserPathPackCodec::new(
+                Arc::new(GeyserPathPackCodec::new(
                     args[0].downcast_ref::<std::path::PathBuf>().unwrap().clone(),
                 ))
             }),
@@ -86,7 +87,7 @@ impl ProviderRegistryLoader {
         providers.insert(
             TypeId::of::<UrlPackCodecBuilder>(),
             Box::new(|args| {
-                Box::new(GeyserUrlPackCodec::new(
+                Arc::new(GeyserUrlPackCodec::new(
                     args[0].downcast_ref::<String>().unwrap().clone(),
                 ))
             }),
@@ -94,7 +95,7 @@ impl ProviderRegistryLoader {
         providers.insert(
             TypeId::of::<PriorityOptionBuilder>(),
             Box::new(|args| {
-                Box::new(GeyserPriorityOption::new(
+                Arc::new(GeyserPriorityOption::new(
                     *args[0].downcast_ref::<i32>().unwrap(),
                 ))
             }),
@@ -102,7 +103,7 @@ impl ProviderRegistryLoader {
         providers.insert(
             TypeId::of::<SubpackOptionBuilder>(),
             Box::new(|args| {
-                Box::new(GeyserSubpackOption::new(
+                Arc::new(GeyserSubpackOption::new(
                     args[0].downcast_ref::<String>().unwrap().clone(),
                 ))
             }),
@@ -110,7 +111,7 @@ impl ProviderRegistryLoader {
         providers.insert(
             TypeId::of::<UrlFallbackOptionBuilder>(),
             Box::new(|args| {
-                Box::new(GeyserUrlFallbackOption::new(
+                Arc::new(GeyserUrlFallbackOption::new(
                     *args[0].downcast_ref::<bool>().unwrap(),
                 ))
             }),
@@ -119,25 +120,25 @@ impl ProviderRegistryLoader {
         // items
         providers.insert(
             TypeId::of::<CustomItemDataBuilder>(),
-            Box::new(|_| Box::new(GeyserCustomItemDataBuilder::new())),
+            Box::new(|_| Arc::new(GeyserCustomItemDataBuilder::new())),
         );
         providers.insert(
             TypeId::of::<CustomItemOptionsBuilder>(),
-            Box::new(|_| Box::new(GeyserCustomItemOptionsBuilder::new())),
+            Box::new(|_| Arc::new(GeyserCustomItemOptionsBuilder::new())),
         );
         providers.insert(
             TypeId::of::<NonVanillaCustomItemDataBuilder>(),
-            Box::new(|_| Box::new(GeyserNonVanillaCustomItemDataBuilder::new())),
+            Box::new(|_| Arc::new(GeyserNonVanillaCustomItemDataBuilder::new())),
         );
 
         // cameras
         providers.insert(
             TypeId::of::<CameraFadeBuilder>(),
-            Box::new(|_| Box::new(GeyserCameraFadeBuilder::new())),
+            Box::new(|_| Arc::new(GeyserCameraFadeBuilder::new())),
         );
         providers.insert(
             TypeId::of::<CameraPositionBuilder>(),
-            Box::new(|_| Box::new(GeyserCameraPositionBuilder::new())),
+            Box::new(|_| Arc::new(GeyserCameraPositionBuilder::new())),
         );
 
         providers

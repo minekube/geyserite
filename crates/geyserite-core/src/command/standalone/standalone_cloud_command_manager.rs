@@ -50,7 +50,7 @@ impl StandaloneCloudCommandManager {
     }
 
     /// Checks if a command source has a permission
-    pub fn has_permission(&self, source: &GeyserCommandSource, permission: &str) -> bool {
+    pub fn has_permission(&self, source: &dyn GeyserCommandSource, permission: &str) -> bool {
         // Console always has permission
         if source.is_console() {
             return true;

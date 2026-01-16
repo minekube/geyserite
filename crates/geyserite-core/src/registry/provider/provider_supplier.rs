@@ -23,6 +23,16 @@ pub trait ProviderSupplier: Send + Sync {
     fn create(&self, args: &[Arc<dyn Any + Send + Sync>]) -> Arc<dyn Any + Send + Sync>;
 }
 
+/// Implement ProviderSupplier for closures
+impl<F> ProviderSupplier for F
+where
+    F: Fn(&[Arc<dyn Any + Send + Sync>]) -> Arc<dyn Any + Send + Sync> + Send + Sync,
+{
+    fn create(&self, args: &[Arc<dyn Any + Send + Sync>]) -> Arc<dyn Any + Send + Sync> {
+        self(args)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

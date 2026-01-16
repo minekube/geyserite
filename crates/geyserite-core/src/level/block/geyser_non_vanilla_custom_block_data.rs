@@ -143,7 +143,7 @@ impl GeyserNonVanillaCustomBlockDataBuilder {
     ///
     /// # Arguments
     /// * `components` - The block components
-    pub fn components(mut self, components: CustomBlockComponents) -> Self {
+    pub fn components(mut self, components: crate::level::block::GeyserCustomBlockComponents) -> Self {
         self.base = self.base.components(components);
         self
     }
