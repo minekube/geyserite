@@ -5,6 +5,7 @@
 
 pub mod bedrock;
 pub mod block;
+pub mod bootstrap;
 pub mod command;
 pub mod connection;
 pub mod entity;
@@ -20,6 +21,7 @@ pub mod util;
 
 pub use bedrock::*;
 pub use block::*;
+pub use bootstrap::*;
 pub use command::*;
 pub use connection::*;
 pub use entity::*;

@@ -10,6 +10,24 @@ pub mod geyser_remote_config;
 pub use geyser_plugin_config::{GeyserPluginConfig, IntegratedJavaConfig, PluginMotdConfig};
 pub use geyser_remote_config::{GeyserRemoteConfig, RemoteConfig};
 
+/// Main Geyser configuration struct (stub)
+pub struct GeyserConfiguration {
+    // TODO: Add configuration fields
+}
+
+impl GeyserConfiguration {
+    /// Creates a new stub configuration
+    pub fn new() -> Self {
+        Self {}
+    }
+}
+
+impl Default for GeyserConfiguration {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Base trait for Geyser configuration
 pub trait GeyserConfig {
     /// Returns the Java server configuration
