@@ -6,7 +6,7 @@
 use std::any::Any;
 
 /// Resource pack option type
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ResourcePackOptionType {
     Subpack,
     Priority,
