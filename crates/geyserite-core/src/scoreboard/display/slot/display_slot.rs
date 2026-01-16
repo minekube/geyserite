@@ -15,8 +15,8 @@ pub struct DisplaySlot {
 impl DisplaySlot {
     pub fn new(objective: &Objective, slot_position: ScoreboardPosition) -> Self {
         Self {
-            objective_id: format!("obj_{}", objective.get_id()),
-            position_name: Self::position_name(slot_position),
+            objective_id: format!("obj_{}", objective.objective_name()),
+            position_name: Self::position_name_from_slot(slot_position),
         }
     }
 
@@ -47,7 +47,7 @@ impl DisplaySlot {
         &self.position_name
     }
 
-    fn position_name(slot: ScoreboardPosition) -> String {
+    fn position_name_from_slot(slot: ScoreboardPosition) -> String {
         match slot {
             ScoreboardPosition::BelowName => "belowname".to_string(),
             ScoreboardPosition::PlayerList => "list".to_string(),
@@ -57,7 +57,7 @@ impl DisplaySlot {
 }
 
 /// Scoreboard slot positions
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ScoreboardPosition {
     BelowName,
     PlayerList,
