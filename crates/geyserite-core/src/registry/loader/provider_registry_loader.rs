@@ -4,7 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java
 
 use crate::registry::provider::ProviderSupplier;
-use std::any::TypeId;
+use std::any::{Any, TypeId};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -46,27 +46,27 @@ impl ProviderRegistryLoader {
         // custom blocks
         providers.insert(
             TypeId::of::<CustomBlockComponentsBuilder>(),
-            Box::new(|_| Arc::new(GeyserCustomBlockComponentsBuilder::new())),
+            Box::new(|_| Arc::new(GeyserCustomBlockComponentsBuilder::new()) as Arc<dyn Any + Send + Sync>),
         );
         providers.insert(
             TypeId::of::<CustomBlockDataBuilder>(),
-            Box::new(|_| Arc::new(GeyserCustomBlockDataBuilder::new())),
+            Box::new(|_| Arc::new(GeyserCustomBlockDataBuilder::new()) as Arc<dyn Any + Send + Sync>),
         );
         providers.insert(
             TypeId::of::<JavaBlockStateBuilder>(),
-            Box::new(|_| Arc::new(GeyserJavaBlockStateBuilder::new())),
+            Box::new(|_| Arc::new(GeyserJavaBlockStateBuilder::new()) as Arc<dyn Any + Send + Sync>),
         );
         providers.insert(
             TypeId::of::<NonVanillaCustomBlockDataBuilder>(),
-            Box::new(|_| Arc::new(GeyserNonVanillaCustomBlockDataBuilder::new())),
+            Box::new(|_| Arc::new(GeyserNonVanillaCustomBlockDataBuilder::new()) as Arc<dyn Any + Send + Sync>),
         );
         providers.insert(
             TypeId::of::<MaterialInstanceBuilder>(),
-            Box::new(|_| Arc::new(GeyserMaterialInstanceBuilder::new())),
+            Box::new(|_| Arc::new(GeyserMaterialInstanceBuilder::new()) as Arc<dyn Any + Send + Sync>),
         );
         providers.insert(
             TypeId::of::<GeometryComponentBuilder>(),
-            Box::new(|_| Arc::new(GeyserGeometryComponentBuilder::new())),
+            Box::new(|_| Arc::new(GeyserGeometryComponentBuilder::new()) as Arc<dyn Any + Send + Sync>),
         );
 
         // misc
@@ -120,25 +120,25 @@ impl ProviderRegistryLoader {
         // items
         providers.insert(
             TypeId::of::<CustomItemDataBuilder>(),
-            Box::new(|_| Arc::new(GeyserCustomItemDataBuilder::new())),
+            Box::new(|_| Arc::new(GeyserCustomItemDataBuilder::new()) as Arc<dyn Any + Send + Sync>),
         );
         providers.insert(
             TypeId::of::<CustomItemOptionsBuilder>(),
-            Box::new(|_| Arc::new(GeyserCustomItemOptionsBuilder::new())),
+            Box::new(|_| Arc::new(GeyserCustomItemOptionsBuilder::new()) as Arc<dyn Any + Send + Sync>),
         );
         providers.insert(
             TypeId::of::<NonVanillaCustomItemDataBuilder>(),
-            Box::new(|_| Arc::new(GeyserNonVanillaCustomItemDataBuilder::new())),
+            Box::new(|_| Arc::new(GeyserNonVanillaCustomItemDataBuilder::new()) as Arc<dyn Any + Send + Sync>),
         );
 
         // cameras
         providers.insert(
             TypeId::of::<CameraFadeBuilder>(),
-            Box::new(|_| Arc::new(GeyserCameraFadeBuilder::new())),
+            Box::new(|_| Arc::new(GeyserCameraFadeBuilder::new()) as Arc<dyn Any + Send + Sync>),
         );
         providers.insert(
             TypeId::of::<CameraPositionBuilder>(),
-            Box::new(|_| Arc::new(GeyserCameraPositionBuilder::new())),
+            Box::new(|_| Arc::new(GeyserCameraPositionBuilder::new()) as Arc<dyn Any + Send + Sync>),
         );
 
         providers
