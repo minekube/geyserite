@@ -9,5 +9,8 @@ pub mod custom_block_state_mapping;
 // Re-export types from parent module for convenience
 pub use super::{
     CustomBlockComponentsMapping, CustomBlockMapping, CustomBlockStateMappingEntry,
-    CustomBlockStateBuilderMapping, CustomBlockStateMapping,
+    CustomBlockStateBuilderMapping,
 };
+
+// Re-export the local CustomBlockStateMapping (not the parent's)
+pub use custom_block_state_mapping::CustomBlockStateMapping;

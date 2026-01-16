@@ -155,7 +155,7 @@ impl GeyserUrlPackCodec {
             Err(e) => {
                 GeyserImpl::instance()
                     .logger()
-                    .error(&GeyserLocale::get_locale_string_log_args("geyser.resource_pack.broken", &[&url]), Some(&e));
+                    .error_with_error(&GeyserLocale::get_locale_string_log_args("geyser.resource_pack.broken", &[&url]), &e);
                 Registries::resource_packs().remove(holder.uuid());
             }
         }
