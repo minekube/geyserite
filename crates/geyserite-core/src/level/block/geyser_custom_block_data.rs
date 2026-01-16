@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 // Placeholder for CreativeCategory until ported
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CreativeCategory {
     Construction,
     Nature,
