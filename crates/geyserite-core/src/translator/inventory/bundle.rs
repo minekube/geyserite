@@ -139,15 +139,20 @@ pub fn handle_bundle_request(
 }
 
 /// Handle placing items into a bundle
-fn handle_place_into_bundle(
+fn handle_place_into_bundle<GetSlotType, GetHotbarOffset, GetItem>(
     session: &GeyserSession,
     request_id: i32,
-    mut plan: ClickPlan,
+    mut plan: ClickPlan<GetSlotType, GetHotbarOffset, GetItem>,
     source_slot: i32,
     count: u8,
     source_container: &str,
     inventory_size: usize,
-) -> Option<ItemStackResponse> {
+) -> Option<ItemStackResponse>
+where
+    GetSlotType: Fn(i32) -> SlotType,
+    GetHotbarOffset: Fn(i32) -> i32,
+    GetItem: Fn(i32) -> GeyserItemStack,
+{
     // Check if source is cursor
     let source_is_cursor = source_container.contains("Cursor");
 
@@ -282,15 +287,20 @@ fn handle_place_into_bundle(
 }
 
 /// Handle taking items from a bundle
-fn handle_take_from_bundle(
+fn handle_take_from_bundle<GetSlotType, GetHotbarOffset, GetItem>(
     session: &GeyserSession,
     request_id: i32,
-    mut plan: ClickPlan,
+    mut plan: ClickPlan<GetSlotType, GetHotbarOffset, GetItem>,
     bundle_slot_index: usize,
     dest_slot: i32,
     dest_container: &str,
     inventory_size: usize,
-) -> Option<ItemStackResponse> {
+) -> Option<ItemStackResponse>
+where
+    GetSlotType: Fn(i32) -> SlotType,
+    GetHotbarOffset: Fn(i32) -> i32,
+    GetItem: Fn(i32) -> GeyserItemStack,
+{
     let dest_is_cursor = dest_container.contains("Cursor");
 
     // Get player inventory

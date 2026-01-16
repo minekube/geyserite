@@ -4,25 +4,69 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/click/ClickPlan.java
 
 use std::collections::VecDeque;
+use crate::inventory::GeyserItemStack;
+use crate::inventory::SlotType;
 
 /// Plan for executing a series of inventory click actions
-pub struct ClickPlan {
-    actions: VecDeque<ClickAction>,
+pub struct ClickPlan<GetSlotType, GetHotbarOffset, GetItem>
+where
+    GetSlotType: Fn(i32) -> SlotType,
+    GetHotbarOffset: Fn(i32) -> i32,
+    GetItem: Fn(i32) -> GeyserItemStack,
+{
+    actions: Vec<(Click, i32)>,
+    cursor: GeyserItemStack,
+    grid_size: i32,
+    get_slot_type: GetSlotType,
+    get_hotbar_offset: GetHotbarOffset,
+    get_item: GetItem,
+    desired_bundle_slot: Option<usize>,
+    execution_began: bool,
 }
 
-impl ClickPlan {
-    pub fn new() -> Self {
+impl<GetSlotType, GetHotbarOffset, GetItem> ClickPlan<GetSlotType, GetHotbarOffset, GetItem>
+where
+    GetSlotType: Fn(i32) -> SlotType,
+    GetHotbarOffset: Fn(i32) -> i32,
+    GetItem: Fn(i32) -> GeyserItemStack,
+{
+    pub fn new(
+        cursor: GeyserItemStack,
+        grid_size: i32,
+        get_slot_type: GetSlotType,
+        get_hotbar_offset: GetHotbarOffset,
+        get_item: GetItem,
+    ) -> Self {
         Self {
-            actions: VecDeque::new(),
+            actions: Vec::new(),
+            cursor,
+            grid_size,
+            get_slot_type,
+            get_hotbar_offset,
+            get_item,
+            desired_bundle_slot: None,
+            execution_began: false,
         }
     }
 
-    pub fn add(&mut self, action: ClickAction) {
-        self.actions.push_back(action);
+    pub fn add(&mut self, click: Click, slot: i32) {
+        self.actions.push((click, slot));
     }
 
-    pub fn execute(&mut self) -> Option<ClickAction> {
-        self.actions.pop_front()
+    pub fn begin_execution(&mut self) {
+        self.execution_began = true;
+    }
+
+    pub fn planned_clicks(&self) -> &[(Click, i32)] {
+        &self.actions
+    }
+
+    pub fn desired_bundle_slot(&self) -> Option<usize> {
+        self.desired_bundle_slot
+    }
+
+    pub fn set_desired_bundle_slot(&mut self, slot: usize) {
+        self.desired_bundle_slot = Some(slot);
     }
 
     pub fn is_completed(&self) -> bool {
@@ -31,12 +75,6 @@ impl ClickPlan {
 
     pub fn size(&self) -> usize {
         self.actions.len()
-    }
-}
-
-impl Default for ClickPlan {
-    fn default() -> Self {
-        Self::new()
     }
 }
 
@@ -57,17 +95,35 @@ pub enum ClickActionType {
     DropAll,
 }
 
-/// Click type (stub - needs proper implementation)
-/// TODO: Port from Click.java
-#[derive(Debug, Clone, Copy)]
-pub struct Click {
-    pub action_type: ClickActionType,
+/// Click type - represents different types of inventory click actions
+///
+/// Ported from: org/geysermc/geyser/inventory/click/Click.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/click/Click.java
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Click {
+    Left,
+    LeftBundle,
+    LeftBundleFromCursor,
+    Right,
+    RightBundle,
+    LeftShift,
+    DropOne,
+    DropAll,
+    LeftOutside,
+    RightOutside,
+    SwapToHotbar1,
+    SwapToHotbar2,
+    SwapToHotbar3,
+    SwapToHotbar4,
+    SwapToHotbar5,
+    SwapToHotbar6,
+    SwapToHotbar7,
+    SwapToHotbar8,
+    SwapToHotbar9,
 }
 
 impl Click {
-    pub fn new(action_type: ClickActionType) -> Self {
-        Self { action_type }
-    }
+    pub const OUTSIDE_SLOT: i32 = -999;
 }
 
 /// Container action type
@@ -96,14 +152,18 @@ impl ContainerAction {
     }
 }
 
-/// Calculate bundle weight (stub)
-/// TODO: Implement bundle item weight calculation
-pub fn calculate_bundle_weight(_item: &str) -> i32 {
-    0
+/// Calculate bundle weight
+///
+/// Ported from: BundleInventoryTranslator.calculateBundleWeight
+pub fn calculate_bundle_weight(_contents: &[GeyserItemStack]) -> crate::util::fraction::Fraction {
+    // TODO: Implement actual bundle weight calculation
+    crate::util::fraction::Fraction::zero()
 }
 
-/// Get capacity for item stack (stub)
-/// TODO: Implement item stack capacity calculation
-pub fn capacity_for_item_stack(_item: &str) -> i32 {
+/// Get capacity for item stack
+///
+/// Ported from: BundleInventoryTranslator.capacityForItemStack
+pub fn capacity_for_item_stack(_bundle_weight: &crate::util::fraction::Fraction, _item_stack: &GeyserItemStack) -> i32 {
+    // TODO: Implement actual capacity calculation
     64
 }

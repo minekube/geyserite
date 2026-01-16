@@ -7,6 +7,11 @@
 pub struct ItemMappings;
 
 impl ItemMappings {
+    /// Create a new ItemMappings instance
+    pub fn new() -> Self {
+        Self
+    }
+
     /// Get the global instance
     pub fn instance() -> &'static Self {
         &INSTANCE
