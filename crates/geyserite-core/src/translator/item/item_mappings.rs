@@ -39,6 +39,12 @@ impl ItemMappings {
     pub fn get_java_id(&self, _bedrock_runtime_id: i32) -> Option<i32> {
         todo!("ItemMappings::get_java_id requires porting mapping data")
     }
+
+    /// Check if a Java item ID is a totem of undying
+    pub fn is_totem_of_undying(&self, _java_id: i32) -> bool {
+        // TODO: Implement proper item ID checking
+        false
+    }
 }
 
 static INSTANCE: ItemMappings = ItemMappings;

@@ -24,4 +24,9 @@ pub trait PackCodec {
 
     /// Serializes the codec into a readable and seekable byte stream
     fn serialize(&self) -> std::io::Result<Box<dyn ReadSeek + Send>>;
+
+    /// Returns true if this is a URL-based codec
+    fn is_url_codec(&self) -> bool {
+        false
+    }
 }
