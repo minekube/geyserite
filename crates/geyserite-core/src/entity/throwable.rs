@@ -222,16 +222,19 @@ impl ThrowableEntity {
             self.base.set_head_yaw(head_yaw);
         }
 
-        // Only send if there are changes
+        // Only queue if there are changes
+        // Uses queued immediately packets for batch sending at end of tick
+        // Updated in upstream commit 192c7551f
         if packet.flags != 0 {
-            session.send_packet(&packet);
+            session.queue_packet_immediately(&packet);
         }
     }
 
-    /// Move relative to last Java position
+    /// Move relative to last Java position (raw implementation)
     ///
     /// Called when the server sends relative movement packets.
-    pub fn move_relative(
+    /// Named moveRelativeRaw in Java (upstream 192c7551f).
+    pub fn move_relative_raw(
         &self,
         session: &GeyserSession,
         rel_x: f64,
@@ -252,10 +255,11 @@ impl ThrowableEntity {
         *self.last_java_position.write() = self.base.position();
     }
 
-    /// Move to absolute position
+    /// Move to absolute position (raw implementation)
     ///
     /// Called when the server sends absolute position packets.
-    pub fn move_absolute(
+    /// Named moveAbsoluteRaw in Java (upstream 192c7551f).
+    pub fn move_absolute_raw(
         &self,
         session: &GeyserSession,
         position: Vec3f,
