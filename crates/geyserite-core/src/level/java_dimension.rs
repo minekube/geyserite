@@ -23,8 +23,6 @@ pub struct JavaDimension {
     /// If this dimension is ultrawarm.
     /// Used when calculating movement in lava for client-side vehicles.
     pub ultrawarm: bool,
-    /// World coordinate scale for the world border
-    pub world_coordinate_scale: f64,
     /// The Bedrock dimension ID of this dimension.
     /// As a Java dimension can be null in some login cases (e.g. GeyserConnect),
     /// make sure the player is logged in before utilizing this field.
@@ -77,17 +75,9 @@ impl JavaDimension {
             })
             .unwrap_or(false);
 
-        // Load world coordinate scale for the world border
-        let world_coordinate_scale = compound
-            .get("coordinate_scale")
-            .and_then(|v| match v {
-                Value::Double(d) => Some(*d),
-                Value::Float(f) => Some(*f as f64),
-                Value::Int(i) => Some(*i as f64),
-                Value::Long(l) => Some(*l as f64),
-                _ => None,
-            })
-            .unwrap_or(1.0);
+        // Note: coordinate_scale was removed in upstream f90c6642e
+        // 25w36a (1.21.9 / 1.21.111) changed world borders to be dimension based
+        // so the coordinate scale division is no longer needed
 
         let is_nether_like;
         // Cache the Bedrock version of this dimension, and base it off the ID - THE ID CAN CHANGE!!!
@@ -124,7 +114,6 @@ impl JavaDimension {
             height,
             piglin_safe,
             ultrawarm,
-            world_coordinate_scale,
             bedrock_id,
             is_nether_like,
         })

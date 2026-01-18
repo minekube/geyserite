@@ -15,6 +15,10 @@ const DEFAULT_WORLD_BORDER_SIZE: f64 = 5.9999968e7;
 /// World border cache
 ///
 /// Stores the current world border state and computes boundaries.
+///
+/// Note: worldCoordinateScale was removed in upstream f90c6642e
+/// 25w36a (1.21.9 / 1.21.111) changed world borders to be dimension based
+/// so the coordinate scale division is no longer needed.
 pub struct WorldBorder {
     /// Center X coordinate
     center_x: RwLock<f64>,
@@ -32,8 +36,6 @@ pub struct WorldBorder {
     warning_blocks: AtomicI32,
     /// Absolute maximum size the border can reach
     absolute_max_size: AtomicI32,
-    /// World coordinate scale (for Nether scaling)
-    world_coordinate_scale: RwLock<f64>,
     /// Whether the border is currently resizing
     resizing: AtomicBool,
     /// Current diameter during resize animation
@@ -64,7 +66,6 @@ impl WorldBorder {
             warning_delay: AtomicI32::new(15),
             warning_blocks: AtomicI32::new(5),
             absolute_max_size: AtomicI32::new(29999984),
-            world_coordinate_scale: RwLock::new(1.0),
             resizing: AtomicBool::new(false),
             current_diameter: RwLock::new(DEFAULT_WORLD_BORDER_SIZE),
             last_updated_time: RwLock::new(0),
@@ -170,16 +171,10 @@ impl WorldBorder {
         self.resizing.load(Ordering::Acquire)
     }
 
-    /// Set the world coordinate scale (for dimension scaling)
-    pub fn set_world_coordinate_scale(&self, scale: f64) {
-        let needs_update = *self.world_coordinate_scale.read() != scale;
-        *self.world_coordinate_scale.write() = scale;
-        if needs_update {
-            self.update_boundaries();
-        }
-    }
-
     /// Update the computed boundaries based on current state
+    ///
+    /// Note: coordinate scaling was removed in upstream f90c6642e
+    /// 25w36a (1.21.9 / 1.21.111) changed world borders to be dimension based
     pub fn update_boundaries(&self) {
         let radius = if self.is_resizing() {
             *self.current_diameter.read() / 2.0
@@ -189,11 +184,10 @@ impl WorldBorder {
 
         let absolute_max = self.absolute_max_size.load(Ordering::Acquire) as f64;
         let absolute_min = -absolute_max;
-        let scale = *self.world_coordinate_scale.read();
 
-        // Apply coordinate scaling (e.g., Nether is 8x smaller)
-        let center_x = *self.center_x.read() / scale;
-        let center_z = *self.center_z.read() / scale;
+        // World borders are now dimension-based, no coordinate scaling needed
+        let center_x = *self.center_x.read();
+        let center_z = *self.center_z.read();
 
         // Clamp boundaries to absolute limits
         *self.min_x.write() = (center_x - radius).clamp(absolute_min, absolute_max);
