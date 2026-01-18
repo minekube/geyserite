@@ -43,11 +43,13 @@ impl PacketTranslator<ClientboundMoveVehiclePacket> for JavaMoveVehicleTranslato
 
         let position = Vec3f::new(packet.x as f32, packet.y as f32, packet.z as f32);
 
-        // Update entity state
-        entity.base().move_absolute(
+        // Update entity state using move_absolute_raw (bypasses lerping)
+        // Based on upstream commit 192c7551f - vehicle moves use Raw variants
+        entity.base().move_absolute_raw(
             position,
             packet.y_rot,
             packet.x_rot,
+            entity.base().head_yaw(), // Preserve existing head yaw
             false,  // isOnGround
             true,   // teleported
         );

@@ -549,6 +549,13 @@ pub struct GeyserSession {
     /// Only used if forward_player_ping config is enabled.
     latency_ping_cache: RwLock<std::collections::VecDeque<Box<dyn FnOnce() + Send + Sync>>>,
 
+    // ==================== Queued Immediately Packets ====================
+    /// Queued packets to be sent immediately at the end of each tick.
+    /// Based on Java's `private final List<BedrockPacket> queuedImmediatelyPackets = new ArrayList<>();`
+    /// Added in upstream commit 192c7551f for entity lerping.
+    /// Packets are stored as serialized bytes ready to send.
+    queued_immediately_packets: RwLock<Vec<bytes::Bytes>>,
+
     // ==================== Waypoint System ====================
     /// Waypoint cache for tracked waypoint markers
     /// Based on Java's `private final WaypointCache waypointCache = new WaypointCache(this);`
@@ -719,6 +726,7 @@ impl GeyserSession {
             cookies: RwLock::new(HashMap::new()),
             dialog_manager: RwLock::new(DialogManager::new()),
             latency_ping_cache: RwLock::new(std::collections::VecDeque::new()),
+            queued_immediately_packets: RwLock::new(Vec::new()),
             waypoint_cache: RwLock::new(WaypointCache::new()),
             dimension: RwLock::new("minecraft:overworld".to_string()),
             world_name: RwLock::new(String::new()),
@@ -3117,6 +3125,11 @@ impl GeyserSession {
         // Tick waypoint cache
         self.waypoint_cache.write().tick();
 
+        // Flush all queued immediately packets (entity lerping, etc.)
+        // Based on Java's: upstream.getSession().getPeer().sendPacketsImmediately(...)
+        // Added in upstream commit 192c7551f for entity lerping
+        self.flush_queued_immediately_packets();
+
         // Increment tick counter
         self.increment_ticks();
     }
@@ -5021,6 +5034,72 @@ impl GeyserSession {
         self.latency_ping_cache.read().is_empty()
     }
 
+    // ==================== Queued Immediately Packets ====================
+
+    /// Get write access to the queued immediately packets list
+    ///
+    /// Based on Java's `getQueuedImmediatelyPackets()` method.
+    /// Packets in this list are sent immediately at the end of each tick.
+    /// Added in upstream commit 192c7551f for entity lerping.
+    ///
+    /// Usage: `session.queued_immediately_packets().push(serialized_packet);`
+    pub fn queued_immediately_packets(&self) -> parking_lot::RwLockWriteGuard<'_, Vec<bytes::Bytes>> {
+        self.queued_immediately_packets.write()
+    }
+
+    /// Queue a packet to be sent immediately at the end of this tick
+    ///
+    /// This is used by entity lerping to batch position updates.
+    /// The packet will be serialized and queued for immediate sending.
+    pub fn queue_packet_immediately<P: bedrock_protocol_rs::packet::VersionedPacket>(&self, packet: &P) {
+        use bedrock_protocol_rs::types::VarIntWrite;
+        use bytes::BytesMut;
+
+        // Get protocol version from upstream
+        let protocol_version = self.upstream.read().protocol_version() as i32;
+
+        // Serialize: VarInt packet ID + packet data (same as send_packet)
+        let mut buf = BytesMut::new();
+        buf.write_unsigned_var_int(P::packet_id());
+        if let Err(e) = packet.serialize(&mut buf, protocol_version) {
+            tracing::error!("Failed to serialize queued packet {}: {}", P::packet_id(), e);
+            return;
+        }
+
+        self.queued_immediately_packets.write().push(buf.freeze());
+    }
+
+    /// Flush all queued immediately packets
+    ///
+    /// Called at the end of each tick to send all queued packets at once.
+    /// Based on Java's `upstream.getSession().getPeer().sendPacketsImmediately(...)` call.
+    fn flush_queued_immediately_packets(&self) {
+        let packets: Vec<bytes::Bytes> = {
+            let mut queue = self.queued_immediately_packets.write();
+            if queue.is_empty() {
+                return;
+            }
+            std::mem::take(&mut *queue)
+        };
+
+        // Get the connection once for all packets
+        let upstream = self.upstream.read();
+        let conn = upstream.connection();
+
+        tokio::spawn(async move {
+            let guard = conn.lock().await;
+            if guard.is_closed() {
+                return;
+            }
+            // Send all packets in sequence
+            for packet_bytes in packets {
+                if let Err(e) = guard.send_raw(packet_bytes).await {
+                    tracing::error!("Failed to send queued packet: {}", e);
+                }
+            }
+        });
+    }
+
     /// Close the current dialog
     ///
     /// Based on Java's `getDialogManager().close()` method.
@@ -5989,6 +6068,10 @@ impl GeyserSession {
         if self.closed.swap(true, Ordering::AcqRel) {
             return; // Already closed
         }
+
+        // Clear queued immediately packets (entity lerping, etc.)
+        // Based on Java's queuedImmediatelyPackets.clear() in disconnect()
+        self.queued_immediately_packets.write().clear();
 
         // Get the connection Arc while holding the RwLock briefly
         // Must release parking_lot guard before any await

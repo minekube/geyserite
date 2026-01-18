@@ -134,6 +134,8 @@ impl BedrockAttribute {
 }
 
 /// A living entity with health, equipment, and attributes
+///
+/// Implements Tickable for position lerping support (upstream commit 192c7551f).
 pub struct LivingEntity {
     /// Base entity data
     base: EntityBase,
@@ -161,6 +163,22 @@ pub struct LivingEntity {
 
     /// Attribute scale (from Java attributes)
     attribute_scale: RwLock<f32>,
+
+    // ==================== Position Lerping (upstream 192c7551f) ====================
+    /// Target position for lerping
+    lerp_position: RwLock<Vec3f>,
+
+    /// Number of lerp steps remaining
+    lerp_steps: RwLock<i32>,
+
+    /// Whether yaw needs to be sent in the next delta packet
+    dirty_yaw: RwLock<bool>,
+
+    /// Whether head yaw needs to be sent in the next delta packet
+    dirty_head_yaw: RwLock<bool>,
+
+    /// Whether pitch needs to be sent in the next delta packet
+    dirty_pitch: RwLock<bool>,
 }
 
 impl LivingEntity {
@@ -175,6 +193,12 @@ impl LivingEntity {
             is_max_frozen_state: RwLock::new(false),
             scale: RwLock::new(1.0),
             attribute_scale: RwLock::new(1.0),
+            // Lerping fields (upstream 192c7551f)
+            lerp_position: RwLock::new(Vec3f::zero()),
+            lerp_steps: RwLock::new(0),
+            dirty_yaw: RwLock::new(false),
+            dirty_head_yaw: RwLock::new(false),
+            dirty_pitch: RwLock::new(false),
         }
     }
 
@@ -182,6 +206,8 @@ impl LivingEntity {
     pub fn with_position(geyser_id: u64, entity_type: &'static str, position: Vec3f) -> Self {
         let entity = Self::new(geyser_id, entity_type);
         entity.base.set_position(position);
+        // Initialize lerp position to starting position
+        *entity.lerp_position.write() = position;
         entity
     }
 
@@ -413,6 +439,60 @@ impl LivingEntity {
         let max = GeyserAttributeType::Scale.maximum();
         *self.attribute_scale.write() = scale.clamp(min, max);
     }
+
+    // ==================== Position Lerping (upstream 192c7551f) ====================
+
+    /// Whether this entity should lerp its position
+    ///
+    /// Based on Java's LivingEntity.shouldLerp().
+    /// AvatarEntity (players) override this to return false since
+    /// Bedrock already lerps player positions.
+    pub fn should_lerp(&self) -> bool {
+        true
+    }
+
+    /// Set the lerp target position
+    ///
+    /// Also updates the internal lerp_position to match.
+    /// Based on Java's override of setPosition() in LivingEntity.
+    pub fn set_lerp_position(&self, position: Vec3f) {
+        *self.lerp_position.write() = position;
+    }
+
+    /// Get the current lerp target position
+    pub fn lerp_position(&self) -> Vec3f {
+        *self.lerp_position.read()
+    }
+
+    /// Get the number of lerp steps remaining
+    pub fn lerp_steps(&self) -> i32 {
+        *self.lerp_steps.read()
+    }
+
+    /// Set the number of lerp steps
+    fn set_lerp_steps(&self, steps: i32) {
+        *self.lerp_steps.write() = steps;
+    }
+
+    /// Set the dirty flags for rotation components
+    fn set_dirty_rotation(&self, yaw: bool, head_yaw: bool, pitch: bool) {
+        *self.dirty_yaw.write() = yaw;
+        *self.dirty_head_yaw.write() = head_yaw;
+        *self.dirty_pitch.write() = pitch;
+    }
+
+    /// Clear dirty rotation flags
+    fn clear_dirty_rotation(&self) {
+        *self.dirty_yaw.write() = false;
+        *self.dirty_head_yaw.write() = false;
+        *self.dirty_pitch.write() = false;
+    }
+
+    /// Linear interpolation helper
+    #[inline]
+    fn lerp(start: f32, end: f32, t: f32) -> f32 {
+        start + (end - start) * t
+    }
 }
 
 impl Entity for LivingEntity {
@@ -464,6 +544,179 @@ impl Entity for LivingEntity {
 
     fn set_max_health(&self, max_health: f32) {
         LivingEntity::set_max_health(self, max_health);
+    }
+
+    // ==================== Position Lerping (upstream 192c7551f) ====================
+
+    fn is_tickable(&self) -> bool {
+        true
+    }
+
+    fn tick(&self, session: &GeyserSession) {
+        let lerp_steps = self.lerp_steps();
+        if lerp_steps > 0 {
+            let time = 1.0 / lerp_steps as f32;
+            let current_pos = self.base.position();
+            let target_pos = self.lerp_position();
+
+            let lerp_x = LivingEntity::lerp(current_pos.x, target_pos.x, time);
+            let lerp_y = LivingEntity::lerp(current_pos.y, target_pos.y, time);
+            let lerp_z = LivingEntity::lerp(current_pos.z, target_pos.z, time);
+
+            use bedrock_protocol_rs::packet::{MoveEntityDeltaFlag, MoveEntityDeltaPacket};
+
+            // Build flags bitfield
+            let mut flags: u16 = 0;
+
+            // Add position flags only if position actually changed
+            if lerp_x != current_pos.x {
+                flags |= MoveEntityDeltaFlag::HasX.bit();
+            }
+            if lerp_y != current_pos.y {
+                flags |= MoveEntityDeltaFlag::HasY.bit();
+            }
+            if lerp_z != current_pos.z {
+                flags |= MoveEntityDeltaFlag::HasZ.bit();
+            }
+
+            // Add rotation flags based on dirty state
+            if *self.dirty_yaw.read() {
+                flags |= MoveEntityDeltaFlag::HasYaw.bit();
+            }
+            if *self.dirty_head_yaw.read() {
+                flags |= MoveEntityDeltaFlag::HasHeadYaw.bit();
+            }
+            if *self.dirty_pitch.read() {
+                flags |= MoveEntityDeltaFlag::HasPitch.bit();
+            }
+
+            // Add ground and teleporting flags
+            if self.base.is_on_ground() {
+                flags |= MoveEntityDeltaFlag::OnGround.bit();
+            }
+            flags |= MoveEntityDeltaFlag::Teleporting.bit();
+
+            let packet = MoveEntityDeltaPacket {
+                runtime_entity_id: self.base.geyser_id(),
+                flags,
+                // Delta fields (for older protocol versions)
+                delta_x: 0,
+                delta_y: 0,
+                delta_z: 0,
+                // Absolute position fields (for v419+)
+                x: lerp_x,
+                y: lerp_y,
+                z: lerp_z,
+                // Rotation
+                pitch: self.base.pitch(),
+                yaw: self.base.yaw(),
+                head_yaw: self.base.head_yaw(),
+            };
+
+            // Clear dirty rotation flags
+            self.clear_dirty_rotation();
+
+            // Queue this packet for immediate sending at end of tick
+            session.queue_packet_immediately(&packet);
+
+            // Update internal position
+            self.base.set_position(Vec3f::new(lerp_x, lerp_y, lerp_z));
+            self.set_lerp_steps(lerp_steps - 1);
+        }
+    }
+
+    fn move_relative(
+        &self,
+        delta_x: f64,
+        delta_y: f64,
+        delta_z: f64,
+        yaw: f32,
+        pitch: f32,
+        head_yaw: f32,
+        on_ground: bool,
+        session: &GeyserSession,
+    ) {
+        // Check for ClientVehicle would go here (not yet implemented)
+
+        // Convert deltas from Java format (already divided by 4096 in the caller)
+        let rel_x = delta_x / 4096.0;
+        let rel_y = delta_y / 4096.0;
+        let rel_z = delta_z / 4096.0;
+
+        // Check if we should lerp: position changed, close to player, and lerping enabled
+        let has_movement = rel_x != 0.0 || rel_y != 0.0 || rel_z != 0.0;
+        let current_pos = self.base.position();
+        let player_pos = session.player_entity().position();
+        let distance_sq = current_pos.distance_squared(player_pos);
+
+        if self.should_lerp() && has_movement && distance_sq < 4096.0 {
+            // Mark rotations as dirty if they changed
+            self.set_dirty_rotation(
+                pitch != self.base.pitch(),
+                yaw != self.base.yaw(),
+                head_yaw != self.base.head_yaw(),
+            );
+
+            // Update rotation immediately
+            self.base.set_yaw(yaw);
+            self.base.set_pitch(pitch);
+            self.base.set_head_yaw(head_yaw);
+
+            // Update lerp target position
+            let lerp_pos = self.lerp_position();
+            let new_lerp_pos = Vec3f::new(
+                lerp_pos.x + rel_x as f32,
+                lerp_pos.y + rel_y as f32,
+                lerp_pos.z + rel_z as f32,
+            );
+            self.set_lerp_position(new_lerp_pos);
+
+            // Set lerp steps to 3 (same as Java)
+            self.set_lerp_steps(3);
+        } else {
+            // Fall back to raw movement (no lerping)
+            self.base
+                .move_relative_raw(delta_x, delta_y, delta_z, yaw, pitch, head_yaw, on_ground);
+        }
+    }
+
+    fn move_absolute(
+        &self,
+        position: Vec3f,
+        yaw: f32,
+        pitch: f32,
+        head_yaw: f32,
+        on_ground: bool,
+        teleported: bool,
+        session: &GeyserSession,
+    ) {
+        // Update rotation immediately
+        self.base.set_yaw(yaw);
+        self.base.set_pitch(pitch);
+        self.base.set_head_yaw(head_yaw);
+
+        // Update lerp position
+        self.set_lerp_position(position);
+
+        // Check if we should lerp:
+        // - Position within 64 blocks of current position (vanilla behavior)
+        // - Position within 64 blocks of player (to save network)
+        let current_pos = self.base.position();
+        let player_pos = session.player_entity().position();
+        let pos_distance_sq = position.distance_squared(current_pos);
+        let player_distance_sq = position.distance_squared(player_pos);
+
+        if self.should_lerp() && pos_distance_sq < 4096.0 && player_distance_sq < 4096.0 {
+            // Mark all rotations as dirty
+            self.set_dirty_rotation(true, true, true);
+
+            // Set lerp steps to 3 (same as Java)
+            self.set_lerp_steps(3);
+        } else {
+            // Fall back to raw movement (no lerping)
+            self.base
+                .move_absolute_raw(position, yaw, pitch, head_yaw, on_ground, teleported);
+        }
     }
 }
 

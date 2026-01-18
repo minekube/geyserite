@@ -570,10 +570,12 @@ impl EntityBase {
         *self.head_yaw.write() = head_yaw;
     }
 
-    /// Move relative to current position
+    /// Move relative to current position (raw implementation)
     ///
-    /// Based on Java's Entity.moveRelative()
-    pub fn move_relative(
+    /// Based on Java's Entity.moveRelativeRaw() from upstream commit 192c7551f.
+    /// This is the base implementation - subclasses can override move_relative()
+    /// to add lerping or other behavior, then call this for the actual movement.
+    pub fn move_relative_raw(
         &self,
         delta_x: f64,
         delta_y: f64,
@@ -595,20 +597,24 @@ impl EntityBase {
         self.set_on_ground(on_ground);
     }
 
-    /// Move to absolute position
+    /// Move to absolute position (raw implementation)
     ///
-    /// Based on Java's Entity.moveAbsolute()
-    pub fn move_absolute(
+    /// Based on Java's Entity.moveAbsoluteRaw() from upstream commit 192c7551f.
+    /// This is the base implementation - subclasses can override move_absolute()
+    /// to add lerping or other behavior, then call this for the actual movement.
+    pub fn move_absolute_raw(
         &self,
         position: Vec3f,
         yaw: f32,
         pitch: f32,
+        head_yaw: f32,
         on_ground: bool,
         teleport: bool,
     ) {
         self.set_position(position);
         self.set_yaw(yaw);
         self.set_pitch(pitch);
+        self.set_head_yaw(head_yaw);
         self.set_on_ground(on_ground);
         // The teleport flag affects packet mode (instant vs smooth movement)
         // When teleport is true, callers should use MoveEntityPacket with MODE_TELEPORT
@@ -624,8 +630,9 @@ impl EntityBase {
     /// Update head look rotation only
     ///
     /// This is called when the server sends a RotateHead packet.
+    /// Uses move_relative_raw directly as per Java's updateHeadLookRotation().
     pub fn update_head_look_rotation(&self, head_yaw: f32) {
-        self.move_relative(
+        self.move_relative_raw(
             0.0,
             0.0,
             0.0,
@@ -1133,6 +1140,50 @@ pub trait Entity: Send + Sync {
     /// For non-living entities, default to true if valid.
     fn is_alive(&self) -> bool {
         self.is_valid()
+    }
+
+    // ==================== Movement Methods (Lerping Support) ====================
+    // Added in upstream commit 192c7551f for entity position lerping.
+    // Default implementations call the Raw variants directly.
+    // LivingEntity overrides these to add lerping logic.
+
+    /// Move relative to current position
+    ///
+    /// Based on Java's Entity.moveRelative() from upstream commit 192c7551f.
+    /// Default implementation calls moveRelativeRaw directly.
+    /// LivingEntity overrides this to add lerping logic.
+    fn move_relative(
+        &self,
+        delta_x: f64,
+        delta_y: f64,
+        delta_z: f64,
+        yaw: f32,
+        pitch: f32,
+        head_yaw: f32,
+        on_ground: bool,
+        _session: &crate::session::GeyserSession,
+    ) {
+        self.base()
+            .move_relative_raw(delta_x, delta_y, delta_z, yaw, pitch, head_yaw, on_ground);
+    }
+
+    /// Move to absolute position
+    ///
+    /// Based on Java's Entity.moveAbsolute() from upstream commit 192c7551f.
+    /// Default implementation calls moveAbsoluteRaw directly.
+    /// LivingEntity overrides this to add lerping logic.
+    fn move_absolute(
+        &self,
+        position: Vec3f,
+        yaw: f32,
+        pitch: f32,
+        head_yaw: f32,
+        on_ground: bool,
+        teleported: bool,
+        _session: &crate::session::GeyserSession,
+    ) {
+        self.base()
+            .move_absolute_raw(position, yaw, pitch, head_yaw, on_ground, teleported);
     }
 }
 
