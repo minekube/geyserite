@@ -338,6 +338,30 @@ impl EntityBase {
         base
     }
 
+    /// Create from an EntitySpawnContext
+    ///
+    /// This is the preferred way to create an EntityBase as it properly
+    /// initializes all fields from the spawn context.
+    pub fn from_context(context: &mut crate::entity::EntitySpawnContext) -> Self {
+        let base = Self::new(context.geyser_id());
+        base.set_entity_id(context.get_java_id());
+        if let Some(uuid) = context.get_uuid() {
+            base.set_uuid(uuid);
+        }
+        *base.position.write() = context.get_position();
+        *base.motion.write() = context.get_motion();
+        *base.yaw.write() = context.get_yaw();
+        *base.pitch.write() = context.get_pitch();
+        *base.head_yaw.write() = context.get_head_yaw();
+
+        // Set bounding box from definition
+        let definition = context.entity_type_definition();
+        *base.bounding_box_width.write() = definition.width;
+        *base.bounding_box_height.write() = definition.height;
+
+        base
+    }
+
     // Getters
 
     pub fn entity_id(&self) -> i32 {
