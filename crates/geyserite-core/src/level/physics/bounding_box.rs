@@ -3,6 +3,8 @@
 //! Ported from: org/geysermc/geyser/level/physics/BoundingBox.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/physics/BoundingBox.java
 
+use super::Axis;
+
 /// Axis-aligned bounding box (AABB) for collision detection
 ///
 /// Defined by center point and dimensions (width/height/depth).
@@ -88,6 +90,38 @@ impl BoundingBox {
     pub fn min_z(&self) -> f64 { self.middle_z - self.size_z / 2.0 }
     pub fn max_z(&self) -> f64 { self.middle_z + self.size_z / 2.0 }
 
+    /// Get the minimum value on the given axis
+    pub fn get_min(&self, axis: Axis) -> f64 {
+        match axis {
+            Axis::X => self.min_x(),
+            Axis::Y => self.min_y(),
+            Axis::Z => self.min_z(),
+        }
+    }
+
+    /// Get the maximum value on the given axis
+    pub fn get_max(&self, axis: Axis) -> f64 {
+        match axis {
+            Axis::X => self.max_x(),
+            Axis::Y => self.max_y(),
+            Axis::Z => self.max_z(),
+        }
+    }
+
+    /// Get the size along the given axis
+    pub fn get_size(&self, axis: Axis) -> f64 {
+        match axis {
+            Axis::X => self.size_x,
+            Axis::Y => self.size_y,
+            Axis::Z => self.size_z,
+        }
+    }
+
+    /// Check if this bounding box is empty (has zero or negative dimensions)
+    pub fn is_empty(&self) -> bool {
+        self.size_x <= 0.0 || self.size_y <= 0.0 || self.size_z <= 0.0
+    }
+
     // Setters
     pub fn set_middle_x(&mut self, x: f64) { self.middle_x = x; }
     pub fn set_middle_y(&mut self, y: f64) { self.middle_y = y; }
@@ -153,12 +187,12 @@ impl BoundingBox {
     }
 
     /// Get the minimum corner as a 3-tuple
-    pub fn get_min(&self) -> (f64, f64, f64) {
+    pub fn min_corner(&self) -> (f64, f64, f64) {
         (self.min_x(), self.min_y(), self.min_z())
     }
 
     /// Get the maximum corner as a 3-tuple
-    pub fn get_max(&self) -> (f64, f64, f64) {
+    pub fn max_corner(&self) -> (f64, f64, f64) {
         (self.max_x(), self.max_y(), self.max_z())
     }
 

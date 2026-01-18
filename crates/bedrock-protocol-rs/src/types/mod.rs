@@ -12,6 +12,7 @@ pub use enums::*;
 pub use varint::*;
 pub use vector::*;
 pub use vector::trig_math;
+pub use vector::generic_math;
 
 use std::convert::Infallible;
 use thiserror::Error;

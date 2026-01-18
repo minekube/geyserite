@@ -8,6 +8,7 @@
 //! has a `scale` field and `waterMovement` uses the height parameter to apply upward motion
 //! when `canFloatWhileRidden() && height > threshold`.
 
+pub mod boat_vehicle_component;
 pub mod boostable_vehicle_component;
 pub mod camel_vehicle_component;
 pub mod client_vehicle;
@@ -16,6 +17,7 @@ pub mod horse_vehicle_component;
 pub mod nautilus_vehicle_component;
 pub mod vehicle_component;
 
+pub use boat_vehicle_component::{BoatStatus, BoatVehicleComponent};
 pub use boostable_vehicle_component::BoostableVehicleComponent;
 pub use camel_vehicle_component::CamelVehicleComponent;
 pub use client_vehicle::{ClientVehicle, VehicleComponentBase};

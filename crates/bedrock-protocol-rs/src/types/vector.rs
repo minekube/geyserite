@@ -499,3 +499,61 @@ pub mod trig_math {
         value.abs()
     }
 }
+
+/// Generic math utilities
+///
+/// Ported from: org/cloudburstmc/math/GenericMath.java
+/// Link: https://github.com/CloudburstMC/math
+///
+/// Provides floor and ceil functions that return integers.
+pub mod generic_math {
+    /// Floor a f64 value to i32
+    ///
+    /// Equivalent to Java's GenericMath.floor(double)
+    #[inline]
+    pub fn floor(value: f64) -> i32 {
+        let i = value as i32;
+        if value < i as f64 {
+            i - 1
+        } else {
+            i
+        }
+    }
+
+    /// Ceil a f64 value to i32
+    ///
+    /// Equivalent to Java's GenericMath.ceil(double)
+    #[inline]
+    pub fn ceil(value: f64) -> i32 {
+        let i = value as i32;
+        if value > i as f64 {
+            i + 1
+        } else {
+            i
+        }
+    }
+
+    /// Floor a f32 value to i32
+    #[inline]
+    pub fn floor_f32(value: f32) -> i32 {
+        floor(value as f64)
+    }
+
+    /// Ceil a f32 value to i32
+    #[inline]
+    pub fn ceil_f32(value: f32) -> i32 {
+        ceil(value as f64)
+    }
+
+    /// Clamp a value between min and max
+    #[inline]
+    pub fn clamp<T: PartialOrd>(value: T, min: T, max: T) -> T {
+        if value < min {
+            min
+        } else if value > max {
+            max
+        } else {
+            value
+        }
+    }
+}
