@@ -6,6 +6,7 @@
 //! - org/geysermc/geyser/entity/type/FishingHookEntity.java
 //! - org/geysermc/geyser/entity/type/ThrownPotionEntity.java
 //! - org/geysermc/geyser/entity/type/ThrowableEggEntity.java
+//! - org/geysermc/geyser/entity/type/AbstractWindChargeEntity.java
 //!
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/entity/type
 
@@ -212,6 +213,64 @@ impl ThrowableEggEntity {
     }
 }
 
+/// Abstract base for wind charge entities (wind charge, breeze wind charge)
+///
+/// Note that, as of 1.21, a wind charge entity does not actually implement the thrown item.
+/// We're just reusing the "hide until far away" aspect from ThrowableItemEntity.
+///
+/// Ported from: org/geysermc/geyser/entity/type/AbstractWindChargeEntity.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/entity/type/AbstractWindChargeEntity.java
+pub struct AbstractWindChargeEntity {
+    /// Inner throwable item entity (for visibility handling)
+    inner: ThrowableItemEntity,
+}
+
+impl AbstractWindChargeEntity {
+    /// Create a new wind charge entity
+    pub fn new(geyser_id: u64, entity_type: &'static str) -> Self {
+        Self {
+            inner: ThrowableItemEntity::new(geyser_id, entity_type),
+        }
+    }
+
+    /// Create a new regular wind charge entity
+    pub fn wind_charge(geyser_id: u64) -> Self {
+        Self::new(geyser_id, "minecraft:wind_charge")
+    }
+
+    /// Create a new breeze wind charge entity
+    pub fn breeze_wind_charge(geyser_id: u64) -> Self {
+        Self::new(geyser_id, "minecraft:breeze_wind_charge")
+    }
+
+    /// Tick the entity (handle visibility)
+    pub fn tick(&self) {
+        self.inner.draw_tick();
+    }
+
+    /// Get drag coefficient
+    ///
+    /// Always returns 1.0 for wind charges, even in water. As of 1.21.
+    pub fn get_drag(&self) -> f32 {
+        1.0
+    }
+
+    /// Get current invisible state
+    pub fn is_invisible(&self) -> bool {
+        self.inner.is_invisible()
+    }
+
+    /// Get entity type
+    pub fn entity_type(&self) -> &'static str {
+        self.inner.entity_type()
+    }
+
+    /// Get geyser ID
+    pub fn geyser_id(&self) -> u64 {
+        self.inner.geyser_id()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -232,11 +291,31 @@ mod tests {
     fn test_fishing_hook_hooked() {
         let hook = FishingHookEntity::new(1, 100);
         assert!(!hook.is_hooked());
-        
+
         hook.set_hooked_entity(Some(50));
         assert!(hook.is_hooked());
-        
+
         hook.set_hooked_entity(None);
         assert!(!hook.is_hooked());
+    }
+
+    #[test]
+    fn test_wind_charge_entity() {
+        let wind_charge = AbstractWindChargeEntity::wind_charge(1);
+        assert_eq!(wind_charge.entity_type(), "minecraft:wind_charge");
+        assert_eq!(wind_charge.get_drag(), 1.0); // Always 1.0, even in water
+        assert!(wind_charge.is_invisible()); // Initially invisible
+
+        // Test visibility after ticks
+        wind_charge.tick();
+        wind_charge.tick();
+        assert!(!wind_charge.is_invisible()); // Visible after 2 ticks
+    }
+
+    #[test]
+    fn test_breeze_wind_charge() {
+        let wind_charge = AbstractWindChargeEntity::breeze_wind_charge(2);
+        assert_eq!(wind_charge.entity_type(), "minecraft:breeze_wind_charge");
+        assert_eq!(wind_charge.geyser_id(), 2);
     }
 }
