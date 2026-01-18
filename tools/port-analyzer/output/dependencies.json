@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-18T21:28:18.125Z",
+  "generated": "2026-01-18T21:32:01.916Z",
   "stats": {
     "totalFiles": 633,
     "ported": 628,
-    "readyToPort": 2,
-    "blocked": 3
+    "readyToPort": 3,
+    "blocked": 2
   },
   "readyToPort": [
     {
@@ -28,6 +28,20 @@
       ]
     },
     {
+      "javaFile": "VehicleComponent",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/VehicleComponent.java",
+      "priority": 7,
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/entity/type/BoatEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/PigEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/StriderEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/AbstractNautilusEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/HappyGhastEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/AbstractHorseEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/CamelEntity.java"
+      ]
+    },
+    {
       "javaFile": "BoostableVehicleComponent",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/BoostableVehicleComponent.java",
       "priority": 2,
@@ -38,12 +52,6 @@
     }
   ],
   "blocked": [
-    {
-      "javaFile": "VehicleComponent",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/VehicleComponent.java",
-      "unportedDeps": [],
-      "priority": 7
-    },
     {
       "javaFile": "BoatVehicleComponent",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/BoatVehicleComponent.java",
@@ -96,30 +104,6 @@
       "unportedExternalDeps": [],
       "readyToPort": true,
       "priority": 13
-    },
-    {
-      "javaFile": "BoostableVehicleComponent",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/BoostableVehicleComponent.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/entity/type/LivingEntity.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/math/TrigMath.java",
-          "upstream": "CloudburstMC/math",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": true
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/PigEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/StriderEntity.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 2
     },
     {
       "javaFile": "VehicleComponent",
@@ -198,19 +182,19 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/attribute/AttributeType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/type/EntityType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/level/ServerboundMoveVehiclePacket.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         }
       ],
       "importedBy": [
@@ -223,28 +207,33 @@
         "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/CamelEntity.java"
       ],
       "unportedDeps": [],
-      "unportedExternalDeps": [
+      "unportedExternalDeps": [],
+      "readyToPort": true,
+      "priority": 7
+    },
+    {
+      "javaFile": "BoostableVehicleComponent",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/BoostableVehicleComponent.java",
+      "ported": false,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/entity/type/LivingEntity.java"
+      ],
+      "externalImports": [
         {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/attribute/AttributeType.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/type/EntityType.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/level/ServerboundMoveVehiclePacket.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "javaPath": "org/cloudburstmc/math/TrigMath.java",
+          "upstream": "CloudburstMC/math",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": true
         }
       ],
-      "readyToPort": false,
-      "priority": 7
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/PigEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/StriderEntity.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": true,
+      "priority": 2
     },
     {
       "javaFile": "BoatVehicleComponent",
@@ -310,7 +299,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/level/ServerboundMoveVehiclePacket.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         }
       ],
       "importedBy": [
@@ -322,12 +311,6 @@
           "javaPath": "org/cloudburstmc/math/GenericMath.java",
           "upstream": "CloudburstMC/math",
           "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/level/ServerboundMoveVehiclePacket.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
           "ported": false
         }
       ],
@@ -1413,7 +1396,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/type/EntityType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         }
       ],
       "importedBy": [
@@ -2486,7 +2469,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/type/EntityType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         }
       ],
       "importedBy": [
@@ -2929,7 +2912,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/type/EntityType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         }
       ],
       "importedBy": [
@@ -3214,7 +3197,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/type/EntityType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponents.java",
@@ -3509,7 +3492,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/type/EntityType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         }
       ],
       "importedBy": [
@@ -4989,7 +4972,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/type/EntityType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/Equippable.java",
@@ -5150,7 +5133,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/attribute/AttributeType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/attribute/ModifierOperation.java",
@@ -5538,13 +5521,13 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/attribute/Attribute.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/attribute/AttributeType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/metadata/GlobalPos.java",
@@ -5943,13 +5926,13 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/attribute/Attribute.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/attribute/AttributeType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/metadata/EntityMetadata.java",
@@ -7788,7 +7771,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/type/EntityType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/ItemStack.java",
@@ -8571,13 +8554,13 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/attribute/Attribute.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/attribute/AttributeType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/metadata/type/BooleanEntityMetadata.java",
@@ -9270,7 +9253,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/attribute/Attribute.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/attribute/AttributeModifier.java",
@@ -9534,13 +9517,13 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/attribute/Attribute.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/attribute/AttributeType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/metadata/Pose.java",
@@ -11203,13 +11186,13 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/attribute/Attribute.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/attribute/AttributeType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/metadata/type/ByteEntityMetadata.java",
@@ -11916,7 +11899,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/attribute/AttributeType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/attribute/ModifierOperation.java",
@@ -11934,7 +11917,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/type/EntityType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/HashedStack.java",
@@ -12836,7 +12819,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/attribute/AttributeType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         }
       ],
       "importedBy": [
@@ -14088,7 +14071,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/type/EntityType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
@@ -14811,7 +14794,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/type/EntityType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         }
       ],
       "importedBy": [
@@ -24340,7 +24323,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/type/EntityType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         }
       ],
       "importedBy": [
@@ -24439,7 +24422,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/type/EntityType.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/ItemStack.java",

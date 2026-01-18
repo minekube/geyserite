@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-18T21:28:18.119Z
+Generated: 2026-01-18T21:32:01.911Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
@@ -1803,7 +1803,7 @@ all_potion_mixes
    L  77 [UNUSED_ARG] Unused parameter _id in function id_to_state - may indicate missing port
 
 📁 crates/geyserite-protocol-java/src/data/mod.rs
-   L  28 [SKIP      ] NBT skipping functions
+   L  32 [SKIP      ] NBT skipping functions
 
 📁 crates/geyserite-protocol-java/src/data/sound.rs
    L  80 [PLACEHOLDER] For now, return a placeholder - the translator will handle this
@@ -1844,16 +1844,16 @@ all_potion_mixes
    L 120 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
 
 📁 crates/geyserite-protocol-java/src/packets/serverbound.rs
-   L 588 [UNUSED_ARG] Unused parameter _buf in function encode - may indicate missing port
-   L1857 [UNUSED_ARG] Unused parameter _buf in function encode - may indicate missing port
-   L2648 [UNUSED_ARG] Unused parameter _buf in function encode - may indicate missing port
-   L2653 [UNUSED_ARG] Unused parameter _buf in function decode - may indicate missing port
-   L2799 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
-   L2843 [UNUSED_ARG] Unused parameter _buf in function encode - may indicate missing port
-   L2850 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
-   L3314 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
-   L3673 [UNUSED_ARG] Unused parameter _buf in function encode - may indicate missing port
-   L3680 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
+   L 590 [UNUSED_ARG] Unused parameter _buf in function encode - may indicate missing port
+   L1859 [UNUSED_ARG] Unused parameter _buf in function encode - may indicate missing port
+   L2650 [UNUSED_ARG] Unused parameter _buf in function encode - may indicate missing port
+   L2655 [UNUSED_ARG] Unused parameter _buf in function decode - may indicate missing port
+   L2801 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
+   L2845 [UNUSED_ARG] Unused parameter _buf in function encode - may indicate missing port
+   L2852 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
+   L3316 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
+   L3675 [UNUSED_ARG] Unused parameter _buf in function encode - may indicate missing port
+   L3682 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
 
 📁 crates/geyserite-protocol-java/src/registry.rs
    L 219 [SKIP      ] Use this to maintain correct packet ID ordering when skipping

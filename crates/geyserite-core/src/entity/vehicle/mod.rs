@@ -9,12 +9,14 @@
 //! when `canFloatWhileRidden() && height > threshold`.
 
 pub mod camel_vehicle_component;
+pub mod client_vehicle;
 pub mod happy_ghast_vehicle_component;
-// TODO: Port VehicleComponent base class (1000+ lines) before enabling
+// TODO: Port VehicleComponent base class before enabling horse_vehicle_component
 // pub mod horse_vehicle_component;
 pub mod nautilus_vehicle_component;
 
 pub use camel_vehicle_component::CamelVehicleComponent;
+pub use client_vehicle::{ClientVehicle, VehicleComponentBase};
 pub use happy_ghast_vehicle_component::HappyGhastVehicleComponent;
 // pub use horse_vehicle_component::HorseVehicleComponent;
 pub use nautilus_vehicle_component::NautilusVehicleComponent;

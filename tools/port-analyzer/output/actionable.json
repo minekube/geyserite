@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-18T21:28:18.122Z",
+  "generated": "2026-01-18T21:32:01.913Z",
   "stats": {
     "total": 998,
     "todos": 226,
@@ -46,7 +46,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/serverbound.rs",
-      "line": 588,
+      "line": 590,
       "type": "line",
       "content": "Unused parameter _buf in function encode - may indicate missing port",
       "category": "underscore_arg",
@@ -54,7 +54,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/serverbound.rs",
-      "line": 1857,
+      "line": 1859,
       "type": "line",
       "content": "Unused parameter _buf in function encode - may indicate missing port",
       "category": "underscore_arg",
@@ -62,7 +62,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/serverbound.rs",
-      "line": 2648,
+      "line": 2650,
       "type": "line",
       "content": "Unused parameter _buf in function encode - may indicate missing port",
       "category": "underscore_arg",
@@ -70,7 +70,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/serverbound.rs",
-      "line": 2653,
+      "line": 2655,
       "type": "line",
       "content": "Unused parameter _buf in function decode - may indicate missing port",
       "category": "underscore_arg",
@@ -78,7 +78,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/serverbound.rs",
-      "line": 2799,
+      "line": 2801,
       "type": "line",
       "content": "Unused parameter _buf in function deserialize - may indicate missing port",
       "category": "underscore_arg",
@@ -86,7 +86,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/serverbound.rs",
-      "line": 2843,
+      "line": 2845,
       "type": "line",
       "content": "Unused parameter _buf in function encode - may indicate missing port",
       "category": "underscore_arg",
@@ -94,7 +94,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/serverbound.rs",
-      "line": 2850,
+      "line": 2852,
       "type": "line",
       "content": "Unused parameter _buf in function deserialize - may indicate missing port",
       "category": "underscore_arg",
@@ -102,7 +102,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/serverbound.rs",
-      "line": 3314,
+      "line": 3316,
       "type": "line",
       "content": "Unused parameter _buf in function deserialize - may indicate missing port",
       "category": "underscore_arg",
@@ -110,7 +110,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/serverbound.rs",
-      "line": 3673,
+      "line": 3675,
       "type": "line",
       "content": "Unused parameter _buf in function encode - may indicate missing port",
       "category": "underscore_arg",
@@ -118,7 +118,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/serverbound.rs",
-      "line": 3680,
+      "line": 3682,
       "type": "line",
       "content": "Unused parameter _buf in function deserialize - may indicate missing port",
       "category": "underscore_arg",
@@ -382,7 +382,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/data/mod.rs",
-      "line": 28,
+      "line": 32,
       "type": "line",
       "content": "NBT skipping functions",
       "category": "skip",
