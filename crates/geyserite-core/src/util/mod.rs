@@ -51,7 +51,7 @@ pub use dimension::{java_to_bedrock, get_temporary_dimension, BEDROCK_FOG_HELL};
 pub use inventory_utils::{MAGIC_VIRTUAL_INVENTORY_HACK, open_inventory, open_pending_inventory, display_inventory, close_inventory, update_cursor};
 pub use json_utils::{from_bytes as json_from_bytes, from_stream as json_from_stream, parse_json, from_stream_typed as json_from_stream_typed};
 pub use loopback_util::{needs_loopback, check_and_apply_loopback};
-pub use math::{MathUtils, wrap_degrees, wrap_degrees_f32, clamp, floor, ceil, floor_div};
+pub use math::{MathUtils, wrap_degrees, wrap_degrees_f32, clamp, clamp_f32, clamp_f64, constrain, floor, ceil, floor_div};
 pub use metrics::MetricsPlatform;
 pub use platform_type::PlatformType;
 pub use player_list_utils::{batch_send_player_list_add, batch_send_player_list_remove};

@@ -125,6 +125,48 @@ impl BoundingBox {
         )
     }
 
+    /// Expand the bounding box with potentially different amounts in each direction.
+    ///
+    /// Positive values expand, negative values shrink.
+    pub fn extend(&mut self, x: f64, y: f64, z: f64) {
+        if x > 0.0 {
+            self.size_x += x;
+            self.middle_x += x / 2.0;
+        } else if x < 0.0 {
+            self.size_x -= x;
+            self.middle_x += x / 2.0;
+        }
+        if y > 0.0 {
+            self.size_y += y;
+            self.middle_y += y / 2.0;
+        } else if y < 0.0 {
+            self.size_y -= y;
+            self.middle_y += y / 2.0;
+        }
+        if z > 0.0 {
+            self.size_z += z;
+            self.middle_z += z / 2.0;
+        } else if z < 0.0 {
+            self.size_z -= z;
+            self.middle_z += z / 2.0;
+        }
+    }
+
+    /// Get the minimum corner as a 3-tuple
+    pub fn get_min(&self) -> (f64, f64, f64) {
+        (self.min_x(), self.min_y(), self.min_z())
+    }
+
+    /// Get the maximum corner as a 3-tuple
+    pub fn get_max(&self) -> (f64, f64, f64) {
+        (self.max_x(), self.max_y(), self.max_z())
+    }
+
+    /// Get the bottom center point (useful for entity position)
+    pub fn get_bottom_center(&self) -> (f64, f64, f64) {
+        self.bottom_center()
+    }
+
     /// Calculate the X offset to avoid collision with another bounding box
     ///
     /// Returns the adjusted X movement that won't cause collision.

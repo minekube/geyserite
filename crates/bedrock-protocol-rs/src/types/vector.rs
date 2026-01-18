@@ -22,6 +22,9 @@ pub struct Vector3f {
 }
 
 impl Vector3f {
+    /// Zero vector constant
+    pub const ZERO: Self = Self { x: 0.0, y: 0.0, z: 0.0 };
+
     /// Create a new Vector3f
     pub fn new(x: f32, y: f32, z: f32) -> Self {
         Self { x, y, z }
@@ -29,7 +32,7 @@ impl Vector3f {
 
     /// Zero vector (0, 0, 0)
     pub fn zero() -> Self {
-        Self::new(0.0, 0.0, 0.0)
+        Self::ZERO
     }
 
     /// Unit X vector (1, 0, 0)
@@ -45,6 +48,47 @@ impl Vector3f {
     /// Unit Z vector (0, 0, 1)
     pub fn unit_z() -> Self {
         Self::new(0.0, 0.0, 1.0)
+    }
+
+    /// Get the squared length of this vector
+    #[inline]
+    pub fn length_squared(&self) -> f32 {
+        self.x * self.x + self.y * self.y + self.z * self.z
+    }
+
+    /// Get the length of this vector
+    #[inline]
+    pub fn length(&self) -> f32 {
+        self.length_squared().sqrt()
+    }
+
+    /// Normalize this vector (return unit length vector in same direction)
+    #[inline]
+    pub fn normalized(&self) -> Self {
+        let len = self.length();
+        if len < 1.0e-8 {
+            Self::ZERO
+        } else {
+            Self::new(self.x / len, self.y / len, self.z / len)
+        }
+    }
+
+    /// Multiply by scalar
+    #[inline]
+    pub fn mul_scalar(&self, s: f32) -> Self {
+        Self::new(self.x * s, self.y * s, self.z * s)
+    }
+
+    /// Add another vector
+    #[inline]
+    pub fn add(&self, other: Self) -> Self {
+        Self::new(self.x + other.x, self.y + other.y, self.z + other.z)
+    }
+
+    /// Subtract another vector
+    #[inline]
+    pub fn sub(&self, other: Self) -> Self {
+        Self::new(self.x - other.x, self.y - other.y, self.z - other.z)
     }
 
     /// Serialize as little-endian floats
@@ -64,6 +108,14 @@ impl Vector3f {
             y: buf.get_f32_le(),
             z: buf.get_f32_le(),
         })
+    }
+}
+
+impl std::ops::Mul<f32> for Vector3f {
+    type Output = Self;
+
+    fn mul(self, rhs: f32) -> Self::Output {
+        self.mul_scalar(rhs)
     }
 }
 

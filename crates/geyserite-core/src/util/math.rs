@@ -72,6 +72,36 @@ pub fn ceil(value: f64) -> i32 {
     }
 }
 
+/// Clamp f32 value between min and max
+#[inline]
+pub fn clamp_f32(value: f32, min: f32, max: f32) -> f32 {
+    if value < min {
+        min
+    } else if value > max {
+        max
+    } else {
+        value
+    }
+}
+
+/// Clamp f64 value between min and max
+#[inline]
+pub fn clamp_f64(value: f64, min: f64, max: f64) -> f64 {
+    if value < min {
+        min
+    } else if value > max {
+        max
+    } else {
+        value
+    }
+}
+
+/// Constrain a value (alias for clamp)
+#[inline]
+pub fn constrain(value: f64, min: f64, max: f64) -> f64 {
+    clamp_f64(value, min, max)
+}
+
 /// MathUtils struct for Java-style static method access
 pub struct MathUtils;
 
@@ -86,6 +116,18 @@ impl MathUtils {
 
     pub fn clamp<T: PartialOrd>(value: T, min: T, max: T) -> T {
         clamp(value, min, max)
+    }
+
+    pub fn clamp_f32(value: f32, min: f32, max: f32) -> f32 {
+        clamp_f32(value, min, max)
+    }
+
+    pub fn clamp_f64(value: f64, min: f64, max: f64) -> f64 {
+        clamp_f64(value, min, max)
+    }
+
+    pub fn constrain(value: f64, min: f64, max: f64) -> f64 {
+        constrain(value, min, max)
     }
 
     pub fn floor_div(x: i32, y: i32) -> i32 {
