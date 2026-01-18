@@ -1,19 +1,28 @@
 {
-  "generated": "2026-01-14T17:47:23.200Z",
+  "generated": "2026-01-18T12:55:50.215Z",
   "stats": {
-    "missingHeaders": 0,
-    "macroCallsTotal": 25,
+    "missingHeaders": 2,
+    "macroCallsTotal": 47,
     "unimplementedMacros": 18,
-    "todoMacros": 7,
+    "todoMacros": 29,
     "panicMacros": 0,
     "javaTranslators": 151,
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 632,
-    "javaFilesPorted": 632,
-    "javaFilesMissing": 0
+    "javaFilesPorted": 625,
+    "javaFilesMissing": 7
   },
-  "missingHeaders": [],
+  "missingHeaders": [
+    {
+      "file": "crates/geyserite-core/src/util/web_utils.rs",
+      "reason": "Missing 'Ported from:' header - cannot trace back to Java source"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/item/item_mappings.rs",
+      "reason": "Missing 'Ported from:' header - cannot trace back to Java source"
+    }
+  ],
   "macroCalls": [
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
@@ -112,6 +121,24 @@
       "message": "(no message)"
     },
     {
+      "file": "crates/geyserite-core/src/util/web_utils.rs",
+      "line": 18,
+      "macro": "todo",
+      "message": "WebUtils::get_json requires porting HTTP client code"
+    },
+    {
+      "file": "crates/geyserite-core/src/util/web_utils.rs",
+      "line": 24,
+      "macro": "todo",
+      "message": "WebUtils::download_bytes requires porting HTTP client code"
+    },
+    {
+      "file": "crates/geyserite-core/src/util/web_utils.rs",
+      "line": 34,
+      "macro": "todo",
+      "message": "WebUtils::post_json requires porting HTTP client code"
+    },
+    {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
       "line": 51,
       "macro": "unimplemented",
@@ -125,21 +152,45 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 115,
+      "line": 116,
       "macro": "unimplemented",
       "message": "(no message)"
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 121,
+      "line": 122,
       "macro": "unimplemented",
       "message": "(no message)"
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 132,
+      "line": 133,
       "macro": "unimplemented",
       "message": "(no message)"
+    },
+    {
+      "file": "crates/geyserite-core/src/geyser_impl.rs",
+      "line": 30,
+      "macro": "todo",
+      "message": "SessionManager not implemented"
+    },
+    {
+      "file": "crates/geyserite-core/src/geyser_impl.rs",
+      "line": 35,
+      "macro": "todo",
+      "message": "EventBus not implemented"
+    },
+    {
+      "file": "crates/geyserite-core/src/geyser_impl.rs",
+      "line": 40,
+      "macro": "todo",
+      "message": "Bootstrap not implemented"
+    },
+    {
+      "file": "crates/geyserite-core/src/geyser_impl.rs",
+      "line": 45,
+      "macro": "todo",
+      "message": "Configuration not implemented"
     },
     {
       "file": "crates/geyserite-core/src/translator/item/custom_item_translator.rs",
@@ -148,10 +199,100 @@
       "message": "(no message)"
     },
     {
+      "file": "crates/geyserite-core/src/translator/item/item_mappings.rs",
+      "line": 23,
+      "macro": "todo",
+      "message": "ItemMappings::map_java_item requires porting mapping data"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/item/item_mappings.rs",
+      "line": 29,
+      "macro": "todo",
+      "message": "ItemMappings::map_bedrock_item requires porting mapping data"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/item/item_mappings.rs",
+      "line": 35,
+      "macro": "todo",
+      "message": "ItemMappings::get_mapping requires ItemMapping type"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/item/item_mappings.rs",
+      "line": 40,
+      "macro": "todo",
+      "message": "ItemMappings::get_java_id requires porting mapping data"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/level/event/sound_level_event_translator.rs",
+      "line": 40,
+      "macro": "todo",
+      "message": "SoundLevelEventTranslator::translate blocked on ClientboundLevelEventPacket::position() and GeyserSession::send_upstream_packet()"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/enchantment/enchantment.rs",
+      "line": 55,
+      "macro": "todo",
+      "message": "Enchantment::read requires nbtx NBT types"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/enchantment/enchantment.rs",
+      "line": 142,
+      "macro": "todo",
+      "message": "read_enchantment_components requires nbtx::CompoundTag"
+    },
+    {
       "file": "crates/geyserite-core/src/inventory/merchant_container.rs",
       "line": 138,
       "macro": "todo",
       "message": "(no message)"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/loader/potion_mix_registry_loader.rs",
+      "line": 26,
+      "macro": "todo",
+      "message": "Blocked on ItemRegistries::entries() method and full item mapping system"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
+      "line": 230,
+      "macro": "todo",
+      "message": "Blocked on type alignment between API and core types"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
+      "line": 242,
+      "macro": "todo",
+      "message": "Blocked on type alignment and missing BlockUtils::get_collision"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
+      "line": 422,
+      "macro": "todo",
+      "message": "Blocked on BlockUtils::get_collision"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
+      "line": 429,
+      "macro": "todo",
+      "message": "Blocked on BlockUtils::get_collision"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
+      "line": 479,
+      "macro": "todo",
+      "message": "Blocked on BlockUtils::get_collision"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
+      "line": 595,
+      "macro": "todo",
+      "message": "MappingsReaderV1::read_item_mappings needs type conversion"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
+      "line": 610,
+      "macro": "todo",
+      "message": "MappingsReaderV1::read_item_mapping_entry needs CustomItemData trait object"
     },
     {
       "file": "crates/geyserite-core/src/text/chat_decoration.rs",
@@ -1227,6 +1368,55 @@
   ],
   "javaFileCoverage": [
     {
+      "javaFile": "AbstractWindChargeEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/AbstractWindChargeEntity.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "BelownameDisplaySlot",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/BelownameDisplaySlot.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "BoatVehicleComponent",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/BoatVehicleComponent.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "BoostableVehicleComponent",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/BoostableVehicleComponent.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "CamelVehicleComponent",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/CamelVehicleComponent.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "ClientVehicle",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/ClientVehicle.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "VehicleComponent",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/VehicleComponent.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
       "javaFile": "AbstractArrowEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/AbstractArrowEntity.java",
       "rustFile": "arrow",
@@ -1273,13 +1463,6 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/AbstractSkeletonEntity.java",
       "rustFile": "skeleton",
       "rustPath": "crates/geyserite-core/src/entity/skeleton.rs",
-      "ported": true
-    },
-    {
-      "javaFile": "AbstractWindChargeEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/AbstractWindChargeEntity.java",
-      "rustFile": "vehicle",
-      "rustPath": "crates/geyserite-core/src/entity/vehicle.rs",
       "ported": true
     },
     {
@@ -1551,15 +1734,8 @@
     {
       "javaFile": "BelownameDisplayScore",
       "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/display/score/BelownameDisplayScore.java",
-      "rustFile": "score",
-      "rustPath": "crates/geyserite-core/src/scoreboard/display/score.rs",
-      "ported": true
-    },
-    {
-      "javaFile": "BelownameDisplaySlot",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/BelownameDisplaySlot.java",
-      "rustFile": "slot",
-      "rustPath": "crates/geyserite-core/src/scoreboard/display/slot.rs",
+      "rustFile": "belowname_display_score",
+      "rustPath": "crates/geyserite-core/src/scoreboard/display/score/belowname_display_score.rs",
       "ported": true
     },
     {
@@ -1745,13 +1921,6 @@
       "ported": true
     },
     {
-      "javaFile": "BoatVehicleComponent",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/BoatVehicleComponent.java",
-      "rustFile": "vehicle",
-      "rustPath": "crates/geyserite-core/src/entity/vehicle.rs",
-      "ported": true
-    },
-    {
       "javaFile": "BoggedEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/BoggedEntity.java",
       "rustFile": "skeleton",
@@ -1770,13 +1939,6 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/BooleanProperty.java",
       "rustFile": "boolean_property",
       "rustPath": "crates/geyserite-core/src/entity/properties/boolean_property.rs",
-      "ported": true
-    },
-    {
-      "javaFile": "BoostableVehicleComponent",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/BoostableVehicleComponent.java",
-      "rustFile": "vehicle",
-      "rustPath": "crates/geyserite-core/src/entity/vehicle.rs",
       "ported": true
     },
     {
@@ -1847,13 +2009,6 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/CamelHuskEntity.java",
       "rustFile": "camel_husk_entity",
       "rustPath": "crates/geyserite-core/src/entity/type/living/animal/horse/camel_husk_entity.rs",
-      "ported": true
-    },
-    {
-      "javaFile": "CamelVehicleComponent",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/CamelVehicleComponent.java",
-      "rustFile": "vehicle",
-      "rustPath": "crates/geyserite-core/src/entity/vehicle.rs",
       "ported": true
     },
     {
@@ -2006,8 +2161,8 @@
     {
       "javaFile": "Click",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/click/Click.java",
-      "rustFile": "click",
-      "rustPath": "crates/geyserite-core/src/inventory/click.rs",
+      "rustFile": "click_plan",
+      "rustPath": "crates/geyserite-core/src/inventory/click/click_plan.rs",
       "ported": true
     },
     {
@@ -2015,13 +2170,6 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/click/ClickPlan.java",
       "rustFile": "click_plan",
       "rustPath": "crates/geyserite-core/src/inventory/click/click_plan.rs",
-      "ported": true
-    },
-    {
-      "javaFile": "ClientVehicle",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/ClientVehicle.java",
-      "rustFile": "vehicle",
-      "rustPath": "crates/geyserite-core/src/entity/vehicle.rs",
       "ported": true
     },
     {
@@ -5381,7 +5529,7 @@
       "javaFile": "TrimRecipe",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/recipe/TrimRecipe.java",
       "rustFile": "trim_recipe",
-      "rustPath": "crates/geyserite-core/src/registry/r#type/trim_recipe.rs",
+      "rustPath": "crates/geyserite-core/src/registry/type/trim_recipe.rs",
       "ported": true
     },
     {
@@ -5466,13 +5614,6 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/VariantIntHolder.java",
       "rustFile": "variant_int_holder",
       "rustPath": "crates/geyserite-core/src/entity/type/living/animal/variant_int_holder.rs",
-      "ported": true
-    },
-    {
-      "javaFile": "VehicleComponent",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/VehicleComponent.java",
-      "rustFile": "vehicle",
-      "rustPath": "crates/geyserite-core/src/entity/vehicle.rs",
       "ported": true
     },
     {

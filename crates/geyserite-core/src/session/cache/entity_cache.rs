@@ -10,11 +10,13 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
+use geyserite_protocol_java::packets::serverbound::Hand;
 use parking_lot::RwLock;
 use uuid::Uuid;
 
 use crate::entity::{Entity, EntityBase, JavaEntityType, PlayerEntity, Vec3f};
 use crate::session::GeyserSession;
+use crate::util::InteractiveTag;
 
 /// A generic cached entity that can represent any entity type
 pub struct CachedEntity {
@@ -94,6 +96,39 @@ impl Entity for CachedEntity {
 
     fn java_entity_type(&self) -> Option<JavaEntityType> {
         self.java_type
+    }
+
+    /// Test what interaction tag should be shown for this entity
+    ///
+    /// Handles minecart-specific interactive tags.
+    /// Ported from: org/geysermc/geyser/entity/type/MinecartEntity.java testInteraction()
+    fn test_interaction(&self, session: &GeyserSession, _hand: Hand) -> InteractiveTag {
+        match self.java_type {
+            // Chest and hopper minecarts show "Open Container"
+            Some(JavaEntityType::ChestMinecart) | Some(JavaEntityType::HopperMinecart) => {
+                InteractiveTag::OpenContainer
+            }
+            // Regular minecart (rideable)
+            Some(JavaEntityType::Minecart) => {
+                if session.sneaking() {
+                    InteractiveTag::None
+                } else if !self.base.passengers().is_empty() {
+                    // Can't enter if someone is inside
+                    InteractiveTag::None
+                } else {
+                    // Attempt to enter
+                    InteractiveTag::RideMinecart
+                }
+            }
+            // TNT minecart - never show ride suggestion (upstream f14803ab6)
+            Some(JavaEntityType::TntMinecart) => InteractiveTag::None,
+            // Other minecart types (furnace, spawner, command block) - no interaction
+            Some(JavaEntityType::FurnaceMinecart)
+            | Some(JavaEntityType::SpawnerMinecart)
+            | Some(JavaEntityType::CommandBlockMinecart) => InteractiveTag::None,
+            // Default for non-minecart entities
+            _ => InteractiveTag::None,
+        }
     }
 }
 

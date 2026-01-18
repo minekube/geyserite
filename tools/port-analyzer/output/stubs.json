@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-14T17:47:23.205Z",
+  "generated": "2026-01-18T12:55:50.221Z",
   "stats": {
-    "total": 345,
+    "total": 373,
     "emptyBodies": 0,
-    "defaultReturns": 321,
-    "panicUnimplemented": 24,
+    "defaultReturns": 327,
+    "panicUnimplemented": 46,
     "singleLineTrivial": 0,
-    "highSeverity": 44,
-    "mediumSeverity": 42,
-    "lowSeverity": 259
+    "highSeverity": 68,
+    "mediumSeverity": 44,
+    "lowSeverity": 261
   },
   "stubs": [
     {
@@ -166,12 +166,30 @@
     },
     {
       "file": "crates/geyserite-standalone/src/geyser_standalone_logger.rs",
-      "line": 80,
+      "line": 82,
       "name": "is_console",
       "signature": "fn is_console(&self) -> bool",
       "stubType": "default_return",
       "returnExpr": "true",
       "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-api/src/pack/pack_codec.rs",
+      "line": 20,
+      "name": "sha256",
+      "signature": "fn sha256(&self) -> Vec<u8>;  /// Gets the resource pack file size in bytes fn size(&self) -> u6",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-api/src/pack/pack_codec.rs",
+      "line": 34,
+      "name": "as_path_codec",
+      "signature": "fn as_path_codec(&self) -> Option<&dyn super::PathPackCodec>",
+      "stubType": "default_return",
+      "returnExpr": "None",
+      "severity": "high"
     },
     {
       "file": "crates/bedrock-protocol-rs/src/packet/take_item_entity.rs",
@@ -1893,6 +1911,33 @@
       "severity": "low"
     },
     {
+      "file": "crates/geyserite-core/src/util/web_utils.rs",
+      "line": 13,
+      "name": "get_json",
+      "signature": "pub async fn get_json<T>(_url: &str) -> WebResult<T> where T: serde::de::DeserializeOwned,",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "todo!(\"WebUtils::get_json requires porting HTTP client code\")",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/util/web_utils.rs",
+      "line": 22,
+      "name": "download_bytes",
+      "signature": "pub async fn download_bytes(_url: &str) -> WebResult<Vec<u8>>",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "todo!(\"WebUtils::download_bytes requires porting HTTP client code\")",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/util/web_utils.rs",
+      "line": 28,
+      "name": "post_json",
+      "signature": "pub async fn post_json<T, R>(_url: &str, _body: &T) -> WebResult<R> where T: serde::Serialize, R",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "todo!(\"WebUtils::post_json requires porting HTTP client code\")",
+      "severity": "high"
+    },
+    {
       "file": "crates/geyserite-core/src/config/mod.rs",
       "line": 107,
       "name": "default_true",
@@ -1906,24 +1951,6 @@
       "line": 247,
       "name": "is_living_entity",
       "signature": "fn is_living_entity(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/vehicle.rs",
-      "line": 17,
-      "name": "vehicle_component",
-      "signature": "fn vehicle_component(&self) -> &dyn VehicleComponentTrait;  /// Get ridden input vector from pla",
-      "stubType": "default_return",
-      "returnExpr": "false",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/vehicle.rs",
-      "line": 40,
-      "name": "can_climb",
-      "signature": "fn can_climb(&self) -> bool",
       "stubType": "default_return",
       "returnExpr": "true",
       "severity": "low"
@@ -2245,7 +2272,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/player.rs",
-      "line": 480,
+      "line": 490,
       "name": "is_living_entity",
       "signature": "fn is_living_entity(&self) -> bool",
       "stubType": "default_return",
@@ -2254,7 +2281,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/player.rs",
-      "line": 678,
+      "line": 688,
       "name": "is_living_entity",
       "signature": "fn is_living_entity(&self) -> bool",
       "stubType": "default_return",
@@ -2299,7 +2326,7 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 114,
+      "line": 115,
       "name": "channel",
       "signature": "fn channel(&self) -> &Channel",
       "stubType": "panic_unimplemented",
@@ -2308,7 +2335,7 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 120,
+      "line": 121,
       "name": "alloc",
       "signature": "fn alloc(&self) -> &ByteBufAllocator",
       "stubType": "panic_unimplemented",
@@ -2317,7 +2344,7 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 131,
+      "line": 132,
       "name": "config",
       "signature": "fn config(&self) -> &ChannelConfig",
       "stubType": "panic_unimplemented",
@@ -2326,7 +2353,16 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 189,
+      "line": 145,
+      "name": "get_option_u64",
+      "signature": "fn get_option_u64(&self, _option: RakChannelOption) -> u64",
+      "stubType": "default_return",
+      "returnExpr": "0",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 194,
       "name": "readable_bytes",
       "signature": "fn readable_bytes(&self) -> usize",
       "stubType": "default_return",
@@ -2335,7 +2371,7 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 193,
+      "line": 198,
       "name": "reader_index",
       "signature": "fn reader_index(&self) -> usize",
       "stubType": "default_return",
@@ -2344,7 +2380,7 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 207,
+      "line": 212,
       "name": "equals",
       "signature": "fn equals(&self, _other: &ByteBuf) -> bool",
       "stubType": "default_return",
@@ -2352,8 +2388,98 @@
       "severity": "low"
     },
     {
+      "file": "crates/geyserite-core/src/geyser_impl.rs",
+      "line": 29,
+      "name": "session_manager",
+      "signature": "pub fn session_manager(&self) -> &crate::session::SessionManager",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "todo!(\"SessionManager not implemented\")",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/geyser_impl.rs",
+      "line": 34,
+      "name": "event_bus",
+      "signature": "pub fn event_bus(&self) -> &crate::event::GeyserEventBus",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "todo!(\"EventBus not implemented\")",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/geyser_impl.rs",
+      "line": 39,
+      "name": "bootstrap",
+      "signature": "pub fn bootstrap(&self) -> &dyn geyserite_api::GeyserBootstrap",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "todo!(\"Bootstrap not implemented\")",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/geyser_impl.rs",
+      "line": 44,
+      "name": "config",
+      "signature": "pub fn config(&self) -> &crate::configuration::GeyserConfiguration",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "todo!(\"Configuration not implemented\")",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/geyser_impl.rs",
+      "line": 92,
+      "name": "is_debug",
+      "signature": "fn is_debug(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/geyser_impl.rs",
+      "line": 106,
+      "name": "is_console",
+      "signature": "fn is_console(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/geyser_impl.rs",
+      "line": 114,
+      "name": "player_uuid",
+      "signature": "fn player_uuid(&self) -> Option<uuid::Uuid>",
+      "stubType": "default_return",
+      "returnExpr": "None",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/geyser_impl.rs",
+      "line": 118,
+      "name": "has_permission",
+      "signature": "fn has_permission(&self, _permission: &str) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/geyser_impl.rs",
+      "line": 124,
+      "name": "connection",
+      "signature": "fn connection(&self) -> Option<std::sync::Arc<crate::session::GeyserSession>>",
+      "stubType": "default_return",
+      "returnExpr": "None",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/pack/url/geyser_url_pack_codec.rs",
+      "line": 145,
+      "name": "is_url_codec",
+      "signature": "fn is_url_codec(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
       "file": "crates/geyserite-core/src/translator/protocol/bedrock/command_request.rs",
-      "line": 122,
+      "line": 124,
       "name": "is_console",
       "signature": "fn is_console(&self) -> bool",
       "stubType": "default_return",
@@ -2451,6 +2577,42 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/translator/item/item_mappings.rs",
+      "line": 21,
+      "name": "map_java_item",
+      "signature": "pub fn map_java_item(&self, _java_id: i32) -> Option<i32>",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "todo!(\"ItemMappings::map_java_item requires porting mapping data\")",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/item/item_mappings.rs",
+      "line": 27,
+      "name": "map_bedrock_item",
+      "signature": "pub fn map_bedrock_item(&self, _bedrock_id: i32) -> Option<i32>",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "todo!(\"ItemMappings::map_bedrock_item requires porting mapping data\")",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/item/item_mappings.rs",
+      "line": 33,
+      "name": "get_mapping",
+      "signature": "pub fn get_mapping(&self, _java_id: i32) -> Option<()>",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "todo!(\"ItemMappings::get_mapping requires ItemMapping type\")",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/item/item_mappings.rs",
+      "line": 39,
+      "name": "get_java_id",
+      "signature": "pub fn get_java_id(&self, _bedrock_runtime_id: i32) -> Option<i32>",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "todo!(\"ItemMappings::get_java_id requires porting mapping data\")",
+      "severity": "high"
+    },
+    {
       "file": "crates/geyserite-core/src/translator/inventory/base.rs",
       "line": 39,
       "name": "size",
@@ -2505,6 +2667,15 @@
       "severity": "low"
     },
     {
+      "file": "crates/geyserite-core/src/translator/level/event/sound_level_event_translator.rs",
+      "line": 39,
+      "name": "translate",
+      "signature": "pub fn translate(&self, _session: &mut GeyserSession, _packet: &ClientboundLevelEventPacket)",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "todo!(\"SoundLevelEventTranslator::translate blocked on ClientboundLevelEventPacket::position()",
+      "severity": "high"
+    },
+    {
       "file": "crates/geyserite-core/src/translator/level/block/entity/annotation.rs",
       "line": 170,
       "name": "requires_block_state",
@@ -2557,6 +2728,24 @@
       "stubType": "default_return",
       "returnExpr": "true",
       "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/enchantment/enchantment.rs",
+      "line": 53,
+      "name": "read",
+      "signature": "pub fn read(_context: &RegistryEntryContext) -> Self",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "todo!(\"Enchantment::read requires nbtx NBT types\")",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/enchantment/enchantment.rs",
+      "line": 140,
+      "name": "read_enchantment_components",
+      "signature": "fn read_enchantment_components(_effects: &()) -> HashSet<EnchantmentComponent>",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "todo!(\"read_enchantment_components requires nbtx::CompoundTag\")",
+      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/item/potion_item.rs",
@@ -2740,11 +2929,11 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/loader/potion_mix_registry_loader.rs",
-      "line": 137,
-      "name": "get_mapping",
-      "signature": "fn get_mapping(&self, _item: Item) -> Option<ItemMapping>",
-      "stubType": "default_return",
-      "returnExpr": "None",
+      "line": 25,
+      "name": "load",
+      "signature": "pub fn load() -> HashMap<i32, HashSet<PotionMixData>>",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "todo!(\"Blocked on ItemRegistries::entries()",
       "severity": "high"
     },
     {
@@ -2754,6 +2943,69 @@
       "signature": "fn load(&self, _input: I) -> Option<V>",
       "stubType": "default_return",
       "returnExpr": "None",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
+      "line": 223,
+      "name": "create_custom_block_mapping",
+      "signature": "fn create_custom_block_mapping( &self, _custom_block_data_builder: crate::level::block::GeyserCu",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "todo!(\"Blocked on type alignment between API and core types\")",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
+      "line": 236,
+      "name": "create_custom_block_components_mapping",
+      "signature": "fn create_custom_block_components_mapping( &self, _element: Option<&JsonValue>, _state_key: &str",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "todo!(\"Blocked on type alignment and missing BlockUtils::get_collision\")",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
+      "line": 421,
+      "name": "create_box_component_from_id",
+      "signature": "fn create_box_component_from_id(&self, _java_id: i32) -> BoxComponent",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "todo!(\"Blocked on BlockUtils::get_collision\")",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
+      "line": 428,
+      "name": "create_box_component_with_translation",
+      "signature": "fn create_box_component_with_translation(&self, _java_id: i32, _height_translation: f32) -> BoxC",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "todo!(\"Blocked on BlockUtils::get_collision\")",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
+      "line": 478,
+      "name": "create_extended_box_component",
+      "signature": "fn create_extended_box_component(&self, _java_id: i32) -> Option<BoxComponent>",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "todo!(\"Blocked on BlockUtils::get_collision\")",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
+      "line": 587,
+      "name": "read_item_mappings",
+      "signature": "fn read_item_mappings( &self, _file: &Path, _mappings_root: &JsonValue, _consumer: &mut dyn FnMu",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "todo!(\"MappingsReaderV1::read_item_mappings needs type conversion\")",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
+      "line": 609,
+      "name": "read_item_mapping_entry",
+      "signature": "fn read_item_mapping_entry(&self, _node: &JsonValue) -> Result<Box<dyn geyserite_api::item::cust",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "todo!(\"MappingsReaderV1::read_item_mapping_entry needs CustomItemData trait object\")",
       "severity": "high"
     },
     {
@@ -2776,7 +3028,7 @@
     },
     {
       "file": "crates/geyserite-core/src/command/source.rs",
-      "line": 70,
+      "line": 76,
       "name": "is_console",
       "signature": "fn is_console(&self) -> bool",
       "stubType": "default_return",
@@ -2785,7 +3037,7 @@
     },
     {
       "file": "crates/geyserite-core/src/command/source.rs",
-      "line": 103,
+      "line": 113,
       "name": "is_console",
       "signature": "fn is_console(&self) -> bool",
       "stubType": "default_return",
@@ -2902,7 +3154,7 @@
     },
     {
       "file": "crates/geyserite-core/src/command/defaults/quick_actions.rs",
-      "line": 45,
+      "line": 44,
       "name": "is_bedrock_only",
       "signature": "fn is_bedrock_only(&self) -> bool",
       "stubType": "default_return",
@@ -2911,7 +3163,7 @@
     },
     {
       "file": "crates/geyserite-core/src/command/defaults/quick_actions.rs",
-      "line": 49,
+      "line": 48,
       "name": "is_player_only",
       "signature": "fn is_player_only(&self) -> bool",
       "stubType": "default_return",
@@ -3057,7 +3309,7 @@
       "file": "crates/geyserite-core/src/level/block/cauldron_block.rs",
       "line": 47,
       "name": "create_tag",
-      "signature": "pub fn create_tag( &self, _session: &GeyserSession, position: (i32, i32, i32), _block_state: &Bl",
+      "signature": "pub fn create_tag( &self, _session: &GeyserSession, _position: (i32, i32, i32), _block_state: &B",
       "stubType": "panic_unimplemented",
       "returnExpr": "todo!(\"blocked on nbtx NbtMap type\")",
       "severity": "high"
@@ -3091,7 +3343,7 @@
     },
     {
       "file": "crates/geyserite-core/src/geyser_logger.rs",
-      "line": 183,
+      "line": 190,
       "name": "is_console",
       "signature": "fn is_console(&self) -> bool",
       "stubType": "default_return",
@@ -3100,7 +3352,7 @@
     },
     {
       "file": "crates/geyserite-core/src/geyser_logger.rs",
-      "line": 187,
+      "line": 194,
       "name": "player_uuid",
       "signature": "fn player_uuid(&self) -> Option<Uuid>",
       "stubType": "default_return",
@@ -3109,7 +3361,7 @@
     },
     {
       "file": "crates/geyserite-core/src/geyser_logger.rs",
-      "line": 191,
+      "line": 198,
       "name": "has_permission",
       "signature": "fn has_permission(&self, _permission: &str) -> bool",
       "stubType": "default_return",
