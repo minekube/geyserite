@@ -201,12 +201,15 @@ impl ArrowEntity {
     ///
     /// -1 means no color (normal arrow).
     /// Other values are ARGB color codes that determine the tipped arrow type.
+    ///
+    /// Updated in upstream commit f0815a95a to strip alpha channel before converting.
     pub fn set_potion_effect_color(&self, color: i32) {
         *self.potion_color.write() = color;
 
         // Update metadata with Bedrock's CUSTOM_DISPLAY field
         // This determines which arrow texture/effect to show
-        let tipped_arrow_id = Self::to_tipped_arrow_id(color);
+        // Strip out the alpha channel if it exists before sending to Bedrock (f0815a95a)
+        let tipped_arrow_id = Self::to_tipped_arrow_id(if color == -1 { color } else { color & 0xFFFFFF });
 
         // CUSTOM_DISPLAY metadata (id=39) determines arrow effect appearance
         // 0 = no effect, 1+ = tipped arrow type

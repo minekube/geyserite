@@ -65,24 +65,26 @@ pub enum Potion {
 /// Arrow particle colors (Java RGB values)
 ///
 /// These are the particle colors Java sends for tipped arrows.
+/// Updated in upstream commit f0815a95a from https://minecraft.wiki/w/Effect_colors#Potion_colors
 pub mod arrow_particle_colors {
-    pub const NONE: i32 = 1;
-    pub const NIGHT_VISION: i32 = 2039713;
-    pub const INVISIBILITY: i32 = 8356754;
-    pub const LEAPING: i32 = 2293580;
-    pub const FIRE_RESISTANCE: i32 = 14981690;
-    pub const SWIFTNESS: i32 = 8171462;
-    pub const SLOWNESS: i32 = 5926017;
-    pub const TURTLE_MASTER: i32 = 7691106;
-    pub const WATER_BREATHING: i32 = 3035801;
+    pub const NONE: i32 = 3694022;
+    pub const NIGHT_VISION: i32 = 12779366;
+    pub const INVISIBILITY: i32 = 16185078;
+    pub const LEAPING: i32 = 16646020;
+    pub const FIRE_RESISTANCE: i32 = 16750848;
+    pub const SWIFTNESS: i32 = 3402751;
+    pub const SLOWNESS: i32 = 9154528;
+    pub const TURTLE_MASTER: i32 = 9274086;
+    pub const TURTLE_MASTER_ENHANCED: i32 = 9274854;
+    pub const WATER_BREATHING: i32 = 10017472;
     pub const HEALING: i32 = 16262179;
-    pub const HARMING: i32 = 4393481;
-    pub const POISON: i32 = 5149489;
+    pub const HARMING: i32 = 11101546;
+    pub const POISON: i32 = 8889187;
     pub const REGENERATION: i32 = 13458603;
-    pub const STRENGTH: i32 = 9643043;
+    pub const STRENGTH: i32 = 16762624;
     pub const WEAKNESS: i32 = 4738376;
-    pub const LUCK: i32 = 3381504;
-    pub const SLOW_FALLING: i32 = 16773073;
+    pub const LUCK: i32 = 5882118;
+    pub const SLOW_FALLING: i32 = 15978425;
     pub const WIND_CHARGING: i32 = 12438015;
     pub const WEAVING: i32 = 7891290;
     pub const OOZING: i32 = 10092451;
@@ -161,9 +163,8 @@ impl Potion {
             Potion::FireResistance | Potion::LongFireResistance => FIRE_RESISTANCE,
             Potion::Swiftness | Potion::LongSwiftness | Potion::StrongSwiftness => SWIFTNESS,
             Potion::Slowness | Potion::LongSlowness | Potion::StrongSlowness => SLOWNESS,
-            Potion::TurtleMaster | Potion::LongTurtleMaster | Potion::StrongTurtleMaster => {
-                TURTLE_MASTER
-            }
+            Potion::TurtleMaster | Potion::LongTurtleMaster => TURTLE_MASTER,
+            Potion::StrongTurtleMaster => TURTLE_MASTER_ENHANCED,
             Potion::WaterBreathing | Potion::LongWaterBreathing => WATER_BREATHING,
             Potion::Healing | Potion::StrongHealing => HEALING,
             Potion::Harming | Potion::StrongHarming => HARMING,
