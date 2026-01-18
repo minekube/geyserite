@@ -6,6 +6,7 @@
 pub mod bedrock_dimension;
 pub mod block;
 pub mod chunk;
+pub mod effect_type;
 pub mod firework_color;
 pub mod fluid;
 pub mod game_rule;
@@ -18,6 +19,7 @@ pub mod physics;
 pub mod world_manager;
 
 pub use bedrock_dimension::BedrockDimension;
+pub use effect_type::EffectType;
 pub use block::{
     contains_water, get_slipperiness, get_water_height, get_water_level, is_waterlogged,
     DEFAULT_SLIPPERINESS, WATER_LEVEL_FULL, WATER_LEVEL_MAX, WATER_LEVEL_NONE,
