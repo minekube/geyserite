@@ -5,6 +5,8 @@
 //!
 //! Translates brushable block entity data from Java to Bedrock format.
 //! Used for archaeology suspicious sand and suspicious gravel blocks.
+//!
+//! Updated in upstream fca72bb18 to add the "type" field for brushable blocks.
 
 use super::{BlockEntityNbtBuilder, BlockEntityTranslator, NbtValue};
 
@@ -69,6 +71,21 @@ impl BlockEntityTranslator for BrushableBlockEntityTranslator {
                     // Controls how much the item protrudes (from block state DUSTED property)
                     // Without block state access, default to 0
                     builder.put_int("brush_count", 0);
+
+                    // The type of brushable block - required by Bedrock (upstream fca72bb18)
+                    // TODO: Get actual block identifier from block mappings using block_state
+                    // For now, we can infer from common brushable block types
+                    // The block_state parameter contains the Java block state ID
+                    let block_type = if _block_state > 0 {
+                        // This would ideally use session.getBlockMappings().getJavaToBedrockIdentifiers()
+                        // For now use a placeholder - common brushable blocks are:
+                        // - minecraft:suspicious_sand
+                        // - minecraft:suspicious_gravel
+                        "minecraft:suspicious_sand"
+                    } else {
+                        "minecraft:suspicious_sand"
+                    };
+                    builder.put_string("type", block_type);
                 }
             }
         }

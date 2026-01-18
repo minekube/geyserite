@@ -4,6 +4,8 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/entity/type/living/monster/ShulkerEntity.java
 //!
 //! Shulkers are box-like mobs that hide in blocks and shoot homing projectiles.
+//!
+//! Updated in upstream 9aa51fbf9 to use should_lerp() instead of move overrides.
 
 use super::base::{Entity, EntityBase, EntityFlag, Vec3f};
 use super::golem::GolemEntity;
@@ -169,16 +171,11 @@ impl Entity for ShulkerEntity {
         "minecraft:shulker"
     }
 
-    /// Override to bypass lerping for Shulkers
+    /// Shulkers don't lerp their position
     ///
-    /// Per upstream 192c7551f, shulkers don't lerp their position.
-    fn move_absolute(&self, position: Vec3f, yaw: f32, pitch: f32, head_yaw: f32, on_ground: bool, teleported: bool, _session: &GeyserSession) {
-        self.base().move_absolute_raw(position, yaw, pitch, head_yaw, on_ground, teleported);
-    }
-
-    /// Override to bypass lerping for Shulkers
-    fn move_relative(&self, delta_x: f64, delta_y: f64, delta_z: f64, yaw: f32, pitch: f32, head_yaw: f32, on_ground: bool, _session: &GeyserSession) {
-        self.base().move_relative_raw(delta_x, delta_y, delta_z, yaw, pitch, head_yaw, on_ground);
+    /// Updated in upstream 9aa51fbf9 to use should_lerp() instead of move overrides.
+    fn should_lerp(&self) -> bool {
+        false
     }
 }
 
