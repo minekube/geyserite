@@ -78,7 +78,7 @@ impl SessionAcceptCodeOfConductEvent {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    
 
     #[test]
     fn test_default_skip_saving() {

@@ -32,7 +32,7 @@ impl TeleportCache {
     const RESEND_THRESHOLD: i32 = 20;
 
     /// Creates a new teleport cache with normal type
-    pub fn new(position: Vec3<f32>, pitch: f32, yaw: f32, teleport_confirm_id: i32) -> Self {
+    pub fn new(position: Vec3, pitch: f32, yaw: f32, teleport_confirm_id: i32) -> Self {
         Self {
             position,
             velocity: Vec3::new(0.0, 0.0, 0.0),
@@ -46,8 +46,8 @@ impl TeleportCache {
 
     /// Creates a new teleport cache with full parameters
     pub fn with_velocity(
-        position: Vec3<f32>,
-        velocity: Vec3<f32>,
+        position: Vec3,
+        velocity: Vec3,
         pitch: f32,
         yaw: f32,
         teleport_confirm_id: i32,
@@ -65,7 +65,7 @@ impl TeleportCache {
     }
 
     /// Checks if the given position confirms this teleport
-    pub fn can_confirm(&self, position: Vec3<f32>) -> bool {
+    pub fn can_confirm(&self, position: Vec3) -> bool {
         let distance_x = (self.position.x - position.x).abs();
         let distance_y = (self.position.y - position.y).abs();
         let distance_z = (self.position.z - position.z).abs();
@@ -91,12 +91,12 @@ impl TeleportCache {
     }
 
     /// Gets the position
-    pub fn position(&self) -> Vec3<f32> {
+    pub fn position(&self) -> Vec3 {
         self.position
     }
 
     /// Gets the velocity
-    pub fn velocity(&self) -> Vec3<f32> {
+    pub fn velocity(&self) -> Vec3 {
         self.velocity
     }
 

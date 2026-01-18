@@ -3,7 +3,6 @@
 //! Ported from: org/geysermc/geyser/session/cache/registry/JavaRegistries.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistries.java
 
-use super::{JavaRegistryKey, RegistryEntryData};
 use once_cell::sync::Lazy;
 use std::collections::HashMap;
 

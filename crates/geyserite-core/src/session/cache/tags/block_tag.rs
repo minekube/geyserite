@@ -14,7 +14,7 @@ pub struct BlockTag {
 
 impl BlockTag {
     /// Create a new block tag
-    pub const fn new_static(name: &'static str) -> Self {
+    pub const fn new_static(_name: &'static str) -> Self {
         Self {
             name: String::new(), // Will be replaced at runtime
         }

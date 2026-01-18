@@ -224,7 +224,7 @@ mod tests {
     fn test_max_properties_limit() {
         let mut props = GeyserEntityProperties::new();
         for i in 0..33 {
-            let mut property = PropertyType;
+            let property = PropertyType;
             props.add("test:entity", property);
         }
     }

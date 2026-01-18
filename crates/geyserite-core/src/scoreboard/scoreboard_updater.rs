@@ -5,7 +5,6 @@
 
 use crate::geyser::Geyser;
 use crate::session::GeyserSession;
-use crate::text::GeyserLocale;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::thread;

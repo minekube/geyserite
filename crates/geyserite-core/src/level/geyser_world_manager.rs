@@ -101,18 +101,18 @@ impl GeyserWorldManager {
     /// Gets a boolean gamerule value
     pub fn get_game_rule_bool(&self, _session: &GeyserSession, game_rule: &GameRule) -> bool {
         if let Some(value) = self.gamerule_cache.get(game_rule.java_id()) {
-            value.parse().unwrap_or(game_rule.default_boolean_value())
+            value.parse().unwrap_or(game_rule.default_bool())
         } else {
-            game_rule.default_boolean_value()
+            game_rule.default_bool()
         }
     }
 
     /// Gets an integer gamerule value
     pub fn get_game_rule_int(&self, _session: &GeyserSession, game_rule: &GameRule) -> i32 {
         if let Some(value) = self.gamerule_cache.get(game_rule.java_id()) {
-            value.parse().unwrap_or(game_rule.default_int_value())
+            value.parse().unwrap_or(game_rule.default_int())
         } else {
-            game_rule.default_int_value()
+            game_rule.default_int()
         }
     }
 

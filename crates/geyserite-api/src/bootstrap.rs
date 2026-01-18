@@ -19,5 +19,6 @@ pub trait GeyserBootstrap: Send + Sync {
     /// Gets the Geyser config folder
     fn config_folder(&self) -> std::path::PathBuf;
 
-    // TODO: Add more methods as needed when implementing bootstraps
+    /// Gets a resource from the bootstrap's resources (e.g., embedded files)
+    fn get_resource(&self, name: &str) -> Result<Vec<u8>, String>;
 }

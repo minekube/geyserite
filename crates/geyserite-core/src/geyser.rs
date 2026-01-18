@@ -271,4 +271,17 @@ impl Geyser {
     pub fn pending_microsoft_authentication(&self) -> &Arc<PendingMicrosoftAuthentication> {
         &self.pending_microsoft_authentication
     }
+
+    /// Reload Geyser configuration
+    ///
+    /// Reloads the configuration from disk and applies changes.
+    /// Based on Java's GeyserImpl.reloadGeyser()
+    pub fn reload_geyser(&self) {
+        info!("Reloading Geyser configuration...");
+        // TODO: Implement full reload logic
+        // - Reload config from disk
+        // - Reload registries
+        // - Reload resource packs
+        info!("Geyser configuration reloaded");
+    }
 }

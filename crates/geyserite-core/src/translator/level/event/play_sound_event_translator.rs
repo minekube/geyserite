@@ -5,8 +5,7 @@
 
 use crate::session::GeyserSession;
 use bedrock_protocol_rs::packet::PlaySoundPacket;
-use bedrock_protocol_rs::types::Vec3;
-use geyserite_protocol_java::packets::clientbound::ClientboundLevelEventPacket;
+use bedrock_protocol_rs::types::Vector3f;
 use rand::Rng;
 
 /// Play sound event translator with randomized pitch
@@ -77,33 +76,35 @@ impl PlaySoundEventTranslator {
     }
 
     /// Translates a level event packet to a play sound packet
-    pub fn translate(&self, session: &mut GeyserSession, packet: &ClientboundLevelEventPacket) {
+    pub fn translate(&self, session: &mut GeyserSession, pos_x: i32, pos_y: i32, pos_z: i32) {
         let mut rng = rand::thread_rng();
 
-        let mut play_sound_packet = PlaySoundPacket::new();
-        play_sound_packet.sound = self.name.clone();
-
-        play_sound_packet.position = if !self.relative {
-            session.player_entity().position()
+        let position = if !self.relative {
+            let player_pos = session.player_entity().position();
+            Vector3f::new(player_pos.x as f32, player_pos.y as f32, player_pos.z as f32)
         } else {
-            let pos = packet.position();
-            Vec3 {
-                x: pos.x as f32 + 0.5,
-                y: pos.y as f32 + 0.5,
-                z: pos.z as f32 + 0.5,
-            }
+            Vector3f::new(
+                pos_x as f32 + 0.5,
+                pos_y as f32 + 0.5,
+                pos_z as f32 + 0.5,
+            )
         };
 
-        play_sound_packet.volume = self.volume;
-
         // Replicate Java client randomness
-        play_sound_packet.pitch = if self.pitch_sub {
+        let pitch = if self.pitch_sub {
             (rng.gen::<f32>() - rng.gen::<f32>()) * self.pitch_mul + self.pitch_add
         } else {
             rng.gen::<f32>() * self.pitch_mul + self.pitch_add
         };
 
-        session.send_upstream_packet(play_sound_packet);
+        let play_sound_packet = PlaySoundPacket::new(
+            self.name.clone(),
+            position,
+            self.volume,
+            pitch,
+        );
+
+        session.send_packet(&play_sound_packet);
     }
 }
 

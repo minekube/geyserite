@@ -6,7 +6,7 @@
 //! Translates banner block entity data from Java to Bedrock format.
 //! Handles banner patterns and base colors.
 
-use super::{BlockEntityNbtBuilder, BlockEntityTranslator, NbtValue};
+use super::{BlockEntityNbtBuilder, BlockEntityTranslator};
 use crate::inventory::{convert_banner_patterns_from_nbt, is_ominous_banner_nbt};
 
 /// Translator for banner block entities

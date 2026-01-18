@@ -47,7 +47,7 @@ impl CauldronBlock {
     pub fn create_tag(
         &self,
         _session: &GeyserSession,
-        position: (i32, i32, i32),
+        _position: (i32, i32, i32),
         _block_state: &BlockState,
     ) -> NbtMap {
         // TODO: Implement with actual NbtMap type

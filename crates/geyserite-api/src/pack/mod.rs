@@ -14,7 +14,7 @@ pub mod url_pack_codec;
 pub use exception::*;
 pub use manifest_version::ResourcePackManifestVersion;
 pub use option::*;
-pub use pack_codec::PackCodec;
+pub use pack_codec::{PackCodec, ReadSeek};
 pub use path_pack_codec::PathPackCodec;
 pub use resource_pack::{ResourcePack, ResourcePackBuilder, ResourcePackHeader, ResourcePackManifest};
 pub use url_pack_codec::UrlPackCodec;

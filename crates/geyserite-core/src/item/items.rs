@@ -40,7 +40,7 @@ pub fn get_item(identifier: &str) -> Option<&ItemDefinition> {
 }
 
 /// Register an item (used during initialization)
-pub fn register_item(item: ItemDefinition) {
+pub fn register_item(_item: ItemDefinition) {
     // TODO: Implement proper registration when we have mutable registry
 }
 

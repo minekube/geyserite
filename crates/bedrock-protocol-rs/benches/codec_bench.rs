@@ -1,6 +1,6 @@
 //! Benchmark for codec operations
 
-use criterion::{black_box, criterion_group, criterion_main, Criterion};
+use criterion::{criterion_group, criterion_main, Criterion};
 
 fn codec_benchmark(_c: &mut Criterion) {
     // Placeholder for benchmarks

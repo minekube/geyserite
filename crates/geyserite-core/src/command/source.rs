@@ -10,7 +10,6 @@ use uuid::Uuid;
 
 use crate::session::GeyserSession;
 use crate::text::GeyserLocale;
-use geyserite_api::GeyserConnection;
 
 /// Base trait for any command source
 pub trait CommandSource: Send + Sync {

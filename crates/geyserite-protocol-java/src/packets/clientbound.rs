@@ -6416,7 +6416,7 @@ impl ScoreType {
 }
 
 /// Number format for scoreboard
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum NumberFormat {
     /// No number displayed (blank)
     Blank,

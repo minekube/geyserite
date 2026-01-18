@@ -231,7 +231,7 @@ impl BedrockCodec {
 // Helper functions (simplified)
 // ============================================================================
 
-fn write_var_int(buf: &mut BytesMut, mut value: i32) {
+fn write_var_int(buf: &mut BytesMut, value: i32) {
     let mut unsigned = ((value << 1) ^ (value >> 31)) as u32;
     loop {
         let mut byte = (unsigned & 0x7F) as u8;

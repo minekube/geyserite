@@ -21,7 +21,7 @@ use uuid::Uuid;
 use geyserite_api::{EventBus, GeyserConnection};
 
 use super::cache::{AdvancementsCache, BlockEntityCache, BookEditCache, BossBarCache, BundleCache, ChunkCache, DialogManager, EntityCache, EntityEffectCache, FormCache, ItemFrameCache, LodestoneCache, PistonCache, PreferencesCache, RegistryCache, Scoreboard, SkullCache, StructureBlockCache, TagCache, WaypointCache, WorldBorder, WorldCache};
-use crate::entity::{Entity, SessionPlayerEntity};
+use crate::entity::SessionPlayerEntity;
 use crate::inventory::{Inventory, InventoryHolder, PlayerInventory, RecipeCache};
 use crate::network::{DownstreamSession, UpstreamSession};
 use crate::translator::inventory::{InventoryTranslator, InventoryTranslatorRegistry};
@@ -957,6 +957,18 @@ impl GeyserSession {
             .as_ref()
             .map(|data| data.identity.display_name.clone())
             .unwrap_or_default()
+    }
+
+    /// Get the player's name used on the Java server
+    ///
+    /// This may differ from the Bedrock username if using Floodgate or a different auth mode.
+    /// Based on Java's GeyserSession.playerName()
+    pub fn player_name(&self) -> String {
+        // For now, use the username. In full implementation, this would consider:
+        // - Floodgate prefix
+        // - Auth mode configuration
+        // - Java server authentication results
+        self.username()
     }
 
     /// Check if the session is closed
@@ -3696,6 +3708,25 @@ impl GeyserSession {
                 }
             });
         }
+    }
+
+    /// Send a message to the Bedrock client (player)
+    ///
+    /// Based on Java's GeyserSession.sendMessage() method.
+    pub fn send_message(&self, message: &str) {
+        use bedrock_protocol_rs::packet::{TextPacket, TextType};
+
+        let packet = TextPacket {
+            text_type: TextType::System,
+            needs_translation: false,
+            source_name: String::new(),
+            message: message.to_string(),
+            parameters: Vec::new(),
+            xuid: String::new(),
+            platform_chat_id: String::new(),
+            filtered_message: String::new(),
+        };
+        self.send_packet(&packet);
     }
 
     /// Send a chat message to the Java server

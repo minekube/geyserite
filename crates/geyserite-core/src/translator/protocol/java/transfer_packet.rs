@@ -7,7 +7,7 @@
 //! When the Java server tells the client to transfer to another server,
 //! we either initiate a Bedrock transfer or disconnect the client.
 
-use geyserite_api::{EventBus, GeyserConnection, ServerTransferEvent};
+use geyserite_api::{EventBus, ServerTransferEvent};
 use geyserite_protocol_java::packets::ClientboundTransferPacket;
 
 use crate::geyser::Geyser;

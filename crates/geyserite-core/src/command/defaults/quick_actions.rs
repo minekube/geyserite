@@ -5,7 +5,6 @@
 
 use crate::command::geyser_command::{GeyserCommand, TriState};
 use crate::command::source::GeyserCommandSource;
-use crate::text::GeyserLocale;
 
 /// Quick Actions command - opens the quick actions menu for players
 ///

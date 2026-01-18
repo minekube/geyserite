@@ -52,8 +52,8 @@ impl HorseVehicleComponent {
         &self,
         ctx: &VehicleContext<AbstractHorseEntity>,
         speed: f32,
-        input: Vec3<f32>,
-    ) -> Vec3<f32> {
+        input: Vec3,
+    ) -> Vec3 {
         let player = self.base.vehicle().session().player_entity();
         let jump_leap_strength = player.vehicle_jump_strength();
 

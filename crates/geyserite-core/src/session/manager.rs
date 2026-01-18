@@ -74,6 +74,22 @@ impl SessionManager {
         }
     }
 
+    /// Get the rate limiter multiplier for an address
+    ///
+    /// Returns a higher multiplier for addresses with active sessions,
+    /// allowing them more packets per time period.
+    ///
+    /// Based on Java's `getAddressMultiplier`
+    pub fn get_address_multiplier(&self, address: &IpAddr) -> usize {
+        if let Some(count) = self.connections_per_ip.get(address) {
+            let active_connections = count.load(Ordering::Relaxed);
+            // More connections = higher multiplier (more lenient rate limiting)
+            (active_connections as usize).max(1)
+        } else {
+            1
+        }
+    }
+
     /// Check if an XUID is already pending or connected
     ///
     /// Based on Java's `isXuidAlreadyPending`
@@ -181,6 +197,13 @@ impl SessionManager {
         self.sessions.clear();
         self.sessions_by_xuid.clear();
         self.connections_per_ip.clear();
+    }
+
+    /// Get all connected sessions as an iterable
+    ///
+    /// Returns a reference to the DashMap for iteration
+    pub fn sessions(&self) -> &DashMap<Uuid, Arc<GeyserSession>> {
+        &self.sessions
     }
 
     /// Iterate over all connected sessions (excluding pending)

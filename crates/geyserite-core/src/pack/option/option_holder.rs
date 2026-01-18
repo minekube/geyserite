@@ -120,6 +120,11 @@ impl OptionHolder {
         self.options.values().collect()
     }
 
+    /// Returns the option types registered in this holder
+    pub fn option_types(&self) -> Vec<ResourcePackOptionType> {
+        self.options.keys().copied().collect()
+    }
+
     /// Returns the options of this option holder, with fallbacks to options of default values
     /// if they're not already overridden here
     pub fn immutable_values_with_fallback<'a>(

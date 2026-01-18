@@ -4,7 +4,6 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/SessionDisconnectListener.java
 
 use crate::event::r#type::SessionDisconnectEventImpl;
-use crate::text::GeyserLocale;
 use geyserite_api::util::PlatformType;
 
 // Placeholder types (not exported)

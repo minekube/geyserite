@@ -63,7 +63,7 @@ impl<'a> RegistryEntryContext<'a> {
     ///
     /// Returns "MISSING GEYSER SESSION" if no session is available
     pub fn deserialize_description(&self) -> String {
-        if let Some(session) = self.session {
+        if let Some(_session) = self.session {
             // TODO: Use MessageTranslator::deserialize_description when available
             // For now, return a placeholder
             format!("TODO: deserialize description for {}", self.id())

@@ -28,10 +28,10 @@ impl LocalSession {
     /// * `protocol` - The Minecraft protocol
     /// * `packet_handler_executor` - Executor for packet handling
     pub fn new(
-        target_address: SocketAddr,
+        _target_address: SocketAddr,
         client_ip: String,
-        protocol: MinecraftProtocol,
-        packet_handler_executor: Executor,
+        _protocol: MinecraftProtocol,
+        _packet_handler_executor: Executor,
     ) -> Self {
         // Spoof the remote address with the client's IP
         let spoofed_remote_address: SocketAddr = format!("{}:0", client_ip)
@@ -50,24 +50,24 @@ impl LocalSession {
 
     /// Sets options on the bootstrap
     fn set_options(&self, bootstrap: &mut Bootstrap) {
-        if let Some(allocator) = Self::PREFERRED_DIRECT_BYTE_BUF_ALLOCATOR.get() {
+        if let Some(allocator) = PREFERRED_DIRECT_BYTE_BUF_ALLOCATOR.get() {
             bootstrap.set_option(ChannelOption::Allocator, allocator.clone());
         }
     }
 
     /// Returns the event loop group
     fn get_event_loop_group() -> &'static EventLoopGroup {
-        Self::DEFAULT_EVENT_LOOP_GROUP.get_or_init(|| {
+        DEFAULT_EVENT_LOOP_GROUP.get_or_init(|| {
             let group = EventLoopGroup::new_default(DefaultThreadFactory::new(
                 "LocalSession",
                 true, /* daemon */
             ));
 
             // Register shutdown hook
-            let group_clone = group.clone();
+            let _group_clone = group.clone();
             std::thread::spawn(move || {
                 // Wait for shutdown signal
-                // group_clone.shutdown_gracefully(100ms, 500ms)
+                // _group_clone.shutdown_gracefully(100ms, 500ms)
             });
 
             group
@@ -97,7 +97,7 @@ impl LocalSession {
     ///
     /// At this moment, this should only be called on BungeeCord.
     pub fn create_direct_byte_buf_allocator() {
-        Self::PREFERRED_DIRECT_BYTE_BUF_ALLOCATOR.get_or_init(|| {
+        PREFERRED_DIRECT_BYTE_BUF_ALLOCATOR.get_or_init(|| {
             let allocator = PreferredDirectByteBufAllocator::new();
             allocator.update_allocator(ByteBufAllocator::default());
             allocator
@@ -160,6 +160,15 @@ pub enum ChannelOption {
 
 /// Placeholder for Channel
 pub struct Channel;
+
+impl Channel {
+    /// Attempts to downcast the channel to a specific type
+    pub fn downcast_mut<T>(&mut self) -> Option<&mut T> {
+        // This is a placeholder that always returns None
+        // In a real implementation, this would use Any::downcast_mut
+        None
+    }
+}
 
 /// Placeholder for MinecraftChannelInitializer
 pub struct MinecraftChannelInitializer;

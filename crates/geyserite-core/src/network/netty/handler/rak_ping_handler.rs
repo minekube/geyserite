@@ -38,7 +38,7 @@ impl RakPingHandler {
         let pong_data = self.server.on_query(ctx.channel(), msg.sender());
 
         // Create and send pong response
-        let pong = msg.reply(guid, pong_data.to_byte_buf());
+        let pong = msg.reply(guid, pong_data.as_bytes().to_vec());
         ctx.write_and_flush(pong);
     }
 }
@@ -89,7 +89,7 @@ impl RakPing {
         self.sender
     }
 
-    fn reply(&self, _guid: u64, _data: ByteBuf) -> RakPong {
+    fn reply(&self, _guid: u64, _data: Vec<u8>) -> RakPong {
         RakPong
     }
 }

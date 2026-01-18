@@ -14,10 +14,10 @@ pub struct GeyserCameraPosition {
     player_position_for_audio: bool,
     ease_type: Option<CameraEaseType>,
     ease_seconds: f32,
-    position: Vec3<f32>,
+    position: Vec3,
     rotation_x: i32, // -90 to 90
     rotation_y: i32,
-    facing_position: Option<Vec3<f32>>,
+    facing_position: Option<Vec3>,
 }
 
 impl GeyserCameraPosition {
@@ -28,10 +28,10 @@ impl GeyserCameraPosition {
         player_position_for_audio: bool,
         ease_type: Option<CameraEaseType>,
         ease_seconds: f32,
-        position: Vec3<f32>,
+        position: Vec3,
         rotation_x: i32,
         rotation_y: i32,
-        facing_position: Option<Vec3<f32>>,
+        facing_position: Option<Vec3>,
     ) -> Self {
         Self {
             camera_fade,
@@ -73,7 +73,7 @@ impl CameraPosition for GeyserCameraPosition {
         self.ease_seconds
     }
 
-    fn position(&self) -> Vec3<f32> {
+    fn position(&self) -> Vec3 {
         self.position
     }
 
@@ -85,7 +85,7 @@ impl CameraPosition for GeyserCameraPosition {
         self.rotation_y
     }
 
-    fn facing_position(&self) -> Option<Vec3<f32>> {
+    fn facing_position(&self) -> Option<Vec3> {
         self.facing_position
     }
 }
@@ -98,10 +98,10 @@ pub struct Builder {
     player_position_for_audio: bool,
     ease_type: Option<CameraEaseType>,
     ease_seconds: f32,
-    position: Option<Vec3<f32>>,
+    position: Option<Vec3>,
     rotation_x: i32,
     rotation_y: i32,
-    facing_position: Option<Vec3<f32>>,
+    facing_position: Option<Vec3>,
 }
 
 impl Builder {
@@ -139,7 +139,7 @@ impl Builder {
     }
 
     /// Sets the camera position
-    pub fn position(mut self, position: Vec3<f32>) -> Self {
+    pub fn position(mut self, position: Vec3) -> Self {
         self.position = Some(position);
         self
     }
@@ -160,7 +160,7 @@ impl Builder {
     }
 
     /// Sets the facing position
-    pub fn facing_position(mut self, facing_position: Option<Vec3<f32>>) -> Self {
+    pub fn facing_position(mut self, facing_position: Option<Vec3>) -> Self {
         self.facing_position = facing_position;
         self
     }

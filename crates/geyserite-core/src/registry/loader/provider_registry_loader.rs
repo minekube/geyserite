@@ -25,120 +25,123 @@ impl ProviderRegistryLoader {
         // misc
         providers.insert(
             TypeId::of::<IdentifierBuilder>(),
-            Box::new(|args| {
+            Box::new(|args: &[Arc<dyn Any + Send + Sync>]| {
                 Arc::new(IdentifierImpl::of(
                     args[0].downcast_ref::<String>().unwrap(),
                     args[1].downcast_ref::<String>().unwrap(),
-                ))
+                )) as Arc<dyn Any + Send + Sync>
             }),
         );
 
         // commands
         providers.insert(
             TypeId::of::<CommandBuilder>(),
-            Box::new(|args| {
+            Box::new(|args: &[Arc<dyn Any + Send + Sync>]| {
                 Arc::new(GeyserExtensionCommandBuilder::new(
                     args[0].downcast_ref::<Extension>().unwrap(),
-                ))
+                )) as Arc<dyn Any + Send + Sync>
             }),
         );
 
         // custom blocks
         providers.insert(
             TypeId::of::<CustomBlockComponentsBuilder>(),
-            Box::new(|_| Arc::new(GeyserCustomBlockComponentsBuilder::new()) as Arc<dyn Any + Send + Sync>),
+            Box::new(|_: &[Arc<dyn Any + Send + Sync>]| Arc::new(GeyserCustomBlockComponentsBuilder::new()) as Arc<dyn Any + Send + Sync>),
         );
         providers.insert(
             TypeId::of::<CustomBlockDataBuilder>(),
-            Box::new(|_| Arc::new(GeyserCustomBlockDataBuilder::new()) as Arc<dyn Any + Send + Sync>),
+            Box::new(|_: &[Arc<dyn Any + Send + Sync>]| Arc::new(GeyserCustomBlockDataBuilder::new()) as Arc<dyn Any + Send + Sync>),
         );
         providers.insert(
             TypeId::of::<JavaBlockStateBuilder>(),
-            Box::new(|_| Arc::new(GeyserJavaBlockStateBuilder::new()) as Arc<dyn Any + Send + Sync>),
+            Box::new(|_: &[Arc<dyn Any + Send + Sync>]| Arc::new(GeyserJavaBlockStateBuilder::new()) as Arc<dyn Any + Send + Sync>),
         );
         providers.insert(
             TypeId::of::<NonVanillaCustomBlockDataBuilder>(),
-            Box::new(|_| Arc::new(GeyserNonVanillaCustomBlockDataBuilder::new()) as Arc<dyn Any + Send + Sync>),
+            Box::new(|_: &[Arc<dyn Any + Send + Sync>]| Arc::new(GeyserNonVanillaCustomBlockDataBuilder::new()) as Arc<dyn Any + Send + Sync>),
         );
         providers.insert(
             TypeId::of::<MaterialInstanceBuilder>(),
-            Box::new(|_| Arc::new(GeyserMaterialInstanceBuilder::new()) as Arc<dyn Any + Send + Sync>),
+            Box::new(|_: &[Arc<dyn Any + Send + Sync>]| Arc::new(GeyserMaterialInstanceBuilder::new()) as Arc<dyn Any + Send + Sync>),
         );
         providers.insert(
             TypeId::of::<GeometryComponentBuilder>(),
-            Box::new(|_| Arc::new(GeyserGeometryComponentBuilder::new()) as Arc<dyn Any + Send + Sync>),
+            Box::new(|_: &[Arc<dyn Any + Send + Sync>]| Arc::new(GeyserGeometryComponentBuilder::new()) as Arc<dyn Any + Send + Sync>),
         );
 
         // misc
         providers.insert(
             TypeId::of::<EventRegistrar>(),
-            Box::new(|args| Arc::new(GeyserEventRegistrar::new(args[0].downcast_ref().unwrap()))),
+            Box::new(|args: &[Arc<dyn Any + Send + Sync>]| {
+                // The argument is ignored by GeyserEventRegistrar::new, so we just pass a dummy reference
+                Arc::new(GeyserEventRegistrar::new(args[0].as_ref())) as Arc<dyn Any + Send + Sync>
+            }),
         );
 
         // packs
         providers.insert(
             TypeId::of::<PathPackCodecBuilder>(),
-            Box::new(|args| {
+            Box::new(|args: &[Arc<dyn Any + Send + Sync>]| {
                 Arc::new(GeyserPathPackCodec::new(
                     args[0].downcast_ref::<std::path::PathBuf>().unwrap().clone(),
-                ))
+                )) as Arc<dyn Any + Send + Sync>
             }),
         );
         providers.insert(
             TypeId::of::<UrlPackCodecBuilder>(),
-            Box::new(|args| {
+            Box::new(|args: &[Arc<dyn Any + Send + Sync>]| {
                 Arc::new(GeyserUrlPackCodec::new(
                     args[0].downcast_ref::<String>().unwrap().clone(),
-                ))
+                )) as Arc<dyn Any + Send + Sync>
             }),
         );
         providers.insert(
             TypeId::of::<PriorityOptionBuilder>(),
-            Box::new(|args| {
+            Box::new(|args: &[Arc<dyn Any + Send + Sync>]| {
                 Arc::new(GeyserPriorityOption::new(
                     *args[0].downcast_ref::<i32>().unwrap(),
-                ))
+                )) as Arc<dyn Any + Send + Sync>
             }),
         );
         providers.insert(
             TypeId::of::<SubpackOptionBuilder>(),
-            Box::new(|args| {
+            Box::new(|args: &[Arc<dyn Any + Send + Sync>]| {
                 Arc::new(GeyserSubpackOption::new(
                     args[0].downcast_ref::<String>().unwrap().clone(),
-                ))
+                )) as Arc<dyn Any + Send + Sync>
             }),
         );
         providers.insert(
             TypeId::of::<UrlFallbackOptionBuilder>(),
-            Box::new(|args| {
+            Box::new(|args: &[Arc<dyn Any + Send + Sync>]| {
                 Arc::new(GeyserUrlFallbackOption::new(
                     *args[0].downcast_ref::<bool>().unwrap(),
-                ))
+                )) as Arc<dyn Any + Send + Sync>
             }),
         );
 
         // items
         providers.insert(
             TypeId::of::<CustomItemDataBuilder>(),
-            Box::new(|_| Arc::new(GeyserCustomItemDataBuilder::new()) as Arc<dyn Any + Send + Sync>),
+            Box::new(|_: &[Arc<dyn Any + Send + Sync>]| Arc::new(GeyserCustomItemDataBuilder::new()) as Arc<dyn Any + Send + Sync>),
         );
         providers.insert(
             TypeId::of::<CustomItemOptionsBuilder>(),
-            Box::new(|_| Arc::new(GeyserCustomItemOptionsBuilder::new()) as Arc<dyn Any + Send + Sync>),
+            Box::new(|_: &[Arc<dyn Any + Send + Sync>]| Arc::new(GeyserCustomItemOptionsBuilder::new()) as Arc<dyn Any + Send + Sync>),
         );
         providers.insert(
             TypeId::of::<NonVanillaCustomItemDataBuilder>(),
-            Box::new(|_| Arc::new(GeyserNonVanillaCustomItemDataBuilder::new()) as Arc<dyn Any + Send + Sync>),
+            Box::new(|_: &[Arc<dyn Any + Send + Sync>]| Arc::new(GeyserNonVanillaCustomItemDataBuilder::new()) as Arc<dyn Any + Send + Sync>),
         );
 
         // cameras
         providers.insert(
             TypeId::of::<CameraFadeBuilder>(),
-            Box::new(|_| Arc::new(GeyserCameraFadeBuilder::new()) as Arc<dyn Any + Send + Sync>),
+            Box::new(|_: &[Arc<dyn Any + Send + Sync>]| Arc::new(GeyserCameraFadeBuilder::new()) as Arc<dyn Any + Send + Sync>),
         );
         providers.insert(
             TypeId::of::<CameraPositionBuilder>(),
-            Box::new(|_| Arc::new(GeyserCameraPositionBuilder::new()) as Arc<dyn Any + Send + Sync>),
+            Box::new(|_: &[Arc<dyn Any + Send + Sync>]| Arc::new(GeyserCameraPositionBuilder::new()) as Arc<dyn Any + Send + Sync>),
         );
 
         providers

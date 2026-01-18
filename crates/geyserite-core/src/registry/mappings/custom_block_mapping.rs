@@ -50,8 +50,23 @@ pub struct CustomBlockMapping {
 }
 
 impl CustomBlockMapping {
-    /// Create a new custom block mapping
+    /// Create a new custom block mapping with all parameters
     pub fn new(
+        data: CustomBlockData,
+        states: HashMap<String, CustomBlockStateMapping>,
+        java_identifier: impl Into<String>,
+        override_item: bool,
+    ) -> Self {
+        Self {
+            data,
+            states,
+            java_identifier: java_identifier.into(),
+            override_item,
+        }
+    }
+
+    /// Create a new custom block mapping with just data and identifier
+    pub fn simple(
         data: CustomBlockData,
         java_identifier: impl Into<String>,
     ) -> Self {
@@ -97,7 +112,7 @@ mod tests {
             .build()
             .unwrap();
 
-        let mapping = CustomBlockMapping::new(data, "minecraft:stone")
+        let mapping = CustomBlockMapping::simple(data, "minecraft:stone")
             .with_override_item(true)
             .with_state(
                 "variant=stone",

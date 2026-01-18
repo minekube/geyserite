@@ -124,7 +124,7 @@ pub trait WorldManager: Send + Sync {
     /// * `difficulty` - The difficulty to change to
     fn set_difficulty(&self, session: &mut GeyserSession, difficulty: Difficulty) {
         let command = format!("difficulty {}", difficulty.to_command_string());
-        session.send_command_packet(&command);
+        session.send_command(&command);
     }
 
     /// Returns a list of biome identifiers available on the server

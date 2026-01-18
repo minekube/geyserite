@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use super::{ExtensionDescription, ExtensionEventBus, ExtensionLoader, ExtensionLogger, ExtensionManager};
+use super::{ExtensionDescription, ExtensionEventBus, ExtensionLoader, ExtensionLogger};
 
 /// Represents an extension within Geyser
 ///

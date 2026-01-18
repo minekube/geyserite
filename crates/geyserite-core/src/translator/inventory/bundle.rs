@@ -179,9 +179,9 @@ where
         let contents = cursor.bundle_data()?.contents();
         let weight = calculate_bundle_weight(contents);
         let allowed =
-            capacity_for_item_stack(&weight, &source_item).min(source_item.amount() as usize);
+            capacity_for_item_stack(&weight, &source_item).min((source_item.amount() as usize).try_into().unwrap());
 
-        if count as usize != allowed {
+        if count as i32 != allowed {
             tracing::debug!(
                 "Bundle capacity mismatch: requested {}, allowed {}",
                 count,
@@ -237,9 +237,9 @@ where
         let contents = bundle.bundle_data()?.contents();
         let weight = calculate_bundle_weight(contents);
         let allowed =
-            capacity_for_item_stack(&weight, &source_item).min(source_item.amount() as usize);
+            capacity_for_item_stack(&weight, &source_item).min((source_item.amount() as usize).try_into().unwrap());
 
-        if count as usize != allowed {
+        if count as i32 != allowed {
             tracing::debug!(
                 "Bundle capacity mismatch: requested {}, allowed {}",
                 count,

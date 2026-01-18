@@ -9,7 +9,6 @@
 use bedrock_protocol_rs::packet::DeathInfoPacket;
 use geyserite_protocol_java::packets::clientbound::ClientboundPlayerCombatKillPacket;
 
-use crate::entity::Entity;
 use crate::session::GeyserSession;
 use crate::translator::text::convert_message;
 use crate::translator::PacketTranslator;

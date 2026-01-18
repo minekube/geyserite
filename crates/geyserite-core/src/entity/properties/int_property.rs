@@ -57,7 +57,7 @@ impl IntProperty {
         // Warning for large values (from Java code)
         if min < -1_000_000 || max > 1_000_000 {
             // https://learn.microsoft.com/en-us/minecraft/creator/documents/introductiontoentityproperties?view=minecraft-bedrock-stable#a-note-on-large-integer-entity-property-values
-            if let Some(geyser) = Geyser::try_instance() {
+            if let Some(_geyser) = Geyser::try_instance() {
                 tracing::warn!(
                     "Using int entity properties with min / max values larger than +- 1 million is not recommended! (property: {})",
                     identifier

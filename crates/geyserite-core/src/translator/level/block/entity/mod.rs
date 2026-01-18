@@ -318,7 +318,7 @@ impl dyn BlockEntityTranslator {
     /// The complete Bedrock block entity NBT
     pub fn get_block_entity_tag(
         &self,
-        session: &crate::session::GeyserSession,
+        _session: &crate::session::GeyserSession,
         entity_type: BlockEntityType,
         x: i32,
         y: i32,
@@ -354,8 +354,7 @@ impl dyn BlockEntityTranslator {
 /// # Returns
 /// A builder with id, x, y, z fields set
 pub fn get_constant_bedrock_tag_from_type(entity_type: BlockEntityType, x: i32, y: i32, z: i32) -> BlockEntityNbtBuilder {
-    let bedrock_id = crate::util::block_entity_utils::get_bedrock_block_entity_id(entity_type);
-    get_constant_bedrock_tag(bedrock_id, x, y, z)
+    get_constant_bedrock_tag(entity_type.bedrock_id(), x, y, z)
 }
 
 /// Gets a constant Bedrock block entity tag with base fields

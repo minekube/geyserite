@@ -39,6 +39,11 @@ impl GeyserCustomBlockData {
         GeyserCustomBlockDataBuilder::new()
     }
 
+    /// Create from a builder
+    pub fn from_builder(builder: GeyserCustomBlockDataBuilder) -> Result<Arc<Self>, String> {
+        builder.build()
+    }
+
     pub fn name(&self) -> &str {
         &self.name
     }
@@ -89,6 +94,20 @@ pub struct GeyserCustomBlockDataBuilder {
     components: Option<GeyserCustomBlockComponents>,
     properties: HashMap<String, GeyserCustomBlockProperty>,
     permutations: Vec<CustomBlockPermutation>,
+}
+
+impl std::fmt::Debug for GeyserCustomBlockDataBuilder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GeyserCustomBlockDataBuilder")
+            .field("name", &self.name)
+            .field("included_in_creative_inventory", &self.included_in_creative_inventory)
+            .field("creative_category", &self.creative_category)
+            .field("creative_group", &self.creative_group)
+            .field("components", &self.components.as_ref().map(|_| "<GeyserCustomBlockComponents>"))
+            .field("properties", &self.properties.len())
+            .field("permutations", &self.permutations.len())
+            .finish()
+    }
 }
 
 impl GeyserCustomBlockDataBuilder {

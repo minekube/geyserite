@@ -59,7 +59,7 @@ pub trait GeyserDefineCustomBlocksEvent: Event {
 mod tests {
     use super::*;
     use crate::block::custom::{
-        CustomBlockDataBuilder, JavaBlockStateBuilder, JavaBlockStateImpl,
+        CustomBlockDataBuilder, JavaBlockStateBuilder,
     };
 
     // Mock implementation for testing

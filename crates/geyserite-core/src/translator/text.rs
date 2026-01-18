@@ -6,7 +6,6 @@
 //! Provides utilities for translating and processing chat messages
 //! between Bedrock and Java Edition formats.
 
-use geyserite_api::GeyserConnection;
 use crate::session::GeyserSession;
 use crate::text::MinecraftLocale;
 

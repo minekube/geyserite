@@ -145,19 +145,19 @@ impl BlockBuilder {
     }
 
     /// Add boolean property (placeholder - properties not fully implemented)
-    pub fn boolean_state(mut self, _property: &str) -> Self {
+    pub fn boolean_state(self, _property: &str) -> Self {
         // TODO: Implement property system
         self
     }
 
     /// Add int property (placeholder - properties not fully implemented)
-    pub fn int_state(mut self, _property: &str) -> Self {
+    pub fn int_state(self, _property: &str) -> Self {
         // TODO: Implement property system
         self
     }
 
     /// Add enum property (placeholder - properties not fully implemented)
-    pub fn enum_state(mut self, _property: &str, _values: &[&str]) -> Self {
+    pub fn enum_state(self, _property: &str, _values: &[&str]) -> Self {
         // TODO: Implement property system
         self
     }
@@ -570,6 +570,18 @@ impl BlockState {
     /// Check if this state is for a specific block
     pub fn is_block(&self, block_id: i32) -> bool {
         self.block_id == block_id
+    }
+
+    /// Create a block state from a Java block state ID
+    ///
+    /// This looks up the block state from the registry or creates a default one.
+    pub fn from_java_id(java_id: i32) -> Self {
+        // TODO: Look up from block registry when available
+        Self {
+            block_id: 0,
+            java_id,
+            states: None,
+        }
     }
 }
 

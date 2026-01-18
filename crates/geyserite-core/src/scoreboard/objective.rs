@@ -85,7 +85,7 @@ impl Objective {
         if self.scores.contains_key(&id) {
             return;
         }
-        let reference = ScoreReference::new(&id, score);
+        let reference = ScoreReference::new(id.clone(), score, None, None);
         self.scores.insert(id, reference);
     }
 
@@ -96,7 +96,7 @@ impl Objective {
         score: i32,
     ) {
         if let Some(stored) = self.scores.get_mut(id) {
-            stored.score = score;
+            stored.update_properties(score, None, None);
         } else {
             self.register_score(id, score);
         }

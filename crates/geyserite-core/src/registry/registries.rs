@@ -44,6 +44,10 @@ impl ResourcePackRegistry {
         self.packs.read().unwrap()
     }
 
+    pub fn get_mut(&self) -> std::sync::RwLockWriteGuard<HashMap<Uuid, ResourcePackHolder>> {
+        self.packs.write().unwrap()
+    }
+
     pub fn loaded(&self) -> bool {
         self.loaded.load(Ordering::Acquire)
     }

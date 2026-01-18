@@ -6,7 +6,7 @@
 pub mod custom_skulls;
 
 use serde::{Deserialize, Serialize};
-use geyserite_api::{AuthType, BedrockListener, RemoteServer};
+use geyserite_api::{BedrockListener, RemoteServer};
 use uuid::Uuid;
 
 pub use custom_skulls::GeyserCustomSkullConfiguration;

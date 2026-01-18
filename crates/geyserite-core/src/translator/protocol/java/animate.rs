@@ -6,13 +6,13 @@
 //! Handles entity animation events like arm swings, leaving bed, and critical hits.
 
 use bedrock_protocol_rs::packet::{
-        AnimateAction, AnimateEntityPacket, AnimatePacket, EntityEventPacket, EntityEventType,
-    SpawnParticleEffectPacket, };
-    use bedrock_protocol_rs::types::Vector3f;
+    AnimateAction, AnimateEntityPacket, AnimatePacket, EntityEventPacket, EntityEventType,
+    SpawnParticleEffectPacket,
+};
+use bedrock_protocol_rs::types::Vector3f;
 
 use geyserite_protocol_java::packets::clientbound::{Animation, ClientboundAnimatePacket};
 
-use crate::entity::base::Entity;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 

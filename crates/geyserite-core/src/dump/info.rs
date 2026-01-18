@@ -68,7 +68,7 @@ pub struct RamInfo {
 
 impl Default for RamInfo {
     fn default() -> Self {
-        let rt = std::process::Command::new("java")
+        let _rt = std::process::Command::new("java")
             .arg("-version")
             .output()
             .ok();

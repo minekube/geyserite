@@ -53,12 +53,12 @@ impl SkullBlock {
     /// * `position` - The position of the block (x, y, z)
     pub fn send_block_update_packet(
         &self,
-        session: &mut GeyserSession,
-        state: &BlockState,
+        _session: &mut GeyserSession,
+        _state: &BlockState,
         definition: BlockDefinition,
-        position: (i32, i32, i32),
+        _position: (i32, i32, i32),
     ) -> BlockDefinition {
-        let mut final_definition = definition;
+        let final_definition = definition;
 
         if self.skull_type == SkullType::Player {
             // The changed block was a player skull so check if a custom block was defined

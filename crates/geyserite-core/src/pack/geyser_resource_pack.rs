@@ -164,7 +164,7 @@ mod tests {
     }
 
     impl PackCodec for MockPackCodec {
-        fn sha256(&self) -> &[u8] {
+        fn sha256(&self) -> Vec<u8> {
             &self.sha256
         }
 

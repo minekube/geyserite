@@ -28,3 +28,5 @@ impl GeyserLoadResourcePacksEvent {
         &mut self.resource_packs
     }
 }
+
+impl crate::event::Event for GeyserLoadResourcePacksEvent {}

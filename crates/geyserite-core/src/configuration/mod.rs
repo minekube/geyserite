@@ -12,19 +12,65 @@ pub use geyser_remote_config::{GeyserRemoteConfig, RemoteConfig};
 
 /// Main Geyser configuration struct (stub)
 pub struct GeyserConfiguration {
-    // TODO: Add configuration fields
+    gameplay: GameplayConfiguration,
+    advanced: AdvancedConfiguration,
 }
 
 impl GeyserConfiguration {
     /// Creates a new stub configuration
     pub fn new() -> Self {
-        Self {}
+        Self {
+            gameplay: GameplayConfiguration::default(),
+            advanced: AdvancedConfiguration::default(),
+        }
+    }
+
+    /// Get gameplay configuration
+    pub fn gameplay(&self) -> &GameplayConfiguration {
+        &self.gameplay
+    }
+
+    /// Get advanced configuration
+    pub fn advanced(&self) -> &AdvancedConfiguration {
+        &self.advanced
     }
 }
 
 impl Default for GeyserConfiguration {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// Gameplay configuration options
+#[derive(Debug, Clone, Default)]
+pub struct GameplayConfiguration {
+    enable_integrated_pack: bool,
+}
+
+impl GameplayConfiguration {
+    /// Whether the integrated resource pack is enabled
+    pub fn enable_integrated_pack(&self) -> bool {
+        self.enable_integrated_pack
+    }
+}
+
+/// Advanced configuration options
+#[derive(Debug, Clone, Default)]
+pub struct AdvancedConfiguration {
+    cache_images: i32,
+    resource_pack_urls: Vec<String>,
+}
+
+impl AdvancedConfiguration {
+    /// Get the cache images setting
+    pub fn cache_images(&self) -> i32 {
+        self.cache_images
+    }
+
+    /// Get the resource pack URLs
+    pub fn resource_pack_urls(&self) -> &[String] {
+        &self.resource_pack_urls
     }
 }
 

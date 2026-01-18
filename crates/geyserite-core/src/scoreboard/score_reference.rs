@@ -3,12 +3,11 @@
 //! Ported from: org/geysermc/geyser/scoreboard/ScoreReference.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/scoreboard/ScoreReference.java
 
-use crate::scoreboard::Scoreboard;
-use crate::translator::text::MessageTranslator;
 use geyserite_protocol_java::packets::clientbound::NumberFormat;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// A reference to a score in a scoreboard objective
+#[derive(Debug, Clone)]
 pub struct ScoreReference {
     /// The name of the score owner (player/entity)
     name: String,
@@ -41,7 +40,6 @@ impl ScoreReference {
     /// Note: In Java, displayName is a Component that gets converted to String via MessageTranslator
     /// For simplicity, we accept Option<String> directly
     pub fn new(
-        scoreboard: &Scoreboard,
         name: String,
         score: i32,
         display_name: Option<String>,
@@ -59,7 +57,7 @@ impl ScoreReference {
             last_update: Self::LAST_UPDATE_DEFAULT,
         };
 
-        score_ref.update_properties(scoreboard, score, display_name, number_format);
+        score_ref.update_properties(score, display_name, number_format);
         score_ref.last_update = Self::LAST_UPDATE_DEFAULT;
 
         score_ref
@@ -117,7 +115,6 @@ impl ScoreReference {
     /// Updates all properties of this score reference
     pub fn update_properties(
         &mut self,
-        _scoreboard: &Scoreboard,
         score: i32,
         display_name: Option<String>,
         number_format: Option<NumberFormat>,
@@ -170,16 +167,7 @@ mod tests {
 
     #[test]
     fn test_mark_changed() {
-        use crate::scoreboard::Scoreboard;
-        use crate::session::GeyserSession;
-        use std::sync::Arc;
-
-        // Create a minimal scoreboard for testing
-        // TODO: Use proper GeyserSession when available
-        let session = Arc::new(GeyserSession::new_test());
-        let scoreboard = Scoreboard::new(session);
-
-        let mut score = ScoreReference::new(&scoreboard, "player".to_string(), 10, None, None);
+        let mut score = ScoreReference::new("player".to_string(), 10, None, None);
 
         assert_eq!(score.last_update(), ScoreReference::LAST_UPDATE_DEFAULT);
 
@@ -189,14 +177,7 @@ mod tests {
 
     #[test]
     fn test_is_removed() {
-        use crate::scoreboard::Scoreboard;
-        use crate::session::GeyserSession;
-        use std::sync::Arc;
-
-        let session = Arc::new(GeyserSession::new_test());
-        let scoreboard = Scoreboard::new(session);
-
-        let mut score = ScoreReference::new(&scoreboard, "player".to_string(), 10, None, None);
+        let mut score = ScoreReference::new("player".to_string(), 10, None, None);
 
         assert!(!score.is_removed());
 

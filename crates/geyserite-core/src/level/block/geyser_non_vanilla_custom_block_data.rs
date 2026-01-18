@@ -3,10 +3,9 @@
 //! Ported from: org/geysermc/geyser/level/block/GeyserNonVanillaCustomBlockData.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/block/GeyserNonVanillaCustomBlockData.java
 
-use super::geyser_custom_block_data::GeyserCustomBlockData;
-use geyserite_api::block::custom::component::CustomBlockComponents;
+use std::sync::Arc;
+use super::geyser_custom_block_data::{CreativeCategory, GeyserCustomBlockData};
 use geyserite_api::block::custom::CustomBlockPermutation;
-use geyserite_api::util::CreativeCategory;
 
 /// Non-vanilla custom block data
 ///
@@ -15,7 +14,7 @@ use geyserite_api::util::CreativeCategory;
 #[derive(Debug, Clone)]
 pub struct GeyserNonVanillaCustomBlockData {
     /// Base custom block data
-    base: GeyserCustomBlockData,
+    base: Arc<GeyserCustomBlockData>,
 
     /// Custom namespace for the block
     namespace: String,
@@ -67,12 +66,9 @@ impl GeyserNonVanillaCustomBlockData {
         &self.base
     }
 
-    /// Gets mutable access to the base custom block data
-    ///
-    /// # Returns
-    /// Mutable reference to the base block data
-    pub fn base_mut(&mut self) -> &mut GeyserCustomBlockData {
-        &mut self.base
+    /// Gets access to the Arc wrapping the base data
+    pub fn base_arc(&self) -> &Arc<GeyserCustomBlockData> {
+        &self.base
     }
 }
 

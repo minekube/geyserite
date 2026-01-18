@@ -70,18 +70,19 @@ impl RakConnectionRequestHandler {
         }
 
         if !readable_magic {
-            ctx.fire_channel_read(msg);
+            ctx.fire_channel_read(Message::Datagram(packet));
             return;
         }
 
         let magic_buf = ctx.channel().config().get_option(RakChannelOption::RakUnconnectedMagic);
-        let guid = ctx.channel().config().get_option(RakChannelOption::RakGuid);
+        let guid = ctx.channel().config().get_option_u64(RakChannelOption::RakGuid);
 
         // Check if connection is allowed
-        if !self.server.on_connection_request(packet.sender()) {
-            self.send_connection_banned(ctx, packet.sender(), magic_buf, guid);
+        let sender = packet.sender();
+        if !self.server.on_connection_request(&sender) {
+            self.send_connection_banned(ctx, sender, magic_buf, guid);
         } else {
-            ctx.fire_channel_read(msg);
+            ctx.fire_channel_read(Message::Datagram(packet));
         }
     }
 
@@ -139,6 +140,10 @@ pub struct ChannelConfig;
 impl ChannelConfig {
     fn get_option(&self, _option: RakChannelOption) -> ByteBuf {
         ByteBuf::new()
+    }
+
+    fn get_option_u64(&self, _option: RakChannelOption) -> u64 {
+        0
     }
 }
 

@@ -3,7 +3,7 @@
 //! Ported from: org/geysermc/geyser/api/pack/PackCodec.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/pack/PackCodec.java
 
-use std::io::{Read, Seek};
+use std::io::Read;
 use std::path::PathBuf;
 
 /// Pack codec trait for reading resource packs

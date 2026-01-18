@@ -5,7 +5,6 @@
 //!
 //! Utilities for detecting CPU information.
 
-use std::fs;
 use std::process::Command;
 
 /// Try to get the processor name

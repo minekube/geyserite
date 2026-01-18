@@ -3,7 +3,7 @@
 //! Ported from: org/geysermc/geyser/api/pack/ResourcePack.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/pack/ResourcePack.java
 
-use super::PackCodec;
+use super::{PackCodec, ResourcePackManifestVersion};
 use uuid::Uuid;
 
 /// Represents a resource pack manifest
@@ -18,6 +18,9 @@ pub trait ResourcePackManifest {
 pub trait ResourcePackHeader {
     /// Get the pack UUID
     fn uuid(&self) -> Uuid;
+
+    /// Get the pack version
+    fn version(&self) -> &ResourcePackManifestVersion;
 }
 
 /// Represents a resource pack sent to Bedrock clients

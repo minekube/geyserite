@@ -52,14 +52,13 @@ impl GeyserCommand for ReloadCommand {
 
         // Schedule the reload after a tiny delay to ensure players are kicked
         // FIXME: Without this wait, players don't get kicked - same issue on shutdown
-        let geyser = self.geyser.clone();
-        let scheduled_thread = self.geyser.scheduled_thread();
-        scheduled_thread.schedule(
-            move || {
-                geyser.reload_geyser();
-            },
-            Duration::from_millis(10),
-        );
+        // Note: In the original Java, this uses GeyserImpl.scheduledThread()
+        // We use tokio::spawn with a delay instead
+        tokio::spawn(async {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            // Access global Geyser instance for reload
+            crate::geyser::Geyser::instance().reload_geyser();
+        });
     }
 
     fn name(&self) -> &str {
@@ -81,7 +80,7 @@ impl GeyserCommand for ReloadCommand {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    
 
     #[test]
     fn test_reload_command_creation() {

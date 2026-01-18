@@ -33,4 +33,16 @@ impl WebUtils {
         // TODO: Implement HTTP client functionality
         todo!("WebUtils::post_json requires porting HTTP client code")
     }
+
+    /// Get body as string from a URL (synchronous)
+    pub fn get_body(_url: &str) -> Result<String, String> {
+        // TODO: Implement HTTP client functionality
+        Err("WebUtils::get_body not implemented".to_string())
+    }
+
+    /// Download a remote resource pack
+    pub async fn download_remote_pack(_url: &str, _force: bool) -> Result<std::path::PathBuf, String> {
+        // TODO: Implement remote pack download
+        Err("WebUtils::download_remote_pack not implemented".to_string())
+    }
 }

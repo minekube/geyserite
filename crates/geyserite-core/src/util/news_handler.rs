@@ -8,7 +8,6 @@ use crate::session::GeyserSession;
 use crate::text::GREEN;
 use crate::util::WebUtils;
 use crate::GeyserImpl;
-use serde::Deserialize;
 use serde_json::Value as JsonValue;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -100,7 +99,7 @@ impl NewsHandler {
     /// # Arguments
     /// * `session` - The Geyser session
     /// * `action` - The news item action to handle
-    pub fn handle_news(&self, session: Option<&mut GeyserSession>, action: NewsItemAction) {
+    pub fn handle_news(&self, session: Option<&GeyserSession>, action: NewsItemAction) {
         for news in self.get_active_news_for_action(action) {
             self.handle_news_item(session, &news, action);
         }
@@ -109,7 +108,7 @@ impl NewsHandler {
     /// Handles a single news item
     fn handle_news_item(
         &self,
-        session: Option<&mut GeyserSession>,
+        _session: Option<&GeyserSession>,
         news: &NewsItem,
         action: NewsItemAction,
     ) {
@@ -127,11 +126,10 @@ impl NewsHandler {
                 // TODO: doesn't work, it's called before we know the op level
             }
             NewsItemAction::BroadcastToOperators => {
-                for (_uuid, player) in GeyserImpl::instance().session_manager().sessions() {
+                for entry in GeyserImpl::instance().session_manager().sessions().iter() {
+                    let player = entry.value();
                     if player.op_permission_level() >= 2 {
-                        if let Some(session) = session {
-                            session.send_message(&format!("{}{}", GREEN, news.message));
-                        }
+                        player.send_message(&format!("{}{}", GREEN, news.message));
                     }
                 }
             }
@@ -220,7 +218,7 @@ impl NewsHandlerTask {
         if let Ok(body) = WebUtils::get_body(&url) {
             if let Ok(array) = serde_json::from_str::<Vec<JsonValue>>(&body) {
                 for news_item_element in array {
-                    if let Ok(news_item) = NewsItem::read_item(&news_item_element) {
+                    if let Ok(_news_item) = NewsItem::read_item(&news_item_element) {
                         // Process news item
                     }
                 }

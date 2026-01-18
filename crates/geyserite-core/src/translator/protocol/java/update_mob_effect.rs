@@ -10,7 +10,6 @@ use bedrock_protocol_rs::packet::{MobEffectEvent, MobEffectPacket};
 use geyserite_protocol_java::data::Effect;
 use geyserite_protocol_java::packets::clientbound::ClientboundUpdateMobEffectPacket;
 
-use crate::entity::base::Entity;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 

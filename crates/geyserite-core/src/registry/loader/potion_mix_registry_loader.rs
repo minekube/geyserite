@@ -3,9 +3,7 @@
 //! Ported from: org/geysermc/geyser/registry/loader/PotionMixRegistryLoader.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/loader/PotionMixRegistryLoader.java
 
-use crate::inventory::Potion;
-use crate::item::{Item, Items};
-use crate::registry::Registries;
+use crate::item::Item;
 use crate::registry::ItemMapping;
 use crate::registry::types::ItemMappings;
 use std::collections::{HashMap, HashSet};
@@ -112,12 +110,13 @@ impl PotionMixRegistryLoader {
     /// # Panics
     /// Panics if the item mapping is not found
     fn get_non_null(mappings: &ItemMappings, java_item: Item) -> ItemMapping {
+        let java_id = java_item.java_id().unwrap_or(-1);
         mappings
-            .get_mapping(java_item)
+            .get_by_java_id(java_id)
             .unwrap_or_else(|| {
                 panic!(
                     "No item entry exists for java identifier: {}",
-                    java_item.java_identifier()
+                    java_item.java_identifier
                 )
             })
             .clone()

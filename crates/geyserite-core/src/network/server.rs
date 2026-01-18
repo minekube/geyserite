@@ -180,15 +180,33 @@ impl GeyserServer {
         info!("Accept loop stopped");
     }
 
+    /// Handle a query/ping request and return the MOTD data
+    ///
+    /// Based on GeyserServer.onQuery() in Java
+    pub fn on_query<C, A>(&self, _channel: C, _address: A) -> String {
+        // TODO: Implement proper query response with MOTD, player count, etc.
+        // For now, return a basic MOTD
+        format!(
+            "MCPE;{};{};{};{};{};{};{};Survival",
+            "Geyser",          // MOTD 1
+            486,               // Protocol version
+            "1.20.0",          // Version name
+            0,                 // Online players
+            100,               // Max players
+            1,                 // Server unique ID
+            "Geyser"           // MOTD 2
+        )
+    }
+
     /// Check if a connection request should be accepted
     ///
     /// Based on GeyserServer.onConnectionRequest() in Java:
     /// - Checks IP whitelist for proxy protocol
     /// - Fires ConnectionRequestEvent
     /// - Logs connection attempt
-    fn on_connection_request(&self, address: &SocketAddr) -> bool {
+    pub fn on_connection_request(&self, address: &SocketAddr) -> bool {
         use geyserite_api::EventBus;
-        use crate::event::{Cancellable, ConnectionRequestEvent};
+        use crate::event::ConnectionRequestEvent;
         use crate::geyser::Geyser;
         use crate::util::cidr::matches_any;
 

@@ -3,8 +3,10 @@
 //! Ported from: org/geysermc/geyser/platform/standalone/GeyserStandaloneLogger.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneLogger.java
 
-use geyserite_core::command::GeyserCommandSource;
+use geyserite_core::command::{CommandSource, GeyserCommandSource};
 use geyserite_core::GeyserLogger;
+use geyserite_core::session::GeyserSession;
+use std::sync::Arc;
 use tracing::{debug, error, info, warn};
 
 /// Logger implementation for standalone Geyser
@@ -68,9 +70,9 @@ impl GeyserLogger for GeyserStandaloneLogger {
     }
 }
 
-impl GeyserCommandSource for GeyserStandaloneLogger {
-    fn name(&self) -> &str {
-        "CONSOLE"
+impl CommandSource for GeyserStandaloneLogger {
+    fn name(&self) -> String {
+        "CONSOLE".to_string()
     }
 
     fn send_message(&self, message: &str) {
@@ -81,14 +83,21 @@ impl GeyserCommandSource for GeyserStandaloneLogger {
         true
     }
 
-    fn locale(&self) -> &str {
+    fn locale(&self) -> String {
         // Console uses default locale (en_us)
-        "en_us"
+        "en_us".to_string()
     }
 
     fn has_permission(&self, _permission: &str) -> bool {
         // Console has all permissions
         true
+    }
+}
+
+impl GeyserCommandSource for GeyserStandaloneLogger {
+    fn connection(&self) -> Option<Arc<GeyserSession>> {
+        // Console has no connection
+        None
     }
 }
 

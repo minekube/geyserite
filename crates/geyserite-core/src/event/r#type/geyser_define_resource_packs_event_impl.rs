@@ -5,8 +5,8 @@
 
 use crate::pack::{GeyserResourcePack, ResourcePackHolder};
 use crate::util::{GeyserIntegratedPackUtil, INTEGRATED_PACK_UUID};
-use geyserite_api::pack::option::ResourcePackOption;
 use geyserite_api::pack::{ResourcePack, ResourcePackException, ResourcePackExceptionCause, ResourcePackOptionType};
+use geyserite_api::pack::option::ResourcePackOption;
 use std::collections::HashMap;
 use uuid::Uuid;
 
@@ -22,13 +22,19 @@ impl GeyserDefineResourcePacksEventImpl {
     /// * `pack_map` - Map of pack UUIDs to pack holders
     pub fn new(pack_map: HashMap<Uuid, ResourcePackHolder>) -> Self {
         let mut event = Self { packs: pack_map };
-        GeyserIntegratedPackUtil::register_geyser_pack(&mut event);
+        <Self as GeyserIntegratedPackUtil>::register_geyser_pack(&mut event);
         event
     }
 
     /// Returns the packs map
+    /// Returns the packs map
     pub fn packs(&self) -> &HashMap<Uuid, ResourcePackHolder> {
         &self.packs
+    }
+
+    /// Consumes the event and returns the packs map
+    pub fn into_packs(self) -> HashMap<Uuid, ResourcePackHolder> {
+        self.packs
     }
 
     /// Returns all registered resource packs
@@ -83,26 +89,38 @@ impl GeyserDefineResourcePacksEventImpl {
             .get_mut(&uuid)
             .ok_or_else(|| ResourcePackException::new(ResourcePackExceptionCause::PackNotFound))?;
 
-        self.attempt_register_options(holder, Some(options))
+        // Get pack reference first to avoid borrow conflict
+        let pack: &dyn ResourcePack = holder.pack();
+        // Validate options against the pack
+        for option in options {
+            option.validate(pack)?;
+        }
+        // Then add them
+        for option in options {
+            holder.option_holder_mut().put(option.option_type(), ());
+        }
+        Ok(())
     }
 
-    /// Returns all options for a pack
+    /// Returns all option types for a pack
     ///
     /// # Arguments
     /// * `uuid` - The UUID of the pack
     ///
     /// # Returns
-    /// Collection of options
+    /// Collection of option types that are registered for this pack
     ///
     /// # Errors
     /// Returns an error if the pack is not found
-    pub fn options(&self, uuid: Uuid) -> Result<Vec<&dyn ResourcePackOption>, ResourcePackException> {
+    pub fn option_types(&self, uuid: Uuid) -> Result<Vec<ResourcePackOptionType>, ResourcePackException> {
         let pack_holder = self
             .packs
             .get(&uuid)
             .ok_or_else(|| ResourcePackException::new(ResourcePackExceptionCause::PackNotFound))?;
 
-        Ok(pack_holder.option_holder().immutable_values())
+        // The OptionHolder stores only whether options are set, not the actual option values
+        // Return the types of options that are registered
+        Ok(pack_holder.option_holder().option_types())
     }
 
     /// Checks if a pack has a specific option type registered
@@ -169,3 +187,4 @@ impl GeyserIntegratedPackUtil for GeyserDefineResourcePacksEventImpl {
             .contains_key(&INTEGRATED_PACK_UUID)
     }
 }
+impl geyserite_api::event::Event for GeyserDefineResourcePacksEventImpl {}

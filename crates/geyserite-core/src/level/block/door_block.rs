@@ -45,9 +45,9 @@ impl DoorBlock {
     /// * `position` - The position of the block (x, y, z)
     pub fn update_block(
         &self,
-        session: &mut GeyserSession,
-        state: &BlockState,
-        position: (i32, i32, i32),
+        _session: &mut GeyserSession,
+        _state: &BlockState,
+        _position: (i32, i32, i32),
     ) {
         // TODO: Port full door update logic
         // Needed to check whether we must force the client to update the door state.

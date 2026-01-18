@@ -205,7 +205,7 @@ impl CustomItemOptions {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    
 
     #[test]
     fn test_custom_item_translator_exists() {

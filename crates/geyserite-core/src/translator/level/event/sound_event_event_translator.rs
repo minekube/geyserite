@@ -5,15 +5,13 @@
 
 use crate::session::GeyserSession;
 use bedrock_protocol_rs::packet::LevelSoundEventPacket;
-use bedrock_protocol_rs::types::enums::SoundEvent;
-use bedrock_protocol_rs::types::Vec3;
-use geyserite_protocol_java::packets::clientbound::ClientboundLevelEventPacket;
+use bedrock_protocol_rs::types::Vector3f;
 
-/// Sound event translator using Bedrock SoundEvent enum
+/// Sound event translator using Bedrock sound event IDs
 #[derive(Debug, Clone)]
 pub struct SoundEventEventTranslator {
-    /// The Bedrock sound event
-    sound_event: SoundEvent,
+    /// The Bedrock sound event ID
+    sound_event: u32,
     /// Sound identifier string
     identifier: String,
     /// Extra data for the sound
@@ -22,7 +20,7 @@ pub struct SoundEventEventTranslator {
 
 impl SoundEventEventTranslator {
     /// Creates a new sound event translator
-    pub fn new(sound_event: SoundEvent, identifier: String, extra_data: i32) -> Self {
+    pub fn new(sound_event: u32, identifier: String, extra_data: i32) -> Self {
         Self {
             sound_event,
             identifier,
@@ -31,7 +29,7 @@ impl SoundEventEventTranslator {
     }
 
     /// Gets the sound event
-    pub fn sound_event(&self) -> SoundEvent {
+    pub fn sound_event(&self) -> u32 {
         self.sound_event
     }
 
@@ -45,40 +43,38 @@ impl SoundEventEventTranslator {
         self.extra_data
     }
 
-    /// Translates a level event packet to a level sound event packet
-    pub fn translate(&self, session: &mut GeyserSession, packet: &ClientboundLevelEventPacket) {
-        let mut level_sound_event = LevelSoundEventPacket::new();
-        level_sound_event.sound = self.sound_event;
-        level_sound_event.identifier = self.identifier.clone();
-        level_sound_event.extra_data = self.extra_data;
-        level_sound_event.relative_volume_disabled = packet.is_broadcast();
+    /// Translates a level event with position to a level sound event packet
+    pub fn translate(&self, session: &mut GeyserSession, pos_x: i32, pos_y: i32, pos_z: i32, is_broadcast: bool) {
+        let position = Vector3f::new(
+            pos_x as f32 + 0.5,
+            pos_y as f32 + 0.5,
+            pos_z as f32 + 0.5,
+        );
 
-        let pos = packet.position();
-        level_sound_event.position = Vec3 {
-            x: pos.x as f32 + 0.5,
-            y: pos.y as f32 + 0.5,
-            z: pos.z as f32 + 0.5,
-        };
-
+        let mut level_sound_event = LevelSoundEventPacket::new(self.sound_event, position)
+            .with_identifier(self.identifier.clone())
+            .with_extra_data(self.extra_data);
+        level_sound_event.relative_volume_disabled = is_broadcast;
         level_sound_event.baby_sound = false;
 
-        session.send_upstream_packet(level_sound_event);
+        session.send_packet(&level_sound_event);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bedrock_protocol_rs::packet::level_sound_event::sound_events;
 
     #[test]
     fn test_translator_creation() {
         let translator = SoundEventEventTranslator::new(
-            SoundEvent::Break,
+            sound_events::BREAK,
             "minecraft:stone".to_string(),
             0,
         );
 
-        assert_eq!(translator.sound_event(), SoundEvent::Break);
+        assert_eq!(translator.sound_event(), sound_events::BREAK);
         assert_eq!(translator.identifier(), "minecraft:stone");
         assert_eq!(translator.extra_data(), 0);
     }

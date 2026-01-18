@@ -167,6 +167,16 @@ impl SessionPlayerEntity {
         &self.base
     }
 
+    /// Get the entity position (convenience method)
+    pub fn position(&self) -> Vec3f {
+        self.base.position()
+    }
+
+    /// Get the Java entity ID (convenience method)
+    pub fn entity_id(&self) -> i32 {
+        self.base.entity_id()
+    }
+
     // Health methods
 
     /// Get current health

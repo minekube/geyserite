@@ -60,6 +60,22 @@ pub enum Face {
     East,
 }
 
+impl std::str::FromStr for Face {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.to_uppercase().as_str() {
+            "DOWN" => Ok(Face::Down),
+            "UP" => Ok(Face::Up),
+            "NORTH" => Ok(Face::North),
+            "SOUTH" => Ok(Face::South),
+            "WEST" => Ok(Face::West),
+            "EAST" => Ok(Face::East),
+            _ => Err(format!("Invalid face: {}", s)),
+        }
+    }
+}
+
 /// Type alias for compatibility
 pub type PlacementConditionsFace = Face;
 

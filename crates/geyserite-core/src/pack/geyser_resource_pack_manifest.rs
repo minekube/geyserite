@@ -55,6 +55,10 @@ pub struct Header {
     /// Minimum supported Minecraft version
     #[serde(rename = "min_engine_version")]
     pub minimum_supported_minecraft_version: Version,
+
+    /// Cached API version (computed from version field)
+    #[serde(skip)]
+    pub api_version: std::sync::OnceLock<geyserite_api::pack::ResourcePackManifestVersion>,
 }
 
 /// Manifest module section
@@ -167,6 +171,16 @@ where
 impl ResourcePackHeader for Header {
     fn uuid(&self) -> Uuid {
         self.uuid
+    }
+
+    fn version(&self) -> &geyserite_api::pack::ResourcePackManifestVersion {
+        self.api_version.get_or_init(|| {
+            geyserite_api::pack::ResourcePackManifestVersion::new(
+                self.version.major as u32,
+                self.version.minor as u32,
+                self.version.patch as u32,
+            )
+        })
     }
 }
 

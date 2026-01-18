@@ -4,9 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/WebUtils.java
 
 use std::collections::HashMap;
-use std::io::{Read, Write};
 use std::path::PathBuf;
-use std::time::Duration;
 
 /// Default connection timeout in seconds
 pub const DEFAULT_CONNECT_TIMEOUT: u64 = 10;

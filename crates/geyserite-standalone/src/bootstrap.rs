@@ -69,4 +69,11 @@ impl GeyserBootstrap for StandaloneBootstrap {
             .map(|p| p.to_path_buf())
             .unwrap_or_else(|| PathBuf::from("."))
     }
+
+    fn get_resource(&self, name: &str) -> Result<Vec<u8>, String> {
+        // Standalone mode reads resources from the filesystem relative to data folder
+        let resource_path = self.config_folder().join("resources").join(name);
+        std::fs::read(&resource_path)
+            .map_err(|e| format!("Failed to read resource '{}': {}", name, e))
+    }
 }

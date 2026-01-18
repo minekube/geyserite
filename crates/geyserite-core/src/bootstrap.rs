@@ -51,4 +51,7 @@ pub trait GeyserBootstrap: Send + Sync {
     fn is_debug_mode(&self) -> bool {
         self.config().debug_mode
     }
+
+    /// Gets a resource from the bootstrap's resources (e.g., embedded files)
+    fn get_resource(&self, name: &str) -> Result<Vec<u8>, String>;
 }

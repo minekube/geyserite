@@ -15,18 +15,23 @@ impl<T: Read + Seek> ReadSeek for T {}
 ///
 /// Ported from: org/geysermc/geyser/api/pack/PackCodec.java
 /// Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/pack/PackCodec.java
-pub trait PackCodec {
+pub trait PackCodec: Send + Sync {
     /// Gets the SHA256 hash of the resource pack
-    fn sha256(&self) -> &[u8];
+    fn sha256(&self) -> Vec<u8>;
 
     /// Gets the resource pack file size in bytes
     fn size(&self) -> u64;
 
     /// Serializes the codec into a readable and seekable byte stream
-    fn serialize(&self) -> std::io::Result<Box<dyn ReadSeek + Send>>;
+    fn serialize(&self) -> std::io::Result<Box<dyn ReadSeek>>;
 
     /// Returns true if this is a URL-based codec
     fn is_url_codec(&self) -> bool {
         false
+    }
+
+    /// Try to downcast this to a PathPackCodec
+    fn as_path_codec(&self) -> Option<&dyn super::PathPackCodec> {
+        None
     }
 }

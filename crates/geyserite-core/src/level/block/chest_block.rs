@@ -42,9 +42,9 @@ impl ChestBlock {
     /// * `position` - The position of the block (x, y, z)
     pub fn update_block(
         &self,
-        session: &mut GeyserSession,
+        _session: &mut GeyserSession,
         state: &BlockState,
-        position: (i32, i32, i32),
+        _position: (i32, i32, i32),
     ) {
         // Call base update_block (no-op for now until Block trait system is complete)
         // super.updateBlock(session, state, position);

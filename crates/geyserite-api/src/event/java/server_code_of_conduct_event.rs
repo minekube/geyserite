@@ -78,7 +78,7 @@ impl ServerCodeOfConductEvent {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    
 
     #[test]
     fn test_default_has_accepted() {

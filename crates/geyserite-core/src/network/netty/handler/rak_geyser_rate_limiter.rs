@@ -3,7 +3,6 @@
 //! Ported from: org/geysermc/geyser/network/netty/handler/RakGeyserRateLimiter.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/netty/handler/RakGeyserRateLimiter.java
 
-use crate::session::SessionManager;
 use crate::GeyserImpl;
 use std::net::IpAddr;
 
@@ -11,7 +10,7 @@ use std::net::IpAddr;
 ///
 /// Multiplies the max packet count by the address multiplier from SessionManager.
 pub struct RakGeyserRateLimiter {
-    session_manager: SessionManager,
+    // Note: We don't store SessionManager; we access it via GeyserImpl when needed
 }
 
 impl RakGeyserRateLimiter {
@@ -21,11 +20,9 @@ impl RakGeyserRateLimiter {
     /// Creates a new rate limiter
     ///
     /// # Arguments
-    /// * `channel` - The RakNet server channel
-    pub fn new(channel: &RakServerChannel) -> Self {
-        Self {
-            session_manager: GeyserImpl::instance().session_manager().clone(),
-        }
+    /// * `_channel` - The RakNet server channel
+    pub fn new(_channel: &RakServerChannel) -> Self {
+        Self {}
     }
 
     /// Gets the maximum packet count for an address
@@ -39,7 +36,9 @@ impl RakGeyserRateLimiter {
     /// The maximum packet count
     pub fn get_address_max_packet_count(&self, address: IpAddr) -> usize {
         let base_count = self.get_base_max_packet_count();
-        let multiplier = self.session_manager.get_address_multiplier(address);
+        let multiplier = GeyserImpl::instance()
+            .session_manager()
+            .get_address_multiplier(&address);
         base_count * multiplier
     }
 

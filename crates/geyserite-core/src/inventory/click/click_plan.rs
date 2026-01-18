@@ -3,7 +3,6 @@
 //! Ported from: org/geysermc/geyser/inventory/click/ClickPlan.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/click/ClickPlan.java
 
-use std::collections::VecDeque;
 use crate::inventory::GeyserItemStack;
 use crate::inventory::SlotType;
 
@@ -157,7 +156,7 @@ impl ContainerAction {
 /// Ported from: BundleInventoryTranslator.calculateBundleWeight
 pub fn calculate_bundle_weight(_contents: &[GeyserItemStack]) -> crate::util::fraction::Fraction {
     // TODO: Implement actual bundle weight calculation
-    crate::util::fraction::Fraction::zero()
+    crate::util::fraction::Fraction::ZERO
 }
 
 /// Get capacity for item stack

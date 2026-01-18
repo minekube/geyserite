@@ -3,7 +3,6 @@
 //! Ported from: org/geysermc/geyser/registry/populator/PacketRegistryPopulator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/populator/PacketRegistryPopulator.java
 
-use crate::registry::Registries;
 
 /// Populates the packet translator registries
 ///

@@ -5,7 +5,6 @@
 
 use crate::command::CommandSource;
 use crate::connection::GeyserConnection;
-use crate::event::EventBus;
 use crate::network::{BedrockListener, RemoteServer};
 use crate::util::{MinecraftVersion, PlatformType};
 use std::path::PathBuf;

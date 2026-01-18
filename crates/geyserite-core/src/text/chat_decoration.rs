@@ -100,7 +100,7 @@ impl ChatDecoration {
         if let Some(chat_decoration) = decoration.as_any().downcast_ref::<ChatDecoration>() {
             return chat_decoration.deserialized_style().clone();
         }
-        MessageTranslator::get_style_from_nbt_map(decoration.style())
+        MessageTranslator::get_style_from_nbt_map(Some(decoration.style()))
     }
 }
 

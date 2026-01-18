@@ -7,7 +7,7 @@
 // use crate::inventory::item::bedrock_enchantment::BedrockEnchantment;
 use crate::item::enchantment_component::EnchantmentComponent;
 use crate::item::Item;  // Fixed: use re-exported Item from item module
-use crate::session::cache::registry::{JavaRegistries, RegistryEntryContext};
+use crate::session::cache::registry::RegistryEntryContext;
 use crate::session::cache::tags::GeyserHolderSet;
 // TODO: nbtx::NbtTag doesn't exist - check correct type from nbtx crate
 // use nbtx::NbtTag;
@@ -191,7 +191,7 @@ mod tests {
 
     #[test]
     fn test_read_enchantment_components() {
-        let mut compound = nbtx::CompoundTag::new();
+        let mut compound = crate::translator::protocol::java::MetadataType::new();
         compound.insert("minecraft:prevent_armor_change".to_string(), NbtTag::Byte(1));
 
         let components = Enchantment::read_enchantment_components(&compound);
@@ -201,7 +201,7 @@ mod tests {
 
     #[test]
     fn test_read_empty_components() {
-        let compound = nbtx::CompoundTag::new();
+        let compound = crate::translator::protocol::java::MetadataType::new();
         let components = Enchantment::read_enchantment_components(&compound);
         assert!(components.is_empty());
     }

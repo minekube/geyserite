@@ -40,6 +40,6 @@ pub fn get_block(identifier: &str) -> Option<&BlockDefinition> {
 }
 
 /// Register a block (used during initialization)
-pub fn register_block(block: BlockDefinition) {
+pub fn register_block(_block: BlockDefinition) {
     // TODO: Implement proper registration when we have mutable registry
 }

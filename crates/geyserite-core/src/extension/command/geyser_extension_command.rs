@@ -4,7 +4,6 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/extension/command/GeyserExtensionCommand.java
 
 use crate::command::{CommandInfo, geyser_command::TriState};
-use crate::session::GeyserSession;
 
 /// Base class for extension commands
 pub struct GeyserExtensionCommand {

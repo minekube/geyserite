@@ -4,13 +4,13 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/GeyserIntegratedPackUtil.java
 
 use crate::event::r#type::GeyserDefineResourcePacksEventImpl;
-use crate::pack::{GeyserResourcePack, ResourcePackHolder};
+use crate::pack::GeyserResourcePack;
 use crate::registry::loader::ResourcePackLoader;
 use crate::GeyserImpl;
 use geyserite_api::pack::option::PriorityOption;
 use geyserite_api::pack::{
-    PackCodec, PathPackCodec, ResourcePack, ResourcePackException, ResourcePackExceptionCause,
-    ResourcePackManifestVersion, UrlPackCodec,
+    PackCodec, ResourcePack, ResourcePackException, ResourcePackExceptionCause,
+    ResourcePackManifestVersion,
 };
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
@@ -88,8 +88,21 @@ pub trait GeyserIntegratedPackUtil {
         }
 
         // Load the pack
-        let integrated = ResourcePackLoader::read_pack(&Self::pack_path()).build();
-        INTEGRATED_PACK_VERSION.get_or_init(|| Arc::new(integrated.manifest().header().version().clone()));
+        let integrated = match ResourcePackLoader::read_pack(&Self::pack_path()) {
+            Ok(pack) => pack,
+            Err(e) => {
+                GeyserImpl::instance()
+                    .logger()
+                    .error(&format!("Could not load Geyser integrated resource pack: {}", e));
+                PACK_ENABLED.get_or_init(|| false);
+                return;
+            }
+        };
+        // Access version via the trait implementation on Header
+        let header = &integrated.manifest().header;
+        INTEGRATED_PACK_VERSION.get_or_init(|| {
+            Arc::new(geyserite_api::pack::ResourcePackHeader::version(header).clone())
+        });
 
         // Register the pack
         let low_priority = PriorityOption::new(PriorityOption::LOW).unwrap();
@@ -136,7 +149,7 @@ pub trait GeyserIntegratedPackUtil {
 
         if duplicate.codec().is_url_codec() {
             if let Some(integrated_version) = INTEGRATED_PACK_VERSION.get() {
-                if version == **integrated_version {
+                if *version == **integrated_version {
                     GeyserImpl::instance()
                         .logger()
                         .debug(&format!(
@@ -199,7 +212,7 @@ pub trait GeyserIntegratedPackUtil {
             }
             return format!("(found in: {})", path_codec.path().display());
         }
-        format!("(registered with codec: {:?})", codec)
+        "(registered with unknown codec)".to_string()
     }
 
     /// Unregisters the integrated pack

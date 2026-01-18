@@ -4,7 +4,6 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/item/StoredItemMappings.java
 
 use crate::item::Items;
-use crate::item::Item;
 use crate::registry::ItemMapping;
 use std::collections::HashMap;
 
@@ -27,41 +26,41 @@ impl StoredItemMappings {
     /// Creates a new stored item mappings instance
     ///
     /// # Arguments
-    /// * `item_mappings` - Map from Item to ItemMapping
+    /// * `item_mappings` - Map from item identifier to ItemMapping
     ///
     /// # Panics
     /// Panics if any required item is missing from the mappings
-    pub fn new(item_mappings: &HashMap<Item, ItemMapping>) -> Self {
+    pub fn new(item_mappings: &HashMap<String, ItemMapping>) -> Self {
         Self {
-            barrier: Self::load(item_mappings, Items::BARRIER),
-            compass: Self::load(item_mappings, Items::COMPASS),
-            glass_bottle: Self::load(item_mappings, Items::GLASS_BOTTLE),
-            milk_bucket: Self::load(item_mappings, Items::MILK_BUCKET),
-            powder_snow_bucket: Self::load(item_mappings, Items::POWDER_SNOW_BUCKET),
-            totem: Self::load(item_mappings, Items::TOTEM_OF_UNDYING),
-            upgrade_template: Self::load(item_mappings, Items::NETHERITE_UPGRADE_SMITHING_TEMPLATE),
-            wheat: Self::load(item_mappings, Items::WHEAT),
-            writable_book: Self::load(item_mappings, Items::WRITABLE_BOOK),
-            written_book: Self::load(item_mappings, Items::WRITTEN_BOOK),
+            barrier: Self::load(item_mappings, &Items::BARRIER.identifier),
+            compass: Self::load(item_mappings, &Items::COMPASS.identifier),
+            glass_bottle: Self::load(item_mappings, &Items::GLASS_BOTTLE.identifier),
+            milk_bucket: Self::load(item_mappings, &Items::MILK_BUCKET.identifier),
+            powder_snow_bucket: Self::load(item_mappings, &Items::POWDER_SNOW_BUCKET.identifier),
+            totem: Self::load(item_mappings, &Items::TOTEM_OF_UNDYING.identifier),
+            upgrade_template: Self::load(item_mappings, &Items::NETHERITE_UPGRADE_SMITHING_TEMPLATE.identifier),
+            wheat: Self::load(item_mappings, &Items::WHEAT.identifier),
+            writable_book: Self::load(item_mappings, &Items::WRITABLE_BOOK.identifier),
+            written_book: Self::load(item_mappings, &Items::WRITTEN_BOOK.identifier),
         }
     }
 
     /// Loads an item mapping from the map
     ///
     /// # Arguments
-    /// * `item_mappings` - Map from Item to ItemMapping
-    /// * `item` - The item to load
+    /// * `item_mappings` - Map from item identifier to ItemMapping
+    /// * `identifier` - The item identifier to load
     ///
     /// # Returns
     /// The item mapping
     ///
     /// # Panics
     /// Panics if the item is not found in the mappings
-    fn load(item_mappings: &HashMap<Item, ItemMapping>, item: Item) -> ItemMapping {
+    fn load(item_mappings: &HashMap<String, ItemMapping>, identifier: &str) -> ItemMapping {
         item_mappings
-            .get(&item)
+            .get(identifier)
             .cloned()
-            .unwrap_or_else(|| panic!("Could not find item {}", &item.java_identifier))
+            .unwrap_or_else(|| panic!("Could not find item {}", identifier))
     }
 
     /// Returns the barrier item mapping

@@ -54,7 +54,6 @@ impl PacketTranslator<CommandRequestPacket> for BedrockCommandRequestTranslator 
 /// requiring an Arc<GeyserSession>.
 fn run_geyser_command(registry: &CommandRegistry, session: &GeyserSession, command: &str) {
     use crate::text::GeyserLocale;
-    use geyserite_api::GeyserConnection;
 
     // Parse the command
     let parts: Vec<&str> = command.split_whitespace().collect();
@@ -114,7 +113,6 @@ impl<'a> crate::command::source::CommandSource for SessionCommandSource<'a> {
     }
 
     fn send_message(&self, message: &str) {
-        use geyserite_api::GeyserConnection;
         self.session.send_message(message);
     }
 

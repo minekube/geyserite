@@ -7,7 +7,7 @@ use geyserite_api::util::Identifier;
 use std::fmt;
 use std::sync::Arc;
 
-use super::{JavaRegistry, JavaRegistryProvider, RegistryEntryData};
+use super::{JavaRegistry, RegistryEntryData};
 
 /// Defines a Java registry, which can be hardcoded or data-driven.
 ///
