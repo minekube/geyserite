@@ -541,12 +541,13 @@ pub struct GeyserSession {
     /// Based on Java's `private final DialogManager dialogManager = new DialogManager(this);`
     dialog_manager: RwLock<DialogManager>,
 
-    // ==================== Keep Alive Cache ====================
-    /// A cache of IDs from ClientboundKeepAlivePackets that have been sent to the Bedrock client,
-    /// but haven't been returned to the server yet.
-    /// Based on Java's `private final Queue<Long> keepAliveCache = new ConcurrentLinkedQueue<>();`
+    // ==================== Latency Ping Cache ====================
+    /// A cache of callbacks from ClientboundKeepAlivePackets or ClientboundPingPackets
+    /// that have been sent to the Bedrock client, but haven't been returned to the server.
+    /// Based on Java's `private final Queue<Runnable> latencyPingCache = new ConcurrentLinkedQueue<>();`
+    /// (Changed from Queue<Long> to Queue<Runnable> in upstream commit 531221321)
     /// Only used if forward_player_ping config is enabled.
-    keep_alive_cache: RwLock<std::collections::VecDeque<i64>>,
+    latency_ping_cache: RwLock<std::collections::VecDeque<Box<dyn FnOnce() + Send + Sync>>>,
 
     // ==================== Waypoint System ====================
     /// Waypoint cache for tracked waypoint markers
@@ -717,7 +718,7 @@ impl GeyserSession {
             using_experimental_minecart_logic: AtomicBool::new(false),
             cookies: RwLock::new(HashMap::new()),
             dialog_manager: RwLock::new(DialogManager::new()),
-            keep_alive_cache: RwLock::new(std::collections::VecDeque::new()),
+            latency_ping_cache: RwLock::new(std::collections::VecDeque::new()),
             waypoint_cache: RwLock::new(WaypointCache::new()),
             dimension: RwLock::new("minecraft:overworld".to_string()),
             world_name: RwLock::new(String::new()),
@@ -4961,25 +4962,63 @@ impl GeyserSession {
         self.dialog_manager.write().open_dialog(dialog);
     }
 
-    /// Add a keep alive ID to the cache
+    /// Send a network stack latency packet to the Bedrock client with a callback
     ///
-    /// Based on Java's `getKeepAliveCache().add()` method.
-    /// Called when forwarding a keep alive to the Bedrock client.
-    pub fn add_keep_alive(&self, id: i64) {
-        self.keep_alive_cache.write().push_back(id);
+    /// Based on Java's `sendNetworkLatencyStackPacket(long timestamp, boolean ensureEventLoop, Runnable runnable)`
+    /// Added in upstream commit 531221321.
+    ///
+    /// This is used for both keep alive and ping packets. The callback is stored in the
+    /// latency_ping_cache and executed when the client responds with a NetworkStackLatencyPacket.
+    ///
+    /// # Arguments
+    /// * `timestamp` - The timestamp to send (also used as a unique identifier)
+    /// * `ensure_event_loop` - If true, the callback is wrapped to ensure it runs in the event loop
+    /// * `callback` - The callback to execute when the client responds
+    pub fn send_network_latency_stack_packet<F>(&self, timestamp: i64, ensure_event_loop: bool, callback: F)
+    where
+        F: FnOnce() + Send + Sync + 'static,
+    {
+        use bedrock_protocol_rs::packet::NetworkStackLatencyPacket;
+
+        // Add the callback to the queue
+        if ensure_event_loop {
+            // Wrap callback to ensure it runs via schedule_in_event_loop
+            // We use a minimal delay to just ensure it runs in the Tokio context
+            let session = self.get_arc();
+            let cb = move || {
+                if let Some(sess) = session {
+                    sess.schedule_in_event_loop(std::time::Duration::ZERO, move |_| {
+                        callback();
+                    });
+                } else {
+                    // Fallback: run directly if no session arc
+                    callback();
+                }
+            };
+            self.latency_ping_cache.write().push_back(Box::new(cb));
+        } else {
+            self.latency_ping_cache.write().push_back(Box::new(callback));
+        }
+
+        // Send the latency packet to Bedrock client
+        let latency_packet = NetworkStackLatencyPacket {
+            timestamp,
+            needs_response: true,
+        };
+        self.send_packet(&latency_packet);
     }
 
-    /// Poll the next keep alive ID from the cache
+    /// Poll the next latency ping callback from the cache
     ///
-    /// Based on Java's `getKeepAliveCache().poll()` method.
+    /// Based on Java's `getLatencyPingCache().poll()` method.
     /// Returns None if the cache is empty.
-    pub fn poll_keep_alive(&self) -> Option<i64> {
-        self.keep_alive_cache.write().pop_front()
+    pub fn poll_latency_ping(&self) -> Option<Box<dyn FnOnce() + Send + Sync>> {
+        self.latency_ping_cache.write().pop_front()
     }
 
-    /// Check if the keep alive cache is empty
-    pub fn keep_alive_cache_is_empty(&self) -> bool {
-        self.keep_alive_cache.read().is_empty()
+    /// Check if the latency ping cache is empty
+    pub fn latency_ping_cache_is_empty(&self) -> bool {
+        self.latency_ping_cache.read().is_empty()
     }
 
     /// Close the current dialog

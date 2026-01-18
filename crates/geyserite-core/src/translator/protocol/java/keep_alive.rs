@@ -3,10 +3,8 @@
 //! Ported from: org/geysermc/geyser/translator/protocol/java/JavaKeepAliveTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaKeepAliveTranslator.java
 //!
-//! Handles keep alive packets from the Java server by forwarding them
-//! to the Bedrock client as NetworkStackLatencyPacket for ping measurement.
-
-use bedrock_protocol_rs::packet::NetworkStackLatencyPacket;
+//! Used to forward the keep alive packet to the client in order to get back a reliable ping.
+//! Updated in upstream commit 531221321 to use callback-based approach.
 
 use geyserite_protocol_java::packets::clientbound::ClientboundKeepAlivePacket;
 
@@ -15,50 +13,34 @@ use crate::translator::PacketTranslator;
 
 /// Translates Java keep alive packets
 ///
-/// The keep alive ID is forwarded to the Bedrock client as a
-/// NetworkStackLatencyPacket timestamp. When the client responds,
-/// we can measure the round-trip latency and respond to the Java server.
+/// When ping forwarding is enabled, sends a NetworkStackLatencyPacket to the
+/// Bedrock client with a callback that responds to the Java server when
+/// the client replies.
 pub struct JavaKeepAliveTranslator;
 
 impl PacketTranslator<ClientboundKeepAlivePacket> for JavaKeepAliveTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundKeepAlivePacket) {
         // Check if ping forwarding is enabled in config
         if !session.forward_player_ping() {
-            // Just respond to the server immediately without forwarding to Bedrock
-            session.send_keep_alive_response(packet.id);
             return;
         }
 
-        // Store the keep alive ID in cache for when client responds
-        session.add_keep_alive(packet.id);
-
-        let mut timestamp = packet.id;
-
-        // Handle edge case for Long.MIN_VALUE (no absolute value representation)
-        if timestamp == i64::MIN {
-            timestamp = i64::MAX;
-        } else {
-            timestamp = timestamp.abs();
-        }
-
-        // Bedrock will overflow on timestamps that are too large
-        // Keep leftmost digits for easier debugging
-        while timestamp > 10_000_000_000 {
-            timestamp /= 10;
-        }
-
-        let latency_packet = NetworkStackLatencyPacket {
-            timestamp,
-            needs_response: true,
-        };
+        let java_id = packet.id;
 
         tracing::debug!(
-            "Forwarding keep alive to Bedrock (id: {}, timestamp: {})",
-            packet.id,
-            timestamp
+            "Forwarding keep alive to Bedrock (id: {})",
+            java_id
         );
 
-        // Send immediately for accurate latency measurement
-        session.send_packet(&latency_packet);
+        // Clone session for the callback
+        let session_for_callback = session.get_arc();
+
+        // ClientboundKeepAlivePackets are async, hence we won't add additional delay
+        // ensuring it's sent in the event loop would add
+        session.send_network_latency_stack_packet(java_id, false, move || {
+            if let Some(sess) = session_for_callback {
+                sess.send_keep_alive_response(java_id);
+            }
+        });
     }
 }
