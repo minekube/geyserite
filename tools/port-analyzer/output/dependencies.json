@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-18T21:20:31.799Z",
+  "generated": "2026-01-18T21:26:23.280Z",
   "stats": {
     "totalFiles": 633,
-    "ported": 627,
+    "ported": 628,
     "readyToPort": 0,
-    "blocked": 6
+    "blocked": 5
   },
   "readyToPort": [],
   "blocked": [
@@ -25,12 +25,6 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/BoostableVehicleComponent.java",
       "unportedDeps": [],
       "priority": 2
-    },
-    {
-      "javaFile": "AbstractWindChargeEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/AbstractWindChargeEntity.java",
-      "unportedDeps": [],
-      "priority": 1
     },
     {
       "javaFile": "BoatVehicleComponent",
@@ -283,37 +277,6 @@
       ],
       "readyToPort": false,
       "priority": 2
-    },
-    {
-      "javaFile": "AbstractWindChargeEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/AbstractWindChargeEntity.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/entity/EntityDefinition.java",
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
-          "upstream": "CloudburstMC/math",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/entity/EntityDefinitions.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
-          "upstream": "CloudburstMC/math",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": false
-        }
-      ],
-      "readyToPort": false,
-      "priority": 1
     },
     {
       "javaFile": "BoatVehicleComponent",
@@ -14300,6 +14263,30 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/metadata/type/ByteEntityMetadata.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/entity/EntityDefinitions.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "AbstractWindChargeEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/AbstractWindChargeEntity.java",
+      "ported": true,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/entity/EntityDefinition.java",
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
+          "upstream": "CloudburstMC/math",
+          "rustCrate": "bedrock-protocol-rs",
           "ported": false
         }
       ],

@@ -11,6 +11,7 @@ pub use entity_data::*;
 pub use enums::*;
 pub use varint::*;
 pub use vector::*;
+pub use vector::trig_math;
 
 use std::convert::Infallible;
 use thiserror::Error;

@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-18T21:20:31.796Z",
+  "generated": "2026-01-18T21:26:23.276Z",
   "stats": {
-    "total": 1010,
-    "todos": 231,
+    "total": 998,
+    "todos": 226,
     "skips": 26,
-    "placeholders": 206,
+    "placeholders": 204,
     "incomplete": 3,
-    "underscoreArgs": 544,
-    "highSeverity": 256,
-    "mediumSeverity": 752,
+    "underscoreArgs": 539,
+    "highSeverity": 251,
+    "mediumSeverity": 745,
     "lowSeverity": 2
   },
   "items": [
@@ -4667,102 +4667,6 @@
       "content": "TODO: Add real tests once dependencies are ported",
       "category": "todo",
       "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/item/item_mappings.rs",
-      "line": 1,
-      "type": "doc",
-      "content": "Item mappings stub",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/item/item_mappings.rs",
-      "line": 3,
-      "type": "doc",
-      "content": "TODO: Port from: org/geysermc/geyser/translator/item/ItemMappings.java",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/item/item_mappings.rs",
-      "line": 6,
-      "type": "doc",
-      "content": "Item mappings between Java and Bedrock editions (stub)",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/item/item_mappings.rs",
-      "line": 22,
-      "type": "line",
-      "content": "TODO: Implement item mapping logic",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/item/item_mappings.rs",
-      "line": 28,
-      "type": "line",
-      "content": "TODO: Implement item mapping logic",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/item/item_mappings.rs",
-      "line": 34,
-      "type": "line",
-      "content": "TODO: Return actual ItemMapping",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/item/item_mappings.rs",
-      "line": 45,
-      "type": "line",
-      "content": "TODO: Implement proper item ID checking",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/item/item_mappings.rs",
-      "line": 21,
-      "type": "line",
-      "content": "Unused parameter _java_id in function map_java_item - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/item/item_mappings.rs",
-      "line": 27,
-      "type": "line",
-      "content": "Unused parameter _bedrock_id in function map_bedrock_item - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/item/item_mappings.rs",
-      "line": 33,
-      "type": "line",
-      "content": "Unused parameter _java_id in function get_mapping - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/item/item_mappings.rs",
-      "line": 39,
-      "type": "line",
-      "content": "Unused parameter _bedrock_runtime_id in function get_java_id - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/item/item_mappings.rs",
-      "line": 44,
-      "type": "line",
-      "content": "Unused parameter _java_id in function is_totem_of_undying - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/translator/inventory/stonecutter.rs",

@@ -1,12 +1,12 @@
 {
-  "generated": "2026-01-18T21:20:31.803Z",
+  "generated": "2026-01-18T21:26:23.284Z",
   "stats": {
-    "total": 381,
+    "total": 377,
     "emptyBodies": 0,
     "defaultReturns": 342,
-    "panicUnimplemented": 39,
+    "panicUnimplemented": 35,
     "singleLineTrivial": 0,
-    "highSeverity": 61,
+    "highSeverity": 57,
     "mediumSeverity": 48,
     "lowSeverity": 272
   },
@@ -2647,42 +2647,6 @@
       "stubType": "default_return",
       "returnExpr": "false",
       "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/item/item_mappings.rs",
-      "line": 21,
-      "name": "map_java_item",
-      "signature": "pub fn map_java_item(&self, _java_id: i32) -> Option<i32>",
-      "stubType": "panic_unimplemented",
-      "returnExpr": "todo!(\"ItemMappings::map_java_item requires porting mapping data\")",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/item/item_mappings.rs",
-      "line": 27,
-      "name": "map_bedrock_item",
-      "signature": "pub fn map_bedrock_item(&self, _bedrock_id: i32) -> Option<i32>",
-      "stubType": "panic_unimplemented",
-      "returnExpr": "todo!(\"ItemMappings::map_bedrock_item requires porting mapping data\")",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/item/item_mappings.rs",
-      "line": 33,
-      "name": "get_mapping",
-      "signature": "pub fn get_mapping(&self, _java_id: i32) -> Option<()>",
-      "stubType": "panic_unimplemented",
-      "returnExpr": "todo!(\"ItemMappings::get_mapping requires ItemMapping type\")",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/item/item_mappings.rs",
-      "line": 39,
-      "name": "get_java_id",
-      "signature": "pub fn get_java_id(&self, _bedrock_runtime_id: i32) -> Option<i32>",
-      "stubType": "panic_unimplemented",
-      "returnExpr": "todo!(\"ItemMappings::get_java_id requires porting mapping data\")",
-      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/translator/inventory/base.rs",

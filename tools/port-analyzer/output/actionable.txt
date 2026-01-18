@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-18T21:20:31.793Z
+Generated: 2026-01-18T21:26:23.274Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     1010
-  - TODOs/FIXMEs:     231
+Total actionable:     998
+  - TODOs/FIXMEs:     226
   - Skips:            26
-  - Placeholders:     206
+  - Placeholders:     204
   - Incomplete:       3
-  - Unused args (_):  544
+  - Unused args (_):  539
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            256
-  🟡 Medium:          752
+  🔴 High:            251
+  🟡 Medium:          745
   🟢 Low:             2
 
 ================================================================================
-🔴 HIGH SEVERITY (256 items)
+🔴 HIGH SEVERITY (251 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -542,13 +542,6 @@ all_potion_mixes
    L 135 [TODO      ] TODO: Replace with actual types from geyserite-protocol-java and bedrock-protocol-rs
    L 213 [TODO      ] TODO: Add real tests once dependencies are ported
 
-📁 crates/geyserite-core/src/translator/item/item_mappings.rs
-   L   3 [TODO      ] TODO: Port from: org/geysermc/geyser/translator/item/ItemMappings.java
-   L  22 [TODO      ] TODO: Implement item mapping logic
-   L  28 [TODO      ] TODO: Implement item mapping logic
-   L  34 [TODO      ] TODO: Return actual ItemMapping
-   L  45 [TODO      ] TODO: Implement proper item ID checking
-
 📁 crates/geyserite-core/src/translator/level/block/entity/brushable.rs
    L  76 [TODO      ] TODO: Get actual block identifier from block mappings using block_state
    L  77 [PLACEHOLDER] For now, we can infer from common brushable block types
@@ -601,7 +594,7 @@ all_potion_mixes
    L  65 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (752 items)
+🟡 MEDIUM SEVERITY (745 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -1705,15 +1698,6 @@ all_potion_mixes
    L 176 [PLACEHOLDER] Placeholder for JavaItem
    L 185 [PLACEHOLDER] Placeholder for CustomItemOptions
    L 212 [PLACEHOLDER] Placeholder test
-
-📁 crates/geyserite-core/src/translator/item/item_mappings.rs
-   L   1 [PLACEHOLDER] Item mappings stub
-   L   6 [PLACEHOLDER] Item mappings between Java and Bedrock editions (stub)
-   L  21 [UNUSED_ARG] Unused parameter _java_id in function map_java_item - may indicate missing port
-   L  27 [UNUSED_ARG] Unused parameter _bedrock_id in function map_bedrock_item - may indicate missing port
-   L  33 [UNUSED_ARG] Unused parameter _java_id in function get_mapping - may indicate missing port
-   L  39 [UNUSED_ARG] Unused parameter _bedrock_runtime_id in function get_java_id - may indicate missing port
-   L  44 [UNUSED_ARG] Unused parameter _java_id in function is_totem_of_undying - may indicate missing port
 
 📁 crates/geyserite-core/src/translator/level/block/entity/brushable.rs
    L  81 [PLACEHOLDER] For now use a placeholder - common brushable blocks are:

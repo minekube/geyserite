@@ -1,6 +1,13 @@
 //! Vector types for Bedrock protocol
 //!
-//! Ported from: org/cloudburstmc/math/vector/*.java
+//! Ported from:
+//! - org/cloudburstmc/math/vector/Vector2f.java
+//! - org/cloudburstmc/math/vector/Vector2i.java
+//! - org/cloudburstmc/math/vector/Vector3f.java
+//! - org/cloudburstmc/math/vector/Vector3i.java
+//! - org/cloudburstmc/math/vector/Vector3d.java
+//! - org/cloudburstmc/math/TrigMath.java
+//!
 //! Link: https://github.com/CloudburstMC/math
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
@@ -292,5 +299,151 @@ impl Vector2i {
             x: buf.get_i32_le(),
             y: buf.get_i32_le(),
         })
+    }
+}
+
+/// Trigonometric math utilities
+///
+/// Mirrors the CloudburstMC TrigMath utility class.
+/// Most functions delegate to Rust's std f32/f64 methods.
+pub mod trig_math {
+    use std::f64::consts::PI;
+
+    /// Degrees to radians conversion factor
+    pub const DEG_TO_RAD: f64 = PI / 180.0;
+
+    /// Radians to degrees conversion factor
+    pub const RAD_TO_DEG: f64 = 180.0 / PI;
+
+    /// Convert degrees to radians
+    #[inline]
+    pub fn to_radians(degrees: f64) -> f64 {
+        degrees * DEG_TO_RAD
+    }
+
+    /// Convert radians to degrees
+    #[inline]
+    pub fn to_degrees(radians: f64) -> f64 {
+        radians * RAD_TO_DEG
+    }
+
+    /// Compute the arc tangent of y/x (f32 version)
+    #[inline]
+    pub fn atan2_f32(y: f32, x: f32) -> f32 {
+        y.atan2(x)
+    }
+
+    /// Compute the arc tangent of y/x (f64 version)
+    #[inline]
+    pub fn atan2(y: f64, x: f64) -> f64 {
+        y.atan2(x)
+    }
+
+    /// Compute the sine (f32 version)
+    #[inline]
+    pub fn sin_f32(angle: f32) -> f32 {
+        angle.sin()
+    }
+
+    /// Compute the sine (f64 version)
+    #[inline]
+    pub fn sin(angle: f64) -> f64 {
+        angle.sin()
+    }
+
+    /// Compute the cosine (f32 version)
+    #[inline]
+    pub fn cos_f32(angle: f32) -> f32 {
+        angle.cos()
+    }
+
+    /// Compute the cosine (f64 version)
+    #[inline]
+    pub fn cos(angle: f64) -> f64 {
+        angle.cos()
+    }
+
+    /// Compute the tangent (f32 version)
+    #[inline]
+    pub fn tan_f32(angle: f32) -> f32 {
+        angle.tan()
+    }
+
+    /// Compute the tangent (f64 version)
+    #[inline]
+    pub fn tan(angle: f64) -> f64 {
+        angle.tan()
+    }
+
+    /// Compute the arc sine (f64 version)
+    #[inline]
+    pub fn asin(value: f64) -> f64 {
+        value.asin()
+    }
+
+    /// Compute the arc cosine (f64 version)
+    #[inline]
+    pub fn acos(value: f64) -> f64 {
+        value.acos()
+    }
+
+    /// Compute the square root (f32 version)
+    #[inline]
+    pub fn sqrt_f32(value: f32) -> f32 {
+        value.sqrt()
+    }
+
+    /// Compute the square root (f64 version)
+    #[inline]
+    pub fn sqrt(value: f64) -> f64 {
+        value.sqrt()
+    }
+
+    /// Floor a value (f32 version)
+    #[inline]
+    pub fn floor_f32(value: f32) -> f32 {
+        value.floor()
+    }
+
+    /// Floor a value (f64 version)
+    #[inline]
+    pub fn floor(value: f64) -> f64 {
+        value.floor()
+    }
+
+    /// Ceil a value (f32 version)
+    #[inline]
+    pub fn ceil_f32(value: f32) -> f32 {
+        value.ceil()
+    }
+
+    /// Ceil a value (f64 version)
+    #[inline]
+    pub fn ceil(value: f64) -> f64 {
+        value.ceil()
+    }
+
+    /// Round a value (f32 version)
+    #[inline]
+    pub fn round_f32(value: f32) -> f32 {
+        value.round()
+    }
+
+    /// Round a value (f64 version)
+    #[inline]
+    pub fn round(value: f64) -> f64 {
+        value.round()
+    }
+
+    /// Absolute value (f32 version)
+    #[inline]
+    pub fn abs_f32(value: f32) -> f32 {
+        value.abs()
+    }
+
+    /// Absolute value (f64 version)
+    #[inline]
+    pub fn abs(value: f64) -> f64 {
+        value.abs()
     }
 }

@@ -1,14 +1,14 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-18T21:20:31.797Z
+Generated: 2026-01-18T21:26:23.278Z
 
 SUMMARY:
 ----------------------------------------
-Files missing headers:    1
-Unimplemented macros:     40
+Files missing headers:    0
+Unimplemented macros:     36
   - unimplemented!():     18
-  - todo!():              22
+  - todo!():              18
   - panic!("not impl"):   0
 
 Translator Progress:
@@ -18,20 +18,11 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    633
-  - With Rust port ref:   627 (99%)
-  - No Rust port found:   6
+  - With Rust port ref:   628 (99%)
+  - No Rust port found:   5
 
 ================================================================================
-📋 FILES MISSING "Ported from:" HEADERS (1)
-================================================================================
-
-Per CLAUDE.md, every ported file should have a header like:
-  //! Ported from: org/geysermc/geyser/path/to/File.java
-
-  ❌ crates/geyserite-core/src/translator/item/item_mappings.rs
-
-================================================================================
-🚧 UNIMPLEMENTED MACROS (40)
+🚧 UNIMPLEMENTED MACROS (36)
 ================================================================================
 
 Code-level markers indicating incomplete implementation:
@@ -89,12 +80,6 @@ Code-level markers indicating incomplete implementation:
 
 📁 crates/geyserite-core/src/translator/item/custom_item_translator.rs
    L 172 todo          (no message)
-
-📁 crates/geyserite-core/src/translator/item/item_mappings.rs
-   L  23 todo          ItemMappings::map_java_item requires porting mapping data
-   L  29 todo          ItemMappings::map_bedrock_item requires porting mapping data
-   L  35 todo          ItemMappings::get_mapping requires ItemMapping type
-   L  40 todo          ItemMappings::get_java_id requires porting mapping data
 
 📁 crates/geyserite-core/src/translator/level/event/sound_level_event_translator.rs
    L  40 todo          SoundLevelEventTranslator::translate blocked on ClientboundLevelEventPacket::position() and GeyserSession::send_upstream_packet()
@@ -274,10 +259,8 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (6):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (5):
 ----------------------------------------
-  📁 core/src/main/java/org/geysermc/geyser/entity/type/
-     - AbstractWindChargeEntity.java
   📁 core/src/main/java/org/geysermc/geyser/entity/vehicle/
      - BoatVehicleComponent.java
      - BoostableVehicleComponent.java
@@ -286,7 +269,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/
      - BelownameDisplaySlot.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (627):
+✅ JAVA FILES WITH RUST PORT REFERENCE (628):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -295,6 +278,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   AbstractMerchantEntity.java → crates/geyserite-core/src/entity/villager.rs
   AbstractNautilusEntity.java → crates/geyserite-core/src/entity/type/living/animal/nautilus/abstract_nautilus_entity.rs
   AbstractSkeletonEntity.java → crates/geyserite-core/src/entity/skeleton.rs
+  AbstractWindChargeEntity.java → crates/geyserite-core/src/entity/projectile_entities.rs
   AdvancedTooltipsCommand.java → crates/geyserite-core/src/command/defaults/advanced_tooltips.rs
   AdvancementsCache.java → crates/geyserite-core/src/session/cache/advancements.rs
   AdvancementsCommand.java → crates/geyserite-core/src/command/defaults/advancements.rs
