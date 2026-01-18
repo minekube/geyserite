@@ -12,11 +12,15 @@ use geyserite_protocol_java::packets::clientbound::ClientboundPlayerInfoRemovePa
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
+use crate::util::player_list_utils::batch_send_player_list_remove;
 
 /// Translates Java player info remove packets
 ///
 /// This removes player entities from the cache when they leave the server
 /// or are otherwise removed from the player list.
+///
+/// Updated in upstream commit c8ccaf272 to only send remove packets for
+/// entities that are actually listed (not for NPCs/skulls).
 pub struct JavaPlayerInfoRemoveTranslator;
 
 impl PacketTranslator<ClientboundPlayerInfoRemovePacket> for JavaPlayerInfoRemoveTranslator {
@@ -28,8 +32,16 @@ impl PacketTranslator<ClientboundPlayerInfoRemovePacket> for JavaPlayerInfoRemov
             let entity_cache = session.entity_cache().write();
 
             for uuid in &packet.profile_ids {
+                // As the player entity is no longer present, we can remove the entry
                 if let Some(player) = entity_cache.remove_player_entity(uuid) {
-                    // Get the tab list UUID for the removal packet
+                    // Only unlist entities that are actually listed (c8ccaf272)
+                    // NPCs and skulls have is_listed() = false and should not send remove packets
+                    if !player.is_listed() {
+                        continue;
+                    }
+
+                    // Just remove the entity's player list status
+                    // Don't despawn the entity - the Java server will also take care of that
                     let tab_list_uuid = player.tab_list_uuid();
                     tab_list_uuids.push(tab_list_uuid);
 
@@ -39,20 +51,13 @@ impl PacketTranslator<ClientboundPlayerInfoRemovePacket> for JavaPlayerInfoRemov
                         uuid,
                         tab_list_uuid
                     );
-                } else {
-                    // Player wasn't in our cache - might be our own player or already removed
-                    tracing::trace!(
-                        "Player info remove for unknown player: {}",
-                        uuid
-                    );
                 }
             }
         } // entity_cache lock dropped here
 
         // Send PlayerListPacket REMOVE to Bedrock client (if any players were removed)
         if !tab_list_uuids.is_empty() {
-            let packet = PlayerListPacket::remove(tab_list_uuids);
-            session.send_packet(&packet);
+            batch_send_player_list_remove(session, tab_list_uuids);
         }
     }
 }

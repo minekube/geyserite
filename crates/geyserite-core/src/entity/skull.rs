@@ -5,6 +5,9 @@
 //!
 //! Skulls with custom player skins need to be rendered as invisible player entities
 //! since Bedrock doesn't support custom skull textures natively.
+//!
+//! Player list management for skin loading is now handled by SkinManager.sendSkinPacket()
+//! instead of being managed here directly.
 
 use uuid::Uuid;
 
@@ -167,6 +170,14 @@ impl SkullPlayerEntity {
     /// Mark the skin as loaded and make entity visible
     pub fn on_skin_loaded(&mut self) {
         self.visible = true;
+    }
+
+    /// Whether this entity is listed on the player list
+    ///
+    /// Skull entities are never listed on the player list.
+    /// Added in upstream commit c8ccaf272 to handle skin packet sending correctly.
+    pub fn is_listed(&self) -> bool {
+        false
     }
 
     /// Spawn the skull entity in the world

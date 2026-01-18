@@ -3,9 +3,10 @@
 //! Ported from: org/geysermc/geyser/util/PlayerListUtils.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/PlayerListUtils.java
 
-use bedrock_protocol_rs::packet::{PlayerListAction, PlayerListEntry, PlayerListPacket};
+use bedrock_protocol_rs::packet::{PlayerListAction, PlayerListEntry, PlayerListPacket, PlayerListSkin};
 use uuid::Uuid;
 
+use crate::GeyserImpl;
 use crate::session::GeyserSession;
 
 const MAX_PLAYER_LIST_PACKET_ENTRIES: usize = 1000;
@@ -90,4 +91,119 @@ pub fn batch_send_player_list_remove(
         };
         session.send_packet(&packet);
     }
+}
+
+/// Build a player list entry for a skull player entity
+///
+/// Added in upstream commit c8ccaf272 for NPC skin loading.
+pub fn for_skull_player_entity(
+    uuid: Uuid,
+    username: &str,
+    geyser_id: u64,
+    skin: PlayerListSkin,
+) -> PlayerListEntry {
+    PlayerListEntry {
+        uuid,
+        entity_id: geyser_id as i64,
+        name: username.to_string(),
+        xuid: String::new(),
+        platform_chat_id: String::new(),
+        build_platform: 0,
+        skin,
+        teacher: false,
+        host: false,
+        sub_client: false,
+        trusted_skin: true,
+    }
+}
+
+/// Build a player list entry manually with full control over all fields
+///
+/// Moved from SkinManager in upstream commit c8ccaf272.
+pub fn build_entry_manually(
+    session: &GeyserSession,
+    uuid: Uuid,
+    username: &str,
+    geyser_id: u64,
+    skin: PlayerListSkin,
+) -> PlayerListEntry {
+    // This attempts to find the XUID of the player so profile images show up for Xbox accounts
+    let xuid = get_player_xuid(session, uuid);
+
+    // If we are building a PlayerListEntry for our own session we use our AuthData UUID
+    // instead of the Java UUID as Bedrock expects to get back its own provided UUID
+    let entry_uuid = if session.player_uuid() == uuid {
+        session.auth_chain_data()
+            .map(|auth| auth.identity.uuid)
+            .unwrap_or(uuid)
+    } else {
+        uuid
+    };
+
+    PlayerListEntry {
+        uuid: entry_uuid,
+        entity_id: geyser_id as i64,
+        name: username.to_string(),
+        xuid,
+        platform_chat_id: String::new(),
+        build_platform: 0,
+        skin,
+        teacher: false,
+        host: false,
+        sub_client: false,
+        trusted_skin: true,
+    }
+}
+
+/// Send skin using player list add/remove sequence
+///
+/// For entities that are not listed on the player list (like skulls and mannequins),
+/// we need to temporarily add them to the player list, send the skin, then remove them.
+///
+/// Added in upstream commit c8ccaf272 for NPC skin loading.
+///
+/// # Arguments
+/// * `session` - The Geyser session
+/// * `entry` - The player list entry with skin data
+/// * `entity_uuid` - The entity's UUID for the remove packet
+/// * `persistent` - If true, don't remove from player list (entity stays listed)
+pub fn send_skin_using_player_list(
+    session: &GeyserSession,
+    entry: PlayerListEntry,
+    entity_uuid: Uuid,
+    persistent: bool,
+) {
+    let add_packet = PlayerListPacket {
+        action: PlayerListAction::Add(vec![entry]),
+    };
+    session.send_packet(&add_packet);
+
+    if !persistent {
+        let remove_packet = PlayerListPacket {
+            action: PlayerListAction::Remove(vec![entity_uuid]),
+        };
+        session.send_packet(&remove_packet);
+    }
+}
+
+/// Get XUID for a player (for Xbox profile pictures)
+fn get_player_xuid(session: &GeyserSession, player_uuid: Uuid) -> String {
+    // Try to find the player's session to get their XUID
+    if let Some(player_session) = GeyserImpl::instance().session_manager().sessions().get(&player_uuid) {
+        if let Some(xuid) = player_session.xuid() {
+            return xuid.to_string();
+        }
+    }
+
+    // If this is the session's own player, use their XUID
+    if session.player_uuid() == player_uuid {
+        return session.xuid().unwrap_or_default().to_string();
+    }
+
+    // For UUID version 0 (Bedrock players), extract XUID from least significant bits
+    if player_uuid.get_version_num() == 0 {
+        return ((player_uuid.as_u128() as u64) as i64).to_string();
+    }
+
+    String::new()
 }

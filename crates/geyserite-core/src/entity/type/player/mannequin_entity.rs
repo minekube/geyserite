@@ -6,14 +6,15 @@
 use crate::entity::r#type::player::AvatarEntity;
 use crate::entity::EntityDefinition;
 use crate::session::GeyserSession;
-use crate::skin::SkinManager;
-use crate::util::PlayerListUtils;
 use bedrock_protocol_rs::types::Vec3;
 use geyserite_protocol_java::data::game::entity::metadata::EntityMetadata;
 use geyserite_protocol_java::data::game::entity::player::ResolvableProfile;
 use uuid::Uuid;
 
 /// Mannequin entity for decorative purposes
+///
+/// Player list management for skin loading is now handled by SkinManager.sendSkinPacket()
+/// instead of being managed here directly.
 pub struct MannequinEntity {
     base: AvatarEntity,
     display_name: String,
@@ -52,21 +53,12 @@ impl MannequinEntity {
     }
 
     /// Sets the profile and resolves skin
+    ///
+    /// Simplified in upstream commit c8ccaf272 to not directly manage PlayerList.
+    /// The PlayerList add/remove for skin loading is now handled by SkinManager.sendSkinPacket().
     pub fn set_profile(&mut self, entity_metadata: &EntityMetadata<ResolvableProfile>) {
-        PlayerListUtils::batch_send_player_list(
-            &self.base.session(),
-            &[SkinManager::build_cached_entry(&self.base.session(), self)],
-            bedrock_protocol_rs::packet::PlayerListAction::Add,
-        );
-
-        let uuid = self.base.uuid();
-        self.base.set_skin(entity_metadata.value(), true, move || {
-            PlayerListUtils::batch_send_player_list(
-                &self.base.session(),
-                &[bedrock_protocol_rs::packet::PlayerListEntry { uuid }],
-                bedrock_protocol_rs::packet::PlayerListAction::Remove,
-            );
-        });
+        // Just set the skin - SkinManager handles player list management now
+        self.base.set_skin(entity_metadata.value(), true);
     }
 
     /// Gets the display name
@@ -74,8 +66,16 @@ impl MannequinEntity {
         &self.display_name
     }
 
+    /// Whether this entity is listed on the player list
+    ///
+    /// Mannequin entities are never listed on the player list.
+    /// Added in upstream commit c8ccaf272 to handle skin packet sending correctly.
+    pub fn is_listed(&self) -> bool {
+        false
+    }
+
     /// Sets the description (TODO: implement)
-    pub fn set_description(&mut self, entity_metadata: &EntityMetadata<Option<String>>) {
+    pub fn set_description(&mut self, _entity_metadata: &EntityMetadata<Option<String>>) {
         // TODO: implement description handling
     }
 }
