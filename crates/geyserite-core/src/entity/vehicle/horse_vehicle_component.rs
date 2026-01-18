@@ -127,4 +127,22 @@ impl HorseVehicleComponent {
             self.base.remove_effect(effect);
         }
     }
+
+    /// Returns true to allow horses/camels to float on water
+    ///
+    /// Added in upstream c1974f029 to fix client vehicles floating on water
+    pub fn can_float_while_ridden(&self) -> bool {
+        true
+    }
+
+    /// Gets the eye height for water floating calculations
+    ///
+    /// Added in upstream c1974f029 to fix client vehicles floating on water
+    pub fn get_eye_height(&self) -> f32 {
+        if self.base.vehicle().is_baby() {
+            0.76
+        } else {
+            1.52
+        }
+    }
 }

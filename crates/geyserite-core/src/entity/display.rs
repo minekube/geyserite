@@ -23,7 +23,9 @@ use crate::translator::text::convert_message;
 ///
 /// This value was empirically adjusted to match Java Edition's multi-line text
 /// centering behavior.
-const LINE_HEIGHT_OFFSET: f32 = 0.12;
+///
+/// Updated in upstream c4d1fbf68 to 0.1414f
+const LINE_HEIGHT_OFFSET: f32 = 0.1414;
 
 /// Base display entity
 ///
@@ -152,12 +154,17 @@ impl TextDisplayEntity {
     /// Calculate the Y offset based on line count
     ///
     /// In Java Edition, multi-line text displays are centered vertically.
-    fn calculate_line_offset(&self) -> f32 {
+    /// This value differs from the 0.1414f multiplier used in EntityUtils
+    /// for text displays mounted on players, as this handles the base positioning
+    /// rather than mount offset calculations.
+    ///
+    /// Updated in upstream c4d1fbf68 to return -0.6 + LINE_HEIGHT_OFFSET * lineCount
+    pub fn calculate_line_offset(&self) -> f32 {
         let count = self.line_count.load(Ordering::Relaxed);
         if count == 0 {
             return 0.0;
         }
-        LINE_HEIGHT_OFFSET * count as f32
+        -0.6 + LINE_HEIGHT_OFFSET * count as f32
     }
 
     /// Set the display text
@@ -428,8 +435,9 @@ mod tests {
         assert!((entity.calculate_line_offset() - 0.0).abs() < 0.001);
 
         // Simulate setting line count
+        // Per upstream c4d1fbf68, formula is now -0.6 + LINE_HEIGHT_OFFSET * lineCount
         entity.line_count.store(3, Ordering::Relaxed);
-        let expected = LINE_HEIGHT_OFFSET * 3.0;
+        let expected = -0.6 + LINE_HEIGHT_OFFSET * 3.0;
         assert!((entity.calculate_line_offset() - expected).abs() < 0.001);
     }
 

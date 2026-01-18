@@ -2,12 +2,19 @@
 //!
 //! Ported from: org/geysermc/geyser/entity/vehicle/
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/entity/vehicle
+//!
+//! Water floating fix (c1974f029): Vehicle components now support floating on water
+//! via `can_float_while_ridden()` and `get_eye_height()` methods. The base VehicleComponent
+//! has a `scale` field and `waterMovement` uses the height parameter to apply upward motion
+//! when `canFloatWhileRidden() && height > threshold`.
 
+pub mod camel_vehicle_component;
 pub mod happy_ghast_vehicle_component;
-// TODO: Port VehicleComponent (1000+ lines) before enabling
+// TODO: Port VehicleComponent base class (1000+ lines) before enabling
 // pub mod horse_vehicle_component;
 pub mod nautilus_vehicle_component;
 
+pub use camel_vehicle_component::CamelVehicleComponent;
 pub use happy_ghast_vehicle_component::HappyGhastVehicleComponent;
 // pub use horse_vehicle_component::HorseVehicleComponent;
 pub use nautilus_vehicle_component::NautilusVehicleComponent;
