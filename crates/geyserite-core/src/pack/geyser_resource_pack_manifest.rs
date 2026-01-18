@@ -147,14 +147,41 @@ impl<'de> Deserialize<'de> for Version {
     where
         D: Deserializer<'de>,
     {
-        let arr = Vec::<i32>::deserialize(deserializer)?;
-        if arr.len() >= 3 {
-            Ok(Version::new(arr[0], arr[1], arr[2]))
-        } else {
-            Err(serde::de::Error::custom(
-                "Version array must have at least 3 elements",
-            ))
+        use serde::de::{self, Visitor};
+
+        struct VersionVisitor;
+
+        impl<'de> Visitor<'de> for VersionVisitor {
+            type Value = Version;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+                formatter.write_str("a version array [major, minor, patch] or string \"major.minor.patch\"")
+            }
+
+            fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
+            where
+                A: de::SeqAccess<'de>,
+            {
+                let major = seq.next_element::<i32>()?.unwrap_or(0);
+                let minor = seq.next_element::<i32>()?.unwrap_or(0);
+                let patch = seq.next_element::<i32>()?.unwrap_or(0);
+                Ok(Version::new(major, minor, patch))
+            }
+
+            fn visit_str<E>(self, v: &str) -> Result<Self::Value, E>
+            where
+                E: de::Error,
+            {
+                // Parse string format like "1.0.0" (upstream 95de51812)
+                let parts: Vec<&str> = v.split('.').collect();
+                let major = parts.first().and_then(|s| s.parse().ok()).unwrap_or(0);
+                let minor = parts.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+                let patch = parts.get(2).and_then(|s| s.parse().ok()).unwrap_or(0);
+                Ok(Version::new(major, minor, patch))
+            }
         }
+
+        deserializer.deserialize_any(VersionVisitor)
     }
 }
 
@@ -202,12 +229,29 @@ mod tests {
     }
 
     #[test]
-    fn test_version_deserialize() {
+    fn test_version_deserialize_array() {
         let json = "[1, 2, 3]";
         let v: Version = serde_json::from_str(json).unwrap();
         assert_eq!(v.major, 1);
         assert_eq!(v.minor, 2);
         assert_eq!(v.patch, 3);
+    }
+
+    #[test]
+    fn test_version_deserialize_string() {
+        // Test string format (upstream 95de51812)
+        let json = r#""1.2.3""#;
+        let v: Version = serde_json::from_str(json).unwrap();
+        assert_eq!(v.major, 1);
+        assert_eq!(v.minor, 2);
+        assert_eq!(v.patch, 3);
+
+        // Test partial string
+        let json = r#""1.2""#;
+        let v: Version = serde_json::from_str(json).unwrap();
+        assert_eq!(v.major, 1);
+        assert_eq!(v.minor, 2);
+        assert_eq!(v.patch, 0);
     }
 
     #[test]
