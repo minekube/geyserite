@@ -1,22 +1,22 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-18T21:32:01.919Z
+Generated: 2026-01-18T21:34:02.806Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     377
+Total stub functions:     378
   - Empty bodies:         0
-  - Default returns:      342
+  - Default returns:      343
   - panic!/todo!:         35
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:                57
-  🟡 Medium:              48
+  🟡 Medium:              49
   🟢 Low:                 272
 
 ================================================================================
@@ -129,7 +129,7 @@ BY SEVERITY:
    L8834 fn serialize() → PANIC/TODO
 
 ================================================================================
-🟡 MEDIUM SEVERITY (48 stubs)
+🟡 MEDIUM SEVERITY (49 stubs)
 ================================================================================
 
 📁 crates/bedrock/nbtx/src/de.rs
@@ -178,6 +178,9 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/entity/type/player/mannequin_entity.rs
    L  73 fn is_listed() → RETURNS false
+
+📁 crates/geyserite-core/src/entity/vehicle/client_vehicle.rs
+   L  18 fn vehicle_component() → RETURNS false
 
 📁 crates/geyserite-core/src/entity/vehicle/nautilus_vehicle_component.rs
    L  22 fn is_pushed_by_fluid() → RETURNS false

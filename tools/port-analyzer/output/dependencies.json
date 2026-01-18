@@ -1,32 +1,12 @@
 {
-  "generated": "2026-01-18T21:32:01.916Z",
+  "generated": "2026-01-18T21:34:02.803Z",
   "stats": {
     "totalFiles": 633,
-    "ported": 628,
-    "readyToPort": 3,
+    "ported": 629,
+    "readyToPort": 2,
     "blocked": 2
   },
   "readyToPort": [
-    {
-      "javaFile": "ClientVehicle",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/ClientVehicle.java",
-      "priority": 13,
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/entity/type/LivingEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/BoatEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/PigEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/StriderEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/AbstractNautilusEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/HappyGhastEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/AbstractHorseEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/CamelEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/Entity.java",
-        "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/PistonBlockEntity.java",
-        "core/src/main/java/org/geysermc/geyser/level/physics/CollisionManager.java",
-        "core/src/main/java/org/geysermc/geyser/session/cache/PistonCache.java",
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
-      ]
-    },
     {
       "javaFile": "VehicleComponent",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/VehicleComponent.java",
@@ -66,45 +46,6 @@
     }
   ],
   "allDependencies": [
-    {
-      "javaFile": "ClientVehicle",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/ClientVehicle.java",
-      "ported": false,
-      "imports": [],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector2f.java",
-          "upstream": "CloudburstMC/math",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": true
-        },
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
-          "upstream": "CloudburstMC/math",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": true
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/entity/type/LivingEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/BoatEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/PigEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/StriderEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/AbstractNautilusEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/HappyGhastEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/AbstractHorseEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/CamelEntity.java",
-        "core/src/main/java/org/geysermc/geyser/entity/type/Entity.java",
-        "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/PistonBlockEntity.java",
-        "core/src/main/java/org/geysermc/geyser/level/physics/CollisionManager.java",
-        "core/src/main/java/org/geysermc/geyser/session/cache/PistonCache.java",
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 13
-    },
     {
       "javaFile": "VehicleComponent",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/VehicleComponent.java",
@@ -4330,6 +4271,45 @@
       "unportedExternalDeps": [],
       "readyToPort": false,
       "priority": 14
+    },
+    {
+      "javaFile": "ClientVehicle",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/ClientVehicle.java",
+      "ported": true,
+      "imports": [],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/math/vector/Vector2f.java",
+          "upstream": "CloudburstMC/math",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": true
+        },
+        {
+          "javaPath": "org/cloudburstmc/math/vector/Vector3f.java",
+          "upstream": "CloudburstMC/math",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": true
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/entity/type/LivingEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/BoatEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/PigEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/StriderEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/AbstractNautilusEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/HappyGhastEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/AbstractHorseEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/CamelEntity.java",
+        "core/src/main/java/org/geysermc/geyser/entity/type/Entity.java",
+        "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/PistonBlockEntity.java",
+        "core/src/main/java/org/geysermc/geyser/level/physics/CollisionManager.java",
+        "core/src/main/java/org/geysermc/geyser/session/cache/PistonCache.java",
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 13
     },
     {
       "javaFile": "CustomBlockData",

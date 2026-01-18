@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-18T21:32:01.914Z
+Generated: 2026-01-18T21:34:02.801Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    633
-  - With Rust port ref:   628 (99%)
-  - No Rust port found:   5
+  - With Rust port ref:   629 (99%)
+  - No Rust port found:   4
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (36)
@@ -259,17 +259,16 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (5):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (4):
 ----------------------------------------
   📁 core/src/main/java/org/geysermc/geyser/entity/vehicle/
      - BoatVehicleComponent.java
      - BoostableVehicleComponent.java
-     - ClientVehicle.java
      - VehicleComponent.java
   📁 core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/
      - BelownameDisplaySlot.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (628):
+✅ JAVA FILES WITH RUST PORT REFERENCE (629):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -381,6 +380,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   CIDRMatcher.java → crates/geyserite-core/src/util/cidr.rs
   Click.java → crates/geyserite-core/src/inventory/click/click_plan.rs
   ClickPlan.java → crates/geyserite-core/src/inventory/click/click_plan.rs
+  ClientVehicle.java → crates/geyserite-core/src/entity/vehicle/client_vehicle.rs
   CodeOfConductManager.java → crates/geyserite-core/src/util/code_of_conduct.rs
   CollisionManager.java → crates/geyserite-core/src/level/physics/collision_manager.rs
   CollisionRegistryLoader.java → crates/geyserite-core/src/registry/loader/collision.rs

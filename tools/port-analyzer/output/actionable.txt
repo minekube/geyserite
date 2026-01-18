@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-18T21:32:01.911Z
+Generated: 2026-01-18T21:34:02.798Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
@@ -200,7 +200,7 @@ BY SEVERITY:
    L  41 [TODO      ] TODO: Implement vehicle ticking
 
 📁 crates/geyserite-core/src/entity/vehicle/mod.rs
-   L  13 [TODO      ] TODO: Port VehicleComponent base class (1000+ lines) before enabling
+   L  14 [TODO      ] TODO: Port VehicleComponent base class before enabling horse_vehicle_component
 
 📁 crates/geyserite-core/src/entity/vehicle/nautilus_vehicle_component.rs
    L  27 [TODO      ] TODO: Implement vehicle ticking

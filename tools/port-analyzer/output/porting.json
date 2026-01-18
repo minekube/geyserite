@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-18T21:32:01.915Z",
+  "generated": "2026-01-18T21:34:02.802Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 36,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 633,
-    "javaFilesPorted": 628,
-    "javaFilesMissing": 5
+    "javaFilesPorted": 629,
+    "javaFilesMissing": 4
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1314,13 +1314,6 @@
       "ported": false
     },
     {
-      "javaFile": "ClientVehicle",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/ClientVehicle.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "VehicleComponent",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/VehicleComponent.java",
       "rustFile": null,
@@ -2095,6 +2088,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/click/ClickPlan.java",
       "rustFile": "click_plan",
       "rustPath": "crates/geyserite-core/src/inventory/click/click_plan.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "ClientVehicle",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/ClientVehicle.java",
+      "rustFile": "client_vehicle",
+      "rustPath": "crates/geyserite-core/src/entity/vehicle/client_vehicle.rs",
       "ported": true
     },
     {

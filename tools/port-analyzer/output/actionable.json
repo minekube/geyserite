@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-18T21:32:01.913Z",
+  "generated": "2026-01-18T21:34:02.800Z",
   "stats": {
     "total": 998,
     "todos": 226,
@@ -3078,9 +3078,9 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/vehicle/mod.rs",
-      "line": 13,
+      "line": 14,
       "type": "line",
-      "content": "TODO: Port VehicleComponent base class (1000+ lines) before enabling",
+      "content": "TODO: Port VehicleComponent base class before enabling horse_vehicle_component",
       "category": "todo",
       "severity": "high"
     },

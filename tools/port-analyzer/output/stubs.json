@@ -1,13 +1,13 @@
 {
-  "generated": "2026-01-18T21:32:01.920Z",
+  "generated": "2026-01-18T21:34:02.807Z",
   "stats": {
-    "total": 377,
+    "total": 378,
     "emptyBodies": 0,
-    "defaultReturns": 342,
+    "defaultReturns": 343,
     "panicUnimplemented": 35,
     "singleLineTrivial": 0,
     "highSeverity": 57,
-    "mediumSeverity": 48,
+    "mediumSeverity": 49,
     "lowSeverity": 272
   },
   "stubs": [
@@ -2008,6 +2008,15 @@
       "stubType": "default_return",
       "returnExpr": "true",
       "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/vehicle/client_vehicle.rs",
+      "line": 18,
+      "name": "vehicle_component",
+      "signature": "fn vehicle_component(&self) -> Option<&dyn VehicleComponentBase>;  /// Get a mutable reference t",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/entity/vehicle/nautilus_vehicle_component.rs",
