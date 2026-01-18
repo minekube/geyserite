@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-18T21:45:57.891Z
+Generated: 2026-01-18T21:56:31.695Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    633
-  - With Rust port ref:   631 (100%)
-  - No Rust port found:   2
+  - With Rust port ref:   632 (100%)
+  - No Rust port found:   1
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (36)
@@ -259,14 +259,12 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (2):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (1):
 ----------------------------------------
-  📁 core/src/main/java/org/geysermc/geyser/entity/vehicle/
-     - BoatVehicleComponent.java
   📁 core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/
      - BelownameDisplaySlot.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (631):
+✅ JAVA FILES WITH RUST PORT REFERENCE (632):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -341,6 +339,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   BlockUtils.java → crates/geyserite-core/src/util/block_utils.rs
   BoatEntity.java → crates/geyserite-core/src/entity/boat_entity.rs
   BoatItem.java → crates/geyserite-core/src/item/type/boat_item.rs
+  BoatVehicleComponent.java → crates/geyserite-core/src/entity/vehicle/boat_vehicle_component.rs
   BoggedEntity.java → crates/geyserite-core/src/entity/skeleton.rs
   BookEditCache.java → crates/geyserite-core/src/session/cache/book_edit.rs
   BooleanProperty.java → crates/geyserite-core/src/entity/properties/boolean_property.rs

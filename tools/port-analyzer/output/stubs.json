@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-18T21:45:57.896Z",
+  "generated": "2026-01-18T21:56:31.701Z",
   "stats": {
-    "total": 379,
+    "total": 380,
     "emptyBodies": 0,
-    "defaultReturns": 344,
+    "defaultReturns": 345,
     "panicUnimplemented": 35,
     "singleLineTrivial": 0,
     "highSeverity": 57,
     "mediumSeverity": 50,
-    "lowSeverity": 272
+    "lowSeverity": 273
   },
   "stubs": [
     {
@@ -2003,6 +2003,15 @@
     {
       "file": "crates/geyserite-core/src/entity/vehicle/horse_vehicle_component.rs",
       "line": 202,
+      "name": "can_float_while_ridden",
+      "signature": "fn can_float_while_ridden(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/vehicle/boat_vehicle_component.rs",
+      "line": 625,
       "name": "can_float_while_ridden",
       "signature": "fn can_float_while_ridden(&self) -> bool",
       "stubType": "default_return",

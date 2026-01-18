@@ -1,15 +1,15 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-18T21:45:57.886Z
+Generated: 2026-01-18T21:56:31.691Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     997
-  - TODOs/FIXMEs:     226
+Total actionable:     1000
+  - TODOs/FIXMEs:     229
   - Skips:            26
   - Placeholders:     203
   - Incomplete:       3
@@ -17,12 +17,12 @@ Total actionable:     997
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            251
+  🔴 High:            254
   🟡 Medium:          744
   🟢 Low:             2
 
 ================================================================================
-🔴 HIGH SEVERITY (251 items)
+🔴 HIGH SEVERITY (254 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -181,6 +181,11 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/entity/type/player/mannequin_entity.rs
    L  77 [TODO      ] Sets the description (TODO: implement)
    L  79 [TODO      ] TODO: implement description handling
+
+📁 crates/geyserite-core/src/entity/vehicle/boat_vehicle_component.rs
+   L 282 [TODO      ] TODO: Calculate targetY from water level and check for collisions
+   L 406 [TODO      ] TODO: Check if lily pad and skip
+   L 407 [TODO      ] TODO: Check collision intersection
 
 📁 crates/geyserite-core/src/entity/vehicle/camel_vehicle_component.rs
    L  82 [TODO      ] TODO: vehicle.setFlag(EntityFlag.HAS_DASH_COOLDOWN, false)

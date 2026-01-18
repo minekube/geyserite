@@ -1,13 +1,13 @@
 {
-  "generated": "2026-01-18T21:45:57.889Z",
+  "generated": "2026-01-18T21:56:31.693Z",
   "stats": {
-    "total": 997,
-    "todos": 226,
+    "total": 1000,
+    "todos": 229,
     "skips": 26,
     "placeholders": 203,
     "incomplete": 3,
     "underscoreArgs": 539,
-    "highSeverity": 251,
+    "highSeverity": 254,
     "mediumSeverity": 744,
     "lowSeverity": 2
   },
@@ -3066,6 +3066,30 @@
       "type": "line",
       "content": "Check for ClientVehicle would go here (not yet implemented)",
       "category": "incomplete",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/vehicle/boat_vehicle_component.rs",
+      "line": 282,
+      "type": "line",
+      "content": "TODO: Calculate targetY from water level and check for collisions",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/vehicle/boat_vehicle_component.rs",
+      "line": 406,
+      "type": "line",
+      "content": "TODO: Check if lily pad and skip",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/vehicle/boat_vehicle_component.rs",
+      "line": 407,
+      "type": "line",
+      "content": "TODO: Check collision intersection",
+      "category": "todo",
       "severity": "high"
     },
     {

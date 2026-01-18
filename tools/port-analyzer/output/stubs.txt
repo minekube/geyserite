@@ -1,23 +1,23 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-18T21:45:57.895Z
+Generated: 2026-01-18T21:56:31.700Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     379
+Total stub functions:     380
   - Empty bodies:         0
-  - Default returns:      344
+  - Default returns:      345
   - panic!/todo!:         35
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:                57
   🟡 Medium:              50
-  🟢 Low:                 272
+  🟢 Low:                 273
 
 ================================================================================
 🔴 HIGH SEVERITY (57 stubs)
@@ -251,7 +251,7 @@ BY SEVERITY:
    L 124 fn is_console() → RETURNS false
 
 ================================================================================
-🟢 LOW SEVERITY (272 stubs)
+🟢 LOW SEVERITY (273 stubs)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/src/packet/add_entity.rs
@@ -729,6 +729,9 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/entity/throwable.rs
    L 366 fn is_tickable() → RETURNS true
    L 552 fn is_tickable() → RETURNS true
+
+📁 crates/geyserite-core/src/entity/vehicle/boat_vehicle_component.rs
+   L 625 fn can_float_while_ridden() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/vehicle/camel_vehicle_component.rs
    L 127 fn can_float_while_ridden() → RETURNS true

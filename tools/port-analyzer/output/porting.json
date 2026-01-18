@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-18T21:45:57.891Z",
+  "generated": "2026-01-18T21:56:31.696Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 36,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 633,
-    "javaFilesPorted": 631,
-    "javaFilesMissing": 2
+    "javaFilesPorted": 632,
+    "javaFilesMissing": 1
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1300,13 +1300,6 @@
       "ported": false
     },
     {
-      "javaFile": "BoatVehicleComponent",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/BoatVehicleComponent.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "AbstractArrowEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/AbstractArrowEntity.java",
       "rustFile": "arrow",
@@ -1815,6 +1808,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/BoatItem.java",
       "rustFile": "boat_item",
       "rustPath": "crates/geyserite-core/src/item/type/boat_item.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "BoatVehicleComponent",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/BoatVehicleComponent.java",
+      "rustFile": "boat_vehicle_component",
+      "rustPath": "crates/geyserite-core/src/entity/vehicle/boat_vehicle_component.rs",
       "ported": true
     },
     {
