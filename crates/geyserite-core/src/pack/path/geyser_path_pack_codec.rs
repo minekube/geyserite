@@ -122,6 +122,10 @@ impl PackCodec for GeyserPathPackCodec {
     fn serialize(&self) -> io::Result<Box<dyn ReadSeek>> {
         Ok(Box::new(File::open(&self.path)?))
     }
+
+    fn as_path_codec(&self) -> Option<&dyn PathPackCodec> {
+        Some(self)
+    }
 }
 
 impl PathPackCodec for GeyserPathPackCodec {

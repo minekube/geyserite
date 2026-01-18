@@ -1,48 +1,534 @@
-//! Web utilities stub
+//! Web utilities for HTTP requests
 //!
-//! TODO: Port from: org/geysermc/geyser/util/WebUtils.java
+//! Ported from: org/geysermc/geyser/util/WebUtils.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/WebUtils.java
 
-use crate::util::web::WebResult;
+use crate::util::web::{
+    get_user_agent, RemotePackMetadata, WebError, WebResult, DEFAULT_CONNECT_TIMEOUT,
+    DEFAULT_READ_TIMEOUT,
+};
+use crate::GeyserImpl;
+use reqwest::{Client, Response};
+use std::fs::{self, File, OpenOptions};
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+use tracing::debug;
 
-/// Web utility functions (stub)
+/// Lazily initialized HTTP client
+fn get_client() -> Client {
+    Client::builder()
+        .user_agent(get_user_agent())
+        .connect_timeout(Duration::from_secs(DEFAULT_CONNECT_TIMEOUT))
+        .read_timeout(Duration::from_secs(DEFAULT_READ_TIMEOUT))
+        .build()
+        .expect("Failed to build HTTP client")
+}
+
+/// Web utility functions
+///
+/// Provides HTTP request functionality for fetching data from remote servers.
 pub struct WebUtils;
 
 impl WebUtils {
-    /// Download JSON from a URL
-    pub async fn get_json<T>(_url: &str) -> WebResult<T>
+    /// Download JSON from a URL and deserialize to a type
+    ///
+    /// Based on Java's WebUtils.getJson()
+    pub async fn get_json<T>(url: &str) -> WebResult<T>
     where
         T: serde::de::DeserializeOwned,
     {
-        // TODO: Implement HTTP client functionality
-        todo!("WebUtils::get_json requires porting HTTP client code")
+        let client = get_client();
+        let response = client
+            .get(url)
+            .send()
+            .await
+            .map_err(|e| Self::map_reqwest_error(e, url))?;
+
+        Self::check_response(&response, url)?;
+
+        response
+            .json::<T>()
+            .await
+            .map_err(|e| WebError::Parse(format!("Failed to parse JSON from {}: {}", url, e)))
     }
 
     /// Download bytes from a URL
-    pub async fn download_bytes(_url: &str) -> WebResult<Vec<u8>> {
-        // TODO: Implement HTTP client functionality
-        todo!("WebUtils::download_bytes requires porting HTTP client code")
+    ///
+    /// Based on Java's downloading functionality
+    pub async fn download_bytes(url: &str) -> WebResult<Vec<u8>> {
+        let client = get_client();
+        let response = client
+            .get(url)
+            .send()
+            .await
+            .map_err(|e| Self::map_reqwest_error(e, url))?;
+
+        Self::check_response(&response, url)?;
+
+        response
+            .bytes()
+            .await
+            .map(|b| b.to_vec())
+            .map_err(|e| WebError::Connection(format!("Failed to read bytes from {}: {}", url, e)))
     }
 
-    /// Post JSON and get response
-    pub async fn post_json<T, R>(_url: &str, _body: &T) -> WebResult<R>
+    /// Post JSON to a URL and get JSON response
+    ///
+    /// Based on Java's HTTP POST functionality
+    pub async fn post_json<T, R>(url: &str, body: &T) -> WebResult<R>
     where
         T: serde::Serialize,
         R: serde::de::DeserializeOwned,
     {
-        // TODO: Implement HTTP client functionality
-        todo!("WebUtils::post_json requires porting HTTP client code")
+        let client = get_client();
+        let response = client
+            .post(url)
+            .json(body)
+            .send()
+            .await
+            .map_err(|e| Self::map_reqwest_error(e, url))?;
+
+        Self::check_response(&response, url)?;
+
+        response
+            .json::<R>()
+            .await
+            .map_err(|e| WebError::Parse(format!("Failed to parse JSON response from {}: {}", url, e)))
     }
 
-    /// Get body as string from a URL (synchronous)
-    pub fn get_body(_url: &str) -> Result<String, String> {
-        // TODO: Implement HTTP client functionality
-        Err("WebUtils::get_body not implemented".to_string())
+    /// Get body as string from a URL (blocking)
+    ///
+    /// Based on Java's WebUtils.getBody()
+    pub fn get_body(url: &str) -> Result<String, String> {
+        // Use tokio runtime if available, otherwise create one
+        let rt = tokio::runtime::Handle::try_current()
+            .map(|h| {
+                std::thread::scope(|s| {
+                    s.spawn(|| {
+                        h.block_on(async {
+                            Self::get_body_async(url).await
+                        })
+                    })
+                    .join()
+                    .expect("Thread panicked")
+                })
+            })
+            .unwrap_or_else(|_| {
+                tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .expect("Failed to create tokio runtime")
+                    .block_on(Self::get_body_async(url))
+            });
+
+        rt.map_err(|e| e.to_string())
     }
 
-    /// Download a remote resource pack
-    pub async fn download_remote_pack(_url: &str, _force: bool) -> Result<std::path::PathBuf, String> {
-        // TODO: Implement remote pack download
-        Err("WebUtils::download_remote_pack not implemented".to_string())
+    /// Get body as string from a URL (async)
+    async fn get_body_async(url: &str) -> WebResult<String> {
+        let client = get_client();
+        let response = client
+            .get(url)
+            .send()
+            .await
+            .map_err(|e| Self::map_reqwest_error(e, url))?;
+
+        Self::check_response(&response, url)?;
+
+        response
+            .text()
+            .await
+            .map_err(|e| WebError::Connection(format!("Failed to read body from {}: {}", url, e)))
+    }
+
+    /// Download a file from URL and save to path
+    ///
+    /// Based on Java's WebUtils.downloadFile()
+    pub async fn download_file(url: &str, path: &Path) -> WebResult<()> {
+        let bytes = Self::download_bytes(url).await?;
+
+        // Ensure parent directory exists
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|e| {
+                WebError::Io(std::io::Error::new(
+                    std::io::ErrorKind::Other,
+                    format!("Failed to create directory {:?}: {}", parent, e),
+                ))
+            })?;
+        }
+
+        let mut file = File::create(path)?;
+        file.write_all(&bytes)?;
+
+        Ok(())
+    }
+
+    /// Post string content to a URL
+    ///
+    /// Based on Java's WebUtils.post()
+    pub async fn post(url: &str, content: &str) -> WebResult<String> {
+        let client = get_client();
+        let response = client
+            .post(url)
+            .header("Content-Type", "text/plain")
+            .body(content.to_string())
+            .send()
+            .await
+            .map_err(|e| Self::map_reqwest_error(e, url))?;
+
+        Self::check_response(&response, url)?;
+
+        response
+            .text()
+            .await
+            .map_err(|e| WebError::Connection(format!("Failed to read response from {}: {}", url, e)))
+    }
+
+    /// Post form data to a URL
+    ///
+    /// Based on Java's WebUtils.postForm()
+    pub async fn post_form(
+        url: &str,
+        fields: &std::collections::HashMap<String, String>,
+    ) -> WebResult<String> {
+        let client = get_client();
+        let response = client
+            .post(url)
+            .form(fields)
+            .send()
+            .await
+            .map_err(|e| Self::map_reqwest_error(e, url))?;
+
+        Self::check_response(&response, url)?;
+
+        response
+            .text()
+            .await
+            .map_err(|e| WebError::Connection(format!("Failed to read response from {}: {}", url, e)))
+    }
+
+    /// Get a stream of lines from a URL
+    ///
+    /// Based on Java's WebUtils.getLineStream()
+    pub async fn get_lines(url: &str) -> WebResult<Vec<String>> {
+        let body = Self::get_body_async(url).await?;
+        Ok(body.lines().map(String::from).collect())
+    }
+
+    /// Download a remote resource pack with caching
+    ///
+    /// Checks a remote pack URL to see if it is valid.
+    /// If it is, it will download the pack file and return a path to it.
+    ///
+    /// Based on Java's WebUtils.downloadRemotePack()
+    pub async fn download_remote_pack(url: &str, force: bool) -> Result<PathBuf, String> {
+        let cache_dir = get_remote_pack_cache_dir();
+
+        // Ensure cache directory exists
+        fs::create_dir_all(&cache_dir)
+            .map_err(|e| format!("Failed to create cache directory: {}", e))?;
+
+        let client = get_client();
+        let response = client
+            .get(url)
+            .send()
+            .await
+            .map_err(|e| format!("Failed to connect to {}: {}", url, e))?;
+
+        let status = response.status();
+        if status.is_client_error() || status.is_server_error() {
+            return Err(format!(
+                "Invalid response code from remote pack at URL: {} (code: {})",
+                url,
+                status.as_u16()
+            ));
+        }
+
+        // Get headers
+        let content_length = response
+            .headers()
+            .get("content-length")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.parse::<usize>().ok())
+            .unwrap_or(0);
+
+        let content_type = response
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .map(String::from);
+
+        let etag = response
+            .headers()
+            .get("etag")
+            .and_then(|v| v.to_str().ok())
+            .map(String::from);
+
+        let last_modified = response
+            .headers()
+            .get("last-modified")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| parse_http_date(v))
+            .unwrap_or(0);
+
+        if content_length == 0 {
+            return Err(format!(
+                "Invalid content length received from remote pack at URL: {} (size: {})",
+                url, content_length
+            ));
+        }
+
+        if content_type.as_deref() != Some("application/zip") {
+            return Err(format!(
+                "Url {} tries to provide a resource pack using the {} content type, which is not supported by Bedrock edition! \
+                Bedrock Edition only supports the application/zip content type.",
+                url,
+                content_type.as_deref().unwrap_or("unknown")
+            ));
+        }
+
+        let url_hash = simple_hash(url);
+        let metadata_path = cache_dir.join(format!("{}.metadata", url_hash));
+
+        // Check if we have cached metadata and the pack hasn't changed
+        if !force && metadata_path.exists() {
+            if let Ok(cached) = load_pack_metadata(&metadata_path) {
+                if cached.matches(content_length, etag.as_deref(), last_modified)
+                    && cached.file_path.exists()
+                {
+                    debug!(
+                        "Using cached pack ({}) for {}.",
+                        cached.file_path.display(),
+                        url
+                    );
+                    // Touch files to update last modified
+                    let _ = touch_file(&cached.file_path);
+                    let _ = touch_file(&metadata_path);
+                    return Ok(cached.file_path);
+                } else {
+                    debug!(
+                        "Deleting cached pack/metadata ({}) as it appears to have changed!",
+                        url
+                    );
+                    let _ = fs::remove_file(&metadata_path);
+                    let _ = fs::remove_file(&cached.file_path);
+                }
+            }
+        }
+
+        // Download the pack
+        let timestamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+
+        let download_path = cache_dir.join(format!("{}_{}.zip", url_hash, timestamp));
+
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|e| format!("Failed to download pack from {}: {}", url, e))?;
+
+        // Verify size
+        if bytes.len() != content_length {
+            return Err(format!(
+                "Size mismatch with resource pack at url: {}. Downloaded pack has {} bytes, expected {} bytes!",
+                url,
+                bytes.len(),
+                content_length
+            ));
+        }
+
+        // Write file
+        let mut file = File::create(&download_path)
+            .map_err(|e| format!("Failed to create pack file: {}", e))?;
+        file.write_all(&bytes)
+            .map_err(|e| format!("Failed to write pack file: {}", e))?;
+
+        // Check if this is a zip containing a zip (some servers do this)
+        let final_path = match check_and_extract_nested_zip(&download_path, &cache_dir, url_hash, timestamp) {
+            Ok(extracted_path) => extracted_path,
+            Err(e) => {
+                // Not a nested zip or error - just use the downloaded file
+                debug!("Pack check: {}", e);
+                download_path.clone()
+            }
+        };
+
+        // Save metadata
+        let metadata = RemotePackMetadata::new(
+            content_length,
+            etag,
+            last_modified,
+            final_path.clone(),
+        );
+
+        if let Err(e) = save_pack_metadata(&metadata_path, &metadata) {
+            // Clean up on failure
+            let _ = fs::remove_file(&metadata_path);
+            let _ = fs::remove_file(&final_path);
+            return Err(format!("Failed to write cached pack metadata: {}", e));
+        }
+
+        debug!(
+            "Successfully downloaded remote pack! URL: {} (to: {})",
+            url,
+            final_path.display()
+        );
+
+        Ok(final_path)
+    }
+
+    /// Map reqwest error to WebError
+    fn map_reqwest_error(e: reqwest::Error, url: &str) -> WebError {
+        if e.is_timeout() {
+            WebError::Timeout(format!("Request to {} timed out", url))
+        } else if e.is_connect() {
+            WebError::Connection(format!("Failed to connect to {}: {}", url, e))
+        } else if let Some(status) = e.status() {
+            WebError::HttpError(status.as_u16(), e.to_string())
+        } else {
+            WebError::Connection(format!("Request to {} failed: {}", url, e))
+        }
+    }
+
+    /// Check response status and return error if not successful
+    fn check_response(response: &Response, url: &str) -> WebResult<()> {
+        let status = response.status();
+        if status.is_client_error() || status.is_server_error() {
+            return Err(WebError::HttpError(
+                status.as_u16(),
+                format!("HTTP {} from {}", status, url),
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// Get the remote pack cache directory
+fn get_remote_pack_cache_dir() -> PathBuf {
+    GeyserImpl::instance()
+        .bootstrap()
+        .config_folder()
+        .join("cache")
+        .join("remote_packs")
+}
+
+/// Simple string hash for cache filenames
+fn simple_hash(s: &str) -> i32 {
+    let mut hash: i32 = 0;
+    for c in s.chars() {
+        hash = hash.wrapping_mul(31).wrapping_add(c as i32);
+    }
+    hash
+}
+
+/// Parse HTTP date format (simplified)
+fn parse_http_date(s: &str) -> Option<u64> {
+    // A simplified parser - in production you'd use httpdate crate
+    // For now just return 0 if we can't parse
+    None // TODO: Use httpdate crate for proper parsing
+}
+
+/// Touch a file to update its modification time
+fn touch_file(path: &Path) -> std::io::Result<()> {
+    let file = OpenOptions::new().write(true).open(path)?;
+    file.set_modified(std::time::SystemTime::now())?;
+    Ok(())
+}
+
+/// Load pack metadata from cache file
+fn load_pack_metadata(path: &Path) -> std::io::Result<RemotePackMetadata> {
+    let file = File::open(path)?;
+    let reader = BufReader::new(file);
+    let lines: Vec<String> = reader.lines().collect::<Result<_, _>>()?;
+
+    if lines.len() < 4 {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "Invalid metadata format",
+        ));
+    }
+
+    let size = lines[0]
+        .parse()
+        .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "Invalid size"))?;
+    let etag = if lines[1].is_empty() {
+        None
+    } else {
+        Some(lines[1].clone())
+    };
+    let last_modified = lines[2]
+        .parse()
+        .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "Invalid timestamp"))?;
+    let file_path = PathBuf::from(&lines[3]);
+
+    Ok(RemotePackMetadata::new(size, etag, last_modified, file_path))
+}
+
+/// Save pack metadata to cache file
+fn save_pack_metadata(path: &Path, metadata: &RemotePackMetadata) -> std::io::Result<()> {
+    let mut file = File::create(path)?;
+    writeln!(file, "{}", metadata.size)?;
+    writeln!(file, "{}", metadata.etag.as_deref().unwrap_or(""))?;
+    writeln!(file, "{}", metadata.last_modified)?;
+    writeln!(file, "{}", metadata.file_path.display())?;
+    Ok(())
+}
+
+/// Check if a zip contains only zips and extract if so
+fn check_and_extract_nested_zip(
+    zip_path: &Path,
+    cache_dir: &Path,
+    url_hash: i32,
+    timestamp: u128,
+) -> Result<PathBuf, String> {
+    use std::io::Read;
+    use zip::ZipArchive;
+
+    let file = File::open(zip_path).map_err(|e| format!("Failed to open zip: {}", e))?;
+    let mut archive = ZipArchive::new(file).map_err(|e| format!("Failed to read zip: {}", e))?;
+
+    // Check if all entries are zips
+    let all_zips = (0..archive.len()).all(|i| {
+        archive
+            .by_index(i)
+            .map(|f| f.name().ends_with(".zip"))
+            .unwrap_or(false)
+    });
+
+    if !all_zips || archive.len() == 0 {
+        return Err("Not a nested zip or empty".to_string());
+    }
+
+    // Extract the first zip
+    let mut inner = archive.by_index(0).map_err(|e| format!("Failed to read inner zip: {}", e))?;
+    let extracted_path = cache_dir.join(format!("{}_{}_unzipped.zip", url_hash, timestamp));
+
+    let mut outfile = File::create(&extracted_path).map_err(|e| format!("Failed to create extracted file: {}", e))?;
+    std::io::copy(&mut inner, &mut outfile).map_err(|e| format!("Failed to extract: {}", e))?;
+
+    // Remove the original nested zip
+    let _ = fs::remove_file(zip_path);
+
+    Ok(extracted_path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_simple_hash() {
+        // Should be consistent
+        assert_eq!(simple_hash("test"), simple_hash("test"));
+        assert_ne!(simple_hash("test"), simple_hash("other"));
+    }
+
+    #[test]
+    fn test_user_agent() {
+        let ua = get_user_agent();
+        assert!(ua.starts_with("Geyserite/"));
     }
 }
