@@ -428,7 +428,9 @@ impl ServerboundMovePlayerRotPacket {
 
 /// Move vehicle packet - vehicle movement update
 ///
-/// Reference: https://wiki.vg/Protocol#Move_Vehicle
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/level/ServerboundMoveVehiclePacket.java
+/// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/level/ServerboundMoveVehiclePacket.java
+///
 /// Sent when the player is riding a vehicle to update its position.
 #[derive(Debug, Clone)]
 pub struct ServerboundMoveVehiclePacket {

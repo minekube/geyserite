@@ -3,16 +3,20 @@
 //! Ported from: org/geysermc/mcprotocollib/protocol/data/
 //! Link: https://github.com/GeyserMC/MCProtocolLib/tree/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/data
 
+mod attribute;
 pub mod chunk;
 pub mod command;
 pub mod component;
 mod effect;
+mod entity_type;
 pub mod level;
 pub mod particle;
 mod resource_key;
 mod sound;
 
+pub use attribute::AttributeType;
 pub use chunk::{BitStorage, ChunkSection, DataPalette, PaletteType};
+pub use entity_type::EntityType;
 pub use command::{
     CommandNode, CommandParser, CommandProperties, CommandType,
     StringParserType, SuggestionType,
