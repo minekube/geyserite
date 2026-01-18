@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
 use super::base::{Entity, EntityBase, EntityFlag, Vec3f};
 use super::living::LivingEntity;
+use crate::session::GeyserSession;
 
 /// Entity data type IDs used for armor stand rotations
 /// We hijack these unused data types to store rotation information
@@ -414,6 +415,32 @@ impl ArmorStandEntity {
         self.living.base().set_flag(negative_z_toggle, rotation_z < 0);
     }
 
+    /// Internal method for move absolute raw - handles second entity and Y offset
+    ///
+    /// Per upstream 192c7551f, armor stands use Raw variant to bypass lerping.
+    fn move_absolute_raw_internal(&self, position: Vec3f, yaw: f32, pitch: f32, head_yaw: f32, on_ground: bool, teleported: bool) {
+        // TODO: Handle second entity movement when second_entity_geyser_id != 0
+        // if let Some(second_entity) = get_second_entity() {
+        //     second_entity.move_absolute_raw(position, yaw, pitch, head_yaw, on_ground, teleported);
+        // }
+
+        // Apply Y offset for nametag positioning
+        // Uses definition height (default 1.975) which we approximate here
+        let y_offset = self.get_y_offset(1.975);
+        let offset_pos = if y_offset != 0.0 {
+            Vec3f::new(position.x, position.y + y_offset, position.z)
+        } else {
+            position
+        };
+
+        // Call base move_absolute_raw (bypasses lerping)
+        // For armor stands, all axes use yaw for rotation
+        self.living.base().move_absolute_raw(offset_pos, yaw, yaw, yaw, on_ground, teleported);
+
+        // Store the original position (without offset) for later use
+        self.living.base().set_position(position);
+    }
+
     /// Build entity data
     pub fn build_entity_data(&self) -> bedrock_protocol_rs::types::EntityDataMap {
         self.living.base().build_entity_data()
@@ -427,6 +454,24 @@ impl Entity for ArmorStandEntity {
 
     fn bedrock_entity_type(&self) -> &'static str {
         "minecraft:armor_stand"
+    }
+
+    /// Override move_relative to use Raw variant (no lerping)
+    ///
+    /// Per upstream 192c7551f, armor stands bypass lerping.
+    fn move_relative(&self, delta_x: f64, delta_y: f64, delta_z: f64, yaw: f32, pitch: f32, head_yaw: f32, on_ground: bool, _session: &GeyserSession) {
+        let pos = self.base().position();
+        self.move_absolute_raw_internal(
+            Vec3f::new(pos.x + delta_x as f32, pos.y + delta_y as f32, pos.z + delta_z as f32),
+            yaw, pitch, head_yaw, on_ground, false,
+        );
+    }
+
+    /// Override move_absolute to use Raw variant (no lerping)
+    ///
+    /// Per upstream 192c7551f, armor stands bypass lerping.
+    fn move_absolute(&self, position: Vec3f, yaw: f32, pitch: f32, head_yaw: f32, on_ground: bool, teleported: bool, _session: &GeyserSession) {
+        self.move_absolute_raw_internal(position, yaw, pitch, head_yaw, on_ground, teleported);
     }
 }
 

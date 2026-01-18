@@ -67,21 +67,13 @@ impl TNTEntity {
         *self.current_tick.read()
     }
 
-    /// Override move relative to apply offset
-    pub fn move_relative(&self, rel_x: f64, rel_y: f64, rel_z: f64) {
-        let current = self.base.position();
-        let new_pos = Vec3f::new(
-            current.x + rel_x as f32,
-            current.y + rel_y as f32 + TNT_OFFSET,
-            current.z + rel_z as f32,
-        );
-        self.base.set_position(new_pos);
-    }
-
     /// Override move absolute to apply offset
-    pub fn move_absolute(&self, position: Vec3f) {
+    ///
+    /// Per upstream 192c7551f, uses Raw variant since TNT doesn't lerp.
+    /// The moveRelative override was removed - Entity trait handles it.
+    fn move_absolute_raw_impl(&self, position: Vec3f, yaw: f32, pitch: f32, head_yaw: f32, on_ground: bool, teleported: bool) {
         let offset_pos = Vec3f::new(position.x, position.y + TNT_OFFSET, position.z);
-        self.base.set_position(offset_pos);
+        self.base.move_absolute_raw(offset_pos, yaw, pitch, head_yaw, on_ground, teleported);
     }
 
     /// Build the entity data map for Bedrock SetEntityDataPacket
@@ -133,6 +125,11 @@ impl Entity for TNTEntity {
     fn bedrock_entity_type(&self) -> &'static str {
         "minecraft:tnt"
     }
+
+    /// Override to apply Y offset for TNT visual positioning
+    fn move_absolute(&self, position: Vec3f, yaw: f32, pitch: f32, head_yaw: f32, on_ground: bool, teleported: bool, _session: &GeyserSession) {
+        self.move_absolute_raw_impl(position, yaw, pitch, head_yaw, on_ground, teleported);
+    }
 }
 
 #[cfg(test)]
@@ -168,13 +165,13 @@ mod tests {
     }
 
     #[test]
-    fn test_move_relative_applies_offset() {
+    fn test_move_absolute_raw_applies_offset() {
         let tnt = TNTEntity::with_position(1, Vec3f::new(0.0, 64.0, 0.0));
-        tnt.move_relative(1.0, 1.0, 1.0);
+        tnt.move_absolute_raw_impl(Vec3f::new(1.0, 65.0, 1.0), 0.0, 0.0, 0.0, false, false);
 
         assert_eq!(tnt.position().x, 1.0);
-        // Should have added 1.0 + offset from both initial and move
-        assert!((tnt.position().y - 65.98).abs() < 0.01);
+        // Should have the offset applied
+        assert!((tnt.position().y - 65.49).abs() < 0.01);
         assert_eq!(tnt.position().z, 1.0);
     }
 
