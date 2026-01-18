@@ -84,6 +84,13 @@ impl Entity for AvatarEntity {
         "minecraft:player"
     }
 
+    /// The player entity already lerps client-sided on Bedrock
+    ///
+    /// Based on Java's AvatarEntity.shouldLerp() from upstream commit 9aa51fbf9.
+    fn should_lerp(&self) -> bool {
+        false
+    }
+
     /// Override move_absolute to bypass lerping
     ///
     /// Per upstream 192c7551f, AvatarEntity sends MovePlayerPacket directly

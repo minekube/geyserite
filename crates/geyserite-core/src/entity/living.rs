@@ -657,17 +657,17 @@ impl Entity for LivingEntity {
                 head_yaw != self.base.head_yaw(),
             );
 
-            // Update rotation immediately
+            // Update rotation and on_ground (per 9aa51fbf9)
             self.base.set_yaw(yaw);
             self.base.set_pitch(pitch);
             self.base.set_head_yaw(head_yaw);
+            self.base.set_on_ground(on_ground);
 
-            // Update lerp target position
-            let lerp_pos = self.lerp_position();
+            // Update lerp target position - use POSITION not lerpPosition (per 9aa51fbf9)
             let new_lerp_pos = Vec3f::new(
-                lerp_pos.x + rel_x as f32,
-                lerp_pos.y + rel_y as f32,
-                lerp_pos.z + rel_z as f32,
+                current_pos.x + rel_x as f32,
+                current_pos.y + rel_y as f32,
+                current_pos.z + rel_z as f32,
             );
             self.set_lerp_position(new_lerp_pos);
 
@@ -690,14 +690,6 @@ impl Entity for LivingEntity {
         teleported: bool,
         session: &GeyserSession,
     ) {
-        // Update rotation immediately
-        self.base.set_yaw(yaw);
-        self.base.set_pitch(pitch);
-        self.base.set_head_yaw(head_yaw);
-
-        // Update lerp position
-        self.set_lerp_position(position);
-
         // Check if we should lerp:
         // - Position within 64 blocks of current position (vanilla behavior)
         // - Position within 64 blocks of player (to save network)
@@ -709,6 +701,15 @@ impl Entity for LivingEntity {
         if self.should_lerp() && pos_distance_sq < 4096.0 && player_distance_sq < 4096.0 {
             // Mark all rotations as dirty
             self.set_dirty_rotation(true, true, true);
+
+            // Update rotation and on_ground only when lerping (per 9aa51fbf9)
+            self.base.set_yaw(yaw);
+            self.base.set_pitch(pitch);
+            self.base.set_head_yaw(head_yaw);
+            self.base.set_on_ground(on_ground);
+
+            // Update lerp position
+            self.set_lerp_position(position);
 
             // Set lerp steps to 3 (same as Java)
             self.set_lerp_steps(3);

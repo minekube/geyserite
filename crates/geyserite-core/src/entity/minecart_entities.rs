@@ -277,15 +277,8 @@ impl Entity for MinecartEntity {
     ///
     /// Per upstream 192c7551f, when NOT using experimental minecart logic,
     /// minecarts lerp if within 64 blocks and close to player.
+    /// Per upstream 9aa51fbf9, rotation and onGround are only set when lerping.
     fn move_absolute(&self, position: Vec3f, yaw: f32, pitch: f32, head_yaw: f32, on_ground: bool, _teleported: bool, session: &GeyserSession) {
-        // Update rotation
-        self.base.set_yaw(yaw);
-        self.base.set_pitch(pitch);
-        self.base.set_head_yaw(head_yaw);
-
-        // Store lerp target
-        *self.lerp_position.write() = position;
-
         // Check if we should lerp (within 64 blocks of current position and player)
         let current_pos = self.base.position();
         let dist_sq = (position.x - current_pos.x).powi(2)
@@ -299,9 +292,19 @@ impl Entity for MinecartEntity {
 
         // 4096 = 64^2
         if dist_sq < 4096.0 && player_dist_sq < 4096.0 {
+            // Set dirty flags
             *self.dirty_pitch.write() = true;
             *self.dirty_yaw.write() = true;
             *self.dirty_head_yaw.write() = true;
+
+            // Update rotation and on_ground when lerping (per 9aa51fbf9)
+            self.base.set_yaw(yaw);
+            self.base.set_pitch(pitch);
+            self.base.set_head_yaw(head_yaw);
+            self.base.set_on_ground(on_ground);
+
+            // Store lerp target
+            *self.lerp_position.write() = position;
             *self.steps.write() = 3;
         } else {
             // Too far, teleport directly
@@ -313,16 +316,24 @@ impl Entity for MinecartEntity {
     }
 
     /// Override move_relative for minecart lerping behavior
+    ///
+    /// Per upstream 9aa51fbf9: use `position` (not `lerpPosition`) as base for delta,
+    /// and call setOnGround when lerping.
+    /// Per upstream a870c6e6a: use Java position (without offset) for distance calc
+    /// and lerp target to prevent minecarts from "desiring the skies".
     fn move_relative(&self, delta_x: f64, delta_y: f64, delta_z: f64, yaw: f32, pitch: f32, head_yaw: f32, on_ground: bool, session: &GeyserSession) {
-        let lerp_pos = *self.lerp_position.read();
-
         // Check if any delta is non-zero
         if delta_x != 0.0 || delta_y != 0.0 || delta_z != 0.0 {
             let player_pos = session.player_entity().position();
             let current_pos = self.base.position();
-            let player_dist_sq = (current_pos.x - player_pos.x).powi(2)
-                + (current_pos.y - player_pos.y).powi(2)
-                + (current_pos.z - player_pos.z).powi(2);
+
+            // Temp fix till we separate java entity position from bedrock pos (per a870c6e6a)
+            // Use Java position (without Bedrock offset) for distance check and lerp target
+            let java_pos = Vec3f::new(current_pos.x, current_pos.y - MINECART_OFFSET, current_pos.z);
+
+            let player_dist_sq = (java_pos.x - player_pos.x).powi(2)
+                + (java_pos.y - player_pos.y).powi(2)
+                + (java_pos.z - player_pos.z).powi(2);
 
             // Only lerp if close to player
             if player_dist_sq < 4096.0 {
@@ -333,12 +344,13 @@ impl Entity for MinecartEntity {
                 self.base.set_yaw(yaw);
                 self.base.set_pitch(pitch);
                 self.base.set_head_yaw(head_yaw);
+                self.base.set_on_ground(on_ground);
 
-                // Update lerp target with delta
+                // Update lerp target with delta - use JAVA POSITION (per a870c6e6a)
                 *self.lerp_position.write() = Vec3f::new(
-                    lerp_pos.x + delta_x as f32,
-                    lerp_pos.y + delta_y as f32,
-                    lerp_pos.z + delta_z as f32,
+                    java_pos.x + delta_x as f32,
+                    java_pos.y + delta_y as f32,
+                    java_pos.z + delta_z as f32,
                 );
                 *self.steps.write() = 3;
             } else {

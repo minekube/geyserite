@@ -1147,6 +1147,16 @@ pub trait Entity: Send + Sync {
     // Default implementations call the Raw variants directly.
     // LivingEntity overrides these to add lerping logic.
 
+    /// Whether this entity should use position lerping for smooth movement
+    ///
+    /// Based on Java's LivingEntity.shouldLerp() from upstream commit 9aa51fbf9.
+    /// Returns true by default for living entities.
+    /// Override to return false for entities that handle lerping client-side
+    /// (like players/AvatarEntity and Shulkers).
+    fn should_lerp(&self) -> bool {
+        true
+    }
+
     /// Move relative to current position
     ///
     /// Based on Java's Entity.moveRelative() from upstream commit 192c7551f.
