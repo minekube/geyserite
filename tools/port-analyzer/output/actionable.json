@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-18T21:34:02.800Z",
+  "generated": "2026-01-18T21:45:57.889Z",
   "stats": {
-    "total": 998,
+    "total": 997,
     "todos": 226,
     "skips": 26,
-    "placeholders": 204,
+    "placeholders": 203,
     "incomplete": 3,
     "underscoreArgs": 539,
     "highSeverity": 251,
-    "mediumSeverity": 745,
+    "mediumSeverity": 744,
     "lowSeverity": 2
   },
   "items": [
@@ -3069,18 +3069,10 @@
       "severity": "high"
     },
     {
-      "file": "crates/geyserite-core/src/entity/vehicle/horse_vehicle_component.rs",
-      "line": 100,
+      "file": "crates/geyserite-core/src/entity/vehicle/vehicle_component.rs",
+      "line": 434,
       "type": "line",
-      "content": "Placeholder - implement based on context",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/vehicle/mod.rs",
-      "line": 14,
-      "type": "line",
-      "content": "TODO: Port VehicleComponent base class before enabling horse_vehicle_component",
+      "content": "TODO: Load blocks from world when WorldManager is available",
       "category": "todo",
       "severity": "high"
     },

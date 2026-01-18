@@ -1,22 +1,22 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-18T21:34:02.806Z
+Generated: 2026-01-18T21:45:57.895Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     378
+Total stub functions:     379
   - Empty bodies:         0
-  - Default returns:      343
+  - Default returns:      344
   - panic!/todo!:         35
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:                57
-  🟡 Medium:              49
+  🟡 Medium:              50
   🟢 Low:                 272
 
 ================================================================================
@@ -129,7 +129,7 @@ BY SEVERITY:
    L8834 fn serialize() → PANIC/TODO
 
 ================================================================================
-🟡 MEDIUM SEVERITY (49 stubs)
+🟡 MEDIUM SEVERITY (50 stubs)
 ================================================================================
 
 📁 crates/bedrock/nbtx/src/de.rs
@@ -184,6 +184,9 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/entity/vehicle/nautilus_vehicle_component.rs
    L  22 fn is_pushed_by_fluid() → RETURNS false
+
+📁 crates/geyserite-core/src/entity/vehicle/vehicle_component.rs
+   L 375 fn can_float_while_ridden() → RETURNS false
 
 📁 crates/geyserite-core/src/entity/villager.rs
    L 342 fn can_be_leashed() → RETURNS false
@@ -731,7 +734,7 @@ BY SEVERITY:
    L 127 fn can_float_while_ridden() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/vehicle/horse_vehicle_component.rs
-   L 134 fn can_float_while_ridden() → RETURNS true
+   L 202 fn can_float_while_ridden() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/water.rs
    L 519 fn can_be_leashed() → RETURNS true

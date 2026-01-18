@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-18T21:34:02.802Z",
+  "generated": "2026-01-18T21:45:57.891Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 36,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 633,
-    "javaFilesPorted": 629,
-    "javaFilesMissing": 4
+    "javaFilesPorted": 631,
+    "javaFilesMissing": 2
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1307,20 +1307,6 @@
       "ported": false
     },
     {
-      "javaFile": "BoostableVehicleComponent",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/BoostableVehicleComponent.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "VehicleComponent",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/VehicleComponent.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "AbstractArrowEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/AbstractArrowEntity.java",
       "rustFile": "arrow",
@@ -1850,6 +1836,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/properties/type/BooleanProperty.java",
       "rustFile": "boolean_property",
       "rustPath": "crates/geyserite-core/src/entity/properties/boolean_property.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "BoostableVehicleComponent",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/BoostableVehicleComponent.java",
+      "rustFile": "boostable_vehicle_component",
+      "rustPath": "crates/geyserite-core/src/entity/vehicle/boostable_vehicle_component.rs",
       "ported": true
     },
     {
@@ -5546,6 +5539,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/VariantIntHolder.java",
       "rustFile": "variant_int_holder",
       "rustPath": "crates/geyserite-core/src/entity/type/living/animal/variant_int_holder.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "VehicleComponent",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/VehicleComponent.java",
+      "rustFile": "vehicle_component",
+      "rustPath": "crates/geyserite-core/src/entity/vehicle/vehicle_component.rs",
       "ported": true
     },
     {

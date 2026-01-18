@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-18T21:34:02.798Z
+Generated: 2026-01-18T21:45:57.886Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     998
+Total actionable:     997
   - TODOs/FIXMEs:     226
   - Skips:            26
-  - Placeholders:     204
+  - Placeholders:     203
   - Incomplete:       3
   - Unused args (_):  539
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            251
-  🟡 Medium:          745
+  🟡 Medium:          744
   🟢 Low:             2
 
 ================================================================================
@@ -199,13 +199,13 @@ BY SEVERITY:
    L  34 [TODO      ] TODO: Reset player entity metadata to defaults
    L  41 [TODO      ] TODO: Implement vehicle ticking
 
-📁 crates/geyserite-core/src/entity/vehicle/mod.rs
-   L  14 [TODO      ] TODO: Port VehicleComponent base class before enabling horse_vehicle_component
-
 📁 crates/geyserite-core/src/entity/vehicle/nautilus_vehicle_component.rs
    L  27 [TODO      ] TODO: Implement vehicle ticking
    L  42 [TODO      ] TODO: Set EntityFlag.HAS_DASH_COOLDOWN and update metadata
    L  46 [TODO      ] TODO: Clear HAS_DASH_COOLDOWN flag and update metadata
+
+📁 crates/geyserite-core/src/entity/vehicle/vehicle_component.rs
+   L 434 [TODO      ] TODO: Load blocks from world when WorldManager is available
 
 📁 crates/geyserite-core/src/erosion/geyserbound_handshake_packet_handler.rs
    L  26 [TODO      ] TODO: Implement handshake handling
@@ -594,7 +594,7 @@ all_potion_mixes
    L  65 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (745 items)
+🟡 MEDIUM SEVERITY (744 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -1129,9 +1129,6 @@ all_potion_mixes
 
 📁 crates/geyserite-core/src/entity/type/player/mannequin_entity.rs
    L  78 [UNUSED_ARG] Unused parameter _entity_metadata in function set_description - may indicate missing port
-
-📁 crates/geyserite-core/src/entity/vehicle/horse_vehicle_component.rs
-   L 100 [PLACEHOLDER] Placeholder - implement based on context
 
 📁 crates/geyserite-core/src/erosion/geyserbound_handshake_packet_handler.rs
    L  39 [PLACEHOLDER] Placeholder for GeyserboundHandshakePacket
