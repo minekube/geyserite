@@ -1,14 +1,14 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-18T12:55:50.215Z
+Generated: 2026-01-18T21:20:31.797Z
 
 SUMMARY:
 ----------------------------------------
-Files missing headers:    2
-Unimplemented macros:     47
+Files missing headers:    1
+Unimplemented macros:     40
   - unimplemented!():     18
-  - todo!():              29
+  - todo!():              22
   - panic!("not impl"):   0
 
 Translator Progress:
@@ -17,22 +17,21 @@ Translator Progress:
   - Missing:              0
 
 Java File Coverage (files with "Ported from:" references):
-  - Java Geyser files:    632
-  - With Rust port ref:   625 (99%)
-  - No Rust port found:   7
+  - Java Geyser files:    633
+  - With Rust port ref:   627 (99%)
+  - No Rust port found:   6
 
 ================================================================================
-📋 FILES MISSING "Ported from:" HEADERS (2)
+📋 FILES MISSING "Ported from:" HEADERS (1)
 ================================================================================
 
 Per CLAUDE.md, every ported file should have a header like:
   //! Ported from: org/geysermc/geyser/path/to/File.java
 
-  ❌ crates/geyserite-core/src/util/web_utils.rs
   ❌ crates/geyserite-core/src/translator/item/item_mappings.rs
 
 ================================================================================
-🚧 UNIMPLEMENTED MACROS (47)
+🚧 UNIMPLEMENTED MACROS (40)
 ================================================================================
 
 Code-level markers indicating incomplete implementation:
@@ -53,12 +52,6 @@ Code-level markers indicating incomplete implementation:
 
 📁 crates/bedrock/server/src/server/mod.rs
    L  31 todo          (no message)
-
-📁 crates/geyserite-core/src/geyser_impl.rs
-   L  30 todo          SessionManager not implemented
-   L  35 todo          EventBus not implemented
-   L  40 todo          Bootstrap not implemented
-   L  45 todo          Configuration not implemented
 
 📁 crates/geyserite-core/src/inventory/merchant_container.rs
    L 138 todo          (no message)
@@ -105,11 +98,6 @@ Code-level markers indicating incomplete implementation:
 
 📁 crates/geyserite-core/src/translator/level/event/sound_level_event_translator.rs
    L  40 todo          SoundLevelEventTranslator::translate blocked on ClientboundLevelEventPacket::position() and GeyserSession::send_upstream_packet()
-
-📁 crates/geyserite-core/src/util/web_utils.rs
-   L  18 todo          WebUtils::get_json requires porting HTTP client code
-   L  24 todo          WebUtils::download_bytes requires porting HTTP client code
-   L  34 todo          WebUtils::post_json requires porting HTTP client code
 
 📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
    L7888 unimplemented MerchantOffers serialize not needed for client
@@ -286,20 +274,19 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (7):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (6):
 ----------------------------------------
   📁 core/src/main/java/org/geysermc/geyser/entity/type/
      - AbstractWindChargeEntity.java
   📁 core/src/main/java/org/geysermc/geyser/entity/vehicle/
      - BoatVehicleComponent.java
      - BoostableVehicleComponent.java
-     - CamelVehicleComponent.java
      - ClientVehicle.java
      - VehicleComponent.java
   📁 core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/
      - BelownameDisplaySlot.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (625):
+✅ JAVA FILES WITH RUST PORT REFERENCE (627):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -386,6 +373,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   ButtonBlock.java → crates/geyserite-core/src/level/block/type/button_block.rs
   CamelEntity.java → crates/geyserite-core/src/entity/horse_entities.rs
   CamelHuskEntity.java → crates/geyserite-core/src/entity/type/living/animal/horse/camel_husk_entity.rs
+  CamelVehicleComponent.java → crates/geyserite-core/src/entity/vehicle/camel_vehicle_component.rs
   CameraData.java → crates/geyserite-core/src/camera/api.rs
   CameraDefinitions.java → crates/geyserite-core/src/camera/definitions.rs
   CameraEaseType.java → crates/geyserite-core/src/camera/ease_type.rs
@@ -475,6 +463,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   DyeableArmorItem.java → crates/geyserite-core/src/item/r#type/dyeable_armor_item.rs
   DyeColor.java → crates/geyserite-core/src/inventory/banner.rs
   DyeItem.java → crates/geyserite-core/src/item/type/dye_item.rs
+  EffectType.java → crates/geyserite-core/src/level/effect_type.rs
   ElderGuardianEntity.java → crates/geyserite-core/src/entity/guardian.rs
   EmptyBlockEntityTranslator.java → crates/geyserite-core/src/translator/level/block/entity/empty_block_entity_translator.rs
   EnchantedBookItem.java → crates/geyserite-core/src/item/r#type/enchanted_book_item.rs
@@ -706,7 +695,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   MerchantContainer.java → crates/geyserite-core/src/inventory/merchant_container.rs
   MessageTranslator.java → crates/geyserite-core/src/translator/text.rs
   MetricsPlatform.java → crates/geyserite-core/src/util/metrics/platform.rs
-  MinecartEntity.java → crates/geyserite-core/src/entity/minecart_entities.rs
+  MinecartEntity.java → crates/geyserite-core/src/session/cache/entity_cache.rs
   MinecraftKey.java → crates/geyserite-core/src/util/minecraft_key.rs
   MinecraftLocale.java → crates/geyserite-core/src/text/minecraft_locale.rs
   MinecraftTranslationRegistry.java → crates/geyserite-core/src/text/minecraft_translation_registry.rs
@@ -910,7 +899,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   WardenEntity.java → crates/geyserite-core/src/entity/warden.rs
   WaterBlock.java → crates/geyserite-core/src/level/block/type/water_block.rs
   WaypointCache.java → crates/geyserite-core/src/session/cache/waypoint_cache.rs
-  WebUtils.java → crates/geyserite-core/src/util/web.rs
+  WebUtils.java → crates/geyserite-core/src/util/web_utils.rs
   WitherEntity.java → crates/geyserite-core/src/entity/wither.rs
   WitherSkullEntity.java → crates/geyserite-core/src/entity/wither_skull.rs
   WolfArmorItem.java → crates/geyserite-core/src/item/r#type/wolf_armor_item.rs

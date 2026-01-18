@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-18T12:55:50.221Z",
+  "generated": "2026-01-18T21:20:31.803Z",
   "stats": {
-    "total": 373,
+    "total": 381,
     "emptyBodies": 0,
-    "defaultReturns": 327,
-    "panicUnimplemented": 46,
+    "defaultReturns": 342,
+    "panicUnimplemented": 39,
     "singleLineTrivial": 0,
-    "highSeverity": 68,
-    "mediumSeverity": 44,
-    "lowSeverity": 261
+    "highSeverity": 61,
+    "mediumSeverity": 48,
+    "lowSeverity": 272
   },
   "stubs": [
     {
@@ -1911,33 +1911,6 @@
       "severity": "low"
     },
     {
-      "file": "crates/geyserite-core/src/util/web_utils.rs",
-      "line": 13,
-      "name": "get_json",
-      "signature": "pub async fn get_json<T>(_url: &str) -> WebResult<T> where T: serde::de::DeserializeOwned,",
-      "stubType": "panic_unimplemented",
-      "returnExpr": "todo!(\"WebUtils::get_json requires porting HTTP client code\")",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/web_utils.rs",
-      "line": 22,
-      "name": "download_bytes",
-      "signature": "pub async fn download_bytes(_url: &str) -> WebResult<Vec<u8>>",
-      "stubType": "panic_unimplemented",
-      "returnExpr": "todo!(\"WebUtils::download_bytes requires porting HTTP client code\")",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/web_utils.rs",
-      "line": 28,
-      "name": "post_json",
-      "signature": "pub async fn post_json<T, R>(_url: &str, _body: &T) -> WebResult<R> where T: serde::Serialize, R",
-      "stubType": "panic_unimplemented",
-      "returnExpr": "todo!(\"WebUtils::post_json requires porting HTTP client code\")",
-      "severity": "high"
-    },
-    {
       "file": "crates/geyserite-core/src/config/mod.rs",
       "line": 107,
       "name": "default_true",
@@ -1984,9 +1957,27 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/living.rs",
-      "line": 427,
+      "line": 450,
+      "name": "should_lerp",
+      "signature": "pub fn should_lerp(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/living.rs",
+      "line": 507,
       "name": "is_living_entity",
       "signature": "fn is_living_entity(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/living.rs",
+      "line": 551,
+      "name": "is_tickable",
+      "signature": "fn is_tickable(&self) -> bool",
       "stubType": "default_return",
       "returnExpr": "true",
       "severity": "low"
@@ -2010,6 +2001,15 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/entity/vehicle/horse_vehicle_component.rs",
+      "line": 134,
+      "name": "can_float_while_ridden",
+      "signature": "pub fn can_float_while_ridden(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
       "file": "crates/geyserite-core/src/entity/vehicle/nautilus_vehicle_component.rs",
       "line": 22,
       "name": "is_pushed_by_fluid",
@@ -2017,6 +2017,15 @@
       "stubType": "default_return",
       "returnExpr": "false",
       "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/vehicle/camel_vehicle_component.rs",
+      "line": 127,
+      "name": "can_float_while_ridden",
+      "signature": "pub fn can_float_while_ridden(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
     },
     {
       "file": "crates/geyserite-core/src/entity/mob.rs",
@@ -2038,7 +2047,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/throwable.rs",
-      "line": 362,
+      "line": 366,
       "name": "is_tickable",
       "signature": "fn is_tickable(&self) -> bool",
       "stubType": "default_return",
@@ -2047,7 +2056,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/throwable.rs",
-      "line": 548,
+      "line": 552,
       "name": "is_tickable",
       "signature": "fn is_tickable(&self) -> bool",
       "stubType": "default_return",
@@ -2119,7 +2128,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/base.rs",
-      "line": 1038,
+      "line": 1045,
       "name": "is_living_entity",
       "signature": "fn is_living_entity(&self) -> bool",
       "stubType": "default_return",
@@ -2128,7 +2137,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/base.rs",
-      "line": 1045,
+      "line": 1052,
       "name": "health",
       "signature": "fn health(&self) -> f32",
       "stubType": "default_return",
@@ -2137,7 +2146,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/base.rs",
-      "line": 1052,
+      "line": 1059,
       "name": "max_health",
       "signature": "fn max_health(&self) -> f32",
       "stubType": "default_return",
@@ -2146,7 +2155,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/base.rs",
-      "line": 1069,
+      "line": 1076,
       "name": "is_tickable",
       "signature": "fn is_tickable(&self) -> bool",
       "stubType": "default_return",
@@ -2167,6 +2176,15 @@
       "line": 53,
       "name": "can_be_leashed",
       "signature": "fn can_be_leashed(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/type/player/mannequin_entity.rs",
+      "line": 73,
+      "name": "is_listed",
+      "signature": "pub fn is_listed(&self) -> bool",
       "stubType": "default_return",
       "returnExpr": "false",
       "severity": "medium"
@@ -2217,6 +2235,24 @@
       "severity": "low"
     },
     {
+      "file": "crates/geyserite-core/src/entity/r#type/player/avatar_entity.rs",
+      "line": 90,
+      "name": "should_lerp",
+      "signature": "fn should_lerp(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/shulker.rs",
+      "line": 177,
+      "name": "should_lerp",
+      "signature": "fn should_lerp(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/entity/piglin.rs",
       "line": 118,
       "name": "use_arm_swing_attack",
@@ -2242,6 +2278,78 @@
       "stubType": "default_return",
       "returnExpr": "false",
       "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/skull.rs",
+      "line": 179,
+      "name": "is_listed",
+      "signature": "pub fn is_listed(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/minecart_entities.rs",
+      "line": 272,
+      "name": "is_tickable",
+      "signature": "fn is_tickable(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/minecart_entities.rs",
+      "line": 407,
+      "name": "is_tickable",
+      "signature": "fn is_tickable(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/minecart_entities.rs",
+      "line": 476,
+      "name": "is_tickable",
+      "signature": "fn is_tickable(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/minecart_entities.rs",
+      "line": 519,
+      "name": "is_tickable",
+      "signature": "fn is_tickable(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/minecart_entities.rs",
+      "line": 562,
+      "name": "is_tickable",
+      "signature": "fn is_tickable(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/minecart_entities.rs",
+      "line": 605,
+      "name": "is_tickable",
+      "signature": "fn is_tickable(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/minecart_entities.rs",
+      "line": 648,
+      "name": "is_tickable",
+      "signature": "fn is_tickable(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
     },
     {
       "file": "crates/geyserite-core/src/entity/zoglin.rs",
@@ -2389,43 +2497,7 @@
     },
     {
       "file": "crates/geyserite-core/src/geyser_impl.rs",
-      "line": 29,
-      "name": "session_manager",
-      "signature": "pub fn session_manager(&self) -> &crate::session::SessionManager",
-      "stubType": "panic_unimplemented",
-      "returnExpr": "todo!(\"SessionManager not implemented\")",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/geyser_impl.rs",
-      "line": 34,
-      "name": "event_bus",
-      "signature": "pub fn event_bus(&self) -> &crate::event::GeyserEventBus",
-      "stubType": "panic_unimplemented",
-      "returnExpr": "todo!(\"EventBus not implemented\")",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/geyser_impl.rs",
-      "line": 39,
-      "name": "bootstrap",
-      "signature": "pub fn bootstrap(&self) -> &dyn geyserite_api::GeyserBootstrap",
-      "stubType": "panic_unimplemented",
-      "returnExpr": "todo!(\"Bootstrap not implemented\")",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/geyser_impl.rs",
-      "line": 44,
-      "name": "config",
-      "signature": "pub fn config(&self) -> &crate::configuration::GeyserConfiguration",
-      "stubType": "panic_unimplemented",
-      "returnExpr": "todo!(\"Configuration not implemented\")",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/geyser_impl.rs",
-      "line": 92,
+      "line": 176,
       "name": "is_debug",
       "signature": "fn is_debug(&self) -> bool",
       "stubType": "default_return",
@@ -2434,7 +2506,7 @@
     },
     {
       "file": "crates/geyserite-core/src/geyser_impl.rs",
-      "line": 106,
+      "line": 190,
       "name": "is_console",
       "signature": "fn is_console(&self) -> bool",
       "stubType": "default_return",
@@ -2443,7 +2515,7 @@
     },
     {
       "file": "crates/geyserite-core/src/geyser_impl.rs",
-      "line": 114,
+      "line": 198,
       "name": "player_uuid",
       "signature": "fn player_uuid(&self) -> Option<uuid::Uuid>",
       "stubType": "default_return",
@@ -2452,7 +2524,7 @@
     },
     {
       "file": "crates/geyserite-core/src/geyser_impl.rs",
-      "line": 118,
+      "line": 202,
       "name": "has_permission",
       "signature": "fn has_permission(&self, _permission: &str) -> bool",
       "stubType": "default_return",
@@ -2461,7 +2533,7 @@
     },
     {
       "file": "crates/geyserite-core/src/geyser_impl.rs",
-      "line": 124,
+      "line": 208,
       "name": "connection",
       "signature": "fn connection(&self) -> Option<std::sync::Arc<crate::session::GeyserSession>>",
       "stubType": "default_return",
