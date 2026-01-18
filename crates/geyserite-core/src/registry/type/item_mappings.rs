@@ -2,6 +2,9 @@
 //!
 //! Ported from: org/geysermc/geyser/registry/type/ItemMappings.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/type/ItemMappings.java
+//!
+//! Updated in upstream e7bb76d22 to fix item data -> item mapping lookup
+//! by adding zero_block_definition_runtime_id and is_valid_block_item.
 
 use super::{ItemDefinition, ItemMapping};
 use std::collections::HashMap;
@@ -56,6 +59,13 @@ pub struct ItemMappings {
 
     /// Custom block item definitions
     custom_block_item_definitions: HashMap<String, ItemDefinition>,
+
+    /// Item definition runtime IDs for blocks with block definition runtime ID of 0
+    ///
+    /// Added in upstream e7bb76d22 to fix item data -> item mapping lookup.
+    /// Bedrock sends block definitions with runtime ID 0 that aren't air (e.g., cyan terracotta
+    /// in 1.21.110). This array stores the item definition runtime IDs for those blocks.
+    zero_block_definition_runtime_id: Vec<i32>,
 }
 
 impl ItemMappings {
@@ -73,6 +83,7 @@ impl ItemMappings {
         boats: Vec<ItemDefinition>,
         custom_id_mappings: HashMap<i32, String>,
         custom_block_item_definitions: HashMap<String, ItemDefinition>,
+        zero_block_definition_runtime_id: Vec<i32>,
     ) -> Self {
         Self {
             cached_java_mappings: HashMap::new(),
@@ -88,6 +99,7 @@ impl ItemMappings {
             boats,
             custom_id_mappings,
             custom_block_item_definitions,
+            zero_block_definition_runtime_id,
         }
     }
 
@@ -138,10 +150,46 @@ impl ItemMappings {
         // - Check for AIR
         // - Check for lodestone compass
         // - Check light blocks
+        // - Use is_valid_block_item() to check block definitions (e7bb76d22)
         // - Search through items matching definition, block definition, and damage
         // - Filter out java-only items
         tracing::debug!("Getting mapping from ItemData (not fully implemented)");
         ItemMapping::air()
+    }
+
+    /// Checks if an ItemData represents a valid block item
+    ///
+    /// Added in upstream e7bb76d22 to fix item data -> item mapping lookup.
+    /// Returns true if the item has a valid block definition. Handles the edge case
+    /// where block definitions with runtime ID 0 aren't air but another block
+    /// (e.g., cyan terracotta in 1.21.110).
+    ///
+    /// # Arguments
+    /// * `block_definition_runtime_id` - The block definition runtime ID from ItemData
+    /// * `item_definition_runtime_id` - The item definition runtime ID from ItemData
+    pub fn is_valid_block_item(
+        &self,
+        block_definition_runtime_id: Option<i32>,
+        item_definition_runtime_id: i32,
+    ) -> bool {
+        let Some(block_runtime_id) = block_definition_runtime_id else {
+            return false;
+        };
+
+        if block_runtime_id != 0 {
+            return true;
+        }
+
+        // Bedrock sends "block definitions" that aren't actually any block.
+        // Unlike Java, a block definition with runtime ID 0 is not air but
+        // another block (e.g., cyan terracotta in 1.21.110).
+        for &other in &self.zero_block_definition_runtime_id {
+            if item_definition_runtime_id == other {
+                return true;
+            }
+        }
+
+        false
     }
 
     /// Gets a Bedrock item definition by runtime ID
@@ -222,6 +270,13 @@ impl ItemMappings {
     pub fn custom_block_item_definitions(&self) -> &HashMap<String, ItemDefinition> {
         &self.custom_block_item_definitions
     }
+
+    /// Gets the item definition runtime IDs for blocks with block definition runtime ID of 0
+    ///
+    /// Added in upstream e7bb76d22 to fix item data -> item mapping lookup.
+    pub fn zero_block_definition_runtime_id(&self) -> &[i32] {
+        &self.zero_block_definition_runtime_id
+    }
 }
 
 /// Builder for ItemMappings
@@ -238,6 +293,7 @@ pub struct ItemMappingsBuilder {
     boats: Vec<ItemDefinition>,
     custom_id_mappings: HashMap<i32, String>,
     custom_block_item_definitions: HashMap<String, ItemDefinition>,
+    zero_block_definition_runtime_id: Vec<i32>,
 }
 
 impl ItemMappingsBuilder {
@@ -255,6 +311,7 @@ impl ItemMappingsBuilder {
             boats: Vec::new(),
             custom_id_mappings: HashMap::new(),
             custom_block_item_definitions: HashMap::new(),
+            zero_block_definition_runtime_id: Vec::new(),
         }
     }
 
@@ -278,6 +335,11 @@ impl ItemMappingsBuilder {
         self
     }
 
+    pub fn zero_block_definition_runtime_id(mut self, ids: Vec<i32>) -> Self {
+        self.zero_block_definition_runtime_id = ids;
+        self
+    }
+
     pub fn build(self) -> Result<ItemMappings, String> {
         Ok(ItemMappings::new(
             self.items,
@@ -292,6 +354,7 @@ impl ItemMappingsBuilder {
             self.boats,
             self.custom_id_mappings,
             self.custom_block_item_definitions,
+            self.zero_block_definition_runtime_id,
         ))
     }
 }

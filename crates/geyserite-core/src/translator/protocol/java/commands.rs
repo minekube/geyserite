@@ -5,6 +5,10 @@
 //!
 //! Handles the server command tree sent during configuration phase.
 //! Converts Java Brigadier command format to Bedrock's AvailableCommandsPacket.
+//!
+//! Updated in upstream 9ab2fd8e8 to truncate command descriptions:
+//! - Truncate at first newline to avoid overlapping text in suggestion list
+//! - Truncate to 950 chars max to comply with 1.21.130 length limits
 
 use std::collections::HashSet;
 
@@ -246,6 +250,40 @@ impl Default for JavaCommandsTranslator {
     }
 }
 
+/// Maximum length for command descriptions (slightly under 1000 to be safe)
+///
+/// Since 1.21.130, the maximum description length is 1000 characters.
+/// As issues are still experienced at that length, truncate at 950 characters.
+const MAX_DESCRIPTION_LENGTH: usize = 950;
+
+/// Truncate a command description for Bedrock compatibility
+///
+/// Added in upstream 9ab2fd8e8 to fix command suggestion display issues:
+/// - Command suggestion list is illegible if description contains line breaks
+/// - Since 1.21.130, the maximum description length is 1000 characters
+///
+/// # Arguments
+/// * `description` - The original command description
+///
+/// # Returns
+/// The truncated description safe for Bedrock display
+pub fn truncate_description(description: &str) -> String {
+    let mut result = description.to_string();
+
+    // Truncate at first newline to avoid overlapping text in suggestion list
+    if let Some(line_break) = result.find('\n') {
+        result.truncate(line_break);
+    }
+
+    // Truncate to maximum length with ellipsis if needed
+    if result.len() > MAX_DESCRIPTION_LENGTH {
+        result.truncate(MAX_DESCRIPTION_LENGTH - 3);
+        result.push_str("...");
+    }
+
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -279,5 +317,28 @@ mod tests {
         assert_eq!(java_parser_to_bedrock_param_type(Some(CommandParser::Integer)), 0x01);
         assert_eq!(java_parser_to_bedrock_param_type(Some(CommandParser::String)), 0x10);
         assert_eq!(java_parser_to_bedrock_param_type(None), 0x10);
+    }
+
+    #[test]
+    fn test_truncate_description() {
+        // Short description unchanged
+        assert_eq!(truncate_description("Hello"), "Hello");
+
+        // Truncate at newline
+        assert_eq!(truncate_description("Line 1\nLine 2"), "Line 1");
+        assert_eq!(truncate_description("First\nSecond\nThird"), "First");
+
+        // Long description gets truncated with ellipsis
+        let long_desc = "a".repeat(1000);
+        let truncated = truncate_description(&long_desc);
+        assert!(truncated.len() <= MAX_DESCRIPTION_LENGTH);
+        assert!(truncated.ends_with("..."));
+
+        // Newline takes priority over length truncation
+        let mut long_with_newline = "a".repeat(500);
+        long_with_newline.push('\n');
+        long_with_newline.push_str(&"b".repeat(500));
+        let result = truncate_description(&long_with_newline);
+        assert_eq!(result, "a".repeat(500));
     }
 }
