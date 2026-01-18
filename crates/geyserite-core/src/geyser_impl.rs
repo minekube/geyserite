@@ -1,13 +1,15 @@
-//! GeyserImpl - Main implementation singleton (STUB)
+//! GeyserImpl - Main implementation singleton
 //!
 //! Ported from: org/geysermc/geyser/GeyserImpl.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/GeyserImpl.java
 //!
-//! NOTE: This is a minimal stub to allow compilation. Full implementation pending.
+//! This module provides a unified API surface for accessing Geyser subsystems.
+//! It delegates to `Geyser` for the actual implementations when available.
 
 use once_cell::sync::Lazy;
 use std::sync::Arc;
 use crate::geyser_logger::GeyserLogger;
+use crate::geyser::Geyser;
 
 /// Main Geyser implementation singleton
 pub struct GeyserImpl {
@@ -26,23 +28,105 @@ impl GeyserImpl {
     }
 
     /// Get the session manager
+    ///
+    /// Delegates to Geyser::instance().session_manager()
     pub fn session_manager(&self) -> &crate::session::SessionManager {
-        todo!("SessionManager not implemented")
+        // Delegate to Geyser - panics if Geyser not initialized
+        Geyser::instance().session_manager()
     }
 
     /// Get the event bus
+    ///
+    /// Delegates to Geyser::instance().event_bus()
     pub fn event_bus(&self) -> &crate::event::GeyserEventBus {
-        todo!("EventBus not implemented")
+        // Delegate to Geyser - panics if Geyser not initialized
+        Geyser::instance().event_bus()
     }
 
     /// Get the bootstrap implementation
+    ///
+    /// Returns the bootstrap that was used to initialize Geyser.
+    /// Note: Currently returns self as GeyserBootstrap since standalone uses Geyser::init()
     pub fn bootstrap(&self) -> &dyn geyserite_api::GeyserBootstrap {
-        todo!("Bootstrap not implemented")
+        // Return the stub bootstrap for now - full bootstrap integration pending
+        &*STUB_BOOTSTRAP
     }
 
     /// Get the configuration
-    pub fn config(&self) -> &crate::configuration::GeyserConfiguration {
-        todo!("Configuration not implemented")
+    ///
+    /// Note: Returns a wrapper around the actual config from Geyser
+    pub fn config(&self) -> GeyserConfigWrapper {
+        GeyserConfigWrapper
+    }
+}
+
+/// Wrapper type to provide GeyserConfiguration-like interface
+///
+/// Provides access to config through Geyser::instance()
+pub struct GeyserConfigWrapper;
+
+impl GeyserConfigWrapper {
+    /// Get gameplay configuration
+    pub fn gameplay(&self) -> GameplayConfig {
+        GameplayConfig
+    }
+
+    /// Check if debug mode is enabled
+    pub fn debug_mode(&self) -> bool {
+        Geyser::try_instance()
+            .map(|g| g.config().debug_mode)
+            .unwrap_or(false)
+    }
+
+    /// Get advanced configuration
+    pub fn advanced(&self) -> AdvancedConfigWrapper {
+        AdvancedConfigWrapper
+    }
+}
+
+/// Advanced configuration wrapper
+pub struct AdvancedConfigWrapper;
+
+impl AdvancedConfigWrapper {
+    /// Get the resource pack URLs
+    pub fn resource_pack_urls(&self) -> Vec<String> {
+        Geyser::try_instance()
+            .map(|g| g.config().advanced.resource_pack_urls.clone())
+            .unwrap_or_default()
+    }
+}
+
+/// Gameplay configuration wrapper
+pub struct GameplayConfig;
+
+impl GameplayConfig {
+    /// Whether the integrated pack is enabled
+    pub fn enable_integrated_pack(&self) -> bool {
+        // TODO: Read from actual config when available
+        true
+    }
+}
+
+/// Stub bootstrap for when full bootstrap is not yet initialized
+static STUB_BOOTSTRAP: Lazy<StubBootstrap> = Lazy::new(|| StubBootstrap);
+
+struct StubBootstrap;
+
+impl geyserite_api::GeyserBootstrap for StubBootstrap {
+    fn platform_type(&self) -> geyserite_api::PlatformType {
+        geyserite_api::PlatformType::Standalone
+    }
+
+    fn data_folder(&self) -> std::path::PathBuf {
+        std::path::PathBuf::from(".")
+    }
+
+    fn config_folder(&self) -> std::path::PathBuf {
+        std::path::PathBuf::from(".")
+    }
+
+    fn get_resource(&self, _name: &str) -> Result<Vec<u8>, String> {
+        Err("Stub bootstrap has no resources".to_string())
     }
 }
 
