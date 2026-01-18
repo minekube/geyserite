@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-18T21:56:31.691Z
+Generated: 2026-01-18T22:09:58.377Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
@@ -1450,7 +1450,7 @@ all_potion_mixes
    L 148 [UNUSED_ARG] Unused parameter _data in function get_mapping_from_item_data - may indicate missing port
 
 📁 crates/geyserite-core/src/scoreboard/display/score/belowname_display_score.rs
-   L  32 [UNUSED_ARG] Unused parameter _objective in function update - may indicate missing port
+   L  50 [UNUSED_ARG] Unused parameter _objective in function update - may indicate missing port
 
 📁 crates/geyserite-core/src/scoreboard/display/slot/display_slot.rs
    L  23 [UNUSED_ARG] Unused parameter _session in function render - may indicate missing port
@@ -1805,7 +1805,7 @@ all_potion_mixes
    L  77 [UNUSED_ARG] Unused parameter _id in function id_to_state - may indicate missing port
 
 📁 crates/geyserite-protocol-java/src/data/mod.rs
-   L  32 [SKIP      ] NBT skipping functions
+   L  34 [SKIP      ] NBT skipping functions
 
 📁 crates/geyserite-protocol-java/src/data/sound.rs
    L  80 [PLACEHOLDER] For now, return a placeholder - the translator will handle this

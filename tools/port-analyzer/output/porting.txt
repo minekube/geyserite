@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-18T21:56:31.695Z
+Generated: 2026-01-18T22:09:58.381Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    633
-  - With Rust port ref:   632 (100%)
-  - No Rust port found:   1
+  - With Rust port ref:   633 (100%)
+  - No Rust port found:   0
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (36)
@@ -259,12 +259,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (1):
-----------------------------------------
-  📁 core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/
-     - BelownameDisplaySlot.java
-
-✅ JAVA FILES WITH RUST PORT REFERENCE (632):
+✅ JAVA FILES WITH RUST PORT REFERENCE (633):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -313,6 +308,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   BedrockListener.java → crates/geyserite-core/src/network/bedrock_listener.rs
   BeeEntity.java → crates/geyserite-core/src/entity/more_animals.rs
   BelownameDisplayScore.java → crates/geyserite-core/src/scoreboard/display/score/belowname_display_score.rs
+  BelownameDisplaySlot.java → crates/geyserite-core/src/scoreboard/display/slot/belowname_display_slot.rs
   BiomeIdentifierRegistryLoader.java → crates/geyserite-core/src/registry/loader/biome.rs
   BiomeTranslator.java → crates/geyserite-core/src/translator/level/biome.rs
   BitArray.java → crates/geyserite-core/src/level/chunk/bitarray/mod.rs

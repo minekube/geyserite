@@ -10,8 +10,10 @@ pub mod component;
 mod effect;
 mod entity_type;
 pub mod level;
+pub mod nbt_component;
 pub mod particle;
 mod resource_key;
+pub mod scoreboard;
 mod sound;
 
 pub use attribute::AttributeType;
@@ -35,5 +37,7 @@ pub use component::{
 pub use effect::Effect;
 pub use level::{BlockEntityInfo, BlockEntityType, HeightmapTypes, LightUpdateData};
 pub use particle::{BlockParticleInfo, Particle, ParticleData, ParticleType, WeightedList};
+pub use nbt_component::NbtComponentSerializer;
 pub use resource_key::ResourceKey;
+pub use scoreboard::{NumberFormat, ScoreboardPosition};
 pub use sound::{Sound, SoundCategory};

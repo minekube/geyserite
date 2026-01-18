@@ -468,6 +468,34 @@ impl EntityCache {
         self.player_entities.read().values().cloned().collect()
     }
 
+    /// Get player entities by username
+    ///
+    /// Ported from: Java's EntityCache.getPlayersByName(String name)
+    /// Returns all player entities with the given username.
+    pub fn get_players_by_name(&self, name: &str) -> Vec<Arc<PlayerEntity>> {
+        self.player_entities
+            .read()
+            .values()
+            .filter(|player| player.username().as_deref() == Some(name))
+            .cloned()
+            .collect()
+    }
+
+    /// Run a function for each cached player entity
+    ///
+    /// Ported from: Java's EntityCache.forEachPlayerEntity(Consumer<PlayerEntity>)
+    /// Iterates over all player entities while holding the lock.
+    /// Try to minimize the amount of work done in the callback.
+    pub fn for_each_player_entity<F>(&self, mut f: F)
+    where
+        F: FnMut(&Arc<PlayerEntity>),
+    {
+        let players = self.player_entities.read();
+        for player in players.values() {
+            f(player);
+        }
+    }
+
     /// Get the number of cached entities
     pub fn len(&self) -> usize {
         self.entities.read().len()

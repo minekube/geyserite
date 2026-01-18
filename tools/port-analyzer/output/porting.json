@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-18T21:56:31.696Z",
+  "generated": "2026-01-18T22:09:58.382Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 36,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 633,
-    "javaFilesPorted": 632,
-    "javaFilesMissing": 1
+    "javaFilesPorted": 633,
+    "javaFilesMissing": 0
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1293,13 +1293,6 @@
   ],
   "javaFileCoverage": [
     {
-      "javaFile": "BelownameDisplaySlot",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/BelownameDisplaySlot.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "AbstractArrowEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/AbstractArrowEntity.java",
       "rustFile": "arrow",
@@ -1626,6 +1619,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/display/score/BelownameDisplayScore.java",
       "rustFile": "belowname_display_score",
       "rustPath": "crates/geyserite-core/src/scoreboard/display/score/belowname_display_score.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "BelownameDisplaySlot",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/BelownameDisplaySlot.java",
+      "rustFile": "belowname_display_slot",
+      "rustPath": "crates/geyserite-core/src/scoreboard/display/slot/belowname_display_slot.rs",
       "ported": true
     },
     {

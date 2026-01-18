@@ -4,11 +4,13 @@
 
 pub mod enums;
 mod entity_data;
+mod scoreboard;
 mod varint;
 mod vector;
 
 pub use entity_data::*;
 pub use enums::*;
+pub use scoreboard::{ScoreInfo, ScorerType};
 pub use varint::*;
 pub use vector::*;
 pub use vector::trig_math;

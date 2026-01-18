@@ -1,7 +1,7 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-18T21:56:31.700Z
+Generated: 2026-01-18T22:09:58.386Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
@@ -709,7 +709,7 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/entity/player.rs
    L 490 fn is_living_entity() → RETURNS true
-   L 688 fn is_living_entity() → RETURNS true
+   L 734 fn is_living_entity() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/r#type/leashable.rs
    L  11 fn set_leash_holder_bedrock_id() → RETURNS true

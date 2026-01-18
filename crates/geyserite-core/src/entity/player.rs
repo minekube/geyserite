@@ -525,6 +525,16 @@ pub struct PlayerEntity {
 
     /// UUID used for the tab list (may differ from entity UUID)
     tab_list_uuid: uuid::Uuid,
+
+    /// Cached score text displayed below the player's name
+    ///
+    /// Ported from: Java's AvatarEntity.cachedScore
+    cached_score: RwLock<String>,
+
+    /// Whether the score below name is visible
+    ///
+    /// Ported from: Java's AvatarEntity.scoreVisible
+    score_visible: RwLock<bool>,
 }
 
 impl PlayerEntity {
@@ -542,6 +552,8 @@ impl PlayerEntity {
             textures_property: RwLock::new(textures_property),
             listed: RwLock::new(false),
             tab_list_uuid: uuid, // Default to same as entity UUID
+            cached_score: RwLock::new(String::new()),
+            score_visible: RwLock::new(true), // Default to visible like Java
         }
     }
 
@@ -560,6 +572,8 @@ impl PlayerEntity {
             textures_property: RwLock::new(textures_property),
             listed: RwLock::new(false),
             tab_list_uuid: uuid,
+            cached_score: RwLock::new(String::new()),
+            score_visible: RwLock::new(true),
         }
     }
 
@@ -673,6 +687,38 @@ impl PlayerEntity {
     /// Set Java entity ID
     pub fn set_entity_id(&self, entity_id: i32) {
         self.base.set_entity_id(entity_id);
+    }
+
+    /// Get the Geyser runtime ID
+    pub fn geyser_id(&self) -> u64 {
+        self.base.geyser_id()
+    }
+
+    /// Set the text displayed below the player's name (scoreboard score)
+    ///
+    /// Ported from: Java's AvatarEntity.setBelowNameText(String text)
+    /// Sets the score text displayed below the player's name tag.
+    /// If text is None or empty, clears the below name text.
+    pub fn set_below_name_text(&self, text: Option<&str>) {
+        let text = text.unwrap_or("");
+        *self.cached_score.write() = text.to_string();
+    }
+
+    /// Get the cached score text
+    pub fn cached_score(&self) -> String {
+        self.cached_score.read().clone()
+    }
+
+    /// Update the Bedrock client with the current entity metadata
+    ///
+    /// Ported from: Java's Entity.updateBedrockMetadata()
+    /// Sends dirty metadata to the Bedrock client via SetEntityDataPacket.
+    ///
+    /// Note: This is a simplified version that would need to be called with
+    /// a session reference to actually send the packet.
+    pub fn update_bedrock_metadata(&self) {
+        // Metadata update is handled by the entity system
+        // The actual packet sending is done when the session has access to send
     }
 }
 

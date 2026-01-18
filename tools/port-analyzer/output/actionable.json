@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-18T21:56:31.693Z",
+  "generated": "2026-01-18T22:09:58.380Z",
   "stats": {
     "total": 1000,
     "todos": 229,
@@ -382,7 +382,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/data/mod.rs",
-      "line": 32,
+      "line": 34,
       "type": "line",
       "content": "NBT skipping functions",
       "category": "skip",
@@ -5654,7 +5654,7 @@
     },
     {
       "file": "crates/geyserite-core/src/scoreboard/display/score/belowname_display_score.rs",
-      "line": 32,
+      "line": 50,
       "type": "line",
       "content": "Unused parameter _objective in function update - may indicate missing port",
       "category": "underscore_arg",
