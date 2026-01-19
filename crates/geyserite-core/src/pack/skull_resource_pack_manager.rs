@@ -15,10 +15,13 @@ pub struct SkullResourcePackManager {
     pack_directory: PathBuf,
 }
 
+/// Represents a custom skull texture
 #[derive(Debug, Clone)]
-struct SkullTexture {
-    texture_hash: String,
-    skin_url: String,
+pub struct SkullTexture {
+    /// Hash of the texture data
+    pub texture_hash: String,
+    /// URL to download the skin texture
+    pub skin_url: String,
 }
 
 impl SkullResourcePackManager {
