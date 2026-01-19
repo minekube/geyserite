@@ -5,84 +5,131 @@
 
 use std::sync::Arc;
 
-// Placeholder for ItemDefinition from CloudburstMC/Protocol
-// TODO: Use bedrock-protocol-rs types when available
+use crate::item::custom::CustomItemOptions;
+use crate::item::types::Item;
+
+/// Bedrock item definition for mapping
+///
+/// This is a simplified version of the protocol ItemDefinition that stores
+/// the identifier and runtime ID for item translation purposes.
+/// Not to be confused with bedrock-protocol-rs ItemDefinition which is for packet serialization.
 #[derive(Debug, Clone)]
-pub struct ItemDefinition {
+pub struct BedrockItemDefinition {
+    /// Item identifier (e.g., "minecraft:diamond_sword")
     pub identifier: String,
+    /// Runtime ID assigned by the server
     pub runtime_id: i32,
 }
 
-impl ItemDefinition {
-    pub const AIR: ItemDefinition = ItemDefinition {
+impl BedrockItemDefinition {
+    /// AIR item definition constant
+    pub const AIR: BedrockItemDefinition = BedrockItemDefinition {
         identifier: String::new(),
         runtime_id: 0,
     };
+
+    /// Create a new item definition
+    pub fn new(identifier: impl Into<String>, runtime_id: i32) -> Self {
+        Self {
+            identifier: identifier.into(),
+            runtime_id,
+        }
+    }
 }
 
-// Placeholder for BlockDefinition from CloudburstMC/Protocol
-// TODO: Use bedrock-protocol-rs types when available
+impl Default for BedrockItemDefinition {
+    fn default() -> Self {
+        Self::AIR
+    }
+}
+
+/// Bedrock block definition for mapping
+///
+/// Represents a block state with its runtime ID for item-as-block rendering.
+/// The specific state matters in how items are rendered and used as crafting ingredients.
+/// Required since Bedrock 1.16.220.
 #[derive(Debug, Clone)]
-pub struct BlockDefinition {
+pub struct BedrockBlockDefinition {
+    /// Block identifier with states (e.g., "minecraft:stone")
     pub identifier: String,
+    /// Block state runtime ID
     pub runtime_id: i32,
 }
 
-// Placeholder for CustomItemOptions
-// TODO: Port from geyserite-api when available
-#[derive(Debug, Clone)]
-pub struct CustomItemOptions {
-    pub custom_model_data: Option<i32>,
-}
-
-// Placeholder for Item type
-// TODO: Use actual Item type when ported
-#[derive(Debug, Clone)]
-pub struct Item {
-    pub identifier: String,
-    /// Whether this item ignores damage values when mapping from Bedrock to Java
-    pub ignore_damage: bool,
-}
-
-impl Item {
-    pub const AIR: Item = Item {
-        identifier: String::new(),
-        ignore_damage: false,
-    };
-
-    /// Create a new item
-    pub fn new(identifier: impl Into<String>) -> Self {
+impl BedrockBlockDefinition {
+    /// Create a new block definition
+    pub fn new(identifier: impl Into<String>, runtime_id: i32) -> Self {
         Self {
             identifier: identifier.into(),
-            ignore_damage: false,
+            runtime_id,
+        }
+    }
+}
+
+/// Reference to a Java item
+///
+/// Used for item mapping to reference the Java item this mapping is for.
+/// This stores the item by Arc reference since items are stored in a global registry.
+#[derive(Debug, Clone)]
+pub struct JavaItemRef {
+    /// The Java item
+    pub item: Arc<Item>,
+}
+
+impl JavaItemRef {
+    /// Create a reference to AIR
+    pub fn air() -> Self {
+        Self {
+            item: crate::item::items::AIR.clone(),
         }
     }
 
-    /// Create a new item that ignores damage values
-    pub fn new_ignore_damage(identifier: impl Into<String>) -> Self {
-        Self {
-            identifier: identifier.into(),
-            ignore_damage: true,
-        }
+    /// Create from an Arc<Item>
+    pub fn new(item: Arc<Item>) -> Self {
+        Self { item }
+    }
+
+    /// Get the Java identifier
+    pub fn java_identifier(&self) -> &str {
+        &self.item.java_identifier
+    }
+
+    /// Get the Java ID
+    pub fn java_id(&self) -> Option<i32> {
+        self.item.java_id()
+    }
+
+    /// Check if this item ignores damage
+    pub fn ignore_damage(&self) -> bool {
+        self.item.ignore_damage()
+    }
+}
+
+impl Default for JavaItemRef {
+    fn default() -> Self {
+        Self::air()
     }
 }
 
 /// Mapping between a Java item and its Bedrock representation
+///
+/// Ported from: org/geysermc/geyser/registry/type/ItemMapping.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/type/ItemMapping.java
 #[derive(Debug, Clone)]
 pub struct ItemMapping {
     /// Bedrock identifier (e.g., "minecraft:stone")
     pub bedrock_identifier: String,
 
-    /// Bedrock item definition
-    pub bedrock_definition: ItemDefinition,
+    /// Bedrock item definition with runtime ID
+    pub bedrock_definition: BedrockItemDefinition,
 
-    /// Bedrock item data value
+    /// Bedrock item data value (damage/metadata)
     pub bedrock_data: i32,
 
     /// Bedrock block runtime ID to render this item with.
     /// The specific state matters in how this item is rendered and used as a crafting ingredient.
     /// Required since 1.16.220.
-    pub bedrock_block_definition: Option<BlockDefinition>,
+    pub bedrock_block_definition: Option<BedrockBlockDefinition>,
 
     /// Tool type (e.g., "pickaxe", "axe")
     pub tool_type: Option<String>,
@@ -91,10 +138,10 @@ pub struct ItemMapping {
     pub translation_string: Option<String>,
 
     /// Custom item options with their definitions
-    pub custom_item_options: Vec<(CustomItemOptions, ItemDefinition)>,
+    pub custom_item_options: Vec<(CustomItemOptions, BedrockItemDefinition)>,
 
     /// The Java item this mapping is for
-    pub java_item: Item,
+    pub java_item: JavaItemRef,
 }
 
 impl ItemMapping {
@@ -102,26 +149,27 @@ impl ItemMapping {
     pub fn air() -> Arc<Self> {
         Arc::new(Self {
             bedrock_identifier: "minecraft:air".to_string(),
-            bedrock_definition: ItemDefinition::AIR,
+            bedrock_definition: BedrockItemDefinition::AIR,
             bedrock_data: 0,
             bedrock_block_definition: None,
             tool_type: None,
             translation_string: None,
             custom_item_options: Vec::new(),
-            java_item: Item::AIR,
+            java_item: JavaItemRef::air(),
         })
     }
 
     /// Creates a new ItemMapping
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         bedrock_identifier: String,
-        bedrock_definition: ItemDefinition,
+        bedrock_definition: BedrockItemDefinition,
         bedrock_data: i32,
-        bedrock_block_definition: Option<BlockDefinition>,
+        bedrock_block_definition: Option<BedrockBlockDefinition>,
         tool_type: Option<String>,
         translation_string: Option<String>,
-        custom_item_options: Vec<(CustomItemOptions, ItemDefinition)>,
-        java_item: Item,
+        custom_item_options: Vec<(CustomItemOptions, BedrockItemDefinition)>,
+        java_item: JavaItemRef,
     ) -> Self {
         Self {
             bedrock_identifier,
@@ -156,7 +204,7 @@ impl ItemMapping {
     }
 
     /// Gets the bedrock definition
-    pub fn bedrock_definition(&self) -> &ItemDefinition {
+    pub fn bedrock_definition(&self) -> &BedrockItemDefinition {
         &self.bedrock_definition
     }
 
@@ -166,7 +214,7 @@ impl ItemMapping {
     }
 
     /// Gets the bedrock block definition if this is a block item
-    pub fn bedrock_block_definition(&self) -> Option<&BlockDefinition> {
+    pub fn bedrock_block_definition(&self) -> Option<&BedrockBlockDefinition> {
         self.bedrock_block_definition.as_ref()
     }
 
@@ -181,12 +229,12 @@ impl ItemMapping {
     }
 
     /// Gets the custom item options
-    pub fn custom_item_options(&self) -> &[(CustomItemOptions, ItemDefinition)] {
+    pub fn custom_item_options(&self) -> &[(CustomItemOptions, BedrockItemDefinition)] {
         &self.custom_item_options
     }
 
-    /// Gets the Java item
-    pub fn java_item(&self) -> &Item {
+    /// Gets the Java item reference
+    pub fn java_item(&self) -> &JavaItemRef {
         &self.java_item
     }
 }
@@ -194,13 +242,13 @@ impl ItemMapping {
 /// Builder for ItemMapping
 pub struct ItemMappingBuilder {
     bedrock_identifier: Option<String>,
-    bedrock_definition: Option<ItemDefinition>,
+    bedrock_definition: Option<BedrockItemDefinition>,
     bedrock_data: i32,
-    bedrock_block_definition: Option<BlockDefinition>,
+    bedrock_block_definition: Option<BedrockBlockDefinition>,
     tool_type: Option<String>,
     translation_string: Option<String>,
-    custom_item_options: Vec<(CustomItemOptions, ItemDefinition)>,
-    java_item: Option<Item>,
+    custom_item_options: Vec<(CustomItemOptions, BedrockItemDefinition)>,
+    java_item: Option<JavaItemRef>,
 }
 
 impl ItemMappingBuilder {
@@ -222,7 +270,7 @@ impl ItemMappingBuilder {
         self
     }
 
-    pub fn bedrock_definition(mut self, definition: ItemDefinition) -> Self {
+    pub fn bedrock_definition(mut self, definition: BedrockItemDefinition) -> Self {
         self.bedrock_definition = Some(definition);
         self
     }
@@ -232,7 +280,7 @@ impl ItemMappingBuilder {
         self
     }
 
-    pub fn bedrock_block_definition(mut self, definition: BlockDefinition) -> Self {
+    pub fn bedrock_block_definition(mut self, definition: BedrockBlockDefinition) -> Self {
         self.bedrock_block_definition = Some(definition);
         self
     }
@@ -249,13 +297,13 @@ impl ItemMappingBuilder {
 
     pub fn custom_item_options(
         mut self,
-        options: Vec<(CustomItemOptions, ItemDefinition)>,
+        options: Vec<(CustomItemOptions, BedrockItemDefinition)>,
     ) -> Self {
         self.custom_item_options = options;
         self
     }
 
-    pub fn java_item(mut self, item: Item) -> Self {
+    pub fn java_item(mut self, item: JavaItemRef) -> Self {
         self.java_item = Some(item);
         self
     }
@@ -281,5 +329,46 @@ impl ItemMappingBuilder {
 impl Default for ItemMappingBuilder {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+// Type aliases for backward compatibility
+pub type ItemDefinition = BedrockItemDefinition;
+pub type BlockDefinition = BedrockBlockDefinition;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_air_mapping() {
+        let air = ItemMapping::air();
+        assert_eq!(air.bedrock_identifier, "minecraft:air");
+        assert_eq!(air.bedrock_data, 0);
+        assert!(!air.is_block());
+        assert!(!air.is_tool());
+        assert!(!air.has_translation());
+    }
+
+    #[test]
+    fn test_item_mapping_builder() {
+        let mapping = ItemMappingBuilder::new()
+            .bedrock_identifier("minecraft:stone".to_string())
+            .bedrock_definition(BedrockItemDefinition::new("minecraft:stone", 1))
+            .bedrock_data(0)
+            .bedrock_block_definition(BedrockBlockDefinition::new("minecraft:stone", 100))
+            .java_item(JavaItemRef::air())
+            .build()
+            .unwrap();
+
+        assert_eq!(mapping.bedrock_identifier(), "minecraft:stone");
+        assert!(mapping.is_block());
+    }
+
+    #[test]
+    fn test_bedrock_item_definition() {
+        let def = BedrockItemDefinition::new("minecraft:diamond", 264);
+        assert_eq!(def.identifier, "minecraft:diamond");
+        assert_eq!(def.runtime_id, 264);
     }
 }

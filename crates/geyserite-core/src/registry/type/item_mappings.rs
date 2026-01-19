@@ -169,7 +169,7 @@ impl ItemMappings {
 
         // Search through all mappings
         for mapping in &self.items {
-            if mapping.java_item().identifier == java_identifier {
+            if mapping.java_item().java_identifier() == java_identifier {
                 let result = Some(mapping.clone());
                 self.cached_java_mappings
                     .insert(java_identifier.to_string(), result.clone());
@@ -235,8 +235,8 @@ impl ItemMappings {
                     // Check if damage matches, or if the item ignores damage
                     // (ignoreDamage is true for items like suspicious stew)
                     let damage_matches = mapping_damage == data_damage
-                        || mapping.java_item().ignore_damage
-                        || mapping.java_item().identifier == "minecraft:suspicious_stew";
+                        || mapping.java_item().ignore_damage()
+                        || mapping.java_item().java_identifier() == "minecraft:suspicious_stew";
 
                     if !damage_matches {
                         continue;
@@ -245,7 +245,7 @@ impl ItemMappings {
 
                 // Check that this item isn't a Java-only item
                 // (From Bedrock item data, we shouldn't be getting one of these)
-                if !self.java_only_items.contains(&mapping.java_item().identifier) {
+                if !self.java_only_items.contains(mapping.java_item().java_identifier()) {
                     return mapping.clone();
                 }
             }

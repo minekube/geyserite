@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-19T15:02:03.061Z",
+  "generated": "2026-01-19T15:33:35.531Z",
   "stats": {
     "missingHeaders": 0,
-    "macroCallsTotal": 28,
+    "macroCallsTotal": 24,
     "unimplementedMacros": 18,
-    "todoMacros": 10,
+    "todoMacros": 6,
     "panicMacros": 0,
     "javaTranslators": 151,
     "portedTranslators": 151,
@@ -142,24 +142,6 @@
       "message": "Netty-style channel handling is replaced by rak-rs in Rust"
     },
     {
-      "file": "crates/geyserite-core/src/translator/item/custom_item_translator.rs",
-      "line": 172,
-      "macro": "todo",
-      "message": "Blocked on proper ItemMapping integration with registry/type/item_mapping.rs"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/enchantment/enchantment.rs",
-      "line": 55,
-      "macro": "todo",
-      "message": "Enchantment::read requires nbtx NBT types"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/enchantment/enchantment.rs",
-      "line": 142,
-      "macro": "todo",
-      "message": "read_enchantment_components requires nbtx::CompoundTag"
-    },
-    {
       "file": "crates/geyserite-core/src/registry/loader/potion_mix_registry_loader.rs",
       "line": 26,
       "macro": "todo",
@@ -176,12 +158,6 @@
       "line": 770,
       "macro": "todo",
       "message": "MappingsReaderV1::read_item_mapping_entry needs CustomItemData trait object"
-    },
-    {
-      "file": "crates/geyserite-core/src/text/chat_decoration.rs",
-      "line": 166,
-      "macro": "todo",
-      "message": "Blocked on proper registry entry context from data registry system"
     }
   ],
   "translators": [

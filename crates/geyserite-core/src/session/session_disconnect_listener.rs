@@ -2,71 +2,168 @@
 //!
 //! Ported from: org/geysermc/geyser/session/SessionDisconnectListener.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/SessionDisconnectListener.java
+//!
+//! This module modifies disconnection messages to be more user-friendly.
+//! By listening to the event instead of firing the event with the changed message,
+//! third-party users are able to see the original disconnection message.
 
-use crate::event::r#type::SessionDisconnectEventImpl;
+use std::sync::Arc;
+
 use geyserite_api::util::PlatformType;
 
-// Placeholder types for session disconnect handling.
-// TODO: Replace with actual GeyserSession when on_session_disconnect is wired up.
-#[allow(dead_code)]
-struct GeyserSessionPlaceholder;
+use crate::session::GeyserSession;
+use crate::text::geyser_locale::GeyserLocale;
+use crate::text::MinecraftLocale;
 
-#[allow(dead_code)]
-impl GeyserSessionPlaceholder {
-    fn locale(&self) -> &str {
-        "en_us"
-    }
+/// Message translator for converting components to localized strings
+struct MessageTranslator;
 
-    fn geyser(&self) -> &GeyserImplPlaceholder {
-        &GeyserImplPlaceholder
+impl MessageTranslator {
+    /// Convert a DisconnectComponent to a localized string
+    ///
+    /// For translatable components, looks up the translation in Minecraft's locale files.
+    /// For text components, returns the content directly.
+    fn convert_message(component: &DisconnectComponent, locale: &str) -> String {
+        match component {
+            DisconnectComponent::Translatable { key } => {
+                // Look up the translation from Minecraft locale
+                // Returns the key itself if no translation found
+                MinecraftLocale::get_locale_string(key, locale)
+            }
+            DisconnectComponent::Text { content, children } => {
+                if children.is_empty() {
+                    content.clone()
+                } else {
+                    // Combine content with translated children
+                    let mut result = content.clone();
+                    for child in children {
+                        result.push_str(&Self::convert_message(child, locale));
+                    }
+                    result
+                }
+            }
+        }
     }
 }
 
-#[allow(dead_code)]
-struct GeyserImplPlaceholder;
-
-#[allow(dead_code)]
-impl GeyserImplPlaceholder {
-    fn platform_type(&self) -> PlatformType {
-        PlatformType::Standalone
-    }
-}
-
-// Placeholder for Component types
+/// Text component for disconnect messages
+///
+/// Represents either a translatable message (with a translation key) or
+/// a literal text message (with content and optional children).
 #[derive(Debug, Clone)]
-pub enum Component {
-    Text { content: String, children: Vec<Component> },
+pub enum DisconnectComponent {
+    /// A translatable component with a key that maps to a localized string
     Translatable { key: String },
+    /// A text component with literal content and optional children
+    Text {
+        content: String,
+        children: Vec<DisconnectComponent>,
+    },
 }
 
-impl Component {
+impl DisconnectComponent {
+    /// Create a translatable component
+    pub fn translatable(key: impl Into<String>) -> Self {
+        Self::Translatable { key: key.into() }
+    }
+
+    /// Create a text component
+    pub fn text(content: impl Into<String>) -> Self {
+        Self::Text {
+            content: content.into(),
+            children: Vec::new(),
+        }
+    }
+
+    /// Create a text component with children
+    pub fn text_with_children(content: impl Into<String>, children: Vec<DisconnectComponent>) -> Self {
+        Self::Text {
+            content: content.into(),
+            children,
+        }
+    }
+
+    /// Check if this is a translatable component
     pub fn is_translatable(&self) -> bool {
-        matches!(self, Component::Translatable { .. })
+        matches!(self, Self::Translatable { .. })
     }
 
+    /// Check if this is a text component
     pub fn is_text(&self) -> bool {
-        matches!(self, Component::Text { .. })
+        matches!(self, Self::Text { .. })
     }
 
+    /// Get the translation key if this is a translatable component
     pub fn key(&self) -> Option<&str> {
         match self {
-            Component::Translatable { key } => Some(key),
+            Self::Translatable { key } => Some(key),
             _ => None,
         }
     }
 
+    /// Get the content if this is a text component
     pub fn content(&self) -> Option<&str> {
         match self {
-            Component::Text { content, .. } => Some(content),
+            Self::Text { content, .. } => Some(content),
             _ => None,
         }
     }
 
-    pub fn children(&self) -> &[Component] {
+    /// Get the children if this is a text component
+    pub fn children(&self) -> &[DisconnectComponent] {
         match self {
-            Component::Text { children, .. } => children,
+            Self::Text { children, .. } => children,
             _ => &[],
         }
+    }
+}
+
+/// Session disconnect event for internal processing
+///
+/// Contains the disconnect reason and session reference.
+/// This is the internal implementation that stores the Component.
+pub struct SessionDisconnectEventImpl {
+    /// Reference to the disconnecting session
+    session: Arc<GeyserSession>,
+    /// The original disconnect reason as a component
+    reason_component: DisconnectComponent,
+    /// The disconnect reason as a string (may be modified by listeners)
+    disconnect_reason: String,
+}
+
+impl SessionDisconnectEventImpl {
+    /// Create a new session disconnect event
+    pub fn new(session: Arc<GeyserSession>, reason_component: DisconnectComponent) -> Self {
+        // Convert the component to a string for the initial disconnect reason
+        let locale = session.locale();
+        let disconnect_reason = MessageTranslator::convert_message(&reason_component, &locale);
+        Self {
+            session,
+            reason_component,
+            disconnect_reason,
+        }
+    }
+
+    /// Get the session connection
+    pub fn connection(&self) -> &Arc<GeyserSession> {
+        &self.session
+    }
+
+    /// Get the reason component
+    pub fn reason_component(&self) -> &DisconnectComponent {
+        &self.reason_component
+    }
+
+    /// Get the current disconnect reason string
+    pub fn disconnect_reason(&self) -> &str {
+        &self.disconnect_reason
+    }
+
+    /// Set the disconnect reason string
+    ///
+    /// This allows listeners to modify the message shown to the user.
+    pub fn set_disconnect_reason(&mut self, reason: impl Into<String>) {
+        self.disconnect_reason = reason.into();
     }
 }
 
@@ -78,41 +175,82 @@ pub struct SessionDisconnectListener;
 
 impl SessionDisconnectListener {
     /// Handles a session disconnect event
-    pub fn on_session_disconnect(_event: &mut SessionDisconnectEventImpl) {
-        // TODO: implement SessionDisconnectEventImpl methods:
-        // - reason_component()
-        // - connection()
-        // - set_disconnect_reason()
+    ///
+    /// Modifies the disconnect message if it's due to:
+    /// - Outdated server (provides version info and suggestions)
+    /// - Missing profile public key (provides instructions to fix)
+    pub fn on_session_disconnect(event: &mut SessionDisconnectEventImpl) {
+        let disconnect_reason = event.reason_component();
+        let session = event.connection();
+        let locale = session.locale();
 
-        // let disconnect_reason = event.reason_component();
-        // let _session = event.connection();
-        // ...
-    }
+        let server_disconnect_message =
+            MessageTranslator::convert_message(disconnect_reason, &locale);
 
-    /// Converts a component message to a string
-    // TODO: Wire up when MessageTranslator is ported
-    #[allow(dead_code)]
-    fn convert_message(_component: &Component, _locale: &str) -> String {
-        // TODO: implement MessageTranslator::convertMessage
-        "Disconnect message".to_string()
+        if Self::test_for_outdated_server(disconnect_reason) {
+            // For standalone mode, always use server message
+            // Proxy platforms (BungeeCord, Velocity) would use "geyser.network.remote.outdated.proxy"
+            // but we only support standalone mode
+            let platform = PlatformType::Standalone;
+            let outdated_type = if matches!(
+                platform,
+                PlatformType::BungeeCord | PlatformType::Velocity
+            ) {
+                "geyser.network.remote.outdated.proxy"
+            } else {
+                "geyser.network.remote.outdated.server"
+            };
+
+            // Get the supported Java version
+            // For now, use a static version string. In a full implementation,
+            // this would come from GameProtocol::java_versions()
+            let java_version = "1.21.4".to_string();
+
+            let outdated_msg = GeyserLocale::get_player_locale_string(outdated_type, &locale, &[&java_version]);
+            let original_msg = GeyserLocale::get_player_locale_string(
+                "geyser.network.remote.original_disconnect_message",
+                &locale,
+                &[&server_disconnect_message],
+            );
+
+            event.set_disconnect_reason(format!("{}\n{}", outdated_msg, original_msg));
+        } else if Self::test_for_missing_profile_public_key(disconnect_reason) {
+            let original_msg = GeyserLocale::get_player_locale_string(
+                "geyser.network.remote.original_disconnect_message",
+                &locale,
+                &[&server_disconnect_message],
+            );
+
+            event.set_disconnect_reason(format!(
+                "Please set `enforce-secure-profile` to `false` in server.properties for Bedrock players to be able to connect.\n{}",
+                original_msg
+            ));
+        }
     }
 
     /// Tests if the disconnect reason is due to an outdated server
-    // TODO: Call from on_session_disconnect when fully implemented
-    #[allow(dead_code)]
-    fn test_for_outdated_server(disconnect_reason: &Component) -> bool {
+    ///
+    /// Checks for various formats used by different server implementations:
+    /// - Translatable keys: multiplayer.disconnect.incompatible, outdated_client, outdated_server
+    /// - Text starting with "Outdated server!" (vanilla/Paper)
+    fn test_for_outdated_server(disconnect_reason: &DisconnectComponent) -> bool {
         if let Some(key) = disconnect_reason.key() {
             return key == "multiplayer.disconnect.incompatible"
+                // Seen with Velocity 1.18 rejecting a 1.19 client
                 || key == "multiplayer.disconnect.outdated_client"
+                // Legacy string (starting from at least 1.15.2)
                 || key == "multiplayer.disconnect.outdated_server"
+                // Reproduced on 1.15.2 server with ViaVersion 4.0.0-21w20a with 1.18.2 Java client
                 || key.starts_with("Outdated server!");
         }
 
         if let Some(content) = disconnect_reason.content() {
+            // Reproduced with vanilla 1.8.8 server and 1.18.2 Java client
             if content.starts_with("Outdated server!") {
                 return true;
             }
 
+            // Check children (reproduced on Paper 1.17.1)
             for child in disconnect_reason.children() {
                 if let Some(child_content) = child.content() {
                     if child_content.starts_with("Outdated server!") {
@@ -126,9 +264,9 @@ impl SessionDisconnectListener {
     }
 
     /// Tests if the disconnect reason is due to a missing profile public key
-    // TODO: Call from on_session_disconnect when fully implemented
-    #[allow(dead_code)]
-    fn test_for_missing_profile_public_key(disconnect_reason: &Component) -> bool {
+    ///
+    /// This happens when the server has `enforce-secure-profile=true` in server.properties.
+    fn test_for_missing_profile_public_key(disconnect_reason: &DisconnectComponent) -> bool {
         disconnect_reason.key() == Some("multiplayer.disconnect.missing_public_key")
     }
 }
@@ -138,45 +276,72 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_outdated_server_detection() {
-        let comp = Component::Translatable {
-            key: "multiplayer.disconnect.incompatible".to_string(),
-        };
+    fn test_outdated_server_detection_incompatible() {
+        let comp = DisconnectComponent::translatable("multiplayer.disconnect.incompatible");
         assert!(SessionDisconnectListener::test_for_outdated_server(&comp));
+    }
 
-        let comp = Component::Translatable {
-            key: "multiplayer.disconnect.outdated_server".to_string(),
-        };
+    #[test]
+    fn test_outdated_server_detection_outdated_server() {
+        let comp = DisconnectComponent::translatable("multiplayer.disconnect.outdated_server");
         assert!(SessionDisconnectListener::test_for_outdated_server(&comp));
+    }
 
-        let comp = Component::Text {
-            content: "Outdated server! 1.19".to_string(),
-            children: vec![],
-        };
+    #[test]
+    fn test_outdated_server_detection_outdated_client() {
+        let comp = DisconnectComponent::translatable("multiplayer.disconnect.outdated_client");
         assert!(SessionDisconnectListener::test_for_outdated_server(&comp));
+    }
 
-        let comp = Component::Translatable {
-            key: "multiplayer.disconnect.kicked".to_string(),
-        };
-        assert!(!SessionDisconnectListener::test_for_outdated_server(
-            &comp
-        ));
+    #[test]
+    fn test_outdated_server_detection_text() {
+        let comp = DisconnectComponent::text("Outdated server! 1.19");
+        assert!(SessionDisconnectListener::test_for_outdated_server(&comp));
+    }
+
+    #[test]
+    fn test_outdated_server_detection_child() {
+        let comp = DisconnectComponent::text_with_children(
+            "Connection refused",
+            vec![DisconnectComponent::text("Outdated server! Running 1.18")],
+        );
+        assert!(SessionDisconnectListener::test_for_outdated_server(&comp));
+    }
+
+    #[test]
+    fn test_outdated_server_detection_false() {
+        let comp = DisconnectComponent::translatable("multiplayer.disconnect.kicked");
+        assert!(!SessionDisconnectListener::test_for_outdated_server(&comp));
     }
 
     #[test]
     fn test_missing_public_key_detection() {
-        let comp = Component::Translatable {
-            key: "multiplayer.disconnect.missing_public_key".to_string(),
-        };
-        assert!(
-            SessionDisconnectListener::test_for_missing_profile_public_key(&comp)
-        );
+        let comp = DisconnectComponent::translatable("multiplayer.disconnect.missing_public_key");
+        assert!(SessionDisconnectListener::test_for_missing_profile_public_key(&comp));
+    }
 
-        let comp = Component::Translatable {
-            key: "multiplayer.disconnect.kicked".to_string(),
-        };
-        assert!(
-            !SessionDisconnectListener::test_for_missing_profile_public_key(&comp)
-        );
+    #[test]
+    fn test_missing_public_key_detection_false() {
+        let comp = DisconnectComponent::translatable("multiplayer.disconnect.kicked");
+        assert!(!SessionDisconnectListener::test_for_missing_profile_public_key(&comp));
+    }
+
+    #[test]
+    fn test_disconnect_component_translatable() {
+        let comp = DisconnectComponent::translatable("test.key");
+        assert!(comp.is_translatable());
+        assert!(!comp.is_text());
+        assert_eq!(comp.key(), Some("test.key"));
+        assert_eq!(comp.content(), None);
+    }
+
+    #[test]
+    fn test_disconnect_component_text() {
+        let comp = DisconnectComponent::text("Hello world");
+        assert!(!comp.is_translatable());
+        assert!(comp.is_text());
+        assert_eq!(comp.key(), None);
+        assert_eq!(comp.content(), Some("Hello world"));
+        assert!(comp.children().is_empty());
     }
 }

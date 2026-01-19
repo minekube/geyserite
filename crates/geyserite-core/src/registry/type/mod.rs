@@ -18,7 +18,10 @@ pub mod util_mappings;
 pub use block_mappings::{BedrockBlockDefinition, BlockMappings, BlockStateValue};
 pub use geyser_bedrock_block::GeyserBedrockBlock;
 pub use geyser_mapping_item::GeyserMappingItem;
-pub use item_mapping::{BlockDefinition, CustomItemOptions, Item, ItemDefinition, ItemMapping, ItemMappingBuilder};
+pub use item_mapping::{
+    BedrockBlockDefinition as ItemBlockDefinition, BedrockItemDefinition, BlockDefinition,
+    ItemDefinition, ItemMapping, ItemMappingBuilder, JavaItemRef,
+};
 pub use item_mappings::{CustomBlockData, ItemMappings, ItemMappingsBuilder, StoredItemMappings};
 pub use non_vanilla_item_registration::NonVanillaItemRegistration;
 pub use palette_item::PaletteItem;

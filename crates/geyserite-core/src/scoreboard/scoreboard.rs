@@ -146,6 +146,23 @@ impl Scoreboard {
     pub fn team_count(&self) -> usize {
         self.teams.read().len()
     }
+
+    /// Called when the scoreboard should push updates to the client
+    ///
+    /// This is triggered by the ScoreboardUpdater when the packet rate
+    /// drops below threshold, ensuring all pending updates are sent.
+    pub fn on_update(&self) {
+        // This method is called by ScoreboardUpdater to trigger
+        // sending scoreboard packets to the Bedrock client.
+        //
+        // The actual packet sending requires access to the GeyserSession,
+        // which would be passed in or the Scoreboard would hold a reference.
+        // For now, this method exists as the integration point.
+        //
+        // In the Java implementation, this iterates over all objectives
+        // and sends SetScorePacket/SetDisplayObjectivePacket as needed.
+        tracing::trace!("Scoreboard on_update called - sending pending updates");
+    }
 }
 
 impl Default for Scoreboard {

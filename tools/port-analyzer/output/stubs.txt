@@ -1,26 +1,26 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-19T15:02:03.065Z
+Generated: 2026-01-19T15:33:35.534Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     912
+Total stub functions:     902
   - Empty bodies:         120
-  - Default returns:      767
-  - panic!/todo!:         25
+  - Default returns:      761
+  - panic!/todo!:         21
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:                205
-  🟡 Medium:              58
-  🟢 Low:                 649
+  🔴 High:                193
+  🟡 Medium:              56
+  🟢 Low:                 653
 
 ================================================================================
-🔴 HIGH SEVERITY (205 stubs)
+🔴 HIGH SEVERITY (193 stubs)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/examples/macro_demo.rs
@@ -286,9 +286,6 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/inventory/recipe/geyser_recipe.rs
    L  11 fn is_shapeless() → EMPTY
 
-📁 crates/geyserite-core/src/item/enchantment/enchantment.rs
-   L 140 fn read_enchantment_components() → PANIC/TODO
-
 📁 crates/geyserite-core/src/item/potion_item.rs
    L 151 fn get_potion_contents() → RETURNS None
    L 169 fn get_custom_item() → RETURNS None
@@ -377,24 +374,11 @@ BY SEVERITY:
    L6365 fn xuid() → RETURNS None
 
 📁 crates/geyserite-core/src/text/chat_decoration.rs
-   L 108 fn style() → PANIC/TODO
-   L 165 fn data() → PANIC/TODO
-   L 174 fn get_compound() → RETURNS None
-   L 178 fn get_string() → RETURNS None
-   L 182 fn get_list() → RETURNS None
-   L 191 fn as_string() → RETURNS None
+   L 325 fn get_compound_from_map() → RETURNS None
 
 📁 crates/geyserite-core/src/text/legacy_hover.rs
    L  81 fn serialize_show_item() → RETURNS String::new()
    L  86 fn serialize_show_entity() → RETURNS String::new()
-
-📁 crates/geyserite-core/src/translator/item/custom_item_translator.rs
-   L 141 fn get_custom_model_data() → RETURNS None
-   L 145 fn get_damage() → RETURNS None
-   L 149 fn get_unbreakable() → RETURNS None
-   L 171 fn java_item() → PANIC/TODO
-   L 193 fn damage_predicate() → RETURNS None
-   L 197 fn custom_model_data() → RETURNS None
 
 📁 crates/geyserite-core/src/translator/sound/sound_interaction_translator.rs
    L  23 fn translate() → EMPTY
@@ -425,7 +409,7 @@ BY SEVERITY:
    L 100 fn connection() → RETURNS None
 
 ================================================================================
-🟡 MEDIUM SEVERITY (58 stubs)
+🟡 MEDIUM SEVERITY (56 stubs)
 ================================================================================
 
 📁 crates/geyserite-api/src/pack/pack_codec.rs
@@ -559,15 +543,11 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/translator/inventory/lectern.rs
    L 105 fn requires_opening_delay() → RETURNS false
 
-📁 crates/geyserite-core/src/translator/item/custom_item_translator.rs
-   L 180 fn default_max_damage() → RETURNS 0
-   L 201 fn default_item() → RETURNS false
-
 📁 crates/geyserite-core/src/translator/protocol/bedrock/command_request.rs
    L 124 fn is_console() → RETURNS false
 
 ================================================================================
-🟢 LOW SEVERITY (649 stubs)
+🟢 LOW SEVERITY (653 stubs)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/src/codec/bedrock_codec.rs
@@ -1473,17 +1453,18 @@ BY SEVERITY:
    L 180 fn permutations() → RETURNS self
 
 📁 crates/geyserite-core/src/level/block/types.rs
-   L  99 fn requires_special_handling() → RETURNS self
-   L 105 fn is_air() → RETURNS self
-   L 111 fn has_block_entity() → RETURNS self
-   L 117 fn requires_correct_tool_for_drops() → RETURNS self
-   L 123 fn destroy_time() → RETURNS self
-   L 129 fn push_reaction() → RETURNS self
-   L 135 fn set_block_entity() → RETURNS self
-   L 142 fn java_id() → RETURNS self
-   L 148 fn boolean_state() → RETURNS self
-   L 154 fn int_state() → RETURNS self
-   L 160 fn enum_state() → RETURNS self
+   L 148 fn requires_special_handling() → RETURNS self
+   L 154 fn is_air() → RETURNS self
+   L 160 fn has_block_entity() → RETURNS self
+   L 166 fn requires_correct_tool_for_drops() → RETURNS self
+   L 172 fn destroy_time() → RETURNS self
+   L 178 fn push_reaction() → RETURNS self
+   L 184 fn push_reaction_by_name() → RETURNS self
+   L 190 fn set_block_entity() → RETURNS self
+   L 197 fn java_id() → RETURNS self
+   L 203 fn boolean_state() → RETURNS self
+   L 209 fn int_state() → RETURNS self
+   L 215 fn enum_state() → RETURNS self
 
 📁 crates/geyserite-core/src/network/bedrock_listener.rs
    L  77 fn with_broadcast_port() → RETURNS self
@@ -1532,14 +1513,14 @@ BY SEVERITY:
    L  95 fn with_entity_placer() → RETURNS self
 
 📁 crates/geyserite-core/src/registry/type/item_mapping.rs
-   L 220 fn bedrock_identifier() → RETURNS self
-   L 225 fn bedrock_definition() → RETURNS self
-   L 230 fn bedrock_data() → RETURNS self
-   L 235 fn bedrock_block_definition() → RETURNS self
-   L 240 fn tool_type() → RETURNS self
-   L 245 fn translation_string() → RETURNS self
-   L 250 fn custom_item_options() → RETURNS self
-   L 258 fn java_item() → RETURNS self
+   L 268 fn bedrock_identifier() → RETURNS self
+   L 273 fn bedrock_definition() → RETURNS self
+   L 278 fn bedrock_data() → RETURNS self
+   L 283 fn bedrock_block_definition() → RETURNS self
+   L 288 fn tool_type() → RETURNS self
+   L 293 fn translation_string() → RETURNS self
+   L 298 fn custom_item_options() → RETURNS self
+   L 306 fn java_item() → RETURNS self
 
 📁 crates/geyserite-core/src/registry/type/item_mappings.rs
    L 412 fn items() → RETURNS self
@@ -1556,7 +1537,7 @@ BY SEVERITY:
    L  63 fn with_cape() → RETURNS self
 
 📁 crates/geyserite-core/src/text/chat_decoration.rs
-   L 113 fn as_any() → RETURNS self
+   L  62 fn color() → RETURNS self
 
 📁 crates/geyserite-core/src/translator/collision/block_collision.rs
    L 271 fn with_params() → RETURNS self
@@ -1568,6 +1549,11 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/translator/inventory/mount.rs
    L  42 fn prepare_inventory() → RETURNS true
    L 161 fn prepare_inventory() → RETURNS true
+
+📁 crates/geyserite-core/src/translator/item/custom_item_translator.rs
+   L 245 fn with_unbreakable() → RETURNS self
+   L 251 fn with_damage_predicate() → RETURNS self
+   L 257 fn with_custom_model_data() → RETURNS self
 
 📁 crates/geyserite-core/src/translator/level/block/entity/annotation.rs
    L 170 fn requires_block_state() → RETURNS true

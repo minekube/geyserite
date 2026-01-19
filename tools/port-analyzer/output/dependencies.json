@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-19T15:02:03.062Z",
+  "generated": "2026-01-19T15:33:35.531Z",
   "stats": {
     "totalFiles": 634,
     "ported": 634,
@@ -9420,7 +9420,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/CustomModelData.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponents.java",
@@ -11548,7 +11548,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/CustomModelData.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponent.java",

@@ -11,7 +11,8 @@
 //!
 //! Defines specialized block types with extra data.
 
-use crate::level::physics::Direction;
+use crate::level::physics::{Direction, PistonBehavior};
+use geyserite_protocol_java::data::BlockEntityType;
 
 /// Base block definition
 ///
@@ -64,13 +65,61 @@ pub struct BlockBuilder {
     /// Block destroy time
     pub destroy_time: f32,
     /// Piston push reaction
-    pub push_reaction: Option<String>, // TODO: Use PistonBehavior enum
+    pub push_reaction: PistonBehavior,
     /// Block entity type
-    pub block_entity_type: Option<String>, // TODO: Use BlockEntityType enum
+    pub block_entity_type: Option<BlockEntityType>,
     /// Java block state ID (for blocks that need specific IDs)
     pub java_id: Option<i32>,
-    // Properties are stored but not used yet - would need property system
-    pub properties: Vec<String>,
+    /// Block state properties (property name strings for now)
+    pub properties: Vec<BlockProperty>,
+}
+
+/// Block property definition
+///
+/// Represents a property that can vary between block states.
+#[derive(Debug, Clone)]
+pub enum BlockProperty {
+    /// Boolean property (e.g., "waterlogged", "powered")
+    Boolean { name: String },
+    /// Integer property with range (e.g., "age" 0-7)
+    Integer { name: String, min: i32, max: i32 },
+    /// Enum property with allowed values (e.g., "facing" with north/south/east/west)
+    Enum { name: String, values: Vec<String> },
+}
+
+impl BlockProperty {
+    /// Create a boolean property
+    pub fn boolean(name: impl Into<String>) -> Self {
+        Self::Boolean { name: name.into() }
+    }
+
+    /// Create an integer property with range
+    pub fn integer(name: impl Into<String>, min: i32, max: i32) -> Self {
+        Self::Integer { name: name.into(), min, max }
+    }
+
+    /// Create an enum property with allowed values
+    pub fn enumeration(name: impl Into<String>, values: Vec<String>) -> Self {
+        Self::Enum { name: name.into(), values }
+    }
+
+    /// Get the property name
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Boolean { name } => name,
+            Self::Integer { name, .. } => name,
+            Self::Enum { name, .. } => name,
+        }
+    }
+
+    /// Get the number of possible values for this property
+    pub fn value_count(&self) -> usize {
+        match self {
+            Self::Boolean { .. } => 2,
+            Self::Integer { min, max, .. } => ((max - min) + 1) as usize,
+            Self::Enum { values, .. } => values.len(),
+        }
+    }
 }
 
 impl Default for BlockBuilder {
@@ -81,7 +130,7 @@ impl Default for BlockBuilder {
             has_block_entity: false,
             requires_correct_tool_for_drops: false,
             destroy_time: 0.0,
-            push_reaction: None,
+            push_reaction: PistonBehavior::Normal,
             block_entity_type: None,
             java_id: None,
             properties: Vec::new(),
@@ -126,14 +175,20 @@ impl BlockBuilder {
     }
 
     /// Set piston push reaction
-    pub fn push_reaction(mut self, reaction: &str) -> Self {
-        self.push_reaction = Some(reaction.to_string());
+    pub fn push_reaction(mut self, reaction: PistonBehavior) -> Self {
+        self.push_reaction = reaction;
+        self
+    }
+
+    /// Set piston push reaction from string name
+    pub fn push_reaction_by_name(mut self, name: &str) -> Self {
+        self.push_reaction = PistonBehavior::by_name(name);
         self
     }
 
     /// Set block entity type
-    pub fn set_block_entity(mut self, entity_type: &str) -> Self {
-        self.block_entity_type = Some(entity_type.to_string());
+    pub fn set_block_entity(mut self, entity_type: BlockEntityType) -> Self {
+        self.block_entity_type = Some(entity_type);
         self.has_block_entity = true;
         self
     }
@@ -144,22 +199,36 @@ impl BlockBuilder {
         self
     }
 
-    /// Add boolean property (placeholder - properties not fully implemented)
-    pub fn boolean_state(self, _property: &str) -> Self {
-        // TODO: Implement property system
+    /// Add boolean property
+    pub fn boolean_state(mut self, property: &str) -> Self {
+        self.properties.push(BlockProperty::boolean(property));
         self
     }
 
-    /// Add int property (placeholder - properties not fully implemented)
-    pub fn int_state(self, _property: &str) -> Self {
-        // TODO: Implement property system
+    /// Add integer property with range
+    pub fn int_state(mut self, property: &str, min: i32, max: i32) -> Self {
+        self.properties.push(BlockProperty::integer(property, min, max));
         self
     }
 
-    /// Add enum property (placeholder - properties not fully implemented)
-    pub fn enum_state(self, _property: &str, _values: &[&str]) -> Self {
-        // TODO: Implement property system
+    /// Add enum property with allowed values
+    pub fn enum_state(mut self, property: &str, values: &[&str]) -> Self {
+        self.properties.push(BlockProperty::enumeration(
+            property,
+            values.iter().map(|s| s.to_string()).collect(),
+        ));
         self
+    }
+
+    /// Get the total number of block states this builder will create
+    ///
+    /// This is the Cartesian product of all property values.
+    pub fn state_count(&self) -> usize {
+        if self.properties.is_empty() {
+            1
+        } else {
+            self.properties.iter().map(|p| p.value_count()).product()
+        }
     }
 }
 
@@ -574,9 +643,14 @@ impl BlockState {
 
     /// Create a block state from a Java block state ID
     ///
-    /// This looks up the block state from the registry or creates a default one.
+    /// This creates a minimal block state. For full block state lookup,
+    /// use the block registry when available.
+    ///
+    /// Note: The block_id will be 0 (unknown) since we don't have registry
+    /// access here. Use BlockRegistries::BLOCK_STATES.get() for full lookup.
     pub fn from_java_id(java_id: i32) -> Self {
-        // TODO: Look up from block registry when available
+        // Block ID 0 indicates unknown block type - caller should use registry
+        // for proper block resolution when full state information is needed
         Self {
             block_id: 0,
             java_id,
@@ -689,5 +763,68 @@ mod tests {
     fn test_wall_skull_block_creation() {
         let skull = WallSkullBlock::new("minecraft:skeleton_wall_skull", BlockBuilder::new());
         assert_eq!(skull.base.java_identifier, "minecraft:skeleton_wall_skull");
+    }
+
+    #[test]
+    fn test_block_property_boolean() {
+        let prop = BlockProperty::boolean("waterlogged");
+        assert_eq!(prop.name(), "waterlogged");
+        assert_eq!(prop.value_count(), 2);
+    }
+
+    #[test]
+    fn test_block_property_integer() {
+        let prop = BlockProperty::integer("age", 0, 7);
+        assert_eq!(prop.name(), "age");
+        assert_eq!(prop.value_count(), 8);
+    }
+
+    #[test]
+    fn test_block_property_enum() {
+        let prop = BlockProperty::enumeration(
+            "facing",
+            vec!["north".to_string(), "south".to_string(), "east".to_string(), "west".to_string()],
+        );
+        assert_eq!(prop.name(), "facing");
+        assert_eq!(prop.value_count(), 4);
+    }
+
+    #[test]
+    fn test_block_builder_state_count() {
+        // No properties = 1 state
+        let builder = BlockBuilder::new();
+        assert_eq!(builder.state_count(), 1);
+
+        // One boolean = 2 states
+        let builder = BlockBuilder::new().boolean_state("powered");
+        assert_eq!(builder.state_count(), 2);
+
+        // Two booleans = 4 states
+        let builder = BlockBuilder::new()
+            .boolean_state("powered")
+            .boolean_state("waterlogged");
+        assert_eq!(builder.state_count(), 4);
+
+        // Boolean + enum (4 values) = 8 states
+        let builder = BlockBuilder::new()
+            .boolean_state("powered")
+            .enum_state("facing", &["north", "south", "east", "west"]);
+        assert_eq!(builder.state_count(), 8);
+    }
+
+    #[test]
+    fn test_block_builder_piston_behavior() {
+        let builder = BlockBuilder::new().push_reaction(PistonBehavior::Destroy);
+        assert_eq!(builder.push_reaction, PistonBehavior::Destroy);
+
+        let builder = BlockBuilder::new().push_reaction_by_name("block");
+        assert_eq!(builder.push_reaction, PistonBehavior::Block);
+    }
+
+    #[test]
+    fn test_block_builder_block_entity() {
+        let builder = BlockBuilder::new().set_block_entity(BlockEntityType::Chest);
+        assert!(builder.has_block_entity);
+        assert_eq!(builder.block_entity_type, Some(BlockEntityType::Chest));
     }
 }

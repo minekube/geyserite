@@ -32,16 +32,16 @@ impl StoredItemMappings {
     /// Panics if any required item is missing from the mappings
     pub fn new(item_mappings: &HashMap<String, ItemMapping>) -> Self {
         Self {
-            barrier: Self::load(item_mappings, &Items::BARRIER.identifier),
-            compass: Self::load(item_mappings, &Items::COMPASS.identifier),
-            glass_bottle: Self::load(item_mappings, &Items::GLASS_BOTTLE.identifier),
-            milk_bucket: Self::load(item_mappings, &Items::MILK_BUCKET.identifier),
-            powder_snow_bucket: Self::load(item_mappings, &Items::POWDER_SNOW_BUCKET.identifier),
-            totem: Self::load(item_mappings, &Items::TOTEM_OF_UNDYING.identifier),
-            upgrade_template: Self::load(item_mappings, &Items::NETHERITE_UPGRADE_SMITHING_TEMPLATE.identifier),
-            wheat: Self::load(item_mappings, &Items::WHEAT.identifier),
-            writable_book: Self::load(item_mappings, &Items::WRITABLE_BOOK.identifier),
-            written_book: Self::load(item_mappings, &Items::WRITTEN_BOOK.identifier),
+            barrier: Self::load(item_mappings, &Items::BARRIER.java_identifier),
+            compass: Self::load(item_mappings, &Items::COMPASS.java_identifier),
+            glass_bottle: Self::load(item_mappings, &Items::GLASS_BOTTLE.java_identifier),
+            milk_bucket: Self::load(item_mappings, &Items::MILK_BUCKET.java_identifier),
+            powder_snow_bucket: Self::load(item_mappings, &Items::POWDER_SNOW_BUCKET.java_identifier),
+            totem: Self::load(item_mappings, &Items::TOTEM_OF_UNDYING.java_identifier),
+            upgrade_template: Self::load(item_mappings, &Items::NETHERITE_UPGRADE_SMITHING_TEMPLATE.java_identifier),
+            wheat: Self::load(item_mappings, &Items::WHEAT.java_identifier),
+            writable_book: Self::load(item_mappings, &Items::WRITABLE_BOOK.java_identifier),
+            written_book: Self::load(item_mappings, &Items::WRITTEN_BOOK.java_identifier),
         }
     }
 

@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-19T15:02:03.056Z
+Generated: 2026-01-19T15:33:35.525Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     762
-  - TODOs/FIXMEs:     197
+Total actionable:     701
+  - TODOs/FIXMEs:     163
   - Skips:            7
-  - Placeholders:     167
+  - Placeholders:     146
   - Incomplete:       3
-  - Unused args (_):  388
+  - Unused args (_):  382
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            224
-  🟡 Medium:          533
-  🟢 Low:             5
+  🔴 High:            193
+  🟡 Medium:          504
+  🟢 Low:             4
 
 ================================================================================
-🔴 HIGH SEVERITY (224 items)
+🔴 HIGH SEVERITY (193 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -225,22 +225,8 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/inventory/inventory.rs
    L 122 [TODO      ] Next state ID (used for click plan hack)
 
-📁 crates/geyserite-core/src/item/enchantment/enchantment.rs
-   L   6 [TODO      ] TODO: Port BedrockEnchantment from inventory/item/bedrock_enchantment
-   L  12 [TODO      ] TODO: nbtx::NbtTag doesn't exist - check correct type from nbtx crate
-   L  41 [TODO      ] TODO: Use BedrockEnchantment when inventory/item/bedrock_enchantment is ported
-   L  54 [TODO      ] TODO: Blocked on nbtx::NbtTag - need to determine correct NBT type from nbtx crate
-   L 141 [TODO      ] TODO: Blocked on nbtx::CompoundTag
-   L 156 [TODO      ] TODO: Return Option<BedrockEnchantment> when inventory/item/bedrock_enchantment is ported
-
 📁 crates/geyserite-core/src/item/hashing/data_component_hashers.rs
    L  26 [TODO      ] TODO: Use hasher to compute hash of component data
-
-📁 crates/geyserite-core/src/item/items.rs
-   L  15 [TODO      ] TODO: Populate with full item definitions when registry infrastructure is ready
-   L  21 [TODO      ] TODO: Replace with proper Item type from types module
-   L  44 [TODO      ] TODO: Implement proper registration when we have mutable registry
-   L  48 [TODO      ] TODO: Port full item registry from Items.java when type system is complete
 
 📁 crates/geyserite-core/src/item/potion_item.rs
    L  66 [TODO      ] TODO: Log unknown potion
@@ -276,14 +262,6 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/level/block/skull_block.rs
    L  65 [TODO      ] TODO: Implement skull cache
    L  72 [TODO      ] TODO: Call super.sendBlockUpdatePacket(session, state, definition, position);
-
-📁 crates/geyserite-core/src/level/block/types.rs
-   L  67 [TODO      ] TODO: Use PistonBehavior enum
-   L  69 [TODO      ] TODO: Use BlockEntityType enum
-   L 149 [TODO      ] TODO: Implement property system
-   L 155 [TODO      ] TODO: Implement property system
-   L 161 [TODO      ] TODO: Implement property system
-   L 579 [TODO      ] TODO: Look up from block registry when available
 
 📁 crates/geyserite-core/src/level/geyser_world_manager.rs
    L  56 [TODO      ] TODO: implement erosion handler check
@@ -421,12 +399,6 @@ all_potion_mixes
    L 109 [TODO      ] TODO: Wire up when flower pot block translation is implemented
    L 114 [TODO      ] TODO: Wire up when jigsaw block translation is implemented
 
-📁 crates/geyserite-core/src/registry/type/item_mapping.rs
-   L   9 [TODO      ] TODO: Use bedrock-protocol-rs types when available
-   L  24 [TODO      ] TODO: Use bedrock-protocol-rs types when available
-   L  32 [TODO      ] TODO: Port from geyserite-api when available
-   L  39 [TODO      ] TODO: Use actual Item type when ported
-
 📁 crates/geyserite-core/src/registry/type/item_mappings.rs
    L  14 [TODO      ] TODO: Port creative item groups
    L  15 [TODO      ] TODO: Port creative item data
@@ -462,12 +434,7 @@ all_potion_mixes
    L  47 [TODO      ] TODO: Update existing score
 
 📁 crates/geyserite-core/src/scoreboard/scoreboard_updater.rs
-   L  20 [TODO      ] TODO: Use in throttled update loop when scoreboard updater thread is complete
-   L  66 [TODO      ] TODO: Blocked on WorldCache.scoreboard_session() - need per-session scoreboard state
-   L  73 [TODO      ] TODO: Get scoreboard_session from world_cache
-   L  79 [TODO      ] TODO: Check if updates need to be pushed
-   L  88 [TODO      ] TODO: Blocked on WorldCache.scoreboard() - need scoreboard integration
-   L  95 [TODO      ] TODO: Implement scoreboard update throttling logic
+   L  92 [TODO      ] TODO: Connect WorldCache.scoreboard_session to ScoreboardSession
 
 📁 crates/geyserite-core/src/session/cache/registry/java_registries.rs
    L  11 [TODO      ] TODO: Replace with actual types when individual registries are ported.
@@ -482,12 +449,7 @@ all_potion_mixes
    L6140 [TODO      ] TODO: Update to use proper connection once GeyserSession implements GeyserConnection
 
 📁 crates/geyserite-core/src/session/session_disconnect_listener.rs
-   L  10 [TODO      ] TODO: Replace with actual GeyserSession when on_session_disconnect is wired up.
-   L  82 [TODO      ] TODO: implement SessionDisconnectEventImpl methods:
-   L  93 [TODO      ] TODO: Wire up when MessageTranslator is ported
-   L  96 [TODO      ] TODO: implement MessageTranslator::convertMessage
-   L 101 [TODO      ] TODO: Call from on_session_disconnect when fully implemented
-   L 129 [TODO      ] TODO: Call from on_session_disconnect when fully implemented
+   L 205 [PLACEHOLDER] For now, use a static version string. In a full implementation,
 
 📁 crates/geyserite-core/src/skin/fake_head_provider.rs
    L 130 [PLACEHOLDER] In a full implementation, this would fetch from the URL
@@ -517,8 +479,7 @@ all_potion_mixes
    L  29 [TODO      ] TODO: Send ContainerClosePacket
 
 📁 crates/geyserite-core/src/translator/item/custom_item_translator.rs
-   L 135 [TODO      ] TODO: Replace with actual types from geyserite-protocol-java and bedrock-protocol-rs
-   L 213 [TODO      ] TODO: Add real tests once dependencies are ported
+   L 141 [PLACEHOLDER] For now we just extract the floats for predicate matching
 
 📁 crates/geyserite-core/src/translator/level/block/entity/brushable.rs
    L  76 [TODO      ] TODO: Get actual block identifier from block mappings using block_state
@@ -553,7 +514,7 @@ all_potion_mixes
    L  67 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (533 items)
+🟡 MEDIUM SEVERITY (504 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -1050,16 +1011,11 @@ all_potion_mixes
    L  32 [PLACEHOLDER] Placeholder for item components/NBT data
    L 402 [PLACEHOLDER] For now, this uses the Java ID directly as a placeholder.
 
-📁 crates/geyserite-core/src/item/enchantment/enchantment.rs
-   L 140 [UNUSED_ARG] Unused parameter _effects in function read_enchantment_components - may indicate missing port
-
 📁 crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs
    L 222 [UNUSED_ARG] Unused parameter _custom_item_options in function custom_item_options - may indicate missing port
 
 📁 crates/geyserite-core/src/item/items.rs
-   L  20 [PLACEHOLDER] Item definition placeholder
-   L  47 [PLACEHOLDER] Item constants (stub implementations)
-   L  43 [UNUSED_ARG] Unused parameter _item in function register_item - may indicate missing port
+   L 216 [PLACEHOLDER] ItemDefinition placeholder. New code should use `Item` directly.
 
 📁 crates/geyserite-core/src/item/potion_item.rs
    L 114 [PLACEHOLDER] Placeholder for Item
@@ -1093,12 +1049,6 @@ all_potion_mixes
 
 📁 crates/geyserite-core/src/level/block/skull_block.rs
    L 128 [PLACEHOLDER] Placeholder for BlockDefinition
-
-📁 crates/geyserite-core/src/level/block/types.rs
-   L 147 [PLACEHOLDER] Add boolean property (placeholder - properties not fully implemented)
-   L 153 [PLACEHOLDER] Add int property (placeholder - properties not fully implemented)
-   L 159 [PLACEHOLDER] Add enum property (placeholder - properties not fully implemented)
-   L 160 [UNUSED_ARG] Unused parameter _values in function enum_state - may indicate missing port
 
 📁 crates/geyserite-core/src/level/chunk/bitarray/singleton.rs
    L  19 [UNUSED_ARG] Unused parameter _index in function set - may indicate missing port
@@ -1203,12 +1153,6 @@ all_potion_mixes
 📁 crates/geyserite-core/src/registry/type/geyser_bedrock_block.rs
    L   8 [PLACEHOLDER] NBT tag placeholder
 
-📁 crates/geyserite-core/src/registry/type/item_mapping.rs
-   L   8 [PLACEHOLDER] Placeholder for ItemDefinition from CloudburstMC/Protocol
-   L  23 [PLACEHOLDER] Placeholder for BlockDefinition from CloudburstMC/Protocol
-   L  31 [PLACEHOLDER] Placeholder for CustomItemOptions
-   L  38 [PLACEHOLDER] Placeholder for Item type
-
 📁 crates/geyserite-core/src/scoreboard/display/score/belowname_display_score.rs
    L  50 [UNUSED_ARG] Unused parameter _objective in function update - may indicate missing port
 
@@ -1259,12 +1203,6 @@ all_potion_mixes
    L5172 [UNUSED_ARG] Unused parameter _geyser_id in function waypoint_unlist_player - may indicate missing port
    L6383 [UNUSED_ARG] Unused parameter _reason in function disconnect - may indicate missing port
 
-📁 crates/geyserite-core/src/session/session_disconnect_listener.rs
-   L   9 [PLACEHOLDER] Placeholder types for session disconnect handling.
-   L  35 [PLACEHOLDER] Placeholder for Component types
-   L  95 [UNUSED_ARG] Unused parameter _component in function convert_message - may indicate missing port
-   L  95 [UNUSED_ARG] Unused parameter _locale in function convert_message - may indicate missing port
-
 📁 crates/geyserite-core/src/skin/manager.rs
    L 322 [UNUSED_ARG] Unused parameter _player_uuid in function get_bedrock_skin_info - may indicate missing port
 
@@ -1275,13 +1213,7 @@ all_potion_mixes
    L 300 [UNUSED_ARG] Unused parameter _player_uuid in function request_skin - may indicate missing port
 
 📁 crates/geyserite-core/src/text/chat_decoration.rs
-   L 145 [PLACEHOLDER] Placeholder for ChatType
-   L 161 [PLACEHOLDER] Placeholder for RegistryEntryContext
-   L 170 [PLACEHOLDER] Placeholder for NbtMap
-   L 187 [PLACEHOLDER] Placeholder for NbtValue
-   L 196 [PLACEHOLDER] Placeholder for Style
-   L 200 [PLACEHOLDER] Placeholder for MessageTranslator
-   L 204 [UNUSED_ARG] Unused parameter _tag in function get_style_from_nbt_map - may indicate missing port
+   L 269 [PLACEHOLDER] Represents the different placeholders that can appear in chat type translation strings.
 
 📁 crates/geyserite-core/src/text/geyser_locale.rs
    L 198 [PLACEHOLDER] Replace placeholders
@@ -1420,16 +1352,6 @@ all_potion_mixes
 📁 crates/geyserite-core/src/translator/inventory/stonecutter.rs
    L  65 [UNUSED_ARG] Unused parameter _force in function close_inventory - may indicate missing port
 
-📁 crates/geyserite-core/src/translator/item/custom_item_translator.rs
-   L 134 [PLACEHOLDER] Placeholder types for external dependencies
-   L 137 [PLACEHOLDER] Placeholder for DataComponents from MCProtocolLib
-   L 154 [PLACEHOLDER] Placeholder for CustomModelData
-   L 159 [PLACEHOLDER] Placeholder for ItemDefinition from CloudburstMC Protocol
-   L 163 [PLACEHOLDER] Placeholder for ItemMapping
-   L 176 [PLACEHOLDER] Placeholder for JavaItem
-   L 185 [PLACEHOLDER] Placeholder for CustomItemOptions
-   L 212 [PLACEHOLDER] Placeholder test
-
 📁 crates/geyserite-core/src/translator/level/block/entity/brushable.rs
    L  81 [PLACEHOLDER] For now use a placeholder - common brushable blocks are:
 
@@ -1518,7 +1440,7 @@ all_potion_mixes
    L  93 [UNUSED_ARG] Unused parameter _permission in function has_permission - may indicate missing port
 
 ================================================================================
-🟢 LOW SEVERITY (5 items)
+🟢 LOW SEVERITY (4 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/src/types/enums.rs
@@ -1526,9 +1448,6 @@ all_potion_mixes
 
 📁 crates/geyserite-core/src/entity/ender_dragon.rs
    L 172 [TODO      ] NOTE: Per upstream 192c7551f, EnderDragon has shouldLerp() returning false.
-
-📁 crates/geyserite-core/src/item/items.rs
-   L   6 [TODO      ] NOTE: This is a stub registry. Full item definitions can be generated
 
 📁 crates/geyserite-core/src/level/block/blocks.rs
    L   6 [TODO      ] NOTE: This is a stub registry. Full block definitions (1166 blocks) can be generated

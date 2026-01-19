@@ -19,7 +19,7 @@ pub use pending_auth::{
 // MsaDeviceCode is now in auth::microsoft
 pub use crate::auth::microsoft::MsaDeviceCode;
 pub use session::{CustomFormElement, FormButton, FormButtonImage, GeyserSession, InventoryHolderRef};
-pub use session_disconnect_listener::{Component, SessionDisconnectListener};
+pub use session_disconnect_listener::{DisconnectComponent, SessionDisconnectEventImpl, SessionDisconnectListener};
 
 // Re-export dialog types for convenience
 pub use dialog::{

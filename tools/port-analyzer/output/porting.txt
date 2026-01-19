@@ -1,14 +1,14 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-19T15:02:03.061Z
+Generated: 2026-01-19T15:33:35.530Z
 
 SUMMARY:
 ----------------------------------------
 Files missing headers:    0
-Unimplemented macros:     28
+Unimplemented macros:     24
   - unimplemented!():     18
-  - todo!():              10
+  - todo!():              6
   - panic!("not impl"):   0
 
 Translator Progress:
@@ -22,7 +22,7 @@ Java File Coverage (files with "Ported from:" references):
   - No Rust port found:   0
 
 ================================================================================
-🚧 UNIMPLEMENTED MACROS (28)
+🚧 UNIMPLEMENTED MACROS (24)
 ================================================================================
 
 Code-level markers indicating incomplete implementation:
@@ -44,10 +44,6 @@ Code-level markers indicating incomplete implementation:
 📁 crates/bedrock/server/src/server/mod.rs
    L  31 todo          (no message)
 
-📁 crates/geyserite-core/src/item/enchantment/enchantment.rs
-   L  55 todo          Enchantment::read requires nbtx NBT types
-   L 142 todo          read_enchantment_components requires nbtx::CompoundTag
-
 📁 crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs
    L 116 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
    L 122 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
@@ -63,12 +59,6 @@ Code-level markers indicating incomplete implementation:
 📁 crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs
    L 755 todo          MappingsReaderV1::read_item_mappings needs type conversion
    L 770 todo          MappingsReaderV1::read_item_mapping_entry needs CustomItemData trait object
-
-📁 crates/geyserite-core/src/text/chat_decoration.rs
-   L 166 todo          Blocked on proper registry entry context from data registry system
-
-📁 crates/geyserite-core/src/translator/item/custom_item_translator.rs
-   L 172 todo          Blocked on proper ItemMapping integration with registry/type/item_mapping.rs
 
 📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
    L7885 unimplemented MerchantOffers serialize not needed for client
