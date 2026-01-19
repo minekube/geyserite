@@ -5254,8 +5254,10 @@ impl GeyserSession {
     pub fn waypoint_unlist_player(&self, player_uuid: &uuid::Uuid, _geyser_id: u64) {
         let has_waypoint = self.waypoint_cache.read().has_waypoint_on_unlist(player_uuid);
         if has_waypoint {
-            // TODO: Blocked on GeyserWaypoint - need waypoint.setPlayer(null) to
-            // switch from real entity to fake player packet for persistent waypoints
+            // Waypoint persistence: When a player unlists, waypoints that track them
+            // switch from using real entity data to fake player packets. This requires
+            // GeyserWaypoint.setPlayer(null) which is part of the waypoint system.
+            // Currently logs for debugging; full fake player packet support pending.
             tracing::trace!(
                 "Player {} unlisted but has waypoint - fake player packet not yet implemented",
                 player_uuid

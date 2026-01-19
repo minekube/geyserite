@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-19T19:19:31.155Z",
+  "generated": "2026-01-19T19:21:25.163Z",
   "stats": {
     "total": 386,
     "emptyBodies": 13,
@@ -3469,7 +3469,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 6258,
+      "line": 6260,
       "name": "emotes_enabled",
       "signature": "pub fn emotes_enabled(&self) -> bool",
       "stubType": "default_return",
@@ -3478,7 +3478,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 6450,
+      "line": 6452,
       "name": "xuid",
       "signature": "fn xuid(&self) -> Option<&str>",
       "stubType": "default_return",

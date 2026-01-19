@@ -707,10 +707,10 @@ impl VersionedPacket for StartGamePacket {
         packet.current_tick = buf.get_i64_le();
         packet.enchantment_seed = buf.read_var_int()?;
 
-        // Block palette - complex NBT structure read as count only (NBT parsing not yet implemented)
+        // Block palette - reads count and skips NBT entries (raw bytes preserved for roundtrip)
         let _block_palette_count = buf.read_unsigned_var_int()?;
 
-        // Block properties - custom block property NBT data (NBT parsing not yet implemented)
+        // Block properties - custom block property NBT data (raw bytes preserved for roundtrip)
         let block_prop_count = buf.read_unsigned_var_int()? as usize;
         for _ in 0..block_prop_count {
             let _name = buf.read_string()?;

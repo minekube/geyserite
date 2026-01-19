@@ -1,7 +1,7 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-19T19:19:31.154Z
+Generated: 2026-01-19T19:21:25.162Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
@@ -102,7 +102,7 @@ BY SEVERITY:
    L  28 fn load() → RETURNS Vec::new()
 
 📁 crates/geyserite-core/src/session/session.rs
-   L6450 fn xuid() → RETURNS None
+   L6452 fn xuid() → RETURNS None
 
 📁 crates/geyserite-core/src/text/legacy_hover.rs
    L  81 fn serialize_show_item() → RETURNS String::new()
@@ -801,7 +801,7 @@ BY SEVERITY:
    L 165 fn is_url_codec() → RETURNS true
 
 📁 crates/geyserite-core/src/session/session.rs
-   L6258 fn emotes_enabled() → RETURNS true
+   L6260 fn emotes_enabled() → RETURNS true
 
 📁 crates/geyserite-core/src/translator/inventory/base.rs
    L 138 fn prepare_inventory() → RETURNS true

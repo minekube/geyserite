@@ -1,36 +1,25 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-19T19:19:31.146Z
+Generated: 2026-01-19T19:21:25.154Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     376
-  - TODOs/FIXMEs:     4
+Total actionable:     373
+  - TODOs/FIXMEs:     3
   - Skips:            8
   - Placeholders:     45
-  - Incomplete:       2
+  - Incomplete:       0
   - Unused args (_):  317
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            3
+  🔴 High:            0
   🟡 Medium:          370
   🟢 Low:             3
-
-================================================================================
-🔴 HIGH SEVERITY (3 items)
-================================================================================
-
-📁 crates/bedrock-protocol-rs/src/packet/start_game.rs
-   L 710 [INCOMPLETE] Block palette - complex NBT structure read as count only (NBT parsing not yet implemented)
-   L 713 [INCOMPLETE] Block properties - custom block property NBT data (NBT parsing not yet implemented)
-
-📁 crates/geyserite-core/src/session/session.rs
-   L5257 [TODO      ] TODO: Blocked on GeyserWaypoint - need waypoint.setPlayer(null) to
 
 ================================================================================
 🟡 MEDIUM SEVERITY (370 items)
@@ -551,7 +540,7 @@ BY SEVERITY:
    L1140 [UNUSED_ARG] Unused parameter _permission in function has_permission - may indicate missing port
    L1924 [UNUSED_ARG] Unused parameter _randomly in function handle_inventory_drop - may indicate missing port
    L5254 [UNUSED_ARG] Unused parameter _geyser_id in function waypoint_unlist_player - may indicate missing port
-   L6474 [UNUSED_ARG] Unused parameter _reason in function disconnect - may indicate missing port
+   L6476 [UNUSED_ARG] Unused parameter _reason in function disconnect - may indicate missing port
 
 📁 crates/geyserite-core/src/skin/manager.rs
    L 322 [UNUSED_ARG] Unused parameter _player_uuid in function get_bedrock_skin_info - may indicate missing port

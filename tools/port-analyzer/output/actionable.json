@@ -1,13 +1,13 @@
 {
-  "generated": "2026-01-19T19:19:31.148Z",
+  "generated": "2026-01-19T19:21:25.157Z",
   "stats": {
-    "total": 376,
-    "todos": 4,
+    "total": 373,
+    "todos": 3,
     "skips": 8,
     "placeholders": 45,
-    "incomplete": 2,
+    "incomplete": 0,
     "underscoreArgs": 317,
-    "highSeverity": 3,
+    "highSeverity": 0,
     "mediumSeverity": 370,
     "lowSeverity": 3
   },
@@ -819,22 +819,6 @@
       "content": "Unused parameter _version in function deserialize - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/start_game.rs",
-      "line": 710,
-      "type": "line",
-      "content": "Block palette - complex NBT structure read as count only (NBT parsing not yet implemented)",
-      "category": "incomplete",
-      "severity": "high"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/start_game.rs",
-      "line": 713,
-      "type": "line",
-      "content": "Block properties - custom block property NBT data (NBT parsing not yet implemented)",
-      "category": "incomplete",
-      "severity": "high"
     },
     {
       "file": "crates/bedrock-protocol-rs/src/packet/set_default_game_type.rs",
@@ -2918,14 +2902,6 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 5257,
-      "type": "line",
-      "content": "TODO: Blocked on GeyserWaypoint - need waypoint.setPlayer(null) to",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/session.rs",
       "line": 1140,
       "type": "line",
       "content": "Unused parameter _permission in function has_permission - may indicate missing port",
@@ -2950,7 +2926,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 6474,
+      "line": 6476,
       "type": "line",
       "content": "Unused parameter _reason in function disconnect - may indicate missing port",
       "category": "underscore_arg",
