@@ -3,8 +3,14 @@
 //! Ported from: org/geysermc/geyser/registry/ListRegistry.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/ListRegistry.java
 //!
-//! Note: This registry type is not yet used in the port.
-//! TODO: Wire up when index-based registries are needed.
+//! # Usage Status
+//!
+//! This registry type provides index-based access to ordered collections.
+//! It is used in Java Geyser for registries where integer indices are the primary key
+//! (e.g., block state IDs, item IDs).
+//!
+//! Currently not actively used in the Rust port - most registries use HashMap-based
+//! lookups. This implementation is ready for use when index-based access is needed.
 
 #![allow(dead_code)]
 

@@ -19,4 +19,4 @@ pub use provider_registry_loader::ProviderRegistryLoader;
 pub use registry_loader::{load_registry, RegistryLoader};
 pub use registry_loaders::RegistryLoaders;
 pub use resource_pack_loader::ResourcePackLoader;
-pub use sound_events_registry_loader::{SoundEventsRegistryLoader, SoundMapping};
+pub use sound_events_registry_loader::{LevelEventTranslator, SoundEventsRegistryLoader};

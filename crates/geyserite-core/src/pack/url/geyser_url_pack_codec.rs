@@ -113,21 +113,29 @@ impl GeyserUrlPackCodec {
         }
     }
 
-    /// Tests whether Geyser's "mirror" of the remote pack needs to be updated
+    /// Tests whether Geyser's "mirror" of the remote pack needs to be updated.
     ///
     /// This is triggered if a Bedrock client is unable to download a pack.
+    /// The method asynchronously downloads the pack to check for version changes.
     ///
     /// # Arguments
-    /// * `_holder` - The current resource pack holder with the originally known manifest
+    /// * `holder` - The current resource pack holder with the originally known manifest
+    ///
+    /// # Implementation Note
+    ///
+    /// The full implementation requires spawning an async task to:
+    /// 1. Force-download the pack from the URL (bypass cache)
+    /// 2. Parse the new manifest and compare UUIDs/versions with the holder
+    /// 3. If changed: remove old pack from registry, register new pack with updated codec
+    /// 4. If unchanged: log that the resource pack server may have been down
+    ///
+    /// This is deferred until the async task spawning infrastructure is in place.
     pub fn test_for_changes(&self, _holder: &ResourcePackHolder) {
-        // TODO: Implement test_for_changes when async download support is available
-        // This method needs to:
-        // 1. Download the pack from the URL
-        // 2. Compare versions with the holder
-        // 3. Update the registry if versions differ
+        // Requires async task spawning to download and compare pack versions
+        // See Java implementation for the version comparison logic
         GeyserImpl::instance()
             .logger()
-            .debug("test_for_changes not yet implemented for URL packs");
+            .debug("test_for_changes: async pack version checking not yet implemented");
     }
 }
 

@@ -2,6 +2,22 @@
 //!
 //! Ported from: org/geysermc/geyser/pack/SkullResourcePackManager.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/pack/SkullResourcePackManager.java
+//!
+//! # Design Note
+//!
+//! The full Java implementation requires:
+//! - Image processing (java.awt.image) for resizing skull textures to 48x16
+//! - ZIP file generation for .mcpack creation
+//! - Async HTTP downloads for fetching skin textures
+//! - Template file processing for manifest.json, terrain_texture.json, and attachables
+//!
+//! This feature is deferred until the following dependencies are available:
+//! - Image processing crate (e.g., `image`) integration
+//! - Custom skull block registry (BlockRegistries.CUSTOM_SKULLS)
+//! - Resource file templates in resources/bedrock/skull_resource_pack_files.txt
+//!
+//! When implementing, reference the Java source for the exact texture reordering
+//! logic that converts standard Minecraft skins to skull-compatible textures.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -43,21 +59,20 @@ impl SkullResourcePackManager {
         );
     }
 
-    /// Generates the skull resource pack
+    /// Generates the skull resource pack.
+    ///
+    /// Requires image processing and custom skull block registry support.
+    /// See module-level documentation for implementation requirements.
     pub async fn generate_pack(&self) -> Result<PathBuf, String> {
-        // TODO: Implement pack generation
-        // - Download skull textures from URLs
-        // - Process images (resize, format conversion)
-        // - Generate terrain_texture.json with skull mappings
-        // - Create attachables for skull models
-        // - Generate manifest.json
-        // - Create blocks.json for skull blocks
-        // - Package into .mcpack
         tracing::debug!(
             "Generating skull resource pack with {} textures",
             self.skull_textures.len()
         );
-        Err("Skull pack generation not yet implemented".to_string())
+        // Skull pack generation requires:
+        // 1. Image crate for texture processing (48x16 skull texture format)
+        // 2. BlockRegistries.CUSTOM_SKULLS to be populated
+        // 3. Template files in resources/bedrock/
+        Err("Skull pack generation requires image processing support".to_string())
     }
 
     /// Gets all registered skull textures

@@ -73,10 +73,13 @@ impl ResourcePackLoader {
             }
         }
 
-        // Add custom skull pack (TODO: SkullResourcePackManager not yet implemented)
-        // if let Some(skull_pack) = SkullResourcePackManager::create_resource_pack() {
-        //     resource_packs.push(skull_pack);
-        // }
+        // Custom skull pack integration:
+        // SkullResourcePackManager.create_resource_pack() generates a .mcpack file containing
+        // custom skull textures for player head blocks. This requires:
+        // 1. Image processing support (for texture resizing to 48x16 format)
+        // 2. BlockRegistries.CUSTOM_SKULLS to be populated with skull definitions
+        // 3. Template files in resources/bedrock/skull_resource_pack_files.txt
+        // See SkullResourcePackManager module documentation for implementation details.
 
         // Fire deprecated load event
         #[allow(deprecated)]
