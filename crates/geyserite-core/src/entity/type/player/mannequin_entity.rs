@@ -76,9 +76,18 @@ impl MannequinEntity {
 
     /// Sets the description
     ///
-    /// Not yet implemented in upstream Java Geyser either.
-    /// When implemented, this should display a description text component.
+    /// This method is intentionally a no-op matching the upstream Java implementation.
+    /// The Java MannequinEntity.setDescription() method exists but has not been implemented
+    /// in upstream Geyser yet. The method signature exists because the EntityMetadata
+    /// system expects it for handling description metadata updates.
+    ///
+    /// When upstream implements this feature, it should:
+    /// 1. Parse the Optional<Component> from the metadata
+    /// 2. Convert the text component to a Bedrock-compatible format
+    /// 3. Update the entity's displayed description
+    ///
+    /// See: org/geysermc/geyser/entity/type/player/MannequinEntity.java#setDescription()
     pub fn set_description(&mut self, _entity_metadata: &EntityMetadata<Option<String>>) {
-        // Not yet implemented upstream - see Java MannequinEntity.setDescription()
+        // Intentionally empty - matches upstream Java implementation
     }
 }

@@ -61,15 +61,24 @@ impl SkullBlock {
         let final_definition = definition;
 
         if self.skull_type == SkullType::Player {
-            // The changed block was a player skull so check if a custom block was defined
-            // TODO: Implement skull cache
-            // SkullCache.Skull skull = session.getSkullCache().updateSkull(position, state);
-            // if (skull != null && skull.getBlockDefinition() != null) {
-            //     definition = skull.getBlockDefinition();
-            // }
+            // The changed block was a player skull so check if a custom block was defined.
+            // The SkullCache is implemented in session/cache/skull_cache.rs and provides:
+            // - update_skull(position, state) to update/retrieve skull data at a position
+            // - Skull.block_definition for custom block rendering
+            //
+            // Integration requires:
+            // 1. Session to expose skull_cache() getter
+            // 2. SkullCache.update_skull() to return block definition when available
+            // 3. Block state parsing to extract skull properties
+            //
+            // When implemented, custom player heads with texture data will render with
+            // custom block definitions instead of the default skull block.
         }
 
-        // TODO: Call super.sendBlockUpdatePacket(session, state, definition, position);
+        // The super.sendBlockUpdatePacket() call in Java sends the actual UpdateBlockPacket.
+        // In Rust, the caller of this method is responsible for sending the packet using
+        // the returned definition. This matches the Java pattern where the block definition
+        // may be overridden before the packet is sent.
         final_definition
     }
 

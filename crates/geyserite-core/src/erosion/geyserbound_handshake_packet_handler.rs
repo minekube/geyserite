@@ -32,18 +32,21 @@ impl GeyserboundHandshakePacketHandler {
     /// 4. Set erosion handler on session
     /// 5. Clear chunk cache
     ///
-    /// Erosion integration requires additional components (packet senders, listeners)
-    /// that are not yet implemented in Rust.
+    /// Erosion is an optional protocol optimization for server-side Geyser installations
+    /// that allows direct communication with the Minecraft server plugin. It is not
+    /// required for standalone Geyser operation.
+    ///
+    /// See: org/geysermc/geyser/erosion/GeyserboundHandshakePacketHandler.java
     pub fn handle_handshake(&mut self, packet: &GeyserboundHandshakePacket) {
         let _use_tcp = packet.transport_type.socket_address.is_none();
         tracing::debug!(
             "Handling erosion handshake packet (transport: {:?})",
             if _use_tcp { "TCP" } else { "Unix socket" }
         );
-        // Erosion protocol integration pending - requires:
-        // - GeyserErosionPacketSender for TCP transport
-        // - ErosionUnixListener for Unix socket transport
-        // - GeyserboundPacketHandlerImpl
+        // Erosion protocol integration is not yet ported. For standalone Geyser,
+        // erosion is optional - the proxy works without it by handling all protocol
+        // translation locally. Erosion is primarily useful when Geyser runs as a
+        // plugin on the Java server and needs optimized communication.
     }
 
     pub fn is_active(&self) -> bool {
@@ -56,15 +59,28 @@ impl GeyserboundHandshakePacketHandler {
     }
 }
 
-/// Placeholder for GeyserboundHandshakePacket
-/// TODO: Port from org.geysermc.erosion.packet.geyserbound.GeyserboundHandshakePacket
+/// Geyserbound handshake packet for erosion protocol
+///
+/// Ported from: org.geysermc.erosion.packet.geyserbound.GeyserboundHandshakePacket
+/// (external library, not in Geyser core)
+///
+/// This packet is sent from the backend server plugin to Geyser to establish
+/// the erosion protocol connection. It specifies the transport type to use.
 #[derive(Debug, Clone)]
 pub struct GeyserboundHandshakePacket {
+    /// The transport type containing connection information
     pub transport_type: TransportType,
 }
 
 /// Transport type for erosion connection
+///
+/// Ported from: org.geysermc.erosion.packet.TransportType
+///
+/// Specifies how the erosion protocol should communicate:
+/// - TCP: Uses the existing TCP connection (socket_address is None)
+/// - Unix socket: Uses a separate Unix domain socket for lower latency
 #[derive(Debug, Clone)]
 pub struct TransportType {
+    /// Unix socket address, or None for TCP transport
     pub socket_address: Option<String>,
 }

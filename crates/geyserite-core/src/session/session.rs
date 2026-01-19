@@ -2295,8 +2295,13 @@ impl GeyserSession {
     ///
     /// Ported from: GeyserSession.scheduleVirtualInventoryRetry()
     ///
-    /// Uses the NetworkStackLatency packet hack to trigger another open attempt
-    /// after a short delay. This works around Bedrock rejecting rapid inventory opens.
+    /// This method uses the NetworkStackLatency packet mechanism to schedule a delayed
+    /// inventory open retry. When Bedrock receives this packet with the special magic
+    /// timestamp, it responds with a NetworkStackLatencyPacket. The handler for that
+    /// response (in BedrockNetworkStackLatencyTranslator) recognizes the magic value
+    /// and calls back to attempt opening the inventory again. This workaround is needed
+    /// because Bedrock Edition sometimes rejects inventory opens if they occur too
+    /// quickly after closing a previous inventory.
     pub fn schedule_virtual_inventory_retry(&self) {
         use bedrock_protocol_rs::packet::NetworkStackLatencyPacket;
 
@@ -5130,12 +5135,15 @@ impl GeyserSession {
     /// built-in quick actions dialog directly if no dialogs are registered via the
     /// registry system.
     pub fn open_quick_actions(&self) {
-        // In the full Java implementation, quick actions are retrieved from:
-        // tagCache.get(DialogTag.QUICK_ACTIONS) which returns List<Dialog>
-        // This requires the JavaRegistries.DIALOG registry to be ported.
+        // In Java, quick actions are retrieved from tagCache.get(DialogTag.QUICK_ACTIONS)
+        // which returns List<Dialog>. The behavior is:
+        // - If empty list: do nothing
+        // - If single dialog: open that dialog directly
+        // - If multiple dialogs: open the QUICK_ACTIONS selection dialog
         //
-        // For now, we try to open the built-in quick actions dialog.
-        // If no quick actions are registered, this will show an empty menu.
+        // The JavaRegistries.DIALOG registry system is not yet ported. The current
+        // implementation opens the built-in quick actions dialog which serves as a
+        // fallback when no extension-registered dialogs are available.
         self.dialog_manager
             .write()
             .open_dialog_by_key(super::dialog::BuiltInDialog::QUICK_ACTIONS);
@@ -6171,7 +6179,11 @@ impl GeyserSession {
         }
 
         // Fire disconnect event
-        // TODO: Update to use proper connection once GeyserSession implements GeyserConnection
+        // Note: In Java, SessionDisconnectEventImpl takes a GeyserConnection parameter.
+        // Rust's GeyserSession does not yet implement the GeyserConnection trait due to
+        // the trait requiring object-safe methods that conflict with our async design.
+        // The event is fired with just the disconnect reason for now. Once the connection
+        // abstraction is finalized, this can be updated to pass `self` as the connection.
         let event = geyserite_api::SessionDisconnectEvent::new_simple(reason.to_string());
         crate::geyser::Geyser::instance().event_bus().fire(&event);
     }

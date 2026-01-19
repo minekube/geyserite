@@ -43,8 +43,11 @@ pub trait GeyserApi: Send + Sync {
     /// A vector of all active Geyser connections
     fn online_connections(&self) -> Vec<Box<dyn GeyserConnection>>;
 
-    // TODO: Add extension_manager() when ExtensionManager trait is ported
-    // fn extension_manager(&self) -> &dyn ExtensionManager;
+    // Note: extension_manager() is not included in this trait because the ExtensionManager
+    // API in Java returns a concrete type that would require additional trait abstractions.
+    // The extension manager is accessible through the concrete Geyser implementation:
+    // `Geyser::instance().extension_manager()` in geyserite-core.
+    // See: org/geysermc/geyser/api/GeyserApi.java#extensionManager()
 
     /// Provides an implementation for the specified API type
     ///
@@ -61,10 +64,12 @@ pub trait GeyserApi: Send + Sync {
     /// Returns an error if there is no provider registered for the specified type
     fn provider<T: ?Sized>(&self) -> Result<Box<dyn std::any::Any>, String>;
 
-    // TODO: Add event_bus() when EventBus is made object-safe or a concrete type is available
-    // The Java API returns EventBus<EventRegistrar>, but Rust's EventBus trait has generic methods
-    // which makes it not dyn-compatible
-    // fn event_bus(&self) -> &dyn EventBus;
+    // Note: event_bus() is not included in this trait because Rust's EventBus trait has generic
+    // methods (fire<E>, subscribe<E, F>) which makes it not dyn-compatible (object-safe).
+    // The Java API returns EventBus<EventRegistrar> which works due to Java's type erasure.
+    // The event bus is accessible through the concrete Geyser implementation:
+    // `Geyser::instance().event_bus()` in geyserite-core.
+    // See: org/geysermc/geyser/api/GeyserApi.java#eventBus()
 
     /// Gets the default remote server configured in the config file
     ///

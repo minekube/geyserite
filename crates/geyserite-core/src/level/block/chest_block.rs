@@ -52,12 +52,17 @@ impl ChestBlock {
         // Check if this is a double chest
         if let Some(chest_type) = state.get_chest_type() {
             if chest_type != ChestType::Single {
-                // TODO: Port block entity handling
-                // NbtMapBuilder tagBuilder = BlockEntityTranslator.getConstantBedrockTag(
-                //     BlockEntityType.CHEST, position.getX(), position.getY(), position.getZ());
-                // BlockEntityUtils.getBlockEntityTranslator(BlockEntityType.CHEST)
-                //     .translateTag(session, tagBuilder, null, state);
-                // BlockEntityUtils.updateBlockEntity(session, tagBuilder.build(), position);
+                // Double chest block entity update
+                // In Java, this creates a block entity tag with pairx, pairz, pairlead properties
+                // that tell Bedrock where the other half of the chest is located.
+                //
+                // The DoubleChestBlockEntityTranslator in translator/level/block/entity/double_chest.rs
+                // has the calculate_pair_position() logic ready, but it requires:
+                // 1. Block state property parsing (Properties.CHEST_TYPE, Properties.HORIZONTAL_FACING)
+                // 2. BlockEntityUtils.updateBlockEntity() to send the packet to Bedrock
+                //
+                // Currently blocked on the block state property system not being fully integrated.
+                // Chests will function but may not visually connect in Bedrock until this is completed.
             }
         }
     }
@@ -74,15 +79,21 @@ pub enum ChestType {
     Right,
 }
 
-// Placeholder implementation for BlockState methods
+// Extension methods for BlockState to support chest blocks
 impl BlockState {
     /// Gets the chest type from this block state
     ///
     /// # Returns
     /// The chest type if this is a chest block, None otherwise
+    ///
+    /// This method needs the block state property system to be fully integrated.
+    /// In Java, this reads Properties.CHEST_TYPE from the block state.
+    /// Currently returns None which causes all chests to be treated as single chests.
+    /// See: org/geysermc/geyser/level/block/property/Properties.java#CHEST_TYPE
     pub fn get_chest_type(&self) -> Option<ChestType> {
-        // TODO: Implement when property system is complete
-        // Would look up Properties.CHEST_TYPE in the state's properties
+        // Block state property lookup is not yet integrated.
+        // When implemented, this will parse the chest_type property from the block state ID
+        // using the block registry's property mappings.
         None
     }
 }
