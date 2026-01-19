@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-19T08:32:52.170Z",
+  "generated": "2026-01-19T08:38:41.602Z",
   "stats": {
     "total": 379,
     "emptyBodies": 0,
@@ -2272,7 +2272,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/shulker.rs",
-      "line": 177,
+      "line": 176,
       "name": "should_lerp",
       "signature": "fn should_lerp(&self) -> bool",
       "stubType": "default_return",

@@ -1,7 +1,7 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-19T08:32:52.169Z
+Generated: 2026-01-19T08:38:41.601Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
@@ -165,7 +165,7 @@ BY SEVERITY:
    L  90 fn should_lerp() → RETURNS false
 
 📁 crates/geyserite-core/src/entity/shulker.rs
-   L 177 fn should_lerp() → RETURNS false
+   L 176 fn should_lerp() → RETURNS false
 
 📁 crates/geyserite-core/src/entity/skull.rs
    L 179 fn is_listed() → RETURNS false

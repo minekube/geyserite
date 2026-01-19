@@ -14,6 +14,7 @@ use std::sync::OnceLock;
 
 use super::{MappedRegistry, VersionedRegistry};
 use super::types::{BedrockBlock, BlockMapping, BlockMappings};
+use crate::translator::collision::block_collision::BlockCollision;
 
 /// Default protocol version for block mappings
 pub const DEFAULT_BEDROCK_PROTOCOL: i32 = 786;
@@ -103,6 +104,21 @@ impl BlockRegistries {
         Self::get_mappings(protocol_version).map(|mappings| {
             mappings.get_bedrock_block(java_id).clone()
         })
+    }
+
+    /// Block collision data indexed by Java block state ID
+    ///
+    /// Based on COLLISIONS in Java
+    pub fn collisions() -> &'static MappedRegistry<i32, BlockCollision> {
+        static REGISTRY: Lazy<MappedRegistry<i32, BlockCollision>> = Lazy::new(MappedRegistry::new);
+        &REGISTRY
+    }
+
+    /// Get collision for a Java block state ID
+    ///
+    /// Returns None if the block has no collision (air, passthrough blocks)
+    pub fn get_collision(block_id: i32) -> Option<BlockCollision> {
+        Self::collisions().get(&block_id)
     }
 
     /// Load all block registries

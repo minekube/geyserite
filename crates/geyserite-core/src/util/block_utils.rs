@@ -183,6 +183,13 @@ pub fn get_block_mining_progress_per_tick(
 pub struct BlockUtils;
 
 impl BlockUtils {
+    /// Get collision for a Java block state ID
+    ///
+    /// Returns None if the block has no collision (air, passthrough blocks)
+    pub fn get_collision(block_id: i32) -> Option<crate::translator::collision::block_collision::BlockCollision> {
+        crate::registry::BlockRegistries::get_collision(block_id)
+    }
+
     pub fn get_block_position_on_face(pos: BlockPos, face: Direction) -> BlockPos {
         get_block_position_on_face(pos, face)
     }
