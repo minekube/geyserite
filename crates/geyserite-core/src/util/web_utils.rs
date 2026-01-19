@@ -424,11 +424,13 @@ fn simple_hash(s: &str) -> i32 {
     hash
 }
 
-/// Parse HTTP date format (simplified)
+/// Parse HTTP date format
 fn parse_http_date(s: &str) -> Option<u64> {
-    // A simplified parser - in production you'd use httpdate crate
-    // For now just return 0 if we can't parse
-    None // TODO: Use httpdate crate for proper parsing
+    httpdate::parse_http_date(s)
+        .ok()
+        .map(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .flatten()
+        .map(|d| d.as_secs())
 }
 
 /// Touch a file to update its modification time

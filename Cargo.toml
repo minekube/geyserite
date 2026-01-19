@@ -74,6 +74,9 @@ sha1 = "0.10"
 p384 = "0.13"
 ecdsa = { version = "0.16", features = ["verifying"] }
 
+# HTTP date parsing
+httpdate = "1.0"
+
 # WebSocket
 tokio-tungstenite = { version = "0.24", features = ["native-tls"] }
 
