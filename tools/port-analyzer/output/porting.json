@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-19T10:14:45.720Z",
+  "generated": "2026-01-19T10:16:21.725Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 29,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 634,
-    "javaFilesPorted": 633,
-    "javaFilesMissing": 1
+    "javaFilesPorted": 634,
+    "javaFilesMissing": 0
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1250,13 +1250,6 @@
     }
   ],
   "javaFileCoverage": [
-    {
-      "javaFile": "EntityDefinitions",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/EntityDefinitions.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
     {
       "javaFile": "AbstractArrowEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/AbstractArrowEntity.java",
@@ -2618,8 +2611,15 @@
     {
       "javaFile": "EntityDefinition",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/EntityDefinition.java",
-      "rustFile": "metadata",
-      "rustPath": "crates/geyserite-core/src/entity/metadata.rs",
+      "rustFile": "definitions",
+      "rustPath": "crates/geyserite-core/src/entity/definitions.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "EntityDefinitions",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/EntityDefinitions.java",
+      "rustFile": "definitions",
+      "rustPath": "crates/geyserite-core/src/entity/definitions.rs",
       "ported": true
     },
     {

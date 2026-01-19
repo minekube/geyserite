@@ -1,7 +1,12 @@
 //! Entity definitions registry
 //!
-//! Ported from: org/geysermc/geyser/entity/EntityDefinition.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/entity/EntityDefinition.java
+//! Ported from:
+//! - org/geysermc/geyser/entity/EntityDefinition.java
+//! - org/geysermc/geyser/entity/EntityDefinitions.java
+//!
+//! Links:
+//! - https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/entity/EntityDefinition.java
+//! - https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/entity/EntityDefinitions.java
 //!
 //! Maps Java EntityType to Bedrock entity identifiers and properties.
 
