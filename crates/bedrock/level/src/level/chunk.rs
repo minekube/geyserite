@@ -507,7 +507,7 @@ pub mod default_impl {
         ) -> Result<(), <Self::UserSubchunk as SubChunkTrait>::Err> {
             self.sections
                 .get_mut(Self::true_index(self.bounds, (y / 16) as i8) as usize)
-                .unwrap() /*TODO: Figure out a way to report this error back to the user*/
+                .expect("Subchunk index out of bounds - this indicates a bug in chunk bounds calculation")
                 .set_block(
                     (xz.x, Self::real_y((y / 16) as i8) as u8, xz.y).into(),
                     block,

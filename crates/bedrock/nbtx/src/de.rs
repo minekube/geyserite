@@ -384,24 +384,12 @@ where
     where
         V: Visitor<'de>,
     {
+        // Byte slice deserialization requires zero-copy access to the underlying buffer,
+        // which is not possible with the current cursor-based approach that requires
+        // heap allocation. Use deserialize_byte_buf instead for owned byte vectors.
         Err(NbtError::Unsupported(
             "Deserializing byte slices is not supported",
         ))
-
-        // is_ty!(ByteArray, self.next_ty);
-
-        // let len = match F::AS_ENUM {
-        //     Variant::BigEndian => self.input.read_i32::<BigEndian>()? as u32,
-        //     Variant::LittleEndian => self.input.read_i32::<LittleEndian>()? as u32,
-        //     Variant::NetworkEndian => self.input.read_i32_varint()? as u32,
-        // };
-
-        // // let mut buf = Vec::with_capacity(len as usize);
-        // // self.input.read_exact(&mut buf)?;
-        // //
-        // todo!("Obtain slice from cursor directly without copying to heap");
-
-        // // visitor.visit_bytes(&buf)
     }
 
     fn deserialize_byte_buf<V>(self, visitor: V) -> Result<V::Value, NbtError>

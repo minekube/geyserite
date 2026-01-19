@@ -78,11 +78,53 @@ impl SessionAcceptCodeOfConductEvent {
 
 #[cfg(test)]
 mod tests {
-    
+    use super::*;
+    use crate::connection::GeyserConnection;
+    use uuid::Uuid;
+
+    /// Mock connection for testing
+    struct MockConnection;
+
+    impl GeyserConnection for MockConnection {
+        fn uuid(&self) -> Uuid {
+            Uuid::nil()
+        }
+        fn xuid(&self) -> Option<&str> {
+            None
+        }
+        fn name(&self) -> &str {
+            "test_player"
+        }
+        fn protocol_version(&self) -> i32 {
+            0
+        }
+        fn is_connected(&self) -> bool {
+            true
+        }
+        fn disconnect(&self, _reason: &str) {}
+        fn send_message(&self, _message: &str) {}
+    }
 
     #[test]
     fn test_default_skip_saving() {
-        // TODO: Create mock connection for testing
-        // For now just verify the struct can be created
+        let event = SessionAcceptCodeOfConductEvent::new(
+            Box::new(MockConnection),
+            "Test code of conduct".to_string(),
+        );
+
+        // By default, skip_saving should be false
+        assert!(!event.should_skip_saving());
+        assert_eq!(event.code_of_conduct(), "Test code of conduct");
+    }
+
+    #[test]
+    fn test_skip_saving() {
+        let mut event = SessionAcceptCodeOfConductEvent::new(
+            Box::new(MockConnection),
+            "Test code of conduct".to_string(),
+        );
+
+        event.skip_saving();
+        assert!(event.should_skip_saving());
     }
 }

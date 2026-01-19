@@ -50,9 +50,10 @@ impl From<std::string::FromUtf8Error> for NbtError {
 /// Errors related to binary reading and writing.
 #[derive(Debug, Clone, Error)]
 pub enum StreamError {
-    // TODO: std::io::Error does not implement Clone while the ProtoCodec error type requires it.
-    // This is why I convert the error to a string rather than storing it directly like the others.
     /// An IO [`Error`](std::io::Error).
+    ///
+    /// Note: `std::io::Error` does not implement `Clone`, but the ProtoCodec error type
+    /// requires `Clone`. Therefore we store the error message as a String.
     #[error("{0}")]
     IoError(String),
     /// A byte slice could not be converted into a `String` because it is invalid UTF-8.

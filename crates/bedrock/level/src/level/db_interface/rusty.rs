@@ -228,7 +228,8 @@ impl<UserState> RawWorldTrait for RustyDBInterface<UserState> {
             let mut cursor = Cursor::new(&mut key);
 
             if len == 9 || len == 13 {
-                // Does a little hack to make sure it isn't reading a key that it doesn't want to
+                // Filter keys by checking if the last byte indicates a Version key type.
+                // This ensures we only process chunk version entries, not other key types.
                 if cursor.get_ref().get(len - 1) == Some(&KeyTypeTag::Version.to_byte()) {
                     let x = cursor
                         .read_i32::<LittleEndian>()

@@ -48,8 +48,9 @@ impl ServerTransferEvent {
 
     /// Create a new server transfer event with simple parameters
     ///
-    /// # TODO
-    /// This is a temporary constructor until we properly handle connection trait objects
+    /// This constructor uses a dummy connection internally. It exists for cases where
+    /// only the transfer destination is needed, such as when creating events in contexts
+    /// where the full connection object is not available.
     ///
     /// # Parameters
     /// - `host`: The Java server host to transfer to

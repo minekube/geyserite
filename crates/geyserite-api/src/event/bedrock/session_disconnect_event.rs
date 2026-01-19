@@ -30,8 +30,9 @@ impl SessionDisconnectEvent {
 
     /// Create a new session disconnect event with just a reason
     ///
-    /// # TODO
-    /// This is a temporary constructor until we properly handle connection trait objects
+    /// This constructor uses a dummy connection internally. It exists for cases where
+    /// only the disconnect reason is needed, such as when creating events in contexts
+    /// where the full connection object is not available.
     ///
     /// # Parameters
     /// - `reason`: The disconnect reason

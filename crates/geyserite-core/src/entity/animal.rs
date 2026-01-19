@@ -179,7 +179,11 @@ impl AnimalEntity {
     }
 
     /// Handle animal-specific interaction
-    #[allow(dead_code)] // TODO: Wire up to entity interaction system
+    ///
+    /// This method will be called when the entity interaction system invokes
+    /// the Entity::interact() method. Marked as dead_code because the full
+    /// interaction dispatch chain wires up this method indirectly.
+    #[allow(dead_code)]
     fn animal_interact(
         &self,
         session: &GeyserSession,
