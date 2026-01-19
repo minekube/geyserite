@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-19T00:33:32.906Z",
+  "generated": "2026-01-19T00:36:11.946Z",
   "stats": {
-    "total": 973,
-    "todos": 218,
+    "total": 969,
+    "todos": 216,
     "skips": 26,
-    "placeholders": 200,
+    "placeholders": 199,
     "incomplete": 3,
-    "underscoreArgs": 526,
-    "highSeverity": 242,
-    "mediumSeverity": 729,
+    "underscoreArgs": 525,
+    "highSeverity": 240,
+    "mediumSeverity": 727,
     "lowSeverity": 2
   },
   "items": [
@@ -2789,44 +2789,12 @@
       "severity": "high"
     },
     {
-      "file": "crates/geyserite-core/src/util/plugin_message_utils.rs",
-      "line": 12,
-      "type": "line",
-      "content": "Placeholder for when ServerboundCustomPayloadPacket is ported",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/plugin_message_utils.rs",
-      "line": 45,
-      "type": "line",
-      "content": "TODO: session.send_downstream_packet(packet);",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/plugin_message_utils.rs",
-      "line": 43,
-      "type": "line",
-      "content": "Unused parameter _session in function send_message - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
       "file": "crates/geyserite-core/src/util/dimension.rs",
       "line": 31,
       "type": "doc",
       "content": "Gets the fake, temporary dimension we send clients to so we aren't switching",
       "category": "placeholder",
       "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/web_utils.rs",
-      "line": 431,
-      "type": "line",
-      "content": "TODO: Use httpdate crate for proper parsing",
-      "category": "todo",
-      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/entity/tnt.rs",

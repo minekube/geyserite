@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-19T00:33:32.904Z
+Generated: 2026-01-19T00:36:11.944Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     973
-  - TODOs/FIXMEs:     218
+Total actionable:     969
+  - TODOs/FIXMEs:     216
   - Skips:            26
-  - Placeholders:     200
+  - Placeholders:     199
   - Incomplete:       3
-  - Unused args (_):  526
+  - Unused args (_):  525
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            242
-  🟡 Medium:          729
+  🔴 High:            240
+  🟡 Medium:          727
   🟢 Low:             2
 
 ================================================================================
-🔴 HIGH SEVERITY (242 items)
+🔴 HIGH SEVERITY (240 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -566,12 +566,6 @@ all_potion_mixes
    L 126 [TODO      ] TODO: doesn't work, it's called before we know the op level
    L 184 [TODO      ] TODO: implement
 
-📁 crates/geyserite-core/src/util/plugin_message_utils.rs
-   L  45 [TODO      ] TODO: session.send_downstream_packet(packet);
-
-📁 crates/geyserite-core/src/util/web_utils.rs
-   L 431 [TODO      ] TODO: Use httpdate crate for proper parsing
-
 📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
@@ -579,7 +573,7 @@ all_potion_mixes
    L  65 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (729 items)
+🟡 MEDIUM SEVERITY (727 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -1750,10 +1744,6 @@ all_potion_mixes
 
 📁 crates/geyserite-core/src/util/dimension.rs
    L  31 [PLACEHOLDER] Gets the fake, temporary dimension we send clients to so we aren't switching
-
-📁 crates/geyserite-core/src/util/plugin_message_utils.rs
-   L  12 [PLACEHOLDER] Placeholder for when ServerboundCustomPayloadPacket is ported
-   L  43 [UNUSED_ARG] Unused parameter _session in function send_message - may indicate missing port
 
 📁 crates/geyserite-core/src/util/sound.rs
    L  99 [PLACEHOLDER] For now, use the ID as a placeholder
