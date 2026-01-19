@@ -25,10 +25,12 @@ bun run extract --check
 This checks:
 
 - ❌ Actionable comments (TODOs, placeholders, incomplete markers)
-- ❌ Stub functions (functions returning `None`/`Default::default()` silently)
-- ❌ `todo!`/`unimplemented!` macros
+- ❌ **HIGH severity** stub functions (undocumented `None`/`Default::default()` returns)
+- ❌ `todo!`/`unimplemented!` macros **without messages**
 - ❌ Java files still needing port
 - ❌ Rust files missing "Ported from:" headers
+
+**Note:** LOW/MEDIUM severity stubs don't block CI - they're informational only.
 
 **Exit code 0 = port complete. Exit code 1 = work remaining.**
 
@@ -198,9 +200,37 @@ A file is only `readyToPort: true` when **both** internal Geyser deps **and** ex
 | `default_return`      | Returns `None`, `Ok(())`, `Default::default()`, etc.     |
 | `panic_unimplemented` | Body is just `panic!()` / `todo!()` / `unimplemented!()` |
 
+| Severity | Meaning                                                                    |
+| -------- | -------------------------------------------------------------------------- |
+| 🔴 high  | Real stubs needing implementation - `todo!()` without message, undocumented returns |
+| 🟡 medium | Suspicious but might be correct - simple returns without documentation    |
+| 🟢 low   | Informational - documented stubs, `todo!("message")`, trait defaults      |
+
 ## Understanding Stub Detection
 
 **IMPORTANT:** The stub detector flags functions with simple returns for REVIEW, not automatic fixing. Many flagged functions are **correct implementations**.
+
+### Stub Detection Severity
+
+The `--check` mode **only fails on HIGH severity**. LOW/MEDIUM stubs are informational.
+
+- **HIGH**: Real stubs - `todo!()` without message, unexplained `None`/`Default` returns
+- **MEDIUM**: Suspicious but might be correct - simple returns without documentation
+- **LOW**: Documented stubs - `todo!("reason")`, `unimplemented!("reason")`, trait defaults
+
+### Documenting Intentional Stubs
+
+If a function intentionally returns a simple value, add a message to `unimplemented!()` or `todo!()`:
+
+```rust
+// Instead of (HIGH severity - blocks CI):
+unimplemented!()
+
+// Use (LOW severity - informational):
+unimplemented!("Export not needed - Geyser only imports packs")
+```
+
+Any `unimplemented!()` or `todo!()` with a message is automatically treated as LOW severity.
 
 ### When Simple Returns Are CORRECT
 

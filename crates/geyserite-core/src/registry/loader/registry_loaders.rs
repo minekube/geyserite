@@ -49,12 +49,13 @@ where
     }
 }
 
-/// A loader that always returns None
+/// A loader that always returns None by design (uninitialized registry).
 struct UninitializedLoader<I, V> {
     _phantom: std::marker::PhantomData<(I, V)>,
 }
 
 impl<I, V> RegistryLoader<I, Option<V>> for UninitializedLoader<I, V> {
+    /// Returns None by design - this loader represents an uninitialized registry entry.
     fn load(&self, _input: I) -> Option<V> {
         None
     }

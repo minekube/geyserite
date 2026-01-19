@@ -57,6 +57,7 @@ impl JavaBlockState for GeyserJavaBlockState {
         self.can_break_with_hand
     }
 
+    /// Returns None - deprecated in Java Geyser, block picking handled elsewhere.
     fn pick_item(&self) -> Option<&str> {
         None
     }

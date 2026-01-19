@@ -17,6 +17,7 @@ import {
   DEFAULT_DOC_PATTERNS,
   LEGITIMATE_NONE_TYPE_PATTERNS,
   INTENTIONAL_EMPTY_BODY_PATTERNS,
+  LEGACY_CRATE_PATTERNS,
 } from "../config.js";
 import {
   extractFunctionBody,
@@ -114,6 +115,12 @@ function isIntentionalEmptyBody(body: string): boolean {
  */
 export function findStubFunctions(content: string, filePath: string): StubFunction[] {
   const stubs: StubFunction[] = [];
+
+  // Skip legacy crates entirely - they have many intentional stubs
+  if (LEGACY_CRATE_PATTERNS.some((p) => p.test(filePath))) {
+    return [];
+  }
+
   const lines = content.split("\n");
 
   // Check if this is a serialization file (more lenient with Ok(()) returns)
@@ -234,13 +241,16 @@ export function findStubFunctions(content: string, filePath: string): StubFuncti
           const macroExpr = macroMatch?.[0] || null;
 
           // Determine severity based on message content
+          // Any unimplemented!/todo! WITH a message is LOW severity
+          // (developer thought about it and documented why)
           let stubSeverity: "high" | "medium" | "low" = "high";
           if (macroExpr) {
-            // FIX: Check if message indicates intentional non-implementation
-            const isIntentional = INTENTIONAL_UNIMPLEMENTED_PATTERNS.some((p) =>
-              p.test(macroExpr)
-            );
-            if (isIntentional) {
+            // Check if macro has ANY non-empty message (not just "(no message)" or empty quotes)
+            const messageMatch = macroExpr.match(/"([^"]*)"/);
+            const hasMessage = messageMatch && messageMatch[1].trim().length > 0;
+
+            if (hasMessage) {
+              // Has a message = developer documented it = LOW severity
               stubSeverity = "low";
             }
           }

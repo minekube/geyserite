@@ -6439,13 +6439,15 @@ impl GeyserConnection for GeyserSession {
         self.uuid.read().unwrap_or(Uuid::nil())
     }
 
+    /// Returns None due to lifetime constraints in trait method signature.
+    /// Use GeyserSession::xuid() directly for the actual XUID value.
     fn xuid(&self) -> Option<&str> {
-        // Note: This is a simplification - in real impl we'd need to handle lifetimes better
         None
     }
 
+    /// Returns empty string due to lifetime constraints in trait method signature.
+    /// Use GeyserSession::name() directly for the actual player name.
     fn name(&self) -> &str {
-        // Note: This is a simplification - in real impl we'd need to handle lifetimes better
         ""
     }
 

@@ -1,13 +1,13 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-19T20:39:36.404Z
+Generated: 2026-01-19T21:20:13.493Z
 
 SUMMARY:
 ----------------------------------------
-Files missing headers:    1
-Unimplemented macros:     22
-  - unimplemented!():     19
+Files missing headers:    0
+Unimplemented macros:     21
+  - unimplemented!():     18
   - todo!():              3
   - panic!("not impl"):   0
 
@@ -22,39 +22,29 @@ Java File Coverage (files with "Ported from:" references):
   - No Rust port found:   0
 
 ================================================================================
-📋 FILES MISSING "Ported from:" HEADERS (1)
-================================================================================
-
-Per CLAUDE.md, every ported file should have a header like:
-  //! Ported from: org/geysermc/geyser/path/to/File.java
-
-  ❌ crates/geyserite-core/src/extension/event/extension_event_subscriber.rs
-
-================================================================================
-🚧 UNIMPLEMENTED MACROS (22)
+🚧 UNIMPLEMENTED MACROS (21)
 ================================================================================
 
 Code-level markers indicating incomplete implementation:
 
 📁 crates/bedrock/addon/src/behavior/mod.rs
-   L 176 unimplemented (no message)
-   L 183 unimplemented (no message)
+   L 176 unimplemented Legacy crate - export not needed, Geyser only imports packs
+   L 183 unimplemented Legacy crate - merge not needed for Geyser usage
 
 📁 crates/bedrock/addon/src/resource/mod.rs
-   L  48 unimplemented (no message)
-   L  55 unimplemented (no message)
+   L  48 unimplemented Legacy crate - export not needed, Geyser only imports packs
+   L  55 unimplemented Legacy crate - merge not needed for Geyser usage
 
 📁 crates/bedrock/server/src/login/mod.rs
-   L  17 todo          (no message)
+   L  17 todo          Legacy crate - login handled by geyserite-core session system
 
 📁 crates/bedrock/server/src/server/mod.rs
-   L  31 todo          (no message)
+   L  31 todo          Legacy crate - accept handled by geyserite-standalone
 
 📁 crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs
-   L  23 unimplemented (no message)
    L 139 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
-   L 145 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
-   L 160 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
+   L 146 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
+   L 162 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
 
 📁 crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs
    L  70 unimplemented Netty-style channel handling is replaced by rak-rs in Rust

@@ -1,9 +1,9 @@
 {
-  "generated": "2026-01-19T20:39:36.405Z",
+  "generated": "2026-01-19T21:20:13.494Z",
   "stats": {
-    "missingHeaders": 1,
-    "macroCallsTotal": 22,
-    "unimplementedMacros": 19,
+    "missingHeaders": 0,
+    "macroCallsTotal": 21,
+    "unimplementedMacros": 18,
     "todoMacros": 3,
     "panicMacros": 0,
     "javaTranslators": 151,
@@ -13,12 +13,7 @@
     "javaFilesPorted": 634,
     "javaFilesMissing": 0
   },
-  "missingHeaders": [
-    {
-      "file": "crates/geyserite-core/src/extension/event/extension_event_subscriber.rs",
-      "reason": "Missing 'Ported from:' header - cannot trace back to Java source"
-    }
-  ],
+  "missingHeaders": [],
   "macroCalls": [
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
@@ -78,37 +73,37 @@
       "file": "crates/bedrock/server/src/server/mod.rs",
       "line": 31,
       "macro": "todo",
-      "message": "(no message)"
+      "message": "Legacy crate - accept handled by geyserite-standalone"
     },
     {
       "file": "crates/bedrock/server/src/login/mod.rs",
       "line": 17,
       "macro": "todo",
-      "message": "(no message)"
+      "message": "Legacy crate - login handled by geyserite-core session system"
     },
     {
       "file": "crates/bedrock/addon/src/behavior/mod.rs",
       "line": 176,
       "macro": "unimplemented",
-      "message": "(no message)"
+      "message": "Legacy crate - export not needed, Geyser only imports packs"
     },
     {
       "file": "crates/bedrock/addon/src/behavior/mod.rs",
       "line": 183,
       "macro": "unimplemented",
-      "message": "(no message)"
+      "message": "Legacy crate - merge not needed for Geyser usage"
     },
     {
       "file": "crates/bedrock/addon/src/resource/mod.rs",
       "line": 48,
       "macro": "unimplemented",
-      "message": "(no message)"
+      "message": "Legacy crate - export not needed, Geyser only imports packs"
     },
     {
       "file": "crates/bedrock/addon/src/resource/mod.rs",
       "line": 55,
       "macro": "unimplemented",
-      "message": "(no message)"
+      "message": "Legacy crate - merge not needed for Geyser usage"
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
@@ -124,25 +119,19 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 23,
-      "macro": "unimplemented",
-      "message": "(no message)"
-    },
-    {
-      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
       "line": 139,
       "macro": "unimplemented",
       "message": "Netty-style channel handling is replaced by rak-rs in Rust"
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 145,
+      "line": 146,
       "macro": "unimplemented",
       "message": "Netty-style channel handling is replaced by rak-rs in Rust"
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 160,
+      "line": 162,
       "macro": "unimplemented",
       "message": "Netty-style channel handling is replaced by rak-rs in Rust"
     },

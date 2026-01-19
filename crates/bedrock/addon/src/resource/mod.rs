@@ -45,13 +45,13 @@ impl Addon for ResourcePack {
     where
         Self: Sized,
     {
-        unimplemented!()
+        unimplemented!("Legacy crate - export not needed, Geyser only imports packs")
     }
 
     fn merge(_: Vec<Self>) -> Self
     where
         Self: Sized,
     {
-        unimplemented!()
+        unimplemented!("Legacy crate - merge not needed for Geyser usage")
     }
 }

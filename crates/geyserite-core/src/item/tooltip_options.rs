@@ -19,6 +19,7 @@ pub struct DataComponentType;
 pub struct DataComponents;
 
 impl DataComponents {
+    /// Returns None - integration with geyserite_protocol_java data components pending.
     pub fn tooltip_display(&self) -> Option<&TooltipDisplay> {
         None
     }

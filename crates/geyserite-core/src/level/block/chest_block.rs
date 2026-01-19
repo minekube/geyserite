@@ -86,9 +86,9 @@ impl BlockState {
     /// # Returns
     /// The chest type if this is a chest block, None otherwise
     ///
-    /// This method needs the block state property system to be fully integrated.
+    /// Returns None - integration with block state property system pending.
     /// In Java, this reads Properties.CHEST_TYPE from the block state.
-    /// Currently returns None which causes all chests to be treated as single chests.
+    /// Currently all chests are treated as single chests until property parsing is added.
     /// See: org/geysermc/geyser/level/block/property/Properties.java#CHEST_TYPE
     pub fn get_chest_type(&self) -> Option<ChestType> {
         // Block state property lookup is not yet integrated.

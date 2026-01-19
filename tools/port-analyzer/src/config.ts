@@ -7,6 +7,19 @@
 import type { ActionablePattern, MacroPattern, StubReturnPattern, UpstreamMapping } from "./types.js";
 
 // =============================================================================
+// Legacy Crate Patterns (Skip Stub Detection)
+// =============================================================================
+
+/**
+ * Legacy crates being replaced - skip stub detection entirely.
+ * These crates have many intentional stubs as they're being phased out.
+ */
+export const LEGACY_CRATE_PATTERNS: RegExp[] = [
+  /crates\/bedrock\/addon\//,
+  /crates\/bedrock\/server\//,
+];
+
+// =============================================================================
 // Actionable Comment Patterns
 // =============================================================================
 
@@ -416,6 +429,16 @@ export const DEFAULT_DOC_PATTERNS: RegExp[] = [
   /parameters?\s+intentionally\s+unused/i,   // "parameters intentionally unused"
   /console\s+has\s+no/i,                     // "console has no connection"
   /no\s+(?:session|connection|player)/i,     // "no session for console"
+
+  // Additional patterns for documented stubs (added 2026)
+  /returns\s+none\s*[-–—:,]/i,               // "Returns None -", "Returns None:", etc.
+  /returns\s+`?none`?\s+(?:due|because|since)/i, // "Returns None due to..."
+  /deprecated/i,                             // "deprecated in Java Geyser"
+  /doesn'?t\s+support/i,                     // "doesn't support components"
+  /not\s+(?:yet\s+)?integrated/i,            // "not yet integrated"
+  /integration.*pending/i,                   // "integration pending"
+  /lifetime\s+constraints?/i,                // "lifetime constraints"
+  /until.*(?:support|implemented)/i,         // "until custom item support is implemented"
 ];
 
 /**

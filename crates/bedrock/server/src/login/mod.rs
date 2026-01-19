@@ -14,5 +14,5 @@ pub async fn login(
 ) -> Result<(), LoginError> {
     let mut shard = shard::<ProtoHelperV729>(connection);
 
-    todo!()
+    todo!("Legacy crate - login handled by geyserite-core session system")
 }

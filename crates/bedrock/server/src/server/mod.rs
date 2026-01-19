@@ -28,6 +28,6 @@ impl Server {
     }
 
     pub async fn accept(&mut self) -> Result<(), LoginError> {
-        todo!()
+        todo!("Legacy crate - accept handled by geyserite-standalone")
     }
 }

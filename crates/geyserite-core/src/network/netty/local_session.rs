@@ -148,6 +148,7 @@ impl EventLoopGroup {
         Self
     }
 
+    /// Compatibility stub - tokio runtime handles graceful shutdown internally.
     fn shutdown_gracefully(&self, _quiet_period_ms: u64, _timeout_ms: u64) {}
 }
 
@@ -267,6 +268,7 @@ impl PreferredDirectByteBufAllocator {
         Self
     }
 
+    /// Compatibility stub - Rust uses standard memory allocation via `bytes` crate.
     fn update_allocator(&self, _allocator: ByteBufAllocator) {}
 }
 
@@ -290,5 +292,6 @@ impl ByteBufAllocator {
 pub struct NettyHelper;
 
 impl NettyHelper {
+    /// Compatibility stub - HAProxy support integrated into connection handling.
     fn initialize_haproxy_support(_channel: &mut Channel) {}
 }

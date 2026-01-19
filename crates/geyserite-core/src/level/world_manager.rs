@@ -134,6 +134,7 @@ pub trait WorldManager: Send + Sync {
     ///
     /// # Returns
     /// List of biome identifiers, or None if not available
+    /// Default returns None - platform-specific implementations provide biome data.
     fn get_biome_identifiers(&self, _with_tags: bool) -> Option<Vec<String>> {
         None
     }

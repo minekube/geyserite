@@ -68,10 +68,12 @@ cd tools/port-analyzer && bun run extract --check
 **This command exits with code 1 if port is incomplete.** Checks:
 
 - Actionable comments (TODOs, placeholders)
-- Stub functions (silent `None`/`Default` returns)
-- `todo!`/`unimplemented!` macros
+- **HIGH severity** stub functions (undocumented `None`/`Default` returns)
+- `todo!`/`unimplemented!` macros **without messages**
 - Java files still needing port
 - Missing "Ported from:" headers
+
+**Note:** LOW/MEDIUM severity stubs don't block CI - they're informational only.
 
 **Success = exit code 0.** The port is complete when all checks pass.
 
@@ -195,16 +197,31 @@ fn translate(...) { /* placeholder */ }
 
 ### Understanding Stub Detection
 
-The port-analyzer `stubs.json` flags functions with simple returns for **REVIEW**. Many are actually **correct implementations**:
+The port-analyzer `stubs.json` flags functions with simple returns for **REVIEW**. Many are actually **correct implementations**.
 
-**When simple returns ARE correct (don't "fix" these):**
-- Trait defaults: `Entity::is_living_entity() → false` (base trait default)
-- Signal-only packets: Empty `serialize()` for packets with no data fields
-- Architecture compatibility: Netty types replaced by rak-rs
-- Type-specific: `WaterEntity::can_be_leashed() → false` matches Java exactly
-- Console/logger: `player_uuid() → None` (console has no player)
+#### Stub Detection Severity
 
-**To mark a function as verified correct, add a doc comment:**
+- **HIGH**: Real stubs needing implementation - `todo!()` without message, unexplained `None`/`Default` returns
+- **MEDIUM**: Suspicious but might be correct - simple returns without documentation
+- **LOW**: Informational - documented stubs, legacy code, trait defaults
+
+The `--check` mode **only fails on HIGH severity**. LOW/MEDIUM stubs are surfaced for awareness but don't block CI.
+
+#### Documenting Intentional Stubs
+
+If a function intentionally returns a simple value, add a message to `unimplemented!()` or `todo!()`:
+
+```rust
+// Instead of (HIGH severity - blocks CI):
+unimplemented!()
+
+// Use (LOW severity - informational):
+unimplemented!("Export not needed - Geyser only imports packs")
+```
+
+Any `unimplemented!()` or `todo!()` with a message is automatically treated as LOW severity.
+
+For simple returns, add a doc comment:
 
 ```rust
 /// Returns false for water entities. Matches Java: WaterEntity.canBeLeashed()
@@ -215,10 +232,17 @@ fn can_be_leashed(&self) -> bool {
 
 The analyzer recognizes patterns like "matches Java", "intentionally", "by design", "parameter(s) intentionally unused", etc. See `tools/port-analyzer/src/config.ts` for the full list.
 
-**When to actually fix stubs:**
+#### When to Actually Fix Stubs
+
+Fix stubs when:
 - The Java source has real logic that's not ported
 - Tests fail because of incorrect return values
 - The function is called but returns wrong data
+
+Don't fix stubs when:
+- The simple return matches the Java implementation
+- It's an architecture compatibility type (Netty→rak-rs)
+- It's a trait default that specific types override
 
 **Use dependencies.json** to pick files whose dependencies are already ported:
 

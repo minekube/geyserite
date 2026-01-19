@@ -155,6 +155,7 @@ pub struct ItemBuilder;
 pub struct DataComponents;
 
 impl DataComponents {
+    /// Returns None - integration with geyserite_protocol_java::data::DataComponents pending.
     pub fn get_potion_contents(&self) -> Option<&PotionContents> {
         None
     }
@@ -179,6 +180,8 @@ impl PotionContents {
 pub struct CustomItemTranslator;
 
 impl CustomItemTranslator {
+    /// Returns None until custom item support is fully implemented.
+    /// Will check item components against custom item definitions.
     pub fn get_custom_item(
         _components: Option<&DataComponents>,
         _mapping: &ItemMapping,

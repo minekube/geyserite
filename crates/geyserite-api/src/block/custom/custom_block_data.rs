@@ -182,6 +182,8 @@ impl CustomBlockData for SimpleCustomBlockData {
         self.creative_group.as_deref()
     }
 
+    /// Returns None - SimpleCustomBlockData doesn't support components.
+    /// Use a full CustomBlockData implementation for component support.
     fn components(&self) -> Option<&dyn CustomBlockComponents> {
         None
     }

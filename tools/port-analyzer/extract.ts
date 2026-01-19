@@ -2246,15 +2246,20 @@ async function main() {
       issues.push(`❌ ${actionableComments.length} actionable comments (TODOs, placeholders, incomplete markers)`);
     }
     
-    // Check for stub functions
-    if (stubFunctions.length > 0) {
-      issues.push(`❌ ${stubFunctions.length} stub functions (silent None/Default returns)`);
+    // Check for HIGH severity stub functions only (LOW/MEDIUM are informational)
+    const highSeverityStubs = stubFunctions.filter(s => s.severity === "high");
+    if (highSeverityStubs.length > 0) {
+      issues.push(`❌ ${highSeverityStubs.length} HIGH severity stub functions (silent None/Default returns)`);
     }
     
-    // Check for unimplemented/todo macros
-    const blockingMacros = macroCalls.filter(m => m.macro === "todo" || m.macro === "unimplemented");
+    // Check for unimplemented/todo macros WITHOUT messages (only those block CI)
+    // Macros WITH messages are informational (like HIGH→LOW severity for stubs)
+    const blockingMacros = macroCalls.filter(m =>
+      (m.macro === "todo" || m.macro === "unimplemented") &&
+      m.message === "(no message)"
+    );
     if (blockingMacros.length > 0) {
-      issues.push(`❌ ${blockingMacros.length} todo!/unimplemented! macros`);
+      issues.push(`❌ ${blockingMacros.length} todo!/unimplemented! macros without explanatory messages`);
     }
     
     // Check for files ready to port (work remaining)

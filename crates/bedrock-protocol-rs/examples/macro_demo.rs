@@ -89,10 +89,10 @@ pub struct StartGamePacketDemo {
 
 pub trait StartGamePacketHooks {
     /// Hook called before serializing the level_seed field.
-    /// Override to insert version-specific fields at this position.
+    /// Default implementation does nothing - override to insert version-specific fields.
     fn hook_before_level_seed(_buf: &mut BytesMut, _packet: &StartGamePacketDemo, _version: i32) {}
     /// Hook called before deserializing the level_seed field.
-    /// Override to read version-specific fields at this position.
+    /// Default implementation does nothing - override to read version-specific fields.
     fn hook_before_level_seed_read(_buf: &mut Bytes, _version: i32) {}
 }
 

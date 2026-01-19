@@ -1,79 +1,23 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-19T20:39:36.409Z
+Generated: 2026-01-19T21:20:13.498Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     70
-  - Empty bodies:         10
-  - Default returns:      55
-  - panic!/todo!:         5
+Total stub functions:     45
+  - Empty bodies:         0
+  - Default returns:      45
+  - panic!/todo!:         0
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:                24
+  🔴 High:                0
   🟡 Medium:              13
-  🟢 Low:                 33
-
-================================================================================
-🔴 HIGH SEVERITY (24 stubs)
-================================================================================
-
-📁 crates/bedrock-protocol-rs/examples/macro_demo.rs
-   L  93 fn hook_before_level_seed() → EMPTY
-   L  96 fn hook_before_level_seed_read() → EMPTY
-
-📁 crates/bedrock/addon/src/behavior/mod.rs
-   L 172 fn export() → PANIC/TODO
-   L 179 fn merge() → PANIC/TODO
-
-📁 crates/bedrock/addon/src/resource/mod.rs
-   L  44 fn export() → PANIC/TODO
-   L  51 fn merge() → PANIC/TODO
-
-📁 crates/bedrock/server/src/server/mod.rs
-   L  30 fn accept() → PANIC/TODO
-
-📁 crates/geyserite-api/src/block/custom/custom_block_data.rs
-   L 185 fn components() → RETURNS None
-
-📁 crates/geyserite-core/src/item/potion_item.rs
-   L 158 fn get_potion_contents() → RETURNS None
-   L 182 fn get_custom_item() → RETURNS None
-
-📁 crates/geyserite-core/src/item/tooltip_options.rs
-   L  22 fn tooltip_display() → RETURNS None
-
-📁 crates/geyserite-core/src/level/block/chest_block.rs
-   L  93 fn get_chest_type() → RETURNS None
-
-📁 crates/geyserite-core/src/level/block/geyser_java_block_state.rs
-   L  60 fn pick_item() → RETURNS None
-
-📁 crates/geyserite-core/src/level/world_manager.rs
-   L 137 fn get_biome_identifiers() → RETURNS None
-
-📁 crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs
-   L 142 fn fire_channel_read() → EMPTY
-   L 148 fn write_and_flush() → EMPTY
-   L 257 fn set_reader_index() → EMPTY
-   L 272 fn write_byte() → EMPTY
-   L 274 fn write_bytes() → EMPTY
-   L 276 fn write_long() → EMPTY
-
-📁 crates/geyserite-core/src/network/netty/local_session.rs
-   L 151 fn shutdown_gracefully() → EMPTY
-   L 270 fn update_allocator() → EMPTY
-
-📁 crates/geyserite-core/src/registry/loader/registry_loaders.rs
-   L  58 fn load() → RETURNS None
-
-📁 crates/geyserite-core/src/session/session.rs
-   L6442 fn xuid() → RETURNS None
+  🟢 Low:                 32
 
 ================================================================================
 🟡 MEDIUM SEVERITY (13 stubs)
@@ -86,32 +30,32 @@ BY SEVERITY:
    L 378 fn can_float_while_ridden() → RETURNS false
 
 📁 crates/geyserite-core/src/item/potion_item.rs
-   L 170 fn potion_id() → RETURNS 0
-   L 222 fn damage() → RETURNS 0
+   L 171 fn potion_id() → RETURNS 0
+   L 225 fn damage() → RETURNS 0
 
 📁 crates/geyserite-core/src/item/tooltip_options.rs
-   L  51 fn show_in_tooltip() → RETURNS false
+   L  52 fn show_in_tooltip() → RETURNS false
 
 📁 crates/geyserite-core/src/item/types.rs
    L  82 fn ignore_damage() → RETURNS false
    L 255 fn ignore_damage() → RETURNS false
 
 📁 crates/geyserite-core/src/level/block/geyser_java_block_state.rs
-   L  68 fn has_block_entity() → RETURNS false
+   L  69 fn has_block_entity() → RETURNS false
 
 📁 crates/geyserite-core/src/level/geyser_world_manager.rs
    L  81 fn has_own_chunk_cache() → RETURNS false
 
 📁 crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs
-   L 178 fn get_option_u64() → RETURNS 0
-   L 249 fn readable_bytes() → RETURNS 0
-   L 253 fn reader_index() → RETURNS 0
+   L 180 fn get_option_u64() → RETURNS 0
+   L 251 fn readable_bytes() → RETURNS 0
+   L 255 fn reader_index() → RETURNS 0
 
 📁 crates/geyserite-core/src/registry/registries.rs
    L 181 fn is_bundle_item() → RETURNS false
 
 ================================================================================
-🟢 LOW SEVERITY (33 stubs)
+🟢 LOW SEVERITY (32 stubs)
 ================================================================================
 
 📁 crates/geyserite-core/src/command/defaults/options.rs
@@ -148,9 +92,9 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/item/potion_item.rs
    L 108 fn ignore_damage() → RETURNS true
-   L 238 fn definition() → RETURNS self
-   L 242 fn damage() → RETURNS self
-   L 246 fn count() → RETURNS self
+   L 241 fn definition() → RETURNS self
+   L 245 fn damage() → RETURNS self
+   L 249 fn count() → RETURNS self
 
 📁 crates/geyserite-core/src/item/r#type/firework_star_item.rs
    L  89 fn ignore_damage() → RETURNS true
@@ -162,18 +106,15 @@ BY SEVERITY:
    L  73 fn ignore_damage() → RETURNS true
 
 📁 crates/geyserite-core/src/item/tooltip_options.rs
-   L  42 fn show_in_tooltip() → RETURNS true
+   L  43 fn show_in_tooltip() → RETURNS true
 
 📁 crates/geyserite-core/src/item/types.rs
    L 197 fn ignore_damage() → RETURNS true
    L 238 fn ignore_damage() → RETURNS true
    L 308 fn ignore_damage() → RETURNS true
 
-📁 crates/geyserite-core/src/level/block/geyser_java_block_state.rs
-   L 144 fn pick_item() → RETURNS self
-
 📁 crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs
-   L 268 fn equals() → RETURNS true
+   L 271 fn equals() → RETURNS true
 
 📁 crates/geyserite-core/src/pack/url/geyser_url_pack_codec.rs
    L 165 fn is_url_codec() → RETURNS true

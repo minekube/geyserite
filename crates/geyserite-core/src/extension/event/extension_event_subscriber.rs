@@ -7,7 +7,7 @@
 //!
 //! See also: GeyserExtensionEventBus which wraps the main event bus for extensions.
 //!
-//! Reference: org/geysermc/geyser/event/GeyserEventSubscriber.java
+//! Ported from: org/geysermc/geyser/event/GeyserEventSubscriber.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/event/GeyserEventSubscriber.java
 
 use std::sync::Arc;

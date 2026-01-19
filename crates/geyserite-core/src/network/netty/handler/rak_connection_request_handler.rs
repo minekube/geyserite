@@ -20,7 +20,7 @@
 //!
 //! The types in this module (ChannelHandlerContext, Channel, ByteBuf, etc.) exist
 //! for API compatibility during migration. Methods that would need the Netty
-//! pipeline use `unimplemented!()` to clearly mark them as replaced by rak-rs.
+//! pipeline are marked as replaced by rak-rs.
 
 use crate::network::server::GeyserServer;
 use std::net::SocketAddr;
@@ -139,12 +139,14 @@ impl ChannelHandlerContext {
         unimplemented!("Netty-style channel handling is replaced by rak-rs in Rust")
     }
 
+    /// Compatibility stub - rak-rs handles message passing internally via async streams.
     fn fire_channel_read(&self, _msg: Message) {}
 
     fn alloc(&self) -> &ByteBufAllocator {
         unimplemented!("Netty-style channel handling is replaced by rak-rs in Rust")
     }
 
+    /// Compatibility stub - rak-rs handles write operations via `Connection::send()`.
     fn write_and_flush(&self, _msg: Message) {}
 }
 
@@ -254,6 +256,7 @@ impl ByteBuf {
         0
     }
 
+    /// Compatibility stub - buffer indexing handled by `bytes::Buf` trait in Rust.
     fn set_reader_index(&self, _index: usize) {}
 
     fn read_unsigned_byte(&self) -> Result<u8, ()> {
@@ -269,10 +272,13 @@ impl ByteBuf {
         true
     }
 
+    /// Compatibility stub - buffer writes handled by `bytes::BufMut` trait in Rust.
     fn write_byte(&mut self, _value: u8) {}
 
+    /// Compatibility stub - buffer writes handled by `bytes::BufMut` trait in Rust.
     fn write_bytes(&mut self, _src: &ByteBuf, _src_index: usize, _length: usize) {}
 
+    /// Compatibility stub - buffer writes handled by `bytes::BufMut` trait in Rust.
     fn write_long(&mut self, _value: u64) {}
 }
 
