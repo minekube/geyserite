@@ -7,6 +7,9 @@ use regex::Regex;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
+// Re-export nbtx types for convenience
+pub use nbtx::{NbtMap, NbtMapBuilder};
+
 /// Pattern for validating entity property names
 static ENTITY_PROPERTY_PATTERN: OnceLock<Regex> = OnceLock::new();
 
@@ -16,10 +19,34 @@ fn get_entity_property_pattern() -> &'static Regex {
     })
 }
 
+/// Entity property entry - stores property definition with its NBT representation
+#[derive(Debug, Clone)]
+pub struct EntityPropertyEntry {
+    identifier: String,
+    nbt_map: NbtMap,
+}
+
+impl EntityPropertyEntry {
+    /// Create a new property entry
+    pub fn new(identifier: String, nbt_map: NbtMap) -> Self {
+        Self { identifier, nbt_map }
+    }
+
+    /// Get the property identifier
+    pub fn identifier(&self) -> &str {
+        &self.identifier
+    }
+
+    /// Get the NBT map representation
+    pub fn nbt_map(&self) -> &NbtMap {
+        &self.nbt_map
+    }
+}
+
 /// Entity properties container for custom entity properties
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default)]
 pub struct GeyserEntityProperties {
-    properties: Vec<PropertyType>,
+    properties: Vec<EntityPropertyEntry>,
     property_indices: HashMap<String, usize>,
 }
 
@@ -40,30 +67,30 @@ impl GeyserEntityProperties {
     /// # Returns
     /// The NBT map representation
     pub fn to_nbt_map(&self, entity_type: &str) -> NbtMap {
-        let mut map_builder = NbtMapBuilder::new();
-        let mut nbt_properties = Vec::new();
+        let nbt_properties: Vec<nbtx::Value> = self.properties
+            .iter()
+            .map(|property| nbtx::Value::Compound(property.nbt_map().clone().into_map()))
+            .collect();
 
-        for property in &self.properties {
-            nbt_properties.push(property.nbt_map());
-        }
-
-        map_builder.put_list("properties", nbt_properties);
-        map_builder.put_string("type", entity_type);
-        map_builder.build()
+        NbtMap::builder()
+            .put_list("properties", nbt_properties)
+            .put_string("type", entity_type)
+            .build()
     }
 
     /// Adds a property to this entity
     ///
     /// # Arguments
     /// * `entity_type` - The entity type identifier
-    /// * `property` - The property to add
+    /// * `identifier` - The property identifier
+    /// * `nbt_map` - The NBT map representation of the property
     ///
     /// # Panics
     /// - If called outside the GeyserDefineEntityProperties event
     /// - If more than 32 properties are registered
     /// - If a property with the same name already exists
     /// - If the property name doesn't match the required pattern
-    pub fn add(&mut self, entity_type: &str, property: PropertyType) {
+    pub fn add(&mut self, entity_type: &str, identifier: String, nbt_map: NbtMap) {
         // TODO: Check if registries are frozen
         // if (!Registries.BEDROCK_ENTITY_PROPERTIES.get().isEmpty()) {
         //     throw new IllegalStateException("Cannot add properties outside the GeyserDefineEntityProperties event!");
@@ -76,27 +103,26 @@ impl GeyserEntityProperties {
             );
         }
 
-        let name = property.identifier().to_string();
-        if self.property_indices.contains_key(&name) {
-            panic!("Property with name {} already exists on builder!", name);
+        if self.property_indices.contains_key(&identifier) {
+            panic!("Property with name {} already exists on builder!", identifier);
         }
 
         let pattern = get_entity_property_pattern();
-        if !pattern.is_match(&name) {
+        if !pattern.is_match(&identifier) {
             panic!(
                 "Cannot register property with name {} because property name is invalid! Must match: {}",
-                name,
+                identifier,
                 pattern.as_str()
             );
         }
 
         self.property_indices
-            .insert(name, self.properties.len());
-        self.properties.push(property);
+            .insert(identifier.clone(), self.properties.len());
+        self.properties.push(EntityPropertyEntry::new(identifier, nbt_map));
     }
 
     /// Gets the list of properties
-    pub fn properties(&self) -> &[PropertyType] {
+    pub fn properties(&self) -> &[EntityPropertyEntry] {
         &self.properties
     }
 
@@ -117,12 +143,6 @@ impl GeyserEntityProperties {
             .get(name)
             .map(|&idx| idx as i32)
             .unwrap_or(-1)
-    }
-}
-
-impl Default for GeyserEntityProperties {
-    fn default() -> Self {
-        Self::new()
     }
 }
 
@@ -147,55 +167,22 @@ impl GeyserEntityPropertiesBuilder {
     /// Adds a property to this builder
     ///
     /// # Arguments
-    /// * `property` - The property to add
-    pub fn add(mut self, property: PropertyType) -> Self {
+    /// * `property_identifier` - The property identifier
+    /// * `nbt_map` - The NBT map representation of the property
+    pub fn add(mut self, property_identifier: String, nbt_map: NbtMap) -> Self {
         if self.properties.is_none() {
             self.properties = Some(GeyserEntityProperties::new());
         }
         self.properties
             .as_mut()
             .unwrap()
-            .add(&self.identifier, property);
+            .add(&self.identifier, property_identifier, nbt_map);
         self
     }
 
     /// Builds the entity properties
     pub fn build(self) -> Option<GeyserEntityProperties> {
         self.properties
-    }
-}
-
-/// Placeholder for PropertyType
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PropertyType;
-
-impl PropertyType {
-    pub fn identifier(&self) -> &str {
-        "placeholder:property"
-    }
-
-    pub fn nbt_map(&self) -> NbtMap {
-        NbtMap
-    }
-}
-
-/// Placeholder for NbtMap
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NbtMap;
-
-/// Placeholder for NbtMapBuilder
-pub struct NbtMapBuilder;
-
-impl NbtMapBuilder {
-    pub fn new() -> Self {
-        Self
-    }
-
-    pub fn put_list(&mut self, _key: &str, _value: Vec<NbtMap>) {}
-    pub fn put_string(&mut self, _key: &str, _value: &str) {}
-
-    pub fn build(self) -> NbtMap {
-        NbtMap
     }
 }
 
@@ -220,12 +207,43 @@ mod tests {
     }
 
     #[test]
+    fn test_add_property() {
+        let mut props = GeyserEntityProperties::new();
+        let nbt = NbtMap::builder()
+            .put_string("name", "test:prop")
+            .put_int("type", 0)
+            .build();
+        props.add("test:entity", "test:prop".to_string(), nbt);
+
+        assert_eq!(props.properties().len(), 1);
+        assert_eq!(props.get_property_index("test:prop"), 0);
+    }
+
+    #[test]
     #[should_panic(expected = "Cannot register more than 32 properties")]
     fn test_max_properties_limit() {
         let mut props = GeyserEntityProperties::new();
         for i in 0..33 {
-            let property = PropertyType;
-            props.add("test:entity", property);
+            let nbt = NbtMap::builder()
+                .put_string("name", format!("test:prop{}", i))
+                .put_int("type", 0)
+                .build();
+            props.add("test:entity", format!("test:prop{}", i), nbt);
         }
+    }
+
+    #[test]
+    fn test_to_nbt_map() {
+        let mut props = GeyserEntityProperties::new();
+        let nbt = NbtMap::builder()
+            .put_string("name", "test:speed")
+            .put_int("type", 1)
+            .put_float("min", 0.0)
+            .put_float("max", 100.0)
+            .build();
+        props.add("test:entity", "test:speed".to_string(), nbt);
+
+        let result = props.to_nbt_map("test:entity");
+        assert!(result.get_string("type").is_some());
     }
 }

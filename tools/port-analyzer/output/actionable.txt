@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-19T10:24:51.425Z
+Generated: 2026-01-19T10:32:43.018Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     940
+Total actionable:     933
   - TODOs/FIXMEs:     204
   - Skips:            26
-  - Placeholders:     196
+  - Placeholders:     193
   - Incomplete:       3
-  - Unused args (_):  511
+  - Unused args (_):  507
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            228
-  🟡 Medium:          710
+  🟡 Medium:          703
   🟢 Low:             2
 
 ================================================================================
@@ -154,7 +154,7 @@ BY SEVERITY:
    L 181 [PLACEHOLDER] For now, we assume old behavior (experimental is opt-in)
 
 📁 crates/geyserite-core/src/entity/properties/geyser_entity_properties.rs
-   L  67 [TODO      ] TODO: Check if registries are frozen
+   L  94 [TODO      ] TODO: Check if registries are frozen
 
 📁 crates/geyserite-core/src/entity/properties/property_type.rs
    L  31 [TODO      ] TODO: Implement when GeyserEntityPropertyManager is ported
@@ -555,7 +555,7 @@ all_potion_mixes
    L  65 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (710 items)
+🟡 MEDIUM SEVERITY (703 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -1047,15 +1047,6 @@ all_potion_mixes
 
 📁 crates/geyserite-core/src/entity/minecart_entities.rs
    L 281 [UNUSED_ARG] Unused parameter _teleported in function move_absolute - may indicate missing port
-
-📁 crates/geyserite-core/src/entity/properties/geyser_entity_properties.rs
-   L 168 [PLACEHOLDER] Placeholder for PropertyType
-   L 182 [PLACEHOLDER] Placeholder for NbtMap
-   L 186 [PLACEHOLDER] Placeholder for NbtMapBuilder
-   L 194 [UNUSED_ARG] Unused parameter _key in function put_list - may indicate missing port
-   L 194 [UNUSED_ARG] Unused parameter _value in function put_list - may indicate missing port
-   L 195 [UNUSED_ARG] Unused parameter _key in function put_string - may indicate missing port
-   L 195 [UNUSED_ARG] Unused parameter _value in function put_string - may indicate missing port
 
 📁 crates/geyserite-core/src/entity/properties/geyser_entity_property_manager.rs
    L 118 [PLACEHOLDER] Placeholder for PropertyType

@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-19T10:24:51.428Z",
+  "generated": "2026-01-19T10:32:43.022Z",
   "stats": {
-    "total": 940,
+    "total": 933,
     "todos": 204,
     "skips": 26,
-    "placeholders": 196,
+    "placeholders": 193,
     "incomplete": 3,
-    "underscoreArgs": 511,
+    "underscoreArgs": 507,
     "highSeverity": 228,
-    "mediumSeverity": 710,
+    "mediumSeverity": 703,
     "lowSeverity": 2
   },
   "items": [
@@ -3206,67 +3206,11 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/properties/geyser_entity_properties.rs",
-      "line": 67,
+      "line": 94,
       "type": "line",
       "content": "TODO: Check if registries are frozen",
       "category": "todo",
       "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/properties/geyser_entity_properties.rs",
-      "line": 168,
-      "type": "doc",
-      "content": "Placeholder for PropertyType",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/properties/geyser_entity_properties.rs",
-      "line": 182,
-      "type": "doc",
-      "content": "Placeholder for NbtMap",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/properties/geyser_entity_properties.rs",
-      "line": 186,
-      "type": "doc",
-      "content": "Placeholder for NbtMapBuilder",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/properties/geyser_entity_properties.rs",
-      "line": 194,
-      "type": "line",
-      "content": "Unused parameter _key in function put_list - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/properties/geyser_entity_properties.rs",
-      "line": 194,
-      "type": "line",
-      "content": "Unused parameter _value in function put_list - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/properties/geyser_entity_properties.rs",
-      "line": 195,
-      "type": "line",
-      "content": "Unused parameter _key in function put_string - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/properties/geyser_entity_properties.rs",
-      "line": 195,
-      "type": "line",
-      "content": "Unused parameter _value in function put_string - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/entity/properties/geyser_entity_property_manager.rs",
