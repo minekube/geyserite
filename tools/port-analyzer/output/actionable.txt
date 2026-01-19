@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-19T10:48:45.327Z
+Generated: 2026-01-19T10:54:07.916Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     916
+Total actionable:     919
   - TODOs/FIXMEs:     209
   - Skips:            26
   - Placeholders:     174
   - Incomplete:       3
-  - Unused args (_):  504
+  - Unused args (_):  507
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            233
-  🟡 Medium:          681
+  🟡 Medium:          684
   🟢 Low:             2
 
 ================================================================================
@@ -341,7 +341,7 @@ BY SEVERITY:
    L  31 [TODO      ] TODO: Implement with_pack and with_option_holder when Clone is available for both types
 
 📁 crates/geyserite-core/src/pack/skull_resource_pack_manager.rs
-   L  45 [TODO      ] TODO: Implement pack generation
+   L  48 [TODO      ] TODO: Implement pack generation
 
 📁 crates/geyserite-core/src/pack/url/geyser_url_pack_codec.rs
    L 111 [TODO      ] TODO: Implement test_for_changes when async download support is available
@@ -558,7 +558,7 @@ all_potion_mixes
    L  65 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (681 items)
+🟡 MEDIUM SEVERITY (684 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -1024,6 +1024,8 @@ all_potion_mixes
    L 119 [UNUSED_ARG] Unused parameter _session in function can_eat - may indicate missing port
 
 📁 crates/geyserite-core/src/entity/armor_stand.rs
+   L 421 [UNUSED_ARG] Unused parameter _pitch in function move_absolute_raw_internal - may indicate missing port
+   L 421 [UNUSED_ARG] Unused parameter _head_yaw in function move_absolute_raw_internal - may indicate missing port
    L 462 [UNUSED_ARG] Unused parameter _session in function move_relative - may indicate missing port
    L 473 [UNUSED_ARG] Unused parameter _session in function move_absolute - may indicate missing port
 
@@ -1071,6 +1073,9 @@ all_potion_mixes
 
 📁 crates/geyserite-core/src/entity/type/player/mannequin_entity.rs
    L  78 [UNUSED_ARG] Unused parameter _entity_metadata in function set_description - may indicate missing port
+
+📁 crates/geyserite-core/src/entity/vehicle/camel_vehicle_component.rs
+   L  78 [UNUSED_ARG] Unused parameter _world_ticks in function tick_vehicle - may indicate missing port
 
 📁 crates/geyserite-core/src/erosion/geyserbound_handshake_packet_handler.rs
    L  39 [PLACEHOLDER] Placeholder for GeyserboundHandshakePacket

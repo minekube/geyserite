@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-19T10:48:45.330Z",
+  "generated": "2026-01-19T10:54:07.919Z",
   "stats": {
-    "total": 916,
+    "total": 919,
     "todos": 209,
     "skips": 26,
     "placeholders": 174,
     "incomplete": 3,
-    "underscoreArgs": 504,
+    "underscoreArgs": 507,
     "highSeverity": 233,
-    "mediumSeverity": 681,
+    "mediumSeverity": 684,
     "lowSeverity": 2
   },
   "items": [
@@ -2997,6 +2997,14 @@
       "severity": "high"
     },
     {
+      "file": "crates/geyserite-core/src/entity/vehicle/camel_vehicle_component.rs",
+      "line": 78,
+      "type": "line",
+      "content": "Unused parameter _world_ticks in function tick_vehicle - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/entity/metadata.rs",
       "line": 941,
       "type": "doc",
@@ -3123,6 +3131,22 @@
       "content": "TODO: Handle second entity movement when second_entity_geyser_id != 0",
       "category": "todo",
       "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/armor_stand.rs",
+      "line": 421,
+      "type": "line",
+      "content": "Unused parameter _pitch in function move_absolute_raw_internal - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/armor_stand.rs",
+      "line": 421,
+      "type": "line",
+      "content": "Unused parameter _head_yaw in function move_absolute_raw_internal - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/entity/armor_stand.rs",
@@ -3998,7 +4022,7 @@
     },
     {
       "file": "crates/geyserite-core/src/pack/skull_resource_pack_manager.rs",
-      "line": 45,
+      "line": 48,
       "type": "line",
       "content": "TODO: Implement pack generation",
       "category": "todo",
