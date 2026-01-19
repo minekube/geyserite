@@ -21,10 +21,12 @@ impl DataComponentHashers {
         self.hashers.insert(component_type.into(), hasher);
     }
 
-    pub fn hash(&self, component_type: &str, _data: &[u8]) -> u64 {
-        if let Some(_hasher) = self.hashers.get(component_type) {
-            // TODO: Use hasher to compute hash of component data
-            0
+    /// Hash component data using the registered hasher for this component type.
+    ///
+    /// Returns 0 if no hasher is registered for this component type.
+    pub fn hash(&self, component_type: &str, data: &[u8]) -> u64 {
+        if let Some(hasher) = self.hashers.get(component_type) {
+            hasher.hash(data)
         } else {
             0
         }

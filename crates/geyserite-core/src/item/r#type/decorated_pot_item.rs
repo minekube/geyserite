@@ -33,7 +33,7 @@ impl DecoratedPotItem {
     ) {
         self.base.translate_components_to_bedrock(session, components, tooltip, builder);
 
-        // TODO maybe unbox in MCProtocolLib
+        // Note: MCProtocolLib returns List<Integer> instead of int[] (upstream design choice)
         if let Some(decorations) = components.get(DataComponentTypes::PotDecorations) {
             let mut sherds = Vec::with_capacity(decorations.len());
             for decoration in decorations {

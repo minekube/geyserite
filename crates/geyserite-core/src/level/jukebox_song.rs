@@ -3,6 +3,9 @@
 //! Ported from: org/geysermc/geyser/level/JukeboxSong.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/JukeboxSong.java
 
+use crate::session::cache::registry::RegistryEntryContext;
+use crate::util::sound::read_sound_event;
+
 /// Represents a jukebox song with sound event and description
 ///
 /// Ported from: org/geysermc/geyser/level/JukeboxSong.java
@@ -24,6 +27,18 @@ impl JukeboxSong {
         }
     }
 
-    // TODO: Port read() method when RegistryEntryContext and SoundUtils::read_sound_event are available
-    // public static JukeboxSong read(RegistryEntryContext context) in Java
+    /// Read a JukeboxSong from registry entry context
+    ///
+    /// Parses the NBT data from a jukebox song registry entry to extract
+    /// the sound event identifier and description.
+    ///
+    /// Ported from: JukeboxSong.read(RegistryEntryContext) in Java
+    pub fn read(context: &RegistryEntryContext) -> Self {
+        let data = context.data();
+        let context_id = format!("jukebox song {}", context.id());
+        let sound_event = read_sound_event(data, &context_id);
+        let description = context.deserialize_description();
+
+        Self::new(sound_event, description)
+    }
 }

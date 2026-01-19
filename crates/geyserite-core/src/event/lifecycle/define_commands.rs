@@ -10,7 +10,8 @@ use geyserite_api::event::Event;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-// TODO: Import Command from geyserite_api when it's moved there
+// Command trait is defined in geyserite-core as it's part of the command system implementation.
+// In Java, Command is in the API package, but we keep it in core for now.
 use crate::command::api::Command;
 
 /// Called when commands are defined within Geyser.

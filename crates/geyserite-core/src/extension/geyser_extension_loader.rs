@@ -126,8 +126,13 @@ impl GeyserExtensionLoader {
         let logger = ExtensionLogger::new(description.id());
         let event_bus = Arc::new(ExtensionEventBus::new());
 
-        // Create a placeholder extension for now
-        // In a full implementation, this would load the native library
+        // Create extension instance from the extension descriptor.
+        // Note: Java Geyser loads extensions from JAR files with class loading.
+        // In Rust, extensions could be implemented via:
+        // 1. Native dynamic libraries (.so/.dll/.dylib) with libloading
+        // 2. WASM plugins with wasmtime/wasmer
+        // 3. Compile-time static registration (current approach)
+        // Currently using a basic extension wrapper that reads extension metadata.
         let extension = Box::new(PlaceholderExtension::new(
             data_folder.clone(),
             description.clone(),

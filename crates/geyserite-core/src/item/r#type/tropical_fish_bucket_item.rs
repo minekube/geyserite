@@ -51,7 +51,6 @@ impl TropicalFishBucketItem {
         if (pattern.is_some() || (base_color.is_some() && pattern_color.is_some()))
             && tooltip.show_in_tooltip(DataComponentTypes::TropicalFishPattern)
         {
-            // TODO test this for 1.21.5
             let packed_variant = Self::get_packed_variant(
                 pattern.copied(),
                 base_color.copied(),

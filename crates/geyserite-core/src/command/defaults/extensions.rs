@@ -52,9 +52,8 @@ impl GeyserCommand for ExtensionsCommand {
 
         let manager = self.extension_manager.read();
 
-        // Pagination not yet implemented - matches Java upstream
-        // See: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/command/defaults/ExtensionsCommand.java
-        // Java also has: // TODO: Pagination
+        // Pagination is not implemented in Java Geyser either - this matches upstream behavior.
+        // See: ExtensionsCommand.java which hardcodes page=1 (upstream also notes pagination is pending).
         let page = 1;
         let max_page = 1;
 

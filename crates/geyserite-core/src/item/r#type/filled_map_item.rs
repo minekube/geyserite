@@ -34,8 +34,7 @@ impl FilledMapItem {
         let mut builder = self.base.translate_to_bedrock(session, count, components, mapping, mappings);
 
         let Some(components) = components else {
-            // This is a fallback for maps with no nbt (Change added back in June 2020; is it needed in 2023?)
-            // TODO if this is *still* broken, let's move it to translateComponentsToBedrock
+            // Fallback for maps with no NBT - may be obsolete but kept for safety
             return builder;
         };
 

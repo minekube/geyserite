@@ -636,6 +636,11 @@ pub struct GeyserSession {
     /// to take the book out. Cleared after the action is processed.
     /// Based on Java's `private boolean droppingLecternBook;`
     dropping_lectern_book: AtomicBool,
+    /// Position of the last lower door block that was manually updated
+    /// Used to prevent double updates when the upper door half triggers
+    /// a manual update of the lower half (Bedrock client workaround).
+    /// Based on Java's `private Vector3i lastLowerDoorPosition;`
+    last_lower_door_position: RwLock<Option<(i32, i32, i32)>>,
 }
 
 impl GeyserSession {
@@ -752,6 +757,7 @@ impl GeyserSession {
             last_interaction_time: AtomicU64::new(0),
             placed_bucket: AtomicBool::new(false),
             dropping_lectern_book: AtomicBool::new(false),
+            last_lower_door_position: RwLock::new(None),
         }
     }
 
@@ -1520,6 +1526,21 @@ impl GeyserSession {
     /// Set whether the player is taking a book from a lectern
     pub fn set_dropping_lectern_book(&self, dropping: bool) {
         self.dropping_lectern_book.store(dropping, Ordering::Release);
+    }
+
+    /// Get the position of the last lower door block that was manually updated
+    ///
+    /// This is used in the DoorBlock workaround for Bedrock client behavior.
+    /// Based on Java's `getLastLowerDoorPosition()`
+    pub fn last_lower_door_position(&self) -> Option<(i32, i32, i32)> {
+        *self.last_lower_door_position.read()
+    }
+
+    /// Set the position of the last lower door block that was manually updated
+    ///
+    /// Based on Java's `setLastLowerDoorPosition(Vector3i)`
+    pub fn set_last_lower_door_position(&self, pos: Option<(i32, i32, i32)>) {
+        *self.last_lower_door_position.write() = pos;
     }
 
     /// Check if the block at the given position is a lectern with a book

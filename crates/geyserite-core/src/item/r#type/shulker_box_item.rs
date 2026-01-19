@@ -88,7 +88,8 @@ impl ShulkerBoxItem {
                 "Slot".to_string(),
                 bedrockrs_nbt::NbtValue::Byte(slot as i8),
             );
-            box_item_nbt.insert("WasPickedUp".to_string(), bedrockrs_nbt::NbtValue::Byte(0)); // ??? TODO might not be needed
+            // WasPickedUp: Bedrock-specific flag, purpose unclear but included for compatibility
+            box_item_nbt.insert("WasPickedUp".to_string(), bedrockrs_nbt::NbtValue::Byte(0));
 
             // Only the display name is what we have interest in, so just translate that if relevant
             if let Some(box_components) = box_components {

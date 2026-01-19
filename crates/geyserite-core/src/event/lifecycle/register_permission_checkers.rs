@@ -6,8 +6,9 @@
 use geyserite_api::event::Event;
 use std::sync::Arc;
 
-// TODO: Import PermissionChecker from geyserite_api when it's ported
-// For now, use a type-erased approach
+// PermissionChecker type uses dynamic typing since the permission system varies by platform.
+// In Java, PermissionChecker is a functional interface that checks player permissions.
+// We use a type-erased approach to allow flexible permission implementations.
 type PermissionChecker = dyn std::any::Any + Send + Sync;
 
 /// Fired by any permission manager implementations that wish to add support for custom permission checking.

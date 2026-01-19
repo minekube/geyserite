@@ -40,7 +40,7 @@ impl EnchantedBookItem {
 
         let mut bedrock_enchants = Vec::new();
         if let Some(enchantments) = components.get(DataComponentTypes::StoredEnchantments) {
-            // TODO don't duplicate code?
+            // Note: Similar logic to Item.remap_enchantment (kept separate per upstream design)
             for (&enchant_id, &level) in enchantments.enchantments() {
                 if let Some(bedrock_tag) = Item::remap_enchantment(session, enchant_id, level, builder) {
                     bedrock_enchants.push(bedrock_tag);

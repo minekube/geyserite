@@ -15,6 +15,53 @@ fn remove_minecraft_namespace(identifier: &str) -> &str {
     identifier.strip_prefix("minecraft:").unwrap_or(identifier)
 }
 
+/// Read a sound event identifier from NBT data
+///
+/// The sound event can be either:
+/// - A string directly (the sound ID)
+/// - An NBT map with a "sound_id" string field
+///
+/// Returns an empty string if the sound event cannot be read.
+///
+/// Ported from: SoundUtils.readSoundEvent() in Java
+pub fn read_sound_event(data: &nbtx::Value, context: &str) -> String {
+    use nbtx::Value;
+
+    // Look for "sound_event" field in the NBT data
+    let sound_event = match data {
+        Value::Compound(map) => map.get("sound_event"),
+        _ => {
+            tracing::debug!("Expected compound NBT for sound event in {}", context);
+            return String::new();
+        }
+    };
+
+    match sound_event {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Compound(map)) => {
+            // Get sound_id from the nested compound
+            if let Some(Value::String(sound_id)) = map.get("sound_id") {
+                sound_id.clone()
+            } else {
+                tracing::debug!("Sound event for {} had no sound_id string", context);
+                String::new()
+            }
+        }
+        Some(other) => {
+            tracing::debug!(
+                "Sound event for {} was of an unexpected type! Expected string or NBT map, got {:?}",
+                context,
+                other
+            );
+            String::new()
+        }
+        None => {
+            tracing::debug!("No sound_event field found for {}", context);
+            String::new()
+        }
+    }
+}
+
 /// Convert a sound name to a Bedrock sound event ID
 ///
 /// Attempts to convert a sound name like "entity.player.hurt" to

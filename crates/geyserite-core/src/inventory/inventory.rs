@@ -119,7 +119,7 @@ pub struct Inventory {
     bedrock_id: i32,
     /// Inventory state ID for sync
     state_id: i32,
-    /// Next state ID (used for click plan hack)
+    /// Next state ID (used for click plan workaround - see ClickPlan.execute())
     next_state_id: i32,
     /// Number of slots
     size: usize,

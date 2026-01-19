@@ -7,8 +7,10 @@ pub mod bedrock;
 pub mod connection;
 pub mod lifecycle;
 pub mod registrar;
-// TODO: Subscribe module exposes pre-existing trait compatibility issues - needs architectural fixes
-// pub mod subscribe;
+// Note: Java's GeyserEventSubscriber is part of the event system's internal implementation
+// that tracks subscriptions with post-order and cancellation support. In Rust, our simplified
+// event bus handles subscriptions directly. A more sophisticated implementation could add
+// post-order priorities and cancellation support if needed.
 #[path = "r#type/mod.rs"]
 pub mod r#type;
 

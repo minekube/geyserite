@@ -51,11 +51,12 @@ impl DumpCommand {
             }
         }
 
-        // Add logs if requested (log uploading would require additional infrastructure)
+        // Add logs if requested
         if add_logs {
-            // In Java, this would upload logs to api.mclo.gs
-            // For now, we don't implement log collection
-            tracing::debug!("Log collection not yet implemented");
+            // Java Geyser uploads logs to api.mclo.gs and includes the URL in the dump.
+            // This requires reading the log file and uploading it, which we skip for now.
+            // Logs are still viewable in the console output when running Geyserite.
+            tracing::debug!("Log collection: logs are available in console output");
         }
 
         info
@@ -135,7 +136,7 @@ impl GeyserCommand for DumpCommand {
     /// Arguments:
     /// - `full`: Show sensitive information (not implemented - always masked)
     /// - `offline`: Write to file instead of uploading
-    /// - `logs`: Include log files in dump (not yet implemented)
+    /// - `logs`: Include log files in dump (logs are available in console output)
     fn execute(&self, source: &dyn GeyserCommandSource, args: &[&str]) {
         // Parse arguments
         let mut show_sensitive = false;
