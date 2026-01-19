@@ -91,7 +91,8 @@ impl VersionedPacket for ClientboundDebugRendererPacket {
         164
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         buf.write_unsigned_var_int(self.debug_marker_type as u32);
 
         if self.debug_marker_type == ClientboundDebugRendererType::AddDebugMarkerCube {
@@ -110,7 +111,8 @@ impl VersionedPacket for ClientboundDebugRendererPacket {
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         let debug_marker_type = ClientboundDebugRendererType::try_from(buf.read_unsigned_var_int()?)?;
 
         let (marker_text, marker_position, marker_color_red, marker_color_green, marker_color_blue, marker_color_alpha, marker_duration) =

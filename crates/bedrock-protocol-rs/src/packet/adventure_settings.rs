@@ -209,7 +209,8 @@ impl VersionedPacket for AdventureSettingsPacket {
         55
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         // Build flags1 bitfield
         let mut flags1: u32 = 0;
         for setting in &self.settings {
@@ -236,7 +237,8 @@ impl VersionedPacket for AdventureSettingsPacket {
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         let flags1 = buf.read_unsigned_var_int()?;
         let command_permission = CommandPermission::from_id(buf.read_unsigned_var_int()?);
         let flags2 = buf.read_unsigned_var_int()?;

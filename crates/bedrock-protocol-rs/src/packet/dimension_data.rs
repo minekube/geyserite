@@ -96,7 +96,8 @@ impl VersionedPacket for DimensionDataPacket {
         180
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         buf.write_unsigned_var_int(self.definitions.len() as u32);
         for def in &self.definitions {
             buf.write_string(&def.id);
@@ -107,7 +108,8 @@ impl VersionedPacket for DimensionDataPacket {
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         let count = buf.read_unsigned_var_int()? as usize;
         let mut definitions = Vec::with_capacity(count.min(16));
 

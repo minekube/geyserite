@@ -64,7 +64,8 @@ impl VersionedPacket for BlockEventPacket {
         Self::PACKET_ID
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         buf.write_var_int(self.x);
         buf.write_unsigned_var_int(self.y as u32);
         buf.write_var_int(self.z);
@@ -73,7 +74,8 @@ impl VersionedPacket for BlockEventPacket {
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         Ok(Self {
             x: buf.read_var_int()?,
             y: buf.read_unsigned_var_int()? as i32,

@@ -70,7 +70,8 @@ impl VersionedPacket for BlockEntityDataPacket {
         Self::PACKET_ID
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         // Write block position
         self.block_position.serialize(buf);
 
@@ -80,7 +81,8 @@ impl VersionedPacket for BlockEntityDataPacket {
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         // Read block position
         let block_position = BlockPosition::deserialize(buf)?;
 
