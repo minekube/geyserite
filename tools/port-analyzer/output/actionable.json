@@ -1,13 +1,13 @@
 {
-  "generated": "2026-01-19T10:10:34.940Z",
+  "generated": "2026-01-19T10:14:45.717Z",
   "stats": {
-    "total": 946,
-    "todos": 208,
+    "total": 943,
+    "todos": 205,
     "skips": 26,
     "placeholders": 198,
     "incomplete": 3,
     "underscoreArgs": 511,
-    "highSeverity": 232,
+    "highSeverity": 229,
     "mediumSeverity": 712,
     "lowSeverity": 2
   },
@@ -3345,30 +3345,6 @@
       "line": 21,
       "type": "line",
       "content": "TODO: Use bedrock-protocol-rs::types::entity_data::EntityDataMap when exported",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/entity_definitions.rs",
-      "line": 12,
-      "type": "line",
-      "content": "TODO: Populate with entity definitions",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/entity_definitions.rs",
-      "line": 23,
-      "type": "line",
-      "content": "TODO: Implement proper registration when we have mutable registry",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/entity_definitions.rs",
-      "line": 29,
-      "type": "line",
-      "content": "TODO: Initialize all entity definitions",
       "category": "todo",
       "severity": "high"
     },

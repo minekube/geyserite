@@ -1,15 +1,15 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-19T10:10:34.934Z
+Generated: 2026-01-19T10:14:45.714Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     946
-  - TODOs/FIXMEs:     208
+Total actionable:     943
+  - TODOs/FIXMEs:     205
   - Skips:            26
   - Placeholders:     198
   - Incomplete:       3
@@ -17,12 +17,12 @@ Total actionable:     946
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            232
+  🔴 High:            229
   🟡 Medium:          712
   🟢 Low:             2
 
 ================================================================================
-🔴 HIGH SEVERITY (232 items)
+🔴 HIGH SEVERITY (229 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -145,11 +145,6 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/entity/display.rs
    L 108 [TODO      ] TODO: Use in text positioning
-
-📁 crates/geyserite-core/src/entity/entity_definitions.rs
-   L  12 [TODO      ] TODO: Populate with entity definitions
-   L  23 [TODO      ] TODO: Implement proper registration when we have mutable registry
-   L  29 [TODO      ] TODO: Initialize all entity definitions
 
 📁 crates/geyserite-core/src/entity/geyser_dirty_metadata.rs
    L   9 [TODO      ] TODO: Use bedrock-protocol-rs types when they're exported

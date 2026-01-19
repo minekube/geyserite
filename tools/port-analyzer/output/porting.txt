@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-19T10:10:34.942Z
+Generated: 2026-01-19T10:14:45.719Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    634
-  - With Rust port ref:   634 (100%)
-  - No Rust port found:   0
+  - With Rust port ref:   633 (100%)
+  - No Rust port found:   1
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (29)
@@ -248,7 +248,12 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (634):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (1):
+----------------------------------------
+  📁 core/src/main/java/org/geysermc/geyser/entity/
+     - EntityDefinitions.java
+
+✅ JAVA FILES WITH RUST PORT REFERENCE (633):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -445,7 +450,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   EntityCache.java → crates/geyserite-core/src/session/cache/entity_cache.rs
   EntityData.java → crates/geyserite-core/src/entity/api/entity_data.rs
   EntityDefinition.java → crates/geyserite-core/src/entity/metadata.rs
-  EntityDefinitions.java → crates/geyserite-core/src/entity/entity_definitions.rs
   EntityEffectCache.java → crates/geyserite-core/src/session/cache/effect_cache.rs
   EntityFactory.java → crates/geyserite-core/src/entity/factory.rs
   EntityMetadataTranslator.java → crates/geyserite-core/src/translator/entity/metadata.rs
