@@ -179,7 +179,7 @@ impl SessionLoadResourcePacksEvent for SessionLoadResourcePacksEventImpl {
     ) -> Result<(), ResourcePackException> {
         let uuid = pack.uuid();
         if self.packs.contains_key(&uuid) {
-            return Err(ResourcePackException::new(
+            return Err(ResourcePackException::from_cause(
                 crate::pack::exception::Cause::Duplicate,
             ));
         }
@@ -196,7 +196,7 @@ impl SessionLoadResourcePacksEvent for SessionLoadResourcePacksEventImpl {
         options: Vec<Box<dyn ResourcePackOption>>,
     ) -> Result<(), ResourcePackException> {
         if !self.packs.contains_key(&uuid) {
-            return Err(ResourcePackException::new(
+            return Err(ResourcePackException::from_cause(
                 crate::pack::exception::Cause::PackNotFound,
             ));
         }
@@ -206,7 +206,7 @@ impl SessionLoadResourcePacksEvent for SessionLoadResourcePacksEventImpl {
 
     fn options(&self, uuid: Uuid) -> Result<Vec<&dyn ResourcePackOption>, ResourcePackException> {
         if !self.packs.contains_key(&uuid) {
-            return Err(ResourcePackException::new(
+            return Err(ResourcePackException::from_cause(
                 crate::pack::exception::Cause::PackNotFound,
             ));
         }
@@ -223,7 +223,7 @@ impl SessionLoadResourcePacksEvent for SessionLoadResourcePacksEventImpl {
         option_type: crate::pack::option::ResourcePackOptionType,
     ) -> Result<Option<&dyn ResourcePackOption>, ResourcePackException> {
         if !self.packs.contains_key(&uuid) {
-            return Err(ResourcePackException::new(
+            return Err(ResourcePackException::from_cause(
                 crate::pack::exception::Cause::PackNotFound,
             ));
         }

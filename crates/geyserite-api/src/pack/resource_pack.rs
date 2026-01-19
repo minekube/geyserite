@@ -9,9 +9,16 @@ use uuid::Uuid;
 /// Represents a resource pack manifest
 ///
 /// This is a placeholder trait - implementations are in geyserite-core
+///
+/// Ported from: org/geysermc/geyser/api/pack/ResourcePackManifest.java
 pub trait ResourcePackManifest {
     /// Get the manifest header
     fn header(&self) -> &dyn ResourcePackHeader;
+
+    /// Check if this manifest has a subpack with the given name
+    ///
+    /// Returns true if a subpack with the specified name exists in this manifest
+    fn has_subpack(&self, name: &str) -> bool;
 }
 
 /// Resource pack manifest header

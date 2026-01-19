@@ -17,8 +17,16 @@ pub struct ResourcePackException {
 }
 
 impl ResourcePackException {
-    /// Create a new ResourcePackException with the given cause
-    pub fn new(cause: Cause) -> Self {
+    /// Create a new ResourcePackException with the given cause and message
+    pub fn new(cause: Cause, message: String) -> Self {
+        Self {
+            cause,
+            message: Some(message),
+        }
+    }
+
+    /// Create a new ResourcePackException with just a cause
+    pub fn from_cause(cause: Cause) -> Self {
         Self {
             cause,
             message: None,
@@ -26,11 +34,9 @@ impl ResourcePackException {
     }
 
     /// Create a new ResourcePackException with a cause and additional message
+    #[deprecated(note = "Use new() instead")]
     pub fn with_message(cause: Cause, message: String) -> Self {
-        Self {
-            cause,
-            message: Some(message),
-        }
+        Self::new(cause, message)
     }
 
     /// Get the cause of this exception

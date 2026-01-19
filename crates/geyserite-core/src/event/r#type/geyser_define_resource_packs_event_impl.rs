@@ -62,7 +62,7 @@ impl GeyserDefineResourcePacksEventImpl {
 
         let uuid = resource_pack.uuid();
         if self.packs.contains_key(&uuid) {
-            return Err(ResourcePackException::new(ResourcePackExceptionCause::Duplicate));
+            return Err(ResourcePackException::from_cause(ResourcePackExceptionCause::Duplicate));
         }
 
         let mut holder = ResourcePackHolder::of(resource_pack.clone());
@@ -87,7 +87,7 @@ impl GeyserDefineResourcePacksEventImpl {
         let holder = self
             .packs
             .get_mut(&uuid)
-            .ok_or_else(|| ResourcePackException::new(ResourcePackExceptionCause::PackNotFound))?;
+            .ok_or_else(|| ResourcePackException::from_cause(ResourcePackExceptionCause::PackNotFound))?;
 
         // Get pack reference first to avoid borrow conflict
         let pack: &dyn ResourcePack = holder.pack();
@@ -116,7 +116,7 @@ impl GeyserDefineResourcePacksEventImpl {
         let pack_holder = self
             .packs
             .get(&uuid)
-            .ok_or_else(|| ResourcePackException::new(ResourcePackExceptionCause::PackNotFound))?;
+            .ok_or_else(|| ResourcePackException::from_cause(ResourcePackExceptionCause::PackNotFound))?;
 
         // The OptionHolder stores only whether options are set, not the actual option values
         // Return the types of options that are registered
@@ -142,7 +142,7 @@ impl GeyserDefineResourcePacksEventImpl {
         let pack_holder = self
             .packs
             .get(&uuid)
-            .ok_or_else(|| ResourcePackException::new(ResourcePackExceptionCause::PackNotFound))?;
+            .ok_or_else(|| ResourcePackException::from_cause(ResourcePackExceptionCause::PackNotFound))?;
 
         Ok(pack_holder.option_holder().contains_key(option_type))
     }

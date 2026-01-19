@@ -216,6 +216,10 @@ impl ResourcePackManifest for GeyserResourcePackManifest {
     fn header(&self) -> &dyn ResourcePackHeader {
         &self.header
     }
+
+    fn has_subpack(&self, name: &str) -> bool {
+        self.subpacks.iter().any(|s| s.name == name)
+    }
 }
 
 #[cfg(test)]
