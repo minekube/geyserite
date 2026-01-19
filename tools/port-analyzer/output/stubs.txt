@@ -1,7 +1,7 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-19T11:32:28.130Z
+Generated: 2026-01-19T13:02:25.185Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
@@ -80,16 +80,16 @@ BY SEVERITY:
    L  58 fn load() → RETURNS None
 
 📁 crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs
-   L 745 fn read_item_mappings() → PANIC/TODO
-   L 767 fn read_item_mapping_entry() → PANIC/TODO
+   L 747 fn read_item_mappings() → PANIC/TODO
+   L 769 fn read_item_mapping_entry() → PANIC/TODO
 
 📁 crates/geyserite-core/src/text/chat_decoration.rs
    L 108 fn style() → PANIC/TODO
-   L 160 fn data() → PANIC/TODO
-   L 169 fn get_compound() → RETURNS None
-   L 173 fn get_string() → RETURNS None
-   L 177 fn get_list() → RETURNS None
-   L 186 fn as_string() → RETURNS None
+   L 165 fn data() → PANIC/TODO
+   L 174 fn get_compound() → RETURNS None
+   L 178 fn get_string() → RETURNS None
+   L 182 fn get_list() → RETURNS None
+   L 191 fn as_string() → RETURNS None
 
 📁 crates/geyserite-core/src/text/legacy_hover.rs
    L  81 fn serialize_show_item() → RETURNS String::new()
@@ -169,10 +169,10 @@ BY SEVERITY:
    L  18 fn vehicle_component() → RETURNS false
 
 📁 crates/geyserite-core/src/entity/vehicle/nautilus_vehicle_component.rs
-   L  22 fn is_pushed_by_fluid() → RETURNS false
+   L  43 fn is_pushed_by_fluid() → RETURNS false
 
 📁 crates/geyserite-core/src/entity/vehicle/vehicle_component.rs
-   L 375 fn can_float_while_ridden() → RETURNS false
+   L 377 fn can_float_while_ridden() → RETURNS false
 
 📁 crates/geyserite-core/src/entity/villager.rs
    L 342 fn can_be_leashed() → RETURNS false
@@ -691,7 +691,7 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/entity/player.rs
    L 490 fn is_living_entity() → RETURNS true
-   L 734 fn is_living_entity() → RETURNS true
+   L 748 fn is_living_entity() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/r#type/leashable.rs
    L  11 fn set_leash_holder_bedrock_id() → RETURNS true
@@ -716,7 +716,7 @@ BY SEVERITY:
    L 625 fn can_float_while_ridden() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/vehicle/camel_vehicle_component.rs
-   L 127 fn can_float_while_ridden() → RETURNS true
+   L 140 fn can_float_while_ridden() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/vehicle/horse_vehicle_component.rs
    L 202 fn can_float_while_ridden() → RETURNS true
@@ -773,7 +773,7 @@ BY SEVERITY:
    L 212 fn equals() → RETURNS true
 
 📁 crates/geyserite-core/src/pack/url/geyser_url_pack_codec.rs
-   L 145 fn is_url_codec() → RETURNS true
+   L 147 fn is_url_codec() → RETURNS true
 
 📁 crates/geyserite-core/src/text/chat_decoration.rs
    L 113 fn as_any() → RETURNS self
@@ -801,4 +801,4 @@ BY SEVERITY:
    L  22 fn serialize() → RETURNS true
 
 📁 crates/geyserite-standalone/src/geyser_standalone_logger.rs
-   L  82 fn is_console() → RETURNS true
+   L  84 fn is_console() → RETURNS true

@@ -3,18 +3,21 @@
 //! Ported from: org/geysermc/geyser/command/defaults/ExtensionsCommand.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/command/defaults/ExtensionsCommand.java
 
+use std::sync::Arc;
+
 use crate::command::geyser_command::{GeyserCommand, TriState};
 use crate::command::source::GeyserCommandSource;
-use crate::extension::ExtensionManager;
-use crate::text::{GeyserLocale, GREEN, RED, RESET};
+use crate::extension::manager::ExtensionManager;
+use crate::extension::GeyserExtensionManager;
+use crate::text::{GeyserLocale, GREEN, RESET};
 
 /// Extensions command - displays a list of loaded Geyser extensions
 pub struct ExtensionsCommand {
-    extension_manager: std::sync::Arc<ExtensionManager>,
+    extension_manager: Arc<parking_lot::RwLock<GeyserExtensionManager>>,
 }
 
 impl ExtensionsCommand {
-    pub fn new(extension_manager: std::sync::Arc<ExtensionManager>) -> Self {
+    pub fn new(extension_manager: Arc<parking_lot::RwLock<GeyserExtensionManager>>) -> Self {
         Self { extension_manager }
     }
 
@@ -47,6 +50,8 @@ impl GeyserCommand for ExtensionsCommand {
     fn execute(&self, source: &dyn GeyserCommandSource, _args: &[&str]) {
         let locale = source.locale();
 
+        let manager = self.extension_manager.read();
+
         // TODO: Pagination
         let page = 1;
         let max_page = 1;
@@ -58,17 +63,15 @@ impl GeyserCommand for ExtensionsCommand {
         );
         source.send_message(&header);
 
-        // Get extensions and collect info while holding locks
-        let extensions = self.extension_manager.extensions();
-        let mut extension_info: Vec<(String, bool, String, Vec<String>)> = extensions
+        // Get extensions and collect info
+        let extensions = manager.extensions();
+        let mut extension_info: Vec<_> = extensions
             .iter()
-            .map(|ext| {
-                let ext = ext.read();
+            .map(|desc| {
                 (
-                    ext.name().to_string(),
-                    ext.is_enabled(),
-                    ext.description().version().to_string(),
-                    ext.description().authors().to_vec(),
+                    desc.name().to_string(),
+                    desc.version().to_string(),
+                    desc.authors().to_vec(),
                 )
             })
             .collect();
@@ -76,10 +79,10 @@ impl GeyserCommand for ExtensionsCommand {
         // Sort by name
         extension_info.sort_by(|a, b| a.0.cmp(&b.0));
 
-        for (name, enabled, version, authors) in extension_info {
-            let color = if enabled { GREEN } else { RED };
-
-            let extension_name = format!("{}{}", color, name);
+        for info in extension_info {
+            let (name, version, authors) = info;
+            // All loaded extensions are enabled
+            let extension_name = format!("{}{}", GREEN, name);
             let authors_str = Self::format_authors(&authors);
 
             source.send_message(&format!(

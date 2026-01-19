@@ -21,7 +21,11 @@ pub use boat_vehicle_component::{BoatStatus, BoatVehicleComponent};
 pub use boostable_vehicle_component::BoostableVehicleComponent;
 pub use camel_vehicle_component::CamelVehicleComponent;
 pub use client_vehicle::{ClientVehicle, VehicleComponentBase};
-pub use happy_ghast_vehicle_component::HappyGhastVehicleComponent;
+pub use happy_ghast_vehicle_component::{
+    HappyGhastVehicleComponent, PlayerMetadataUpdate, VehicleTickResult,
+};
 pub use horse_vehicle_component::HorseVehicleComponent;
-pub use nautilus_vehicle_component::NautilusVehicleComponent;
+pub use nautilus_vehicle_component::{
+    NautilusFlagUpdate, NautilusInputResult, NautilusTickResult, NautilusVehicleComponent,
+};
 pub use vehicle_component::{FluidHeightPair, VehicleComponent, VehicleContext};

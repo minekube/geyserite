@@ -36,7 +36,7 @@ pub trait ExtensionLoader: Send + Sync {
     fn logger(&self, extension: &dyn Extension) -> &ExtensionLogger;
 
     /// Load all extensions
-    fn load_all_extensions(&self, manager: &ExtensionManager);
+    fn load_all_extensions(&self, manager: &dyn ExtensionManager);
 }
 
 /// Simple extension loader that loads extensions from a directory

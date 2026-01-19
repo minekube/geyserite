@@ -6,18 +6,61 @@
 //! Updated in upstream e7bb76d22 to fix item data -> item mapping lookup
 //! by adding zero_block_definition_runtime_id and is_valid_block_item.
 
-use super::{ItemDefinition, ItemMapping};
+use super::{BlockDefinition, ItemDefinition, ItemMapping};
 use crate::inventory::GeyserItemStack;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-// Placeholder types - TODO: Port these from their respective modules once builder pattern is updated
-pub type ItemStack = i32; // TODO: Use geyserite_protocol_java::ItemStackJava
-pub type ItemData = i32; // TODO: Port from bedrock-protocol-rs
 pub type CreativeItemGroup = String; // TODO: Port creative item groups
 pub type CreativeItemData = String; // TODO: Port creative item data
-pub type StoredItemMappings = HashMap<String, String>; // TODO: Use crate::inventory::StoredItemMappings (needs builder refactor)
+pub type StoredItemMappings = HashMap<String, String>; // TODO: Use crate::inventory::StoredItemMappings
 pub type CustomBlockData = String; // TODO: Port from block module
+
+/// Bedrock ItemData representing an item in an inventory slot
+/// Ported from: org.cloudburstmc.protocol.bedrock.data.inventory.ItemData
+#[derive(Debug, Clone)]
+pub struct ItemData {
+    /// The item definition (runtime ID and identifier)
+    pub definition: Option<ItemDefinition>,
+    /// The damage/metadata value
+    pub damage: i32,
+    /// The block definition if this item is a block
+    pub block_definition: Option<BlockDefinition>,
+    /// Stack count
+    pub count: i32,
+}
+
+impl ItemData {
+    /// Create an empty/air item
+    pub fn empty() -> Self {
+        Self {
+            definition: None,
+            damage: 0,
+            block_definition: None,
+            count: 0,
+        }
+    }
+
+    /// Check if this item is air/empty
+    pub fn is_empty(&self) -> bool {
+        self.definition.is_none() || self.count == 0
+    }
+
+    /// Get the definition
+    pub fn definition(&self) -> Option<&ItemDefinition> {
+        self.definition.as_ref()
+    }
+
+    /// Get the block definition
+    pub fn block_definition(&self) -> Option<&BlockDefinition> {
+        self.block_definition.as_ref()
+    }
+
+    /// Get the damage value
+    pub fn damage(&self) -> i32 {
+        self.damage
+    }
+}
 
 /// Collection of all item mappings between Java and Bedrock
 pub struct ItemMappings {
@@ -45,8 +88,8 @@ pub struct ItemMappings {
     /// Stored item mappings
     stored_items: StoredItemMappings,
 
-    /// Items that only exist in Java Edition
-    java_only_items: Vec<String>, // Using String identifier as placeholder
+    /// Items that only exist in Java Edition (set of item identifiers for fast lookup)
+    java_only_items: HashSet<String>,
 
     /// Bucket item definitions
     buckets: Vec<ItemDefinition>,
@@ -78,7 +121,7 @@ impl ItemMappings {
         creative_items: Vec<CreativeItemData>,
         item_definitions: HashMap<i32, ItemDefinition>,
         stored_items: StoredItemMappings,
-        java_only_items: Vec<String>,
+        java_only_items: HashSet<String>,
         buckets: Vec<ItemDefinition>,
         boats: Vec<ItemDefinition>,
         custom_id_mappings: HashMap<i32, String>,
@@ -104,15 +147,8 @@ impl ItemMappings {
     }
 
     /// Gets an ItemMapping from a Geyser item stack
-    pub fn get_mapping_from_stack(&self, _item_stack: GeyserItemStack) -> Arc<ItemMapping> {
-        // TODO: Extract Java ID from GeyserItemStack
-        self.get_mapping(0)
-    }
-
-    /// Gets an ItemMapping from a Java Edition item stack
-    pub fn get_mapping_from_java_stack(&self, _item_stack: ItemStack) -> Arc<ItemMapping> {
-        // TODO: Extract ID from ItemStack
-        self.get_mapping(0)
+    pub fn get_mapping_from_stack(&self, item_stack: &GeyserItemStack) -> Arc<ItemMapping> {
+        self.get_mapping(item_stack.java_id())
     }
 
     /// Gets an ItemMapping from a Java Edition item ID
@@ -135,25 +171,87 @@ impl ItemMappings {
         for mapping in &self.items {
             if mapping.java_item().identifier == java_identifier {
                 let result = Some(mapping.clone());
-                self.cached_java_mappings.insert(java_identifier.to_string(), result.clone());
+                self.cached_java_mappings
+                    .insert(java_identifier.to_string(), result.clone());
                 return result;
             }
         }
 
-        self.cached_java_mappings.insert(java_identifier.to_string(), None);
+        self.cached_java_mappings
+            .insert(java_identifier.to_string(), None);
         None
     }
 
     /// Gets an ItemMapping from Bedrock ItemData
-    pub fn get_mapping_from_item_data(&self, _data: ItemData) -> Arc<ItemMapping> {
-        // TODO: Implement complete lookup logic from ItemData
-        // - Check for AIR
-        // - Check for lodestone compass
-        // - Check light blocks
-        // - Use is_valid_block_item() to check block definitions (e7bb76d22)
-        // - Search through items matching definition, block definition, and damage
-        // - Filter out java-only items
-        tracing::debug!("Getting mapping from ItemData (not fully implemented)");
+    ///
+    /// Ported from: org/geysermc/geyser/registry/type/ItemMappings.java#getMapping(ItemData)
+    pub fn get_mapping_from_item_data(&self, data: &ItemData) -> Arc<ItemMapping> {
+        // Check for AIR/empty
+        let Some(definition) = data.definition() else {
+            return ItemMapping::air();
+        };
+
+        // Check for lodestone compass (special Bedrock-only item)
+        if definition.runtime_id == self.lodestone_compass.bedrock_definition().runtime_id {
+            return self.lodestone_compass.clone();
+        }
+
+        // Check for light blocks
+        if let Some(light_block) = self.light_blocks.get(&definition.runtime_id) {
+            return light_block.clone();
+        }
+
+        let is_block = self.is_valid_block_item(data);
+        let has_damage = data.damage() != 0;
+
+        // Search through all mappings for a match
+        for mapping in &self.items {
+            if mapping.bedrock_definition().runtime_id == definition.runtime_id {
+                if is_block && !has_damage {
+                    // For block items without damage, check block definition matches
+                    // Pre-1.16.220 will not use block runtime IDs, so we only check if both exist
+                    match (
+                        data.block_definition(),
+                        mapping.bedrock_block_definition(),
+                    ) {
+                        (Some(data_block), Some(mapping_block)) => {
+                            if data_block.runtime_id != mapping_block.runtime_id {
+                                continue;
+                            }
+                        }
+                        (None, Some(_)) | (Some(_), None) => {
+                            // Block definition mismatch
+                            continue;
+                        }
+                        (None, None) => {
+                            // Both have no block definition, that's fine
+                        }
+                    }
+                } else {
+                    // For non-block items or items with damage, check damage value matches
+                    let mapping_damage = mapping.bedrock_data();
+                    let data_damage = data.damage();
+
+                    // Check if damage matches, or if the item ignores damage
+                    // (ignoreDamage is true for items like suspicious stew)
+                    let damage_matches = mapping_damage == data_damage
+                        || mapping.java_item().ignore_damage
+                        || mapping.java_item().identifier == "minecraft:suspicious_stew";
+
+                    if !damage_matches {
+                        continue;
+                    }
+                }
+
+                // Check that this item isn't a Java-only item
+                // (From Bedrock item data, we shouldn't be getting one of these)
+                if !self.java_only_items.contains(&mapping.java_item().identifier) {
+                    return mapping.clone();
+                }
+            }
+        }
+
+        tracing::debug!("Missing mapping for bedrock item {:?}", data);
         ItemMapping::air()
     }
 
@@ -163,28 +261,24 @@ impl ItemMappings {
     /// Returns true if the item has a valid block definition. Handles the edge case
     /// where block definitions with runtime ID 0 aren't air but another block
     /// (e.g., cyan terracotta in 1.21.110).
-    ///
-    /// # Arguments
-    /// * `block_definition_runtime_id` - The block definition runtime ID from ItemData
-    /// * `item_definition_runtime_id` - The item definition runtime ID from ItemData
-    pub fn is_valid_block_item(
-        &self,
-        block_definition_runtime_id: Option<i32>,
-        item_definition_runtime_id: i32,
-    ) -> bool {
-        let Some(block_runtime_id) = block_definition_runtime_id else {
+    pub fn is_valid_block_item(&self, item_data: &ItemData) -> bool {
+        let Some(block_definition) = item_data.block_definition() else {
             return false;
         };
 
-        if block_runtime_id != 0 {
+        if block_definition.runtime_id != 0 {
             return true;
         }
 
         // Bedrock sends "block definitions" that aren't actually any block.
         // Unlike Java, a block definition with runtime ID 0 is not air but
         // another block (e.g., cyan terracotta in 1.21.110).
+        let Some(item_definition) = item_data.definition() else {
+            return false;
+        };
+
         for &other in &self.zero_block_definition_runtime_id {
-            if item_definition_runtime_id == other {
+            if item_definition.runtime_id == other {
                 return true;
             }
         }
@@ -247,7 +341,7 @@ impl ItemMappings {
     }
 
     /// Gets Java-only items
-    pub fn java_only_items(&self) -> &[String] {
+    pub fn java_only_items(&self) -> &HashSet<String> {
         &self.java_only_items
     }
 
@@ -288,7 +382,7 @@ pub struct ItemMappingsBuilder {
     creative_items: Vec<CreativeItemData>,
     item_definitions: HashMap<i32, ItemDefinition>,
     stored_items: StoredItemMappings,
-    java_only_items: Vec<String>,
+    java_only_items: HashSet<String>,
     buckets: Vec<ItemDefinition>,
     boats: Vec<ItemDefinition>,
     custom_id_mappings: HashMap<i32, String>,
@@ -306,7 +400,7 @@ impl ItemMappingsBuilder {
             creative_items: Vec::new(),
             item_definitions: HashMap::new(),
             stored_items: HashMap::new(),
-            java_only_items: Vec::new(),
+            java_only_items: HashSet::new(),
             buckets: Vec::new(),
             boats: Vec::new(),
             custom_id_mappings: HashMap::new(),
@@ -332,6 +426,11 @@ impl ItemMappingsBuilder {
 
     pub fn item_definitions(mut self, definitions: HashMap<i32, ItemDefinition>) -> Self {
         self.item_definitions = definitions;
+        self
+    }
+
+    pub fn java_only_items(mut self, items: HashSet<String>) -> Self {
+        self.java_only_items = items;
         self
     }
 

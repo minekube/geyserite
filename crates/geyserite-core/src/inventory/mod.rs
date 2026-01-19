@@ -27,7 +27,10 @@ pub mod slot;
 pub mod updater;
 
 // Re-exports for convenience
-pub use click::{Click, ClickPlan, ContainerAction, ContainerActionType};
+pub use click::{
+    Click, ClickAction, ClickPlan, ContainerAction, ContainerActionType,
+    get_click_for_hotbar_swap,
+};
 pub use container::{
     AnvilContainer, BeaconContainer, CartographyContainer, Container, EnchantingContainer,
     Generic9X3Container, LecternContainer, MerchantContainer, MerchantTrade,

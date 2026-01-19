@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-19T11:32:28.131Z",
+  "generated": "2026-01-19T13:02:25.185Z",
   "stats": {
     "total": 370,
     "emptyBodies": 0,
@@ -166,7 +166,7 @@
     },
     {
       "file": "crates/geyserite-standalone/src/geyser_standalone_logger.rs",
-      "line": 82,
+      "line": 84,
       "name": "is_console",
       "signature": "fn is_console(&self) -> bool",
       "stubType": "default_return",
@@ -2011,7 +2011,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/vehicle/vehicle_component.rs",
-      "line": 375,
+      "line": 377,
       "name": "can_float_while_ridden",
       "signature": "fn can_float_while_ridden(&self) -> bool",
       "stubType": "default_return",
@@ -2029,7 +2029,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/vehicle/nautilus_vehicle_component.rs",
-      "line": 22,
+      "line": 43,
       "name": "is_pushed_by_fluid",
       "signature": "pub fn is_pushed_by_fluid(&self) -> bool",
       "stubType": "default_return",
@@ -2038,7 +2038,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/vehicle/camel_vehicle_component.rs",
-      "line": 127,
+      "line": 140,
       "name": "can_float_while_ridden",
       "signature": "pub fn can_float_while_ridden(&self) -> bool",
       "stubType": "default_return",
@@ -2407,7 +2407,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/player.rs",
-      "line": 734,
+      "line": 748,
       "name": "is_living_entity",
       "signature": "fn is_living_entity(&self) -> bool",
       "stubType": "default_return",
@@ -2560,7 +2560,7 @@
     },
     {
       "file": "crates/geyserite-core/src/pack/url/geyser_url_pack_codec.rs",
-      "line": 145,
+      "line": 147,
       "name": "is_url_codec",
       "signature": "fn is_url_codec(&self) -> bool",
       "stubType": "default_return",
@@ -2974,7 +2974,7 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 745,
+      "line": 747,
       "name": "read_item_mappings",
       "signature": "fn read_item_mappings( &self, _file: &Path, _mappings_root: &JsonValue, _consumer: &mut dyn FnMu",
       "stubType": "panic_unimplemented",
@@ -2983,7 +2983,7 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 767,
+      "line": 769,
       "name": "read_item_mapping_entry",
       "signature": "fn read_item_mapping_entry(&self, _node: &JsonValue) -> Result<Box<dyn geyserite_api::item::cust",
       "stubType": "panic_unimplemented",
@@ -3226,7 +3226,7 @@
     },
     {
       "file": "crates/geyserite-core/src/text/chat_decoration.rs",
-      "line": 160,
+      "line": 165,
       "name": "data",
       "signature": "pub fn data(&self) -> &NbtMap",
       "stubType": "panic_unimplemented",
@@ -3235,7 +3235,7 @@
     },
     {
       "file": "crates/geyserite-core/src/text/chat_decoration.rs",
-      "line": 169,
+      "line": 174,
       "name": "get_compound",
       "signature": "pub fn get_compound(&self, _key: &str) -> Option<&NbtMap>",
       "stubType": "default_return",
@@ -3244,7 +3244,7 @@
     },
     {
       "file": "crates/geyserite-core/src/text/chat_decoration.rs",
-      "line": 173,
+      "line": 178,
       "name": "get_string",
       "signature": "pub fn get_string(&self, _key: &str) -> Option<String>",
       "stubType": "default_return",
@@ -3253,7 +3253,7 @@
     },
     {
       "file": "crates/geyserite-core/src/text/chat_decoration.rs",
-      "line": 177,
+      "line": 182,
       "name": "get_list",
       "signature": "pub fn get_list(&self, _key: &str) -> Option<Vec<NbtValue>>",
       "stubType": "default_return",
@@ -3262,7 +3262,7 @@
     },
     {
       "file": "crates/geyserite-core/src/text/chat_decoration.rs",
-      "line": 186,
+      "line": 191,
       "name": "as_string",
       "signature": "pub fn as_string(&self) -> Option<&str>",
       "stubType": "default_return",

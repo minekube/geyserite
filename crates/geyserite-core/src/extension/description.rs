@@ -1,12 +1,94 @@
 //! Extension description
 //!
-//! Ported from: org/geysermc/geyser/api/extension/ExtensionDescription.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/extension/ExtensionDescription.java
+//! Ported from:
+//! - org/geysermc/geyser/api/extension/ExtensionDescription.java
+//! - org/geysermc/geyser/extension/GeyserExtensionDescription.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/extension/GeyserExtensionDescription.java
+
+use regex::Regex;
+use serde::Deserialize;
+use std::collections::HashMap;
+use std::io::Read;
+use std::sync::LazyLock;
+use thiserror::Error;
+
+/// Pattern for valid extension IDs: lowercase letters, numbers, hyphens, underscores
+static ID_PATTERN: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[a-z][a-z0-9\-_]{0,63}$").unwrap());
+
+/// Pattern for valid extension names
+static NAME_PATTERN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Za-z_.\-]+$").unwrap());
+
+/// Pattern for API version format (e.g., "2.9.0")
+static API_VERSION_PATTERN: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^\d+\.\d+\.\d+$").unwrap());
+
+/// Error type for invalid extension descriptions
+#[derive(Debug, Error)]
+pub enum InvalidDescriptionError {
+    #[error("YAML parsing error: {0}")]
+    YamlError(#[from] serde_yaml::Error),
+    #[error("IO error: {0}")]
+    IoError(#[from] std::io::Error),
+    #[error("Missing required field: {0}")]
+    MissingField(&'static str),
+    #[error("Invalid extension id, must match: {0}")]
+    InvalidId(String),
+    #[error("Invalid extension name, must match: {0}")]
+    InvalidName(String),
+    #[error("Invalid API version format: {0}")]
+    InvalidApiVersion(String),
+}
+
+/// Load order for extension dependencies
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum LoadOrder {
+    /// Dependency should load before this extension
+    #[default]
+    Before,
+    /// Dependency should load after this extension
+    After,
+}
+
+/// Extension dependency configuration
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct Dependency {
+    /// Whether this dependency is required
+    pub required: bool,
+    /// When this dependency should load relative to the extension
+    pub load: LoadOrder,
+}
+
+impl Default for Dependency {
+    fn default() -> Self {
+        Self {
+            required: true,
+            load: LoadOrder::Before,
+        }
+    }
+}
+
+/// YAML source structure for parsing extension.yml
+#[derive(Debug, Deserialize)]
+struct ExtensionYamlSource {
+    id: Option<String>,
+    name: Option<String>,
+    main: Option<String>,
+    api: Option<String>,
+    version: Option<String>,
+    author: Option<String>,
+    authors: Option<Vec<String>>,
+    #[serde(default)]
+    dependencies: HashMap<String, Dependency>,
+}
 
 /// Description of an extension
 ///
-/// Ported from: org/geysermc/geyser/api/extension/ExtensionDescription.java
-/// Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/extension/ExtensionDescription.java
+/// Ported from:
+/// - org/geysermc/geyser/api/extension/ExtensionDescription.java
+/// - org/geysermc/geyser/extension/GeyserExtensionDescription.java
 #[derive(Debug, Clone)]
 pub struct ExtensionDescription {
     /// The unique identifier of the extension
@@ -15,29 +97,100 @@ pub struct ExtensionDescription {
     name: String,
     /// The version of the extension
     version: String,
-    /// The main class of the extension
+    /// The main entry point (class name for Java, symbol name for native)
     main: String,
+    /// Human-readable API version (first number)
+    human_api_version: u32,
+    /// Major API version (second number)
+    major_api_version: u32,
+    /// Minor API version (third number)
+    minor_api_version: u32,
     /// The authors of the extension
     authors: Vec<String>,
-    /// The description of the extension
-    description: String,
-    /// The API version the extension targets
-    api_version: String,
+    /// Dependencies on other extensions
+    dependencies: HashMap<String, Dependency>,
 }
 
 impl ExtensionDescription {
-    /// Create a new extension description
+    /// Create a new extension description with basic fields
     pub fn new(id: impl Into<String>, version: impl Into<String>, name: impl Into<String>) -> Self {
         let id_str = id.into();
         Self {
             name: name.into(),
             version: version.into(),
             main: String::new(),
+            human_api_version: 2,
+            major_api_version: 9,
+            minor_api_version: 0,
             authors: Vec::new(),
-            description: String::new(),
-            api_version: String::new(),
+            dependencies: HashMap::new(),
             id: id_str,
         }
+    }
+
+    /// Parse an extension description from a YAML reader (extension.yml)
+    pub fn from_yaml<R: Read>(reader: R) -> Result<Self, InvalidDescriptionError> {
+        let source: ExtensionYamlSource = serde_yaml::from_reader(reader)?;
+
+        // Validate required fields
+        let id = source
+            .id
+            .ok_or(InvalidDescriptionError::MissingField("id"))?;
+        if !ID_PATTERN.is_match(&id) {
+            return Err(InvalidDescriptionError::InvalidId(ID_PATTERN.to_string()));
+        }
+
+        let name = source
+            .name
+            .ok_or(InvalidDescriptionError::MissingField("name"))?;
+        if !NAME_PATTERN.is_match(&name) {
+            return Err(InvalidDescriptionError::InvalidName(NAME_PATTERN.to_string()));
+        }
+
+        let version = source
+            .version
+            .unwrap_or_else(|| "1.0.0".to_string());
+        let main = source
+            .main
+            .ok_or(InvalidDescriptionError::MissingField("main"))?;
+
+        let api = source
+            .api
+            .ok_or(InvalidDescriptionError::MissingField("api"))?;
+        if !API_VERSION_PATTERN.is_match(&api) {
+            return Err(InvalidDescriptionError::InvalidApiVersion(api));
+        }
+
+        let api_parts: Vec<&str> = api.split('.').collect();
+        let human_api_version: u32 = api_parts[0].parse().unwrap();
+        let major_api_version: u32 = api_parts[1].parse().unwrap();
+        let minor_api_version: u32 = api_parts[2].parse().unwrap();
+
+        // Collect authors
+        let mut authors = Vec::new();
+        if let Some(author) = source.author {
+            authors.push(author);
+        }
+        if let Some(more_authors) = source.authors {
+            authors.extend(more_authors);
+        }
+
+        Ok(Self {
+            id,
+            name,
+            version,
+            main,
+            human_api_version,
+            major_api_version,
+            minor_api_version,
+            authors,
+            dependencies: source.dependencies,
+        })
+    }
+
+    /// Parse an extension description from YAML string
+    pub fn from_yaml_str(yaml: &str) -> Result<Self, InvalidDescriptionError> {
+        Self::from_yaml(yaml.as_bytes())
     }
 
     /// Get the unique identifier
@@ -55,7 +208,7 @@ impl ExtensionDescription {
         &self.version
     }
 
-    /// Get the main class
+    /// Get the main entry point
     pub fn main(&self) -> &str {
         &self.main
     }
@@ -65,14 +218,40 @@ impl ExtensionDescription {
         &self.authors
     }
 
-    /// Get the description
-    pub fn description(&self) -> &str {
-        &self.description
+    /// Get the human-readable API version (first number)
+    pub fn human_api_version(&self) -> u32 {
+        self.human_api_version
     }
 
-    /// Get the API version
-    pub fn api_version(&self) -> &str {
-        &self.api_version
+    /// Get the major API version (second number)
+    pub fn major_api_version(&self) -> u32 {
+        self.major_api_version
+    }
+
+    /// Get the minor API version (third number)
+    pub fn minor_api_version(&self) -> u32 {
+        self.minor_api_version
+    }
+
+    /// Get the full API version string
+    pub fn api_version(&self) -> String {
+        format!(
+            "{}.{}.{}",
+            self.human_api_version, self.major_api_version, self.minor_api_version
+        )
+    }
+
+    /// Get the dependencies
+    pub fn dependencies(&self) -> &HashMap<String, Dependency> {
+        &self.dependencies
+    }
+
+    /// Check if this extension can use dependencies (requires API version 2.9.0+)
+    pub fn can_use_dependencies(&self) -> bool {
+        // API version 2.9.0 or higher
+        self.human_api_version > 2
+            || (self.human_api_version == 2 && self.major_api_version > 9)
+            || (self.human_api_version == 2 && self.major_api_version == 9)
     }
 }
 
@@ -84,14 +263,21 @@ pub struct ExtensionDescriptionBuilder {
     version: Option<String>,
     main: Option<String>,
     authors: Vec<String>,
-    description: Option<String>,
-    api_version: Option<String>,
+    human_api_version: u32,
+    major_api_version: u32,
+    minor_api_version: u32,
+    dependencies: HashMap<String, Dependency>,
 }
 
 impl ExtensionDescriptionBuilder {
     /// Create a new builder
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            human_api_version: 2,
+            major_api_version: 9,
+            minor_api_version: 0,
+            ..Default::default()
+        }
     }
 
     /// Set the ID
@@ -112,7 +298,7 @@ impl ExtensionDescriptionBuilder {
         self
     }
 
-    /// Set the main class
+    /// Set the main entry point
     pub fn main(mut self, main: impl Into<String>) -> Self {
         self.main = Some(main.into());
         self
@@ -130,15 +316,20 @@ impl ExtensionDescriptionBuilder {
         self
     }
 
-    /// Set the description
-    pub fn description(mut self, description: impl Into<String>) -> Self {
-        self.description = Some(description.into());
+    /// Set the API version (e.g., "2.9.0")
+    pub fn api_version(mut self, api_version: &str) -> Self {
+        let parts: Vec<&str> = api_version.split('.').collect();
+        if parts.len() == 3 {
+            self.human_api_version = parts[0].parse().unwrap_or(2);
+            self.major_api_version = parts[1].parse().unwrap_or(9);
+            self.minor_api_version = parts[2].parse().unwrap_or(0);
+        }
         self
     }
 
-    /// Set the API version
-    pub fn api_version(mut self, api_version: impl Into<String>) -> Self {
-        self.api_version = Some(api_version.into());
+    /// Add a dependency
+    pub fn dependency(mut self, id: impl Into<String>, dependency: Dependency) -> Self {
+        self.dependencies.insert(id.into(), dependency);
         self
     }
 
@@ -149,9 +340,11 @@ impl ExtensionDescriptionBuilder {
             name: self.name.unwrap_or_else(|| self.id.clone().unwrap_or_default()),
             version: self.version?,
             main: self.main.unwrap_or_default(),
+            human_api_version: self.human_api_version,
+            major_api_version: self.major_api_version,
+            minor_api_version: self.minor_api_version,
             authors: self.authors,
-            description: self.description.unwrap_or_default(),
-            api_version: self.api_version.unwrap_or_default(),
+            dependencies: self.dependencies,
         })
     }
 }
@@ -162,9 +355,9 @@ mod tests {
 
     #[test]
     fn test_extension_description() {
-        let desc = ExtensionDescription::new("test-ext", "1.0.0", "Test Extension");
+        let desc = ExtensionDescription::new("test-ext", "1.0.0", "Test-Extension");
         assert_eq!(desc.id(), "test-ext");
-        assert_eq!(desc.name(), "Test Extension");
+        assert_eq!(desc.name(), "Test-Extension");
         assert_eq!(desc.version(), "1.0.0");
     }
 
@@ -172,15 +365,89 @@ mod tests {
     fn test_builder() {
         let desc = ExtensionDescriptionBuilder::new()
             .id("my-ext")
-            .name("My Extension")
+            .name("My-Extension")
             .version("2.0.0")
             .author("Test Author")
-            .description("A test extension")
+            .api_version("2.9.0")
             .build()
             .unwrap();
 
         assert_eq!(desc.id(), "my-ext");
-        assert_eq!(desc.name(), "My Extension");
+        assert_eq!(desc.name(), "My-Extension");
         assert_eq!(desc.authors(), &["Test Author".to_string()]);
+        assert_eq!(desc.api_version(), "2.9.0");
+    }
+
+    #[test]
+    fn test_from_yaml() {
+        let yaml = r#"
+id: test-extension
+name: Test-Extension
+main: geyserite_extension_create
+api: "2.9.0"
+version: "1.0.0"
+author: "Test Author"
+"#;
+        let desc = ExtensionDescription::from_yaml_str(yaml).unwrap();
+        assert_eq!(desc.id(), "test-extension");
+        assert_eq!(desc.name(), "Test-Extension");
+        assert_eq!(desc.main(), "geyserite_extension_create");
+        assert_eq!(desc.human_api_version(), 2);
+        assert_eq!(desc.major_api_version(), 9);
+        assert_eq!(desc.minor_api_version(), 0);
+    }
+
+    #[test]
+    fn test_from_yaml_with_dependencies() {
+        let yaml = r#"
+id: my-extension
+name: My-Extension
+main: geyserite_extension_create
+api: "2.9.0"
+version: "1.0.0"
+dependencies:
+  other-ext:
+    required: true
+    load: BEFORE
+  optional-ext:
+    required: false
+    load: AFTER
+"#;
+        let desc = ExtensionDescription::from_yaml_str(yaml).unwrap();
+        assert_eq!(desc.dependencies().len(), 2);
+        assert!(desc.dependencies().get("other-ext").unwrap().required);
+        assert_eq!(
+            desc.dependencies().get("other-ext").unwrap().load,
+            LoadOrder::Before
+        );
+        assert!(!desc.dependencies().get("optional-ext").unwrap().required);
+        assert_eq!(
+            desc.dependencies().get("optional-ext").unwrap().load,
+            LoadOrder::After
+        );
+    }
+
+    #[test]
+    fn test_invalid_id() {
+        let yaml = r#"
+id: Invalid-ID
+name: Test
+main: test
+api: "2.9.0"
+"#;
+        let result = ExtensionDescription::from_yaml_str(yaml);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_invalid_api_version() {
+        let yaml = r#"
+id: test
+name: Test
+main: test
+api: "invalid"
+"#;
+        let result = ExtensionDescription::from_yaml_str(yaml);
+        assert!(result.is_err());
     }
 }

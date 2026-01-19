@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-19T11:32:28.126Z",
+  "generated": "2026-01-19T13:02:25.181Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 28,
@@ -167,19 +167,19 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 753,
+      "line": 755,
       "macro": "todo",
       "message": "MappingsReaderV1::read_item_mappings needs type conversion"
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 768,
+      "line": 770,
       "macro": "todo",
       "message": "MappingsReaderV1::read_item_mapping_entry needs CustomItemData trait object"
     },
     {
       "file": "crates/geyserite-core/src/text/chat_decoration.rs",
-      "line": 161,
+      "line": 166,
       "macro": "todo",
       "message": "Blocked on proper registry entry context from data registry system"
     }

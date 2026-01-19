@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-19T11:32:28.121Z
+Generated: 2026-01-19T13:02:25.176Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     919
-  - TODOs/FIXMEs:     209
+Total actionable:     912
+  - TODOs/FIXMEs:     207
   - Skips:            26
-  - Placeholders:     174
+  - Placeholders:     183
   - Incomplete:       3
-  - Unused args (_):  507
+  - Unused args (_):  493
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            233
-  🟡 Medium:          684
+  🔴 High:            237
+  🟡 Medium:          673
   🟢 Low:             2
 
 ================================================================================
-🔴 HIGH SEVERITY (233 items)
+🔴 HIGH SEVERITY (237 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -115,13 +115,13 @@ BY SEVERITY:
    L 139 [TODO      ] TODO: Validate URL format
 
 📁 crates/geyserite-core/src/command/defaults/connection_test.rs
-   L 213 [TODO      ] TODO: Blocked on async command execution infrastructure
+   L 208 [TODO      ] TODO: Blocked on async command execution infrastructure
 
 📁 crates/geyserite-core/src/command/defaults/dump_command.rs
    L  53 [TODO      ] TODO: Implement dump collection
 
 📁 crates/geyserite-core/src/command/defaults/extensions.rs
-   L  50 [TODO      ] TODO: Pagination
+   L  55 [TODO      ] TODO: Pagination
 
 📁 crates/geyserite-core/src/command/defaults/list_command.rs
    L  85 [TODO      ] TODO: Create a mock Geyser instance for testing
@@ -159,6 +159,9 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/entity/properties/property_type.rs
    L  31 [TODO      ] TODO: Implement when GeyserEntityPropertyManager is ported
 
+📁 crates/geyserite-core/src/entity/tameable_animals.rs
+   L  18 [TODO      ] TODO: Wire up when entity metadata translation is fully implemented.
+
 📁 crates/geyserite-core/src/entity/type/living/animal/nautilus/zombie_nautilus_entity.rs
    L  41 [TODO      ] TODO: Implement variant property setting
 
@@ -176,33 +179,25 @@ BY SEVERITY:
    L 407 [TODO      ] TODO: Check collision intersection
 
 📁 crates/geyserite-core/src/entity/vehicle/camel_vehicle_component.rs
-   L  82 [TODO      ] TODO: vehicle.setFlag(EntityFlag.HAS_DASH_COOLDOWN, false)
-   L  85 [TODO      ] TODO: vehicle.setFlag(EntityFlag.HAS_DASH_COOLDOWN, true)
-   L  89 [TODO      ] TODO: vehicle.setFlag(EntityFlag.CAN_DASH, vehicle.getFlag(EntityFlag.SADDLED) && !isStationary())
-   L  90 [TODO      ] TODO: vehicle.updateBedrockMetadata()
-   L  91 [TODO      ] TODO: super.tickVehicle()
-   L  97 [TODO      ] TODO: vehicle.setFlag(EntityFlag.HAS_DASH_COOLDOWN, false)
-   L  98 [TODO      ] TODO: vehicle.updateBedrockMetadata()
-   L  99 [TODO      ] TODO: super.onDismount()
-   L 113 [TODO      ] TODO: else super.setEffect(effect, effectAmplifier)
-   L 121 [TODO      ] TODO: else super.removeEffect(effect)
-
-📁 crates/geyserite-core/src/entity/vehicle/happy_ghast_vehicle_component.rs
-   L  25 [TODO      ] TODO: Update player entity metadata
-   L  34 [TODO      ] TODO: Reset player entity metadata to defaults
-   L  41 [TODO      ] TODO: Implement vehicle ticking
-
-📁 crates/geyserite-core/src/entity/vehicle/nautilus_vehicle_component.rs
-   L  27 [TODO      ] TODO: Implement vehicle ticking
-   L  42 [TODO      ] TODO: Set EntityFlag.HAS_DASH_COOLDOWN and update metadata
-   L  46 [TODO      ] TODO: Clear HAS_DASH_COOLDOWN flag and update metadata
+   L  83 [TODO      ] TODO: vehicle.setFlag(EntityFlag.HAS_DASH_COOLDOWN, false)
+   L  86 [TODO      ] TODO: vehicle.setFlag(EntityFlag.HAS_DASH_COOLDOWN, true)
+   L  90 [TODO      ] TODO: vehicle.setFlag(EntityFlag.CAN_DASH, vehicle.getFlag(EntityFlag.SADDLED) && !isStationary())
+   L  91 [TODO      ] TODO: vehicle.updateBedrockMetadata()
+   L  92 [TODO      ] TODO: super.tickVehicle()
+   L  98 [TODO      ] TODO: vehicle.setFlag(EntityFlag.HAS_DASH_COOLDOWN, false)
+   L  99 [TODO      ] TODO: vehicle.updateBedrockMetadata()
+   L 100 [TODO      ] TODO: super.onDismount()
+   L 104 [TODO      ] TODO: Call from tick_vehicle when fully implemented
+   L 126 [TODO      ] TODO: else super.setEffect(effect, effectAmplifier)
+   L 134 [TODO      ] TODO: else super.removeEffect(effect)
 
 📁 crates/geyserite-core/src/entity/vehicle/vehicle_component.rs
-   L 434 [TODO      ] TODO: Load blocks from world when WorldManager is available
+   L  20 [TODO      ] TODO: Wire up MAX_LOGICAL_FLUID_HEIGHT when fluid logic is fully implemented
+   L 436 [TODO      ] TODO: Load blocks from world when WorldManager is available
 
 📁 crates/geyserite-core/src/erosion/geyserbound_handshake_packet_handler.rs
    L  26 [TODO      ] TODO: Implement handshake handling
-   L  40 [TODO      ] TODO: Port from org.geysermc.erosion.packet.geyserbound.GeyserboundHandshakePacket
+   L  45 [TODO      ] TODO: Port from org.geysermc.erosion.packet.geyserbound.GeyserboundHandshakePacket
 
 📁 crates/geyserite-core/src/erosion/unix_socket_client_listener.rs
    L  10 [TODO      ] TODO: Add tokio runtime handle when implementing
@@ -226,20 +221,7 @@ BY SEVERITY:
    L   6 [TODO      ] TODO: Depends on event::subscribe which is disabled due to trait compatibility issues
 
 📁 crates/geyserite-core/src/extension/geyser_extension_loader.rs
-   L   8 [TODO      ] TODO: Add fields for extension path, classloaders, etc.
-   L  18 [TODO      ] TODO: Implement extension loading
-   L  29 [TODO      ] TODO: Implement single extension loading
-
-📁 crates/geyserite-core/src/extension/geyser_extension_manager.rs
-   L  12 [TODO      ] TODO: Use proper Extension trait
-   L  27 [TODO      ] TODO: Implement extension loading
-   L  44 [TODO      ] TODO: Implement extension enabling
-   L  53 [TODO      ] TODO: Implement extension disabling
-   L  62 [TODO      ] TODO: Implement
-   L  69 [TODO      ] TODO: Iterate through extensions and enable each one
-   L  75 [TODO      ] TODO: Implement
-   L  82 [TODO      ] TODO: Iterate through extensions and disable each one
-   L 103 [TODO      ] TODO: Use extension_loader to discover and load extensions
+   L 130 [PLACEHOLDER] In a full implementation, this would load the native library
 
 📁 crates/geyserite-core/src/geyser.rs
    L 281 [TODO      ] TODO: Implement full reload logic
@@ -248,10 +230,12 @@ BY SEVERITY:
    L 105 [TODO      ] TODO: Read from actual config when available
 
 📁 crates/geyserite-core/src/inventory/click/click_plan.rs
-   L 129 [TODO      ] TODO: Port from ContainerActionType.java
-   L 141 [TODO      ] TODO: Port from ContainerAction.java
-   L 158 [TODO      ] TODO: Implement actual bundle weight calculation
-   L 166 [TODO      ] TODO: Implement actual capacity calculation
+   L 406 [TODO      ] TODO: Implement actual packet sending when protocol types are available.
+   L 436 [TODO      ] TODO: Send ServerboundContainerClickPacket when protocol types exist
+   L 449 [TODO      ] TODO: Implement actual packet sending when protocol types are available.
+   L 459 [TODO      ] TODO: Send ServerboundSetCreativeModeSlotPacket when protocol types exist
+   L 625 [TODO      ] TODO: Implement actual bundle weight calculation
+   L 636 [TODO      ] TODO: Implement actual capacity calculation
 
 📁 crates/geyserite-core/src/inventory/inventory.rs
    L 122 [TODO      ] Next state ID (used for click plan hack)
@@ -324,8 +308,8 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/level/jukebox_song.rs
    L  27 [TODO      ] TODO: Port read() method when RegistryEntryContext and SoundUtils::read_sound_event are available
 
-📁 crates/geyserite-core/src/network/netty/proxy/proxy_server_handler.rs
-   L  24 [TODO      ] TODO: Parse HAProxy PROXY protocol header
+📁 crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs
+   L 108 [TODO      ] TODO: Wire up when RakNet ping handling is fully implemented
 
 📁 crates/geyserite-core/src/network/server.rs
    L 187 [TODO      ] TODO: Implement proper query response with MOTD, player count, etc.
@@ -344,7 +328,11 @@ BY SEVERITY:
    L  48 [TODO      ] TODO: Implement pack generation
 
 📁 crates/geyserite-core/src/pack/url/geyser_url_pack_codec.rs
-   L 111 [TODO      ] TODO: Implement test_for_changes when async download support is available
+   L  42 [TODO      ] TODO: Use when URL pack download with fallback is implemented
+   L 113 [TODO      ] TODO: Implement test_for_changes when async download support is available
+
+📁 crates/geyserite-core/src/registry/list_registry.rs
+   L   7 [TODO      ] TODO: Wire up when index-based registries are needed.
 
 📁 crates/geyserite-core/src/registry/loader/particle_types_registry_loader.rs
    L  20 [TODO      ] TODO: Load particle mappings from particles.json resource
@@ -412,6 +400,7 @@ output_meta: glass_bottle.bedrock_data(),
 all_potion_mixes.insert(*version, potion_mixes);
 }
 all_potion_mixes
+   L 112 [TODO      ] TODO: Use in potion mix loading when fully implemented
 
 📁 crates/geyserite-core/src/registry/loader/resource_pack_loader.rs
    L  76 [TODO      ] Add custom skull pack (TODO: SkullResourcePackManager not yet implemented)
@@ -423,7 +412,8 @@ all_potion_mixes
 
 📁 crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs
    L 174 [TODO      ] TODO: Implement render_offsets parsing
-   L 751 [TODO      ] TODO: Implement conversion between CustomItemData types
+   L 737 [TODO      ] TODO: Use in read_item_mappings when fully implemented
+   L 753 [TODO      ] TODO: Implement conversion between CustomItemData types
 
 📁 crates/geyserite-core/src/registry/populator/custom_block_registry_populator.rs
    L  11 [TODO      ] TODO: Populate custom block registry
@@ -438,6 +428,14 @@ all_potion_mixes
 📁 crates/geyserite-core/src/registry/populator/tag_registry_populator.rs
    L  11 [TODO      ] TODO: Populate tag registries
 
+📁 crates/geyserite-core/src/registry/registry.rs
+   L  16 [TODO      ] TODO: Wire up when registry system is fully integrated
+   L  45 [TODO      ] TODO: Wire up when registry system is fully integrated
+
+📁 crates/geyserite-core/src/registry/type/block_mappings.rs
+   L 109 [TODO      ] TODO: Wire up when flower pot block translation is implemented
+   L 114 [TODO      ] TODO: Wire up when jigsaw block translation is implemented
+
 📁 crates/geyserite-core/src/registry/type/item_mapping.rs
    L   9 [TODO      ] TODO: Use bedrock-protocol-rs types when available
    L  24 [TODO      ] TODO: Use bedrock-protocol-rs types when available
@@ -445,16 +443,13 @@ all_potion_mixes
    L  39 [TODO      ] TODO: Use actual Item type when ported
 
 📁 crates/geyserite-core/src/registry/type/item_mappings.rs
-   L  14 [TODO      ] Placeholder types - TODO: Port these from their respective modules once builder pattern is updated
-   L  15 [TODO      ] TODO: Use geyserite_protocol_java::ItemStackJava
-   L  16 [TODO      ] TODO: Port from bedrock-protocol-rs
-   L  17 [TODO      ] TODO: Port creative item groups
-   L  18 [TODO      ] TODO: Port creative item data
-   L  19 [TODO      ] TODO: Use crate::inventory::StoredItemMappings (needs builder refactor)
-   L  20 [TODO      ] TODO: Port from block module
-   L 108 [TODO      ] TODO: Extract Java ID from GeyserItemStack
-   L 114 [TODO      ] TODO: Extract ID from ItemStack
-   L 149 [TODO      ] TODO: Implement complete lookup logic from ItemData
+   L  14 [TODO      ] TODO: Port creative item groups
+   L  15 [TODO      ] TODO: Port creative item data
+   L  16 [TODO      ] TODO: Use crate::inventory::StoredItemMappings
+   L  17 [TODO      ] TODO: Port from block module
+
+📁 crates/geyserite-core/src/registry/type/util_mappings.rs
+   L  34 [TODO      ] TODO: Use when loading from external file instead of embedded
 
 📁 crates/geyserite-core/src/scoreboard/display/score/playerlist_display_score.rs
    L  22 [TODO      ] TODO: Send score update packet to client
@@ -482,14 +477,16 @@ all_potion_mixes
    L  47 [TODO      ] TODO: Update existing score
 
 📁 crates/geyserite-core/src/scoreboard/scoreboard_updater.rs
-   L  64 [TODO      ] TODO: Blocked on WorldCache.scoreboard_session() - need per-session scoreboard state
-   L  71 [TODO      ] TODO: Get scoreboard_session from world_cache
-   L  77 [TODO      ] TODO: Check if updates need to be pushed
-   L  86 [TODO      ] TODO: Blocked on WorldCache.scoreboard() - need scoreboard integration
-   L  93 [TODO      ] TODO: Implement scoreboard update throttling logic
+   L  20 [TODO      ] TODO: Use in throttled update loop when scoreboard updater thread is complete
+   L  66 [TODO      ] TODO: Blocked on WorldCache.scoreboard_session() - need per-session scoreboard state
+   L  73 [TODO      ] TODO: Get scoreboard_session from world_cache
+   L  79 [TODO      ] TODO: Check if updates need to be pushed
+   L  88 [TODO      ] TODO: Blocked on WorldCache.scoreboard() - need scoreboard integration
+   L  95 [TODO      ] TODO: Implement scoreboard update throttling logic
 
 📁 crates/geyserite-core/src/session/cache/registry/java_registries.rs
-   L  10 [TODO      ] TODO: Replace with actual types when ported
+   L  11 [TODO      ] TODO: Replace with actual types when individual registries are ported.
+   L 173 [TODO      ] TODO: Wire up when registry system is fully ported.
 
 📁 crates/geyserite-core/src/session/cache/registry/registry_entry_context.rs
    L  41 [TODO      ] TODO: not a fan of this. With JavaRegistryKey#key now being a thing, I'd rather have that always used,
@@ -500,12 +497,19 @@ all_potion_mixes
    L6140 [TODO      ] TODO: Update to use proper connection once GeyserSession implements GeyserConnection
 
 📁 crates/geyserite-core/src/session/session_disconnect_listener.rs
-   L  77 [TODO      ] TODO: implement SessionDisconnectEventImpl methods:
-   L  89 [TODO      ] TODO: implement MessageTranslator::convertMessage
+   L  10 [TODO      ] TODO: Replace with actual GeyserSession when on_session_disconnect is wired up.
+   L  82 [TODO      ] TODO: implement SessionDisconnectEventImpl methods:
+   L  93 [TODO      ] TODO: Wire up when MessageTranslator is ported
+   L  96 [TODO      ] TODO: implement MessageTranslator::convertMessage
+   L 101 [TODO      ] TODO: Call from on_session_disconnect when fully implemented
+   L 129 [TODO      ] TODO: Call from on_session_disconnect when fully implemented
 
 📁 crates/geyserite-core/src/skin/fake_head_provider.rs
-   L  12 [TODO      ] TODO: Create fake entity that looks like a player head
-   L  24 [TODO      ] TODO: Send RemoveEntityPacket
+   L 130 [PLACEHOLDER] In a full implementation, this would fetch from the URL
+   L 131 [PLACEHOLDER] For now, we'll create a merged skin by modifying the original
+   L 156 [PLACEHOLDER] In a full implementation, we would:
+   L 161 [PLACEHOLDER] For now, we'll create a modified skin that indicates a head is worn
+   L 181 [PLACEHOLDER] This modifies the head area of the skin. In a full implementation,
 
 📁 crates/geyserite-core/src/skin/uploader.rs
    L 409 [TODO      ] Note: Java Geyser also has this unimplemented ("//todo")
@@ -513,6 +517,9 @@ all_potion_mixes
 📁 crates/geyserite-core/src/translator/collision/scaffolding_collision.rs
    L  40 [TODO      ] Hack to not check below the player
    L  56 [TODO      ] Hack to check slightly below the player
+
+📁 crates/geyserite-core/src/translator/inventory/bundle.rs
+   L  29 [TODO      ] TODO: Implement bundle handling using ClickPlan.
 
 📁 crates/geyserite-core/src/translator/inventory/chest/double_chest_inventory_translator.rs
    L  18 [TODO      ] TODO: Prepare Bedrock inventory for double chest
@@ -548,17 +555,20 @@ all_potion_mixes
    L  12 [TODO      ] Magic timestamp for the form image loading hack.
 
 📁 crates/geyserite-core/src/util/news_handler.rs
-   L 126 [TODO      ] TODO: doesn't work, it's called before we know the op level
-   L 184 [TODO      ] TODO: implement
+   L  69 [TODO      ] TODO: Call from start() or init() when news system is fully wired up
+   L 128 [TODO      ] TODO: doesn't work, it's called before we know the op level
+   L 186 [TODO      ] TODO: implement
+   L 210 [TODO      ] TODO: Wire up fields when news task scheduling is complete
 
 📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
    L3426 [PLACEHOLDER] For now we skip the NBT data properly (consuming all bytes) but return None.
 
 📁 crates/geyserite-standalone/src/geyser_standalone_logger.rs
-   L  65 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
+   L  26 [TODO      ] TODO: Wire up in main.rs when logger initialization is complete
+   L  67 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (684 items)
+🟡 MEDIUM SEVERITY (673 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -886,8 +896,8 @@ all_potion_mixes
    L 279 [PLACEHOLDER] Return empty compound as placeholder
 
 📁 crates/bedrock-protocol-rs/src/types/entity_data.rs
-   L 465 [UNUSED_ARG] Unused parameter _version in function serialize - may indicate missing port
-   L 505 [UNUSED_ARG] Unused parameter _version in function deserialize - may indicate missing port
+   L 475 [UNUSED_ARG] Unused parameter _version in function serialize - may indicate missing port
+   L 515 [UNUSED_ARG] Unused parameter _version in function deserialize - may indicate missing port
 
 📁 crates/bedrock-protocol-rs/src/types/enums.rs
    L   6 [PLACEHOLDER] NOTE: These are stub definitions. Full enum values need to be ported from CloudburstMC/Protocol.
@@ -977,7 +987,7 @@ all_potion_mixes
    L  52 [UNUSED_ARG] Unused parameter _args in function execute - may indicate missing port
 
 📁 crates/geyserite-core/src/command/defaults/extensions.rs
-   L  47 [UNUSED_ARG] Unused parameter _args in function execute - may indicate missing port
+   L  50 [UNUSED_ARG] Unused parameter _args in function execute - may indicate missing port
 
 📁 crates/geyserite-core/src/command/defaults/help.rs
    L  47 [UNUSED_ARG] Unused parameter _args in function execute - may indicate missing port
@@ -1060,7 +1070,7 @@ all_potion_mixes
    L 676 [UNUSED_ARG] Unused parameter _session in function tick - may indicate missing port
 
 📁 crates/geyserite-core/src/entity/tameable_animals.rs
-   L 302 [SKIP      ] Would need player entity geyser ID - skip for now
+   L 304 [SKIP      ] Would need player entity geyser ID - skip for now
 
 📁 crates/geyserite-core/src/entity/throwable.rs
    L  27 [UNUSED_ARG] Unused parameter _session in function draw_tick - may indicate missing port
@@ -1075,10 +1085,10 @@ all_potion_mixes
    L  78 [UNUSED_ARG] Unused parameter _entity_metadata in function set_description - may indicate missing port
 
 📁 crates/geyserite-core/src/entity/vehicle/camel_vehicle_component.rs
-   L  78 [UNUSED_ARG] Unused parameter _world_ticks in function tick_vehicle - may indicate missing port
+   L  79 [UNUSED_ARG] Unused parameter _world_ticks in function tick_vehicle - may indicate missing port
 
 📁 crates/geyserite-core/src/erosion/geyserbound_handshake_packet_handler.rs
-   L  39 [PLACEHOLDER] Placeholder for GeyserboundHandshakePacket
+   L  44 [PLACEHOLDER] Placeholder for GeyserboundHandshakePacket
    L  25 [UNUSED_ARG] Unused parameter _packet in function handle_handshake - may indicate missing port
 
 📁 crates/geyserite-core/src/event/connection.rs
@@ -1098,11 +1108,8 @@ all_potion_mixes
    L  10 [PLACEHOLDER] Placeholder trait until event::subscribe is fixed
 
 📁 crates/geyserite-core/src/extension/geyser_extension_loader.rs
-   L  28 [UNUSED_ARG] Unused parameter _path in function load_extension - may indicate missing port
-
-📁 crates/geyserite-core/src/extension/geyser_extension_manager.rs
-   L  61 [UNUSED_ARG] Unused parameter _extension in function enable_extension - may indicate missing port
-   L  74 [UNUSED_ARG] Unused parameter _extension in function disable_extension - may indicate missing port
+   L 129 [PLACEHOLDER] Create a placeholder extension for now
+   L 579 [PLACEHOLDER] Placeholder extension implementation used when native loading is not available
 
 📁 crates/geyserite-core/src/geyser_impl.rs
    L  51 [PLACEHOLDER] Return the stub bootstrap for now - full bootstrap integration pending
@@ -1118,9 +1125,7 @@ all_potion_mixes
    L 198 [UNUSED_ARG] Unused parameter _permission in function has_permission - may indicate missing port
 
 📁 crates/geyserite-core/src/inventory/click/click_plan.rs
-   L 157 [UNUSED_ARG] Unused parameter _contents in function calculate_bundle_weight - may indicate missing port
-   L 165 [UNUSED_ARG] Unused parameter _bundle_weight in function capacity_for_item_stack - may indicate missing port
-   L 165 [UNUSED_ARG] Unused parameter _item_stack in function capacity_for_item_stack - may indicate missing port
+   L 624 [UNUSED_ARG] Unused parameter _contents in function calculate_bundle_weight - may indicate missing port
 
 📁 crates/geyserite-core/src/inventory/item_stack.rs
    L  26 [PLACEHOLDER] Item components/NBT data (placeholder - will be expanded)
@@ -1133,7 +1138,7 @@ all_potion_mixes
    L 140 [UNUSED_ARG] Unused parameter _effects in function read_enchantment_components - may indicate missing port
 
 📁 crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs
-   L 218 [UNUSED_ARG] Unused parameter _custom_item_options in function custom_item_options - may indicate missing port
+   L 222 [UNUSED_ARG] Unused parameter _custom_item_options in function custom_item_options - may indicate missing port
 
 📁 crates/geyserite-core/src/item/hashing/data_component_hashers.rs
    L  24 [UNUSED_ARG] Unused parameter _data in function hash - may indicate missing port
@@ -1269,41 +1274,40 @@ all_potion_mixes
    L  92 [UNUSED_ARG] Unused parameter _data in function reply - may indicate missing port
 
 📁 crates/geyserite-core/src/network/netty/local_session.rs
-   L 108 [PLACEHOLDER] Placeholder for EventLoopGroup
-   L 120 [PLACEHOLDER] Placeholder for DefaultThreadFactory
-   L 129 [PLACEHOLDER] Placeholder for ChannelFactory
-   L 138 [PLACEHOLDER] Placeholder for LocalChannelWithRemoteAddress
-   L 149 [PLACEHOLDER] Placeholder for Bootstrap
-   L 156 [PLACEHOLDER] Placeholder for ChannelOption
-   L 161 [PLACEHOLDER] Placeholder for Channel
-   L 167 [PLACEHOLDER] This is a placeholder that always returns None
-   L 173 [PLACEHOLDER] Placeholder for MinecraftChannelInitializer
-   L 185 [PLACEHOLDER] Placeholder for MinecraftProtocol
-   L 188 [PLACEHOLDER] Placeholder for Executor
-   L 191 [PLACEHOLDER] Placeholder for PreferredDirectByteBufAllocator
-   L 203 [PLACEHOLDER] Placeholder for ByteBufAllocator
-   L 212 [PLACEHOLDER] Placeholder for NettyHelper
-   L 113 [UNUSED_ARG] Unused parameter _factory in function new_default - may indicate missing port
-   L 117 [UNUSED_ARG] Unused parameter _quiet_period_ms in function shutdown_gracefully - may indicate missing port
-   L 117 [UNUSED_ARG] Unused parameter _timeout_ms in function shutdown_gracefully - may indicate missing port
-   L 124 [UNUSED_ARG] Unused parameter _name in function new - may indicate missing port
-   L 124 [UNUSED_ARG] Unused parameter _daemon in function new - may indicate missing port
-   L 153 [UNUSED_ARG] Unused parameter _option in function set_option - may indicate missing port
-   L 153 [UNUSED_ARG] Unused parameter _value in function set_option - may indicate missing port
-   L 177 [UNUSED_ARG] Unused parameter _init_fn in function new - may indicate missing port
-   L 177 [UNUSED_ARG] Unused parameter _client in function new - may indicate missing port
-   L 200 [UNUSED_ARG] Unused parameter _allocator in function update_allocator - may indicate missing port
-   L 216 [UNUSED_ARG] Unused parameter _channel in function initialize_haproxy_support - may indicate missing port
-
-📁 crates/geyserite-core/src/network/netty/proxy/proxy_server_handler.rs
-   L  23 [UNUSED_ARG] Unused parameter _msg in function channel_read - may indicate missing port
+   L   6 [PLACEHOLDER] Note: This module contains Netty placeholders that mirror Java's API.
+   L   8 [PLACEHOLDER] These placeholders exist for API compatibility during the port.
+   L 114 [PLACEHOLDER] Placeholder for EventLoopGroup
+   L 126 [PLACEHOLDER] Placeholder for DefaultThreadFactory
+   L 135 [PLACEHOLDER] Placeholder for ChannelFactory
+   L 144 [PLACEHOLDER] Placeholder for LocalChannelWithRemoteAddress
+   L 155 [PLACEHOLDER] Placeholder for Bootstrap
+   L 162 [PLACEHOLDER] Placeholder for ChannelOption
+   L 167 [PLACEHOLDER] Placeholder for Channel
+   L 173 [PLACEHOLDER] This is a placeholder that always returns None
+   L 179 [PLACEHOLDER] Placeholder for MinecraftChannelInitializer
+   L 191 [PLACEHOLDER] Placeholder for MinecraftProtocol
+   L 194 [PLACEHOLDER] Placeholder for Executor
+   L 197 [PLACEHOLDER] Placeholder for PreferredDirectByteBufAllocator
+   L 209 [PLACEHOLDER] Placeholder for ByteBufAllocator
+   L 218 [PLACEHOLDER] Placeholder for NettyHelper
+   L 119 [UNUSED_ARG] Unused parameter _factory in function new_default - may indicate missing port
+   L 123 [UNUSED_ARG] Unused parameter _quiet_period_ms in function shutdown_gracefully - may indicate missing port
+   L 123 [UNUSED_ARG] Unused parameter _timeout_ms in function shutdown_gracefully - may indicate missing port
+   L 130 [UNUSED_ARG] Unused parameter _name in function new - may indicate missing port
+   L 130 [UNUSED_ARG] Unused parameter _daemon in function new - may indicate missing port
+   L 159 [UNUSED_ARG] Unused parameter _option in function set_option - may indicate missing port
+   L 159 [UNUSED_ARG] Unused parameter _value in function set_option - may indicate missing port
+   L 183 [UNUSED_ARG] Unused parameter _init_fn in function new - may indicate missing port
+   L 183 [UNUSED_ARG] Unused parameter _client in function new - may indicate missing port
+   L 206 [UNUSED_ARG] Unused parameter _allocator in function update_allocator - may indicate missing port
+   L 222 [UNUSED_ARG] Unused parameter _channel in function initialize_haproxy_support - may indicate missing port
 
 📁 crates/geyserite-core/src/network/server.rs
    L 186 [UNUSED_ARG] Unused parameter _channel in function on_query - may indicate missing port
    L 186 [UNUSED_ARG] Unused parameter _address in function on_query - may indicate missing port
 
 📁 crates/geyserite-core/src/pack/url/geyser_url_pack_codec.rs
-   L 110 [UNUSED_ARG] Unused parameter _holder in function test_for_changes - may indicate missing port
+   L 112 [UNUSED_ARG] Unused parameter _holder in function test_for_changes - may indicate missing port
 
 📁 crates/geyserite-core/src/ping/legacy_ping_passthrough.rs
    L 228 [UNUSED_ARG] Unused parameter _address in function get_ping_information - may indicate missing port
@@ -1336,7 +1340,7 @@ all_potion_mixes
    L  20 [UNUSED_ARG] Unused parameter _input in function load - may indicate missing port
 
 📁 crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs
-   L 767 [UNUSED_ARG] Unused parameter _node in function read_item_mapping_entry - may indicate missing port
+   L 769 [UNUSED_ARG] Unused parameter _node in function read_item_mapping_entry - may indicate missing port
 
 📁 crates/geyserite-core/src/registry/populator/block.rs
    L 283 [PLACEHOLDER] For now, use "air" as placeholder for blocks without explicit mapping
@@ -1356,12 +1360,6 @@ all_potion_mixes
    L  23 [PLACEHOLDER] Placeholder for BlockDefinition from CloudburstMC/Protocol
    L  31 [PLACEHOLDER] Placeholder for CustomItemOptions
    L  38 [PLACEHOLDER] Placeholder for Item type
-
-📁 crates/geyserite-core/src/registry/type/item_mappings.rs
-   L  49 [PLACEHOLDER] Using String identifier as placeholder
-   L 107 [UNUSED_ARG] Unused parameter _item_stack in function get_mapping_from_stack - may indicate missing port
-   L 113 [UNUSED_ARG] Unused parameter _item_stack in function get_mapping_from_java_stack - may indicate missing port
-   L 148 [UNUSED_ARG] Unused parameter _data in function get_mapping_from_item_data - may indicate missing port
 
 📁 crates/geyserite-core/src/scoreboard/display/score/belowname_display_score.rs
    L  50 [UNUSED_ARG] Unused parameter _objective in function update - may indicate missing port
@@ -1393,7 +1391,7 @@ all_potion_mixes
    L   6 [PLACEHOLDER] A temporary cache for lodestone information.
 
 📁 crates/geyserite-core/src/session/cache/registry/java_registries.rs
-   L   9 [PLACEHOLDER] Placeholder for various registry types
+   L   9 [PLACEHOLDER] Placeholder type aliases for various Java registry entry types.
 
 📁 crates/geyserite-core/src/session/cache/registry/registry_entry_context.rs
    L  68 [PLACEHOLDER] For now, return a placeholder
@@ -1421,18 +1419,11 @@ all_potion_mixes
    L6383 [UNUSED_ARG] Unused parameter _reason in function disconnect - may indicate missing port
 
 📁 crates/geyserite-core/src/session/session_disconnect_listener.rs
-   L   9 [PLACEHOLDER] Placeholder types (not exported)
-   L  30 [PLACEHOLDER] Placeholder for Component types
-   L  76 [UNUSED_ARG] Unused parameter _event in function on_session_disconnect - may indicate missing port
-   L  88 [UNUSED_ARG] Unused parameter _component in function convert_message - may indicate missing port
-   L  88 [UNUSED_ARG] Unused parameter _locale in function convert_message - may indicate missing port
-
-📁 crates/geyserite-core/src/skin/fake_head_provider.rs
-   L  11 [UNUSED_ARG] Unused parameter _texture in function create_fake_head - may indicate missing port
-   L  11 [UNUSED_ARG] Unused parameter _x in function create_fake_head - may indicate missing port
-   L  11 [UNUSED_ARG] Unused parameter _y in function create_fake_head - may indicate missing port
-   L  11 [UNUSED_ARG] Unused parameter _z in function create_fake_head - may indicate missing port
-   L  23 [UNUSED_ARG] Unused parameter _entity_id in function remove_fake_head - may indicate missing port
+   L   9 [PLACEHOLDER] Placeholder types for session disconnect handling.
+   L  35 [PLACEHOLDER] Placeholder for Component types
+   L  81 [UNUSED_ARG] Unused parameter _event in function on_session_disconnect - may indicate missing port
+   L  95 [UNUSED_ARG] Unused parameter _component in function convert_message - may indicate missing port
+   L  95 [UNUSED_ARG] Unused parameter _locale in function convert_message - may indicate missing port
 
 📁 crates/geyserite-core/src/skin/manager.rs
    L 322 [UNUSED_ARG] Unused parameter _session in function get_bedrock_skin_info - may indicate missing port
@@ -1446,15 +1437,15 @@ all_potion_mixes
 
 📁 crates/geyserite-core/src/text/chat_decoration.rs
    L 145 [PLACEHOLDER] Placeholder for ChatType
-   L 156 [PLACEHOLDER] Placeholder for RegistryEntryContext
-   L 165 [PLACEHOLDER] Placeholder for NbtMap
-   L 182 [PLACEHOLDER] Placeholder for NbtValue
-   L 191 [PLACEHOLDER] Placeholder for Style
-   L 195 [PLACEHOLDER] Placeholder for MessageTranslator
-   L 169 [UNUSED_ARG] Unused parameter _key in function get_compound - may indicate missing port
-   L 173 [UNUSED_ARG] Unused parameter _key in function get_string - may indicate missing port
-   L 177 [UNUSED_ARG] Unused parameter _key in function get_list - may indicate missing port
-   L 199 [UNUSED_ARG] Unused parameter _tag in function get_style_from_nbt_map - may indicate missing port
+   L 161 [PLACEHOLDER] Placeholder for RegistryEntryContext
+   L 170 [PLACEHOLDER] Placeholder for NbtMap
+   L 187 [PLACEHOLDER] Placeholder for NbtValue
+   L 196 [PLACEHOLDER] Placeholder for Style
+   L 200 [PLACEHOLDER] Placeholder for MessageTranslator
+   L 174 [UNUSED_ARG] Unused parameter _key in function get_compound - may indicate missing port
+   L 178 [UNUSED_ARG] Unused parameter _key in function get_string - may indicate missing port
+   L 182 [UNUSED_ARG] Unused parameter _key in function get_list - may indicate missing port
+   L 204 [UNUSED_ARG] Unused parameter _tag in function get_style_from_nbt_map - may indicate missing port
 
 📁 crates/geyserite-core/src/text/geyser_locale.rs
    L 198 [PLACEHOLDER] Replace placeholders
@@ -1731,7 +1722,7 @@ all_potion_mixes
    L 249 [SKIP      ] Use this to maintain correct packet ID ordering when skipping
 
 📁 crates/geyserite-standalone/src/geyser_standalone_logger.rs
-   L  91 [UNUSED_ARG] Unused parameter _permission in function has_permission - may indicate missing port
+   L  93 [UNUSED_ARG] Unused parameter _permission in function has_permission - may indicate missing port
 
 ================================================================================
 🟢 LOW SEVERITY (2 items)

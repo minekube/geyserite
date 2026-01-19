@@ -111,6 +111,16 @@ impl Cape {
     pub fn failed(&self) -> bool {
         self.failed
     }
+
+    /// Create an empty cape (no cape)
+    pub fn empty() -> Self {
+        Self {
+            texture_url: String::new(),
+            cape_id: String::new(),
+            cape_data: Vec::new(),
+            failed: true, // Mark as failed since there's no cape
+        }
+    }
 }
 
 /// Represents skin geometry
@@ -161,6 +171,34 @@ impl SkinGeometry {
                 "{{\"geometry\" :{{\"default\" :\"geometry.humanoid.custom{}\"}}}}",
                 suffix
             ),
+            geometry_data: String::new(),
+        }
+    }
+
+    /// Default geometry (wide/Steve model)
+    pub fn default_geometry() -> Self {
+        Self::wide()
+    }
+
+    /// Geometry for wearing a custom skull (wide model)
+    ///
+    /// Uses geometry.humanoid.wearingCustomSkull which has the head
+    /// rendered as a separate attachment point.
+    pub fn wearing_custom_skull() -> Self {
+        Self {
+            geometry_name: "{\"geometry\" :{\"default\" :\"geometry.humanoid.wearingCustomSkull\"}}".to_string(),
+            // The geometry data would normally be loaded from resources
+            // For now, we use empty data which means the client uses default
+            geometry_data: String::new(),
+        }
+    }
+
+    /// Geometry for wearing a custom skull (slim model)
+    ///
+    /// Uses geometry.humanoid.wearingCustomSkullSlim for players with slim arms.
+    pub fn wearing_custom_skull_slim() -> Self {
+        Self {
+            geometry_name: "{\"geometry\" :{\"default\" :\"geometry.humanoid.wearingCustomSkullSlim\"}}".to_string(),
             geometry_data: String::new(),
         }
     }

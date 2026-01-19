@@ -21,7 +21,7 @@ pub mod types;
 pub mod uploader;
 
 pub use cape::ApiCape;
-pub use fake_head_provider::{FakeHeadEntity, FakeHeadProvider};
+pub use fake_head_provider::{fake_head_provider, FakeHeadEntity, FakeHeadProvider};
 pub use types::{Cape, Skin, SkinData, SkinGeometry, SkinAndCape, GameProfileData};
 pub use provider::SkinProvider;
 pub use manager::SkinManager;

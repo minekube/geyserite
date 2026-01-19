@@ -3,82 +3,202 @@
 //! Ported from: org/geysermc/geyser/inventory/click/ClickPlan.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/click/ClickPlan.java
 
-use crate::inventory::GeyserItemStack;
-use crate::inventory::SlotType;
+use std::collections::{HashMap, HashSet};
+
+use crate::inventory::{can_stack, GeyserItemStack, Inventory, SlotType};
+use crate::session::GeyserSession;
+use crate::translator::inventory::base::InventoryTranslator;
 
 /// Plan for executing a series of inventory click actions
-pub struct ClickPlan<GetSlotType, GetHotbarOffset, GetItem>
-where
-    GetSlotType: Fn(i32) -> SlotType,
-    GetHotbarOffset: Fn(i32) -> i32,
-    GetItem: Fn(i32) -> GeyserItemStack,
-{
-    actions: Vec<(Click, i32)>,
-    cursor: GeyserItemStack,
-    grid_size: i32,
-    get_slot_type: GetSlotType,
-    get_hotbar_offset: GetHotbarOffset,
-    get_item: GetItem,
-    desired_bundle_slot: Option<usize>,
+///
+/// This simulates inventory operations before sending them to the Java server,
+/// allowing complex operations like transferring items between slots to be
+/// broken down into individual click actions.
+pub struct ClickPlan<'a> {
+    /// Planned click actions
+    actions: Vec<ClickAction>,
+    /// Simulated items (slot -> item) for tracking changes during planning
+    simulated_items: HashMap<i32, GeyserItemStack>,
+    /// Simulated cursor state
+    simulated_cursor: GeyserItemStack,
+    /// Desired bundle slot for bundle operations
+    desired_bundle_slot: i32,
+    /// Whether execution has begun (no more actions can be added)
     execution_began: bool,
+
+    /// Reference to the session
+    session: &'a GeyserSession,
+    /// The inventory translator (for slot type lookups)
+    translator: &'a dyn InventoryTranslator,
+    /// The inventory being operated on
+    inventory: &'a Inventory,
+    /// Grid size for crafting operations (-1 if not crafting)
+    grid_size: i32,
 }
 
-impl<GetSlotType, GetHotbarOffset, GetItem> ClickPlan<GetSlotType, GetHotbarOffset, GetItem>
-where
-    GetSlotType: Fn(i32) -> SlotType,
-    GetHotbarOffset: Fn(i32) -> i32,
-    GetItem: Fn(i32) -> GeyserItemStack,
-{
+impl<'a> ClickPlan<'a> {
+    /// Create a new click plan for the given session and inventory
     pub fn new(
-        cursor: GeyserItemStack,
-        grid_size: i32,
-        get_slot_type: GetSlotType,
-        get_hotbar_offset: GetHotbarOffset,
-        get_item: GetItem,
+        session: &'a GeyserSession,
+        translator: &'a dyn InventoryTranslator,
+        inventory: &'a Inventory,
     ) -> Self {
+        let cursor = session.player_inventory().read().cursor().copy();
+        let grid_size = translator.grid_size();
+
         Self {
             actions: Vec::new(),
-            cursor,
-            grid_size,
-            get_slot_type,
-            get_hotbar_offset,
-            get_item,
-            desired_bundle_slot: None,
+            simulated_items: HashMap::new(),
+            simulated_cursor: cursor,
+            desired_bundle_slot: 0,
             execution_began: false,
+            session,
+            translator,
+            inventory,
+            grid_size,
         }
     }
 
+    /// Reset the simulation state
+    fn reset_simulation(&mut self) {
+        self.simulated_items.clear();
+        self.simulated_cursor = self.session.player_inventory().read().cursor().copy();
+    }
+
+    /// Add a click action to the plan
     pub fn add(&mut self, click: Click, slot: i32) {
-        self.actions.push((click, slot));
+        self.add_with_force(click, slot, false);
     }
 
-    pub fn begin_execution(&mut self) {
+    /// Add a click action to the plan with force flag
+    pub fn add_with_force(&mut self, click: Click, slot: i32, force: bool) {
+        if self.execution_began {
+            panic!("ClickPlan already executed");
+        }
+
+        let slot = if click == Click::LeftOutside || click == Click::RightOutside {
+            Click::OUTSIDE_SLOT
+        } else {
+            slot
+        };
+
+        let action = ClickAction { click, slot, force };
+        self.actions.push(action.clone());
+
+        // Running the simulation here is important - contents are used in complex
+        // multi-stage tasks such as autocrafting
+        self.simulate_action(&action);
+    }
+
+    /// Execute the planned actions
+    ///
+    /// This sends the click packets to the Java server and updates the inventory state.
+    pub fn execute(&mut self, refresh: bool) {
         self.execution_began = true;
+
+        // Update geyser inventory after simulation to avoid net id desync
+        self.reset_simulation();
+
+        let mut needs_refresh = refresh;
+
+        for action in &self.actions.clone() {
+            if action.slot != Click::OUTSIDE_SLOT
+                && self.translator.get_slot_type(action.slot) != SlotType::Normal
+            {
+                // Needed with Paper 1.16.5
+                needs_refresh = true;
+            }
+
+            // Simulate the action
+            self.simulate_action(action);
+
+            // Send the click packet to the Java server
+            self.send_click_packet(action);
+        }
+
+        // Update the actual inventory state
+        {
+            let mut player_inv = self.session.player_inventory().write();
+            player_inv.set_cursor(self.simulated_cursor.copy());
+        }
+
+        // Note: Simulated slot updates would normally be applied to the inventory here.
+        // The Java server will send set slot packets that update our inventory state,
+        // so we don't need to proactively update here - we track changes in simulated_items
+        // for the click packet's changed_slots field.
+
+        if needs_refresh {
+            // Trigger inventory refresh
+            tracing::debug!("Inventory refresh needed after click plan execution");
+        }
     }
 
-    pub fn planned_clicks(&self) -> &[(Click, i32)] {
-        &self.actions
+    /// Execute for creative mode (doesn't send click packets, uses creative mode slots)
+    pub fn execute_for_creative_mode(&mut self) {
+        self.execution_began = true;
+
+        // Update geyser inventory after simulation
+        self.reset_simulation();
+
+        for action in &self.actions.clone() {
+            self.simulate_action(action);
+        }
+
+        // Update the actual inventory state
+        {
+            let mut player_inv = self.session.player_inventory().write();
+            player_inv.set_cursor(self.simulated_cursor.copy());
+        }
+
+        // Send creative mode slot packets for changed slots
+        for (slot, item) in &self.simulated_items {
+            self.send_creative_slot_packet(*slot, item);
+        }
     }
 
-    pub fn desired_bundle_slot(&self) -> Option<usize> {
-        self.desired_bundle_slot
+    /// Get the inventory being operated on
+    pub fn inventory(&self) -> &Inventory {
+        self.inventory
     }
 
-    pub fn set_desired_bundle_slot(&mut self, slot: usize) {
-        self.desired_bundle_slot = Some(slot);
+    /// Test if the item stacks with another item in the specified slot
+    ///
+    /// This checks the simulated inventory without copying.
+    pub fn can_stack(&self, slot: i32, item: &GeyserItemStack) -> bool {
+        let slot_item = self.simulated_items
+            .get(&slot)
+            .cloned()
+            .unwrap_or_else(|| self.inventory.get_item(slot as usize).clone());
+        can_stack(&slot_item, item)
     }
 
-    pub fn is_completed(&self) -> bool {
-        self.actions.is_empty()
+    /// Test if the specified slot is empty
+    ///
+    /// This checks the simulated inventory without copying.
+    pub fn is_empty(&self, slot: i32) -> bool {
+        self.simulated_items
+            .get(&slot)
+            .cloned()
+            .unwrap_or_else(|| self.inventory.get_item(slot as usize).clone())
+            .is_empty()
     }
 
-    pub fn size(&self) -> usize {
-        self.actions.len()
+    /// Get the item at a slot (from simulation or inventory)
+    pub fn get_item(&self, slot: i32) -> GeyserItemStack {
+        self.simulated_items
+            .get(&slot)
+            .cloned()
+            .unwrap_or_else(|| self.inventory.get_item(slot as usize).copy())
     }
 
-    /// Get the current cursor item
-    pub fn cursor(&self) -> &GeyserItemStack {
-        &self.cursor
+    /// Set the desired bundle slot for bundle operations
+    pub fn set_desired_bundle_slot(&mut self, slot: i32) {
+        self.desired_bundle_slot = slot;
+    }
+
+    /// Get the simulated cursor
+    pub fn get_cursor(&self) -> &GeyserItemStack {
+        &self.simulated_cursor
     }
 
     /// Get the grid size
@@ -86,37 +206,282 @@ where
         self.grid_size
     }
 
-    /// Get the slot type for a slot
-    pub fn slot_type(&self, slot: i32) -> SlotType {
-        (self.get_slot_type)(slot)
+    /// Get the affected slots from all planned actions
+    pub fn get_affected_slots(&self) -> HashSet<i32> {
+        let mut affected = HashSet::new();
+
+        for action in &self.actions {
+            if self.translator.get_slot_type(action.slot) != SlotType::Output
+                && action.slot != Click::OUTSIDE_SLOT
+            {
+                affected.insert(action.slot);
+
+                // For hotbar swaps, add the hotbar slot too
+                if let Some(hotbar_slot) = action.click.hotbar_slot() {
+                    affected.insert(self.inventory.offset_for_hotbar(hotbar_slot as usize) as i32);
+                }
+            }
+        }
+
+        affected
     }
 
-    /// Get the hotbar offset for a slot
-    pub fn hotbar_offset(&self, slot: i32) -> i32 {
-        (self.get_hotbar_offset)(slot)
+    /// Set an item in the simulated inventory
+    fn set_item(&mut self, slot: i32, item: GeyserItemStack) {
+        self.simulated_items.insert(slot, item);
     }
 
-    /// Get the item at a slot
-    pub fn item(&self, slot: i32) -> GeyserItemStack {
-        (self.get_item)(slot)
+    /// Set the simulated cursor
+    fn set_cursor(&mut self, item: GeyserItemStack) {
+        self.simulated_cursor = item;
+    }
+
+    /// Simulate a single click action
+    fn simulate_action(&mut self, action: &ClickAction) {
+        let cursor = self.simulated_cursor.clone();
+
+        // Handle outside clicks first
+        match action.click {
+            Click::LeftOutside => {
+                self.set_cursor(GeyserItemStack::EMPTY);
+                return;
+            }
+            Click::RightOutside => {
+                if !cursor.is_empty() {
+                    let mut new_cursor = cursor.copy();
+                    new_cursor.sub(1);
+                    self.set_cursor(new_cursor);
+                }
+                return;
+            }
+            _ => {}
+        }
+
+        let clicked = self.get_item(action.slot);
+        let slot_type = self.translator.get_slot_type(action.slot);
+
+        if slot_type == SlotType::Output {
+            // Output slot handling (crafting output)
+            match action.click {
+                Click::Left | Click::Right => {
+                    if cursor.is_empty() && !clicked.is_empty() {
+                        self.set_cursor(clicked.copy());
+                    } else if can_stack(&cursor, &clicked) {
+                        let mut new_cursor = cursor.copy();
+                        new_cursor.add(clicked.amount());
+                        self.set_cursor(new_cursor);
+                    }
+                    self.reduce_crafting_grid(false);
+                    self.set_item(action.slot, GeyserItemStack::EMPTY);
+                }
+                Click::LeftShift => {
+                    self.reduce_crafting_grid(true);
+                }
+                _ => {}
+            }
+        } else {
+            // Normal slot handling
+            match action.click {
+                Click::Left => {
+                    if !can_stack(&cursor, &clicked) {
+                        // Swap cursor with clicked
+                        self.set_cursor(clicked.copy());
+                        self.set_item(action.slot, cursor.copy());
+                    } else {
+                        // Stack items
+                        self.set_cursor(GeyserItemStack::EMPTY);
+                        let mut new_clicked = clicked.copy();
+                        new_clicked.add(cursor.amount());
+                        self.set_item(action.slot, new_clicked);
+                    }
+                }
+                Click::Right => {
+                    if cursor.is_empty() && !clicked.is_empty() {
+                        // Pick up half
+                        let half = clicked.amount() / 2; // smaller half
+                        let larger_half = clicked.amount() - half;
+                        self.set_cursor(clicked.copy_with_amount(larger_half));
+                        let mut new_clicked = clicked.copy();
+                        new_clicked.set_amount(half);
+                        self.set_item(action.slot, new_clicked);
+                    } else if !cursor.is_empty() && clicked.is_empty() {
+                        // Place one from cursor
+                        let mut new_cursor = cursor.copy();
+                        new_cursor.sub(1);
+                        self.set_cursor(new_cursor);
+                        self.set_item(action.slot, cursor.copy_with_amount(1));
+                    } else if can_stack(&cursor, &clicked) {
+                        // Add one to slot
+                        let mut new_cursor = cursor.copy();
+                        new_cursor.sub(1);
+                        self.set_cursor(new_cursor);
+                        let mut new_clicked = clicked.copy();
+                        new_clicked.add(1);
+                        self.set_item(action.slot, new_clicked);
+                    } else {
+                        // Can't stack, but both have items - swap (for bundles)
+                        self.set_cursor(clicked.copy());
+                        self.set_item(action.slot, cursor.copy());
+                    }
+                }
+                Click::SwapToHotbar1 => self.swap(action.slot, 0),
+                Click::SwapToHotbar2 => self.swap(action.slot, 1),
+                Click::SwapToHotbar3 => self.swap(action.slot, 2),
+                Click::SwapToHotbar4 => self.swap(action.slot, 3),
+                Click::SwapToHotbar5 => self.swap(action.slot, 4),
+                Click::SwapToHotbar6 => self.swap(action.slot, 5),
+                Click::SwapToHotbar7 => self.swap(action.slot, 6),
+                Click::SwapToHotbar8 => self.swap(action.slot, 7),
+                Click::SwapToHotbar9 => self.swap(action.slot, 8),
+                Click::LeftShift => {
+                    // Shift-click handling would go here
+                    // For now, simplified - actual implementation needs to find target slot
+                }
+                Click::DropOne => {
+                    if !clicked.is_empty() {
+                        let mut new_clicked = clicked.copy();
+                        new_clicked.sub(1);
+                        self.set_item(action.slot, new_clicked);
+                    }
+                }
+                Click::DropAll => {
+                    self.set_item(action.slot, GeyserItemStack::EMPTY);
+                }
+                // Bundle operations
+                Click::LeftBundle | Click::LeftBundleFromCursor | Click::RightBundle => {
+                    // Bundle handling simplified for now
+                    tracing::debug!("Bundle operation: {:?}", action.click);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Swap between two inventory slots without a cursor (hotbar swap)
+    fn swap(&mut self, source_slot: i32, hotbar_index: i32) {
+        let dest_slot = self.inventory.offset_for_hotbar(hotbar_index as usize) as i32;
+        let source_item = self.get_item(source_slot);
+        let dest_item = self.get_item(dest_slot);
+        self.set_item(source_slot, dest_item);
+        self.set_item(dest_slot, source_item);
+    }
+
+    /// Reduce items in the crafting grid after crafting
+    fn reduce_crafting_grid(&mut self, make_all: bool) {
+        if self.grid_size == -1 {
+            return;
+        }
+
+        let crafted = if !make_all {
+            1
+        } else {
+            // Find minimum amount in grid
+            let mut min = 0;
+            for i in 0..self.grid_size {
+                let item = self.get_item(i + 1);
+                if !item.is_empty() {
+                    if min == 0 {
+                        min = item.amount();
+                    }
+                    min = min.min(item.amount());
+                }
+            }
+            min
+        };
+
+        // Reduce each grid slot
+        for i in 0..self.grid_size {
+            let slot = i + 1;
+            let item = self.get_item(slot);
+            if !item.is_empty() {
+                let mut new_item = item.copy();
+                new_item.sub(crafted);
+                self.set_item(slot, new_item);
+            }
+        }
+    }
+
+    /// Send a click packet to the Java server
+    ///
+    /// TODO: Implement actual packet sending when protocol types are available.
+    /// Currently logs the action for debugging.
+    fn send_click_packet(&self, action: &ClickAction) {
+        let state_id = self.inventory.state_id();
+        let (action_type, button) = action.click.to_java_action();
+
+        // Build the changed slots map
+        let changed_slots_count = self.simulated_items.len();
+
+        // Get the clicked item description
+        let clicked_item = if action_type == JavaContainerActionType::DropItem
+            || action.slot == Click::OUTSIDE_SLOT
+        {
+            GeyserItemStack::EMPTY
+        } else {
+            self.get_item(action.slot)
+        };
+
+        tracing::debug!(
+            "Container click: window={}, state={}, slot={}, button={}, action={:?}, \
+             changed_slots={}, clicked_item_id={}",
+            self.inventory.java_id(),
+            state_id,
+            action.slot,
+            button,
+            action_type,
+            changed_slots_count,
+            clicked_item.java_id()
+        );
+
+        // TODO: Send ServerboundContainerClickPacket when protocol types exist
+        // The packet requires:
+        // - window_id: i32
+        // - state_id: i32
+        // - slot: i16
+        // - button: i8
+        // - action_type: ContainerActionType
+        // - changed_slots: Map<i16, HashedStack>
+        // - carried_item: HashedStack
+    }
+
+    /// Send a creative mode slot packet
+    ///
+    /// TODO: Implement actual packet sending when protocol types are available.
+    /// Currently logs the action for debugging.
+    fn send_creative_slot_packet(&self, slot: i32, item: &GeyserItemStack) {
+        tracing::debug!(
+            "Creative mode slot: slot={}, item_id={}, amount={}",
+            slot,
+            item.java_id(),
+            item.amount()
+        );
+
+        // TODO: Send ServerboundSetCreativeModeSlotPacket when protocol types exist
     }
 }
 
-/// A single click action in an inventory
+/// A single click action in the plan
 #[derive(Debug, Clone)]
 pub struct ClickAction {
+    pub click: Click,
     pub slot: i32,
-    pub action_type: ClickActionType,
+    pub force: bool,
 }
 
+/// Java container action type for inventory clicks
+///
+/// Ported from: org.geysermc.mcprotocollib.protocol.data.game.inventory.ContainerActionType
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ClickActionType {
-    LeftClick,
-    RightClick,
-    ShiftLeftClick,
-    ShiftRightClick,
-    DropOne,
-    DropAll,
+pub enum JavaContainerActionType {
+    ClickItem,
+    ShiftClickItem,
+    MoveToHotbarSlot,
+    DropItem,
+    CloneStack,
+    StartDrag,
+    EndDrag,
+    QuickMove,
+    DoubleClick,
 }
 
 /// Click type - represents different types of inventory click actions
@@ -147,11 +512,89 @@ pub enum Click {
 }
 
 impl Click {
+    /// Special slot value for clicks outside the inventory
     pub const OUTSIDE_SLOT: i32 = -999;
+
+    /// Get the hotbar slot index for hotbar swap clicks (0-8), or None for other clicks
+    pub fn hotbar_slot(&self) -> Option<i32> {
+        match self {
+            Click::SwapToHotbar1 => Some(0),
+            Click::SwapToHotbar2 => Some(1),
+            Click::SwapToHotbar3 => Some(2),
+            Click::SwapToHotbar4 => Some(3),
+            Click::SwapToHotbar5 => Some(4),
+            Click::SwapToHotbar6 => Some(5),
+            Click::SwapToHotbar7 => Some(6),
+            Click::SwapToHotbar8 => Some(7),
+            Click::SwapToHotbar9 => Some(8),
+            _ => None,
+        }
+    }
+
+    /// Get the container action type for this click
+    pub fn action_type(&self) -> JavaContainerActionType {
+        match self {
+            Click::Left | Click::LeftBundle | Click::LeftBundleFromCursor
+            | Click::Right | Click::RightBundle
+            | Click::LeftOutside | Click::RightOutside => JavaContainerActionType::ClickItem,
+            Click::LeftShift => JavaContainerActionType::ShiftClickItem,
+            Click::DropOne | Click::DropAll => JavaContainerActionType::DropItem,
+            Click::SwapToHotbar1 | Click::SwapToHotbar2 | Click::SwapToHotbar3
+            | Click::SwapToHotbar4 | Click::SwapToHotbar5 | Click::SwapToHotbar6
+            | Click::SwapToHotbar7 | Click::SwapToHotbar8 | Click::SwapToHotbar9 => {
+                JavaContainerActionType::MoveToHotbarSlot
+            }
+        }
+    }
+
+    /// Convert to Java protocol action types (action_type, button)
+    pub fn to_java_action(&self) -> (JavaContainerActionType, i32) {
+        match self {
+            Click::Left | Click::LeftBundle | Click::LeftBundleFromCursor | Click::LeftOutside => {
+                (JavaContainerActionType::ClickItem, 0) // Left click
+            }
+            Click::Right | Click::RightBundle | Click::RightOutside => {
+                (JavaContainerActionType::ClickItem, 1) // Right click
+            }
+            Click::LeftShift => {
+                (JavaContainerActionType::ShiftClickItem, 0) // Shift + left click
+            }
+            Click::DropOne => {
+                (JavaContainerActionType::DropItem, 0) // Drop one
+            }
+            Click::DropAll => {
+                (JavaContainerActionType::DropItem, 1) // Drop all
+            }
+            Click::SwapToHotbar1 => (JavaContainerActionType::MoveToHotbarSlot, 0),
+            Click::SwapToHotbar2 => (JavaContainerActionType::MoveToHotbarSlot, 1),
+            Click::SwapToHotbar3 => (JavaContainerActionType::MoveToHotbarSlot, 2),
+            Click::SwapToHotbar4 => (JavaContainerActionType::MoveToHotbarSlot, 3),
+            Click::SwapToHotbar5 => (JavaContainerActionType::MoveToHotbarSlot, 4),
+            Click::SwapToHotbar6 => (JavaContainerActionType::MoveToHotbarSlot, 5),
+            Click::SwapToHotbar7 => (JavaContainerActionType::MoveToHotbarSlot, 6),
+            Click::SwapToHotbar8 => (JavaContainerActionType::MoveToHotbarSlot, 7),
+            Click::SwapToHotbar9 => (JavaContainerActionType::MoveToHotbarSlot, 8),
+        }
+    }
 }
 
-/// Container action type
-/// TODO: Port from ContainerActionType.java
+/// Get the click for a hotbar swap
+pub fn get_click_for_hotbar_swap(hotbar_slot: i32) -> Option<Click> {
+    match hotbar_slot {
+        0 => Some(Click::SwapToHotbar1),
+        1 => Some(Click::SwapToHotbar2),
+        2 => Some(Click::SwapToHotbar3),
+        3 => Some(Click::SwapToHotbar4),
+        4 => Some(Click::SwapToHotbar5),
+        5 => Some(Click::SwapToHotbar6),
+        6 => Some(Click::SwapToHotbar7),
+        7 => Some(Click::SwapToHotbar8),
+        8 => Some(Click::SwapToHotbar9),
+        _ => None,
+    }
+}
+
+/// Container action type (for Java protocol)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ContainerActionType {
     Add,
@@ -163,7 +606,6 @@ pub enum ContainerActionType {
 }
 
 /// Container action
-/// TODO: Port from ContainerAction.java
 #[derive(Debug, Clone)]
 pub struct ContainerAction {
     pub action_type: ContainerActionType,
@@ -187,7 +629,10 @@ pub fn calculate_bundle_weight(_contents: &[GeyserItemStack]) -> crate::util::fr
 /// Get capacity for item stack
 ///
 /// Ported from: BundleInventoryTranslator.capacityForItemStack
-pub fn capacity_for_item_stack(_bundle_weight: &crate::util::fraction::Fraction, _item_stack: &GeyserItemStack) -> i32 {
+pub fn capacity_for_item_stack(
+    _bundle_weight: &crate::util::fraction::Fraction,
+    _item_stack: &GeyserItemStack,
+) -> i32 {
     // TODO: Implement actual capacity calculation
     64
 }

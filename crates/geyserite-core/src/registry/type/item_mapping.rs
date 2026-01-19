@@ -40,12 +40,31 @@ pub struct CustomItemOptions {
 #[derive(Debug, Clone)]
 pub struct Item {
     pub identifier: String,
+    /// Whether this item ignores damage values when mapping from Bedrock to Java
+    pub ignore_damage: bool,
 }
 
 impl Item {
     pub const AIR: Item = Item {
         identifier: String::new(),
+        ignore_damage: false,
     };
+
+    /// Create a new item
+    pub fn new(identifier: impl Into<String>) -> Self {
+        Self {
+            identifier: identifier.into(),
+            ignore_damage: false,
+        }
+    }
+
+    /// Create a new item that ignores damage values
+    pub fn new_ignore_damage(identifier: impl Into<String>) -> Self {
+        Self {
+            identifier: identifier.into(),
+            ignore_damage: true,
+        }
+    }
 }
 
 /// Mapping between a Java item and its Bedrock representation

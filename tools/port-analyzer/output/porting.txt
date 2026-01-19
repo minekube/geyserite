@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-19T11:32:28.126Z
+Generated: 2026-01-19T13:02:25.180Z
 
 SUMMARY:
 ----------------------------------------
@@ -61,11 +61,11 @@ Code-level markers indicating incomplete implementation:
    L  26 todo          Blocked on ItemRegistries::entries() method and full item mapping system
 
 📁 crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs
-   L 753 todo          MappingsReaderV1::read_item_mappings needs type conversion
-   L 768 todo          MappingsReaderV1::read_item_mapping_entry needs CustomItemData trait object
+   L 755 todo          MappingsReaderV1::read_item_mappings needs type conversion
+   L 770 todo          MappingsReaderV1::read_item_mapping_entry needs CustomItemData trait object
 
 📁 crates/geyserite-core/src/text/chat_decoration.rs
-   L 161 todo          Blocked on proper registry entry context from data registry system
+   L 166 todo          Blocked on proper registry entry context from data registry system
 
 📁 crates/geyserite-core/src/translator/item/custom_item_translator.rs
    L 172 todo          Blocked on proper ItemMapping integration with registry/type/item_mapping.rs

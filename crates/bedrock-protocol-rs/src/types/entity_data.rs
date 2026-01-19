@@ -348,32 +348,42 @@ pub mod entity_data_id {
     pub const EFFECT_AMBIENT: u32 = 9;
     /// Hurt ticks (Int)
     pub const HURT_TICKS: u32 = 11;
+    /// Carry block state (Int) - for enderman
+    pub const CARRY_BLOCK_STATE: u32 = 23;
     /// Scale (Float)
     pub const SCALE: u32 = 39;
-    /// Bounding box width (Float)
-    pub const BOUNDING_BOX_WIDTH: u32 = 54;
-    /// Bounding box height (Float)
-    pub const BOUNDING_BOX_HEIGHT: u32 = 55;
     /// Leash holder entity ID (Long)
     pub const LEASH_HOLDER_EID: u32 = 41;
     /// Mark variant (Int) - secondary variant, e.g. cat/horse patterns
     pub const MARK_VARIANT: u32 = 43;
-    /// Evoker spell color (Int)
-    pub const EVOKER_SPELL_COLOR: u32 = 76;
-    /// Secondary color (Byte) - used for shulker bullets, tropical fish
-    pub const COLOR_2: u32 = 81;
-    /// Nametag always show (Byte - boolean)
-    pub const NAMETAG_ALWAYS_SHOW: u32 = 80;
-    /// Ticking area radius (Int)
-    pub const TICKING_AREA_RADIUS: u32 = 62;
+    /// Bounding box width (Float)
+    pub const BOUNDING_BOX_WIDTH: u32 = 54;
+    /// Bounding box height (Float)
+    pub const BOUNDING_BOX_HEIGHT: u32 = 55;
+    /// Seat lock rider rotation (Byte as bool)
+    pub const SEAT_LOCK_RIDER_ROTATION: u32 = 57;
+    /// Seat lock rider rotation degrees (Float)
+    pub const SEAT_LOCK_RIDER_ROTATION_DEGREES: u32 = 58;
+    /// Fuse length (Int) - for TNT (note: same ID as SEAT_LOCK_RIDER_ROTATION_DEGREES, context-dependent)
+    pub const FUSE_LENGTH: u32 = 58;
     /// Max strength (Int) - for llama spit
     pub const MAX_STRENGTH: u32 = 60;
     /// Strength (Int) - for llama spit, trading villager
     pub const STRENGTH: u32 = 61;
+    /// Ticking area radius (Int)
+    pub const TICKING_AREA_RADIUS: u32 = 62;
     /// Trade tier (Int) - for villagers
     pub const TRADE_TIER: u32 = 68;
     /// Max trade tier (Int) - for villagers
     pub const MAX_TRADE_TIER: u32 = 69;
+    /// Controlling rider seat index (Byte)
+    pub const CONTROLLING_RIDER_SEAT_INDEX: u32 = 73;
+    /// Evoker spell color (Int)
+    pub const EVOKER_SPELL_COLOR: u32 = 76;
+    /// Nametag always show (Byte - boolean)
+    pub const NAMETAG_ALWAYS_SHOW: u32 = 80;
+    /// Secondary color (Byte) - used for shulker bullets, tropical fish
+    pub const COLOR_2: u32 = 81;
     /// Trade experience (Int) - for villagers
     pub const TRADE_EXPERIENCE: u32 = 102;
     /// Skin ID (Int) - for player skins
@@ -386,10 +396,10 @@ pub mod entity_data_id {
     pub const NEARBY_CURED_TRADE_DISCOUNT: u32 = 112;
     /// Nearby cured discount time stamp (Int)
     pub const NEARBY_CURED_TRADE_DISCOUNT_TIME_STAMP: u32 = 113;
-    /// Fuse length (Int) - for TNT
-    pub const FUSE_LENGTH: u32 = 58;
-    /// Carry block state (Int) - for enderman
-    pub const CARRY_BLOCK_STATE: u32 = 23;
+    /// Seat third person camera radius (Float) - added in v800
+    pub const SEAT_THIRD_PERSON_CAMERA_RADIUS: u32 = 134;
+    /// Seat camera relax distance smoothing (Float) - added in v800
+    pub const SEAT_CAMERA_RELAX_DISTANCE_SMOOTHING: u32 = 135;
 }
 
 /// Entity data map - stores entity metadata
