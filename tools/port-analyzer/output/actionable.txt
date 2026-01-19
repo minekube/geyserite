@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-19T10:56:23.986Z
+Generated: 2026-01-19T11:20:06.454Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
@@ -118,7 +118,7 @@ BY SEVERITY:
    L 213 [TODO      ] TODO: Blocked on async command execution infrastructure
 
 📁 crates/geyserite-core/src/command/defaults/dump_command.rs
-   L  35 [TODO      ] TODO: Implement dump collection
+   L  53 [TODO      ] TODO: Implement dump collection
 
 📁 crates/geyserite-core/src/command/defaults/extensions.rs
    L  50 [TODO      ] TODO: Pagination
@@ -171,7 +171,7 @@ BY SEVERITY:
    L  79 [TODO      ] TODO: implement description handling
 
 📁 crates/geyserite-core/src/entity/vehicle/boat_vehicle_component.rs
-   L 282 [TODO      ] TODO: Calculate targetY from water level and check for collisions
+   L 278 [TODO      ] TODO: Calculate targetY from water level and check for collisions
    L 406 [TODO      ] TODO: Check if lily pad and skip
    L 407 [TODO      ] TODO: Check collision intersection
 
@@ -414,9 +414,9 @@ all_potion_mixes.insert(*version, potion_mixes);
 all_potion_mixes
 
 📁 crates/geyserite-core/src/registry/loader/resource_pack_loader.rs
-   L  75 [TODO      ] Add custom skull pack (TODO: SkullResourcePackManager not yet implemented)
-   L 214 [TODO      ] TODO: URL packs require async download support
-   L 215 [INCOMPLETE] For now, just log that the feature is not yet implemented
+   L  76 [TODO      ] Add custom skull pack (TODO: SkullResourcePackManager not yet implemented)
+   L 215 [TODO      ] TODO: URL packs require async download support
+   L 216 [INCOMPLETE] For now, just log that the feature is not yet implemented
 
 📁 crates/geyserite-core/src/registry/loader/sound_events_registry_loader.rs
    L  21 [TODO      ] TODO: Load sound mappings from sound_events.json resource
@@ -973,8 +973,8 @@ all_potion_mixes
    L  51 [PLACEHOLDER] Issue: people commonly checking placeholders
 
 📁 crates/geyserite-core/src/command/defaults/dump_command.rs
-   L  34 [UNUSED_ARG] Unused parameter _source in function execute - may indicate missing port
-   L  34 [UNUSED_ARG] Unused parameter _args in function execute - may indicate missing port
+   L  52 [UNUSED_ARG] Unused parameter _source in function execute - may indicate missing port
+   L  52 [UNUSED_ARG] Unused parameter _args in function execute - may indicate missing port
 
 📁 crates/geyserite-core/src/command/defaults/extensions.rs
    L  47 [UNUSED_ARG] Unused parameter _args in function execute - may indicate missing port
@@ -1330,7 +1330,7 @@ all_potion_mixes
    L  58 [UNUSED_ARG] Unused parameter _input in function load - may indicate missing port
 
 📁 crates/geyserite-core/src/registry/loader/resource_pack_loader.rs
-   L 197 [UNUSED_ARG] Unused parameter _event in function load_remote_packs - may indicate missing port
+   L 198 [UNUSED_ARG] Unused parameter _event in function load_remote_packs - may indicate missing port
 
 📁 crates/geyserite-core/src/registry/loader/sound_events_registry_loader.rs
    L  20 [UNUSED_ARG] Unused parameter _input in function load - may indicate missing port

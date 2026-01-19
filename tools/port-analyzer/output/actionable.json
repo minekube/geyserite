@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-19T10:56:23.989Z",
+  "generated": "2026-01-19T11:20:06.456Z",
   "stats": {
     "total": 919,
     "todos": 209,
@@ -2838,7 +2838,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/vehicle/boat_vehicle_component.rs",
-      "line": 282,
+      "line": 278,
       "type": "line",
       "content": "TODO: Calculate targetY from water level and check for collisions",
       "category": "todo",
@@ -6102,7 +6102,7 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/loader/resource_pack_loader.rs",
-      "line": 75,
+      "line": 76,
       "type": "line",
       "content": "Add custom skull pack (TODO: SkullResourcePackManager not yet implemented)",
       "category": "todo",
@@ -6110,7 +6110,7 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/loader/resource_pack_loader.rs",
-      "line": 214,
+      "line": 215,
       "type": "line",
       "content": "TODO: URL packs require async download support",
       "category": "todo",
@@ -6118,7 +6118,7 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/loader/resource_pack_loader.rs",
-      "line": 215,
+      "line": 216,
       "type": "line",
       "content": "For now, just log that the feature is not yet implemented",
       "category": "incomplete",
@@ -6126,7 +6126,7 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/loader/resource_pack_loader.rs",
-      "line": 197,
+      "line": 198,
       "type": "line",
       "content": "Unused parameter _event in function load_remote_packs - may indicate missing port",
       "category": "underscore_arg",
@@ -6382,7 +6382,7 @@
     },
     {
       "file": "crates/geyserite-core/src/command/defaults/dump_command.rs",
-      "line": 35,
+      "line": 53,
       "type": "line",
       "content": "TODO: Implement dump collection",
       "category": "todo",
@@ -6390,7 +6390,7 @@
     },
     {
       "file": "crates/geyserite-core/src/command/defaults/dump_command.rs",
-      "line": 34,
+      "line": 52,
       "type": "line",
       "content": "Unused parameter _source in function execute - may indicate missing port",
       "category": "underscore_arg",
@@ -6398,7 +6398,7 @@
     },
     {
       "file": "crates/geyserite-core/src/command/defaults/dump_command.rs",
-      "line": 34,
+      "line": 52,
       "type": "line",
       "content": "Unused parameter _args in function execute - may indicate missing port",
       "category": "underscore_arg",

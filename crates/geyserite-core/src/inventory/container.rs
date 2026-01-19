@@ -355,16 +355,21 @@ impl BeaconContainer {
 }
 
 /// Merchant/Villager container
+///
+/// Ported from: org/geysermc/geyser/inventory/MerchantContainer.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/MerchantContainer.java
 pub struct MerchantContainer {
     container: Container,
-    /// Trade list
+    /// The villager entity ID (for updating metadata)
+    villager_entity_id: Option<i64>,
+    /// Trade list (from VillagerTrade in Java)
     trades: Vec<MerchantTrade>,
     /// Currently selected trade index
     selected_trade: i32,
     /// Villager level
     villager_level: i32,
-    /// Experience
-    experience: i32,
+    /// Total trade experience accumulated
+    trade_experience: i32,
     /// Whether it's a regular villager
     is_regular_villager: bool,
 }
@@ -386,10 +391,11 @@ impl MerchantContainer {
     pub fn new(java_id: i32, title: String) -> Self {
         Self {
             container: Container::new(java_id, 3, ContainerType::Merchant, title),
+            villager_entity_id: None,
             trades: Vec::new(),
             selected_trade: -1,
             villager_level: 1,
-            experience: 0,
+            trade_experience: 0,
             is_regular_villager: true,
         }
     }
@@ -400,6 +406,14 @@ impl MerchantContainer {
 
     pub fn container_mut(&mut self) -> &mut Container {
         &mut self.container
+    }
+
+    pub fn villager_entity_id(&self) -> Option<i64> {
+        self.villager_entity_id
+    }
+
+    pub fn set_villager_entity_id(&mut self, id: Option<i64>) {
+        self.villager_entity_id = id;
     }
 
     pub fn trades(&self) -> &[MerchantTrade] {
@@ -426,12 +440,12 @@ impl MerchantContainer {
         self.villager_level = level;
     }
 
-    pub fn experience(&self) -> i32 {
-        self.experience
+    pub fn trade_experience(&self) -> i32 {
+        self.trade_experience
     }
 
-    pub fn set_experience(&mut self, xp: i32) {
-        self.experience = xp;
+    pub fn set_trade_experience(&mut self, xp: i32) {
+        self.trade_experience = xp;
     }
 
     pub fn is_regular_villager(&self) -> bool {
@@ -440,6 +454,19 @@ impl MerchantContainer {
 
     pub fn set_is_regular_villager(&mut self, is: bool) {
         self.is_regular_villager = is;
+    }
+
+    /// Called when a trade is selected, updates the output item and experience
+    ///
+    /// Ported from Java's MerchantContainer.onTradeSelected()
+    pub fn on_trade_selected(&mut self, slot: usize) {
+        if slot < self.trades.len() {
+            let trade = &self.trades[slot];
+            // Update the output slot (slot 2) with the trade result
+            self.container.inventory.set_item(2, trade.output.clone());
+            // Accumulate trade experience
+            self.trade_experience += trade.xp;
+        }
     }
 }
 
