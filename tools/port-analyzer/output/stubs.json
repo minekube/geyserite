@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-18T22:09:58.386Z",
+  "generated": "2026-01-18T22:23:42.689Z",
   "stats": {
     "total": 380,
     "emptyBodies": 0,
@@ -2155,7 +2155,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/base.rs",
-      "line": 1045,
+      "line": 1069,
       "name": "is_living_entity",
       "signature": "fn is_living_entity(&self) -> bool",
       "stubType": "default_return",
@@ -2164,7 +2164,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/base.rs",
-      "line": 1052,
+      "line": 1076,
       "name": "health",
       "signature": "fn health(&self) -> f32",
       "stubType": "default_return",
@@ -2173,7 +2173,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/base.rs",
-      "line": 1059,
+      "line": 1083,
       "name": "max_health",
       "signature": "fn max_health(&self) -> f32",
       "stubType": "default_return",
@@ -2182,7 +2182,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/base.rs",
-      "line": 1076,
+      "line": 1100,
       "name": "is_tickable",
       "signature": "fn is_tickable(&self) -> bool",
       "stubType": "default_return",

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-18T22:09:58.380Z",
+  "generated": "2026-01-18T22:23:42.683Z",
   "stats": {
     "total": 1000,
     "todos": 229,
@@ -3294,7 +3294,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/base.rs",
-      "line": 1026,
+      "line": 1050,
       "type": "line",
       "content": "Unused parameter _session in function update_armor - may indicate missing port",
       "category": "underscore_arg",
@@ -3302,7 +3302,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/base.rs",
-      "line": 1033,
+      "line": 1057,
       "type": "line",
       "content": "Unused parameter _session in function update_main_hand - may indicate missing port",
       "category": "underscore_arg",
@@ -3310,7 +3310,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/base.rs",
-      "line": 1040,
+      "line": 1064,
       "type": "line",
       "content": "Unused parameter _session in function update_off_hand - may indicate missing port",
       "category": "underscore_arg",
@@ -3318,7 +3318,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/base.rs",
-      "line": 1066,
+      "line": 1090,
       "type": "line",
       "content": "Unused parameter _max_health in function set_max_health - may indicate missing port",
       "category": "underscore_arg",
@@ -3326,7 +3326,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/base.rs",
-      "line": 1085,
+      "line": 1109,
       "type": "line",
       "content": "Unused parameter _session in function draw_tick - may indicate missing port",
       "category": "underscore_arg",
@@ -3334,7 +3334,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/base.rs",
-      "line": 1092,
+      "line": 1116,
       "type": "line",
       "content": "Unused parameter _session in function tick - may indicate missing port",
       "category": "underscore_arg",

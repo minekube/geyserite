@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-18T22:09:58.382Z",
+  "generated": "2026-01-18T22:23:42.685Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 36,
@@ -9,8 +9,8 @@
     "javaTranslators": 151,
     "portedTranslators": 151,
     "missingTranslators": 0,
-    "javaFilesTotal": 633,
-    "javaFilesPorted": 633,
+    "javaFilesTotal": 634,
+    "javaFilesPorted": 634,
     "javaFilesMissing": 0
   },
   "missingHeaders": [],
@@ -2683,6 +2683,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/entity/EntityMetadataTranslator.java",
       "rustFile": "metadata",
       "rustPath": "crates/geyserite-core/src/translator/entity/metadata.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "EntitySpawnContext",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/spawn/EntitySpawnContext.java",
+      "rustFile": "mod",
+      "rustPath": "crates/geyserite-core/src/entity/spawn/mod.rs",
       "ported": true
     },
     {

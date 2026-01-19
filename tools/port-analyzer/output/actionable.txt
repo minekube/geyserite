@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-18T22:09:58.377Z
+Generated: 2026-01-18T22:23:42.681Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
@@ -1071,12 +1071,12 @@ all_potion_mixes
    L 473 [UNUSED_ARG] Unused parameter _session in function move_absolute - may indicate missing port
 
 📁 crates/geyserite-core/src/entity/base.rs
-   L1026 [UNUSED_ARG] Unused parameter _session in function update_armor - may indicate missing port
-   L1033 [UNUSED_ARG] Unused parameter _session in function update_main_hand - may indicate missing port
-   L1040 [UNUSED_ARG] Unused parameter _session in function update_off_hand - may indicate missing port
-   L1066 [UNUSED_ARG] Unused parameter _max_health in function set_max_health - may indicate missing port
-   L1085 [UNUSED_ARG] Unused parameter _session in function draw_tick - may indicate missing port
-   L1092 [UNUSED_ARG] Unused parameter _session in function tick - may indicate missing port
+   L1050 [UNUSED_ARG] Unused parameter _session in function update_armor - may indicate missing port
+   L1057 [UNUSED_ARG] Unused parameter _session in function update_main_hand - may indicate missing port
+   L1064 [UNUSED_ARG] Unused parameter _session in function update_off_hand - may indicate missing port
+   L1090 [UNUSED_ARG] Unused parameter _max_health in function set_max_health - may indicate missing port
+   L1109 [UNUSED_ARG] Unused parameter _session in function draw_tick - may indicate missing port
+   L1116 [UNUSED_ARG] Unused parameter _session in function tick - may indicate missing port
 
 📁 crates/geyserite-core/src/entity/enderman.rs
    L  56 [UNUSED_ARG] Unused parameter _screaming in function set_screaming - may indicate missing port

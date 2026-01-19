@@ -1,7 +1,7 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-18T22:09:58.386Z
+Generated: 2026-01-18T22:23:42.688Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
@@ -153,10 +153,10 @@ BY SEVERITY:
    L 263 fn can_be_leashed() → RETURNS false
 
 📁 crates/geyserite-core/src/entity/base.rs
-   L1045 fn is_living_entity() → RETURNS false
-   L1052 fn health() → RETURNS 0.0
-   L1059 fn max_health() → RETURNS 0.0
-   L1076 fn is_tickable() → RETURNS false
+   L1069 fn is_living_entity() → RETURNS false
+   L1076 fn health() → RETURNS 0.0
+   L1083 fn max_health() → RETURNS 0.0
+   L1100 fn is_tickable() → RETURNS false
 
 📁 crates/geyserite-core/src/entity/ender_dragon.rs
    L 158 fn can_be_leashed() → RETURNS false
