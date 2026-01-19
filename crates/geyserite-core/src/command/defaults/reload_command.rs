@@ -46,15 +46,15 @@ impl GeyserCommand for ReloadCommand {
         );
         source.send_message(&message);
 
-        // Disconnect all sessions with a reload message
-        let session_manager = self.geyser.session_manager();
-        session_manager.disconnect_all("geyser.commands.reload.kick");
+        // Disconnect all sessions with a reload message, then schedule reload
+        let session_manager = self.geyser.session_manager().clone();
 
         // Schedule the reload after a tiny delay to ensure players are kicked
         // FIXME: Without this wait, players don't get kicked - same issue on shutdown
         // Note: In the original Java, this uses GeyserImpl.scheduledThread()
         // We use tokio::spawn with a delay instead
-        tokio::spawn(async {
+        tokio::spawn(async move {
+            session_manager.disconnect_all("geyser.commands.reload.kick").await;
             tokio::time::sleep(Duration::from_millis(10)).await;
             // Access global Geyser instance for reload
             crate::geyser::Geyser::instance().reload_geyser();
