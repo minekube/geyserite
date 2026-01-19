@@ -5,37 +5,8 @@
 
 use std::collections::HashMap;
 
-// Placeholder for EntityDataValue
-// TODO: Use bedrock-protocol-rs types when they're exported
-#[derive(Debug, Clone)]
-pub enum EntityDataValue {
-    Byte(i8),
-    Short(i16),
-    Int(i32),
-    Float(f32),
-    String(String),
-    // Add other types as needed
-}
-
-// Placeholder for EntityDataMap
-// TODO: Use bedrock-protocol-rs::types::entity_data::EntityDataMap when exported
-#[derive(Debug, Default)]
-pub struct EntityDataMap {
-    pub entries: HashMap<u32, EntityDataValue>,
-}
-
-impl EntityDataMap {
-    pub fn set(&mut self, id: u32, value: EntityDataValue) {
-        self.entries.insert(id, value);
-    }
-
-    pub fn extend<I>(&mut self, iter: I)
-    where
-        I: IntoIterator<Item = (u32, EntityDataValue)>,
-    {
-        self.entries.extend(iter);
-    }
-}
+// Re-export types from bedrock-protocol-rs for convenience
+pub use bedrock_protocol_rs::types::{EntityDataMap, EntityDataValue};
 
 /// A wrapper for temporarily storing entity metadata that will be sent to Bedrock
 #[derive(Debug)]
@@ -56,7 +27,8 @@ impl GeyserDirtyMetadata {
 
     /// Applies the contents of the dirty metadata into the input and clears the contents of our map
     pub fn apply(&mut self, map: &mut EntityDataMap) {
-        map.extend(self.metadata.drain());
+        // Move all entries from dirty metadata into the EntityDataMap
+        map.entries.extend(self.metadata.drain());
     }
 
     pub fn has_entries(&self) -> bool {

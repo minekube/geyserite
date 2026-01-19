@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-19T10:19:15.368Z",
+  "generated": "2026-01-19T10:24:51.428Z",
   "stats": {
-    "total": 944,
-    "todos": 206,
+    "total": 940,
+    "todos": 204,
     "skips": 26,
-    "placeholders": 198,
+    "placeholders": 196,
     "incomplete": 3,
     "underscoreArgs": 511,
-    "highSeverity": 230,
-    "mediumSeverity": 712,
+    "highSeverity": 228,
+    "mediumSeverity": 710,
     "lowSeverity": 2
   },
   "items": [
@@ -3321,38 +3321,6 @@
       "line": 31,
       "type": "line",
       "content": "TODO: Implement when GeyserEntityPropertyManager is ported",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/geyser_dirty_metadata.rs",
-      "line": 8,
-      "type": "line",
-      "content": "Placeholder for EntityDataValue",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/geyser_dirty_metadata.rs",
-      "line": 9,
-      "type": "line",
-      "content": "TODO: Use bedrock-protocol-rs types when they're exported",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/geyser_dirty_metadata.rs",
-      "line": 20,
-      "type": "line",
-      "content": "Placeholder for EntityDataMap",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/geyser_dirty_metadata.rs",
-      "line": 21,
-      "type": "line",
-      "content": "TODO: Use bedrock-protocol-rs::types::entity_data::EntityDataMap when exported",
       "category": "todo",
       "severity": "high"
     },

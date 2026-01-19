@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-19T10:19:15.366Z
+Generated: 2026-01-19T10:24:51.425Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     944
-  - TODOs/FIXMEs:     206
+Total actionable:     940
+  - TODOs/FIXMEs:     204
   - Skips:            26
-  - Placeholders:     198
+  - Placeholders:     196
   - Incomplete:       3
   - Unused args (_):  511
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            230
-  🟡 Medium:          712
+  🔴 High:            228
+  🟡 Medium:          710
   🟢 Low:             2
 
 ================================================================================
-🔴 HIGH SEVERITY (230 items)
+🔴 HIGH SEVERITY (228 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -145,10 +145,6 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/entity/display.rs
    L 108 [TODO      ] TODO: Use in text positioning
-
-📁 crates/geyserite-core/src/entity/geyser_dirty_metadata.rs
-   L   9 [TODO      ] TODO: Use bedrock-protocol-rs types when they're exported
-   L  21 [TODO      ] TODO: Use bedrock-protocol-rs::types::entity_data::EntityDataMap when exported
 
 📁 crates/geyserite-core/src/entity/living.rs
    L 452 [TODO      ] TODO: Check for ClientVehicle and return !clientVehicle.isClientControlled()
@@ -559,7 +555,7 @@ all_potion_mixes
    L  65 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (712 items)
+🟡 MEDIUM SEVERITY (710 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -1038,10 +1034,6 @@ all_potion_mixes
 
 📁 crates/geyserite-core/src/entity/enderman.rs
    L  56 [UNUSED_ARG] Unused parameter _screaming in function set_screaming - may indicate missing port
-
-📁 crates/geyserite-core/src/entity/geyser_dirty_metadata.rs
-   L   8 [PLACEHOLDER] Placeholder for EntityDataValue
-   L  20 [PLACEHOLDER] Placeholder for EntityDataMap
 
 📁 crates/geyserite-core/src/entity/item_frame.rs
    L 443 [PLACEHOLDER] Fallback placeholder when block mappings not loaded
