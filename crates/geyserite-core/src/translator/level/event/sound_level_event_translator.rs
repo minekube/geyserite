@@ -4,7 +4,9 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/level/event/SoundLevelEventTranslator.java
 
 use crate::session::GeyserSession;
+use bedrock_protocol_rs::packet::LevelEventPacket;
 use bedrock_protocol_rs::types::enums::LevelEvent;
+use bedrock_protocol_rs::types::Vector3f;
 use geyserite_protocol_java::packets::clientbound::ClientboundLevelEventPacket;
 
 /// Level event translator using Bedrock LevelEvent enum
@@ -36,8 +38,17 @@ impl SoundLevelEventTranslator {
     }
 
     /// Translates a level event packet to a Bedrock level event packet
-    pub fn translate(&self, _session: &mut GeyserSession, _packet: &ClientboundLevelEventPacket) {
-        todo!("SoundLevelEventTranslator::translate blocked on ClientboundLevelEventPacket::position() and GeyserSession::send_upstream_packet()")
+    pub fn translate(&self, session: &mut GeyserSession, packet: &ClientboundLevelEventPacket) {
+        let event_packet = LevelEventPacket {
+            event_type: self.level_event_type.id(),
+            data: self.data,
+            position: Vector3f::new(
+                packet.x as f32 + 0.5,
+                packet.y as f32 + 0.5,
+                packet.z as f32 + 0.5,
+            ),
+        };
+        session.send_packet(&event_packet);
     }
 }
 
