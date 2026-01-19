@@ -3,6 +3,7 @@
 //! Ported from: org/cloudburstmc/protocol/common/util/VarInts.java
 
 pub mod enums;
+pub mod nbt;
 mod entity_data;
 mod scoreboard;
 mod varint;

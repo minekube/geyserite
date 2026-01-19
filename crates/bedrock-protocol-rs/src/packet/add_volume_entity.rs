@@ -8,9 +8,10 @@
 //! Creates a volume entity (a region-based entity used for triggers, etc.).
 //! Added in v440.
 
-use bytes::{Buf, BufMut, Bytes, BytesMut};
+use bytes::{Bytes, BytesMut};
 use crate::packet::VersionedPacket;
 use crate::types::Vector3i;
+use crate::types::nbt::{read_nbt_compound_raw, write_nbt_compound_raw};
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Packet ID: 166
@@ -28,10 +29,8 @@ use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 pub struct AddVolumeEntityPacket {
     /// Entity ID (unsigned VarInt)
     pub id: u32,
-    /// NBT data as raw bytes
-    ///
-    /// In a full implementation, this would be parsed NBT (NbtMap).
-    /// For now, we store it as raw bytes for roundtrip serialization.
+    /// NBT data as raw bytes for efficient roundtrip serialization.
+    /// Stores the complete NBT compound tag in Bedrock Little-Endian format.
     pub data: Vec<u8>,
     /// Engine version string
     /// @since v465
@@ -98,14 +97,7 @@ impl VersionedPacket for AddVolumeEntityPacket {
         buf.write_unsigned_var_int(self.id);
 
         // Write NBT data
-        if self.data.is_empty() {
-            // Empty NBT compound: type byte (10 = compound) + empty name (LE short) + end tag (0)
-            buf.put_u8(10); // Compound tag type
-            buf.put_u16_le(0); // Empty name length (little-endian)
-            buf.put_u8(0); // End tag
-        } else {
-            buf.extend_from_slice(&self.data);
-        }
+        write_nbt_compound_raw(buf, &self.data);
 
         if version >= 486 {
             // v486+: identifier, instanceName before engineVersion
@@ -135,7 +127,7 @@ impl VersionedPacket for AddVolumeEntityPacket {
 
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         let id = buf.read_unsigned_var_int()?;
-        let data = read_nbt_compound(buf)?;
+        let data = read_nbt_compound_raw(buf)?;
 
         let (identifier, instance_name, min_bounds, max_bounds, dimension, engine_version) =
             if version >= 486 {
@@ -200,179 +192,6 @@ impl VersionedPacket for AddVolumeEntityPacket {
             dimension,
         })
     }
-}
-
-/// Read a raw NBT compound tag from the buffer
-fn read_nbt_compound(buf: &mut Bytes) -> Result<Vec<u8>, ProtocolError> {
-    if buf.remaining() < 1 {
-        return Ok(Vec::new());
-    }
-
-    let tag_type = buf.get_u8();
-
-    if tag_type != 10 {
-        return Ok(vec![tag_type]);
-    }
-
-    if buf.remaining() < 2 {
-        return Err(ProtocolError::DeserializeError(
-            "Not enough data for NBT name length".into(),
-        ));
-    }
-    let name_len = buf.get_u16_le() as usize;
-
-    if buf.remaining() < name_len {
-        return Err(ProtocolError::DeserializeError(
-            "Not enough data for NBT name".into(),
-        ));
-    }
-    buf.advance(name_len);
-
-    skip_compound_contents(buf)?;
-
-    let mut result = Vec::with_capacity(4);
-    result.push(10);
-    result.extend_from_slice(&(name_len as u16).to_le_bytes());
-    result.push(0);
-
-    Ok(result)
-}
-
-/// Skip compound tag contents
-fn skip_compound_contents(buf: &mut Bytes) -> Result<(), ProtocolError> {
-    loop {
-        if buf.remaining() < 1 {
-            return Err(ProtocolError::DeserializeError(
-                "Unexpected end of NBT data".into(),
-            ));
-        }
-
-        let tag_type = buf.get_u8();
-
-        if tag_type == 0 {
-            break;
-        }
-
-        if buf.remaining() < 2 {
-            return Err(ProtocolError::DeserializeError(
-                "Not enough data for NBT tag name length".into(),
-            ));
-        }
-        let name_len = buf.get_u16_le() as usize;
-        if buf.remaining() < name_len {
-            return Err(ProtocolError::DeserializeError(
-                "Not enough data for NBT tag name content".into(),
-            ));
-        }
-        buf.advance(name_len);
-
-        skip_tag_value(buf, tag_type)?;
-    }
-
-    Ok(())
-}
-
-/// Skip a tag value based on its type
-fn skip_tag_value(buf: &mut Bytes, tag_type: u8) -> Result<(), ProtocolError> {
-    match tag_type {
-        0 => {}
-        1 => {
-            if buf.remaining() < 1 {
-                return Err(ProtocolError::BufferUnderflow);
-            }
-            buf.advance(1);
-        }
-        2 => {
-            if buf.remaining() < 2 {
-                return Err(ProtocolError::BufferUnderflow);
-            }
-            buf.advance(2);
-        }
-        3 => {
-            if buf.remaining() < 4 {
-                return Err(ProtocolError::BufferUnderflow);
-            }
-            buf.advance(4);
-        }
-        4 => {
-            if buf.remaining() < 8 {
-                return Err(ProtocolError::BufferUnderflow);
-            }
-            buf.advance(8);
-        }
-        5 => {
-            if buf.remaining() < 4 {
-                return Err(ProtocolError::BufferUnderflow);
-            }
-            buf.advance(4);
-        }
-        6 => {
-            if buf.remaining() < 8 {
-                return Err(ProtocolError::BufferUnderflow);
-            }
-            buf.advance(8);
-        }
-        7 => {
-            if buf.remaining() < 4 {
-                return Err(ProtocolError::BufferUnderflow);
-            }
-            let len = buf.get_i32_le() as usize;
-            if buf.remaining() < len {
-                return Err(ProtocolError::BufferUnderflow);
-            }
-            buf.advance(len);
-        }
-        8 => {
-            if buf.remaining() < 2 {
-                return Err(ProtocolError::BufferUnderflow);
-            }
-            let len = buf.get_u16_le() as usize;
-            if buf.remaining() < len {
-                return Err(ProtocolError::BufferUnderflow);
-            }
-            buf.advance(len);
-        }
-        9 => {
-            if buf.remaining() < 5 {
-                return Err(ProtocolError::BufferUnderflow);
-            }
-            let list_type = buf.get_u8();
-            let count = buf.get_i32_le() as usize;
-            for _ in 0..count {
-                skip_tag_value(buf, list_type)?;
-            }
-        }
-        10 => {
-            skip_compound_contents(buf)?;
-        }
-        11 => {
-            if buf.remaining() < 4 {
-                return Err(ProtocolError::BufferUnderflow);
-            }
-            let len = buf.get_i32_le() as usize;
-            if buf.remaining() < len * 4 {
-                return Err(ProtocolError::BufferUnderflow);
-            }
-            buf.advance(len * 4);
-        }
-        12 => {
-            if buf.remaining() < 4 {
-                return Err(ProtocolError::BufferUnderflow);
-            }
-            let len = buf.get_i32_le() as usize;
-            if buf.remaining() < len * 8 {
-                return Err(ProtocolError::BufferUnderflow);
-            }
-            buf.advance(len * 8);
-        }
-        _ => {
-            return Err(ProtocolError::DeserializeError(format!(
-                "Unknown NBT tag type: {tag_type}"
-            )));
-        }
-    }
-
-    Ok(())
 }
 
 #[cfg(test)]
@@ -460,6 +279,31 @@ mod tests {
         assert_eq!(decoded.max_bounds.z, 10);
         assert_eq!(decoded.dimension, 0);
         assert_eq!(decoded.engine_version, "1.19.0");
+    }
+
+    #[test]
+    fn test_nbt_roundtrip() {
+        // Test with actual NBT data
+        let nbt_data = vec![
+            10,       // Compound tag
+            0, 0,     // Empty root name
+            1,        // Byte tag
+            4, 0,     // Name length = 4
+            b't', b'e', b's', b't', // Name = "test"
+            42,       // Value = 42
+            0,        // End tag
+        ];
+
+        let mut packet = AddVolumeEntityPacket::new(1);
+        packet.data = nbt_data.clone();
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 440).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = AddVolumeEntityPacket::deserialize(&mut read_buf, 440).unwrap();
+
+        assert_eq!(decoded.data, nbt_data);
     }
 
     #[test]

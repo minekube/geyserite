@@ -7,8 +7,6 @@
 //!
 //! Packet ID: 162 (since v419)
 //!
-//! Tier 2 packet: NBT component data, version-dependent format.
-//!
 //! Version History:
 //! - v419: identifier + componentData (NBT)
 //! - v776: identifier + runtimeId + componentBased + version + componentData (NBT)
@@ -16,6 +14,7 @@
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
 use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::types::nbt::{read_nbt_compound_raw, write_nbt_compound_raw};
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Item version enum
@@ -58,8 +57,8 @@ pub struct ItemDefinition {
     pub version: ItemVersion,
     /// Whether item is component-based (v776+)
     pub component_based: bool,
-    /// Component data as raw NBT bytes
-    /// In a full implementation, this would be parsed NBT
+    /// Component data as raw NBT bytes for efficient roundtrip serialization.
+    /// Stores the complete NBT compound tag in Bedrock Little-Endian format.
     pub component_data: Vec<u8>,
 }
 
@@ -144,15 +143,8 @@ impl VersionedPacket for ItemComponentPacket {
                 buf.write_var_int(item.version.ordinal());
             }
 
-            // Write NBT data - always write (even if empty compound)
-            if item.component_data.is_empty() {
-                // Write empty NBT compound: type byte (10 = compound) + empty name + end tag (0)
-                buf.put_u8(10); // Compound tag type
-                buf.put_u16_le(0); // Empty name length
-                buf.put_u8(0); // End tag
-            } else {
-                buf.extend_from_slice(&item.component_data);
-            }
+            // Write NBT data (empty compound if none)
+            write_nbt_compound_raw(buf, &item.component_data);
         }
 
         Ok(())
@@ -174,9 +166,8 @@ impl VersionedPacket for ItemComponentPacket {
                 (0, true, ItemVersion::Legacy)
             };
 
-            // Read NBT data
-            // For now, we just read the raw NBT bytes
-            let component_data = Self::read_nbt_compound(buf)?;
+            // Read NBT data, preserving raw bytes
+            let component_data = read_nbt_compound_raw(buf)?;
 
             items.push(ItemDefinition {
                 identifier,
@@ -188,151 +179,6 @@ impl VersionedPacket for ItemComponentPacket {
         }
 
         Ok(Self { items })
-    }
-}
-
-impl ItemComponentPacket {
-    /// Read a raw NBT compound tag from the buffer
-    /// This is a simplified reader that just reads an empty compound tag
-    /// A full implementation would use proper NBT parsing
-    fn read_nbt_compound(buf: &mut Bytes) -> Result<Vec<u8>, ProtocolError> {
-        if buf.remaining() < 1 {
-            return Ok(Vec::new());
-        }
-
-        // Read tag type
-        let tag_type = buf.get_u8();
-
-        if tag_type != 10 {
-            // Not a compound tag - might be 0 (end) or malformed
-            return Ok(vec![tag_type]);
-        }
-
-        // Read name length (little-endian short)
-        if buf.remaining() < 2 {
-            return Err(ProtocolError::DeserializeError("Not enough data for NBT name length".into()));
-        }
-        let name_len = buf.get_u16_le() as usize;
-
-        // Skip name
-        if buf.remaining() < name_len {
-            return Err(ProtocolError::DeserializeError("Not enough data for NBT name".into()));
-        }
-        buf.advance(name_len);
-
-        // Read compound contents until END tag (0)
-        Self::skip_compound_contents(buf)?;
-
-        // Return empty compound data placeholder
-        Ok(vec![10, 0, 0, 0]) // Compound type + empty name + end tag
-    }
-
-    /// Skip compound tag contents
-    fn skip_compound_contents(buf: &mut Bytes) -> Result<(), ProtocolError> {
-        loop {
-            if buf.remaining() < 1 {
-                return Err(ProtocolError::DeserializeError("Unexpected end of NBT data".into()));
-            }
-
-            let tag_type = buf.get_u8();
-
-            if tag_type == 0 {
-                // End tag
-                break;
-            }
-
-            // Skip name
-            if buf.remaining() < 2 {
-                return Err(ProtocolError::DeserializeError("Not enough data for NBT tag name length".into()));
-            }
-            let name_len = buf.get_u16_le() as usize;
-            if buf.remaining() < name_len {
-                return Err(ProtocolError::DeserializeError("Not enough data for NBT tag name content".into()));
-            }
-            buf.advance(name_len);
-
-            // Skip value based on type
-            Self::skip_tag_value(buf, tag_type)?;
-        }
-
-        Ok(())
-    }
-
-    /// Skip a tag value based on its type
-    fn skip_tag_value(buf: &mut Bytes, tag_type: u8) -> Result<(), ProtocolError> {
-        match tag_type {
-            0 => {} // End - nothing to skip
-            1 => {
-                if buf.remaining() < 1 { return Err(ProtocolError::BufferUnderflow); }
-                buf.advance(1);
-            } // Byte
-            2 => {
-                if buf.remaining() < 2 { return Err(ProtocolError::BufferUnderflow); }
-                buf.advance(2);
-            } // Short
-            3 => {
-                if buf.remaining() < 4 { return Err(ProtocolError::BufferUnderflow); }
-                buf.advance(4);
-            } // Int
-            4 => {
-                if buf.remaining() < 8 { return Err(ProtocolError::BufferUnderflow); }
-                buf.advance(8);
-            } // Long
-            5 => {
-                if buf.remaining() < 4 { return Err(ProtocolError::BufferUnderflow); }
-                buf.advance(4);
-            } // Float
-            6 => {
-                if buf.remaining() < 8 { return Err(ProtocolError::BufferUnderflow); }
-                buf.advance(8);
-            } // Double
-            7 => {
-                // Byte array
-                if buf.remaining() < 4 { return Err(ProtocolError::BufferUnderflow); }
-                let len = buf.get_i32_le() as usize;
-                if buf.remaining() < len { return Err(ProtocolError::BufferUnderflow); }
-                buf.advance(len);
-            }
-            8 => {
-                // String
-                if buf.remaining() < 2 { return Err(ProtocolError::BufferUnderflow); }
-                let len = buf.get_u16_le() as usize;
-                if buf.remaining() < len { return Err(ProtocolError::BufferUnderflow); }
-                buf.advance(len);
-            }
-            9 => {
-                // List
-                if buf.remaining() < 5 { return Err(ProtocolError::BufferUnderflow); }
-                let list_type = buf.get_u8();
-                let count = buf.get_i32_le() as usize;
-                for _ in 0..count {
-                    Self::skip_tag_value(buf, list_type)?;
-                }
-            }
-            10 => {
-                // Compound
-                Self::skip_compound_contents(buf)?;
-            }
-            11 => {
-                // Int array
-                if buf.remaining() < 4 { return Err(ProtocolError::BufferUnderflow); }
-                let len = buf.get_i32_le() as usize;
-                if buf.remaining() < len * 4 { return Err(ProtocolError::BufferUnderflow); }
-                buf.advance(len * 4);
-            }
-            12 => {
-                // Long array
-                if buf.remaining() < 4 { return Err(ProtocolError::BufferUnderflow); }
-                let len = buf.get_i32_le() as usize;
-                if buf.remaining() < len * 8 { return Err(ProtocolError::BufferUnderflow); }
-                buf.advance(len * 8);
-            }
-            _ => {
-                return Err(ProtocolError::DeserializeError(format!("Unknown NBT tag type: {tag_type}")));
-            }
-        }
-
-        Ok(())
     }
 }
 
@@ -420,5 +266,33 @@ mod tests {
         assert_eq!(decoded.items[0].identifier, "minecraft:item_a");
         assert_eq!(decoded.items[1].identifier, "minecraft:item_b");
         assert_eq!(decoded.items[2].identifier, "minecraft:item_c");
+    }
+
+    #[test]
+    fn test_nbt_roundtrip() {
+        // Item with actual NBT component data
+        let nbt_data = vec![
+            10,       // Compound tag
+            0, 0,     // Empty root name
+            3,        // Int tag
+            6, 0,     // Name length = 6
+            b'd', b'a', b'm', b'a', b'g', b'e', // Name = "damage"
+            10, 0, 0, 0, // Value = 10 (LE i32)
+            0,        // End tag
+        ];
+
+        let packet = ItemComponentPacket::with_items(vec![
+            ItemDefinition::with_data("minecraft:test_sword", nbt_data.clone()),
+        ]);
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 419).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = ItemComponentPacket::deserialize(&mut read_buf, 419).unwrap();
+
+        assert_eq!(decoded.items.len(), 1);
+        assert_eq!(decoded.items[0].identifier, "minecraft:test_sword");
+        assert_eq!(decoded.items[0].component_data, nbt_data);
     }
 }
