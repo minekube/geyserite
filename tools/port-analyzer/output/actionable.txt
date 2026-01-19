@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-19T10:42:45.658Z
+Generated: 2026-01-19T10:48:45.327Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     917
-  - TODOs/FIXMEs:     203
+Total actionable:     916
+  - TODOs/FIXMEs:     209
   - Skips:            26
-  - Placeholders:     181
+  - Placeholders:     174
   - Incomplete:       3
   - Unused args (_):  504
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            227
-  🟡 Medium:          688
+  🔴 High:            233
+  🟡 Medium:          681
   🟢 Low:             2
 
 ================================================================================
-🔴 HIGH SEVERITY (227 items)
+🔴 HIGH SEVERITY (233 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -445,7 +445,13 @@ all_potion_mixes
    L  39 [TODO      ] TODO: Use actual Item type when ported
 
 📁 crates/geyserite-core/src/registry/type/item_mappings.rs
-   L  13 [TODO      ] Placeholder types - TODO: Port these from their respective modules
+   L  14 [TODO      ] Placeholder types - TODO: Port these from their respective modules once builder pattern is updated
+   L  15 [TODO      ] TODO: Use geyserite_protocol_java::ItemStackJava
+   L  16 [TODO      ] TODO: Port from bedrock-protocol-rs
+   L  17 [TODO      ] TODO: Port creative item groups
+   L  18 [TODO      ] TODO: Port creative item data
+   L  19 [TODO      ] TODO: Use crate::inventory::StoredItemMappings (needs builder refactor)
+   L  20 [TODO      ] TODO: Port from block module
    L 108 [TODO      ] TODO: Extract Java ID from GeyserItemStack
    L 114 [TODO      ] TODO: Extract ID from ItemStack
    L 149 [TODO      ] TODO: Implement complete lookup logic from ItemData
@@ -552,7 +558,7 @@ all_potion_mixes
    L  65 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (688 items)
+🟡 MEDIUM SEVERITY (681 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -1347,13 +1353,6 @@ all_potion_mixes
    L  38 [PLACEHOLDER] Placeholder for Item type
 
 📁 crates/geyserite-core/src/registry/type/item_mappings.rs
-   L  14 [PLACEHOLDER] Placeholder
-   L  15 [PLACEHOLDER] Placeholder
-   L  16 [PLACEHOLDER] Placeholder
-   L  17 [PLACEHOLDER] Placeholder
-   L  18 [PLACEHOLDER] Placeholder
-   L  19 [PLACEHOLDER] Placeholder
-   L  20 [PLACEHOLDER] Placeholder
    L  49 [PLACEHOLDER] Using String identifier as placeholder
    L 107 [UNUSED_ARG] Unused parameter _item_stack in function get_mapping_from_stack - may indicate missing port
    L 113 [UNUSED_ARG] Unused parameter _item_stack in function get_mapping_from_java_stack - may indicate missing port

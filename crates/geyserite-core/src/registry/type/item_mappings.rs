@@ -7,17 +7,17 @@
 //! by adding zero_block_definition_runtime_id and is_valid_block_item.
 
 use super::{ItemDefinition, ItemMapping};
+use crate::inventory::GeyserItemStack;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-// Placeholder types - TODO: Port these from their respective modules
-pub type GeyserItemStack = i32; // Placeholder
-pub type ItemStack = i32; // Placeholder
-pub type ItemData = i32; // Placeholder
-pub type CreativeItemGroup = String; // Placeholder
-pub type CreativeItemData = String; // Placeholder
-pub type StoredItemMappings = HashMap<String, String>; // Placeholder
-pub type CustomBlockData = String; // Placeholder
+// Placeholder types - TODO: Port these from their respective modules once builder pattern is updated
+pub type ItemStack = i32; // TODO: Use geyserite_protocol_java::ItemStackJava
+pub type ItemData = i32; // TODO: Port from bedrock-protocol-rs
+pub type CreativeItemGroup = String; // TODO: Port creative item groups
+pub type CreativeItemData = String; // TODO: Port creative item data
+pub type StoredItemMappings = HashMap<String, String>; // TODO: Use crate::inventory::StoredItemMappings (needs builder refactor)
+pub type CustomBlockData = String; // TODO: Port from block module
 
 /// Collection of all item mappings between Java and Bedrock
 pub struct ItemMappings {

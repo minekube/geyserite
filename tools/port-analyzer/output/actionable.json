@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-19T10:42:45.660Z",
+  "generated": "2026-01-19T10:48:45.330Z",
   "stats": {
-    "total": 917,
-    "todos": 203,
+    "total": 916,
+    "todos": 209,
     "skips": 26,
-    "placeholders": 181,
+    "placeholders": 174,
     "incomplete": 3,
     "underscoreArgs": 504,
-    "highSeverity": 227,
-    "mediumSeverity": 688,
+    "highSeverity": 233,
+    "mediumSeverity": 681,
     "lowSeverity": 2
   },
   "items": [
@@ -5926,67 +5926,59 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
-      "line": 13,
+      "line": 14,
       "type": "line",
-      "content": "Placeholder types - TODO: Port these from their respective modules",
+      "content": "Placeholder types - TODO: Port these from their respective modules once builder pattern is updated",
       "category": "todo",
       "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
-      "line": 14,
-      "type": "line",
-      "content": "Placeholder",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
       "line": 15,
       "type": "line",
-      "content": "Placeholder",
-      "category": "placeholder",
-      "severity": "medium"
+      "content": "TODO: Use geyserite_protocol_java::ItemStackJava",
+      "category": "todo",
+      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
       "line": 16,
       "type": "line",
-      "content": "Placeholder",
-      "category": "placeholder",
-      "severity": "medium"
+      "content": "TODO: Port from bedrock-protocol-rs",
+      "category": "todo",
+      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
       "line": 17,
       "type": "line",
-      "content": "Placeholder",
-      "category": "placeholder",
-      "severity": "medium"
+      "content": "TODO: Port creative item groups",
+      "category": "todo",
+      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
       "line": 18,
       "type": "line",
-      "content": "Placeholder",
-      "category": "placeholder",
-      "severity": "medium"
+      "content": "TODO: Port creative item data",
+      "category": "todo",
+      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
       "line": 19,
       "type": "line",
-      "content": "Placeholder",
-      "category": "placeholder",
-      "severity": "medium"
+      "content": "TODO: Use crate::inventory::StoredItemMappings (needs builder refactor)",
+      "category": "todo",
+      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
       "line": 20,
       "type": "line",
-      "content": "Placeholder",
-      "category": "placeholder",
-      "severity": "medium"
+      "content": "TODO: Port from block module",
+      "category": "todo",
+      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
