@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-19T08:49:08.414Z
+Generated: 2026-01-19T09:01:21.894Z
 
 SUMMARY:
 ----------------------------------------
@@ -141,7 +141,7 @@ Code-level markers indicating incomplete implementation:
   JavaBlockUpdateTranslator → block_update
   JavaBossEventTranslator → boss_event
   JavaChangeDifficultyTranslator → change_difficulty
-  JavaChunkBatchFinishedTranslator → java_chunk_batch_finished_translator
+  JavaChunkBatchFinishedTranslator → chunk_batch_finished
   JavaClearDialogTranslator → clear_dialog
   JavaClearTitlesTranslator → clear_titles
   JavaCodeOfConductTranslator → code_of_conduct
@@ -206,8 +206,8 @@ Code-level markers indicating incomplete implementation:
   JavaSetBorderSizeTranslator → set_border_size
   JavaSetBorderWarningDelayTranslator → java_set_border_warning_delay_translator
   JavaSetBorderWarningDistanceTranslator → java_set_border_warning_distance_translator
-  JavaSetChunkCacheCenterTranslator → java_set_chunk_cache_center_translator
-  JavaSetChunkCacheRadiusTranslator → java_set_chunk_cache_radius_translator
+  JavaSetChunkCacheCenterTranslator → set_chunk_cache_center
+  JavaSetChunkCacheRadiusTranslator → set_chunk_cache_radius
   JavaSetCursorItemTranslator → set_cursor_item
   JavaSetDefaultSpawnPositionTranslator → set_default_spawn_position
   JavaSetDisplayObjectiveTranslator → set_display_objective
@@ -237,8 +237,8 @@ Code-level markers indicating incomplete implementation:
   JavaSystemChatTranslator → system_chat
   JavaTakeItemEntityTranslator → take_item_entity
   JavaTeleportEntityTranslator → java_teleport_entity_translator
-  JavaTickingStateTranslator → java_ticking_state_translator
-  JavaTickingStepTranslator → java_ticking_step_translator
+  JavaTickingStateTranslator → ticking_state
+  JavaTickingStepTranslator → ticking_step
   JavaTrackedWaypointTranslator → tracked_waypoint
   JavaTransferPacketTranslator → transfer_packet
   JavaUpdateAdvancementsTranslator → update_advancements
@@ -888,4 +888,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   ZombieHorseEntity.java → crates/geyserite-core/src/entity/horse.rs
   ZombieNautilusEntity.java → crates/geyserite-core/src/entity/type/living/animal/nautilus/zombie_nautilus_entity.rs
   ZombieVillagerEntity.java → crates/geyserite-core/src/entity/zombie.rs
+  ZombifiedPiglinEntity.java → crates/geyserite-core/src/entity/zombie.rs
+.rs
   ZombifiedPiglinEntity.java → crates/geyserite-core/src/entity/zombie.rs

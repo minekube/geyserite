@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-19T08:49:08.415Z",
+  "generated": "2026-01-19T09:01:21.895Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 32,
@@ -534,8 +534,8 @@
     {
       "javaName": "JavaChunkBatchFinishedTranslator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaChunkBatchFinishedTranslator.java",
-      "rustName": "java_chunk_batch_finished_translator",
-      "rustPath": "crates/geyserite-core/src/translator/protocol/java/level/java_chunk_batch_finished_translator.rs",
+      "rustName": "chunk_batch_finished",
+      "rustPath": "crates/geyserite-core/src/translator/protocol/java/chunk_batch_finished.rs",
       "ported": true
     },
     {
@@ -989,15 +989,15 @@
     {
       "javaName": "JavaSetChunkCacheCenterTranslator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaSetChunkCacheCenterTranslator.java",
-      "rustName": "java_set_chunk_cache_center_translator",
-      "rustPath": "crates/geyserite-core/src/translator/protocol/java/level/java_set_chunk_cache_center_translator.rs",
+      "rustName": "set_chunk_cache_center",
+      "rustPath": "crates/geyserite-core/src/translator/protocol/java/set_chunk_cache_center.rs",
       "ported": true
     },
     {
       "javaName": "JavaSetChunkCacheRadiusTranslator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaSetChunkCacheRadiusTranslator.java",
-      "rustName": "java_set_chunk_cache_radius_translator",
-      "rustPath": "crates/geyserite-core/src/translator/protocol/java/level/java_set_chunk_cache_radius_translator.rs",
+      "rustName": "set_chunk_cache_radius",
+      "rustPath": "crates/geyserite-core/src/translator/protocol/java/set_chunk_cache_radius.rs",
       "ported": true
     },
     {
@@ -1206,15 +1206,15 @@
     {
       "javaName": "JavaTickingStateTranslator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaTickingStateTranslator.java",
-      "rustName": "java_ticking_state_translator",
-      "rustPath": "crates/geyserite-core/src/translator/protocol/java/level/java_ticking_state_translator.rs",
+      "rustName": "ticking_state",
+      "rustPath": "crates/geyserite-core/src/translator/protocol/java/ticking_state.rs",
       "ported": true
     },
     {
       "javaName": "JavaTickingStepTranslator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaTickingStepTranslator.java",
-      "rustName": "java_ticking_step_translator",
-      "rustPath": "crates/geyserite-core/src/translator/protocol/java/level/java_ticking_step_translator.rs",
+      "rustName": "ticking_step",
+      "rustPath": "crates/geyserite-core/src/translator/protocol/java/ticking_step.rs",
       "ported": true
     },
     {
@@ -5702,6 +5702,12 @@
     {
       "javaFile": "ZombifiedPiglinEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/ZombifiedPiglinEntity.java",
+      "rustFile": "zombie",
+      "rustPath": "crates/geyserite-core/src/entity/zombie.rs",
+      "ported": true
+    }
+  ]
+}mc/geyser/entity/type/living/monster/ZombifiedPiglinEntity.java",
       "rustFile": "zombie",
       "rustPath": "crates/geyserite-core/src/entity/zombie.rs",
       "ported": true

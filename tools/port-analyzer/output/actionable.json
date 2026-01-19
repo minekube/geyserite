@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-19T08:49:08.412Z",
+  "generated": "2026-01-19T09:01:21.891Z",
   "stats": {
-    "total": 962,
+    "total": 952,
     "todos": 213,
     "skips": 26,
     "placeholders": 199,
     "incomplete": 3,
-    "underscoreArgs": 521,
+    "underscoreArgs": 511,
     "highSeverity": 237,
-    "mediumSeverity": 723,
+    "mediumSeverity": 713,
     "lowSeverity": 2
   },
   "items": [
@@ -4253,86 +4253,6 @@
       "severity": "medium"
     },
     {
-      "file": "crates/geyserite-core/src/translator/protocol/java/level/border/java_set_border_warning_distance_translator.rs",
-      "line": 17,
-      "type": "line",
-      "content": "Unused parameter _session in function translate - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/protocol/java/level/border/java_set_border_warning_distance_translator.rs",
-      "line": 17,
-      "type": "line",
-      "content": "Unused parameter _packet in function translate - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/protocol/java/level/border/java_set_border_warning_delay_translator.rs",
-      "line": 17,
-      "type": "line",
-      "content": "Unused parameter _session in function translate - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/protocol/java/level/border/java_set_border_warning_delay_translator.rs",
-      "line": 17,
-      "type": "line",
-      "content": "Unused parameter _packet in function translate - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/protocol/java/level/java_ticking_step_translator.rs",
-      "line": 17,
-      "type": "line",
-      "content": "Unused parameter _session in function translate - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/protocol/java/level/java_ticking_step_translator.rs",
-      "line": 17,
-      "type": "line",
-      "content": "Unused parameter _packet in function translate - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/protocol/java/level/java_set_chunk_cache_center_translator.rs",
-      "line": 17,
-      "type": "line",
-      "content": "Unused parameter _session in function translate - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/protocol/java/level/java_set_chunk_cache_center_translator.rs",
-      "line": 17,
-      "type": "line",
-      "content": "Unused parameter _packet in function translate - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/protocol/java/level/java_ticking_state_translator.rs",
-      "line": 17,
-      "type": "line",
-      "content": "Unused parameter _session in function translate - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/protocol/java/level/java_ticking_state_translator.rs",
-      "line": 17,
-      "type": "line",
-      "content": "Unused parameter _packet in function translate - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
       "file": "crates/geyserite-core/src/translator/protocol/java/clear_dialog.rs",
       "line": 19,
       "type": "line",
@@ -7614,6 +7534,102 @@
     },
     {
       "file": "crates/geyserite-core/src/session/dialog/action.rs",
+      "line": 125,
+      "type": "line",
+      "content": "Unused parameter _inputs in function command - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/dialog/action.rs",
+      "line": 242,
+      "type": "line",
+      "content": "Unused parameter _session in function command - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/dialog/manager.rs",
+      "line": 47,
+      "type": "doc",
+      "content": "Requires porting JavaRegistries.DIALOG registry first. Currently a stub.",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/dialog/holder.rs",
+      "line": 190,
+      "type": "line",
+      "content": "Unused parameter _inputs in function handle_command - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/dialog/holder.rs",
+      "line": 287,
+      "type": "line",
+      "content": "Unused parameter _inputs in function build_and_send_form - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/session_disconnect_listener.rs",
+      "line": 9,
+      "type": "line",
+      "content": "Placeholder types (not exported)",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/session_disconnect_listener.rs",
+      "line": 30,
+      "type": "line",
+      "content": "Placeholder for Component types",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/session_disconnect_listener.rs",
+      "line": 77,
+      "type": "line",
+      "content": "TODO: implement SessionDisconnectEventImpl methods:",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/session_disconnect_listener.rs",
+      "line": 89,
+      "type": "line",
+      "content": "TODO: implement MessageTranslator::convertMessage",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/session_disconnect_listener.rs",
+      "line": 76,
+      "type": "line",
+      "content": "Unused parameter _event in function on_session_disconnect - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/session_disconnect_listener.rs",
+      "line": 88,
+      "type": "line",
+      "content": "Unused parameter _component in function convert_message - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/session_disconnect_listener.rs",
+      "line": 88,
+      "type": "line",
+      "content": "Unused parameter _locale in function convert_message - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    }
+  ]
+}rc/session/dialog/action.rs",
       "line": 125,
       "type": "line",
       "content": "Unused parameter _inputs in function command - may indicate missing port",

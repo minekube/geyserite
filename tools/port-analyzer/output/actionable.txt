@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-19T08:49:08.408Z
+Generated: 2026-01-19T09:01:21.888Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     962
+Total actionable:     952
   - TODOs/FIXMEs:     213
   - Skips:            26
   - Placeholders:     199
   - Incomplete:       3
-  - Unused args (_):  521
+  - Unused args (_):  511
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            237
-  🟡 Medium:          723
+  🟡 Medium:          713
   🟢 Low:             2
 
 ================================================================================
@@ -570,7 +570,7 @@ all_potion_mixes
    L  65 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (723 items)
+🟡 MEDIUM SEVERITY (713 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -1690,26 +1690,6 @@ all_potion_mixes
 📁 crates/geyserite-core/src/translator/protocol/java/finish_configuration.rs
    L  23 [UNUSED_ARG] Unused parameter _packet in function translate - may indicate missing port
 
-📁 crates/geyserite-core/src/translator/protocol/java/level/border/java_set_border_warning_delay_translator.rs
-   L  17 [UNUSED_ARG] Unused parameter _session in function translate - may indicate missing port
-   L  17 [UNUSED_ARG] Unused parameter _packet in function translate - may indicate missing port
-
-📁 crates/geyserite-core/src/translator/protocol/java/level/border/java_set_border_warning_distance_translator.rs
-   L  17 [UNUSED_ARG] Unused parameter _session in function translate - may indicate missing port
-   L  17 [UNUSED_ARG] Unused parameter _packet in function translate - may indicate missing port
-
-📁 crates/geyserite-core/src/translator/protocol/java/level/java_set_chunk_cache_center_translator.rs
-   L  17 [UNUSED_ARG] Unused parameter _session in function translate - may indicate missing port
-   L  17 [UNUSED_ARG] Unused parameter _packet in function translate - may indicate missing port
-
-📁 crates/geyserite-core/src/translator/protocol/java/level/java_ticking_state_translator.rs
-   L  17 [UNUSED_ARG] Unused parameter _session in function translate - may indicate missing port
-   L  17 [UNUSED_ARG] Unused parameter _packet in function translate - may indicate missing port
-
-📁 crates/geyserite-core/src/translator/protocol/java/level/java_ticking_step_translator.rs
-   L  17 [UNUSED_ARG] Unused parameter _session in function translate - may indicate missing port
-   L  17 [UNUSED_ARG] Unused parameter _packet in function translate - may indicate missing port
-
 📁 crates/geyserite-core/src/translator/protocol/java/login.rs
    L  73 [PLACEHOLDER] Check if we need a temporary dimension switch to clear chunks
 
@@ -1789,6 +1769,31 @@ all_potion_mixes
    L 590 [UNUSED_ARG] Unused parameter _buf in function encode - may indicate missing port
    L1859 [UNUSED_ARG] Unused parameter _buf in function encode - may indicate missing port
    L2650 [UNUSED_ARG] Unused parameter _buf in function encode - may indicate missing port
+   L2655 [UNUSED_ARG] Unused parameter _buf in function decode - may indicate missing port
+   L2801 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
+   L2845 [UNUSED_ARG] Unused parameter _buf in function encode - may indicate missing port
+   L2852 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
+   L3316 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
+   L3675 [UNUSED_ARG] Unused parameter _buf in function encode - may indicate missing port
+   L3682 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
+
+📁 crates/geyserite-protocol-java/src/registry.rs
+   L 219 [SKIP      ] Use this to maintain correct packet ID ordering when skipping
+   L 249 [SKIP      ] Use this to maintain correct packet ID ordering when skipping
+
+📁 crates/geyserite-standalone/src/geyser_standalone_logger.rs
+   L  91 [UNUSED_ARG] Unused parameter _permission in function has_permission - may indicate missing port
+
+================================================================================
+🟢 LOW SEVERITY (2 items)
+================================================================================
+
+📁 crates/geyserite-core/src/entity/ender_dragon.rs
+   L 172 [TODO      ] NOTE: Per upstream 192c7551f, EnderDragon has shouldLerp() returning false.
+
+📁 crates/geyserite-core/src/util/sound.rs
+   L 272 [TODO      ] Special handling for NOTE sounds
+g port
    L2655 [UNUSED_ARG] Unused parameter _buf in function decode - may indicate missing port
    L2801 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
    L2845 [UNUSED_ARG] Unused parameter _buf in function encode - may indicate missing port
