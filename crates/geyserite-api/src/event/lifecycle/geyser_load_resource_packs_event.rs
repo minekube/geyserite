@@ -12,9 +12,11 @@ use std::path::PathBuf;
 #[deprecated(note = "Use GeyserDefineResourcePacksEvent instead")]
 #[derive(Debug, Clone)]
 pub struct GeyserLoadResourcePacksEvent {
+    #[deprecated(note = "Use GeyserDefineResourcePacksEvent instead")]
     pub resource_packs: Vec<PathBuf>,
 }
 
+#[allow(deprecated)]
 impl GeyserLoadResourcePacksEvent {
     pub fn new(resource_packs: Vec<PathBuf>) -> Self {
         Self { resource_packs }
@@ -29,4 +31,5 @@ impl GeyserLoadResourcePacksEvent {
     }
 }
 
+#[allow(deprecated)]
 impl crate::event::Event for GeyserLoadResourcePacksEvent {}

@@ -13,6 +13,7 @@ use crate::text::GeyserLocale;
 use crate::util::WebUtils;
 use crate::GeyserImpl;
 use geyserite_api::EventBus;
+#[allow(deprecated)]
 use geyserite_api::event::lifecycle::GeyserLoadResourcePacksEvent;
 use geyserite_api::pack::{PathPackCodec, ResourcePackManifest, UrlPackCodec};
 use std::collections::HashMap;
