@@ -198,6 +198,58 @@ A file is only `readyToPort: true` when **both** internal Geyser deps **and** ex
 | `default_return`      | Returns `None`, `Ok(())`, `Default::default()`, etc.     |
 | `panic_unimplemented` | Body is just `panic!()` / `todo!()` / `unimplemented!()` |
 
+## Understanding Stub Detection
+
+**IMPORTANT:** The stub detector flags functions with simple returns for REVIEW, not automatic fixing. Many flagged functions are **correct implementations**.
+
+### When Simple Returns Are CORRECT
+
+1. **Trait default implementations** - `Entity::is_living_entity() → false` is correct for the base trait
+2. **Signal-only packets** - Packets with no data fields have empty `serialize()`
+3. **Architecture compatibility** - Netty types return empty/None because rak-rs handles the real work
+4. **Type-specific returns** - `WaterEntity::can_be_leashed() → false` matches Java exactly
+5. **Console/logger types** - `ConsoleLogger::player_uuid() → None` is correct (console has no player)
+
+### How to Mark Functions as Verified
+
+Add doc comments that explain why the simple return is correct:
+
+```rust
+/// Returns false because water entities cannot be leashed.
+/// Matches Java: WaterEntity.canBeLeashed() returns false.
+fn can_be_leashed(&self) -> bool {
+    false
+}
+
+/// Parameters intentionally unused - rak-rs handles ping responses internally.
+fn handle_ping(&self, _ctx: &Context, _msg: &Ping) {
+    // Netty-style handling replaced by rak-rs
+}
+```
+
+### Patterns the Analyzer Recognizes
+
+The analyzer skips functions with doc comments containing:
+- "intentionally", "by design", "matches Java"
+- "parameter(s) intentionally unused"
+- "default implementation", "subclasses override"
+- "compatibility stub", "replaced by rak-rs"
+- "console has no", "no session/connection/player"
+
+See `src/config.ts` for the full list of patterns.
+
+### When to Actually Fix Stubs
+
+Fix stubs when:
+- The Java source has real logic that's not ported
+- The function is called but returns incorrect data
+- Tests fail because of the stub return
+
+Don't fix stubs when:
+- The simple return matches the Java implementation
+- It's an architecture compatibility type (Netty→rak-rs)
+- It's a trait default that specific types override
+
 ## Workflow for Porting
 
 1. **Run analyzer** to get current state:

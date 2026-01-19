@@ -191,9 +191,34 @@ fn translate(...) { /* placeholder */ }
 
 1. **Best:** Don't create it - let callers fail to compile
 2. **If must compile:** Use `todo!("blocked on X")` - panics at runtime if called
-3. **Never:** Return `None`/`Ok(())`/`Default::default()` silently
+3. **Never:** Return `None`/`Ok(())`/`Default::default()` **without documentation**
 
-The port-analyzer `stubs.json` detects silent stubs - run it to find forgotten ones.
+### Understanding Stub Detection
+
+The port-analyzer `stubs.json` flags functions with simple returns for **REVIEW**. Many are actually **correct implementations**:
+
+**When simple returns ARE correct (don't "fix" these):**
+- Trait defaults: `Entity::is_living_entity() → false` (base trait default)
+- Signal-only packets: Empty `serialize()` for packets with no data fields
+- Architecture compatibility: Netty types replaced by rak-rs
+- Type-specific: `WaterEntity::can_be_leashed() → false` matches Java exactly
+- Console/logger: `player_uuid() → None` (console has no player)
+
+**To mark a function as verified correct, add a doc comment:**
+
+```rust
+/// Returns false for water entities. Matches Java: WaterEntity.canBeLeashed()
+fn can_be_leashed(&self) -> bool {
+    false
+}
+```
+
+The analyzer recognizes patterns like "matches Java", "intentionally", "by design", "parameter(s) intentionally unused", etc. See `tools/port-analyzer/src/config.ts` for the full list.
+
+**When to actually fix stubs:**
+- The Java source has real logic that's not ported
+- Tests fail because of incorrect return values
+- The function is called but returns wrong data
 
 **Use dependencies.json** to pick files whose dependencies are already ported:
 

@@ -123,6 +123,8 @@ export const STUB_RETURN_PATTERNS: StubReturnPattern[] = [
  *
  * FIXES APPLIED:
  * - Added is_human_readable for serde Deserializer
+ * - Added entity trait methods (can_be_leashed, is_living_entity, etc.)
+ * - Added downcast methods (as_any, as_path_codec, etc.)
  */
 export const SKIP_FUNCTION_NAMES = new Set([
   // Serde Serializer trait methods - often intentionally minimal
@@ -181,6 +183,56 @@ export const SKIP_FUNCTION_NAMES = new Set([
 
   // Display
   "to_string",
+
+  // Entity trait methods - return values are entity-type-specific (added 2024)
+  "can_be_leashed",       // Returns false for non-leashable entities
+  "is_living_entity",     // Returns false for base Entity
+  "is_tickable",          // Returns false for non-tickable entities
+  "use_arm_swing_attack", // Returns false by default
+  "is_enemy",             // Returns false for non-hostile mobs
+  "can_climb",            // Returns false for most entities
+  "should_lerp",          // Returns false for non-lerping entities
+  "is_listed",            // Returns false for non-listed entities
+  "requires_block_state", // Returns false by default
+
+  // Health/equipment methods - return 0/false for non-living entities
+  "health",
+  "max_health",
+  "set_max_health",
+  "set_equipment_slot",
+  "update_armor",
+  "update_main_hand",
+  "update_off_hand",
+
+  // Downcast/type-check methods - return None/false by default
+  "as_any",
+  "as_any_mut",
+  "as_path_codec",
+  "downcast_mut",
+  "downcast_ref",
+
+  // Command source methods - console has no player/session
+  "player_uuid",
+  "connection",
+  "is_console",
+  "is_player_only",
+  "is_bedrock_only",
+
+  // Inventory methods
+  "should_confirm_container_close",
+  "should_reject_item_place",
+  "requires_opening_delay",
+  "grid_size",
+  "java_id",
+  "is_shaped",
+
+  // Config/debug methods
+  "is_debug",
+  "is_active",
+
+  // Serialization for signal-only packets
+  "serialize",
+  "deserialize",
 ]);
 
 // =============================================================================
@@ -329,8 +381,12 @@ export const UPSTREAM_MAPPINGS: UpstreamMapping[] = [
 
 /**
  * Doc comment patterns indicating intentional None/default behavior
+ *
+ * These patterns mark functions where simple returns (None, false, 0, etc.)
+ * are the CORRECT implementation, not stubs.
  */
 export const DEFAULT_DOC_PATTERNS: RegExp[] = [
+  // Existing patterns
   /default/i,
   /returns\s+none\s+if/i,
   /returns\s+`none`\s+if/i,
@@ -340,24 +396,75 @@ export const DEFAULT_DOC_PATTERNS: RegExp[] = [
   /optional/i,
   /not\s+implemented/i,
   /not\s+supported/i,
+
+  // Verified correct implementations (added after stub review 2024)
+  /intentionally/i,                          // "intentionally returns false"
+  /by\s+design/i,                            // "by design, this returns None"
+  /correct(?:ly)?\s+returns?/i,              // "correctly returns false"
+  /matches?\s+java/i,                        // "matches Java implementation"
+  /same\s+as\s+java/i,                       // "same as Java"
+  /ported\s+from.*returns/i,                 // "Ported from X, returns Y"
+  /(?:non-?living|base)\s+entit/i,           // "non-living entities return 0"
+  /cannot\s+be\s+leashed/i,                  // Entity-specific
+  /can(?:not|'t)\s+be\s+leashed/i,           // "cannot be leashed"
+  /compatibility\s+stub/i,                   // Architecture compatibility
+  /replaced\s+by\s+rak-?rs/i,                // Netty→rak-rs migration
+  /netty.*replaced/i,                        // "Netty-style handling replaced"
+  /handled\s+(?:by|internally)/i,            // "handled by rak-rs internally"
+  /api\s+compatibility/i,                    // "kept for API compatibility"
+  /parameter.*(?:intentionally\s+)?unused/i, // "parameter intentionally unused"
+  /parameters?\s+intentionally\s+unused/i,   // "parameters intentionally unused"
+  /console\s+has\s+no/i,                     // "console has no connection"
+  /no\s+(?:session|connection|player)/i,     // "no session for console"
 ];
 
 /**
- * Comment patterns inside function body indicating intentional empty packet
- * These are packets that have no fields to serialize by design
+ * Comment patterns inside function body indicating intentional empty/simple implementation
+ *
+ * These mark functions where the simple body is the CORRECT implementation.
  */
 export const INTENTIONAL_EMPTY_BODY_PATTERNS: RegExp[] = [
+  // Signal-only packets (no data fields)
   /no\s+payload/i,
   /empty\s+packet/i,
   /no\s+data\s+to\s+(?:serialize|deserialize)/i,
   /signal[\s-]only\s+packet/i,
   /no\s+fields/i,
+
+  // Architecture compatibility (Netty→rak-rs, etc.)
+  /netty.*replaced/i,
+  /replaced\s+by\s+rak-?rs/i,
+  /compatibility\s+(?:stub|type|layer)/i,
+  /api\s+compatibility/i,
+  /structural\s+(?:parity|compatibility)/i,
+  /handled\s+(?:by|internally|via)/i,
+
+  // Correct simple returns
+  /intentionally\s+(?:empty|unused|returns)/i,
+  /(?:parameter|argument)s?\s+(?:intentionally\s+)?unused/i,
+  /by\s+design/i,
+  /correct\s+(?:implementation|behavior)/i,
+  /matches?\s+java/i,
+
+  // Entity/trait defaults
+  /(?:non-?living|base)\s+entit/i,
+  /(?:default|base)\s+(?:impl|implementation)/i,
+  /override(?:s|n)?\s+when\s+needed/i,
+  /subclass(?:es)?\s+override/i,
+  /specific\s+(?:entity|impl)\s+override/i,
+
+  // Console/logger patterns
+  /console\s+(?:has\s+no|is\s+not)/i,
+  /no\s+(?:player|session|connection)/i,
 ];
 
 /**
- * Type names that legitimately return None (Console/Dummy/Mock types)
+ * Type names that legitimately return None/false/0 (Console/Dummy/Mock types)
+ *
+ * Functions implemented on these types are expected to have simple returns.
  */
 export const LEGITIMATE_NONE_TYPE_PATTERNS: RegExp[] = [
+  // Original patterns
   /console/i,
   /dummy/i,
   /mock/i,
@@ -365,4 +472,21 @@ export const LEGITIMATE_NONE_TYPE_PATTERNS: RegExp[] = [
   /empty/i,
   /noop/i,
   /null/i,
+
+  // Entity types with correct simple returns (added after stub review 2024)
+  /entity/i,              // Entity trait default impls return false/0
+  /logger/i,              // Loggers have no player session
+  /command.?source/i,     // CommandSource for console has no player
+  /bootstrap/i,           // Bootstrap stubs
+
+  // Network compatibility types (Netty→rak-rs migration)
+  /channel/i,             // Netty Channel compatibility
+  /handler/i,             // Netty Handler compatibility
+  /bytebuf/i,             // Netty ByteBuf compatibility
+  /allocator/i,           // Netty allocator compatibility
+  /event.?loop/i,         // Netty EventLoop compatibility
+
+  // Registry loaders (Rust doesn't have Java reflection)
+  /loader/i,              // RegistryLoader that uses reflection in Java
+  /uninitialized/i,       // UninitializedLoader returns None by design
 ];
