@@ -5,6 +5,8 @@
 
 use bedrock_protocol_rs::types::{Vector2f, Vector3f};
 
+use super::vehicle_component::VehicleComponent;
+
 /// Interface for entities that can be ridden and controlled by the client.
 ///
 /// This trait provides the common functionality needed for client-side
@@ -15,10 +17,10 @@ pub trait ClientVehicle {
     ///
     /// Returns a reference to the VehicleComponent that handles
     /// the physics simulation.
-    fn vehicle_component(&self) -> Option<&dyn VehicleComponentBase>;
+    fn vehicle_component(&self) -> Option<&VehicleComponent>;
 
     /// Get a mutable reference to the vehicle component.
-    fn vehicle_component_mut(&mut self) -> Option<&mut dyn VehicleComponentBase>;
+    fn vehicle_component_mut(&mut self) -> Option<&mut VehicleComponent>;
 
     /// Get the movement input for this vehicle.
     ///
@@ -59,25 +61,49 @@ pub trait ClientVehicle {
     }
 }
 
-/// Base trait for vehicle components.
+/// Base trait for vehicle component implementations.
 ///
-/// This trait defines the common interface for all vehicle physics components.
-pub trait VehicleComponentBase: Send + Sync {
-    /// Get the movement speed of this vehicle
+/// This trait defines the common interface for vehicle components
+/// that handle physics simulation. It provides defaults that match
+/// the Java VehicleComponent class defaults.
+pub trait VehicleComponentBase {
+    /// Get the movement speed attribute value.
     fn movement_speed(&self) -> f32;
 
-    /// Check if vehicle can float while ridden
-    fn can_float_while_ridden(&self) -> bool;
+    /// Check if this vehicle can float while being ridden.
+    ///
+    /// When true, the vehicle will apply upward motion when submerged
+    /// past a certain depth, allowing it to float on water/lava.
+    ///
+    /// Default: false (matches Java VehicleComponent.canFloatWhileRidden())
+    fn can_float_while_ridden(&self) -> bool {
+        false
+    }
 
-    /// Get the eye height for water floating calculations
-    fn get_eye_height(&self) -> f32;
+    /// Get the eye height for fluid depth calculations.
+    ///
+    /// Used to determine how deep the vehicle is submerged for
+    /// floating calculations.
+    ///
+    /// Default: 0 (matches Java VehicleComponent.getEyeHeight())
+    fn get_eye_height(&self) -> f32 {
+        0.0
+    }
 
-    /// Get the current scale factor
-    fn scale(&self) -> f32;
+    /// Get the current scale factor.
+    ///
+    /// Affects bounding box calculations and fluid depth thresholds.
+    fn scale(&self) -> f32 {
+        1.0
+    }
 
-    /// Set the scale factor
+    /// Set the scale factor.
     fn set_scale(&mut self, scale: f32);
 
-    /// Tick the vehicle physics (called each game tick)
-    fn tick(&mut self);
+    /// Called every tick while the vehicle is being ridden.
+    ///
+    /// Subclasses override this to implement vehicle-specific behavior.
+    fn tick(&mut self) {
+        // Default implementation does nothing
+    }
 }

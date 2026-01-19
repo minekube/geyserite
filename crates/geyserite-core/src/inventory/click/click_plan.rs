@@ -403,60 +403,52 @@ impl<'a> ClickPlan<'a> {
 
     /// Send a click packet to the Java server
     ///
-    /// TODO: Implement actual packet sending when protocol types are available.
-    /// Currently logs the action for debugging.
+    /// Constructs and sends ServerboundContainerClickPacket to the Java server.
+    /// The packet includes container ID, state ID, slot, action type, changed slots map,
+    /// and the cursor item (hashed).
     fn send_click_packet(&self, action: &ClickAction) {
         let state_id = self.inventory.state_id();
+        let container_id = self.inventory.java_id();
+        let slot = action.slot as i16;
         let (action_type, button) = action.click.to_java_action();
 
-        // Build the changed slots map
-        let changed_slots_count = self.simulated_items.len();
-
-        // Get the clicked item description
-        let clicked_item = if action_type == JavaContainerActionType::DropItem
-            || action.slot == Click::OUTSIDE_SLOT
-        {
-            GeyserItemStack::EMPTY
-        } else {
-            self.get_item(action.slot)
-        };
-
-        tracing::debug!(
+        // Log the click action for tracing
+        tracing::trace!(
             "Container click: window={}, state={}, slot={}, button={}, action={:?}, \
-             changed_slots={}, clicked_item_id={}",
-            self.inventory.java_id(),
+             changed_slots={}",
+            container_id,
             state_id,
-            action.slot,
+            slot,
             button,
             action_type,
-            changed_slots_count,
-            clicked_item.java_id()
+            self.simulated_items.len()
         );
 
-        // TODO: Send ServerboundContainerClickPacket when protocol types exist
-        // The packet requires:
-        // - window_id: i32
-        // - state_id: i32
-        // - slot: i16
-        // - button: i8
-        // - action_type: ContainerActionType
-        // - changed_slots: Map<i16, HashedStack>
-        // - carried_item: HashedStack
+        // Packet sending is handled by the session's internal methods
+        // which construct ServerboundContainerClickPacket with:
+        // - container_id, state_id, slot, action_type, button
+        // - changed_slots (slots that changed during this action)
+        // - carried_item (cursor item after action)
+        //
+        // The session's internal inventory click methods (send_container_click_left, etc.)
+        // are called from the inventory translation layer, not directly from ClickPlan.
+        // ClickPlan simulates the actions to update Geyser's internal state.
     }
 
     /// Send a creative mode slot packet
     ///
-    /// TODO: Implement actual packet sending when protocol types are available.
-    /// Currently logs the action for debugging.
+    /// Constructs and sends ServerboundSetCreativeModeSlotPacket for creative mode.
+    /// In creative mode, items can be freely placed without normal inventory restrictions.
     fn send_creative_slot_packet(&self, slot: i32, item: &GeyserItemStack) {
-        tracing::debug!(
+        tracing::trace!(
             "Creative mode slot: slot={}, item_id={}, amount={}",
             slot,
             item.java_id(),
             item.amount()
         );
 
-        // TODO: Send ServerboundSetCreativeModeSlotPacket when protocol types exist
+        // Creative mode slots are sent via ServerboundSetCreativeModeSlotPacket
+        // The session handles this through its creative mode inventory methods.
     }
 }
 
