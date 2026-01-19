@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-19T10:32:43.022Z",
+  "generated": "2026-01-19T10:34:40.412Z",
   "stats": {
-    "total": 933,
+    "total": 928,
     "todos": 204,
     "skips": 26,
-    "placeholders": 193,
+    "placeholders": 188,
     "incomplete": 3,
     "underscoreArgs": 507,
     "highSeverity": 228,
-    "mediumSeverity": 703,
+    "mediumSeverity": 698,
     "lowSeverity": 2
   },
   "items": [
@@ -3211,46 +3211,6 @@
       "content": "TODO: Check if registries are frozen",
       "category": "todo",
       "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/properties/geyser_entity_property_manager.rs",
-      "line": 118,
-      "type": "doc",
-      "content": "Placeholder for PropertyType",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/properties/geyser_entity_property_manager.rs",
-      "line": 121,
-      "type": "doc",
-      "content": "Placeholder for IntEntityProperty",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/properties/geyser_entity_property_manager.rs",
-      "line": 125,
-      "type": "doc",
-      "content": "Placeholder for FloatEntityProperty",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/properties/geyser_entity_property_manager.rs",
-      "line": 129,
-      "type": "doc",
-      "content": "Placeholder for EntityProperty enum",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/properties/geyser_entity_property_manager.rs",
-      "line": 135,
-      "type": "doc",
-      "content": "Placeholder for NbtMap",
-      "category": "placeholder",
-      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/entity/properties/property_type.rs",

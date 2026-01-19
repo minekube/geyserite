@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-19T10:32:43.018Z
+Generated: 2026-01-19T10:34:40.409Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     933
+Total actionable:     928
   - TODOs/FIXMEs:     204
   - Skips:            26
-  - Placeholders:     193
+  - Placeholders:     188
   - Incomplete:       3
   - Unused args (_):  507
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            228
-  🟡 Medium:          703
+  🟡 Medium:          698
   🟢 Low:             2
 
 ================================================================================
@@ -555,7 +555,7 @@ all_potion_mixes
    L  65 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (703 items)
+🟡 MEDIUM SEVERITY (698 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -1047,13 +1047,6 @@ all_potion_mixes
 
 📁 crates/geyserite-core/src/entity/minecart_entities.rs
    L 281 [UNUSED_ARG] Unused parameter _teleported in function move_absolute - may indicate missing port
-
-📁 crates/geyserite-core/src/entity/properties/geyser_entity_property_manager.rs
-   L 118 [PLACEHOLDER] Placeholder for PropertyType
-   L 121 [PLACEHOLDER] Placeholder for IntEntityProperty
-   L 125 [PLACEHOLDER] Placeholder for FloatEntityProperty
-   L 129 [PLACEHOLDER] Placeholder for EntityProperty enum
-   L 135 [PLACEHOLDER] Placeholder for NbtMap
 
 📁 crates/geyserite-core/src/entity/properties/property_type.rs
    L  28 [PLACEHOLDER] For now, this is a placeholder that will be properly implemented when the manager exists
