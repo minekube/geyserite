@@ -164,7 +164,7 @@ mod tests {
         assert!(obj.scores().contains_key("player1"));
 
         obj.set_score("player1", 15);
-        assert_eq!(obj.scores().get("player1").unwrap().score, 15);
+        assert_eq!(obj.scores().get("player1").unwrap().score(), 15);
 
         obj.remove_score("player1");
         assert!(!obj.scores().contains_key("player1"));

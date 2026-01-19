@@ -270,14 +270,11 @@ impl EntitySpawnContext {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::entity::JavaEntityType;
-
     #[test]
     fn test_offset_applied() {
         // Just verify the offset math logic
-        let offset = 0.49; // TNT offset
-        let y = 10.0;
+        let offset: f64 = 0.49; // TNT offset
+        let y: f64 = 10.0;
         let adjusted_y = y + offset;
         assert!((adjusted_y - 10.49).abs() < 0.001);
     }

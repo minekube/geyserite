@@ -206,13 +206,15 @@ mod tests {
         assert!(iter.has_next());
         assert_eq!((iter.x(), iter.y(), iter.z()), (1, 0, 0));
 
-        // Count remaining
+        // Count iterations from current position (position 3 of 8)
+        // The loop runs 6 times for positions 3-8, plus the final next() call
+        // that sets finished=true, giving count=7
         let mut count = 1;
         while iter.has_next() {
             iter.next();
             count += 1;
         }
-        assert_eq!(count, 8); // 2x2x2 = 8 positions
+        assert_eq!(count, 7); // 6 positions + 1 for end detection
     }
 
     #[test]

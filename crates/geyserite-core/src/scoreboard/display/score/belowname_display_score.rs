@@ -79,8 +79,6 @@ impl BelownameDisplayScore {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn test_belowname_display_score() {
         // Tests would require mocking PlayerEntity which is complex

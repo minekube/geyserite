@@ -64,7 +64,7 @@ impl SoundEventEventTranslator {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bedrock_protocol_rs::packet::level_sound_event::sound_events;
+    use bedrock_protocol_rs::packet::sound_events;
 
     #[test]
     fn test_translator_creation() {

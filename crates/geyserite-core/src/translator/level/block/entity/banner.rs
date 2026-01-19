@@ -93,6 +93,7 @@ impl BlockEntityTranslator for BannerBlockEntityTranslator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::translator::level::NbtValue;
     use crate::translator::level::block::entity::BlockEntityType;
     use std::collections::HashMap;
 

@@ -323,7 +323,7 @@ mod tests {
     #[test]
     fn test_from_color() {
         assert_eq!(EffectType::from_color(0x33EBFF), EffectType::Speed);
-        assert_eq!(EffectType::from_color(0xFF33EBFF), EffectType::Speed); // With alpha
+        assert_eq!(EffectType::from_color(0xFF33EBFFu32 as i32), EffectType::Speed); // With alpha
         assert_eq!(EffectType::from_color(0x123456), EffectType::None); // Unknown
     }
 }

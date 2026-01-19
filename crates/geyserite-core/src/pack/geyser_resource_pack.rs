@@ -165,14 +165,14 @@ mod tests {
 
     impl PackCodec for MockPackCodec {
         fn sha256(&self) -> Vec<u8> {
-            &self.sha256
+            self.sha256.to_vec()
         }
 
         fn size(&self) -> u64 {
             0
         }
 
-        fn serialize(&self) -> std::io::Result<Box<dyn ReadSeek + Send>> {
+        fn serialize(&self) -> std::io::Result<Box<dyn ReadSeek>> {
             Ok(Box::new(Cursor::new(Vec::new())))
         }
     }
