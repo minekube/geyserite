@@ -1,12 +1,12 @@
 {
-  "generated": "2026-01-19T10:00:55.011Z",
+  "generated": "2026-01-19T10:10:34.951Z",
   "stats": {
-    "total": 374,
+    "total": 373,
     "emptyBodies": 0,
     "defaultReturns": 345,
-    "panicUnimplemented": 29,
+    "panicUnimplemented": 28,
     "singleLineTrivial": 0,
-    "highSeverity": 51,
+    "highSeverity": 50,
     "mediumSeverity": 50,
     "lowSeverity": 273
   },
@@ -3001,16 +3001,7 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 227,
-      "name": "create_custom_block_mapping",
-      "signature": "fn create_custom_block_mapping( &self, _custom_block_data_builder: crate::level::block::GeyserCu",
-      "stubType": "panic_unimplemented",
-      "returnExpr": "todo!(\"Blocked on type alignment between API and core types\")",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 594,
+      "line": 745,
       "name": "read_item_mappings",
       "signature": "fn read_item_mappings( &self, _file: &Path, _mappings_root: &JsonValue, _consumer: &mut dyn FnMu",
       "stubType": "panic_unimplemented",
@@ -3019,7 +3010,7 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 616,
+      "line": 767,
       "name": "read_item_mapping_entry",
       "signature": "fn read_item_mapping_entry(&self, _node: &JsonValue) -> Result<Box<dyn geyserite_api::item::cust",
       "stubType": "panic_unimplemented",

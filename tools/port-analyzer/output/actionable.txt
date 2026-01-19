@@ -1,15 +1,15 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-19T10:00:54.995Z
+Generated: 2026-01-19T10:10:34.934Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     949
-  - TODOs/FIXMEs:     211
+Total actionable:     946
+  - TODOs/FIXMEs:     208
   - Skips:            26
   - Placeholders:     198
   - Incomplete:       3
@@ -17,12 +17,12 @@ Total actionable:     949
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            235
+  🔴 High:            232
   🟡 Medium:          712
   🟢 Low:             2
 
 ================================================================================
-🔴 HIGH SEVERITY (235 items)
+🔴 HIGH SEVERITY (232 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -434,10 +434,7 @@ all_potion_mixes
 
 📁 crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs
    L 174 [TODO      ] TODO: Implement render_offsets parsing
-   L 192 [TODO      ] TODO: This method needs refactoring to align with the actual GeyserCustomBlockData
-   L 213 [TODO      ] TODO: Implement proper block mapping parsing
-   L 225 [TODO      ] TODO: Blocked on type alignment between API and core types for CustomBlockComponents,
-   L 600 [TODO      ] TODO: Implement conversion between CustomItemData types
+   L 751 [TODO      ] TODO: Implement conversion between CustomItemData types
 
 📁 crates/geyserite-core/src/registry/populator/custom_block_registry_populator.rs
    L  11 [TODO      ] TODO: Populate custom block registry
@@ -1373,7 +1370,7 @@ all_potion_mixes
    L  20 [UNUSED_ARG] Unused parameter _input in function load - may indicate missing port
 
 📁 crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs
-   L 616 [UNUSED_ARG] Unused parameter _node in function read_item_mapping_entry - may indicate missing port
+   L 767 [UNUSED_ARG] Unused parameter _node in function read_item_mapping_entry - may indicate missing port
 
 📁 crates/geyserite-core/src/registry/populator/block.rs
    L 283 [PLACEHOLDER] For now, use "air" as placeholder for blocks without explicit mapping

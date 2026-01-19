@@ -1,14 +1,14 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-19T10:00:55.004Z
+Generated: 2026-01-19T10:10:34.942Z
 
 SUMMARY:
 ----------------------------------------
 Files missing headers:    0
-Unimplemented macros:     30
+Unimplemented macros:     29
   - unimplemented!():     18
-  - todo!():              12
+  - todo!():              11
   - panic!("not impl"):   0
 
 Translator Progress:
@@ -22,7 +22,7 @@ Java File Coverage (files with "Ported from:" references):
   - No Rust port found:   0
 
 ================================================================================
-🚧 UNIMPLEMENTED MACROS (30)
+🚧 UNIMPLEMENTED MACROS (29)
 ================================================================================
 
 Code-level markers indicating incomplete implementation:
@@ -64,9 +64,8 @@ Code-level markers indicating incomplete implementation:
    L  26 todo          Blocked on ItemRegistries::entries() method and full item mapping system
 
 📁 crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs
-   L 234 todo          Blocked on type alignment between API and core types
-   L 602 todo          MappingsReaderV1::read_item_mappings needs type conversion
-   L 617 todo          MappingsReaderV1::read_item_mapping_entry needs CustomItemData trait object
+   L 753 todo          MappingsReaderV1::read_item_mappings needs type conversion
+   L 768 todo          MappingsReaderV1::read_item_mapping_entry needs CustomItemData trait object
 
 📁 crates/geyserite-core/src/text/chat_decoration.rs
    L 161 todo          Blocked on proper registry entry context from data registry system
@@ -392,7 +391,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   CreeperEntity.java → crates/geyserite-core/src/entity/monster.rs
   CrossbowItem.java → crates/geyserite-core/src/item/r#type/crossbow_item.rs
   CustomBlockComponents.java → crates/geyserite-core/src/block/custom/data.rs
-  CustomBlockComponentsMapping.java → crates/geyserite-core/src/registry/mappings/custom_block_components.rs
+  CustomBlockComponentsMapping.java → crates/geyserite-core/src/registry/mappings/util/custom_block_components_mapping.rs
   CustomBlockData.java → crates/geyserite-core/src/block/custom/data.rs
   CustomBlockMapping.java → crates/geyserite-core/src/registry/mappings/custom_block_mapping.rs
   CustomBlockPermutation.java → crates/geyserite-core/src/block/custom/data.rs

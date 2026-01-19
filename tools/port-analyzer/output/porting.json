@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-19T10:00:55.005Z",
+  "generated": "2026-01-19T10:10:34.943Z",
   "stats": {
     "missingHeaders": 0,
-    "macroCallsTotal": 30,
+    "macroCallsTotal": 29,
     "unimplementedMacros": 18,
-    "todoMacros": 12,
+    "todoMacros": 11,
     "panicMacros": 0,
     "javaTranslators": 151,
     "portedTranslators": 151,
@@ -173,19 +173,13 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 234,
-      "macro": "todo",
-      "message": "Blocked on type alignment between API and core types"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 602,
+      "line": 753,
       "macro": "todo",
       "message": "MappingsReaderV1::read_item_mappings needs type conversion"
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 617,
+      "line": 768,
       "macro": "todo",
       "message": "MappingsReaderV1::read_item_mapping_entry needs CustomItemData trait object"
     },
@@ -2246,8 +2240,8 @@
     {
       "javaFile": "CustomBlockComponentsMapping",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/util/CustomBlockComponentsMapping.java",
-      "rustFile": "custom_block_components",
-      "rustPath": "crates/geyserite-core/src/registry/mappings/custom_block_components.rs",
+      "rustFile": "custom_block_components_mapping",
+      "rustPath": "crates/geyserite-core/src/registry/mappings/util/custom_block_components_mapping.rs",
       "ported": true
     },
     {

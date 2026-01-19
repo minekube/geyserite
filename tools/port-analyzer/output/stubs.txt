@@ -1,26 +1,26 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-19T10:00:55.010Z
+Generated: 2026-01-19T10:10:34.948Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     374
+Total stub functions:     373
   - Empty bodies:         0
   - Default returns:      345
-  - panic!/todo!:         29
+  - panic!/todo!:         28
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:                51
+  🔴 High:                50
   🟡 Medium:              50
   🟢 Low:                 273
 
 ================================================================================
-🔴 HIGH SEVERITY (51 stubs)
+🔴 HIGH SEVERITY (50 stubs)
 ================================================================================
 
 📁 crates/bedrock/addon/src/behavior/mod.rs
@@ -83,9 +83,8 @@ BY SEVERITY:
    L  58 fn load() → RETURNS None
 
 📁 crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs
-   L 227 fn create_custom_block_mapping() → PANIC/TODO
-   L 594 fn read_item_mappings() → PANIC/TODO
-   L 616 fn read_item_mapping_entry() → PANIC/TODO
+   L 745 fn read_item_mappings() → PANIC/TODO
+   L 767 fn read_item_mapping_entry() → PANIC/TODO
 
 📁 crates/geyserite-core/src/text/chat_decoration.rs
    L 108 fn style() → PANIC/TODO
