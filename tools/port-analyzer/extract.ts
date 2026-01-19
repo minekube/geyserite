@@ -5,6 +5,11 @@ import { join, relative, extname, basename } from "path";
 import { generateStatsSVG, SVG_FILENAME, uploadToGist } from "./generate-svg.ts";
 import { extractPortedFromHeaders, buildJavaRefSet, normalizeJavaRef } from "./ported-from-parser.ts";
 
+// Import new modular scanners with false positive fixes
+import { findUnderscoreArgs } from "./src/scanner/underscore-scanner.js";
+import { findStubFunctions, calculateStubStats } from "./src/scanner/stub-scanner.js";
+import { ACTIONABLE_PATTERNS, SKIP_COMMENT_EXCLUSIONS } from "./src/config.js";
+
 // =============================================================================
 // Types
 // =============================================================================
@@ -603,37 +608,8 @@ function isReachableFromStandalone(filePath: string, reachableFiles: Set<string>
 // Patterns
 // =============================================================================
 
-// Patterns for actionable comments (from CLAUDE.md)
-const ACTIONABLE_PATTERNS: {
-  pattern: RegExp;
-  category: ActionableComment["category"];
-  severity: ActionableComment["severity"];
-}[] = [
-  // High severity - explicit incomplete markers
-  { pattern: /\bTODO\b/i, category: "todo", severity: "high" },
-  { pattern: /\bFIXME\b/i, category: "todo", severity: "high" },
-  { pattern: /\bHACK\b/i, category: "todo", severity: "high" },
-  { pattern: /in a full implementation/i, category: "placeholder", severity: "high" },
-  { pattern: /for now,?\s+we/i, category: "placeholder", severity: "high" },
-  { pattern: /implement this properly/i, category: "incomplete", severity: "high" },
-  { pattern: /not yet implemented/i, category: "incomplete", severity: "high" },
-  { pattern: /needs? implementation/i, category: "incomplete", severity: "high" },
-
-  // Medium severity - skip/temporary markers
-  { pattern: /skip\s+for\s+now/i, category: "skip", severity: "medium" },
-  { pattern: /skipping/i, category: "skip", severity: "medium" },
-  { pattern: /skipped/i, category: "skip", severity: "medium" },
-  { pattern: /temporary/i, category: "placeholder", severity: "medium" },
-  { pattern: /placeholder/i, category: "placeholder", severity: "medium" },
-  { pattern: /stub/i, category: "placeholder", severity: "medium" },
-  { pattern: /not\s+(?:fully\s+)?ported/i, category: "incomplete", severity: "medium" },
-  { pattern: /partial(?:ly)?\s+(?:impl|port)/i, category: "incomplete", severity: "medium" },
-
-  // Low severity - notes and warnings
-  { pattern: /\bXXX\b/, category: "todo", severity: "low" },
-  { pattern: /\bNOTE\b/, category: "todo", severity: "low" },
-  { pattern: /\bWARN(?:ING)?\b/, category: "todo", severity: "low" },
-];
+// OLD ACTIONABLE_PATTERNS removed - now imported from ./src/config.js
+// The new patterns have more specific "skip" detection to reduce false positives
 
 // Patterns for unimplemented macros
 const MACRO_PATTERNS = [
@@ -845,45 +821,21 @@ function extractLineComments(
   return comments;
 }
 
-function findUnderscoreArgs(
-  content: string,
-  filePath: string
-): ActionableComment[] {
-  const actionable: ActionableComment[] = [];
-  const lines = content.split("\n");
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const lineNum = i + 1;
-
-    // Look for function definitions with underscore-prefixed parameters
-    const fnMatch = line.match(/fn\s+(\w+)/);
-    if (fnMatch) {
-      // Match underscore-prefixed params: must have word boundary before underscore
-      // This prevents matching snake_case names like "java_id"
-      const underscoreParams = line.match(/\b_(\w+)\s*:/g);
-      if (underscoreParams) {
-        for (const param of underscoreParams) {
-          const paramName = param.replace(/\s*:$/, "").trim();
-          actionable.push({
-            file: filePath,
-            line: lineNum,
-            type: "line",
-            content: `Unused parameter ${paramName} in function ${fnMatch[1]} - may indicate missing port`,
-            category: "underscore_arg",
-            severity: "medium",
-          });
-        }
-      }
-    }
-  }
-
-  return actionable;
-}
+// OLD findUnderscoreArgs removed - now imported from ./src/scanner/underscore-scanner.js
+// The new version checks function body context to reduce false positives
 
 function classifyComment(comment: CommentEntry): ActionableComment | null {
   for (const { pattern, category, severity } of ACTIONABLE_PATTERNS) {
     if (pattern.test(comment.content)) {
+      // Check exclusion patterns for "skip" category to reduce false positives
+      if (category === "skip") {
+        const isExcluded = SKIP_COMMENT_EXCLUSIONS.some((excl) =>
+          excl.test(comment.content)
+        );
+        if (isExcluded) {
+          continue;
+        }
+      }
       return {
         ...comment,
         category,
@@ -1528,334 +1480,13 @@ async function analyzeDependencies(
 }
 
 // =============================================================================
-// NEW: Stub/Empty Implementation Detection
+// Stub/Empty Implementation Detection
 // =============================================================================
+// OLD patterns and findStubFunctions removed - now imported from ./src/scanner/stub-scanner.js
+// The new version correctly classifies "not needed for client" messages as LOW severity
 
-// Patterns for detecting stub implementations
-const STUB_RETURN_PATTERNS = [
-  // High severity - clearly placeholder returns
-  { pattern: /^\s*None\s*$/, severity: "high" as const, desc: "None" },
-  { pattern: /^\s*Ok\s*\(\s*\(\s*\)\s*\)\s*$/, severity: "high" as const, desc: "Ok(())" },
-  { pattern: /^\s*Ok\s*\(\s*\)\s*$/, severity: "high" as const, desc: "Ok()" },
-  { pattern: /^\s*Default::default\s*\(\s*\)\s*$/, severity: "high" as const, desc: "Default::default()" },
-  { pattern: /^\s*Vec::new\s*\(\s*\)\s*$/, severity: "high" as const, desc: "Vec::new()" },
-  { pattern: /^\s*String::new\s*\(\s*\)\s*$/, severity: "high" as const, desc: "String::new()" },
-  { pattern: /^\s*HashMap::new\s*\(\s*\)\s*$/, severity: "high" as const, desc: "HashMap::new()" },
-  { pattern: /^\s*""\s*\.to_string\s*\(\s*\)\s*$/, severity: "high" as const, desc: '"".to_string()' },
-  { pattern: /^\s*String::from\s*\(\s*""\s*\)\s*$/, severity: "high" as const, desc: 'String::from("")' },
-  
-  // Medium severity - might be intentional but suspicious
-  { pattern: /^\s*0\s*$/, severity: "medium" as const, desc: "0" },
-  { pattern: /^\s*0\.0\s*$/, severity: "medium" as const, desc: "0.0" },
-  { pattern: /^\s*false\s*$/, severity: "medium" as const, desc: "false" },
-  { pattern: /^\s*true\s*$/, severity: "low" as const, desc: "true" },
-  { pattern: /^\s*-1\s*$/, severity: "medium" as const, desc: "-1" },
-  { pattern: /^\s*1\s*$/, severity: "low" as const, desc: "1" },
-  
-  // Self returns in builders (often stubs)
-  { pattern: /^\s*self\s*$/, severity: "low" as const, desc: "self" },
-];
-
-// Function names that are typically valid minimal implementations (not stubs)
-const SKIP_FUNCTION_NAMES = new Set([
-  // Serde Serializer trait methods - often intentionally minimal
-  "serialize_element",
-  "serialize_key", 
-  "serialize_value",
-  "serialize_field",
-  "serialize_entry",
-  "end",
-  // Serde Deserializer trait methods
-  "deserialize_element",
-  "next_key",
-  "next_value",
-  "next_key_seed",
-  "next_value_seed",
-  "next_element",
-  "next_element_seed",
-  "size_hint",
-  // Common factory patterns that intentionally return None/empty
-  "empty",
-  "none",
-  "nil",
-  // Common Rust trait methods that are often minimal
-  "drop",
-  "clone",
-  "clone_from",
-  "fmt",
-  "hash",
-  "eq",
-  "ne",
-  "partial_cmp",
-  "cmp",
-  "lt",
-  "le",
-  "gt",
-  "ge",
-  // Iterator trait
-  "next",
-  // AsRef/AsMut/Deref patterns
-  "as_ref",
-  "as_mut",
-  "deref",
-  "deref_mut",
-  "borrow",
-  "borrow_mut",
-  // From/Into
-  "from",
-  "into",
-  // Display
-  "to_string",
-]);
-
-// File path patterns where minimal implementations are expected
-const SKIP_FILE_PATTERNS = [
-  /\/ser\.rs$/,           // Serializer implementations
-  /\/de\.rs$/,            // Deserializer implementations
-  /serializ/i,            // Serialization-related files
-  /deserializ/i,          // Deserialization-related files
-];
-
-function findStubFunctions(content: string, filePath: string): StubFunction[] {
-  const stubs: StubFunction[] = [];
-  const lines = content.split("\n");
-  
-  // Check if this is a serialization file (more lenient with Ok(()) returns)
-  const isSerdeFile = SKIP_FILE_PATTERNS.some(p => p.test(filePath));
-  
-  // Track if we're inside a #[cfg(test)] block
-  let testModuleDepth = 0;
-  
-  let i = 0;
-  while (i < lines.length) {
-    const line = lines[i];
-    
-    // Track entering/exiting #[cfg(test)] modules
-    if (line.includes("#[cfg(test)]")) {
-      // Next mod block is a test module
-      testModuleDepth++;
-    }
-    
-    // Simple brace tracking for test module scope (approximate)
-    if (testModuleDepth > 0) {
-      if (line.includes("mod ") && line.includes("{")) {
-        // Inside test module, skip until end
-      }
-      // Check for end of test module (very simplified)
-      if (line.match(/^}\s*$/) && testModuleDepth > 0) {
-        testModuleDepth--;
-      }
-    }
-    
-    // Skip functions inside test modules
-    if (testModuleDepth > 0) {
-      i++;
-      continue;
-    }
-    
-    // Look for function definitions
-    const fnMatch = line.match(/^\s*(pub\s+)?(async\s+)?fn\s+(\w+)\s*(?:<[^>]*>)?\s*\(/);
-    if (fnMatch) {
-      const fnName = fnMatch[3];
-      const fnStartLine = i + 1;
-      
-      // Skip test functions and common non-stub patterns
-      if (fnName.startsWith("test_") || fnName === "new" || fnName === "default") {
-        i++;
-        continue;
-      }
-      
-      // Skip known trait method names that are typically valid minimal implementations
-      if (SKIP_FUNCTION_NAMES.has(fnName)) {
-        i++;
-        continue;
-      }
-      
-      // Check for doc comments indicating default/intentional behavior
-      // Look at previous lines for doc comments
-      let hasDefaultDocComment = false;
-      for (let j = Math.max(0, i - 5); j < i; j++) {
-        const prevLine = lines[j];
-        if (prevLine.includes("///") || prevLine.includes("//!")) {
-          const docLower = prevLine.toLowerCase();
-          if (docLower.includes("default") || 
-              docLower.includes("returns none if") ||
-              docLower.includes("returns `none` if") ||
-              docLower.includes("may return none") ||
-              docLower.includes("if this is a") ||     // "Get X if this is a Y"
-              docLower.includes("if this is an") ||    // "Get X if this is an Y"
-              docLower.includes("optional") ||
-              docLower.includes("not implemented") ||
-              docLower.includes("not supported")) {
-            hasDefaultDocComment = true;
-            break;
-          }
-        }
-      }
-      
-      if (hasDefaultDocComment) {
-        i++;
-        continue;
-      }
-      
-      // Check if this function is inside an impl block for a specific type that 
-      // legitimately returns None (e.g., ConsoleCommandSource returning None for connection)
-      // Look backwards for impl block to see if it's a "Console" or "Dummy" type
-      let isLegitimateNoneImpl = false;
-      for (let j = i - 1; j >= Math.max(0, i - 30); j--) {
-        const prevLine = lines[j];
-        const implMatch = prevLine.match(/impl\s+\w+\s+for\s+(\w+)/);
-        if (implMatch) {
-          const typeName = implMatch[1].toLowerCase();
-          // Console/Dummy/Mock/Stub/Empty types legitimately return None
-          if (typeName.includes("console") || 
-              typeName.includes("dummy") || 
-              typeName.includes("mock") ||
-              typeName.includes("stub") ||
-              typeName.includes("empty") ||
-              typeName.includes("noop") ||
-              typeName.includes("null")) {
-            isLegitimateNoneImpl = true;
-          }
-          break;
-        }
-        // Stop if we hit another fn definition
-        if (prevLine.match(/^\s*(pub\s+)?(async\s+)?fn\s+\w+/)) {
-          break;
-        }
-      }
-      
-      if (isLegitimateNoneImpl) {
-        i++;
-        continue;
-      }
-      
-      // Find the line with the opening brace
-      let braceLineIdx = i;
-      let signature = line;
-      
-      // Collect full signature until we find the opening brace
-      while (braceLineIdx < lines.length && !lines[braceLineIdx].includes("{")) {
-        if (braceLineIdx > i) {
-          signature += " " + lines[braceLineIdx].trim();
-        }
-        braceLineIdx++;
-      }
-      
-      // Check if we found the brace
-      if (braceLineIdx >= lines.length) {
-        i++;
-        continue;
-      }
-      
-      // Add the brace line to signature if needed
-      if (braceLineIdx > i) {
-        signature += " " + lines[braceLineIdx].trim();
-      }
-      
-      const braceLine = lines[braceLineIdx];
-      const bracePos = braceLine.indexOf("{");
-      if (bracePos === -1) {
-        i++;
-        continue;
-      }
-      
-      // Extract body content
-      let bodyContent = "";
-      let braceCount = 1;
-      
-      // Get content after opening brace on same line
-      const afterBrace = braceLine.substring(bracePos + 1);
-      bodyContent = afterBrace;
-      braceCount += (afterBrace.match(/\{/g) || []).length - (afterBrace.match(/\}/g) || []).length;
-      
-      let k = braceLineIdx + 1;
-      while (k < lines.length && braceCount > 0) {
-        const bodyLine = lines[k];
-        braceCount += (bodyLine.match(/\{/g) || []).length - (bodyLine.match(/\}/g) || []).length;
-        if (braceCount > 0) {
-          bodyContent += "\n" + bodyLine;
-        } else {
-          // Add content before closing brace
-          const closeBraceIdx = bodyLine.lastIndexOf("}");
-          if (closeBraceIdx > 0) {
-            bodyContent += "\n" + bodyLine.substring(0, closeBraceIdx);
-          }
-        }
-        k++;
-      }
-      
-      // Analyze the body
-      const trimmedBody = bodyContent.trim();
-      
-      // Check for empty body
-      if (trimmedBody === "" || trimmedBody === "()") {
-        stubs.push({
-          file: filePath,
-          line: fnStartLine,
-          name: fnName,
-          signature: signature.substring(0, Math.min(signature.indexOf("{"), 100)).trim(),
-          stubType: "empty",
-          returnExpr: null,
-          severity: "high",
-        });
-        i = k;
-        continue;
-      }
-      
-      // Check for single-line return of stub value
-      const singleLineMatch = trimmedBody.match(/^(?:return\s+)?(.+?);?\s*$/s);
-      if (singleLineMatch) {
-        const returnExpr = singleLineMatch[1].trim();
-        
-        // In serde files, Ok(()) is often a valid implementation, skip it
-        if (isSerdeFile && /^\s*Ok\s*\(\s*\(\s*\)\s*\)\s*$/.test(returnExpr)) {
-          i = k;
-          continue;
-        }
-        
-        // Check against stub patterns
-        for (const { pattern, severity, desc } of STUB_RETURN_PATTERNS) {
-          if (pattern.test(returnExpr)) {
-            stubs.push({
-              file: filePath,
-              line: fnStartLine,
-              name: fnName,
-              signature: signature.substring(0, Math.min(signature.indexOf("{"), 100)).trim(),
-              stubType: "default_return",
-              returnExpr: desc,
-              severity,
-            });
-            break;
-          }
-        }
-      }
-      
-      // Check for panic/unimplemented/todo in body
-      if (/\b(panic!|unimplemented!|todo!)\s*\(/.test(trimmedBody)) {
-        // Only flag if it's the main logic (not in error handling)
-        const nonCommentBody = trimmedBody.replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
-        if (/^\s*(panic!|unimplemented!|todo!)\s*\(/.test(nonCommentBody)) {
-          stubs.push({
-            file: filePath,
-            line: fnStartLine,
-            name: fnName,
-            signature: signature.substring(0, Math.min(signature.indexOf("{"), 100)).trim(),
-            stubType: "panic_unimplemented",
-            returnExpr: trimmedBody.match(/(panic!|unimplemented!|todo!)\s*\([^)]*\)/)?.[0] || null,
-            severity: "high",
-          });
-        }
-      }
-      
-      i = k;
-    } else {
-      i++;
-    }
-  }
-  
-  return stubs;
-}
+// OLD: SKIP_FUNCTION_NAMES, SKIP_FILE_PATTERNS, and findStubFunctions removed
+// Now imported from ./src/scanner/stub-scanner.js with improved false positive detection
 
 function formatStubsReport(stubs: StubFunction[], stats: StubStats): string {
   const lines: string[] = [];

@@ -1,41 +1,17 @@
 {
-  "generated": "2026-01-19T14:50:12.341Z",
+  "generated": "2026-01-19T15:02:03.059Z",
   "stats": {
-    "total": 912,
-    "todos": 207,
-    "skips": 26,
-    "placeholders": 183,
+    "total": 762,
+    "todos": 197,
+    "skips": 7,
+    "placeholders": 167,
     "incomplete": 3,
-    "underscoreArgs": 493,
-    "highSeverity": 237,
-    "mediumSeverity": 673,
-    "lowSeverity": 2
+    "underscoreArgs": 388,
+    "highSeverity": 224,
+    "mediumSeverity": 533,
+    "lowSeverity": 5
   },
   "items": [
-    {
-      "file": "crates/geyserite-protocol-java/src/registry.rs",
-      "line": 219,
-      "type": "doc",
-      "content": "Use this to maintain correct packet ID ordering when skipping",
-      "category": "skip",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/registry.rs",
-      "line": 249,
-      "type": "doc",
-      "content": "Use this to maintain correct packet ID ordering when skipping",
-      "category": "skip",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/packets/login.rs",
-      "line": 112,
-      "type": "line",
-      "content": "Unused parameter _buf in function encode - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
     {
       "file": "crates/geyserite-protocol-java/src/packets/login.rs",
       "line": 120,
@@ -86,14 +62,6 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/serverbound.rs",
-      "line": 2845,
-      "type": "line",
-      "content": "Unused parameter _buf in function encode - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/packets/serverbound.rs",
       "line": 2852,
       "type": "line",
       "content": "Unused parameter _buf in function deserialize - may indicate missing port",
@@ -105,14 +73,6 @@
       "line": 3316,
       "type": "line",
       "content": "Unused parameter _buf in function deserialize - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/packets/serverbound.rs",
-      "line": 3675,
-      "type": "line",
-      "content": "Unused parameter _buf in function encode - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
@@ -182,14 +142,6 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 5191,
-      "type": "doc",
-      "content": "Component data is properly skipped during parsing (all 104 DataComponentTypes",
-      "category": "skip",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
       "line": 6454,
       "type": "doc",
       "content": "Read optional NBT tag (skips data and returns placeholder - use for fields we don't need to parse)",
@@ -201,23 +153,7 @@
       "line": 6472,
       "type": "line",
       "content": "Return a placeholder compound - the actual data was skipped",
-      "category": "skip",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 7791,
-      "type": "doc",
-      "content": "Simplified version - components are skipped during parsing",
-      "category": "skip",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 7858,
-      "type": "line",
-      "content": "Use proper component skipping from data module",
-      "category": "skip",
+      "category": "placeholder",
       "severity": "medium"
     },
     {
@@ -286,14 +222,6 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 7994,
-      "type": "line",
-      "content": "Unused parameter _buf in function serialize - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
       "line": 8074,
       "type": "line",
       "content": "Unused parameter _buf in function serialize - may indicate missing port",
@@ -305,62 +233,6 @@
       "line": 8078,
       "type": "line",
       "content": "Unused parameter _buf in function deserialize - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8147,
-      "type": "line",
-      "content": "Unused parameter _buf in function serialize - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8268,
-      "type": "line",
-      "content": "Unused parameter _buf in function serialize - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8327,
-      "type": "line",
-      "content": "Unused parameter _buf in function serialize - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8457,
-      "type": "line",
-      "content": "Unused parameter _buf in function serialize - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8609,
-      "type": "line",
-      "content": "Unused parameter _buf in function serialize - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8690,
-      "type": "line",
-      "content": "Unused parameter _buf in function serialize - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8831,
-      "type": "line",
-      "content": "Unused parameter _buf in function serialize - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
@@ -381,28 +253,12 @@
       "severity": "medium"
     },
     {
-      "file": "crates/geyserite-protocol-java/src/data/mod.rs",
-      "line": 34,
-      "type": "line",
-      "content": "NBT skipping functions",
-      "category": "skip",
-      "severity": "medium"
-    },
-    {
       "file": "crates/bedrock/nbtx/src/error.rs",
       "line": 53,
       "type": "line",
       "content": "TODO: std::io::Error does not implement Clone while the ProtoCodec error type requires it.",
       "category": "todo",
       "severity": "high"
-    },
-    {
-      "file": "crates/bedrock/nbtx/src/ser.rs",
-      "line": 740,
-      "type": "line",
-      "content": "Whether the field should be skipped",
-      "category": "skip",
-      "severity": "medium"
     },
     {
       "file": "crates/bedrock/nbtx/src/ser.rs",
@@ -614,14 +470,6 @@
     },
     {
       "file": "crates/bedrock/nbtx/src/de.rs",
-      "line": 383,
-      "type": "line",
-      "content": "Unused parameter _visitor in function deserialize_bytes - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/bedrock/nbtx/src/de.rs",
       "line": 436,
       "type": "line",
       "content": "Unused parameter _visitor in function deserialize_unit - may indicate missing port",
@@ -766,14 +614,6 @@
     },
     {
       "file": "crates/geyserite-api/src/pack/option.rs",
-      "line": 105,
-      "type": "line",
-      "content": "Unused parameter _pack in function validate - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-api/src/pack/option.rs",
       "line": 138,
       "type": "line",
       "content": "Unused parameter _pack in function validate - may indicate missing port",
@@ -795,14 +635,6 @@
       "content": "TODO: Port from ResourcePackManifest.java when pack system is complete",
       "category": "todo",
       "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-api/src/pack/manifest_version.rs",
-      "line": 5,
-      "type": "doc",
-      "content": "Resource pack manifest version stub",
-      "category": "placeholder",
-      "severity": "medium"
     },
     {
       "file": "crates/geyserite-api/src/pack/manifest_version.rs",
@@ -853,22 +685,6 @@
       "severity": "medium"
     },
     {
-      "file": "crates/geyserite-api/src/event/java/server_transfer_event.rs",
-      "line": 78,
-      "type": "line",
-      "content": "Unused parameter _reason in function disconnect - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-api/src/event/java/server_transfer_event.rs",
-      "line": 79,
-      "type": "line",
-      "content": "Unused parameter _message in function send_message - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
       "file": "crates/geyserite-api/src/event/bedrock/session_disconnect_event.rs",
       "line": 33,
       "type": "doc",
@@ -885,30 +701,6 @@
       "severity": "medium"
     },
     {
-      "file": "crates/geyserite-api/src/event/bedrock/session_disconnect_event.rs",
-      "line": 59,
-      "type": "line",
-      "content": "Unused parameter _reason in function disconnect - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-api/src/event/bedrock/session_disconnect_event.rs",
-      "line": 60,
-      "type": "line",
-      "content": "Unused parameter _message in function send_message - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-api/src/event/bedrock/session_accept_code_of_conduct_event.rs",
-      "line": 57,
-      "type": "doc",
-      "content": "`true` if saving should be skipped",
-      "category": "skip",
-      "severity": "medium"
-    },
-    {
       "file": "crates/geyserite-api/src/event/bedrock/session_accept_code_of_conduct_event.rs",
       "line": 85,
       "type": "line",
@@ -918,27 +710,11 @@
     },
     {
       "file": "crates/geyserite-api/src/block/custom/custom_block_data.rs",
-      "line": 7,
-      "type": "doc",
-      "content": "Custom block data stub",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-api/src/block/custom/custom_block_data.rs",
       "line": 9,
       "type": "doc",
       "content": "TODO: Port from CustomBlockData.java when custom block system is complete",
       "category": "todo",
       "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-api/src/block/custom/custom_block_data.rs",
-      "line": 25,
-      "type": "doc",
-      "content": "Custom block state stub",
-      "category": "placeholder",
-      "severity": "medium"
     },
     {
       "file": "crates/geyserite-api/src/block/custom/custom_block_data.rs",
@@ -998,7 +774,7 @@
     },
     {
       "file": "crates/bedrock-protocol-rs/src/types/entity_data.rs",
-      "line": 475,
+      "line": 477,
       "type": "line",
       "content": "Unused parameter _version in function serialize - may indicate missing port",
       "category": "underscore_arg",
@@ -1006,7 +782,7 @@
     },
     {
       "file": "crates/bedrock-protocol-rs/src/types/entity_data.rs",
-      "line": 515,
+      "line": 517,
       "type": "line",
       "content": "Unused parameter _version in function deserialize - may indicate missing port",
       "category": "underscore_arg",
@@ -1017,8 +793,8 @@
       "line": 6,
       "type": "doc",
       "content": "NOTE: These are stub definitions. Full enum values need to be ported from CloudburstMC/Protocol.",
-      "category": "placeholder",
-      "severity": "medium"
+      "category": "todo",
+      "severity": "low"
     },
     {
       "file": "crates/bedrock-protocol-rs/src/codec/helper.rs",
@@ -1813,22 +1589,6 @@
       "severity": "medium"
     },
     {
-      "file": "crates/bedrock-protocol-rs/src/packet/resource_pack_stack.rs",
-      "line": 28,
-      "type": "line",
-      "content": "Unused parameter _version in function serialize - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/resource_pack_stack.rs",
-      "line": 34,
-      "type": "line",
-      "content": "Unused parameter _version in function deserialize - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
       "file": "crates/bedrock-protocol-rs/src/packet/structure_template_data_response.rs",
       "line": 125,
       "type": "line",
@@ -2055,22 +1815,6 @@
     {
       "file": "crates/bedrock-protocol-rs/src/packet/level_sound_event2.rs",
       "line": 115,
-      "type": "line",
-      "content": "Unused parameter _version in function deserialize - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/login.rs",
-      "line": 83,
-      "type": "line",
-      "content": "Unused parameter _version in function serialize - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/login.rs",
-      "line": 106,
       "type": "line",
       "content": "Unused parameter _version in function deserialize - may indicate missing port",
       "category": "underscore_arg",
@@ -2357,70 +2101,6 @@
       "severity": "medium"
     },
     {
-      "file": "crates/bedrock-protocol-rs/src/packet/disconnect.rs",
-      "line": 8,
-      "type": "doc",
-      "content": "Tier 2 packet: Uses conditional serialization based on messageSkipped.",
-      "category": "skip",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/disconnect.rs",
-      "line": 9,
-      "type": "doc",
-      "content": "- v291: messageSkipped, then kickMessage if not skipped",
-      "category": "skip",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/disconnect.rs",
-      "line": 11,
-      "type": "doc",
-      "content": "- v712+: adds filteredMessage when not skipped",
-      "category": "skip",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/disconnect.rs",
-      "line": 181,
-      "type": "doc",
-      "content": "Whether the message is skipped (no kick message displayed)",
-      "category": "skip",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/disconnect.rs",
-      "line": 261,
-      "type": "line",
-      "content": "Write message skipped flag",
-      "category": "skip",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/disconnect.rs",
-      "line": 264,
-      "type": "line",
-      "content": "Write messages if not skipped",
-      "category": "skip",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/disconnect.rs",
-      "line": 285,
-      "type": "line",
-      "content": "Read message skipped flag",
-      "category": "skip",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/disconnect.rs",
-      "line": 288,
-      "type": "line",
-      "content": "Read messages if not skipped",
-      "category": "skip",
-      "severity": "medium"
-    },
-    {
       "file": "crates/bedrock-protocol-rs/src/packet/remove_objective.rs",
       "line": 56,
       "type": "line",
@@ -2536,14 +2216,6 @@
       "file": "crates/geyserite-core/src/skin/manager.rs",
       "line": 322,
       "type": "line",
-      "content": "Unused parameter _session in function get_bedrock_skin_info - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/skin/manager.rs",
-      "line": 322,
-      "type": "line",
       "content": "Unused parameter _player_uuid in function get_bedrock_skin_info - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
@@ -2553,22 +2225,6 @@
       "line": 6,
       "type": "doc",
       "content": "NOTE: Stub implementation - full config loading to be implemented",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/configuration/mod.rs",
-      "line": 13,
-      "type": "doc",
-      "content": "Main Geyser configuration struct (stub)",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/configuration/mod.rs",
-      "line": 20,
-      "type": "doc",
-      "content": "Creates a new stub configuration",
       "category": "placeholder",
       "severity": "medium"
     },
@@ -2659,14 +2315,6 @@
       "content": "TODO: Wire up fields when news task scheduling is complete",
       "category": "todo",
       "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/cidr.rs",
-      "line": 193,
-      "type": "line",
-      "content": "Should be skipped",
-      "category": "skip",
-      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/util/sound.rs",
@@ -2787,102 +2435,6 @@
       "content": "TODO: Load blocks from world when WorldManager is available",
       "category": "todo",
       "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/vehicle/camel_vehicle_component.rs",
-      "line": 83,
-      "type": "line",
-      "content": "TODO: vehicle.setFlag(EntityFlag.HAS_DASH_COOLDOWN, false)",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/vehicle/camel_vehicle_component.rs",
-      "line": 86,
-      "type": "line",
-      "content": "TODO: vehicle.setFlag(EntityFlag.HAS_DASH_COOLDOWN, true)",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/vehicle/camel_vehicle_component.rs",
-      "line": 90,
-      "type": "line",
-      "content": "TODO: vehicle.setFlag(EntityFlag.CAN_DASH, vehicle.getFlag(EntityFlag.SADDLED) && !isStationary())",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/vehicle/camel_vehicle_component.rs",
-      "line": 91,
-      "type": "line",
-      "content": "TODO: vehicle.updateBedrockMetadata()",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/vehicle/camel_vehicle_component.rs",
-      "line": 92,
-      "type": "line",
-      "content": "TODO: super.tickVehicle()",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/vehicle/camel_vehicle_component.rs",
-      "line": 98,
-      "type": "line",
-      "content": "TODO: vehicle.setFlag(EntityFlag.HAS_DASH_COOLDOWN, false)",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/vehicle/camel_vehicle_component.rs",
-      "line": 99,
-      "type": "line",
-      "content": "TODO: vehicle.updateBedrockMetadata()",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/vehicle/camel_vehicle_component.rs",
-      "line": 100,
-      "type": "line",
-      "content": "TODO: super.onDismount()",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/vehicle/camel_vehicle_component.rs",
-      "line": 104,
-      "type": "doc",
-      "content": "TODO: Call from tick_vehicle when fully implemented",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/vehicle/camel_vehicle_component.rs",
-      "line": 126,
-      "type": "line",
-      "content": "TODO: else super.setEffect(effect, effectAmplifier)",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/vehicle/camel_vehicle_component.rs",
-      "line": 134,
-      "type": "line",
-      "content": "TODO: else super.removeEffect(effect)",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/vehicle/camel_vehicle_component.rs",
-      "line": 79,
-      "type": "line",
-      "content": "Unused parameter _world_ticks in function tick_vehicle - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/entity/metadata.rs",
@@ -3014,22 +2566,6 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/armor_stand.rs",
-      "line": 421,
-      "type": "line",
-      "content": "Unused parameter _pitch in function move_absolute_raw_internal - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/armor_stand.rs",
-      "line": 421,
-      "type": "line",
-      "content": "Unused parameter _head_yaw in function move_absolute_raw_internal - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/armor_stand.rs",
       "line": 462,
       "type": "line",
       "content": "Unused parameter _session in function move_relative - may indicate missing port",
@@ -3051,14 +2587,6 @@
       "content": "TODO: Implement variant property setting",
       "category": "todo",
       "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/type/living/animal/nautilus/zombie_nautilus_entity.rs",
-      "line": 40,
-      "type": "line",
-      "content": "Unused parameter _variant in function set_bedrock_variant - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/entity/type/living/animal/temperature_variant_animal.rs",
@@ -3157,14 +2685,6 @@
       "severity": "medium"
     },
     {
-      "file": "crates/geyserite-core/src/entity/enderman.rs",
-      "line": 56,
-      "type": "line",
-      "content": "Unused parameter _screaming in function set_screaming - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
       "file": "crates/geyserite-core/src/erosion/geyserbound_handshake_packet_handler.rs",
       "line": 26,
       "type": "line",
@@ -3187,14 +2707,6 @@
       "content": "TODO: Port from org.geysermc.erosion.packet.geyserbound.GeyserboundHandshakePacket",
       "category": "todo",
       "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/erosion/geyserbound_handshake_packet_handler.rs",
-      "line": 25,
-      "type": "line",
-      "content": "Unused parameter _packet in function handle_handshake - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/erosion/unix_socket_client_listener.rs",
@@ -3350,22 +2862,6 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
-      "line": 54,
-      "type": "line",
-      "content": "Unused parameter _pong in function write_and_flush - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
-      "line": 72,
-      "type": "line",
-      "content": "Unused parameter _option in function get_option - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
       "line": 92,
       "type": "line",
       "content": "Unused parameter _guid in function reply - may indicate missing port",
@@ -3462,33 +2958,9 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 119,
-      "type": "line",
-      "content": "Unused parameter _msg in function fire_channel_read - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 125,
-      "type": "line",
-      "content": "Unused parameter _msg in function write_and_flush - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
       "line": 141,
       "type": "line",
       "content": "Unused parameter _option in function get_option - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 145,
-      "type": "line",
-      "content": "Unused parameter _option in function get_option_u64 - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
@@ -3510,65 +2982,9 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 202,
-      "type": "line",
-      "content": "Unused parameter _index in function set_reader_index - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
       "line": 208,
       "type": "line",
       "content": "Unused parameter _length in function read_slice - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 212,
-      "type": "line",
-      "content": "Unused parameter _other in function equals - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 216,
-      "type": "line",
-      "content": "Unused parameter _value in function write_byte - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 218,
-      "type": "line",
-      "content": "Unused parameter _src in function write_bytes - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 218,
-      "type": "line",
-      "content": "Unused parameter _src_index in function write_bytes - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 218,
-      "type": "line",
-      "content": "Unused parameter _length in function write_bytes - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 220,
-      "type": "line",
-      "content": "Unused parameter _value in function write_long - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
@@ -3717,132 +3133,12 @@
       "severity": "medium"
     },
     {
-      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
-      "line": 119,
-      "type": "line",
-      "content": "Unused parameter _factory in function new_default - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
-      "line": 123,
-      "type": "line",
-      "content": "Unused parameter _quiet_period_ms in function shutdown_gracefully - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
-      "line": 123,
-      "type": "line",
-      "content": "Unused parameter _timeout_ms in function shutdown_gracefully - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
-      "line": 130,
-      "type": "line",
-      "content": "Unused parameter _name in function new - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
-      "line": 130,
-      "type": "line",
-      "content": "Unused parameter _daemon in function new - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
-      "line": 159,
-      "type": "line",
-      "content": "Unused parameter _option in function set_option - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
-      "line": 159,
-      "type": "line",
-      "content": "Unused parameter _value in function set_option - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
-      "line": 183,
-      "type": "line",
-      "content": "Unused parameter _init_fn in function new - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
-      "line": 183,
-      "type": "line",
-      "content": "Unused parameter _client in function new - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
-      "line": 206,
-      "type": "line",
-      "content": "Unused parameter _allocator in function update_allocator - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/network/netty/local_session.rs",
-      "line": 222,
-      "type": "line",
-      "content": "Unused parameter _channel in function initialize_haproxy_support - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/geyser_impl.rs",
-      "line": 51,
-      "type": "line",
-      "content": "Return the stub bootstrap for now - full bootstrap integration pending",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
       "file": "crates/geyserite-core/src/geyser_impl.rs",
       "line": 105,
       "type": "line",
       "content": "TODO: Read from actual config when available",
       "category": "todo",
       "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/geyser_impl.rs",
-      "line": 110,
-      "type": "doc",
-      "content": "Stub bootstrap for when full bootstrap is not yet initialized",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/geyser_impl.rs",
-      "line": 140,
-      "type": "doc",
-      "content": "Stub logger implementation for compilation",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/geyser_impl.rs",
-      "line": 173,
-      "type": "line",
-      "content": "No-op for stub",
-      "category": "placeholder",
-      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/geyser_impl.rs",
@@ -3857,14 +3153,6 @@
       "line": 172,
       "type": "line",
       "content": "Unused parameter _debug in function set_debug - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/geyser_impl.rs",
-      "line": 202,
-      "type": "line",
-      "content": "Unused parameter _permission in function has_permission - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
@@ -3915,14 +3203,6 @@
       "content": "TODO: Implement test_for_changes when async download support is available",
       "category": "todo",
       "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/pack/url/geyser_url_pack_codec.rs",
-      "line": 112,
-      "type": "line",
-      "content": "Unused parameter _holder in function test_for_changes - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/pack/skull_resource_pack_manager.rs",
@@ -3999,22 +3279,6 @@
     {
       "file": "crates/geyserite-core/src/translator/protocol/java/entity/player/java_block_changed_ack_translator.rs",
       "line": 17,
-      "type": "line",
-      "content": "Unused parameter _packet in function translate - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/protocol/java/system_chat.rs",
-      "line": 24,
-      "type": "doc",
-      "content": "- \"sleep.skipping_night\" - night skipped (use LevelEventGenericPacket)",
-      "category": "skip",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/protocol/java/finish_configuration.rs",
-      "line": 23,
       "type": "line",
       "content": "Unused parameter _packet in function translate - may indicate missing port",
       "category": "underscore_arg",
@@ -4302,22 +3566,6 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/inventory/base.rs",
-      "line": 138,
-      "type": "line",
-      "content": "Unused parameter _session in function prepare_inventory - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/inventory/base.rs",
-      "line": 138,
-      "type": "line",
-      "content": "Unused parameter _inventory in function prepare_inventory - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/inventory/base.rs",
       "line": 142,
       "type": "line",
       "content": "Unused parameter _session in function open_inventory - may indicate missing port",
@@ -4414,22 +3662,6 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/inventory/base.rs",
-      "line": 599,
-      "type": "line",
-      "content": "Unused parameter _session in function prepare_inventory - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/inventory/base.rs",
-      "line": 599,
-      "type": "line",
-      "content": "Unused parameter _inventory in function prepare_inventory - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/inventory/base.rs",
       "line": 603,
       "type": "line",
       "content": "Unused parameter _session in function open_inventory - may indicate missing port",
@@ -4438,25 +3670,9 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/inventory/base.rs",
-      "line": 603,
-      "type": "line",
-      "content": "Unused parameter _inventory in function open_inventory - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/inventory/base.rs",
       "line": 607,
       "type": "line",
       "content": "Unused parameter _session in function close_inventory - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/inventory/base.rs",
-      "line": 607,
-      "type": "line",
-      "content": "Unused parameter _inventory in function close_inventory - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
@@ -4473,14 +3689,6 @@
       "line": 611,
       "type": "line",
       "content": "Unused parameter _session in function update_property - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/inventory/base.rs",
-      "line": 611,
-      "type": "line",
-      "content": "Unused parameter _inventory in function update_property - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
@@ -4574,14 +3782,6 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/inventory/mount.rs",
-      "line": 51,
-      "type": "line",
-      "content": "Unused parameter _force in function close_inventory - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/inventory/mount.rs",
       "line": 70,
       "type": "line",
       "content": "Unused parameter _session in function update_property - may indicate missing port",
@@ -4609,22 +3809,6 @@
       "line": 70,
       "type": "line",
       "content": "Unused parameter _value in function update_property - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/inventory/mount.rs",
-      "line": 161,
-      "type": "line",
-      "content": "Unused parameter _session in function prepare_inventory - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/inventory/mount.rs",
-      "line": 161,
-      "type": "line",
-      "content": "Unused parameter _inventory in function prepare_inventory - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
@@ -4758,14 +3942,6 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/inventory/chest/double_chest_inventory_translator.rs",
-      "line": 17,
-      "type": "line",
-      "content": "Unused parameter _inventory in function prepare_inventory - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/inventory/chest/double_chest_inventory_translator.rs",
       "line": 25,
       "type": "line",
       "content": "Unused parameter _session in function open_inventory - may indicate missing port",
@@ -4825,14 +4001,6 @@
       "line": 17,
       "type": "line",
       "content": "Unused parameter _session in function prepare_inventory - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/inventory/chest/single_chest_inventory_translator.rs",
-      "line": 17,
-      "type": "line",
-      "content": "Unused parameter _inventory in function prepare_inventory - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
@@ -4930,14 +4098,6 @@
       "type": "line",
       "content": "Unused parameter _force in function close_inventory - may indicate missing port",
       "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/text.rs",
-      "line": 36,
-      "type": "doc",
-      "content": "- Score, selector, keybind, and nbt components (stub)",
-      "category": "placeholder",
       "severity": "medium"
     },
     {
@@ -5174,14 +4334,6 @@
     },
     {
       "file": "crates/geyserite-core/src/scoreboard/display/slot/playerlist_display_slot.rs",
-      "line": 26,
-      "type": "line",
-      "content": "Unused parameter _score in function add_score - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/scoreboard/display/slot/playerlist_display_slot.rs",
       "line": 30,
       "type": "line",
       "content": "Unused parameter _session in function remove_score - may indicate missing port",
@@ -5350,14 +4502,6 @@
     },
     {
       "file": "crates/geyserite-core/src/item/enchantment/enchantment.rs",
-      "line": 42,
-      "type": "line",
-      "content": "Stub until BedrockEnchantment is ported",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/enchantment/enchantment.rs",
       "line": 54,
       "type": "line",
       "content": "TODO: Blocked on nbtx::NbtTag - need to determine correct NBT type from nbtx crate",
@@ -5379,14 +4523,6 @@
       "content": "TODO: Return Option<BedrockEnchantment> when inventory/item/bedrock_enchantment is ported",
       "category": "todo",
       "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/enchantment/enchantment.rs",
-      "line": 53,
-      "type": "line",
-      "content": "Unused parameter _context in function read - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/item/enchantment/enchantment.rs",
@@ -5493,46 +4629,6 @@
       "severity": "medium"
     },
     {
-      "file": "crates/geyserite-core/src/item/potion_item.rs",
-      "line": 118,
-      "type": "line",
-      "content": "Unused parameter _java_identifier in function new - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/potion_item.rs",
-      "line": 118,
-      "type": "line",
-      "content": "Unused parameter _builder in function new - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/potion_item.rs",
-      "line": 210,
-      "type": "line",
-      "content": "Unused parameter _definition in function definition - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/potion_item.rs",
-      "line": 214,
-      "type": "line",
-      "content": "Unused parameter _damage in function damage - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/potion_item.rs",
-      "line": 218,
-      "type": "line",
-      "content": "Unused parameter _count in function count - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
       "file": "crates/geyserite-core/src/item/hashing/data_component_hashers.rs",
       "line": 26,
       "type": "line",
@@ -5541,20 +4637,12 @@
       "severity": "high"
     },
     {
-      "file": "crates/geyserite-core/src/item/hashing/data_component_hashers.rs",
-      "line": 24,
-      "type": "line",
-      "content": "Unused parameter _data in function hash - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
       "file": "crates/geyserite-core/src/item/items.rs",
       "line": 6,
       "type": "doc",
       "content": "NOTE: This is a stub registry. Full item definitions can be generated",
-      "category": "placeholder",
-      "severity": "medium"
+      "category": "todo",
+      "severity": "low"
     },
     {
       "file": "crates/geyserite-core/src/item/items.rs",
@@ -5686,14 +4774,6 @@
     },
     {
       "file": "crates/geyserite-core/src/item/tooltip_options.rs",
-      "line": 36,
-      "type": "line",
-      "content": "Unused parameter _component in function show_in_tooltip - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/tooltip_options.rs",
       "line": 45,
       "type": "line",
       "content": "Unused parameter _component in function show_in_tooltip - may indicate missing port",
@@ -5718,7 +4798,7 @@
     },
     {
       "file": "crates/geyserite-core/src/inventory/item_stack.rs",
-      "line": 394,
+      "line": 402,
       "type": "doc",
       "content": "For now, this uses the Java ID directly as a placeholder.",
       "category": "placeholder",
@@ -5757,30 +4837,6 @@
       "severity": "high"
     },
     {
-      "file": "crates/geyserite-core/src/inventory/click/click_plan.rs",
-      "line": 625,
-      "type": "line",
-      "content": "TODO: Implement actual bundle weight calculation",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/inventory/click/click_plan.rs",
-      "line": 636,
-      "type": "line",
-      "content": "TODO: Implement actual capacity calculation",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/inventory/click/click_plan.rs",
-      "line": 624,
-      "type": "line",
-      "content": "Unused parameter _contents in function calculate_bundle_weight - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
       "file": "crates/geyserite-core/src/inventory/inventory.rs",
       "line": 122,
       "type": "doc",
@@ -5803,14 +4859,6 @@
       "content": "TODO: Wire up when registry system is fully integrated",
       "category": "todo",
       "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/provider/provider_supplier.rs",
-      "line": 46,
-      "type": "line",
-      "content": "Unused parameter _args in function create - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/registry/list_registry.rs",
@@ -5950,14 +4998,6 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/registries.rs",
-      "line": 21,
-      "type": "doc",
-      "content": "Simple resource pack registry (stub)",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/registries.rs",
       "line": 181,
       "type": "line",
       "content": "Unused parameter _java_id in function is_bundle_item - may indicate missing port",
@@ -6045,62 +5085,6 @@
       "severity": "medium"
     },
     {
-      "file": "crates/geyserite-core/src/registry/loader/provider_registry_loader.rs",
-      "line": 175,
-      "type": "line",
-      "content": "Unused parameter _namespace in function of - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/loader/provider_registry_loader.rs",
-      "line": 175,
-      "type": "line",
-      "content": "Unused parameter _path in function of - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/loader/provider_registry_loader.rs",
-      "line": 182,
-      "type": "line",
-      "content": "Unused parameter _extension in function new - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/loader/provider_registry_loader.rs",
-      "line": 231,
-      "type": "line",
-      "content": "Unused parameter _arg in function new - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/loader/provider_registry_loader.rs",
-      "line": 241,
-      "type": "line",
-      "content": "Unused parameter _priority in function new - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/loader/provider_registry_loader.rs",
-      "line": 248,
-      "type": "line",
-      "content": "Unused parameter _name in function new - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/loader/provider_registry_loader.rs",
-      "line": 255,
-      "type": "line",
-      "content": "Unused parameter _enabled in function new - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
       "file": "crates/geyserite-core/src/registry/loader/particle_types_registry_loader.rs",
       "line": 20,
       "type": "line",
@@ -6119,14 +5103,6 @@
     {
       "file": "crates/geyserite-core/src/registry/loader/registry_loaders.rs",
       "line": 47,
-      "type": "line",
-      "content": "Unused parameter _input in function load - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/loader/registry_loaders.rs",
-      "line": 58,
       "type": "line",
       "content": "Unused parameter _input in function load - may indicate missing port",
       "category": "underscore_arg",
@@ -6211,14 +5187,6 @@
       "content": "TODO: Implement conversion between CustomItemData types",
       "category": "todo",
       "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 769,
-      "type": "line",
-      "content": "Unused parameter _node in function read_item_mapping_entry - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/command/source.rs",
@@ -6534,30 +5502,6 @@
     },
     {
       "file": "crates/geyserite-core/src/text/chat_decoration.rs",
-      "line": 174,
-      "type": "line",
-      "content": "Unused parameter _key in function get_compound - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/text/chat_decoration.rs",
-      "line": 178,
-      "type": "line",
-      "content": "Unused parameter _key in function get_string - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/text/chat_decoration.rs",
-      "line": 182,
-      "type": "line",
-      "content": "Unused parameter _key in function get_list - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/text/chat_decoration.rs",
       "line": 204,
       "type": "line",
       "content": "Unused parameter _tag in function get_style_from_nbt_map - may indicate missing port",
@@ -6585,14 +5529,6 @@
       "line": 23,
       "type": "line",
       "content": "Unused parameter _index in function get - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/world_manager.rs",
-      "line": 137,
-      "type": "line",
-      "content": "Unused parameter _with_tags in function get_biome_identifiers - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
@@ -6630,30 +5566,6 @@
     },
     {
       "file": "crates/geyserite-core/src/level/geyser_world_manager.rs",
-      "line": 21,
-      "type": "line",
-      "content": "Unused parameter _session in function set_game_rule - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/geyser_world_manager.rs",
-      "line": 21,
-      "type": "line",
-      "content": "Unused parameter _name in function set_game_rule - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/geyser_world_manager.rs",
-      "line": 21,
-      "type": "line",
-      "content": "Unused parameter _value in function set_game_rule - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/geyser_world_manager.rs",
       "line": 33,
       "type": "line",
       "content": "Unused parameter _session in function get_blocks_at - may indicate missing port",
@@ -6665,38 +5577,6 @@
       "line": 33,
       "type": "line",
       "content": "Unused parameter _iter in function get_blocks_at - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/geyser_world_manager.rs",
-      "line": 55,
-      "type": "line",
-      "content": "Unused parameter _session in function get_block_at - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/geyser_world_manager.rs",
-      "line": 55,
-      "type": "line",
-      "content": "Unused parameter _x in function get_block_at - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/geyser_world_manager.rs",
-      "line": 55,
-      "type": "line",
-      "content": "Unused parameter _y in function get_block_at - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/geyser_world_manager.rs",
-      "line": 55,
-      "type": "line",
-      "content": "Unused parameter _z in function get_block_at - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
@@ -6806,30 +5686,6 @@
     },
     {
       "file": "crates/geyserite-core/src/level/block/types.rs",
-      "line": 148,
-      "type": "line",
-      "content": "Unused parameter _property in function boolean_state - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/types.rs",
-      "line": 154,
-      "type": "line",
-      "content": "Unused parameter _property in function int_state - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/types.rs",
-      "line": 160,
-      "type": "line",
-      "content": "Unused parameter _property in function enum_state - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/types.rs",
       "line": 160,
       "type": "line",
       "content": "Unused parameter _values in function enum_state - may indicate missing port",
@@ -6893,20 +5749,12 @@
       "severity": "medium"
     },
     {
-      "file": "crates/geyserite-core/src/level/block/geyser_java_block_state.rs",
-      "line": 144,
-      "type": "line",
-      "content": "Unused parameter _pick_item in function pick_item - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
       "file": "crates/geyserite-core/src/level/block/blocks.rs",
       "line": 6,
       "type": "doc",
       "content": "NOTE: This is a stub registry. Full block definitions (1166 blocks) can be generated",
-      "category": "placeholder",
-      "severity": "medium"
+      "category": "todo",
+      "severity": "low"
     },
     {
       "file": "crates/geyserite-core/src/level/block/blocks.rs",
@@ -6957,22 +5805,6 @@
       "severity": "high"
     },
     {
-      "file": "crates/geyserite-core/src/geyser_logger.rs",
-      "line": 106,
-      "type": "line",
-      "content": "Unused parameter _permission in function has_permission - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/geyser_logger.rs",
-      "line": 198,
-      "type": "line",
-      "content": "Unused parameter _permission in function has_permission - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
       "file": "crates/geyserite-core/src/event/lifecycle/register_permission_checkers.rs",
       "line": 9,
       "type": "line",
@@ -7019,14 +5851,6 @@
       "content": "TODO: Implement event subscription when EventBus is implemented",
       "category": "todo",
       "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/event/registrar.rs",
-      "line": 39,
-      "type": "line",
-      "content": "For now, this is a stub",
-      "category": "placeholder",
-      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/event/registrar.rs",
@@ -7117,14 +5941,6 @@
       "severity": "medium"
     },
     {
-      "file": "crates/geyserite-core/src/session/cache/tags/block_tag.rs",
-      "line": 17,
-      "type": "line",
-      "content": "Unused parameter _name in function new_static - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
       "file": "crates/geyserite-core/src/session/cache/registry/registry_entry_context.rs",
       "line": 41,
       "type": "doc",
@@ -7194,14 +6010,6 @@
       "type": "line",
       "content": "Unused parameter _session in function command - may indicate missing port",
       "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/dialog/manager.rs",
-      "line": 47,
-      "type": "doc",
-      "content": "Requires porting JavaRegistries.DIALOG registry first. Currently a stub.",
-      "category": "placeholder",
       "severity": "medium"
     },
     {
@@ -7283,14 +6091,6 @@
       "content": "TODO: Call from on_session_disconnect when fully implemented",
       "category": "todo",
       "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/session_disconnect_listener.rs",
-      "line": 81,
-      "type": "line",
-      "content": "Unused parameter _event in function on_session_disconnect - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/session/session_disconnect_listener.rs",
