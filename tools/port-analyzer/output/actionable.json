@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-19T10:39:43.179Z",
+  "generated": "2026-01-19T10:42:45.660Z",
   "stats": {
-    "total": 918,
+    "total": 917,
     "todos": 203,
     "skips": 26,
-    "placeholders": 182,
+    "placeholders": 181,
     "incomplete": 3,
     "underscoreArgs": 504,
     "highSeverity": 227,
-    "mediumSeverity": 689,
+    "mediumSeverity": 688,
     "lowSeverity": 2
   },
   "items": [
@@ -2706,14 +2706,6 @@
       "type": "line",
       "content": "Unused parameter _extension in function disable_extension - may indicate missing port",
       "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/extension/command/geyser_extension_command.rs",
-      "line": 206,
-      "type": "doc",
-      "content": "Placeholder for Extension",
-      "category": "placeholder",
       "severity": "medium"
     },
     {

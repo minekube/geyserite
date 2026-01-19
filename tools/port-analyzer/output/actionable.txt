@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-19T10:39:43.176Z
+Generated: 2026-01-19T10:42:45.658Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     918
+Total actionable:     917
   - TODOs/FIXMEs:     203
   - Skips:            26
-  - Placeholders:     182
+  - Placeholders:     181
   - Incomplete:       3
   - Unused args (_):  504
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            227
-  🟡 Medium:          689
+  🟡 Medium:          688
   🟢 Low:             2
 
 ================================================================================
@@ -552,7 +552,7 @@ all_potion_mixes
    L  65 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (689 items)
+🟡 MEDIUM SEVERITY (688 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -1082,9 +1082,6 @@ all_potion_mixes
 📁 crates/geyserite-core/src/event/registrar.rs
    L  39 [PLACEHOLDER] For now, this is a stub
    L  34 [UNUSED_ARG] Unused parameter _handler in function subscribe - may indicate missing port
-
-📁 crates/geyserite-core/src/extension/command/geyser_extension_command.rs
-   L 206 [PLACEHOLDER] Placeholder for Extension
 
 📁 crates/geyserite-core/src/extension/event/extension_event_subscriber.rs
    L  10 [PLACEHOLDER] Placeholder trait until event::subscribe is fixed
