@@ -29,6 +29,7 @@ pub use component::{
     WritableBookContent, WrittenBookContent,
     ResolvableProfile, ProfileProperty,
     Equippable, EquipmentSlot,
+    PotionContents,
     // Component reading functions
     ComponentReadError, skip_component_value, skip_data_component_patch,
     // NBT skipping functions

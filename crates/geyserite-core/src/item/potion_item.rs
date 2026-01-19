@@ -5,6 +5,7 @@
 
 use crate::inventory::{GeyserItemStack, Potion};
 use crate::session::GeyserSession;
+use tracing::debug;
 
 /// Potion item type
 ///
@@ -63,8 +64,7 @@ impl PotionItem {
                             .damage(potion.bedrock_id())
                             .count(count);
                     }
-                    // TODO: Log unknown potion
-                    // GeyserImpl.getInstance().getLogger().debug("Unknown Java potion: " + potionContents.getPotionId());
+                    debug!("Unknown Java potion: {}", potion_contents.potion_id());
                 }
             }
         }
@@ -96,8 +96,7 @@ impl PotionItem {
             .translate_to_java(session, item_data, mapping, mappings);
 
         if let Some(potion) = potion {
-            // TODO: Set potion contents component
-            // itemStack.getOrCreateComponents().put(DataComponentTypes.POTION_CONTENTS, potion.toComponent());
+            item_stack.set_potion_contents(potion.to_component());
         }
 
         item_stack

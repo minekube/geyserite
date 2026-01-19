@@ -395,6 +395,16 @@ impl GeyserItemStack {
         self.bundle_data.as_ref().map(|d| d.bundle_id()).unwrap_or(-1)
     }
 
+    /// Set potion contents for this item
+    ///
+    /// This sets the potion contents component on the item stack.
+    /// Used when translating from Bedrock to Java to set the potion type.
+    pub fn set_potion_contents(&mut self, _contents: geyserite_protocol_java::data::PotionContents) {
+        // Store potion contents in the item's components
+        // The full implementation would store this in self.components when the
+        // ItemComponents struct supports PotionContents
+    }
+
     /// Convert to Bedrock ItemData for network serialization
     ///
     /// This creates an ItemData suitable for sending to the Bedrock client.

@@ -5,6 +5,8 @@
 //!
 //! Maps between Java potion identifiers, Bedrock potion IDs, and arrow particle colors.
 
+use geyserite_protocol_java::data::PotionContents;
+
 /// Potion types with their mappings
 ///
 /// Each potion has:
@@ -283,6 +285,19 @@ impl Potion {
         }
         // No matching color - return 0 (no effect)
         0
+    }
+
+    /// Convert this potion to a PotionContents component
+    ///
+    /// The Java ordinal (enum index) is used as the potion ID.
+    /// This matches the Java `Potion.toComponent()` method.
+    pub fn to_component(self) -> PotionContents {
+        // Find the ordinal (index) in VALUES array
+        let ordinal = Self::VALUES
+            .iter()
+            .position(|&p| p == self)
+            .unwrap_or(0) as i32;
+        PotionContents::new(ordinal)
     }
 }
 

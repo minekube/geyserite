@@ -380,6 +380,32 @@ pub struct ProfileProperty {
     pub signature: Option<String>,
 }
 
+/// Potion contents component
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/PotionContents.java
+#[derive(Debug, Clone)]
+pub struct PotionContents {
+    /// The potion type ID (ordinal from the Potion registry)
+    pub potion_id: i32,
+    /// Custom color override (-1 means no custom color)
+    pub custom_color: i32,
+}
+
+impl PotionContents {
+    /// Create a new potion contents with just the potion ID
+    pub fn new(potion_id: i32) -> Self {
+        Self {
+            potion_id,
+            custom_color: -1,
+        }
+    }
+
+    /// Get the potion ID
+    pub fn potion_id(&self) -> i32 {
+        self.potion_id
+    }
+}
+
 impl DataComponents {
     /// Create an empty components collection
     pub fn new() -> Self {
