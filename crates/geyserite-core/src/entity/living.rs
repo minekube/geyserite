@@ -448,6 +448,9 @@ impl LivingEntity {
     /// AvatarEntity (players) override this to return false since
     /// Bedrock already lerps player positions.
     pub fn should_lerp(&self) -> bool {
+        // We'll already send movement of these on our end every tick (per 4c9ca8ab7)
+        // TODO: Check for ClientVehicle and return !clientVehicle.isClientControlled()
+        // when ClientVehicle trait is implemented
         true
     }
 
@@ -663,11 +666,17 @@ impl Entity for LivingEntity {
             self.base.set_head_yaw(head_yaw);
             self.base.set_on_ground(on_ground);
 
-            // Update lerp target position - use POSITION not lerpPosition (per 9aa51fbf9)
+            // Lerp position should be used as base if we have lerp steps left to ensure
+            // we don't de-sync with the position provided by the server (per 4c9ca8ab7)
+            let base_pos = if self.lerp_steps() == 0 {
+                current_pos
+            } else {
+                self.lerp_position()
+            };
             let new_lerp_pos = Vec3f::new(
-                current_pos.x + rel_x as f32,
-                current_pos.y + rel_y as f32,
-                current_pos.z + rel_z as f32,
+                base_pos.x + rel_x as f32,
+                base_pos.y + rel_y as f32,
+                base_pos.z + rel_z as f32,
             );
             self.set_lerp_position(new_lerp_pos);
 
