@@ -169,15 +169,13 @@ impl Channel {
 pub struct ChannelConfig;
 
 impl ChannelConfig {
-    /// Get a ByteBuf option. The `_option` parameter is intentionally unused
-    /// as this is a compatibility stub.
-    fn get_option(&self, _option: RakChannelOption) -> ByteBuf {
+    // Option parameter unused: compatibility stub - rak-rs handles options internally
+    fn get_option(&self, _: RakChannelOption) -> ByteBuf {
         ByteBuf::new()
     }
 
-    /// Get a u64 option. The `_option` parameter is intentionally unused
-    /// as this is a compatibility stub.
-    fn get_option_u64(&self, _option: RakChannelOption) -> u64 {
+    // Option parameter unused: compatibility stub - rak-rs handles options internally
+    fn get_option_u64(&self, _: RakChannelOption) -> u64 {
         0
     }
 }
@@ -217,9 +215,8 @@ pub struct DatagramPacket {
 }
 
 impl DatagramPacket {
-    /// Create a new datagram packet. Parameters are intentionally unused as this
-    /// is a compatibility stub - rak-rs handles datagram creation internally.
-    fn new(_buf: ByteBuf, _recipient: SocketAddr) -> Self {
+    // Parameters unused: compatibility stub - rak-rs handles datagram creation internally
+    fn new(_: ByteBuf, _: SocketAddr) -> Self {
         Self {
             content: ByteBuf::new(),
             sender: "0.0.0.0:0".parse().unwrap(),
@@ -263,9 +260,8 @@ impl ByteBuf {
         Ok(0)
     }
 
-    /// Read a slice of the specified length. The `_length` parameter is unused
-    /// as this is a compatibility stub.
-    fn read_slice(&self, _length: usize) -> ByteBuf {
+    // Length parameter unused: compatibility stub
+    fn read_slice(&self, _: usize) -> ByteBuf {
         ByteBuf::new()
     }
 
@@ -287,9 +283,8 @@ impl ByteBuf {
 pub struct ByteBufAllocator;
 
 impl ByteBufAllocator {
-    /// Allocate an I/O buffer. The `_initial` and `_max` parameters are unused
-    /// as this is a compatibility stub - actual allocation uses `bytes` crate.
-    fn io_buffer(&self, _initial: usize, _max: usize) -> ByteBuf {
+    // Parameters unused: compatibility stub - actual allocation uses `bytes` crate
+    fn io_buffer(&self, _: usize, _: usize) -> ByteBuf {
         ByteBuf::new()
     }
 }

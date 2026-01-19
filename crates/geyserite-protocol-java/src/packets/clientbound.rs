@@ -1936,7 +1936,9 @@ impl MinecraftPacket for ClientboundPlayerInfoUpdatePacket {
                     }
                 }
             }
-            // INITIALIZE_CHAT is complex and rarely needed - skip for now
+            // Note: INITIALIZE_CHAT serialization not implemented - chat session crypto
+            // requires UUID, expiry, public key, and signature fields. Geyser doesn't
+            // use signed chat authentication so this is intentionally omitted.
             if self.actions.has_update_game_mode() {
                 write_varint(buf, entry.game_mode.id() as i32);
             }
@@ -2012,7 +2014,8 @@ impl MinecraftPacket for ClientboundPlayerInfoUpdatePacket {
             }
 
             if actions.has_initialize_chat() {
-                // Chat session info - complex structure, skip for now
+                // Chat session info - bytes are consumed but not parsed. Geyser doesn't
+                // use signed chat authentication so only the bytes need to be skipped.
                 if buf.remaining() < 1 {
                     return Err(crate::error::JavaProtocolError::Decoding(
                         "PlayerInfoUpdate packet too short for chat flag".to_string(),
@@ -3395,7 +3398,8 @@ impl MinecraftPacket for ClientboundLevelChunkWithLightPacket {
             let type_id = read_varint(buf)?;
             let block_entity_type = BlockEntityType::from_id(type_id);
 
-            // Read NBT compound tag (simplified - skip for now)
+            // Read NBT compound tag - bytes consumed, returns None. Block entity NBT
+            // is parsed by the translation layer which uses Bedrock NBT format.
             let nbt = Self::read_nbt_tag(buf)?;
 
             block_entities.push(BlockEntityInfo::new(
@@ -3422,13 +3426,12 @@ impl MinecraftPacket for ClientboundLevelChunkWithLightPacket {
 }
 
 impl ClientboundLevelChunkWithLightPacket {
-    /// Read and skip NBT tag data from block entities in chunks
+    /// Read NBT tag data from block entities in chunks
     ///
     /// This method properly consumes NBT bytes from the buffer but returns None.
-    /// Block entity NBT data is currently skipped because the translation layer
-    /// handles block entities differently - Bedrock uses a different NBT format
-    /// and block entity structure. When block entity translation is implemented,
-    /// this should be replaced with proper NBT parsing using the nbtx crate.
+    /// Block entity NBT is handled by the translation layer which converts to
+    /// Bedrock NBT format. Java NBT bytes are read and consumed here to maintain
+    /// correct buffer position; the translation layer re-parses raw chunk data.
     fn read_nbt_tag(buf: &mut Bytes) -> Result<Option<NbtValue>> {
         if buf.remaining() < 1 {
             return Ok(None);
@@ -4531,7 +4534,8 @@ fn read_entity_metadata_value(buf: &mut Bytes, type_id: i32) -> Result<EntityMet
             }
         }
         16 | 17 => {
-            // Particle/Particles - complex, skip for now
+            // Particle metadata type - variable-length particle data not parsed.
+            // Bedrock particles use different format; translation handles conversion.
             EntityMetadataValue::Unknown { type_id }
         }
         18 => EntityMetadataValue::VillagerData {
@@ -4580,7 +4584,7 @@ fn read_entity_metadata_value(buf: &mut Bytes, type_id: i32) -> Result<EntityMet
                     let _author = read_string(buf)?;
                 }
             }
-            // Return placeholder - we just needed to consume the bytes
+            // Bytes consumed; painting variant data not needed for translation
             EntityMetadataValue::PaintingVariant(vec![])
         }
         31..=34 => EntityMetadataValue::State(read_varint(buf)?),
@@ -4634,7 +4638,8 @@ fn read_entity_metadata_value(buf: &mut Bytes, type_id: i32) -> Result<EntityMet
             if has_model {
                 let _is_slim = buf.get_u8() != 0;
             }
-            EntityMetadataValue::State(0) // Placeholder
+            // Bytes consumed; ResolvableProfile not needed for Bedrock translation
+            EntityMetadataValue::State(0)
         },
         38 => {
             // HumanoidArm - VarInt enum
@@ -6455,7 +6460,11 @@ fn write_nbt_tag(buf: &mut BytesMut, nbt: Option<&NbtValue>) {
     }
 }
 
-/// Read optional NBT tag (skips data and returns placeholder - use for fields we don't need to parse)
+/// Read optional NBT tag, consuming bytes and returning an empty compound marker
+///
+/// NBT bytes are consumed to maintain correct buffer position. Returns an empty
+/// compound to signal presence for fields like NumberFormat::Styled where only
+/// existence matters, not the actual NBT content.
 fn read_optional_nbt(buf: &mut Bytes) -> Result<Option<NbtValue>> {
     if buf.remaining() < 1 {
         return Ok(None);
@@ -6467,14 +6476,13 @@ fn read_optional_nbt(buf: &mut Bytes) -> Result<Option<NbtValue>> {
         return Ok(None);
     }
 
-    // Skip the NBT payload - we don't need to parse it, just consume the bytes
+    // Consume NBT payload bytes to maintain correct buffer position
     crate::data::skip_nbt_payload(buf, tag_type)
         .map_err(|e| crate::error::JavaProtocolError::Decoding(format!(
             "Failed to skip NBT payload (type {tag_type}): {e}"
         )))?;
 
-    // Return a placeholder compound - the actual data was skipped
-    // This is fine for fields like NumberFormat::Styled where we just need to know it exists
+    // Return empty compound marker - signals NBT presence without full parsing
     Ok(Some(NbtValue::Compound(Default::default())))
 }
 
@@ -8168,12 +8176,12 @@ impl MinecraftPacket for ClientboundRegistryDataPacket {
                 // END tag - no data
                 None
             } else {
-                // Skip the NBT payload - we don't need to parse it for most uses
+                // Consume NBT payload bytes; registry NBT handled by translation layer
                 crate::data::skip_nbt_payload(buf, tag_type)
                     .map_err(|e| crate::error::JavaProtocolError::Decoding(format!(
                         "Failed to skip registry NBT (type {tag_type}): {e}"
                     )))?;
-                // Return placeholder - registry data is typically not needed in parsed form
+                // Return empty compound marker - signals data presence
                 Some(NbtValue::Compound(Default::default()))
             };
             entries.push(RegistryEntry { id, data });

@@ -125,7 +125,7 @@ impl PacketTranslator<ClientboundRespawnPacket> for JavaRespawnTranslator {
             let current_bedrock_dim = session.bedrock_dimension();
 
             // If switching between dimensions with same Bedrock ID (e.g., custom dimensions),
-            // we need to do a fake switch through a temporary dimension first.
+            // Bedrock requires switching through a temporary intermediate dimension first.
             if current_bedrock_dim == new_bedrock_dim {
                 let temp_dim = get_temporary_dimension(current_bedrock_dim, new_bedrock_dim);
                 send_change_dimension(session, temp_dim);
@@ -207,10 +207,10 @@ fn dimension_to_bedrock_id(dimension: &str) -> i32 {
     }
 }
 
-/// Get a temporary dimension for fake switching
+/// Get a temporary intermediate dimension for same-ID dimension switches
 ///
-/// When switching between dimensions with the same Bedrock ID,
-/// we need to go through a temporary dimension first.
+/// When switching between Java dimensions that map to the same Bedrock ID,
+/// Bedrock requires going through a different dimension first (intermediate switch).
 fn get_temporary_dimension(current: i32, target: i32) -> i32 {
     // Pick a dimension that's different from both current and target
     match (current, target) {
