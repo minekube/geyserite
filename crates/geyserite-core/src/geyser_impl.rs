@@ -67,8 +67,8 @@ pub struct GeyserConfigWrapper;
 
 impl GeyserConfigWrapper {
     /// Get gameplay configuration
-    pub fn gameplay(&self) -> GameplayConfig {
-        GameplayConfig
+    pub fn gameplay(&self) -> GameplayConfigWrapper {
+        GameplayConfigWrapper
     }
 
     /// Check if debug mode is enabled
@@ -97,13 +97,38 @@ impl AdvancedConfigWrapper {
 }
 
 /// Gameplay configuration wrapper
-pub struct GameplayConfig;
+pub struct GameplayConfigWrapper;
 
-impl GameplayConfig {
+impl GameplayConfigWrapper {
     /// Whether the integrated pack is enabled
+    ///
+    /// Reads from the actual config through Geyser::instance().
+    /// Defaults to true if Geyser is not yet initialized.
     pub fn enable_integrated_pack(&self) -> bool {
-        // TODO: Read from actual config when available
-        true
+        Geyser::try_instance()
+            .map(|g| g.config().gameplay.enable_integrated_pack)
+            .unwrap_or(true)
+    }
+
+    /// Whether custom content (items/blocks not in Bedrock) is enabled
+    pub fn enable_custom_content(&self) -> bool {
+        Geyser::try_instance()
+            .map(|g| g.config().gameplay.enable_custom_content)
+            .unwrap_or(true)
+    }
+
+    /// Whether to force resource packs on clients
+    pub fn force_resource_packs(&self) -> bool {
+        Geyser::try_instance()
+            .map(|g| g.config().gameplay.force_resource_packs)
+            .unwrap_or(true)
+    }
+
+    /// Get the server name displayed to clients
+    pub fn server_name(&self) -> String {
+        Geyser::try_instance()
+            .map(|g| g.config().gameplay.server_name.clone())
+            .unwrap_or_else(|| "Geyser".to_string())
     }
 }
 

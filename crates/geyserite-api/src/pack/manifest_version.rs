@@ -1,10 +1,12 @@
 //! Resource pack manifest version
 //!
-//! TODO: Port from ResourcePackManifest.java when pack system is complete
+//! Ported from: org/geysermc/geyser/api/pack/ResourcePackManifest.java#Version
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/pack/ResourcePackManifest.java
 
-/// Resource pack manifest version stub
+/// Resource pack manifest version
 ///
-/// TODO: Port proper version struct from Java when pack system is complete
+/// Represents a version of a resource pack with major, minor, and patch components.
+/// This matches Java's ResourcePackManifest.Version interface.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResourcePackManifestVersion {
     /// Major version

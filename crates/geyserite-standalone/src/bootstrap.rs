@@ -37,22 +37,27 @@ impl GeyserBootstrap for StandaloneBootstrap {
 
     async fn on_geyser_enable(&mut self) -> anyhow::Result<()> {
         info!("Enabling Geyserite...");
-        // Network server initialization and connection handling is done by Geyser::start()
-        // This hook exists for platform-specific initialization (plugins, extensions)
+        // In standalone mode, the actual network server initialization and connection
+        // handling is performed by Geyser::start() which is called after this hook.
+        // This lifecycle hook exists for platform-specific initialization that other
+        // bootstraps (Spigot, BungeeCord, etc.) need for plugin/extension setup.
+        // For standalone, there's nothing platform-specific to initialize here.
         Ok(())
     }
 
     async fn on_geyser_disable(&mut self) -> anyhow::Result<()> {
         info!("Disabling Geyserite...");
-        // Connection shutdown is handled by Geyser::shutdown()
-        // This hook exists for platform-specific cleanup (plugins, extensions)
+        // In Java, this calls geyser.disable() which handles session cleanup.
+        // The actual shutdown is coordinated by the caller - we just log here.
+        // Other bootstraps use this hook for platform-specific shutdown tasks.
         Ok(())
     }
 
     async fn on_geyser_shutdown(&mut self) -> anyhow::Result<()> {
         info!("Shutting down standalone bootstrap...");
-        // Resource cleanup is handled by Geyser::shutdown()
-        // This hook exists for platform-specific cleanup (plugins, extensions)
+        // In Java, this calls geyser.shutdown() and System.exit(0).
+        // The actual Geyser shutdown is coordinated by the caller.
+        // Other bootstraps use this hook for final platform-specific cleanup.
         Ok(())
     }
 
