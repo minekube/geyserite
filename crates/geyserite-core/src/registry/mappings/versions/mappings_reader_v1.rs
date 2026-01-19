@@ -4,7 +4,8 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader_v1.java
 
 use crate::item::exception::InvalidCustomMappingsFileException;
-use crate::level::block::GeyserMaterialInstance;
+use crate::level::block::{GeyserCustomBlockComponents, GeyserMaterialInstance};
+use crate::registry::block::BlockRegistries;
 use crate::registry::mappings::util::{CustomBlockComponentsMapping, CustomBlockMapping};
 use crate::registry::mappings::versions::MappingsReader;
 use crate::util::block_utils::BlockUtils;
@@ -12,8 +13,9 @@ use crate::util::math::MathUtils;
 use crate::util::MinecraftKey;
 use crate::GeyserImpl;
 use geyserite_api::block::custom::component::{
-    BoxComponent, MaterialInstance, PlacementConditions,
+    BoxComponent, GeometryComponent, MaterialInstance, PlacementConditions,
     PlacementConditionsFace as Face, PlacementConditionsBlockFilterType as BlockFilterType,
+    TransformationComponent,
 };
 use geyserite_api::item::custom::{CustomItemData, CustomItemOptions};
 use indexmap::IndexMap as LinkedHashMap;
@@ -234,15 +236,13 @@ impl MappingsReaderV1 {
 
     /// Create custom block components mapping
     ///
-    /// TODO: Blocked on type alignment and missing BlockUtils::get_collision method.
+    /// Creates a mapping of custom block components from JSON configuration.
     fn create_custom_block_components_mapping(
         &self,
-        _element: Option<&JsonValue>,
-        _state_key: &str,
-        _name: &str,
+        element: Option<&JsonValue>,
+        state_key: &str,
+        name: &str,
     ) -> CustomBlockComponentsMapping {
-        todo!("Blocked on type alignment and missing BlockUtils::get_collision")
-        /*
         let id = BlockRegistries::java_block_state_identifier_to_id()
             .get()
             .and_then(|m| m.get(state_key).copied())
@@ -252,23 +252,23 @@ impl MappingsReaderV1 {
         let extended_box_component = self.create_extended_box_component(id);
 
         let mut builder = GeyserCustomBlockComponents::builder()
-            .collision_box(box_component.clone())
-            .selection_box(box_component);
+            .collision_box_unchecked(box_component.clone())
+            .selection_box_unchecked(box_component);
 
         let node = match element {
             Some(JsonValue::Object(obj)) => obj,
-            _ => return CustomBlockComponentsMapping::new(builder.build()),
+            _ => return CustomBlockComponentsMapping::new(builder.build(), extended_box_component),
         };
 
         if let Some(selection_box) = node.get("selection_box") {
             if let Some(box_comp) = self.create_box_component_from_json(selection_box) {
-                builder = builder.selection_box(box_comp);
+                builder = builder.selection_box_unchecked(box_comp);
             }
         }
 
         if let Some(collision_box) = node.get("collision_box") {
             if let Some(box_comp) = self.create_box_component_from_json(collision_box) {
-                builder = builder.collision_box(box_comp);
+                builder = builder.collision_box_unchecked(box_comp);
             }
         }
 
@@ -283,21 +283,21 @@ impl MappingsReaderV1 {
             .get("destructible_by_mining")
             .and_then(|v| v.as_f64())
             .unwrap_or(f64::MAX) as f32;
-        builder = builder.destructible_by_mining(Some(destructible_by_mining));
+        builder = builder.destructible_by_mining_unchecked(destructible_by_mining);
 
         if let Some(geometry) = node.get("geometry") {
             if let Some(s) = geometry.as_str() {
-                builder = builder.geometry(Some(
-                    GeyserGeometryComponent::builder()
+                builder = builder.geometry(
+                    GeometryComponent::builder()
                         .identifier(s.to_string())
                         .build(),
-                ));
-            } else if let Some(JsonValue::Object(geom_obj)) = geometry.as_object() {
-                let mut geom_builder = GeyserGeometryComponent::builder();
-                if let Some(JsonValue::String(id)) = geom_obj.get("identifier") {
-                    geom_builder = geom_builder.identifier(id.clone());
+                );
+            } else if let Some(geom_obj) = geometry.as_object() {
+                let mut geom_builder = GeometryComponent::builder();
+                if let Some(id_val) = geom_obj.get("identifier").and_then(|v| v.as_str()) {
+                    geom_builder = geom_builder.identifier(id_val.to_string());
                 }
-                if let Some(JsonValue::Object(bone_vis)) = geom_obj.get("bone_visibility") {
+                if let Some(bone_vis) = geom_obj.get("bone_visibility").and_then(|v| v.as_object()) {
                     let mut bone_visibility_map = HashMap::new();
                     for (key, value) in bone_vis {
                         let val = if let Some(b) = value.as_bool() {
@@ -309,9 +309,9 @@ impl MappingsReaderV1 {
                         };
                         bone_visibility_map.insert(key.clone(), val);
                     }
-                    geom_builder = geom_builder.bone_visibility(bone_visibility_map);
+                    geom_builder = geom_builder.bone_visibility(Some(bone_visibility_map));
                 }
-                builder = builder.geometry(Some(geom_builder.build()));
+                builder = builder.geometry(geom_builder.build());
             }
         }
 
@@ -320,101 +320,94 @@ impl MappingsReaderV1 {
             .and_then(|v| v.as_str())
             .unwrap_or(name)
             .to_string();
-        builder = builder.display_name(Some(display_name));
+        builder = builder.display_name(display_name);
 
-        if let Some(JsonValue::Number(n)) = node.get("friction") {
-            if let Some(f) = n.as_f64() {
-                builder = builder.friction(Some(f as f32));
-            }
+        if let Some(n) = node.get("friction").and_then(|v| v.as_f64()) {
+            builder = builder.friction_unchecked(n as f32);
         }
 
-        if let Some(JsonValue::Number(n)) = node.get("light_emission") {
-            if let Some(i) = n.as_i64() {
-                builder = builder.light_emission(Some(i as i32));
-            }
+        if let Some(i) = node.get("light_emission").and_then(|v| v.as_i64()) {
+            builder = builder.light_emission_unchecked(i as i32);
         }
 
-        if let Some(JsonValue::Number(n)) = node.get("light_dampening") {
-            if let Some(i) = n.as_i64() {
-                builder = builder.light_dampening(Some(i as i32));
-            }
+        if let Some(i) = node.get("light_dampening").and_then(|v| v.as_i64()) {
+            builder = builder.light_dampening_unchecked(i as i32);
         }
 
         let place_air = node.get("place_air").and_then(|v| v.as_bool()).unwrap_or(true);
         builder = builder.place_air(place_air);
 
-        if let Some(JsonValue::Object(transformation)) = node.get("transformation") {
+        if let Some(transformation) = node.get("transformation").and_then(|v| v.as_object()) {
             let mut rotation_x = 0;
             let mut rotation_y = 0;
             let mut rotation_z = 0;
-            let mut scale_x = 1.0;
-            let mut scale_y = 1.0;
-            let mut scale_z = 1.0;
-            let mut transform_x = 0.0;
-            let mut transform_y = 0.0;
-            let mut transform_z = 0.0;
+            let mut scale_x = 1.0f32;
+            let mut scale_y = 1.0f32;
+            let mut scale_z = 1.0f32;
+            let mut transform_x = 0.0f32;
+            let mut transform_y = 0.0f32;
+            let mut transform_z = 0.0f32;
 
-            if let Some(JsonValue::Array(rotation)) = transformation.get("rotation") {
+            if let Some(rotation) = transformation.get("rotation").and_then(|v| v.as_array()) {
                 if rotation.len() >= 3 {
                     rotation_x = rotation[0].as_i64().unwrap_or(0) as i32;
                     rotation_y = rotation[1].as_i64().unwrap_or(0) as i32;
                     rotation_z = rotation[2].as_i64().unwrap_or(0) as i32;
                 }
             }
-            if let Some(JsonValue::Array(scale)) = transformation.get("scale") {
+            if let Some(scale) = transformation.get("scale").and_then(|v| v.as_array()) {
                 if scale.len() >= 3 {
                     scale_x = scale[0].as_f64().unwrap_or(1.0) as f32;
                     scale_y = scale[1].as_f64().unwrap_or(1.0) as f32;
                     scale_z = scale[2].as_f64().unwrap_or(1.0) as f32;
                 }
             }
-            if let Some(JsonValue::Array(translation)) = transformation.get("translation") {
+            if let Some(translation) = transformation.get("translation").and_then(|v| v.as_array()) {
                 if translation.len() >= 3 {
                     transform_x = translation[0].as_f64().unwrap_or(0.0) as f32;
                     transform_y = translation[1].as_f64().unwrap_or(0.0) as f32;
                     transform_z = translation[2].as_f64().unwrap_or(0.0) as f32;
                 }
             }
-            builder = builder.transformation(Some(TransformationComponent::new(
+            builder = builder.transformation_unchecked(TransformationComponent::new(
                 rotation_x, rotation_y, rotation_z, scale_x, scale_y, scale_z,
                 transform_x, transform_y, transform_z,
-            )));
-        }
-
-        if node.contains_key("unit_cube") {
-            builder = builder.geometry(Some(
-                GeometryComponent::builder()
-                    .identifier("minecraft:geometry.full_block".to_string())
-                    .build(),
             ));
         }
 
-        if let Some(JsonValue::Object(material_instances)) = node.get("material_instances") {
+        if node.contains_key("unit_cube") {
+            builder = builder.geometry(
+                GeometryComponent::builder()
+                    .identifier("minecraft:geometry.full_block".to_string())
+                    .build(),
+            );
+        }
+
+        if let Some(material_instances) = node.get("material_instances").and_then(|v| v.as_object()) {
             for (key, value) in material_instances {
-                if let JsonValue::Object(value_obj) = value {
+                if let Some(value_obj) = value.as_object() {
                     let material_instance = self.create_material_instance_component(value_obj);
                     builder = builder.material_instance(key.clone(), material_instance);
                 }
             }
         }
 
-        if let Some(JsonValue::Object(placement_filter)) = node.get("placement_filter") {
-            if let Some(JsonValue::Array(conditions)) = placement_filter.get("conditions") {
+        if let Some(placement_filter) = node.get("placement_filter").and_then(|v| v.as_object()) {
+            if let Some(conditions) = placement_filter.get("conditions").and_then(|v| v.as_array()) {
                 let filter = self.create_placement_filter_component(conditions);
-                builder = builder.placement_filter(Some(filter));
+                builder = builder.placement_filter(filter);
             }
         }
 
-        if let Some(JsonValue::Array(tags)) = node.get("tags") {
+        if let Some(tags) = node.get("tags").and_then(|v| v.as_array()) {
             let tags_set: HashSet<String> = tags
                 .iter()
                 .filter_map(|v| v.as_str().map(|s| s.to_string()))
                 .collect();
-            builder = builder.tags(Some(tags_set));
+            builder = builder.tags(tags_set);
         }
 
-        CustomBlockComponentsMapping::new(builder.build())
-        */
+        CustomBlockComponentsMapping::new(builder.build(), extended_collision_box)
     }
 
     /// Create box component from Java block ID

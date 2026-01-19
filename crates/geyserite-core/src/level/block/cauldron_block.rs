@@ -5,6 +5,7 @@
 
 use crate::level::block::types::{Block, BlockBuilder, BlockState};
 use crate::session::GeyserSession;
+use nbtx::NbtMap;
 
 /// Cauldron block type
 ///
@@ -47,23 +48,23 @@ impl CauldronBlock {
     pub fn create_tag(
         &self,
         _session: &GeyserSession,
-        _position: (i32, i32, i32),
+        position: (i32, i32, i32),
         _block_state: &BlockState,
     ) -> NbtMap {
-        // TODO: Implement with actual NbtMap type
         // As of 1.18.30: this is required to make rendering not look weird on chunk load
-        // return BlockEntityTranslator.getConstantBedrockTag("Cauldron", position.getX(), position.getY(), position.getZ())
-        //         .putByte("isMovable", (byte) 0)
-        //         .putShort("PotionId", (short) -1)
-        //         .putShort("PotionType", (short) -1)
-        //         .putList("Items", NbtType.END, NbtList.EMPTY)
-        //         .build();
-        todo!("blocked on nbtx NbtMap type")
+        // (lava and snow cauldrons look dim without the proper tag)
+        NbtMap::builder()
+            .put_int("x", position.0)
+            .put_int("y", position.1)
+            .put_int("z", position.2)
+            .put_string("id", "Cauldron")
+            .put_byte("isMovable", 0)
+            .put_short("PotionId", -1)
+            .put_short("PotionType", -1)
+            .put_list("Items", vec![]) // Empty list (NbtList.EMPTY in Java)
+            .build()
     }
 }
-
-/// Placeholder for NbtMap from nbtx
-pub struct NbtMap;
 
 /// Marker trait for blocks that want block entity tags in Bedrock chunks
 pub trait BedrockChunkWantsBlockEntityTag {
