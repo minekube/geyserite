@@ -269,10 +269,6 @@ impl BoatVehicleComponent {
     ///
     /// This applies gravity, buoyancy, and friction based on the boat's status.
     pub fn float_boat(&mut self) {
-        let mut gravity = -self.get_gravity();
-        let mut buoyancy = 0.0f64;
-        let mut friction_multiplier = 0.05f32;
-
         if self.old_status == BoatStatus::InAir
             && self.status != BoatStatus::InAir
             && self.status != BoatStatus::OnLand
@@ -283,6 +279,10 @@ impl BoatVehicleComponent {
             // For now, just set status to in water
             self.status = BoatStatus::InWater;
         } else {
+            let mut gravity = -self.get_gravity();
+            let mut buoyancy = 0.0f64;
+            let friction_multiplier;
+
             match self.status {
                 BoatStatus::InWater => {
                     buoyancy = (self.water_level - self.bounding_box().get_min(Axis::Y))

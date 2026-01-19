@@ -20,18 +20,43 @@ pub mod skin;
 pub mod util;
 
 pub use bedrock::*;
-pub use block::*;
 pub use bootstrap::*;
 pub use command::*;
 pub use connection::*;
-pub use entity::*;
 pub use event::*;
 pub use extension::*;
 pub use geyser_api::*;
-pub use item::*;
 pub use network::*;
 pub use pack::*;
 pub use permission::*;
 pub use skin::*;
 pub use util::*;
-// Re-reading to update
+
+// Re-export block types explicitly to avoid ambiguous glob conflicts
+// block::custom and item::custom both define a `custom` module
+// block::custom::property and entity::property both define `property`
+pub use block::custom::{
+    component, custom_block_data, custom_block_permutation, nonvanilla,
+    property as block_property, CustomBlockData, CustomBlockPermutation,
+    CustomBlockState,
+};
+pub use block::custom::component::{
+    BoxComponent, CustomBlockComponents, GeometryComponent, GeometryComponentBuilder,
+    MaterialInstance, MaterialInstanceBuilder, PlacementConditions, TransformationComponent,
+};
+pub use block::custom::property::{CustomBlockProperty, PropertyType, PropertyValue};
+pub use block::custom::nonvanilla::{
+    JavaBlockState, JavaBlockStateBuilder, JavaBoundingBox, NonVanillaCustomBlockData,
+    NonVanillaCustomBlockDataBuilder,
+};
+
+pub use entity::{
+    GeyserBooleanEntityProperty, GeyserEntityProperty, GeyserEnumEntityProperty,
+    GeyserFloatEntityProperty, GeyserIntEntityProperty, GeyserStringEnumProperty,
+};
+
+pub use item::custom::{
+    CustomItemData, CustomItemDataBuilder, CustomItemOptions, CustomItemOptionsBuilder,
+    CustomRenderOffsets, Hand, NonVanillaCustomItemData, NonVanillaCustomItemDataBuilder,
+    Offset, OffsetXYZ,
+};

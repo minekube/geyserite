@@ -6,7 +6,7 @@
 //! Generates diagnostic dumps of Geyser's state for debugging purposes.
 //! Can output to file (offline) or upload to dump.geysermc.org.
 
-use crate::command::GeyserCommandSource;
+use crate::command::{GeyserCommand, GeyserCommandSource};
 
 /// Command to generate debugging dumps
 pub struct DumpCommand {
@@ -24,6 +24,24 @@ impl DumpCommand {
             permission: permission.into(),
         }
     }
+}
+
+impl GeyserCommand for DumpCommand {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn description(&self) -> &str {
+        &self.description
+    }
+
+    fn permission(&self) -> &str {
+        &self.permission
+    }
+
+    fn aliases(&self) -> &[&str] {
+        &[]
+    }
 
     /// Executes the dump command
     ///
@@ -31,7 +49,7 @@ impl DumpCommand {
     /// - `full`: Show sensitive information
     /// - `offline`: Write to file instead of uploading
     /// - `logs`: Include log files in dump
-    pub fn execute(&self, _source: &dyn GeyserCommandSource, _args: &[String]) {
+    fn execute(&self, _source: &dyn GeyserCommandSource, _args: &[&str]) {
         // TODO: Implement dump collection
         // - Gather system information
         // - Collect configuration
