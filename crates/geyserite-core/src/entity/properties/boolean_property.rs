@@ -70,6 +70,10 @@ impl PropertyType<bool, IntEntityProperty> for BooleanPropertyType {
         let actual_value = value.unwrap_or_else(|| self.default_value_raw());
         IntEntityProperty::new(index, if actual_value { 1 } else { 0 })
     }
+
+    fn to_entity_property(&self, network_rep: IntEntityProperty) -> super::geyser_entity_property_manager::EntityProperty {
+        super::geyser_entity_property_manager::EntityProperty::Int(network_rep)
+    }
 }
 
 #[cfg(test)]

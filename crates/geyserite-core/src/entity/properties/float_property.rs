@@ -120,6 +120,10 @@ impl PropertyType<f32, FloatEntityProperty> for FloatProperty {
         let actual_value = value.unwrap_or_else(|| self.default_value_raw());
         FloatEntityProperty::new(index, actual_value)
     }
+
+    fn to_entity_property(&self, network_rep: FloatEntityProperty) -> super::geyser_entity_property_manager::EntityProperty {
+        super::geyser_entity_property_manager::EntityProperty::Float(network_rep)
+    }
 }
 
 #[cfg(test)]

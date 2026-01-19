@@ -104,8 +104,13 @@ pub struct TextDisplayEntity {
     line_count: AtomicU32,
     /// The rendered text
     text: RwLock<String>,
-    /// Position offset for this entity definition
-    #[allow(dead_code)] // TODO: Use in text positioning
+    /// Position offset from entity definition, applied at construction time.
+    ///
+    /// This offset is added to the Y coordinate when creating the entity
+    /// (see constructor where `y + offset` is passed to DisplayBaseEntity).
+    /// The field is stored for reference but the offset is already applied
+    /// to the display_base position, similar to how Java applies the offset
+    /// in the TextDisplayEntity constructor via `context.position().up(offset)`.
     offset: f32,
 }
 

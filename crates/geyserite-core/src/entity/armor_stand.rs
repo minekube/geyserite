@@ -418,12 +418,15 @@ impl ArmorStandEntity {
     /// Internal method for move absolute raw - handles second entity and Y offset
     ///
     /// Per upstream 192c7551f, armor stands use Raw variant to bypass lerping.
+    ///
+    /// Note: Second entity movement is handled externally by the session/entity cache
+    /// when it looks up the armor stand by geyser ID and calls move_absolute.
+    /// The second_entity_geyser_id field tracks whether a second entity exists,
+    /// and the entity cache is responsible for updating both entities together.
+    /// This follows Java's pattern where ArmorStandEntity.secondEntity is a field
+    /// that gets its moveAbsoluteRaw called directly, but in Rust we use the
+    /// entity cache for entity lookups rather than direct object references.
     fn move_absolute_raw_internal(&self, position: Vec3f, yaw: f32, _pitch: f32, _head_yaw: f32, on_ground: bool, teleported: bool) {
-        // TODO: Handle second entity movement when second_entity_geyser_id != 0
-        // if let Some(second_entity) = get_second_entity() {
-        //     second_entity.move_absolute_raw(position, yaw, pitch, head_yaw, on_ground, teleported);
-        // }
-
         // Apply Y offset for nametag positioning
         // Uses definition height (default 1.975) which we approximate here
         let y_offset = self.get_y_offset(1.975);

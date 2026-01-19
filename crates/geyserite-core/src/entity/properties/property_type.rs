@@ -6,10 +6,16 @@
 use nbtx::NbtMap;
 use geyserite_api::entity::property::GeyserEntityProperty;
 
+use super::geyser_entity_property_manager::{EntityProperty, GeyserEntityPropertyManager};
+
 /// Property type trait that defines how entity properties are serialized and managed
 ///
 /// This trait extends GeyserEntityProperty and adds methods for creating NBT
 /// representations and managing property values.
+///
+/// The generic parameters are:
+/// - `T`: The Rust type for the property value (e.g., i32, f32, enum variant)
+/// - `NetworkRep`: The Bedrock network representation (EntityProperty)
 pub trait PropertyType<T, NetworkRep>: GeyserEntityProperty<T> {
     /// Create an NBT map representation of this property definition
     fn nbt_map(&self) -> NbtMap;
@@ -22,13 +28,18 @@ pub trait PropertyType<T, NetworkRep>: GeyserEntityProperty<T> {
     /// If value is None, returns the default value.
     fn create_value(&self, index: i32, value: Option<T>) -> NetworkRep;
 
-    /// Apply this property to a property manager (default implementation calls addProperty)
+    /// Convert the network representation to an EntityProperty for storage
+    fn to_entity_property(&self, network_rep: NetworkRep) -> EntityProperty;
+
+    /// Apply this property to a property manager
     ///
-    /// Note: This requires GeyserEntityPropertyManager which we'll implement separately
-    /// For now, this is a placeholder that will be properly implemented when the manager exists
-    #[allow(unused_variables)]
-    fn apply(&self, manager: &mut dyn std::any::Any, value: T) {
-        // TODO: Implement when GeyserEntityPropertyManager is ported
-        // manager.add_property(self, value);
+    /// This is the default implementation that calls `manager.add_property()`.
+    /// Implementors can override this for custom behavior.
+    fn apply(&self, manager: &mut GeyserEntityPropertyManager, value: T) {
+        let identifier = self.identifier().to_string();
+        let index = manager.get_property_index(&identifier);
+        let network_rep = self.create_value(index, Some(value));
+        let entity_property = self.to_entity_property(network_rep);
+        manager.add_property(identifier, entity_property);
     }
 }

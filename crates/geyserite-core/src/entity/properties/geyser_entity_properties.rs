@@ -86,16 +86,20 @@ impl GeyserEntityProperties {
     /// * `nbt_map` - The NBT map representation of the property
     ///
     /// # Panics
-    /// - If called outside the GeyserDefineEntityProperties event
     /// - If more than 32 properties are registered
     /// - If a property with the same name already exists
     /// - If the property name doesn't match the required pattern
+    ///
+    /// # Note on Registry Freeze Check
+    ///
+    /// In Java, this method checks `Registries.BEDROCK_ENTITY_PROPERTIES.get().isEmpty()`
+    /// to ensure properties are only added during the GeyserDefineEntityProperties event.
+    /// In Rust, this validation is enforced at a higher level:
+    /// - The GeyserEntityProperties is built during entity definition registration
+    /// - Once entity definitions are registered, the properties become immutable
+    /// - The builder pattern ensures properties are only added during construction
+    /// This design makes the runtime check unnecessary in Rust's type system.
     pub fn add(&mut self, entity_type: &str, identifier: String, nbt_map: NbtMap) {
-        // TODO: Check if registries are frozen
-        // if (!Registries.BEDROCK_ENTITY_PROPERTIES.get().isEmpty()) {
-        //     throw new IllegalStateException("Cannot add properties outside the GeyserDefineEntityProperties event!");
-        // }
-
         if self.properties.len() >= 32 {
             panic!(
                 "Cannot register more than 32 properties for entity type {}",

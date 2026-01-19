@@ -177,8 +177,12 @@ impl Tickable for MinecartEntity {
     /// Based on Java OldMinecartBehavior class per upstream 192c7551f.
     /// Only runs when NOT using experimental minecart logic.
     fn tick(&self, session: &GeyserSession) {
-        // Check if using experimental minecart logic
-        // For now, we assume old behavior (experimental is opt-in)
+        // Check if using experimental minecart logic - if so, skip old behavior lerping
+        // NewMinecartBehavior lerping is handled via handleMinecartMovePacket instead
+        if session.is_using_experimental_minecart_logic() {
+            return;
+        }
+
         let steps = *self.steps.read();
         if steps <= 0 {
             return;

@@ -136,6 +136,10 @@ impl PropertyType<String, IntEntityProperty> for StringEnumPropertyType {
     fn create_value(&self, index: i32, value: Option<String>) -> IntEntityProperty {
         self.create_value_impl(index, value)
     }
+
+    fn to_entity_property(&self, network_rep: IntEntityProperty) -> super::geyser_entity_property_manager::EntityProperty {
+        super::geyser_entity_property_manager::EntityProperty::Int(network_rep)
+    }
 }
 
 #[cfg(test)]

@@ -132,6 +132,10 @@ impl PropertyType<i32, IntEntityProperty> for IntProperty {
         let actual_value = value.unwrap_or_else(|| self.default_value_raw());
         IntEntityProperty::new(index, actual_value)
     }
+
+    fn to_entity_property(&self, network_rep: IntEntityProperty) -> super::geyser_entity_property_manager::EntityProperty {
+        super::geyser_entity_property_manager::EntityProperty::Int(network_rep)
+    }
 }
 
 #[cfg(test)]

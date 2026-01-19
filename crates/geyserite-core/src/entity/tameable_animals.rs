@@ -14,11 +14,17 @@ use super::animal::{AnimalEntity, AnimalFoodType};
 use super::base::{Entity, EntityBase, EntityFlag, Vec3f};
 use super::mob::Leashable;
 
-// Entity data type IDs for Bedrock metadata.
-// TODO: Wire up when entity metadata translation is fully implemented.
-#[allow(dead_code)]
+/// Entity data type IDs for Bedrock metadata.
+///
+/// These constants map to Bedrock's EntityDataTypes:
+/// - VARIANT (2): Used for entity visual variants (cat type, wolf type, etc.)
+/// - COLOR (3): Used for entity colors (collar color for tamed animals)
+/// - OWNER_EID (6): The Bedrock entity ID of the owner for tamed entities
+///
+/// Note: OWNER_EID is currently marked dead_code as the owner lookup logic
+/// requires the entity cache to resolve Java UUIDs to Bedrock entity IDs,
+/// which will be fully wired up when the session entity cache is complete.
 const ENTITY_DATA_VARIANT: u32 = 2;
-#[allow(dead_code)]
 const ENTITY_DATA_COLOR: u32 = 3;
 #[allow(dead_code)]
 const ENTITY_DATA_OWNER_EID: u32 = 6;
