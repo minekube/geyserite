@@ -2,6 +2,11 @@
 //!
 //! Ported from: org/geysermc/geyser/registry/ListRegistry.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/ListRegistry.java
+//!
+//! Note: This registry type is not yet used in the port.
+//! TODO: Wire up when index-based registries are needed.
+
+#![allow(dead_code)]
 
 use super::registry::Registry;
 use crate::registry::loader::RegistryLoader;

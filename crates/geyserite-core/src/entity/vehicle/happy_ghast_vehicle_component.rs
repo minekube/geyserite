@@ -62,4 +62,14 @@ impl HappyGhastVehicleComponent {
     pub fn get_camera_distance(&self) -> f32 {
         self.camera_distance
     }
+
+    /// Get the move speed
+    pub fn get_move_speed(&self) -> f32 {
+        self.move_speed
+    }
+
+    /// Get the step height
+    pub fn get_step_height(&self) -> f32 {
+        self.step_height
+    }
 }

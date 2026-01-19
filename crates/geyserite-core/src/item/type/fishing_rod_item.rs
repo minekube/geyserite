@@ -17,6 +17,11 @@ impl FishingRodItem {
         Self { java_identifier }
     }
 
+    /// Get the Java identifier
+    pub fn java_identifier(&self) -> &str {
+        &self.java_identifier
+    }
+
     /// Convert Java fishing rod damage to Bedrock damage
     ///
     /// Bedrock fishing rods have 6x the durability of Java

@@ -161,6 +161,11 @@ impl EnderDragonPartEntity {
     pub fn geyser_id(&self) -> u64 {
         self.geyser_id
     }
+
+    /// Get Java entity ID
+    pub fn entity_id(&self) -> i32 {
+        self.entity_id
+    }
 }
 
 /// Interaction entity (invisible hitbox)
@@ -247,6 +252,16 @@ impl InteractionEntity {
     /// Get geyser ID
     pub fn geyser_id(&self) -> u64 {
         self.geyser_id
+    }
+
+    /// Check if the entity is visible
+    pub fn is_visible(&self) -> bool {
+        self.is_visible.load(Ordering::Relaxed)
+    }
+
+    /// Set visibility
+    pub fn set_visible(&self, visible: bool) {
+        self.is_visible.store(visible, Ordering::Relaxed);
     }
 }
 

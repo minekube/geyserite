@@ -81,6 +81,36 @@ impl BasicExtension {
             event_bus: Arc::new(ExtensionEventBus::new()),
         }
     }
+
+    /// Check if the extension is enabled
+    pub fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+
+    /// Set the enabled state
+    pub fn set_enabled(&mut self, enabled: bool) {
+        self.enabled = enabled;
+    }
+
+    /// Get the data folder path
+    pub fn data_folder(&self) -> &PathBuf {
+        &self.data_folder
+    }
+
+    /// Get the extension description
+    pub fn description(&self) -> &ExtensionDescription {
+        &self.description
+    }
+
+    /// Get the logger
+    pub fn logger(&self) -> &ExtensionLogger {
+        &self.logger
+    }
+
+    /// Get the event bus
+    pub fn event_bus(&self) -> &Arc<ExtensionEventBus> {
+        &self.event_bus
+    }
 }
 
 #[cfg(test)]

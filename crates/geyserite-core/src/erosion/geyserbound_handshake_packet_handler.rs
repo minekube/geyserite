@@ -34,6 +34,11 @@ impl GeyserboundHandshakePacketHandler {
     pub fn is_active(&self) -> bool {
         false
     }
+
+    /// Get a reference to the session
+    pub fn session(&self) -> &GeyserSession {
+        &self.session
+    }
 }
 
 /// Placeholder for GeyserboundHandshakePacket

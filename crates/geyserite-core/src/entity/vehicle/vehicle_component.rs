@@ -16,7 +16,9 @@ use geyserite_protocol_java::data::{AttributeType, Effect};
 
 use super::client_vehicle::VehicleComponentBase;
 
-/// Constants for vehicle physics
+// Constants for vehicle physics
+// TODO: Wire up MAX_LOGICAL_FLUID_HEIGHT when fluid logic is fully implemented
+#[allow(dead_code)]
 const MAX_LOGICAL_FLUID_HEIGHT: f32 = 8.0 / 8.0; // 8 fluid levels
 const BASE_SLIPPERINESS_CUBED: f32 = 0.6 * 0.6 * 0.6;
 const MIN_VELOCITY: f32 = 0.003;

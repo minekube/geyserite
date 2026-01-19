@@ -142,6 +142,10 @@ impl NonVanillaCustomItemData for GeyserNonVanillaCustomItemData {
         self.is_foil
     }
 
+    fn is_tool(&self) -> bool {
+        self.is_tool
+    }
+
     fn is_edible(&self) -> bool {
         self.is_edible
     }

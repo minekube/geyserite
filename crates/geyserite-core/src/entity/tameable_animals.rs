@@ -14,11 +14,13 @@ use super::animal::{AnimalEntity, AnimalFoodType};
 use super::base::{Entity, EntityBase, EntityFlag, Vec3f};
 use super::mob::Leashable;
 
-/// Entity data type ID for variant
+// Entity data type IDs for Bedrock metadata.
+// TODO: Wire up when entity metadata translation is fully implemented.
+#[allow(dead_code)]
 const ENTITY_DATA_VARIANT: u32 = 2;
-/// Entity data type ID for color
+#[allow(dead_code)]
 const ENTITY_DATA_COLOR: u32 = 3;
-/// Entity data type ID for owner entity ID
+#[allow(dead_code)]
 const ENTITY_DATA_OWNER_EID: u32 = 6;
 
 /// Cat variant types (ordered by Bedrock ID)

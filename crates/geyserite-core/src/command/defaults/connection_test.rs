@@ -51,8 +51,7 @@ impl ConnectionTestCommand {
         // Issue: people commonly checking placeholders
         if ip == "ip" {
             source.send_message(&format!(
-                "{} is not a valid IP, and instead a placeholder. Please specify the IP to check.",
-                ip
+                "{ip} is not a valid IP, and instead a placeholder. Please specify the IP to check.",
             ));
             return false;
         }
@@ -92,8 +91,7 @@ impl ConnectionTestCommand {
         if port != bedrock_port {
             if port_specified {
                 source.send_message(&format!(
-                    "The port you are testing with ({}) is not the same as you set in your Geyser configuration ({})",
-                    port, bedrock_port
+                    "The port you are testing with ({port}) is not the same as you set in your Geyser configuration ({bedrock_port})",
                 ));
                 source.send_message(
                     "Re-run the command with the port in the config, or change the `bedrock` `port` in the config.",
@@ -101,8 +99,7 @@ impl ConnectionTestCommand {
             } else {
                 source.send_message(&format!(
                     "You did not specify the port to check (add it with \":<port>\"), \
-                     and the default port 19132 does not match the port in your Geyser configuration ({})!",
-                    bedrock_port
+                     and the default port 19132 does not match the port in your Geyser configuration ({bedrock_port})!",
                 ));
                 source.send_message(
                     "Re-run the command with that port, or change the port in the config under `bedrock` `port`.",
@@ -189,8 +186,7 @@ impl GeyserCommand for ConnectionTestCommand {
         }
 
         source.send_message(&format!(
-            "Testing server connection to {} with port: {} now. Please wait...",
-            ip, port
+            "Testing server connection to {ip} with port: {port} now. Please wait...",
         ));
 
         // URL encode the IP for the API call
@@ -206,14 +202,13 @@ impl GeyserCommand for ConnectionTestCommand {
             .collect();
 
         let url = format!(
-            "https://checker.geysermc.org/ping?hostname={}&port={}",
-            encoded_ip, port
+            "https://checker.geysermc.org/ping?hostname={encoded_ip}&port={port}",
         );
 
         // TODO: Blocked on async command execution infrastructure
         // The Java version uses CompletableFuture.runAsync() to perform the HTTP request.
         // We need to spawn this as an async task. For now, indicate the URL that would be called.
-        source.send_message(&format!("Would check: {}", url));
+        source.send_message(&format!("Would check: {url}"));
         source.send_message("Note: Async HTTP not yet implemented for commands.");
 
         // Clear the test MOTD since we're not actually testing

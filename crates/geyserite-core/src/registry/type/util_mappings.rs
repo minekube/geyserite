@@ -30,6 +30,9 @@ struct UtilMappingsJson {
 static LOADED: OnceLock<UtilMappings> = OnceLock::new();
 
 impl UtilMappings {
+    /// Path to the util.json mappings file
+    /// TODO: Use when loading from external file instead of embedded
+    #[allow(dead_code)]
     const INPUT: &'static str = "mappings/util.json";
 
     /// Gets the loaded util mappings, or loads them if they weren't yet

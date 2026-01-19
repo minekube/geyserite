@@ -6,9 +6,12 @@
 use crate::event::r#type::SessionDisconnectEventImpl;
 use geyserite_api::util::PlatformType;
 
-// Placeholder types (not exported)
+// Placeholder types for session disconnect handling.
+// TODO: Replace with actual GeyserSession when on_session_disconnect is wired up.
+#[allow(dead_code)]
 struct GeyserSessionPlaceholder;
 
+#[allow(dead_code)]
 impl GeyserSessionPlaceholder {
     fn locale(&self) -> &str {
         "en_us"
@@ -19,8 +22,10 @@ impl GeyserSessionPlaceholder {
     }
 }
 
+#[allow(dead_code)]
 struct GeyserImplPlaceholder;
 
+#[allow(dead_code)]
 impl GeyserImplPlaceholder {
     fn platform_type(&self) -> PlatformType {
         PlatformType::Standalone
@@ -85,12 +90,16 @@ impl SessionDisconnectListener {
     }
 
     /// Converts a component message to a string
+    // TODO: Wire up when MessageTranslator is ported
+    #[allow(dead_code)]
     fn convert_message(_component: &Component, _locale: &str) -> String {
         // TODO: implement MessageTranslator::convertMessage
         "Disconnect message".to_string()
     }
 
     /// Tests if the disconnect reason is due to an outdated server
+    // TODO: Call from on_session_disconnect when fully implemented
+    #[allow(dead_code)]
     fn test_for_outdated_server(disconnect_reason: &Component) -> bool {
         if let Some(key) = disconnect_reason.key() {
             return key == "multiplayer.disconnect.incompatible"
@@ -117,6 +126,8 @@ impl SessionDisconnectListener {
     }
 
     /// Tests if the disconnect reason is due to a missing profile public key
+    // TODO: Call from on_session_disconnect when fully implemented
+    #[allow(dead_code)]
     fn test_for_missing_profile_public_key(disconnect_reason: &Component) -> bool {
         disconnect_reason.key() == Some("multiplayer.disconnect.missing_public_key")
     }

@@ -47,10 +47,30 @@ pub trait EntityData: Send + Sync {
 }
 
 /// Basic implementation struct for EntityData
+///
+/// Holds movement lock state. The movement_locks field tracks which UUIDs
+/// have requested movement to be locked.
 #[derive(Debug, Default)]
 pub struct EntityDataImpl {
-    /// Movement lock owners
+    /// Movement lock owners - tracks UUIDs that have locked movement
     movement_locks: std::collections::HashSet<Uuid>,
+}
+
+impl EntityDataImpl {
+    /// Lock or unlock movement for an owner UUID
+    pub fn lock_movement(&mut self, lock: bool, owner: Uuid) -> bool {
+        if lock {
+            self.movement_locks.insert(owner);
+        } else {
+            self.movement_locks.remove(&owner);
+        }
+        !self.movement_locks.is_empty()
+    }
+
+    /// Check if movement is currently locked
+    pub fn is_movement_locked(&self) -> bool {
+        !self.movement_locks.is_empty()
+    }
 }
 
 impl EntityDataImpl {

@@ -39,6 +39,8 @@ impl GeyserUrlPackCodec {
     /// # Arguments
     /// * `url` - The URL to download the pack from
     /// * `fallback` - The path codec to use as a fallback
+    /// TODO: Use when URL pack download with fallback is implemented
+    #[allow(dead_code)]
     fn new_with_fallback(url: String, fallback: GeyserPathPackCodec) -> Self {
         Self {
             url,

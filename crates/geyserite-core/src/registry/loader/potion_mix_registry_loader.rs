@@ -109,6 +109,8 @@ impl PotionMixRegistryLoader {
     ///
     /// # Panics
     /// Panics if the item mapping is not found
+    /// TODO: Use in potion mix loading when fully implemented
+    #[allow(dead_code)]
     fn get_non_null(mappings: &ItemMappings, java_item: Item) -> ItemMapping {
         let java_id = java_item.java_id().unwrap_or(-1);
         mappings

@@ -2,6 +2,12 @@
 //!
 //! Ported from: org/geysermc/geyser/network/netty/LocalSession.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/netty/LocalSession.java
+//!
+//! Note: This module contains Netty placeholders that mirror Java's API.
+//! In Rust, we use rak-rs for networking instead of Netty.
+//! These placeholders exist for API compatibility during the port.
+
+#![allow(dead_code)]
 
 use std::net::SocketAddr;
 use std::sync::OnceLock;

@@ -23,6 +23,8 @@ pub struct GeyserStandaloneLogger {
 
 impl GeyserStandaloneLogger {
     /// Creates a new standalone logger
+    /// TODO: Wire up in main.rs when logger initialization is complete
+    #[allow(dead_code)]
     pub fn new(debug_enabled: bool) -> Self {
         Self { debug_enabled }
     }

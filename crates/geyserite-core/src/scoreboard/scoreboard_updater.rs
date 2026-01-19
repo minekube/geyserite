@@ -17,6 +17,8 @@ pub const SECOND_SCORE_PACKETS_PER_SECOND_THRESHOLD: i32 = 250;
 const FIRST_MILLIS_BETWEEN_UPDATES: u64 = 250;
 
 /// Second millis between updates (1 update per second)
+/// TODO: Use in throttled update loop when scoreboard updater thread is complete
+#[allow(dead_code)]
 const SECOND_MILLIS_BETWEEN_UPDATES: u64 = 1000;
 
 /// Global shutdown flag for scoreboard updater

@@ -734,6 +734,8 @@ impl MappingsReaderV1 {
     }
 
     /// Convert JSON object to HashMap
+    /// TODO: Use in read_item_mappings when fully implemented
+    #[allow(dead_code)]
     fn from_json_object(obj: &JsonMap<String, JsonValue>) -> HashMap<String, serde_json::Value> {
         obj.iter()
             .map(|(k, v)| (k.clone(), v.clone()))

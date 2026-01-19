@@ -45,4 +45,14 @@ impl NautilusVehicleComponent {
     pub fn on_dismount(&mut self) {
         // TODO: Clear HAS_DASH_COOLDOWN flag and update metadata
     }
+
+    /// Get the step height
+    pub fn step_height(&self) -> f32 {
+        self.step_height
+    }
+
+    /// Get the move speed
+    pub fn move_speed(&self) -> f32 {
+        self.move_speed
+    }
 }

@@ -75,6 +75,31 @@ where
     pub fn size(&self) -> usize {
         self.actions.len()
     }
+
+    /// Get the current cursor item
+    pub fn cursor(&self) -> &GeyserItemStack {
+        &self.cursor
+    }
+
+    /// Get the grid size
+    pub fn grid_size(&self) -> i32 {
+        self.grid_size
+    }
+
+    /// Get the slot type for a slot
+    pub fn slot_type(&self, slot: i32) -> SlotType {
+        (self.get_slot_type)(slot)
+    }
+
+    /// Get the hotbar offset for a slot
+    pub fn hotbar_offset(&self, slot: i32) -> i32 {
+        (self.get_hotbar_offset)(slot)
+    }
+
+    /// Get the item at a slot
+    pub fn item(&self, slot: i32) -> GeyserItemStack {
+        (self.get_item)(slot)
+    }
 }
 
 /// A single click action in an inventory

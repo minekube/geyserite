@@ -191,6 +191,11 @@ impl ThrownPotionEntity {
     pub fn potion_type(&self) -> i32 {
         self.potion_type.load(Ordering::Relaxed)
     }
+
+    /// Get geyser ID
+    pub fn geyser_id(&self) -> u64 {
+        self.geyser_id
+    }
 }
 
 /// Thrown egg entity

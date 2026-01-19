@@ -66,6 +66,8 @@ impl NewsHandler {
     ///
     /// # Arguments
     /// * `delay_ms` - Delay in milliseconds
+    /// TODO: Call from start() or init() when news system is fully wired up
+    #[allow(dead_code)]
     fn schedule(&self, delay_ms: u64) {
         let handler_clone = self.clone_for_task();
         tokio::spawn(async move {
@@ -205,6 +207,8 @@ impl NewsHandler {
 }
 
 /// Task struct for background news checking
+/// TODO: Wire up fields when news task scheduling is complete
+#[allow(dead_code)]
 struct NewsHandlerTask {
     active_news_items: Arc<Mutex<HashMap<i32, NewsItem>>>,
     branch: String,

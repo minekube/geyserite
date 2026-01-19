@@ -58,6 +58,8 @@ impl GeyserExtensionManager {
     }
 
     /// Enables a specific extension
+    /// TODO: Call from enable_extensions when extension system is complete
+    #[allow(dead_code)]
     fn enable_extension(&mut self, _extension: &mut Box<dyn std::any::Any>) {
         // TODO: Implement
         // - Set enabled flag
@@ -71,6 +73,8 @@ impl GeyserExtensionManager {
     }
 
     /// Disables a specific extension
+    /// TODO: Call from disable_extensions when extension system is complete
+    #[allow(dead_code)]
     fn disable_extension(&mut self, _extension: &mut Box<dyn std::any::Any>) {
         // TODO: Implement
         // - Unregister from event bus

@@ -6,29 +6,52 @@
 use once_cell::sync::Lazy;
 use std::collections::HashMap;
 
-/// Placeholder for various registry types
-/// TODO: Replace with actual types when ported
+// Placeholder type aliases for various Java registry entry types.
+// These represent the object types stored in each registry.
+// TODO: Replace with actual types when individual registries are ported.
+#[allow(dead_code)]
 pub type Block = String;
+#[allow(dead_code)]
 pub type Item = String;
+#[allow(dead_code)]
 pub type EntityType = String;
+#[allow(dead_code)]
 pub type ChatType = String;
+#[allow(dead_code)]
 pub type JavaDimension = String;
+#[allow(dead_code)]
 pub type Biome = i32;
+#[allow(dead_code)]
 pub type Enchantment = String;
+#[allow(dead_code)]
 pub type BannerPattern = String;
+#[allow(dead_code)]
 pub type GeyserInstrument = String;
+#[allow(dead_code)]
 pub type JukeboxSong = String;
+#[allow(dead_code)]
 pub type PaintingType = String;
+#[allow(dead_code)]
 pub type TrimMaterial = String;
+#[allow(dead_code)]
 pub type TrimPattern = String;
+#[allow(dead_code)]
 pub type RegistryUnit = ();
+#[allow(dead_code)]
 pub type Dialog = String;
+#[allow(dead_code)]
 pub type CatVariant = String;
+#[allow(dead_code)]
 pub type FrogVariant = String;
+#[allow(dead_code)]
 pub type WolfVariant = String;
+#[allow(dead_code)]
 pub type PigVariant = String;
+#[allow(dead_code)]
 pub type CowVariant = String;
+#[allow(dead_code)]
 pub type ChickenVariant = String;
+#[allow(dead_code)]
 pub type ZombieNautilusVariant = String;
 
 /// Stores JavaRegistryKey constants for all Java registries
@@ -146,13 +169,13 @@ impl JavaRegistries {
     }
 }
 
-/// Mapper function type for network IDs
+// Mapper function types for registry operations.
+// TODO: Wire up when registry system is fully ported.
+#[allow(dead_code)]
 pub type RegistryNetworkMapper<T> = fn(&T) -> i32;
-
-/// Mapper function type for object to identifier
+#[allow(dead_code)]
 pub type RegistryObjectIdentifierMapper<T> = fn(&T) -> String;
-
-/// Mapper function type for identifier to object
+#[allow(dead_code)]
 pub type RegistryIdentifierObjectMapper<T> = fn(&str) -> Option<T>;
 
 #[cfg(test)]

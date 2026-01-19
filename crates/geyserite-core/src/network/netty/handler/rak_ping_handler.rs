@@ -104,6 +104,9 @@ pub struct ByteBuf;
 pub struct PongData;
 
 impl PongData {
+    /// Convert to ByteBuf for serialization
+    /// TODO: Wire up when RakNet ping handling is fully implemented
+    #[allow(dead_code)]
     fn to_byte_buf(&self) -> ByteBuf {
         ByteBuf
     }

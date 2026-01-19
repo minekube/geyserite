@@ -64,6 +64,11 @@ impl GeyserExtensionCommand {
     pub fn root_command(&self) -> &str {
         &self.root_command
     }
+
+    /// Returns the command info
+    pub fn command_info(&self) -> &CommandInfo {
+        &self.base
+    }
 }
 
 /// Builder for extension commands

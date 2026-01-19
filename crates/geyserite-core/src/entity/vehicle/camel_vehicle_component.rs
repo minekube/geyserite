@@ -6,6 +6,7 @@
 use geyserite_protocol_java::data::Effect;
 
 /// Ticks for standing transition animation
+/// Used by is_stationary to determine if camel is in sitting/standing transition
 const STANDING_TICKS: i64 = 52;
 
 /// Ticks for dash cooldown
@@ -100,9 +101,21 @@ impl CamelVehicleComponent {
     }
 
     /// Checks if the camel is sitting or transitioning to standing pose
+    /// TODO: Call from tick_vehicle when fully implemented
+    #[allow(dead_code)]
     fn is_stationary(&self, world_ticks: i64) -> bool {
         // Java checks if sitting using lastPoseTick
         self.last_pose_tick < 0 || world_ticks < self.last_pose_tick + STANDING_TICKS
+    }
+
+    /// Get the step height
+    pub fn step_height(&self) -> f32 {
+        self.step_height
+    }
+
+    /// Get the move speed
+    pub fn move_speed(&self) -> f32 {
+        self.move_speed
     }
 
     /// Sets entity effect

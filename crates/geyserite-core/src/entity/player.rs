@@ -709,6 +709,20 @@ impl PlayerEntity {
         self.cached_score.read().clone()
     }
 
+    /// Check if the score below the name is visible
+    ///
+    /// Ported from: Java's AvatarEntity.isScoreVisible()
+    pub fn is_score_visible(&self) -> bool {
+        *self.score_visible.read()
+    }
+
+    /// Set whether the score below the name is visible
+    ///
+    /// Ported from: Java's AvatarEntity.setScoreVisible(boolean)
+    pub fn set_score_visible(&self, visible: bool) {
+        *self.score_visible.write() = visible;
+    }
+
     /// Update the Bedrock client with the current entity metadata
     ///
     /// Ported from: Java's Entity.updateBedrockMetadata()

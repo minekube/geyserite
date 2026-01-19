@@ -151,6 +151,11 @@ impl ChatType {
     pub fn new(decoration: Option<ChatDecoration>) -> Self {
         Self { decoration }
     }
+
+    /// Get the chat decoration
+    pub fn decoration(&self) -> Option<&ChatDecoration> {
+        self.decoration.as_ref()
+    }
 }
 
 /// Placeholder for RegistryEntryContext
