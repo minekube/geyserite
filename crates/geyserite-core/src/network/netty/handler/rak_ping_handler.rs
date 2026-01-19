@@ -48,7 +48,7 @@ pub struct ChannelHandlerContext;
 
 impl ChannelHandlerContext {
     fn channel(&self) -> &Channel {
-        unimplemented!()
+        unimplemented!("Netty-style channel handling is replaced by rak-rs in Rust")
     }
 
     fn write_and_flush(&self, _pong: RakPong) {
@@ -61,7 +61,7 @@ pub struct Channel;
 
 impl Channel {
     fn config(&self) -> &ChannelConfig {
-        unimplemented!()
+        unimplemented!("Netty-style channel handling is replaced by rak-rs in Rust")
     }
 }
 

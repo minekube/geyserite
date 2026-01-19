@@ -113,13 +113,13 @@ pub struct ChannelHandlerContext;
 
 impl ChannelHandlerContext {
     fn channel(&self) -> &Channel {
-        unimplemented!()
+        unimplemented!("Netty-style channel handling is replaced by rak-rs in Rust")
     }
 
     fn fire_channel_read(&self, _msg: Message) {}
 
     fn alloc(&self) -> &ByteBufAllocator {
-        unimplemented!()
+        unimplemented!("Netty-style channel handling is replaced by rak-rs in Rust")
     }
 
     fn write_and_flush(&self, _msg: Message) {}
@@ -130,7 +130,7 @@ pub struct Channel;
 
 impl Channel {
     fn config(&self) -> &ChannelConfig {
-        unimplemented!()
+        unimplemented!("Netty-style channel handling is replaced by rak-rs in Rust")
     }
 }
 
