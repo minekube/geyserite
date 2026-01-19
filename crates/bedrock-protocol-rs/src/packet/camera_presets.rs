@@ -464,10 +464,9 @@ fn read_preset(buf: &mut Bytes, version: i32) -> Result<CameraPreset, ProtocolEr
     let x = read_optional_f32(buf)?;
     let y = read_optional_f32(buf)?;
     let z = read_optional_f32(buf)?;
-    let pos = if x.is_some() && y.is_some() && z.is_some() {
-        Some([x.unwrap(), y.unwrap(), z.unwrap()])
-    } else {
-        None
+    let pos = match (x, y, z) {
+        (Some(x), Some(y), Some(z)) => Some([x, y, z]),
+        _ => None,
     };
 
     let pitch = read_optional_f32(buf)?;

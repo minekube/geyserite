@@ -235,7 +235,7 @@ impl InventoryTranslator for ChestedHorseInventoryTranslator {
             return 0;
         }
         // Chest slots are offset by 1
-        if slot <= self.size() as i32 - 1 {
+        if slot < self.size() as i32 {
             return slot - 1;
         }
         self.base.java_slot_to_bedrock(slot)
@@ -246,7 +246,7 @@ impl InventoryTranslator for ChestedHorseInventoryTranslator {
             return BedrockContainerSlot::new(ContainerSlotType::HorseEquip, 0);
         }
         // Accommodate for the lack of one slot (saddle or armor)
-        if slot <= self.size() as i32 - 1 {
+        if slot < self.size() as i32 {
             return BedrockContainerSlot::new(ContainerSlotType::LevelEntity, slot - 1);
         }
         self.base.java_slot_to_bedrock_container(slot, inventory)

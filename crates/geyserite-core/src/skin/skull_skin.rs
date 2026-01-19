@@ -110,7 +110,7 @@ impl SkullSkinManager {
             cape_on_classic: false,
             primary_user: true,
             cape_id: EMPTY_CAPE_ID.to_string(),
-            full_skin_id: full_skin_id,
+            full_skin_id,
             arm_size: "wide".to_string(),
             skin_color: "#0".to_string(),
             persona_pieces: Vec::new(),

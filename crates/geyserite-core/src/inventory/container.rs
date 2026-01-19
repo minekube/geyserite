@@ -174,7 +174,7 @@ impl std::fmt::Debug for Container {
     }
 }
 
-/// Specialized containers for specific container types
+// Specialized containers for specific container types
 
 /// Anvil container
 pub struct AnvilContainer {
