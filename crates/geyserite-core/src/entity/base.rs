@@ -1176,9 +1176,27 @@ pub trait Entity: Send + Sync {
     /// Based on Java's LivingEntity.shouldLerp() from upstream commit 9aa51fbf9.
     /// Returns true by default for living entities.
     /// Override to return false for entities that handle lerping client-side
-    /// (like players/AvatarEntity and Shulkers).
+    /// (like players/AvatarEntity, Shulkers, and client-controlled vehicles).
+    ///
+    /// For client-controlled vehicles, the Java implementation checks
+    /// `if (this instanceof ClientVehicle)` and returns `!clientVehicle.isClientControlled()`.
+    /// In Rust, vehicle entities should override this method to check their control state.
     fn should_lerp(&self) -> bool {
         true
+    }
+
+    /// Check if this entity is a client-controlled vehicle
+    ///
+    /// Based on Java's `(this instanceof ClientVehicle clientVehicle && clientVehicle.isClientControlled())`.
+    ///
+    /// Returns true if this entity is a vehicle that is currently being controlled
+    /// by the local player. Used to skip lerping and server-driven movement updates
+    /// since the client is sending movement updates directly.
+    ///
+    /// Default: false. Vehicle entities should override this to check
+    /// if the local player is the controlling passenger.
+    fn is_client_controlled_vehicle(&self) -> bool {
+        false
     }
 
     /// Move relative to current position

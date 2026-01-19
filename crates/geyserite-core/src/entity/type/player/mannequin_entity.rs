@@ -74,8 +74,11 @@ impl MannequinEntity {
         false
     }
 
-    /// Sets the description (TODO: implement)
+    /// Sets the description
+    ///
+    /// Not yet implemented in upstream Java Geyser either.
+    /// When implemented, this should display a description text component.
     pub fn set_description(&mut self, _entity_metadata: &EntityMetadata<Option<String>>) {
-        // TODO: implement description handling
+        // Not yet implemented upstream - see Java MannequinEntity.setDescription()
     }
 }

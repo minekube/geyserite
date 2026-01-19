@@ -22,13 +22,28 @@ impl GeyserboundHandshakePacketHandler {
     ///
     /// Determines transport type (TCP vs Unix socket) and creates the appropriate
     /// packet handler implementation.
-    pub fn handle_handshake(&mut self, _packet: GeyserboundHandshakePacket) {
-        // TODO: Implement handshake handling
-        // - Check transport type (TCP vs Unix socket)
-        // - Create GeyserboundPacketHandlerImpl with appropriate packet sender
-        // - Set erosion handler on session
-        // - Clear chunk cache
-        tracing::debug!("Handling erosion handshake packet");
+    ///
+    /// Based on Java's GeyserboundHandshakePacketHandler.handleHandshake():
+    /// 1. Check if TCP (socket_address is None) or Unix socket transport
+    /// 2. Create GeyserboundPacketHandlerImpl with appropriate packet sender:
+    ///    - TCP: GeyserErosionPacketSender
+    ///    - Unix: NettyPacketSender (requires ErosionUnixListener)
+    /// 3. For Unix sockets, connect via erosion listener
+    /// 4. Set erosion handler on session
+    /// 5. Clear chunk cache
+    ///
+    /// Erosion integration requires additional components (packet senders, listeners)
+    /// that are not yet implemented in Rust.
+    pub fn handle_handshake(&mut self, packet: &GeyserboundHandshakePacket) {
+        let _use_tcp = packet.transport_type.socket_address.is_none();
+        tracing::debug!(
+            "Handling erosion handshake packet (transport: {:?})",
+            if _use_tcp { "TCP" } else { "Unix socket" }
+        );
+        // Erosion protocol integration pending - requires:
+        // - GeyserErosionPacketSender for TCP transport
+        // - ErosionUnixListener for Unix socket transport
+        // - GeyserboundPacketHandlerImpl
     }
 
     pub fn is_active(&self) -> bool {

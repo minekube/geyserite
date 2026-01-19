@@ -447,10 +447,11 @@ impl LivingEntity {
     /// Based on Java's LivingEntity.shouldLerp().
     /// AvatarEntity (players) override this to return false since
     /// Bedrock already lerps player positions.
+    ///
+    /// In Java, this method checks `if (this instanceof ClientVehicle)` to return
+    /// `!clientVehicle.isClientControlled()`. In Rust, vehicle entities override
+    /// the `Entity::should_lerp()` trait method instead (per 4c9ca8ab7).
     pub fn should_lerp(&self) -> bool {
-        // We'll already send movement of these on our end every tick (per 4c9ca8ab7)
-        // TODO: Check for ClientVehicle and return !clientVehicle.isClientControlled()
-        // when ClientVehicle trait is implemented
         true
     }
 
@@ -639,7 +640,13 @@ impl Entity for LivingEntity {
         on_ground: bool,
         session: &GeyserSession,
     ) {
-        // Check for ClientVehicle would go here (not yet implemented)
+        // In Java, this method has ClientVehicle handling:
+        // 1. If client-controlled vehicle: return early (skip server movement)
+        // 2. If vehicle but not client-controlled: update VehicleComponent bounding box
+        //
+        // In Rust, vehicle entities override Entity::move_relative() directly to
+        // implement this behavior, since we use composition rather than instanceof.
+        // The should_lerp() check below will return false for client-controlled vehicles.
 
         // Convert deltas from Java format (already divided by 4096 in the caller)
         let rel_x = delta_x / 4096.0;

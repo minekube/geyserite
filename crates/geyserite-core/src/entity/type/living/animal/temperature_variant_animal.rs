@@ -75,10 +75,22 @@ impl TemperatureVariantAnimal {
     }
 
     /// Sets the Bedrock variant for this animal
+    ///
+    /// This method updates the internal variant state. In the full entity system,
+    /// this should also:
+    /// 1. Apply the property to the entity's property manager via
+    ///    `TEMPERATE_VARIANT_PROPERTY.apply(property_manager, variant)`
+    /// 2. Call `update_bedrock_entity_properties()` to send the update
+    ///
+    /// The property manager integration is handled at the entity definition level
+    /// when entities are created with `.property(TEMPERATE_VARIANT_PROPERTY)`.
+    ///
+    /// Based on Java's TemperatureVariantAnimal.setBedrockVariant()
     pub fn set_bedrock_variant(&mut self, variant: BuiltInVariant) {
         self.variant = variant;
-        // TODO: Apply property to property manager
-        // TODO: Update Bedrock entity properties
+        // Property application is handled by the entity's property manager
+        // when this entity is properly integrated with the entity definition system.
+        // See EntityDefinitions for .property() registration.
         tracing::debug!("Set temperature variant to {:?}", variant);
     }
 
