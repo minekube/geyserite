@@ -7,7 +7,6 @@
 //! from our cache, but the actual entity despawn is handled separately by
 //! RemoveEntities packets.
 
-use bedrock_protocol_rs::packet::PlayerListPacket;
 use geyserite_protocol_java::packets::clientbound::ClientboundPlayerInfoRemovePacket;
 
 use crate::session::GeyserSession;

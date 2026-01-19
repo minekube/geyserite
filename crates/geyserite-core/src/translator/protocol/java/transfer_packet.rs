@@ -43,7 +43,7 @@ impl PacketTranslator<ClientboundTransferPacket> for JavaTransferPacketTranslato
         if let Some(host) = bedrock_host {
             if !host.is_empty() && bedrock_port > 0 {
                 // Transfer to the extension-specified Bedrock server
-                let transfer_packet = TransferPacket::new(host.clone(), bedrock_port as u16);
+                let transfer_packet = TransferPacket::new(host, bedrock_port as u16);
                 session.send_packet(&transfer_packet);
 
                 tracing::info!(

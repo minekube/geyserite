@@ -10,7 +10,6 @@
 use super::base::{Entity, EntityBase, EntityFlag, Vec3f};
 use super::golem::GolemEntity;
 use super::mob::Leashable;
-use crate::session::GeyserSession;
 
 /// Entity data type ID for variant (color)
 const ENTITY_DATA_VARIANT: u32 = 2; // EntityDataTypes.VARIANT

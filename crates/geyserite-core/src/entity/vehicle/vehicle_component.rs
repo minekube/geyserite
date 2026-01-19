@@ -7,7 +7,7 @@
 //! controlled by the Bedrock client, including movement, collision, and
 //! fluid interactions.
 
-use bedrock_protocol_rs::types::{Vector2f, Vector3f};
+use bedrock_protocol_rs::types::Vector3f;
 
 use crate::level::block::Fluid;
 use crate::level::physics::BoundingBox;

@@ -120,7 +120,7 @@ impl BoatEntity {
 
     /// Create with position (applies offset and rotation adjustment)
     pub fn with_position(geyser_id: u64, variant: BoatVariant, position: Vec3f, yaw: f32) -> Self {
-        let mut entity = Self::new(geyser_id, variant);
+        let entity = Self::new(geyser_id, variant);
         // Apply offset for visual positioning
         let offset_pos = Vec3f::new(position.x, position.y + BOAT_OFFSET, position.z);
         entity.base.set_position(offset_pos);
