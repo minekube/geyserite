@@ -9,18 +9,6 @@ use once_cell::sync::Lazy;
 /// Geyser brand name
 const GEYSER_NAME: &str = "Geyser";
 
-// Placeholder for when ServerboundCustomPayloadPacket is ported
-struct ServerboundCustomPayloadPacket {
-    channel: String,
-    data: Vec<u8>,
-}
-
-impl ServerboundCustomPayloadPacket {
-    fn new(channel: String, data: Vec<u8>) -> Self {
-        Self { channel, data }
-    }
-}
-
 /// Prebuilt Geyser brand data as VarInt length + UTF-8 bytes
 static GEYSER_BRAND_DATA: Lazy<Vec<u8>> = Lazy::new(|| {
     let brand_bytes = GEYSER_NAME.as_bytes();
@@ -40,9 +28,8 @@ pub fn get_geyser_brand_data() -> &'static [u8] {
 }
 
 /// Send a custom payload message to the Java server
-pub fn send_message(_session: &mut GeyserSession, channel: &str, data: Vec<u8>) {
-    let _packet = ServerboundCustomPayloadPacket::new(channel.to_string(), data);
-    // TODO: session.send_downstream_packet(packet);
+pub fn send_message(session: &GeyserSession, channel: &str, data: Vec<u8>) {
+    session.send_downstream_plugin_message(channel, &data);
 }
 
 /// Encode an integer as a VarInt
