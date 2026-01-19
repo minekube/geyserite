@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-19T09:01:21.888Z
+Generated: 2026-01-19T09:57:47.563Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     952
-  - TODOs/FIXMEs:     213
+Total actionable:     949
+  - TODOs/FIXMEs:     211
   - Skips:            26
-  - Placeholders:     199
+  - Placeholders:     198
   - Incomplete:       3
   - Unused args (_):  511
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            237
-  🟡 Medium:          713
+  🔴 High:            235
+  🟡 Medium:          712
   🟢 Low:             2
 
 ================================================================================
-🔴 HIGH SEVERITY (237 items)
+🔴 HIGH SEVERITY (235 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -308,9 +308,6 @@ BY SEVERITY:
    L  21 [TODO      ] TODO: Replace with proper Block type from types module
    L  44 [TODO      ] TODO: Implement proper registration when we have mutable registry
 
-📁 crates/geyserite-core/src/level/block/cauldron_block.rs
-   L  53 [TODO      ] TODO: Implement with actual NbtMap type
-
 📁 crates/geyserite-core/src/level/block/chest_block.rs
    L  55 [TODO      ] TODO: Port block entity handling
    L  84 [TODO      ] TODO: Implement when property system is complete
@@ -436,12 +433,11 @@ all_potion_mixes
    L  21 [TODO      ] TODO: Load sound mappings from sound_events.json resource
 
 📁 crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs
-   L 172 [TODO      ] TODO: Implement render_offsets parsing
-   L 190 [TODO      ] TODO: This method needs refactoring to align with the actual GeyserCustomBlockData
-   L 211 [TODO      ] TODO: Implement proper block mapping parsing
-   L 223 [TODO      ] TODO: Blocked on type alignment between API and core types for CustomBlockComponents,
-   L 237 [TODO      ] TODO: Blocked on type alignment and missing BlockUtils::get_collision method.
-   L 607 [TODO      ] TODO: Implement conversion between CustomItemData types
+   L 174 [TODO      ] TODO: Implement render_offsets parsing
+   L 192 [TODO      ] TODO: This method needs refactoring to align with the actual GeyserCustomBlockData
+   L 213 [TODO      ] TODO: Implement proper block mapping parsing
+   L 225 [TODO      ] TODO: Blocked on type alignment between API and core types for CustomBlockComponents,
+   L 600 [TODO      ] TODO: Implement conversion between CustomItemData types
 
 📁 crates/geyserite-core/src/registry/populator/custom_block_registry_populator.rs
    L  11 [TODO      ] TODO: Populate custom block registry
@@ -570,7 +566,7 @@ all_potion_mixes
    L  65 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (713 items)
+🟡 MEDIUM SEVERITY (712 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -1216,9 +1212,6 @@ all_potion_mixes
    L  20 [PLACEHOLDER] Block definition placeholder
    L  43 [UNUSED_ARG] Unused parameter _block in function register_block - may indicate missing port
 
-📁 crates/geyserite-core/src/level/block/cauldron_block.rs
-   L  65 [PLACEHOLDER] Placeholder for NbtMap from nbtx
-
 📁 crates/geyserite-core/src/level/block/chest_block.rs
    L  77 [PLACEHOLDER] Placeholder implementation for BlockState methods
 
@@ -1380,7 +1373,7 @@ all_potion_mixes
    L  20 [UNUSED_ARG] Unused parameter _input in function load - may indicate missing port
 
 📁 crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs
-   L 623 [UNUSED_ARG] Unused parameter _node in function read_item_mapping_entry - may indicate missing port
+   L 616 [UNUSED_ARG] Unused parameter _node in function read_item_mapping_entry - may indicate missing port
 
 📁 crates/geyserite-core/src/registry/populator/block.rs
    L 283 [PLACEHOLDER] For now, use "air" as placeholder for blocks without explicit mapping
@@ -1769,31 +1762,6 @@ all_potion_mixes
    L 590 [UNUSED_ARG] Unused parameter _buf in function encode - may indicate missing port
    L1859 [UNUSED_ARG] Unused parameter _buf in function encode - may indicate missing port
    L2650 [UNUSED_ARG] Unused parameter _buf in function encode - may indicate missing port
-   L2655 [UNUSED_ARG] Unused parameter _buf in function decode - may indicate missing port
-   L2801 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
-   L2845 [UNUSED_ARG] Unused parameter _buf in function encode - may indicate missing port
-   L2852 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
-   L3316 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
-   L3675 [UNUSED_ARG] Unused parameter _buf in function encode - may indicate missing port
-   L3682 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
-
-📁 crates/geyserite-protocol-java/src/registry.rs
-   L 219 [SKIP      ] Use this to maintain correct packet ID ordering when skipping
-   L 249 [SKIP      ] Use this to maintain correct packet ID ordering when skipping
-
-📁 crates/geyserite-standalone/src/geyser_standalone_logger.rs
-   L  91 [UNUSED_ARG] Unused parameter _permission in function has_permission - may indicate missing port
-
-================================================================================
-🟢 LOW SEVERITY (2 items)
-================================================================================
-
-📁 crates/geyserite-core/src/entity/ender_dragon.rs
-   L 172 [TODO      ] NOTE: Per upstream 192c7551f, EnderDragon has shouldLerp() returning false.
-
-📁 crates/geyserite-core/src/util/sound.rs
-   L 272 [TODO      ] Special handling for NOTE sounds
-g port
    L2655 [UNUSED_ARG] Unused parameter _buf in function decode - may indicate missing port
    L2801 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
    L2845 [UNUSED_ARG] Unused parameter _buf in function encode - may indicate missing port

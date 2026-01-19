@@ -1,14 +1,14 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-19T09:01:21.894Z
+Generated: 2026-01-19T09:57:47.568Z
 
 SUMMARY:
 ----------------------------------------
 Files missing headers:    0
-Unimplemented macros:     32
+Unimplemented macros:     30
   - unimplemented!():     18
-  - todo!():              14
+  - todo!():              12
   - panic!("not impl"):   0
 
 Translator Progress:
@@ -22,7 +22,7 @@ Java File Coverage (files with "Ported from:" references):
   - No Rust port found:   0
 
 ================================================================================
-🚧 UNIMPLEMENTED MACROS (32)
+🚧 UNIMPLEMENTED MACROS (30)
 ================================================================================
 
 Code-level markers indicating incomplete implementation:
@@ -51,9 +51,6 @@ Code-level markers indicating incomplete implementation:
    L  55 todo          Enchantment::read requires nbtx NBT types
    L 142 todo          read_enchantment_components requires nbtx::CompoundTag
 
-📁 crates/geyserite-core/src/level/block/cauldron_block.rs
-   L  61 todo          blocked on nbtx NbtMap type
-
 📁 crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs
    L 116 unimplemented (no message)
    L 122 unimplemented (no message)
@@ -67,10 +64,9 @@ Code-level markers indicating incomplete implementation:
    L  26 todo          Blocked on ItemRegistries::entries() method and full item mapping system
 
 📁 crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs
-   L 232 todo          Blocked on type alignment between API and core types
-   L 244 todo          Blocked on type alignment and missing BlockUtils::get_collision
-   L 609 todo          MappingsReaderV1::read_item_mappings needs type conversion
-   L 624 todo          MappingsReaderV1::read_item_mapping_entry needs CustomItemData trait object
+   L 234 todo          Blocked on type alignment between API and core types
+   L 602 todo          MappingsReaderV1::read_item_mappings needs type conversion
+   L 617 todo          MappingsReaderV1::read_item_mapping_entry needs CustomItemData trait object
 
 📁 crates/geyserite-core/src/text/chat_decoration.rs
    L 161 todo          Blocked on proper registry entry context from data registry system
@@ -888,6 +884,4 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   ZombieHorseEntity.java → crates/geyserite-core/src/entity/horse.rs
   ZombieNautilusEntity.java → crates/geyserite-core/src/entity/type/living/animal/nautilus/zombie_nautilus_entity.rs
   ZombieVillagerEntity.java → crates/geyserite-core/src/entity/zombie.rs
-  ZombifiedPiglinEntity.java → crates/geyserite-core/src/entity/zombie.rs
-.rs
   ZombifiedPiglinEntity.java → crates/geyserite-core/src/entity/zombie.rs

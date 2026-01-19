@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-19T09:01:21.891Z",
+  "generated": "2026-01-19T09:57:47.566Z",
   "stats": {
-    "total": 952,
-    "todos": 213,
+    "total": 949,
+    "todos": 211,
     "skips": 26,
-    "placeholders": 199,
+    "placeholders": 198,
     "incomplete": 3,
     "underscoreArgs": 511,
-    "highSeverity": 237,
-    "mediumSeverity": 713,
+    "highSeverity": 235,
+    "mediumSeverity": 712,
     "lowSeverity": 2
   },
   "items": [
@@ -6510,7 +6510,7 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 172,
+      "line": 174,
       "type": "line",
       "content": "TODO: Implement render_offsets parsing",
       "category": "todo",
@@ -6518,7 +6518,7 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 190,
+      "line": 192,
       "type": "doc",
       "content": "TODO: This method needs refactoring to align with the actual GeyserCustomBlockData",
       "category": "todo",
@@ -6526,7 +6526,7 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 211,
+      "line": 213,
       "type": "line",
       "content": "TODO: Implement proper block mapping parsing",
       "category": "todo",
@@ -6534,7 +6534,7 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 223,
+      "line": 225,
       "type": "doc",
       "content": "TODO: Blocked on type alignment between API and core types for CustomBlockComponents,",
       "category": "todo",
@@ -6542,15 +6542,7 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 237,
-      "type": "doc",
-      "content": "TODO: Blocked on type alignment and missing BlockUtils::get_collision method.",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 607,
+      "line": 600,
       "type": "line",
       "content": "TODO: Implement conversion between CustomItemData types",
       "category": "todo",
@@ -6558,7 +6550,7 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 623,
+      "line": 616,
       "type": "line",
       "content": "Unused parameter _node in function read_item_mapping_entry - may indicate missing port",
       "category": "underscore_arg",
@@ -7077,22 +7069,6 @@
       "severity": "high"
     },
     {
-      "file": "crates/geyserite-core/src/level/block/cauldron_block.rs",
-      "line": 53,
-      "type": "line",
-      "content": "TODO: Implement with actual NbtMap type",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/cauldron_block.rs",
-      "line": 65,
-      "type": "doc",
-      "content": "Placeholder for NbtMap from nbtx",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
       "file": "crates/geyserite-core/src/level/block/types.rs",
       "line": 67,
       "type": "line",
@@ -7534,102 +7510,6 @@
     },
     {
       "file": "crates/geyserite-core/src/session/dialog/action.rs",
-      "line": 125,
-      "type": "line",
-      "content": "Unused parameter _inputs in function command - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/dialog/action.rs",
-      "line": 242,
-      "type": "line",
-      "content": "Unused parameter _session in function command - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/dialog/manager.rs",
-      "line": 47,
-      "type": "doc",
-      "content": "Requires porting JavaRegistries.DIALOG registry first. Currently a stub.",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/dialog/holder.rs",
-      "line": 190,
-      "type": "line",
-      "content": "Unused parameter _inputs in function handle_command - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/dialog/holder.rs",
-      "line": 287,
-      "type": "line",
-      "content": "Unused parameter _inputs in function build_and_send_form - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/session_disconnect_listener.rs",
-      "line": 9,
-      "type": "line",
-      "content": "Placeholder types (not exported)",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/session_disconnect_listener.rs",
-      "line": 30,
-      "type": "line",
-      "content": "Placeholder for Component types",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/session_disconnect_listener.rs",
-      "line": 77,
-      "type": "line",
-      "content": "TODO: implement SessionDisconnectEventImpl methods:",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/session_disconnect_listener.rs",
-      "line": 89,
-      "type": "line",
-      "content": "TODO: implement MessageTranslator::convertMessage",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/session_disconnect_listener.rs",
-      "line": 76,
-      "type": "line",
-      "content": "Unused parameter _event in function on_session_disconnect - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/session_disconnect_listener.rs",
-      "line": 88,
-      "type": "line",
-      "content": "Unused parameter _component in function convert_message - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/session_disconnect_listener.rs",
-      "line": 88,
-      "type": "line",
-      "content": "Unused parameter _locale in function convert_message - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    }
-  ]
-}rc/session/dialog/action.rs",
       "line": 125,
       "type": "line",
       "content": "Unused parameter _inputs in function command - may indicate missing port",

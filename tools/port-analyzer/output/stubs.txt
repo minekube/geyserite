@@ -1,26 +1,26 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-19T09:01:21.899Z
+Generated: 2026-01-19T09:57:47.573Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     376
+Total stub functions:     374
   - Empty bodies:         0
   - Default returns:      345
-  - panic!/todo!:         31
+  - panic!/todo!:         29
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:                53
+  🔴 High:                51
   🟡 Medium:              50
   🟢 Low:                 273
 
 ================================================================================
-🔴 HIGH SEVERITY (53 stubs)
+🔴 HIGH SEVERITY (51 stubs)
 ================================================================================
 
 📁 crates/bedrock/addon/src/behavior/mod.rs
@@ -58,9 +58,6 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/item/tooltip_options.rs
    L  16 fn tooltip_display() → RETURNS None
 
-📁 crates/geyserite-core/src/level/block/cauldron_block.rs
-   L  47 fn create_tag() → PANIC/TODO
-
 📁 crates/geyserite-core/src/level/block/geyser_java_block_state.rs
    L  60 fn pick_item() → RETURNS None
 
@@ -86,10 +83,9 @@ BY SEVERITY:
    L  58 fn load() → RETURNS None
 
 📁 crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs
-   L 225 fn create_custom_block_mapping() → PANIC/TODO
-   L 238 fn create_custom_block_components_mapping() → PANIC/TODO
-   L 601 fn read_item_mappings() → PANIC/TODO
-   L 623 fn read_item_mapping_entry() → PANIC/TODO
+   L 227 fn create_custom_block_mapping() → PANIC/TODO
+   L 594 fn read_item_mappings() → PANIC/TODO
+   L 616 fn read_item_mapping_entry() → PANIC/TODO
 
 📁 crates/geyserite-core/src/text/chat_decoration.rs
    L 108 fn style() → PANIC/TODO

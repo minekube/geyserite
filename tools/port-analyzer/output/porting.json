@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-19T09:01:21.895Z",
+  "generated": "2026-01-19T09:57:47.569Z",
   "stats": {
     "missingHeaders": 0,
-    "macroCallsTotal": 32,
+    "macroCallsTotal": 30,
     "unimplementedMacros": 18,
-    "todoMacros": 14,
+    "todoMacros": 12,
     "panicMacros": 0,
     "javaTranslators": 151,
     "portedTranslators": 151,
@@ -173,25 +173,19 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 232,
+      "line": 234,
       "macro": "todo",
       "message": "Blocked on type alignment between API and core types"
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 244,
-      "macro": "todo",
-      "message": "Blocked on type alignment and missing BlockUtils::get_collision"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 609,
+      "line": 602,
       "macro": "todo",
       "message": "MappingsReaderV1::read_item_mappings needs type conversion"
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 624,
+      "line": 617,
       "macro": "todo",
       "message": "MappingsReaderV1::read_item_mapping_entry needs CustomItemData trait object"
     },
@@ -200,12 +194,6 @@
       "line": 161,
       "macro": "todo",
       "message": "Blocked on proper registry entry context from data registry system"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/cauldron_block.rs",
-      "line": 61,
-      "macro": "todo",
-      "message": "blocked on nbtx NbtMap type"
     }
   ],
   "translators": [
@@ -5702,12 +5690,6 @@
     {
       "javaFile": "ZombifiedPiglinEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/ZombifiedPiglinEntity.java",
-      "rustFile": "zombie",
-      "rustPath": "crates/geyserite-core/src/entity/zombie.rs",
-      "ported": true
-    }
-  ]
-}mc/geyser/entity/type/living/monster/ZombifiedPiglinEntity.java",
       "rustFile": "zombie",
       "rustPath": "crates/geyserite-core/src/entity/zombie.rs",
       "ported": true
