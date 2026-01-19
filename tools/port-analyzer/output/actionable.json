@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-19T11:22:33.263Z",
+  "generated": "2026-01-19T11:32:28.124Z",
   "stats": {
     "total": 919,
     "todos": 209,
@@ -190,7 +190,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 6455,
+      "line": 6454,
       "type": "doc",
       "content": "Read optional NBT tag (skips data and returns placeholder - use for fields we don't need to parse)",
       "category": "placeholder",
@@ -198,7 +198,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 6473,
+      "line": 6472,
       "type": "line",
       "content": "Return a placeholder compound - the actual data was skipped",
       "category": "skip",
@@ -206,7 +206,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 7794,
+      "line": 7791,
       "type": "doc",
       "content": "Simplified version - components are skipped during parsing",
       "category": "skip",
@@ -214,7 +214,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 7861,
+      "line": 7858,
       "type": "line",
       "content": "Use proper component skipping from data module",
       "category": "skip",
@@ -222,7 +222,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8172,
+      "line": 8169,
       "type": "line",
       "content": "Return placeholder - registry data is typically not needed in parsed form",
       "category": "placeholder",
@@ -246,7 +246,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 7675,
+      "line": 7672,
       "type": "line",
       "content": "Unused parameter _buf in function serialize - may indicate missing port",
       "category": "underscore_arg",
@@ -254,7 +254,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 7679,
+      "line": 7676,
       "type": "line",
       "content": "Unused parameter _buf in function deserialize - may indicate missing port",
       "category": "underscore_arg",
@@ -262,7 +262,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 7886,
+      "line": 7883,
       "type": "line",
       "content": "Unused parameter _buf in function serialize - may indicate missing port",
       "category": "underscore_arg",
@@ -270,7 +270,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 7961,
+      "line": 7958,
       "type": "line",
       "content": "Unused parameter _buf in function serialize - may indicate missing port",
       "category": "underscore_arg",
@@ -278,7 +278,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 7965,
+      "line": 7962,
       "type": "line",
       "content": "Unused parameter _buf in function deserialize - may indicate missing port",
       "category": "underscore_arg",
@@ -286,7 +286,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 7997,
+      "line": 7994,
       "type": "line",
       "content": "Unused parameter _buf in function serialize - may indicate missing port",
       "category": "underscore_arg",
@@ -294,7 +294,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8077,
+      "line": 8074,
       "type": "line",
       "content": "Unused parameter _buf in function serialize - may indicate missing port",
       "category": "underscore_arg",
@@ -302,7 +302,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8081,
+      "line": 8078,
       "type": "line",
       "content": "Unused parameter _buf in function deserialize - may indicate missing port",
       "category": "underscore_arg",
@@ -310,7 +310,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8150,
+      "line": 8147,
       "type": "line",
       "content": "Unused parameter _buf in function serialize - may indicate missing port",
       "category": "underscore_arg",
@@ -318,7 +318,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8271,
+      "line": 8268,
       "type": "line",
       "content": "Unused parameter _buf in function serialize - may indicate missing port",
       "category": "underscore_arg",
@@ -326,7 +326,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8330,
+      "line": 8327,
       "type": "line",
       "content": "Unused parameter _buf in function serialize - may indicate missing port",
       "category": "underscore_arg",
@@ -334,7 +334,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8460,
+      "line": 8457,
       "type": "line",
       "content": "Unused parameter _buf in function serialize - may indicate missing port",
       "category": "underscore_arg",
@@ -342,7 +342,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8612,
+      "line": 8609,
       "type": "line",
       "content": "Unused parameter _buf in function serialize - may indicate missing port",
       "category": "underscore_arg",
@@ -350,7 +350,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8693,
+      "line": 8690,
       "type": "line",
       "content": "Unused parameter _buf in function serialize - may indicate missing port",
       "category": "underscore_arg",
@@ -358,7 +358,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8834,
+      "line": 8831,
       "type": "line",
       "content": "Unused parameter _buf in function serialize - may indicate missing port",
       "category": "underscore_arg",
@@ -990,7 +990,7 @@
     },
     {
       "file": "crates/bedrock-protocol-rs/src/types/entity_data.rs",
-      "line": 467,
+      "line": 465,
       "type": "line",
       "content": "Unused parameter _version in function serialize - may indicate missing port",
       "category": "underscore_arg",
@@ -998,7 +998,7 @@
     },
     {
       "file": "crates/bedrock-protocol-rs/src/types/entity_data.rs",
-      "line": 507,
+      "line": 505,
       "type": "line",
       "content": "Unused parameter _version in function deserialize - may indicate missing port",
       "category": "underscore_arg",
@@ -1086,7 +1086,7 @@
     },
     {
       "file": "crates/bedrock-protocol-rs/src/packet/sync_entity_property.rs",
-      "line": 288,
+      "line": 287,
       "type": "line",
       "content": "Should have empty compound placeholder",
       "category": "placeholder",
@@ -1406,7 +1406,7 @@
     },
     {
       "file": "crates/bedrock-protocol-rs/src/packet/position_tracking_db_server_broadcast.rs",
-      "line": 122,
+      "line": 114,
       "type": "line",
       "content": "Unused parameter _version in function serialize - may indicate missing port",
       "category": "underscore_arg",
@@ -1414,7 +1414,7 @@
     },
     {
       "file": "crates/bedrock-protocol-rs/src/packet/position_tracking_db_server_broadcast.rs",
-      "line": 139,
+      "line": 131,
       "type": "line",
       "content": "Unused parameter _version in function deserialize - may indicate missing port",
       "category": "underscore_arg",

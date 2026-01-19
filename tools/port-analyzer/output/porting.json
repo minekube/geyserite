@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-19T11:22:33.265Z",
+  "generated": "2026-01-19T11:32:28.126Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 28,
@@ -17,55 +17,55 @@
   "macroCalls": [
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 7888,
+      "line": 7885,
       "macro": "unimplemented",
       "message": "MerchantOffers serialize not needed for client"
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 7998,
+      "line": 7995,
       "macro": "unimplemented",
       "message": "ShowDialogGame serialize not needed for client"
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8151,
+      "line": 8148,
       "macro": "unimplemented",
       "message": "RegistryData serialize not needed for client"
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8272,
+      "line": 8269,
       "macro": "unimplemented",
       "message": "ServerLinks serialize not needed for client"
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8331,
+      "line": 8328,
       "macro": "unimplemented",
       "message": "ShowDialogConfiguration serialize not needed for client"
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8461,
+      "line": 8458,
       "macro": "unimplemented",
       "message": "RecipeBookAdd serialize not needed for client"
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8613,
+      "line": 8610,
       "macro": "unimplemented",
       "message": "RecipeBookRemove serialize not needed for client"
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8694,
+      "line": 8691,
       "macro": "unimplemented",
       "message": "UpdateAdvancements serialize not needed for client"
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8835,
+      "line": 8832,
       "macro": "unimplemented",
       "message": "UpdateRecipes serialize not needed for client"
     },
@@ -115,31 +115,31 @@
       "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
       "line": 51,
       "macro": "unimplemented",
-      "message": "(no message)"
+      "message": "Netty-style channel handling is replaced by rak-rs in Rust"
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
       "line": 64,
       "macro": "unimplemented",
-      "message": "(no message)"
+      "message": "Netty-style channel handling is replaced by rak-rs in Rust"
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
       "line": 116,
       "macro": "unimplemented",
-      "message": "(no message)"
+      "message": "Netty-style channel handling is replaced by rak-rs in Rust"
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
       "line": 122,
       "macro": "unimplemented",
-      "message": "(no message)"
+      "message": "Netty-style channel handling is replaced by rak-rs in Rust"
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
       "line": 133,
       "macro": "unimplemented",
-      "message": "(no message)"
+      "message": "Netty-style channel handling is replaced by rak-rs in Rust"
     },
     {
       "file": "crates/geyserite-core/src/translator/item/custom_item_translator.rs",

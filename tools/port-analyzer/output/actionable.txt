@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-19T11:22:33.260Z
+Generated: 2026-01-19T11:32:28.121Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
@@ -737,8 +737,8 @@ all_potion_mixes
    L  69 [UNUSED_ARG] Unused parameter _version in function deserialize - may indicate missing port
 
 📁 crates/bedrock-protocol-rs/src/packet/position_tracking_db_server_broadcast.rs
-   L 122 [UNUSED_ARG] Unused parameter _version in function serialize - may indicate missing port
-   L 139 [UNUSED_ARG] Unused parameter _version in function deserialize - may indicate missing port
+   L 114 [UNUSED_ARG] Unused parameter _version in function serialize - may indicate missing port
+   L 131 [UNUSED_ARG] Unused parameter _version in function deserialize - may indicate missing port
 
 📁 crates/bedrock-protocol-rs/src/packet/refresh_entitlements.rs
    L  44 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
@@ -835,7 +835,7 @@ all_potion_mixes
 
 📁 crates/bedrock-protocol-rs/src/packet/sync_entity_property.rs
    L 111 [PLACEHOLDER] Return empty compound placeholder
-   L 288 [PLACEHOLDER] Should have empty compound placeholder
+   L 287 [PLACEHOLDER] Should have empty compound placeholder
    L  51 [UNUSED_ARG] Unused parameter _version in function serialize - may indicate missing port
    L  66 [UNUSED_ARG] Unused parameter _version in function deserialize - may indicate missing port
 
@@ -886,8 +886,8 @@ all_potion_mixes
    L 279 [PLACEHOLDER] Return empty compound as placeholder
 
 📁 crates/bedrock-protocol-rs/src/types/entity_data.rs
-   L 467 [UNUSED_ARG] Unused parameter _version in function serialize - may indicate missing port
-   L 507 [UNUSED_ARG] Unused parameter _version in function deserialize - may indicate missing port
+   L 465 [UNUSED_ARG] Unused parameter _version in function serialize - may indicate missing port
+   L 505 [UNUSED_ARG] Unused parameter _version in function deserialize - may indicate missing port
 
 📁 crates/bedrock-protocol-rs/src/types/enums.rs
    L   6 [PLACEHOLDER] NOTE: These are stub definitions. Full enum values need to be ported from CloudburstMC/Protocol.
@@ -1687,28 +1687,28 @@ all_potion_mixes
    L4579 [PLACEHOLDER] Return placeholder - we just needed to consume the bytes
    L4633 [PLACEHOLDER] Placeholder
    L5191 [SKIP      ] Component data is properly skipped during parsing (all 104 DataComponentTypes
-   L6455 [PLACEHOLDER] Read optional NBT tag (skips data and returns placeholder - use for fields we don't need to parse)
-   L6473 [SKIP      ] Return a placeholder compound - the actual data was skipped
-   L7794 [SKIP      ] Simplified version - components are skipped during parsing
-   L7861 [SKIP      ] Use proper component skipping from data module
-   L8172 [PLACEHOLDER] Return placeholder - registry data is typically not needed in parsed form
+   L6454 [PLACEHOLDER] Read optional NBT tag (skips data and returns placeholder - use for fields we don't need to parse)
+   L6472 [SKIP      ] Return a placeholder compound - the actual data was skipped
+   L7791 [SKIP      ] Simplified version - components are skipped during parsing
+   L7858 [SKIP      ] Use proper component skipping from data module
+   L8169 [PLACEHOLDER] Return placeholder - registry data is typically not needed in parsed form
    L1585 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
    L1589 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
-   L7675 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
-   L7679 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
-   L7886 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
-   L7961 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
-   L7965 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
-   L7997 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
-   L8077 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
-   L8081 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
-   L8150 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
-   L8271 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
-   L8330 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
-   L8460 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
-   L8612 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
-   L8693 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
-   L8834 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
+   L7672 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
+   L7676 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
+   L7883 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
+   L7958 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
+   L7962 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
+   L7994 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
+   L8074 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
+   L8078 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
+   L8147 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
+   L8268 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
+   L8327 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
+   L8457 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
+   L8609 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
+   L8690 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
+   L8831 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
 
 📁 crates/geyserite-protocol-java/src/packets/login.rs
    L 112 [UNUSED_ARG] Unused parameter _buf in function encode - may indicate missing port

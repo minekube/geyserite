@@ -1,7 +1,7 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-19T11:22:33.269Z
+Generated: 2026-01-19T11:32:28.130Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
@@ -104,15 +104,15 @@ BY SEVERITY:
    L 197 fn custom_model_data() → RETURNS None
 
 📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
-   L7886 fn serialize() → PANIC/TODO
-   L7997 fn serialize() → PANIC/TODO
-   L8150 fn serialize() → PANIC/TODO
-   L8271 fn serialize() → PANIC/TODO
-   L8330 fn serialize() → PANIC/TODO
-   L8460 fn serialize() → PANIC/TODO
-   L8612 fn serialize() → PANIC/TODO
-   L8693 fn serialize() → PANIC/TODO
-   L8834 fn serialize() → PANIC/TODO
+   L7883 fn serialize() → PANIC/TODO
+   L7994 fn serialize() → PANIC/TODO
+   L8147 fn serialize() → PANIC/TODO
+   L8268 fn serialize() → PANIC/TODO
+   L8327 fn serialize() → PANIC/TODO
+   L8457 fn serialize() → PANIC/TODO
+   L8609 fn serialize() → PANIC/TODO
+   L8690 fn serialize() → PANIC/TODO
+   L8831 fn serialize() → PANIC/TODO
 
 ================================================================================
 🟡 MEDIUM SEVERITY (49 stubs)

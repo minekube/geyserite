@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-19T11:22:33.270Z",
+  "generated": "2026-01-19T11:32:28.131Z",
   "stats": {
     "total": 370,
     "emptyBodies": 0,
@@ -22,7 +22,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 7886,
+      "line": 7883,
       "name": "serialize",
       "signature": "fn serialize(&self, _buf: &mut BytesMut)",
       "stubType": "panic_unimplemented",
@@ -31,7 +31,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 7997,
+      "line": 7994,
       "name": "serialize",
       "signature": "fn serialize(&self, _buf: &mut BytesMut)",
       "stubType": "panic_unimplemented",
@@ -40,7 +40,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8150,
+      "line": 8147,
       "name": "serialize",
       "signature": "fn serialize(&self, _buf: &mut BytesMut)",
       "stubType": "panic_unimplemented",
@@ -49,7 +49,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8271,
+      "line": 8268,
       "name": "serialize",
       "signature": "fn serialize(&self, _buf: &mut BytesMut)",
       "stubType": "panic_unimplemented",
@@ -58,7 +58,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8330,
+      "line": 8327,
       "name": "serialize",
       "signature": "fn serialize(&self, _buf: &mut BytesMut)",
       "stubType": "panic_unimplemented",
@@ -67,7 +67,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8460,
+      "line": 8457,
       "name": "serialize",
       "signature": "fn serialize(&self, _buf: &mut BytesMut)",
       "stubType": "panic_unimplemented",
@@ -76,7 +76,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8612,
+      "line": 8609,
       "name": "serialize",
       "signature": "fn serialize(&self, _buf: &mut BytesMut)",
       "stubType": "panic_unimplemented",
@@ -85,7 +85,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8693,
+      "line": 8690,
       "name": "serialize",
       "signature": "fn serialize(&self, _buf: &mut BytesMut)",
       "stubType": "panic_unimplemented",
@@ -94,7 +94,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8834,
+      "line": 8831,
       "name": "serialize",
       "signature": "fn serialize(&self, _buf: &mut BytesMut)",
       "stubType": "panic_unimplemented",
@@ -2429,7 +2429,7 @@
       "name": "channel",
       "signature": "fn channel(&self) -> &Channel",
       "stubType": "panic_unimplemented",
-      "returnExpr": "unimplemented!()",
+      "returnExpr": "unimplemented!(\"Netty-style channel handling is replaced by rak-rs in Rust\")",
       "severity": "high"
     },
     {
@@ -2438,7 +2438,7 @@
       "name": "config",
       "signature": "fn config(&self) -> &ChannelConfig",
       "stubType": "panic_unimplemented",
-      "returnExpr": "unimplemented!()",
+      "returnExpr": "unimplemented!(\"Netty-style channel handling is replaced by rak-rs in Rust\")",
       "severity": "high"
     },
     {
@@ -2456,7 +2456,7 @@
       "name": "channel",
       "signature": "fn channel(&self) -> &Channel",
       "stubType": "panic_unimplemented",
-      "returnExpr": "unimplemented!()",
+      "returnExpr": "unimplemented!(\"Netty-style channel handling is replaced by rak-rs in Rust\")",
       "severity": "high"
     },
     {
@@ -2465,7 +2465,7 @@
       "name": "alloc",
       "signature": "fn alloc(&self) -> &ByteBufAllocator",
       "stubType": "panic_unimplemented",
-      "returnExpr": "unimplemented!()",
+      "returnExpr": "unimplemented!(\"Netty-style channel handling is replaced by rak-rs in Rust\")",
       "severity": "high"
     },
     {
@@ -2474,7 +2474,7 @@
       "name": "config",
       "signature": "fn config(&self) -> &ChannelConfig",
       "stubType": "panic_unimplemented",
-      "returnExpr": "unimplemented!()",
+      "returnExpr": "unimplemented!(\"Netty-style channel handling is replaced by rak-rs in Rust\")",
       "severity": "high"
     },
     {
