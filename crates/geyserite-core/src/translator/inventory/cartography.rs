@@ -62,8 +62,8 @@ impl InventoryTranslator for CartographyInventoryTranslator {
         );
     }
 
-    fn close_inventory(&self, _session: &GeyserSession, inventory: &mut Inventory, _force: bool) {
-        // Cartography table doesn't send explicit close packet
+    fn close_inventory(&self, _: &GeyserSession, inventory: &mut Inventory, _: bool) {
+        // Cartography table doesn't send close packet - session and force unused.
         inventory.set_displayed(false);
     }
 
@@ -118,18 +118,19 @@ impl InventoryTranslator for CartographyInventoryTranslator {
 
     fn get_slot_type(&self, java_slot: i32) -> SlotType {
         match java_slot {
-            2 => SlotType::Output, // Output slot
+            2 => SlotType::Output,
             _ => SlotType::Normal,
         }
     }
 
     fn create_inventory(
         &self,
-        _session: &GeyserSession,
+        _: &GeyserSession,
         name: String,
         window_id: i32,
         container_type: ContainerType,
     ) -> Inventory {
+        // Session unused - inventory creation is purely data-based.
         Inventory::with_title(window_id, self.size(), Some(container_type), name)
     }
 }

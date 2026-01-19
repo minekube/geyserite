@@ -102,8 +102,8 @@ impl InventoryTranslator for LecternInventoryTranslator {
         }
     }
 
-    fn requires_opening_delay(&self, _session: &GeyserSession, _inventory: &Inventory) -> bool {
-        // Lecterns don't require a delay before opening
+    fn requires_opening_delay(&self, _: &GeyserSession, _: &Inventory) -> bool {
+        // Lecterns don't require a delay - session and inventory unused.
         false
     }
 
@@ -214,7 +214,8 @@ impl InventoryTranslator for LecternInventoryTranslator {
         }
     }
 
-    fn get_slot_type(&self, _java_slot: i32) -> SlotType {
+    fn get_slot_type(&self, _: i32) -> SlotType {
+        // Lectern book slot is normal type - slot number unused.
         SlotType::Normal
     }
 

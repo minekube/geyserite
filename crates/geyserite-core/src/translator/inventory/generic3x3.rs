@@ -67,7 +67,8 @@ impl InventoryTranslator for Generic3x3InventoryTranslator {
         );
     }
 
-    fn close_inventory(&self, session: &GeyserSession, inventory: &mut Inventory, _force: bool) {
+    fn close_inventory(&self, session: &GeyserSession, inventory: &mut Inventory, _: bool) {
+        // Force parameter unused - dispenser/dropper always sends close packet.
         use bedrock_protocol_rs::packet::{ContainerClosePacket, ContainerType as BedrockContainerType};
 
         let packet = ContainerClosePacket::server_close_with_type(
@@ -123,17 +124,19 @@ impl InventoryTranslator for Generic3x3InventoryTranslator {
         }
     }
 
-    fn get_slot_type(&self, _java_slot: i32) -> SlotType {
+    fn get_slot_type(&self, _: i32) -> SlotType {
+        // All 3x3 container slots are normal type - slot number unused.
         SlotType::Normal
     }
 
     fn create_inventory(
         &self,
-        _session: &GeyserSession,
+        _: &GeyserSession,
         name: String,
         window_id: i32,
         container_type: ContainerType,
     ) -> Inventory {
+        // Session unused - inventory creation is purely data-based.
         Inventory::with_title(window_id, self.size(), Some(container_type), name)
     }
 }

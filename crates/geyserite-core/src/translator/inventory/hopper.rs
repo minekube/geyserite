@@ -106,7 +106,8 @@ impl InventoryTranslator for HopperInventoryTranslator {
         }
     }
 
-    fn get_slot_type(&self, _java_slot: i32) -> SlotType {
+    fn get_slot_type(&self, _: i32) -> SlotType {
+        // All hopper slots are normal type - slot number unused.
         SlotType::Normal
     }
 

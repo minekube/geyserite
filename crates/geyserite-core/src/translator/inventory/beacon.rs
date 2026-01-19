@@ -74,8 +74,8 @@ impl InventoryTranslator for BeaconInventoryTranslator {
         );
     }
 
-    fn close_inventory(&self, _session: &GeyserSession, inventory: &mut Inventory, _force: bool) {
-        // Beacon doesn't send ContainerClosePacket
+    fn close_inventory(&self, _: &GeyserSession, inventory: &mut Inventory, _: bool) {
+        // Beacon doesn't send ContainerClosePacket - session and force unused.
         inventory.set_displayed(false);
         tracing::debug!("Closed beacon inventory {}", inventory.bedrock_id());
     }
@@ -162,8 +162,8 @@ impl InventoryTranslator for BeaconInventoryTranslator {
         }
     }
 
-    fn get_slot_type(&self, _java_slot: i32) -> SlotType {
-        // Payment slot accepts only specific items
+    fn get_slot_type(&self, _: i32) -> SlotType {
+        // All beacon slots are normal type - slot number unused.
         SlotType::Normal
     }
 

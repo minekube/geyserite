@@ -44,7 +44,10 @@ pub trait InventoryTranslator: Send + Sync {
     }
 
     /// Whether the inventory requires a delay before opening
-    fn requires_opening_delay(&self, _session: &GeyserSession, _inventory: &Inventory) -> bool {
+    ///
+    /// Default implementation returns false - parameters intentionally unused in base trait.
+    /// Override in specific translators that need session/inventory context.
+    fn requires_opening_delay(&self, _: &GeyserSession, _: &Inventory) -> bool {
         false
     }
 
@@ -139,16 +142,19 @@ impl InventoryTranslator for BaseInventoryTranslator {
         true
     }
 
-    fn open_inventory(&self, _session: &GeyserSession, _inventory: &mut Inventory) {
-        // Default: no-op
+    fn open_inventory(&self, _: &GeyserSession, _: &mut Inventory) {
+        // No-op: BaseInventoryTranslator doesn't send open packets.
+        // Specific translators override this with actual implementation.
     }
 
-    fn close_inventory(&self, _session: &GeyserSession, _inventory: &mut Inventory, _force: bool) {
-        // Default: no-op
+    fn close_inventory(&self, _: &GeyserSession, _: &mut Inventory, _: bool) {
+        // No-op: BaseInventoryTranslator doesn't send close packets.
+        // Specific translators override this with actual implementation.
     }
 
-    fn update_property(&self, _session: &GeyserSession, _inventory: &mut Inventory, _key: i32, _value: i32) {
-        // Default: no-op
+    fn update_property(&self, _: &GeyserSession, _: &mut Inventory, _: i32, _: i32) {
+        // No-op: BaseInventoryTranslator doesn't handle properties.
+        // Specific translators override this with actual implementation.
     }
 
     fn update_inventory(&self, session: &GeyserSession, inventory: &Inventory) {
@@ -235,7 +241,9 @@ impl InventoryTranslator for BaseInventoryTranslator {
         }
     }
 
-    fn java_slot_to_bedrock_container(&self, slot: i32, _inventory: &Inventory) -> BedrockContainerSlot {
+    fn java_slot_to_bedrock_container(&self, slot: i32, _: &Inventory) -> BedrockContainerSlot {
+        // Inventory parameter unused - container slot mapping depends only on
+        // the java slot number and translator's size, not inventory state.
         if slot >= self.size as i32 {
             let tmp = slot - self.size as i32;
             if tmp < 27 {
@@ -248,7 +256,8 @@ impl InventoryTranslator for BaseInventoryTranslator {
         }
     }
 
-    fn get_slot_type(&self, _java_slot: i32) -> SlotType {
+    fn get_slot_type(&self, _: i32) -> SlotType {
+        // All slots in base containers are normal type - slot number doesn't matter.
         SlotType::Normal
     }
 
@@ -409,8 +418,9 @@ impl InventoryTranslator for BlockInventoryTranslator {
         self.base.size()
     }
 
-    fn requires_opening_delay(&self, _session: &GeyserSession, inventory: &Inventory) -> bool {
-        // If using a fake block, we need a delay
+    fn requires_opening_delay(&self, _: &GeyserSession, inventory: &Inventory) -> bool {
+        // Session unused - delay decision based purely on inventory state.
+        // If using a fake block (no holder position yet), we need a delay.
         inventory.holder_position() == (0, 0, 0)
     }
 
@@ -608,16 +618,16 @@ impl InventoryTranslator for PlayerInventoryTranslatorImpl {
         true
     }
 
-    fn open_inventory(&self, _session: &GeyserSession, _inventory: &mut Inventory) {
-        // Player inventory is always open
+    fn open_inventory(&self, _: &GeyserSession, _: &mut Inventory) {
+        // Player inventory is always open - no packet sent, all parameters unused.
     }
 
-    fn close_inventory(&self, _session: &GeyserSession, _inventory: &mut Inventory, _force: bool) {
-        // Player inventory never closes
+    fn close_inventory(&self, _: &GeyserSession, _: &mut Inventory, _: bool) {
+        // Player inventory never closes - no packet sent, all parameters unused.
     }
 
-    fn update_property(&self, _session: &GeyserSession, _inventory: &mut Inventory, _key: i32, _value: i32) {
-        // Player inventory has no properties
+    fn update_property(&self, _: &GeyserSession, _: &mut Inventory, _: i32, _: i32) {
+        // Player inventory has no properties - all parameters unused.
     }
 
     fn update_inventory(&self, session: &GeyserSession, inventory: &Inventory) {
@@ -718,7 +728,8 @@ impl InventoryTranslator for PlayerInventoryTranslatorImpl {
         }
     }
 
-    fn java_slot_to_bedrock_container(&self, slot: i32, _inventory: &Inventory) -> BedrockContainerSlot {
+    fn java_slot_to_bedrock_container(&self, slot: i32, _: &Inventory) -> BedrockContainerSlot {
+        // Inventory parameter unused - player inventory slot mapping is fixed.
         match slot {
             0 => BedrockContainerSlot::new(ContainerSlotType::CraftingOutput, 0),
             1..=4 => BedrockContainerSlot::new(ContainerSlotType::CraftingInput, slot - 1),

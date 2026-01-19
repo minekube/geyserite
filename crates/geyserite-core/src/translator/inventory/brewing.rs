@@ -164,8 +164,8 @@ impl InventoryTranslator for BrewingInventoryTranslator {
         }
     }
 
-    fn get_slot_type(&self, _java_slot: i32) -> SlotType {
-        // All slots are normal - potions can be taken from any slot
+    fn get_slot_type(&self, _: i32) -> SlotType {
+        // All brewing stand slots are normal type - slot number unused.
         SlotType::Normal
     }
 

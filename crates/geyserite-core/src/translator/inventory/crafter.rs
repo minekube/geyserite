@@ -88,8 +88,8 @@ impl InventoryTranslator for CrafterInventoryTranslator {
         );
     }
 
-    fn close_inventory(&self, session: &GeyserSession, inventory: &mut Inventory, _force: bool) {
-        // Crafter doesn't need a close container type - just mark as not displayed
+    fn close_inventory(&self, session: &GeyserSession, inventory: &mut Inventory, _: bool) {
+        // Force parameter unused - crafter always sends close if displayed.
         if inventory.is_displayed() {
             session.send_container_close(inventory.bedrock_id());
             inventory.set_displayed(false);
@@ -161,7 +161,8 @@ impl InventoryTranslator for CrafterInventoryTranslator {
         }
     }
 
-    fn java_slot_to_bedrock_container(&self, java_slot: i32, _inventory: &Inventory) -> BedrockContainerSlot {
+    fn java_slot_to_bedrock_container(&self, java_slot: i32, _: &Inventory) -> BedrockContainerSlot {
+        // Inventory parameter unused - crafter slot mapping is fixed.
         if java_slot == JAVA_RESULT_SLOT {
             return BedrockContainerSlot {
                 container: ContainerSlotType::CrafterLevelEntity,
@@ -202,11 +203,12 @@ impl InventoryTranslator for CrafterInventoryTranslator {
 
     fn create_inventory(
         &self,
-        _session: &GeyserSession,
+        _: &GeyserSession,
         name: String,
         window_id: i32,
         container_type: ContainerType,
     ) -> Inventory {
+        // Session unused - inventory creation is purely data-based.
         Inventory::with_title(window_id, self.size(), Some(container_type), name)
     }
 }
@@ -214,8 +216,9 @@ impl InventoryTranslator for CrafterInventoryTranslator {
 impl CrafterInventoryTranslator {
     /// Update the crafter block entity data
     ///
-    /// Sends crafting_ticks_remaining and disabled_slots to Bedrock
-    fn update_block_entity(_session: &GeyserSession, inventory: &Inventory) {
+    /// Sends crafting_ticks_remaining and disabled_slots to Bedrock.
+    /// Session parameter unused - block entity data comes from inventory state only.
+    fn update_block_entity(_: &GeyserSession, inventory: &Inventory) {
         // In full implementation: build NBT with crafting_ticks_remaining and disabled_slots
         // and send via BlockEntityDataPacket
         let pos = inventory.holder_position();

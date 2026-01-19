@@ -39,16 +39,18 @@ impl InventoryTranslator for MountInventoryTranslator {
         self.base.size()
     }
 
-    fn prepare_inventory(&self, _session: &GeyserSession, _inventory: &mut Inventory) -> bool {
-        // Mount inventories don't need preparation - they're tied to an entity
+    fn prepare_inventory(&self, _: &GeyserSession, _: &mut Inventory) -> bool {
+        // Mount inventories don't need preparation - they're tied to an entity.
+        // Session and inventory parameters unused - always returns true.
         true
     }
 
-    fn open_inventory(&self, _session: &GeyserSession, _inventory: &mut Inventory) {
-        // Mount inventories are opened via UpdateEquipPacket, not ContainerOpenPacket
+    fn open_inventory(&self, _: &GeyserSession, _: &mut Inventory) {
+        // Mount inventories are opened via UpdateEquipPacket, not ContainerOpenPacket.
+        // Session and inventory parameters unused - no packet sent.
     }
 
-    fn close_inventory(&self, _session: &GeyserSession, inventory: &mut Inventory, _force: bool) {
+    fn close_inventory(&self, _: &GeyserSession, inventory: &mut Inventory, _: bool) {
         // Known Geyser limitation: There's no reliable way to force-close a mount inventory
         // on Bedrock. Unlike block-based containers which can use ContainerClosePacket,
         // mount inventories are entity-based screens that Bedrock manages differently.
@@ -67,8 +69,8 @@ impl InventoryTranslator for MountInventoryTranslator {
         inventory.set_displayed(false);
     }
 
-    fn update_property(&self, _session: &GeyserSession, _inventory: &mut Inventory, _key: i32, _value: i32) {
-        // Mounts don't have properties
+    fn update_property(&self, _: &GeyserSession, _: &mut Inventory, _: i32, _: i32) {
+        // Mounts don't have properties - all parameters unused.
     }
 
     fn update_inventory(&self, session: &GeyserSession, inventory: &Inventory) {
@@ -158,20 +160,22 @@ impl InventoryTranslator for ChestedHorseInventoryTranslator {
         self.base.size()
     }
 
-    fn prepare_inventory(&self, _session: &GeyserSession, _inventory: &mut Inventory) -> bool {
+    fn prepare_inventory(&self, _: &GeyserSession, _: &mut Inventory) -> bool {
+        // Chested horse inventories don't need preparation - tied to an entity.
         true
     }
 
-    fn open_inventory(&self, _session: &GeyserSession, _inventory: &mut Inventory) {
-        // Opened via UpdateEquipPacket
+    fn open_inventory(&self, _: &GeyserSession, _: &mut Inventory) {
+        // Opened via UpdateEquipPacket - session and inventory unused.
     }
 
-    fn close_inventory(&self, _session: &GeyserSession, inventory: &mut Inventory, _force: bool) {
+    fn close_inventory(&self, _: &GeyserSession, inventory: &mut Inventory, _: bool) {
+        // Session and force unused - same limitation as base mount translator.
         inventory.set_displayed(false);
     }
 
-    fn update_property(&self, _session: &GeyserSession, _inventory: &mut Inventory, _key: i32, _value: i32) {
-        // No properties
+    fn update_property(&self, _: &GeyserSession, _: &mut Inventory, _: i32, _: i32) {
+        // No properties - all parameters unused.
     }
 
     fn update_inventory(&self, session: &GeyserSession, inventory: &Inventory) {

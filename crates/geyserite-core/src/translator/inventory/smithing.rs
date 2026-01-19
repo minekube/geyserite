@@ -63,7 +63,8 @@ impl InventoryTranslator for SmithingInventoryTranslator {
         );
     }
 
-    fn close_inventory(&self, session: &GeyserSession, inventory: &mut Inventory, _force: bool) {
+    fn close_inventory(&self, session: &GeyserSession, inventory: &mut Inventory, _: bool) {
+        // Force parameter unused - smithing table always sends close packet.
         use bedrock_protocol_rs::packet::{ContainerClosePacket, ContainerType as BedrockContainerType};
 
         let packet = ContainerClosePacket::server_close_with_type(
@@ -128,18 +129,19 @@ impl InventoryTranslator for SmithingInventoryTranslator {
 
     fn get_slot_type(&self, java_slot: i32) -> SlotType {
         match java_slot {
-            3 => SlotType::Output, // Output slot
+            3 => SlotType::Output,
             _ => SlotType::Normal,
         }
     }
 
     fn create_inventory(
         &self,
-        _session: &GeyserSession,
+        _: &GeyserSession,
         name: String,
         window_id: i32,
         container_type: ContainerType,
     ) -> Inventory {
+        // Session unused - inventory creation is purely data-based.
         Inventory::with_title(window_id, self.size(), Some(container_type), name)
     }
 }

@@ -87,7 +87,8 @@ impl PlayerInventoryTranslator {
     ///
     /// Java Geyser creates a barrier block with localized name/lore via NBT.
     /// See InventoryUtils.createUnusableSpaceBlock() for full implementation.
-    fn create_unusable_space_block(_session: &GeyserSession) -> bedrock_protocol_rs::packet::ItemData {
+    /// Session parameter unused - block data is constant regardless of session state.
+    fn create_unusable_space_block(_: &GeyserSession) -> bedrock_protocol_rs::packet::ItemData {
         // Note: Java Geyser creates a configured barrier block (config.gameplay().unusableSpaceBlock())
         // with NBT: display.Name = "geyser.inventory.unusable_item.name", display.Lore = description.
         // This fills the 2x2 crafting grid in creative mode to prevent item loss.

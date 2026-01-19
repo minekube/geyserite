@@ -90,8 +90,8 @@ impl InventoryTranslator for EnchantingInventoryTranslator {
         );
     }
 
-    fn close_inventory(&self, _session: &GeyserSession, inventory: &mut Inventory, _force: bool) {
-        // Enchanting table doesn't send ContainerClosePacket
+    fn close_inventory(&self, _: &GeyserSession, inventory: &mut Inventory, _: bool) {
+        // Enchanting table doesn't send ContainerClosePacket - session and force unused.
         inventory.set_displayed(false);
         tracing::debug!("Closed enchanting table inventory {}", inventory.bedrock_id());
     }
@@ -204,7 +204,8 @@ impl InventoryTranslator for EnchantingInventoryTranslator {
         }
     }
 
-    fn get_slot_type(&self, _java_slot: i32) -> SlotType {
+    fn get_slot_type(&self, _: i32) -> SlotType {
+        // All enchanting table slots are normal type - slot number unused.
         SlotType::Normal
     }
 

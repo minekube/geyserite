@@ -71,8 +71,8 @@ impl InventoryTranslator for AnvilInventoryTranslator {
         );
     }
 
-    fn close_inventory(&self, _session: &GeyserSession, inventory: &mut Inventory, _force: bool) {
-        // Anvil doesn't send ContainerClosePacket
+    fn close_inventory(&self, _: &GeyserSession, inventory: &mut Inventory, _: bool) {
+        // Anvil doesn't send ContainerClosePacket - session and force unused.
         inventory.set_displayed(false);
         tracing::debug!("Closed anvil inventory {}", inventory.bedrock_id());
     }
@@ -133,7 +133,7 @@ impl InventoryTranslator for AnvilInventoryTranslator {
 
     fn get_slot_type(&self, java_slot: i32) -> SlotType {
         match java_slot {
-            2 => SlotType::Output, // Result slot
+            2 => SlotType::Output,
             _ => SlotType::Normal,
         }
     }

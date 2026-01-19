@@ -88,9 +88,8 @@ impl InventoryTranslator for CraftingInventoryTranslator {
         );
     }
 
-    fn close_inventory(&self, _session: &GeyserSession, inventory: &mut Inventory, _force: bool) {
-        // Crafting table doesn't send ContainerClosePacket
-        // Just clean up the inventory state
+    fn close_inventory(&self, _: &GeyserSession, inventory: &mut Inventory, _: bool) {
+        // Crafting table doesn't send ContainerClosePacket - session and force unused.
         inventory.set_displayed(false);
         tracing::debug!("Closed crafting inventory {}", inventory.bedrock_id());
     }
