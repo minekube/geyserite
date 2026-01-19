@@ -587,8 +587,8 @@ impl ServerboundPlayerLoadedPacket {
         Self
     }
 
-    pub fn encode(&self, _buf: &mut BytesMut) {
-        // Empty packet - no data to encode
+    pub fn encode(&self, _: &mut BytesMut) {
+        // No payload - marker packet per protocol spec
     }
 }
 
@@ -1856,8 +1856,8 @@ impl ServerboundClientTickEndPacket {
         Self
     }
 
-    pub fn encode(&self, _buf: &mut BytesMut) {
-        // Empty packet - no data to encode
+    pub fn encode(&self, _: &mut BytesMut) {
+        // No payload - marker packet per protocol spec
     }
 }
 
@@ -2646,13 +2646,14 @@ impl ServerboundAcceptCodeOfConductPacket {
         Self
     }
 
-    /// Encode the packet (empty - no data)
-    pub fn encode(&self, _buf: &mut BytesMut) {
-        // Empty packet - no data to write
+    /// Encode the packet (no payload - marker packet)
+    pub fn encode(&self, _: &mut BytesMut) {
+        // No payload - marker packet per protocol spec
     }
 
-    /// Decode the packet (empty - no data)
-    pub fn decode(_buf: &mut Bytes) -> Result<Self> {
+    /// Decode the packet (no payload - marker packet)
+    pub fn decode(_: &mut Bytes) -> Result<Self> {
+        // No payload - marker packet per protocol spec
         Ok(Self)
     }
 }
@@ -2798,7 +2799,8 @@ impl MinecraftPacket for ServerboundClientTickEndPacket {
     fn serialize(&self, buf: &mut BytesMut) {
         self.encode(buf);
     }
-    fn deserialize(_buf: &mut Bytes) -> Result<Self> {
+    fn deserialize(_: &mut Bytes) -> Result<Self> {
+        // No payload - marker packet per protocol spec
         Ok(Self)
     }
 }
@@ -2842,14 +2844,17 @@ impl ServerboundConfigurationAcknowledgedPacket {
         Self
     }
 
-    pub fn encode(&self, _buf: &mut BytesMut) {}
+    pub fn encode(&self, _: &mut BytesMut) {
+        // No payload - marker packet per protocol spec
+    }
 }
 
 impl MinecraftPacket for ServerboundConfigurationAcknowledgedPacket {
     fn serialize(&self, buf: &mut BytesMut) {
         self.encode(buf);
     }
-    fn deserialize(_buf: &mut Bytes) -> Result<Self> {
+    fn deserialize(_: &mut Bytes) -> Result<Self> {
+        // No payload - marker packet per protocol spec
         Ok(Self)
     }
 }
@@ -3313,7 +3318,8 @@ impl MinecraftPacket for ServerboundPlayerLoadedPacket {
     fn serialize(&self, buf: &mut BytesMut) {
         self.encode(buf);
     }
-    fn deserialize(_buf: &mut Bytes) -> Result<Self> {
+    fn deserialize(_: &mut Bytes) -> Result<Self> {
+        // No payload - marker packet per protocol spec
         Ok(Self)
     }
 }
@@ -3672,14 +3678,17 @@ impl ServerboundFinishConfigurationPacket {
         Self
     }
 
-    pub fn encode(&self, _buf: &mut BytesMut) {}
+    pub fn encode(&self, _: &mut BytesMut) {
+        // No payload - marker packet per protocol spec
+    }
 }
 
 impl MinecraftPacket for ServerboundFinishConfigurationPacket {
     fn serialize(&self, buf: &mut BytesMut) {
         self.encode(buf);
     }
-    fn deserialize(_buf: &mut Bytes) -> Result<Self> {
+    fn deserialize(_: &mut Bytes) -> Result<Self> {
+        // No payload - marker packet per protocol spec
         Ok(Self)
     }
 }

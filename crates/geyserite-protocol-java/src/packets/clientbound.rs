@@ -1582,11 +1582,12 @@ impl MinecraftPacket for ClientboundChunkBatchFinishedPacket {
 pub struct ClientboundChunkBatchStartPacket;
 
 impl MinecraftPacket for ClientboundChunkBatchStartPacket {
-    fn serialize(&self, _buf: &mut BytesMut) {
-        // Empty packet
+    fn serialize(&self, _: &mut BytesMut) {
+        // No payload - marker packet per protocol spec
     }
 
-    fn deserialize(_buf: &mut Bytes) -> Result<Self> {
+    fn deserialize(_: &mut Bytes) -> Result<Self> {
+        // No payload - marker packet per protocol spec
         Ok(Self)
     }
 }
@@ -7672,11 +7673,12 @@ impl MinecraftPacket for ClientboundContainerSetDataPacket {
 pub struct ClientboundStartConfigurationPacket;
 
 impl MinecraftPacket for ClientboundStartConfigurationPacket {
-    fn serialize(&self, _buf: &mut BytesMut) {
-        // Empty packet
+    fn serialize(&self, _: &mut BytesMut) {
+        // No payload - marker packet per protocol spec
     }
 
-    fn deserialize(_buf: &mut Bytes) -> Result<Self> {
+    fn deserialize(_: &mut Bytes) -> Result<Self> {
+        // No payload - marker packet per protocol spec
         Ok(Self)
     }
 }
@@ -7883,8 +7885,8 @@ fn read_optional_item_cost(buf: &mut Bytes) -> Result<Option<TradeItemCost>> {
 }
 
 impl MinecraftPacket for ClientboundMerchantOffersPacket {
-    fn serialize(&self, _buf: &mut BytesMut) {
-        // Serialization not implemented - we only receive this packet
+    fn serialize(&self, _: &mut BytesMut) {
+        // Serialization not implemented - we only receive this packet from server
         unimplemented!("MerchantOffers serialize not needed for client")
     }
 
@@ -7958,11 +7960,12 @@ impl MinecraftPacket for ClientboundMerchantOffersPacket {
 pub struct ClientboundClearDialogPacket;
 
 impl MinecraftPacket for ClientboundClearDialogPacket {
-    fn serialize(&self, _buf: &mut BytesMut) {
-        // Empty packet
+    fn serialize(&self, _: &mut BytesMut) {
+        // No payload - marker packet per protocol spec
     }
 
-    fn deserialize(_buf: &mut Bytes) -> Result<Self> {
+    fn deserialize(_: &mut Bytes) -> Result<Self> {
+        // No payload - marker packet per protocol spec
         Ok(Self)
     }
 }
@@ -8074,11 +8077,12 @@ impl MinecraftPacket for ClientboundCookieRequestPacket {
 pub struct ClientboundFinishConfigurationPacket;
 
 impl MinecraftPacket for ClientboundFinishConfigurationPacket {
-    fn serialize(&self, _buf: &mut BytesMut) {
-        // Empty packet
+    fn serialize(&self, _: &mut BytesMut) {
+        // No payload - marker packet per protocol spec
     }
 
-    fn deserialize(_buf: &mut Bytes) -> Result<Self> {
+    fn deserialize(_: &mut Bytes) -> Result<Self> {
+        // No payload - marker packet per protocol spec
         Ok(Self)
     }
 }

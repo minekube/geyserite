@@ -74,7 +74,8 @@ impl SingletonPalette {
         1
     }
 
-    pub fn id_to_state(&self, _id: usize) -> i32 {
+    pub fn id_to_state(&self, _: usize) -> i32 {
+        // Singleton palette always returns the same state regardless of ID
         self.state
     }
 

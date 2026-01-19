@@ -109,7 +109,9 @@ impl ServerboundLoginAcknowledgedPacket {
         Self
     }
 
-    pub fn encode(&self, _buf: &mut BytesMut) {}
+    pub fn encode(&self, _: &mut BytesMut) {
+        // No payload - marker packet per protocol spec
+    }
 }
 
 impl MinecraftPacket for ServerboundLoginAcknowledgedPacket {
@@ -117,7 +119,8 @@ impl MinecraftPacket for ServerboundLoginAcknowledgedPacket {
         self.encode(buf);
     }
 
-    fn deserialize(_buf: &mut Bytes) -> Result<Self> {
+    fn deserialize(_: &mut Bytes) -> Result<Self> {
+        // No payload - marker packet per protocol spec
         Ok(Self)
     }
 }
