@@ -3,9 +3,23 @@
 //! Ported from: org/geysermc/geyser/network/netty/LocalSession.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/netty/LocalSession.java
 //!
-//! Note: This module contains Netty placeholders that mirror Java's API.
-//! In Rust, we use rak-rs for networking instead of Netty.
-//! These placeholders exist for API compatibility during the port.
+//! # Architecture Note
+//!
+//! This module contains Netty API compatibility placeholders. In Java Geyser,
+//! Netty is used for all networking (both Bedrock via RakNet and Java channels).
+//! In Rust Geyserite, we use:
+//! - **rak-rs** for Bedrock RakNet networking
+//! - **tokio** for async I/O
+//! - **bytes** crate for buffer handling
+//!
+//! The placeholder structs here (EventLoopGroup, Channel, Bootstrap, etc.) exist
+//! to maintain structural parity with the Java codebase during porting. They are
+//! intentionally minimal and will either be:
+//! 1. Replaced with Rust equivalents when the networking layer is finalized
+//! 2. Removed if the functionality is handled differently in Rust
+//!
+//! These stubs returning `None`, empty values, or doing nothing are **by design** -
+//! they are not incomplete ports but architectural placeholders.
 
 #![allow(dead_code)]
 

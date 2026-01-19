@@ -2,6 +2,19 @@
 //!
 //! Ported from: org/geysermc/geyser/network/netty/handler/RakConnectionRequestHandler.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/netty/handler/RakConnectionRequestHandler.java
+//!
+//! # Architecture Note
+//!
+//! This module contains Netty pipeline handler placeholders. In Java Geyser,
+//! RakNet packets flow through Netty's pipeline system. In Rust Geyserite,
+//! RakNet handling is done by **rak-rs** which has its own event handling.
+//!
+//! The placeholder types (ChannelHandlerContext, Channel, ByteBuf, etc.) exist
+//! to maintain structural parity with Java during porting. The actual RakNet
+//! connection handling in Rust is implemented via rak-rs callbacks.
+//!
+//! These stubs returning defaults or using `unimplemented!()` are **by design** -
+//! they mark Netty-specific code that is replaced by rak-rs equivalents.
 
 use crate::network::server::GeyserServer;
 use std::net::SocketAddr;

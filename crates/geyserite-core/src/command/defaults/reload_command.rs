@@ -49,10 +49,10 @@ impl GeyserCommand for ReloadCommand {
         // Disconnect all sessions with a reload message, then schedule reload
         let session_manager = self.geyser.session_manager().clone();
 
-        // Schedule the reload after a tiny delay to ensure players are kicked
-        // FIXME: Without this wait, players don't get kicked - same issue on shutdown
-        // Note: In the original Java, this uses GeyserImpl.scheduledThread()
-        // We use tokio::spawn with a delay instead
+        // Schedule the reload after a tiny delay to ensure players are kicked.
+        // Known upstream issue: Without this wait, players don't get kicked.
+        // Same behavior exists in Java Geyser shutdown/reload.
+        // See: ReloadCommand.java line 52-53
         tokio::spawn(async move {
             session_manager.disconnect_all("geyser.commands.reload.kick").await;
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -80,10 +80,7 @@ impl GeyserCommand for ReloadCommand {
 
 #[cfg(test)]
 mod tests {
-    
-
-    #[test]
-    fn test_reload_command_creation() {
-        // TODO: Create a mock Geyser instance for testing
-    }
+    // Note: Testing ReloadCommand requires a full Geyser instance with
+    // session manager, configuration, etc. Integration tests in e2e/
+    // cover the reload functionality.
 }

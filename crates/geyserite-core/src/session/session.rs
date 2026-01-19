@@ -5107,6 +5107,40 @@ impl GeyserSession {
         self.dialog_manager.write().close();
     }
 
+    /// Check if there is a form currently open
+    ///
+    /// Based on Java's `hasFormOpen()` method.
+    /// Returns true if there's a form in the form cache that has been sent to the client.
+    pub fn has_form_open(&self) -> bool {
+        self.form_cache.has_form_open() || self.dialog_manager.read().is_open()
+    }
+
+    /// Open the quick actions menu
+    ///
+    /// Ported from: org/geysermc/geyser/session/GeyserSession.openQuickActions()
+    /// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/GeyserSession.java#L1609
+    ///
+    /// Opens either:
+    /// 1. The single quick action dialog if there's only one registered
+    /// 2. A selection menu if there are multiple quick actions
+    /// 3. Nothing if no quick actions are registered
+    ///
+    /// Note: Full implementation requires the JavaRegistries.DIALOG registry system
+    /// which maps dialog tags to registered Dialog objects. Currently opens the
+    /// built-in quick actions dialog directly if no dialogs are registered via the
+    /// registry system.
+    pub fn open_quick_actions(&self) {
+        // In the full Java implementation, quick actions are retrieved from:
+        // tagCache.get(DialogTag.QUICK_ACTIONS) which returns List<Dialog>
+        // This requires the JavaRegistries.DIALOG registry to be ported.
+        //
+        // For now, we try to open the built-in quick actions dialog.
+        // If no quick actions are registered, this will show an empty menu.
+        self.dialog_manager
+            .write()
+            .open_dialog_by_key(super::dialog::BuiltInDialog::QUICK_ACTIONS);
+    }
+
     // ==================== Waypoint System ====================
 
     /// Get the waypoint cache for tracking waypoint markers

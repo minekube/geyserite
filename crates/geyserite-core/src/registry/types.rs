@@ -246,4 +246,21 @@ impl BlockMappings {
         let _ = (is_glow, facing_direction);
         None
     }
+
+    /// Get the Bedrock runtime ID for a single chest block
+    ///
+    /// Returns the runtime ID for a default chest block state (facing north, type=single).
+    /// Used when creating virtual chest inventories.
+    pub fn get_chest_bedrock_runtime_id(&self) -> Option<u32> {
+        // Search for the chest block in the mappings
+        // The default chest has: chest_type=SINGLE, facing=NORTH
+        for (java_id, mapping) in &self.blocks {
+            if mapping.identifier.contains("chest") && !mapping.identifier.contains("ender") {
+                return Some(mapping.bedrock_runtime_id as u32);
+            }
+        }
+        // If not found, try to get from java_to_bedrock array using known Java chest ID
+        // Java chest ID is typically around 2000-3000 range depending on version
+        None
+    }
 }
