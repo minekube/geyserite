@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-18T22:23:42.681Z
+Generated: 2026-01-19T00:24:30.794Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     1000
-  - TODOs/FIXMEs:     229
+Total actionable:     983
+  - TODOs/FIXMEs:     222
   - Skips:            26
-  - Placeholders:     203
+  - Placeholders:     200
   - Incomplete:       3
-  - Unused args (_):  539
+  - Unused args (_):  532
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            254
-  🟡 Medium:          744
+  🔴 High:            246
+  🟡 Medium:          735
   🟢 Low:             2
 
 ================================================================================
-🔴 HIGH SEVERITY (254 items)
+🔴 HIGH SEVERITY (246 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -69,10 +69,6 @@ BY SEVERITY:
 
 📁 crates/bedrock-protocol-rs/src/types/entity_data.rs
    L 167 [PLACEHOLDER] For now, we try to read a minimal amount
-
-📁 crates/bedrock-protocol-rs/src/types/enums.rs
-   L  20 [TODO      ] TODO: Port all sound event variants from SoundEvent.java
-   L 158 [TODO      ] TODO: Port all level event variants from LevelEvent.java
 
 📁 crates/bedrock/level/src/level/chunk.rs
    L 510 [TODO      ] TODO: Figure out a way to report this error back to the user
@@ -566,14 +562,8 @@ all_potion_mixes
    L  24 [TODO      ] TODO: Check if entity type extends LivingEntity
    L  30 [TODO      ] TODO: Look up bounding box dimensions from entity definition
 
-📁 crates/geyserite-core/src/util/file_utils.rs
-   L 154 [PLACEHOLDER] since the sha2 crate may not be available. In a full implementation,
-
 📁 crates/geyserite-core/src/util/item_utils.rs
-   L  12 [TODO      ] TODO: Check if items have same type, same data components, etc.
-   L  18 [TODO      ] TODO: Look up max stack size from item registry
-   L  24 [TODO      ] TODO: Use item mapping registry to convert
-   L  30 [TODO      ] TODO: Use item mapping registry to convert
+   L  18 [TODO      ] Cheap hack. Proper solution is to read the enchantment effects.
 
 📁 crates/geyserite-core/src/util/login_encryption.rs
    L  12 [TODO      ] Magic timestamp for the form image loading hack.
@@ -585,10 +575,6 @@ all_potion_mixes
 📁 crates/geyserite-core/src/util/plugin_message_utils.rs
    L  45 [TODO      ] TODO: session.send_downstream_packet(packet);
 
-📁 crates/geyserite-core/src/util/version_check_utils.rs
-   L  17 [TODO      ] TODO: Query GitHub releases API
-   L  25 [TODO      ] TODO: Parse semantic versions and compare
-
 📁 crates/geyserite-core/src/util/web_utils.rs
    L 431 [TODO      ] TODO: Use httpdate crate for proper parsing
 
@@ -599,7 +585,7 @@ all_potion_mixes
    L  65 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (744 items)
+🟡 MEDIUM SEVERITY (735 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -932,8 +918,6 @@ all_potion_mixes
 
 📁 crates/bedrock-protocol-rs/src/types/enums.rs
    L   6 [PLACEHOLDER] NOTE: These are stub definitions. Full enum values need to be ported from CloudburstMC/Protocol.
-   L  21 [PLACEHOLDER] This is a stub to allow compilation - full list needs porting
-   L 159 [PLACEHOLDER] This is a stub to allow compilation - full list needs porting
 
 📁 crates/bedrock/addon/src/behavior/mod.rs
    L 172 [UNUSED_ARG] Unused parameter _path in function export - may indicate missing port
@@ -1783,23 +1767,12 @@ all_potion_mixes
    L  23 [UNUSED_ARG] Unused parameter _entity_type in function is_living_entity - may indicate missing port
    L  29 [UNUSED_ARG] Unused parameter _entity_type in function get_bounding_box - may indicate missing port
 
-📁 crates/geyserite-core/src/util/item_utils.rs
-   L  11 [UNUSED_ARG] Unused parameter _item1 in function can_stack - may indicate missing port
-   L  11 [UNUSED_ARG] Unused parameter _item2 in function can_stack - may indicate missing port
-   L  17 [UNUSED_ARG] Unused parameter _item in function get_max_stack_size - may indicate missing port
-   L  23 [UNUSED_ARG] Unused parameter _java_item in function translate_to_bedrock - may indicate missing port
-   L  29 [UNUSED_ARG] Unused parameter _bedrock_item in function translate_to_java - may indicate missing port
-
 📁 crates/geyserite-core/src/util/plugin_message_utils.rs
    L  12 [PLACEHOLDER] Placeholder for when ServerboundCustomPayloadPacket is ported
    L  43 [UNUSED_ARG] Unused parameter _session in function send_message - may indicate missing port
 
 📁 crates/geyserite-core/src/util/sound.rs
    L  99 [PLACEHOLDER] For now, use the ID as a placeholder
-
-📁 crates/geyserite-core/src/util/version_check_utils.rs
-   L  24 [UNUSED_ARG] Unused parameter _current in function is_newer_version - may indicate missing port
-   L  24 [UNUSED_ARG] Unused parameter _latest in function is_newer_version - may indicate missing port
 
 📁 crates/geyserite-protocol-java/src/data/chunk/palette.rs
    L  77 [UNUSED_ARG] Unused parameter _id in function id_to_state - may indicate missing port

@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-18T22:23:42.683Z",
+  "generated": "2026-01-19T00:24:30.796Z",
   "stats": {
-    "total": 1000,
-    "todos": 229,
+    "total": 983,
+    "todos": 222,
     "skips": 26,
-    "placeholders": 203,
+    "placeholders": 200,
     "incomplete": 3,
-    "underscoreArgs": 539,
-    "highSeverity": 254,
-    "mediumSeverity": 744,
+    "underscoreArgs": 532,
+    "highSeverity": 246,
+    "mediumSeverity": 735,
     "lowSeverity": 2
   },
   "items": [
@@ -1009,38 +1009,6 @@
       "line": 6,
       "type": "doc",
       "content": "NOTE: These are stub definitions. Full enum values need to be ported from CloudburstMC/Protocol.",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/types/enums.rs",
-      "line": 20,
-      "type": "line",
-      "content": "TODO: Port all sound event variants from SoundEvent.java",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/types/enums.rs",
-      "line": 21,
-      "type": "line",
-      "content": "This is a stub to allow compilation - full list needs porting",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/types/enums.rs",
-      "line": 158,
-      "type": "line",
-      "content": "TODO: Port all level event variants from LevelEvent.java",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/types/enums.rs",
-      "line": 159,
-      "type": "line",
-      "content": "This is a stub to allow compilation - full list needs porting",
       "category": "placeholder",
       "severity": "medium"
     },
@@ -2797,38 +2765,6 @@
       "severity": "medium"
     },
     {
-      "file": "crates/geyserite-core/src/util/version_check_utils.rs",
-      "line": 17,
-      "type": "line",
-      "content": "TODO: Query GitHub releases API",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/version_check_utils.rs",
-      "line": 25,
-      "type": "line",
-      "content": "TODO: Parse semantic versions and compare",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/version_check_utils.rs",
-      "line": 24,
-      "type": "line",
-      "content": "Unused parameter _current in function is_newer_version - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/version_check_utils.rs",
-      "line": 24,
-      "type": "line",
-      "content": "Unused parameter _latest in function is_newer_version - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
       "file": "crates/geyserite-core/src/util/sound.rs",
       "line": 99,
       "type": "line",
@@ -2846,75 +2782,11 @@
     },
     {
       "file": "crates/geyserite-core/src/util/item_utils.rs",
-      "line": 12,
-      "type": "line",
-      "content": "TODO: Check if items have same type, same data components, etc.",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/item_utils.rs",
       "line": 18,
-      "type": "line",
-      "content": "TODO: Look up max stack size from item registry",
+      "type": "doc",
+      "content": "Cheap hack. Proper solution is to read the enchantment effects.",
       "category": "todo",
       "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/item_utils.rs",
-      "line": 24,
-      "type": "line",
-      "content": "TODO: Use item mapping registry to convert",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/item_utils.rs",
-      "line": 30,
-      "type": "line",
-      "content": "TODO: Use item mapping registry to convert",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/item_utils.rs",
-      "line": 11,
-      "type": "line",
-      "content": "Unused parameter _item1 in function can_stack - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/item_utils.rs",
-      "line": 11,
-      "type": "line",
-      "content": "Unused parameter _item2 in function can_stack - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/item_utils.rs",
-      "line": 17,
-      "type": "line",
-      "content": "Unused parameter _item in function get_max_stack_size - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/item_utils.rs",
-      "line": 23,
-      "type": "line",
-      "content": "Unused parameter _java_item in function translate_to_bedrock - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/item_utils.rs",
-      "line": 29,
-      "type": "line",
-      "content": "Unused parameter _bedrock_item in function translate_to_java - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/util/plugin_message_utils.rs",
@@ -2954,14 +2826,6 @@
       "type": "line",
       "content": "TODO: Use httpdate crate for proper parsing",
       "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/file_utils.rs",
-      "line": 154,
-      "type": "doc",
-      "content": "since the sha2 crate may not be available. In a full implementation,",
-      "category": "placeholder",
       "severity": "high"
     },
     {
