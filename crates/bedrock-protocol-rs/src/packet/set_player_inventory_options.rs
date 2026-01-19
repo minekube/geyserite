@@ -138,7 +138,8 @@ impl VersionedPacket for SetPlayerInventoryOptionsPacket {
         227
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         buf.write_var_int(self.left_tab as i32);
         buf.write_var_int(self.right_tab as i32);
         buf.put_u8(if self.filtering { 1 } else { 0 });
@@ -147,7 +148,8 @@ impl VersionedPacket for SetPlayerInventoryOptionsPacket {
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         let left_tab = InventoryTabLeft::try_from(buf.read_var_int()?)?;
         let right_tab = InventoryTabRight::try_from(buf.read_var_int()?)?;
         if buf.remaining() < 1 {

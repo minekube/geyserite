@@ -111,7 +111,8 @@ impl VersionedPacket for ServerboundPackSettingChangePacket {
         Self::PACKET_ID
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         // Write UUID as two i64 (most significant, least significant)
         let (most, least) = self.pack_id.as_u64_pair();
         buf.put_i64_le(most as i64);
@@ -133,7 +134,8 @@ impl VersionedPacket for ServerboundPackSettingChangePacket {
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         // Read UUID
         if buf.remaining() < 16 {
             return Err(ProtocolError::BufferUnderflow);

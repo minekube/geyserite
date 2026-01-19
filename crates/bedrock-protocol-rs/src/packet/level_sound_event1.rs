@@ -83,7 +83,8 @@ impl VersionedPacket for LevelSoundEvent1Packet {
         Self::PACKET_ID
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         // Sound as single byte
         buf.put_u8(self.sound);
 
@@ -103,7 +104,8 @@ impl VersionedPacket for LevelSoundEvent1Packet {
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         if buf.remaining() < 1 {
             return Err(ProtocolError::BufferUnderflow);
         }

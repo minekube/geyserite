@@ -51,13 +51,15 @@ impl VersionedPacket for ScriptCustomEventPacket {
         117
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         buf.write_string(&self.event_name);
         buf.write_string(&self.data);
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         let event_name = buf.read_string()?;
         let data = buf.read_string()?;
 

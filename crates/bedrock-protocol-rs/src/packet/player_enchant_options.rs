@@ -204,7 +204,8 @@ impl VersionedPacket for PlayerEnchantOptionsPacket {
         146
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         // Write options array
         buf.write_unsigned_var_int(self.options.len() as u32);
         for option in &self.options {
@@ -213,7 +214,8 @@ impl VersionedPacket for PlayerEnchantOptionsPacket {
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         let options_len = buf.read_unsigned_var_int()? as usize;
         let mut options = Vec::with_capacity(options_len);
         for _ in 0..options_len {

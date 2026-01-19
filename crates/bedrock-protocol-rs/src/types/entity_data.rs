@@ -472,7 +472,8 @@ impl EntityDataMap {
     ///   [id: VarUInt] - data type ID
     ///   [format: VarUInt] - EntityDataFormat ordinal
     ///   [value: varies] - based on format
-    pub fn serialize(&self, buf: &mut BytesMut, _version: i32) {
+    // Version parameter unused: entity data format is consistent across all protocol versions
+    pub fn serialize(&self, buf: &mut BytesMut, _: i32) {
         // Count entries including flags
         let mut count = self.entries.len();
 
@@ -512,7 +513,8 @@ impl EntityDataMap {
     }
 
     /// Deserialize an entity data map
-    pub fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Version parameter unused: entity data format is consistent across all protocol versions
+    pub fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         let count = buf.read_unsigned_var_int()? as usize;
 
         let mut map = EntityDataMap::new();

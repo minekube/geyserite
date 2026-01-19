@@ -88,13 +88,15 @@ impl VersionedPacket for UnknownPacket {
         u32::MAX
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         // Write raw payload bytes
         buf.put_slice(&self.payload);
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         // Read all remaining bytes as payload
         let payload = buf.to_vec();
         buf.advance(buf.remaining());

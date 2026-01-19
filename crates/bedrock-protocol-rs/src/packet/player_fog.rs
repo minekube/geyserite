@@ -69,7 +69,8 @@ impl VersionedPacket for PlayerFogPacket {
         Self::PACKET_ID
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         // Write array: length + each fog effect as string
         buf.write_unsigned_var_int(self.fog_stack.len() as u32);
         for fog_effect in &self.fog_stack {
@@ -78,7 +79,8 @@ impl VersionedPacket for PlayerFogPacket {
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         // Read array length
         let count = buf.read_unsigned_var_int()? as usize;
 

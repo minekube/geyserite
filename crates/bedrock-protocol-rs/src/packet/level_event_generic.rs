@@ -74,7 +74,8 @@ impl VersionedPacket for LevelEventGenericPacket {
         Self::PACKET_ID
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         // Event type as VarInt
         buf.write_var_int(self.event_type);
 
@@ -86,7 +87,8 @@ impl VersionedPacket for LevelEventGenericPacket {
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         let event_type = buf.read_var_int()?;
 
         // Read remaining bytes as NBT tag (raw bytes for efficient roundtrip).

@@ -88,7 +88,8 @@ impl VersionedPacket for MovementEffectPacket {
         Self::PACKET_ID
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         buf.write_unsigned_var_long(self.entity_runtime_id);
         buf.write_unsigned_var_int(self.effect_type.id() as u32);
         buf.write_unsigned_var_int(self.duration);
@@ -96,7 +97,8 @@ impl VersionedPacket for MovementEffectPacket {
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         let entity_runtime_id = buf.read_unsigned_var_long()?;
         let effect_type = MovementEffectType::from_id(buf.read_unsigned_var_int()? as i32);
         let duration = buf.read_unsigned_var_int()?;

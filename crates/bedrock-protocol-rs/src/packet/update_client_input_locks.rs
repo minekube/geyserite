@@ -50,7 +50,8 @@ impl VersionedPacket for UpdateClientInputLocksPacket {
         196
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         buf.write_unsigned_var_int(self.lock_component_data);
         buf.write_float_le(self.server_position.x);
         buf.write_float_le(self.server_position.y);
@@ -58,7 +59,8 @@ impl VersionedPacket for UpdateClientInputLocksPacket {
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         let lock_component_data = buf.read_unsigned_var_int()?;
         let x = buf.read_float_le()?;
         let y = buf.read_float_le()?;

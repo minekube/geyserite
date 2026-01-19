@@ -227,7 +227,8 @@ impl VersionedPacket for UpdateSoftEnumPacket {
         Self::PACKET_ID
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         // Write soft enum data
         self.soft_enum.serialize_soft(buf);
         // Write update type as byte
@@ -235,7 +236,8 @@ impl VersionedPacket for UpdateSoftEnumPacket {
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         // Read soft enum data
         let soft_enum = CommandEnumData::deserialize_soft(buf)?;
         // Read update type

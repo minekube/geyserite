@@ -119,7 +119,8 @@ pub fn serialize(
 }
 
 /// Deserialize TextPacket using v898+ format
-pub fn deserialize(buf: &mut Bytes, _version: i32) -> Result<TextPacket, ProtocolError> {
+// Version parameter unused: this module handles the v898+ format specifically
+pub fn deserialize(buf: &mut Bytes, _: i32) -> Result<TextPacket, ProtocolError> {
     let mut packet = TextPacket::default();
 
     // 1. needs_translation (moved to front in v898)

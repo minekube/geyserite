@@ -278,7 +278,8 @@ impl SubChunkPacket {
 
     // ========== v475 Serialization ==========
 
-    fn serialize_v475(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Version parameter unused: v475 format is consistent within this serializer
+    fn serialize_v475(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         buf.write_var_int(self.dimension);
 
         if let Some(sub_chunk) = self.sub_chunks.first() {

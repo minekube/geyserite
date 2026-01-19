@@ -167,7 +167,8 @@ impl VersionedPacket for UpdateBlockPacket {
         Self::PACKET_ID
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         // Block position (x: signed VarInt, y: unsigned VarInt, z: signed VarInt)
         buf.write_var_int(self.block_position_x);
         buf.write_unsigned_var_int(self.block_position_y as u32);
@@ -185,7 +186,8 @@ impl VersionedPacket for UpdateBlockPacket {
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         // Block position
         let block_position_x = buf.read_var_int()?;
         let block_position_y = buf.read_unsigned_var_int()? as i32;

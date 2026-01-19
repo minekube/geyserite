@@ -79,7 +79,8 @@ impl VersionedPacket for UpdateAdventureSettingsPacket {
         Self::PACKET_ID
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         buf.put_u8(if self.no_pvm { 1 } else { 0 });
         buf.put_u8(if self.no_mvp { 1 } else { 0 });
         buf.put_u8(if self.immutable_world { 1 } else { 0 });
@@ -88,7 +89,8 @@ impl VersionedPacket for UpdateAdventureSettingsPacket {
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         if buf.remaining() < 5 {
             return Err(ProtocolError::BufferUnderflow);
         }

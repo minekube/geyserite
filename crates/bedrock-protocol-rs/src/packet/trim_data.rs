@@ -124,7 +124,8 @@ impl VersionedPacket for TrimDataPacket {
         Self::PACKET_ID
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         // Patterns array
         buf.write_unsigned_var_int(self.patterns.len() as u32);
         for pattern in &self.patterns {
@@ -140,7 +141,8 @@ impl VersionedPacket for TrimDataPacket {
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         // Patterns array
         let pattern_count = buf.read_unsigned_var_int()? as usize;
         let mut patterns = Vec::with_capacity(pattern_count.min(256));

@@ -47,14 +47,16 @@ impl VersionedPacket for RequestPermissionsPacket {
         185
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _protocol_version: i32) -> Result<(), ProtocolError> {
+    // Protocol version unused: packet format is consistent across all protocol versions
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         buf.put_i64_le(self.unique_entity_id);
         buf.write_var_i32(self.permissions as i32);
         buf.put_u16_le(self.custom_permissions);
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _protocol_version: i32) -> Result<Self, ProtocolError> {
+    // Protocol version unused: packet format is consistent across all protocol versions
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         let unique_entity_id = buf.get_i64_le();
         let permissions = RequestPlayerPermission::from_i32(buf.read_var_i32()?);
         let custom_permissions = buf.get_u16_le();

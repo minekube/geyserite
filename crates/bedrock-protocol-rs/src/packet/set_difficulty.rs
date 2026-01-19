@@ -90,13 +90,15 @@ impl VersionedPacket for SetDifficultyPacket {
         Self::PACKET_ID
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         // Difficulty is written as unsigned VarInt
         buf.write_unsigned_var_int(self.difficulty as u32);
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         // Difficulty is read as unsigned VarInt
         let difficulty = buf.read_unsigned_var_int()?;
         Ok(Self {

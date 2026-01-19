@@ -635,7 +635,8 @@ impl PacketInput {
         }
     }
 
-    fn generate_default_hook_impl(&self, _fields: &[PacketField]) -> TokenStream2 {
+    // Fields parameter unused: default hooks are empty stubs (reserved for future field-specific defaults)
+    fn generate_default_hook_impl(&self, _: &[PacketField]) -> TokenStream2 {
         let struct_name = &self.ident;
         let trait_name = format_ident!("{}Hooks", struct_name);
         let default_hooks_name = format_ident!("{}DefaultHooks", struct_name);

@@ -97,7 +97,8 @@ impl VersionedPacket for NetworkSettingsPacket {
         Self::PACKET_ID
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         buf.put_u16_le(self.compression_threshold);
         buf.put_u16_le(self.compression_algorithm as u16);
         buf.put_u8(self.client_throttle_enabled as u8);
@@ -106,7 +107,8 @@ impl VersionedPacket for NetworkSettingsPacket {
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         if buf.remaining() < 10 {
             return Err(ProtocolError::BufferUnderflow);
         }

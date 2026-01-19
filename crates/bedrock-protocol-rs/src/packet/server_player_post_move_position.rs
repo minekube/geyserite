@@ -46,14 +46,16 @@ impl VersionedPacket for ServerPlayerPostMovePositionPacket {
         16
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         buf.write_float_le(self.position.x);
         buf.write_float_le(self.position.y);
         buf.write_float_le(self.position.z);
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         let x = buf.read_float_le()?;
         let y = buf.read_float_le()?;
         let z = buf.read_float_le()?;

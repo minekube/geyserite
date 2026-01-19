@@ -37,13 +37,15 @@ impl VersionedPacket for RemoveEntityPacket {
         Self::PACKET_ID
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         // CloudburstMC uses VarInts.writeLong which is zigzag encoded
         buf.write_var_long(self.unique_entity_id);
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         let unique_entity_id = buf.read_var_long()?;
         Ok(Self { unique_entity_id })
     }

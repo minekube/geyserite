@@ -55,7 +55,8 @@ impl VersionedPacket for OpenSignPacket {
         Self::PACKET_ID
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         buf.write_var_int(self.position.x);
         buf.write_var_int(self.position.y);
         buf.write_var_int(self.position.z);
@@ -63,7 +64,8 @@ impl VersionedPacket for OpenSignPacket {
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         let x = buf.read_var_int()?;
         let y = buf.read_var_int()?;
         let z = buf.read_var_int()?;

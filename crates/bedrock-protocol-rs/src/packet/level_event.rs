@@ -51,7 +51,8 @@ impl VersionedPacket for LevelEventPacket {
         25
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         buf.write_var_int(self.event_type);
         buf.write_float_le(self.position.x);
         buf.write_float_le(self.position.y);
@@ -60,7 +61,8 @@ impl VersionedPacket for LevelEventPacket {
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Version parameter unused: packet format is consistent across all protocol versions
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         let event_type = buf.read_var_int()?;
         let x = buf.read_float_le()?;
         let y = buf.read_float_le()?;
