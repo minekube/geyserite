@@ -4,6 +4,7 @@
  * FIXES APPLIED:
  * - "not needed for client" and similar messages in unimplemented! are LOW severity
  * - Added is_human_readable to SKIP_FUNCTION_NAMES
+ * - Skip trait method signatures (declarations without bodies ending with `;`)
  */
 
 import type { StubFunction } from "../types.js";
@@ -22,6 +23,7 @@ import {
   extractReturnExpression,
   isFunctionDefinition,
   extractFunctionSignature,
+  isTraitMethodSignature,
 } from "../utils/rust-parser.js";
 
 /**
@@ -62,6 +64,13 @@ export function findStubFunctions(content: string, filePath: string): StubFuncti
     if (fnMatch) {
       const fnName = fnMatch[3];
       const fnStartLine = i + 1;
+
+      // Skip trait method signatures (declarations without bodies ending with `;`)
+      // These are not stubs - they're trait method declarations that implementors must implement
+      if (isTraitMethodSignature(lines, i)) {
+        i++;
+        continue;
+      }
 
       // Skip test functions and common non-stub patterns
       if (fnName.startsWith("test_") || fnName === "new" || fnName === "default") {

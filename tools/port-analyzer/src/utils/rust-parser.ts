@@ -205,3 +205,60 @@ export function extractFunctionSignature(lines: string[], startLine: number): st
 
   return signature.trim();
 }
+
+/**
+ * Check if a function definition is a trait method signature (declaration without body)
+ *
+ * Trait method signatures end with `;` after the return type or closing `)`,
+ * without an opening brace `{`. They look like:
+ *   fn method_name(&self) -> ReturnType;
+ *   fn method_name(&mut self, arg: Type);
+ *
+ * Unlike actual function definitions which have:
+ *   fn method_name(&self) -> ReturnType { body }
+ *
+ * @param lines - Array of source code lines
+ * @param startLine - Index of the line containing the function definition
+ * @returns true if this is a trait method signature (declaration without body)
+ */
+export function isTraitMethodSignature(lines: string[], startLine: number): boolean {
+  // Scan from the function line to find either `{` (has body) or `;` (no body)
+  // Account for multi-line signatures
+  let parenDepth = 0;
+  let angleDepth = 0;
+
+  for (let i = startLine; i < Math.min(lines.length, startLine + 15); i++) {
+    const line = lines[i];
+
+    for (let j = 0; j < line.length; j++) {
+      const char = line[j];
+      const prevChar = j > 0 ? line[j - 1] : "";
+
+      // Track parentheses for function params
+      if (char === "(") parenDepth++;
+      else if (char === ")") parenDepth--;
+
+      // Track angle brackets for generics, but be careful with `->` arrow
+      // `<` opens a generic, `>` closes BUT only if not part of `->`
+      if (char === "<") {
+        angleDepth++;
+      } else if (char === ">" && prevChar !== "-") {
+        // Only decrement if not part of `->` arrow
+        if (angleDepth > 0) angleDepth--;
+      }
+
+      // Found opening brace at top level - this is a function with body
+      if (char === "{" && parenDepth === 0 && angleDepth === 0) {
+        return false;
+      }
+
+      // Found semicolon at top level - this is a trait method signature
+      if (char === ";" && parenDepth === 0 && angleDepth === 0) {
+        return true;
+      }
+    }
+  }
+
+  // If we didn't find either, assume it's not a trait signature
+  return false;
+}

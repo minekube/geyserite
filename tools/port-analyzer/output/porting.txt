@@ -1,14 +1,14 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-19T15:33:35.530Z
+Generated: 2026-01-19T15:58:41.841Z
 
 SUMMARY:
 ----------------------------------------
 Files missing headers:    0
-Unimplemented macros:     24
+Unimplemented macros:     22
   - unimplemented!():     18
-  - todo!():              6
+  - todo!():              4
   - panic!("not impl"):   0
 
 Translator Progress:
@@ -22,7 +22,7 @@ Java File Coverage (files with "Ported from:" references):
   - No Rust port found:   0
 
 ================================================================================
-🚧 UNIMPLEMENTED MACROS (24)
+🚧 UNIMPLEMENTED MACROS (22)
 ================================================================================
 
 Code-level markers indicating incomplete implementation:
@@ -55,10 +55,6 @@ Code-level markers indicating incomplete implementation:
 
 📁 crates/geyserite-core/src/registry/loader/potion_mix_registry_loader.rs
    L  26 todo          Blocked on ItemRegistries::entries() method and full item mapping system
-
-📁 crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs
-   L 755 todo          MappingsReaderV1::read_item_mappings needs type conversion
-   L 770 todo          MappingsReaderV1::read_item_mapping_entry needs CustomItemData trait object
 
 📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
    L7885 unimplemented MerchantOffers serialize not needed for client

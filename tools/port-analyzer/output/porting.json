@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-19T15:33:35.531Z",
+  "generated": "2026-01-19T15:58:41.842Z",
   "stats": {
     "missingHeaders": 0,
-    "macroCallsTotal": 24,
+    "macroCallsTotal": 22,
     "unimplementedMacros": 18,
-    "todoMacros": 6,
+    "todoMacros": 4,
     "panicMacros": 0,
     "javaTranslators": 151,
     "portedTranslators": 151,
@@ -146,18 +146,6 @@
       "line": 26,
       "macro": "todo",
       "message": "Blocked on ItemRegistries::entries() method and full item mapping system"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 755,
-      "macro": "todo",
-      "message": "MappingsReaderV1::read_item_mappings needs type conversion"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 770,
-      "macro": "todo",
-      "message": "MappingsReaderV1::read_item_mapping_entry needs CustomItemData trait object"
     }
   ],
   "translators": [
