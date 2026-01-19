@@ -75,7 +75,7 @@ impl CamelVehicleComponent {
     }
 
     /// Ticks the vehicle
-    pub fn tick_vehicle(&mut self, session_ticks: i32, world_ticks: i64) {
+    pub fn tick_vehicle(&mut self, session_ticks: i32, _world_ticks: i64) {
         // Handle dash cooldown
         if self.dash_tick != 0 {
             if session_ticks > self.dash_tick {

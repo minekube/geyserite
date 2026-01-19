@@ -418,7 +418,7 @@ impl ArmorStandEntity {
     /// Internal method for move absolute raw - handles second entity and Y offset
     ///
     /// Per upstream 192c7551f, armor stands use Raw variant to bypass lerping.
-    fn move_absolute_raw_internal(&self, position: Vec3f, yaw: f32, pitch: f32, head_yaw: f32, on_ground: bool, teleported: bool) {
+    fn move_absolute_raw_internal(&self, position: Vec3f, yaw: f32, _pitch: f32, _head_yaw: f32, on_ground: bool, teleported: bool) {
         // TODO: Handle second entity movement when second_entity_geyser_id != 0
         // if let Some(second_entity) = get_second_entity() {
         //     second_entity.move_absolute_raw(position, yaw, pitch, head_yaw, on_ground, teleported);
