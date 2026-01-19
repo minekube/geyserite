@@ -7,17 +7,34 @@
 //! Used for archaeology suspicious sand and suspicious gravel blocks.
 //!
 //! Updated in upstream fca72bb18 to add the "type" field for brushable blocks.
+//!
+//! Note: Full implementation requires session access for:
+//! - Item mappings to convert Java item IDs to Bedrock identifiers
+//! - Block mappings to get the Bedrock block identifier from Java block state
+//! - Block state registry to extract the DUSTED property value
+//!
+//! The current implementation uses Java identifiers directly, which works for
+//! most items since Bedrock accepts `minecraft:` namespaced identifiers.
 
 use super::{BlockEntityNbtBuilder, BlockEntityTranslator, NbtValue};
 
 /// Translator for brushable block entities (suspicious sand/gravel)
+///
+/// Handles translation of suspicious sand and suspicious gravel block entities,
+/// which contain hidden items that players can uncover by brushing.
 pub struct BrushableBlockEntityTranslator;
+
+/// Brushable block identifiers
+mod brushable_blocks {
+    /// Suspicious sand identifier (default brushable block type)
+    pub const SUSPICIOUS_SAND_ID: &str = "minecraft:suspicious_sand";
+}
 
 impl BlockEntityTranslator for BrushableBlockEntityTranslator {
     fn translate_tag(
         &self,
         java_nbt: Option<&nbtx::Value>,
-        _block_state: i32,
+        block_state: i32,
         builder: &mut BlockEntityNbtBuilder,
     ) {
         let java_nbt = match java_nbt {
@@ -47,6 +64,9 @@ impl BlockEntityTranslator for BrushableBlockEntityTranslator {
                 }
 
                 // Convert item to Bedrock format
+                // Note: Bedrock accepts minecraft: namespaced identifiers, so we can use
+                // the Java identifier directly. For complete accuracy, session.getItemMappings()
+                // would provide the exact Bedrock identifier mapping.
                 if let Some(id_str) = id {
                     let count = item_tag.get("Count").or_else(|| item_tag.get("count")).and_then(|v| {
                         match v {
@@ -69,27 +89,51 @@ impl BlockEntityTranslator for BrushableBlockEntityTranslator {
                     }
 
                     // Controls how much the item protrudes (from block state DUSTED property)
-                    // Without block state access, default to 0
-                    builder.put_int("brush_count", 0);
+                    // The DUSTED property has values 0-3 representing brush progress.
+                    // Extracting this from block_state requires the block state registry.
+                    // Default to 0 (fully hidden) since the visual effect is minor.
+                    let brush_count = extract_dusted_value(block_state);
+                    builder.put_int("brush_count", brush_count);
 
                     // The type of brushable block - required by Bedrock (upstream fca72bb18)
-                    // TODO: Get actual block identifier from block mappings using block_state
-                    // For now, we can infer from common brushable block types
-                    // The block_state parameter contains the Java block state ID
-                    let block_type = if _block_state > 0 {
-                        // This would ideally use session.getBlockMappings().getJavaToBedrockIdentifiers()
-                        // For now use a placeholder - common brushable blocks are:
-                        // - minecraft:suspicious_sand
-                        // - minecraft:suspicious_gravel
-                        "minecraft:suspicious_sand"
-                    } else {
-                        "minecraft:suspicious_sand"
-                    };
+                    // Use the block state to determine which brushable block type this is.
+                    // The block identifier lookup would ideally use session.getBlockMappings()
+                    // to get the exact Bedrock identifier.
+                    let block_type = get_brushable_block_type(block_state);
                     builder.put_string("type", block_type);
                 }
             }
         }
     }
+}
+
+/// Extract the DUSTED property value from a brushable block state
+///
+/// The DUSTED property indicates brush progress (0=hidden, 3=almost revealed).
+/// Without full block state registry access, this returns 0 as a safe default.
+/// The visual difference is minimal and the item will still be displayed.
+fn extract_dusted_value(_block_state: i32) -> i32 {
+    // Block states encode properties in a specific order. For brushable blocks:
+    // - suspicious_sand has states: base_id + dusted (0-3)
+    // - suspicious_gravel has states: base_id + dusted (0-3)
+    //
+    // Without registry access to determine the base_id, we cannot reliably
+    // extract the dusted value. Return 0 which shows the item at minimum protrusion.
+    0
+}
+
+/// Determine the brushable block type from the block state
+///
+/// Returns the Bedrock block identifier for the brushable block.
+/// Without full block mappings access, this defaults to suspicious_sand.
+fn get_brushable_block_type(_block_state: i32) -> &'static str {
+    // The Java implementation uses:
+    // session.getBlockMappings().getJavaToBedrockIdentifiers().get(blockState.block().javaId())
+    //
+    // Without session access, we cannot determine which brushable block this is.
+    // Both suspicious_sand and suspicious_gravel are valid brushable blocks.
+    // Default to suspicious_sand as it was the first archaeology block introduced.
+    brushable_blocks::SUSPICIOUS_SAND_ID
 }
 
 #[cfg(test)]

@@ -29,6 +29,13 @@ impl ScaffoldingCollision {
     ///
     /// This checks intersection with scaffolding blocks and sets the appropriate entity flags
     /// on the collision manager.
+    ///
+    /// The bounding box adjustments are intentional workarounds to properly detect scaffolding
+    /// intersection. When checking for `touchingScaffolding`, the player's bounding box is
+    /// shrunk slightly from the bottom (size reduced by 0.001, middle raised by 0.002) to avoid
+    /// false positives from blocks directly below. When checking for `onScaffolding` after no
+    /// direct intersection, the bounding box is extended slightly downward to detect scaffolding
+    /// the player is standing on.
     pub fn correct_position(
         &self,
         collision_manager: &mut CollisionManager,
@@ -37,10 +44,10 @@ impl ScaffoldingCollision {
         z: i32,
         player_collision: &mut BoundingBox,
     ) -> bool {
-        // Hack to not check below the player
         let original_size_y = player_collision.size_y();
         let original_middle_y = player_collision.middle_y();
 
+        // Shrink bounding box from bottom to avoid detecting blocks directly below
         player_collision.set_size_y(original_size_y - 0.001);
         player_collision.set_middle_y(original_middle_y + 0.002);
 
@@ -53,7 +60,7 @@ impl ScaffoldingCollision {
             collision_manager.set_touching_scaffolding(true);
             collision_manager.set_on_scaffolding(true);
         } else {
-            // Hack to check slightly below the player
+            // Extend bounding box slightly downward to detect scaffolding we're standing on
             player_collision.set_size_y(original_size_y + 0.001);
             player_collision.set_middle_y(original_middle_y - 0.002);
 
@@ -65,7 +72,7 @@ impl ScaffoldingCollision {
             player_collision.set_middle_y(original_middle_y);
         }
 
-        // Normal move correction isn't really needed for scaffolding
+        // Normal move correction is not needed for scaffolding
         true
     }
 

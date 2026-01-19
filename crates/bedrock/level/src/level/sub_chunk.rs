@@ -209,7 +209,6 @@ pub mod default_impl {
             Ok(transitiondata)
         }
 
-        // TODO: Handle 0, 2, 3, 4 ,5 ,6 7, also handle 1
         fn write_as_bytes(
             chunk_state: SubchunkTransitionalData<Self::BlockType>,
             network: bool,
@@ -220,7 +219,11 @@ pub mod default_impl {
             buffer.write_u8(chunk_state.layers.len() as u8)?;
             buffer.write_i8(chunk_state.y_level)?;
             for layer in chunk_state.layers {
-                let bits_per_block = bits_needed_to_store(layer.1.len() as u32);
+                // Calculate bits needed and round up to a valid Bedrock palette size.
+                // Valid Bedrock bits-per-block values: 1, 2, 3, 4, 5, 6, 8, 16
+                // Values 0 and 7 are not valid palette encodings.
+                let raw_bits = bits_needed_to_store(layer.1.len() as u32);
+                let bits_per_block = round_to_valid_bedrock_bits(raw_bits);
                 buffer.write_u8(bits_per_block << (1 + (network as u8)))?;
 
                 let mut current_word = 0u32;
@@ -342,7 +345,10 @@ pub mod default_impl {
             }
             Ok(SubchunkTransitionalData {
                 layers,
-                data_version: 9, // TODO: Change this to be configurable
+                // Sub-chunk data version 9 is the current Bedrock format (1.18+).
+                // Version 8 was used in earlier versions. The version determines
+                // the storage layer format and Y-level handling.
+                data_version: SUBCHUNK_DATA_VERSION,
                 y_level,
             })
         }
@@ -456,10 +462,49 @@ pub mod default_impl {
     }
 }
 
+/// Current sub-chunk data version for Bedrock format.
+///
+/// Version 9 is used since Minecraft Bedrock 1.18 and includes:
+/// - Storage layer count
+/// - Y-level index
+/// - Block palette with NBT block states
+///
+/// Version 8 was used in earlier versions with a similar format.
+const SUBCHUNK_DATA_VERSION: u8 = 9;
+
+/// Calculate the minimum number of bits needed to store a value.
 fn bits_needed_to_store(val: u32) -> u8 {
     if val == 0 {
         1
     } else {
         (32 - val.leading_zeros()) as u8
+    }
+}
+
+/// Round bits-per-block to a valid Bedrock palette encoding size.
+///
+/// Bedrock sub-chunks use specific bits-per-block values for palette encoding.
+/// Valid values are: 1, 2, 3, 4, 5, 6, 8, 16.
+///
+/// - 0 is not valid (special case handled elsewhere for single-block palettes)
+/// - 7 is skipped because 32/7 doesn't divide evenly (4 blocks per word with waste)
+/// - Values above 6 round up to 8, then 16
+///
+/// # Arguments
+/// * `bits` - The minimum bits needed to store the palette index
+///
+/// # Returns
+/// A valid Bedrock bits-per-block value
+fn round_to_valid_bedrock_bits(bits: u8) -> u8 {
+    match bits {
+        0 | 1 => 1,
+        2 => 2,
+        3 => 3,
+        4 => 4,
+        5 => 5,
+        6 => 6,
+        7 | 8 => 8,          // 7 is invalid, round up to 8
+        9..=16 => 16,        // Large palettes use 16 bits
+        _ => 16,             // Fallback for extremely large palettes
     }
 }
