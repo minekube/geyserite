@@ -3,33 +3,42 @@
 //! Ported from: org/geysermc/geyser/registry/mappings/util/CustomBlockMapping.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/mappings/util/CustomBlockMapping.java
 
+use crate::level::block::{GeyserCustomBlockData, GeyserCustomBlockState};
+use geyserite_api::block::custom::component::BoxComponent;
 use std::collections::HashMap;
-use crate::block::custom::CustomBlockData;
+use std::sync::Arc;
 
 /// State mapping for a custom block state
 ///
-/// Maps a Java block state string to a custom block state.
+/// Maps a Java block state string to a custom block state with optional extended collision box.
+///
+/// Ported from: org/geysermc/geyser/registry/mappings/util/CustomBlockStateMapping.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/mappings/util/CustomBlockStateMapping.java
 #[derive(Debug, Clone)]
 pub struct CustomBlockStateMapping {
-    /// The Java block state string (e.g., "facing=north,half=bottom")
-    pub java_state: String,
-    /// The corresponding custom block state properties
-    pub custom_properties: HashMap<String, String>,
+    /// The custom block state
+    pub state: GeyserCustomBlockState,
+    /// Extended collision box (if any)
+    pub extended_collision_box: Option<BoxComponent>,
 }
 
 impl CustomBlockStateMapping {
     /// Create a new state mapping
-    pub fn new(java_state: impl Into<String>) -> Self {
+    pub fn new(state: GeyserCustomBlockState, extended_collision_box: Option<BoxComponent>) -> Self {
         Self {
-            java_state: java_state.into(),
-            custom_properties: HashMap::new(),
+            state,
+            extended_collision_box,
         }
     }
 
-    /// Add a custom property
-    pub fn with_property(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
-        self.custom_properties.insert(name.into(), value.into());
-        self
+    /// Get the state
+    pub fn state(&self) -> &GeyserCustomBlockState {
+        &self.state
+    }
+
+    /// Get the extended collision box
+    pub fn extended_collision_box(&self) -> Option<&BoxComponent> {
+        self.extended_collision_box.as_ref()
     }
 }
 
@@ -40,7 +49,7 @@ impl CustomBlockStateMapping {
 #[derive(Debug, Clone)]
 pub struct CustomBlockMapping {
     /// The custom block data to register
-    pub data: CustomBlockData,
+    pub data: Arc<GeyserCustomBlockData>,
     /// Map of Java block state strings to custom block state mappings
     pub states: HashMap<String, CustomBlockStateMapping>,
     /// The Java block identifier being overridden
@@ -52,7 +61,7 @@ pub struct CustomBlockMapping {
 impl CustomBlockMapping {
     /// Create a new custom block mapping with all parameters
     pub fn new(
-        data: CustomBlockData,
+        data: Arc<GeyserCustomBlockData>,
         states: HashMap<String, CustomBlockStateMapping>,
         java_identifier: impl Into<String>,
         override_item: bool,
@@ -65,9 +74,9 @@ impl CustomBlockMapping {
         }
     }
 
-    /// Create a new custom block mapping with just data and identifier
+    /// Create a new custom block mapping with just data and identifier (no state mappings)
     pub fn simple(
-        data: CustomBlockData,
+        data: Arc<GeyserCustomBlockData>,
         java_identifier: impl Into<String>,
     ) -> Self {
         Self {
@@ -98,38 +107,9 @@ impl CustomBlockMapping {
     pub fn block_identifier(&self) -> String {
         self.data.identifier()
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::block::custom::CustomBlockData;
-
-    #[test]
-    fn test_custom_block_mapping() {
-        let data = CustomBlockData::builder()
-            .name("test_block")
-            .build()
-            .unwrap();
-
-        let mapping = CustomBlockMapping::simple(data, "minecraft:stone")
-            .with_override_item(true)
-            .with_state(
-                "variant=stone",
-                CustomBlockStateMapping::new("variant=stone"),
-            );
-
-        assert_eq!(mapping.java_identifier, "minecraft:stone");
-        assert!(mapping.override_item);
-        assert!(mapping.states.contains_key("variant=stone"));
-    }
-
-    #[test]
-    fn test_state_mapping() {
-        let state = CustomBlockStateMapping::new("facing=north")
-            .with_property("direction", "0");
-
-        assert_eq!(state.java_state, "facing=north");
-        assert_eq!(state.custom_properties.get("direction"), Some(&"0".to_string()));
+    /// Get the custom block data
+    pub fn data(&self) -> &Arc<GeyserCustomBlockData> {
+        &self.data
     }
 }

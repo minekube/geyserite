@@ -189,13 +189,7 @@ impl MappingsReaderV1 {
 
     /// Read a block mapping entry
     ///
-    /// TODO: This method needs refactoring to align with the actual GeyserCustomBlockData
-    /// and CustomBlockMapping types. The type system has evolved and the old approach
-    /// no longer compiles. Key issues:
-    /// - CreativeCategory type mismatch (API vs local)
-    /// - CustomBlockComponents vs GeyserCustomBlockComponents
-    /// - BoxComponent type differences
-    /// - Error handling with ? operator
+    /// Parses a block mapping entry from JSON and creates a CustomBlockMapping.
     fn read_block_mapping_entry(
         &self,
         identifier: &str,
@@ -210,28 +204,185 @@ impl MappingsReaderV1 {
             return Err(InvalidCustomMappingsFileException::new("A block entry has no name"));
         }
 
-        // TODO: Implement proper block mapping parsing
-        // For now, create a minimal valid CustomBlockMapping
-        let data = crate::block::custom::CustomBlockData::builder()
-            .name(name)
-            .build()
-            .map_err(|e| InvalidCustomMappingsFileException::new(e))?;
+        // Build the custom block data using GeyserCustomBlockDataBuilder
+        let mut custom_block_data_builder = crate::level::block::GeyserCustomBlockData::builder()
+            .name(name.to_string());
 
-        Ok(CustomBlockMapping::simple(data, identifier))
+        // Check if only_override_states is set
+        let only_override_states = node
+            .get("only_override_states")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+
+        // Build a map of state -> components
+        let mut components_map = LinkedHashMap::new();
+
+        // Get state_overrides if present
+        if let Some(JsonValue::Object(state_overrides)) = node.get("state_overrides") {
+            for (state_key, state_value) in state_overrides {
+                let state_string = format!("{}[{}]", identifier, state_key);
+                if let Some(JsonValue::Object(_)) = Some(state_value) {
+                    let mapping = self.create_custom_block_components_mapping(
+                        Some(state_value),
+                        &state_string,
+                        name,
+                    );
+                    components_map.insert(state_string, mapping);
+                }
+            }
+        }
+
+        // If only_override_states is false, add components for any remaining Java block states
+        if !only_override_states {
+            if let Some(registry) = BlockRegistries::java_block_state_identifier_to_id().get() {
+                let prefix = format!("{}[", identifier);
+                for state_key in registry.keys() {
+                    if state_key.starts_with(&prefix) && !components_map.contains_key(state_key) {
+                        let mapping = self.create_custom_block_components_mapping(
+                            None,
+                            state_key,
+                            name,
+                        );
+                        components_map.insert(state_key.clone(), mapping);
+                    }
+                }
+            }
+        }
+
+        if components_map.is_empty() {
+            return Err(InvalidCustomMappingsFileException::new(&format!(
+                "Unknown Java block: {}",
+                identifier
+            )));
+        }
+
+        // Get first state and use its components as the default
+        if let Some(first_state) = components_map.keys().next().cloned() {
+            let first_components_mapping = self.create_custom_block_components_mapping(
+                node.get("components"),
+                &first_state,
+                name,
+            );
+            custom_block_data_builder = custom_block_data_builder
+                .components(first_components_mapping.components);
+        }
+
+        self.create_custom_block_mapping(
+            custom_block_data_builder,
+            components_map,
+            identifier,
+            !only_override_states,
+        )
     }
 
     /// Create custom block mapping with permutations
     ///
-    /// TODO: Blocked on type alignment between API and core types for CustomBlockComponents,
-    /// BoxComponent, and CustomBlockStateMapping. This requires refactoring the type system.
+    /// Creates permutations for each block state and builds the final CustomBlockMapping.
     fn create_custom_block_mapping(
         &self,
-        _custom_block_data_builder: crate::level::block::GeyserCustomBlockDataBuilder,
-        _components_map: LinkedHashMap<String, CustomBlockComponentsMapping>,
-        _identifier: &str,
-        _override_item: bool,
+        mut custom_block_data_builder: crate::level::block::GeyserCustomBlockDataBuilder,
+        components_map: LinkedHashMap<String, CustomBlockComponentsMapping>,
+        identifier: &str,
+        override_item: bool,
     ) -> Result<CustomBlockMapping, InvalidCustomMappingsFileException> {
-        todo!("Blocked on type alignment between API and core types")
+        use geyserite_api::block::custom::component::CustomBlockComponents; // for clone_box
+        use geyserite_api::block::custom::CustomBlockPermutation;
+        use indexmap::IndexSet as LinkedHashSet;
+        use std::collections::HashMap;
+
+        // Map of property name -> set of values for that property
+        let mut values_map: HashMap<String, LinkedHashSet<String>> = HashMap::new();
+
+        let mut permutations = Vec::new();
+        // Store (properties, extended_collision_box) for each state
+        let mut block_state_builders: HashMap<String, (HashMap<String, String>, Option<BoxComponent>)> = HashMap::new();
+
+        // For each Java block state, extract property values, create permutation and state builder
+        for (state, components_mapping) in &components_map {
+            let pairs = self.split_state_string(state);
+
+            let mut conditions = Vec::new();
+            let mut properties = HashMap::new();
+
+            for pair in &pairs {
+                if let Some((property, value)) = pair.split_once('=') {
+                    // Add value to the property's value set
+                    values_map
+                        .entry(property.to_string())
+                        .or_default()
+                        .insert(value.to_string());
+
+                    // Create Molang condition
+                    conditions.push(format!("q.block_property('{}') == '{}'", property, value));
+
+                    // Store the property for the state builder
+                    properties.insert(property.to_string(), value.to_string());
+                }
+            }
+
+            // Create permutation with components and condition
+            let condition = conditions.join(" && ");
+            permutations.push(CustomBlockPermutation::new(
+                components_mapping.components.clone_box(),
+                condition,
+            ));
+
+            // Store builder data for this state
+            block_state_builders.insert(
+                state.clone(),
+                (properties, components_mapping.extended_collision_box.clone()),
+            );
+        }
+
+        // Add string properties to the block data builder
+        for (property_name, values) in &values_map {
+            let values_vec: Vec<String> = values.iter().cloned().collect();
+            custom_block_data_builder = custom_block_data_builder
+                .string_property(property_name.clone(), values_vec);
+        }
+
+        // Build the custom block data with permutations
+        custom_block_data_builder = custom_block_data_builder.permutations(permutations);
+
+        let custom_block_data = custom_block_data_builder
+            .build()
+            .map_err(|e| InvalidCustomMappingsFileException::new(&e))?;
+
+        // Build CustomBlockStates for each Java block state
+        let mut states = HashMap::new();
+        for (state_key, (properties, extended_collision_box)) in block_state_builders {
+            // Build the custom block state using the builder
+            let mut state_builder = custom_block_data.block_state_builder();
+            for (property_name, value) in properties {
+                state_builder = state_builder.string_property(property_name, value);
+            }
+
+            match state_builder.build() {
+                Ok(custom_block_state) => {
+                    states.insert(
+                        state_key,
+                        crate::registry::mappings::CustomBlockStateMapping::new(
+                            custom_block_state,
+                            extended_collision_box,
+                        ),
+                    );
+                }
+                Err(e) => {
+                    // Log error but continue - some states may have missing properties
+                    GeyserImpl::instance().logger().warning(&format!(
+                        "Failed to build custom block state: {}",
+                        e
+                    ));
+                }
+            }
+        }
+
+        Ok(CustomBlockMapping::new(
+            custom_block_data,
+            states,
+            identifier,
+            override_item,
+        ))
     }
 
     /// Create custom block components mapping
