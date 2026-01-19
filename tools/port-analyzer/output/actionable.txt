@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-19T00:24:30.794Z
+Generated: 2026-01-19T00:33:32.904Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     983
-  - TODOs/FIXMEs:     222
+Total actionable:     973
+  - TODOs/FIXMEs:     218
   - Skips:            26
   - Placeholders:     200
   - Incomplete:       3
-  - Unused args (_):  532
+  - Unused args (_):  526
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            246
-  🟡 Medium:          735
+  🔴 High:            242
+  🟡 Medium:          729
   🟢 Low:             2
 
 ================================================================================
-🔴 HIGH SEVERITY (246 items)
+🔴 HIGH SEVERITY (242 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -556,12 +556,6 @@ all_potion_mixes
 📁 crates/geyserite-core/src/translator/protocol/java/transfer_packet.rs
    L  31 [TODO      ] TODO: Update to use proper connection once GeyserSession implements GeyserConnection
 
-📁 crates/geyserite-core/src/util/entity_utils.rs
-   L  12 [TODO      ] TODO: Generate unique Bedrock entity ID
-   L  18 [TODO      ] TODO: Look up entity type from registry
-   L  24 [TODO      ] TODO: Check if entity type extends LivingEntity
-   L  30 [TODO      ] TODO: Look up bounding box dimensions from entity definition
-
 📁 crates/geyserite-core/src/util/item_utils.rs
    L  18 [TODO      ] Cheap hack. Proper solution is to read the enchantment effects.
 
@@ -585,7 +579,7 @@ all_potion_mixes
    L  65 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (735 items)
+🟡 MEDIUM SEVERITY (729 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -1691,10 +1685,6 @@ all_potion_mixes
 📁 crates/geyserite-core/src/translator/level/block/entity/piston.rs
    L  37 [UNUSED_ARG] Unused parameter _block_state in function from_block_state - may indicate missing port
 
-📁 crates/geyserite-core/src/translator/level/event/sound_level_event_translator.rs
-   L  39 [UNUSED_ARG] Unused parameter _session in function translate - may indicate missing port
-   L  39 [UNUSED_ARG] Unused parameter _packet in function translate - may indicate missing port
-
 📁 crates/geyserite-core/src/translator/protocol/bedrock/request_permissions.rs
    L  16 [UNUSED_ARG] Unused parameter _packet in function translate - may indicate missing port
 
@@ -1760,12 +1750,6 @@ all_potion_mixes
 
 📁 crates/geyserite-core/src/util/dimension.rs
    L  31 [PLACEHOLDER] Gets the fake, temporary dimension we send clients to so we aren't switching
-
-📁 crates/geyserite-core/src/util/entity_utils.rs
-   L  11 [UNUSED_ARG] Unused parameter _java_id in function to_bedrock_id - may indicate missing port
-   L  17 [UNUSED_ARG] Unused parameter _identifier in function get_entity_type - may indicate missing port
-   L  23 [UNUSED_ARG] Unused parameter _entity_type in function is_living_entity - may indicate missing port
-   L  29 [UNUSED_ARG] Unused parameter _entity_type in function get_bounding_box - may indicate missing port
 
 📁 crates/geyserite-core/src/util/plugin_message_utils.rs
    L  12 [PLACEHOLDER] Placeholder for when ServerboundCustomPayloadPacket is ported

@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-19T00:24:30.796Z",
+  "generated": "2026-01-19T00:33:32.906Z",
   "stats": {
-    "total": 983,
-    "todos": 222,
+    "total": 973,
+    "todos": 218,
     "skips": 26,
     "placeholders": 200,
     "incomplete": 3,
-    "underscoreArgs": 532,
-    "highSeverity": 246,
-    "mediumSeverity": 735,
+    "underscoreArgs": 526,
+    "highSeverity": 242,
+    "mediumSeverity": 729,
     "lowSeverity": 2
   },
   "items": [
@@ -2829,70 +2829,6 @@
       "severity": "high"
     },
     {
-      "file": "crates/geyserite-core/src/util/entity_utils.rs",
-      "line": 12,
-      "type": "line",
-      "content": "TODO: Generate unique Bedrock entity ID",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/entity_utils.rs",
-      "line": 18,
-      "type": "line",
-      "content": "TODO: Look up entity type from registry",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/entity_utils.rs",
-      "line": 24,
-      "type": "line",
-      "content": "TODO: Check if entity type extends LivingEntity",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/entity_utils.rs",
-      "line": 30,
-      "type": "line",
-      "content": "TODO: Look up bounding box dimensions from entity definition",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/entity_utils.rs",
-      "line": 11,
-      "type": "line",
-      "content": "Unused parameter _java_id in function to_bedrock_id - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/entity_utils.rs",
-      "line": 17,
-      "type": "line",
-      "content": "Unused parameter _identifier in function get_entity_type - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/entity_utils.rs",
-      "line": 23,
-      "type": "line",
-      "content": "Unused parameter _entity_type in function is_living_entity - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/entity_utils.rs",
-      "line": 29,
-      "type": "line",
-      "content": "Unused parameter _entity_type in function get_bounding_box - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
       "file": "crates/geyserite-core/src/entity/tnt.rs",
       "line": 130,
       "type": "line",
@@ -5346,22 +5282,6 @@
       "type": "line",
       "content": "Replace %s or %1$s style placeholders",
       "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/level/event/sound_level_event_translator.rs",
-      "line": 39,
-      "type": "line",
-      "content": "Unused parameter _session in function translate - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/level/event/sound_level_event_translator.rs",
-      "line": 39,
-      "type": "line",
-      "content": "Unused parameter _packet in function translate - may indicate missing port",
-      "category": "underscore_arg",
       "severity": "medium"
     },
     {

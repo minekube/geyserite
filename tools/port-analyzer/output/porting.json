@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-19T00:24:30.799Z",
+  "generated": "2026-01-19T00:33:32.908Z",
   "stats": {
     "missingHeaders": 0,
-    "macroCallsTotal": 36,
+    "macroCallsTotal": 35,
     "unimplementedMacros": 18,
-    "todoMacros": 18,
+    "todoMacros": 17,
     "panicMacros": 0,
     "javaTranslators": 151,
     "portedTranslators": 151,
@@ -146,12 +146,6 @@
       "line": 172,
       "macro": "todo",
       "message": "(no message)"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/level/event/sound_level_event_translator.rs",
-      "line": 40,
-      "macro": "todo",
-      "message": "SoundLevelEventTranslator::translate blocked on ClientboundLevelEventPacket::position() and GeyserSession::send_upstream_packet()"
     },
     {
       "file": "crates/geyserite-core/src/item/enchantment/enchantment.rs",

@@ -1,14 +1,14 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-19T00:24:30.798Z
+Generated: 2026-01-19T00:33:32.907Z
 
 SUMMARY:
 ----------------------------------------
 Files missing headers:    0
-Unimplemented macros:     36
+Unimplemented macros:     35
   - unimplemented!():     18
-  - todo!():              18
+  - todo!():              17
   - panic!("not impl"):   0
 
 Translator Progress:
@@ -22,7 +22,7 @@ Java File Coverage (files with "Ported from:" references):
   - No Rust port found:   0
 
 ================================================================================
-🚧 UNIMPLEMENTED MACROS (36)
+🚧 UNIMPLEMENTED MACROS (35)
 ================================================================================
 
 Code-level markers indicating incomplete implementation:
@@ -80,9 +80,6 @@ Code-level markers indicating incomplete implementation:
 
 📁 crates/geyserite-core/src/translator/item/custom_item_translator.rs
    L 172 todo          (no message)
-
-📁 crates/geyserite-core/src/translator/level/event/sound_level_event_translator.rs
-   L  40 todo          SoundLevelEventTranslator::translate blocked on ClientboundLevelEventPacket::position() and GeyserSession::send_upstream_packet()
 
 📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
    L7888 unimplemented MerchantOffers serialize not needed for client

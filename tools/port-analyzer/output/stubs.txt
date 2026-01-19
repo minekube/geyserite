@@ -1,26 +1,26 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-19T00:24:30.802Z
+Generated: 2026-01-19T00:33:32.912Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     380
+Total stub functions:     379
   - Empty bodies:         0
   - Default returns:      345
-  - panic!/todo!:         35
+  - panic!/todo!:         34
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:                57
+  🔴 High:                56
   🟡 Medium:              50
   🟢 Low:                 273
 
 ================================================================================
-🔴 HIGH SEVERITY (57 stubs)
+🔴 HIGH SEVERITY (56 stubs)
 ================================================================================
 
 📁 crates/bedrock/addon/src/behavior/mod.rs
@@ -113,9 +113,6 @@ BY SEVERITY:
    L 171 fn java_item() → PANIC/TODO
    L 193 fn damage_predicate() → RETURNS None
    L 197 fn custom_model_data() → RETURNS None
-
-📁 crates/geyserite-core/src/translator/level/event/sound_level_event_translator.rs
-   L  39 fn translate() → PANIC/TODO
 
 📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
    L7886 fn serialize() → PANIC/TODO

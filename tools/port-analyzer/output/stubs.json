@@ -1,12 +1,12 @@
 {
-  "generated": "2026-01-19T00:24:30.803Z",
+  "generated": "2026-01-19T00:33:32.913Z",
   "stats": {
-    "total": 380,
+    "total": 379,
     "emptyBodies": 0,
     "defaultReturns": 345,
-    "panicUnimplemented": 35,
+    "panicUnimplemented": 34,
     "singleLineTrivial": 0,
-    "highSeverity": 57,
+    "highSeverity": 56,
     "mediumSeverity": 50,
     "lowSeverity": 273
   },
@@ -2728,15 +2728,6 @@
       "stubType": "default_return",
       "returnExpr": "true",
       "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/level/event/sound_level_event_translator.rs",
-      "line": 39,
-      "name": "translate",
-      "signature": "pub fn translate(&self, _session: &mut GeyserSession, _packet: &ClientboundLevelEventPacket)",
-      "stubType": "panic_unimplemented",
-      "returnExpr": "todo!(\"SoundLevelEventTranslator::translate blocked on ClientboundLevelEventPacket::position()",
-      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/annotation.rs",
