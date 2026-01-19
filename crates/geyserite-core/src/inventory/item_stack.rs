@@ -62,6 +62,9 @@ pub struct ItemComponents {
     pub hide_flags: Option<i32>,
     /// Equippable slot if this item is equippable
     pub equippable_slot: Option<crate::entity::EquipmentSlot>,
+    /// Number of bees in the item (for beehives)
+    /// Items with bees have full weight (1) in bundles
+    pub bees_count: Option<i32>,
 }
 
 /// Enchantment data
@@ -72,6 +75,11 @@ pub struct Enchantment {
 }
 
 impl ItemComponents {
+    /// Check if this item contains bees (used for bundle weight calculation)
+    pub fn has_bees(&self) -> bool {
+        self.bees_count.map(|c| c > 0).unwrap_or(false)
+    }
+
     /// Create ItemComponents from the protocol DataComponents
     pub fn from_data_components(data: &DataComponents) -> Self {
         let mut components = ItemComponents::default();

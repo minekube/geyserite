@@ -31,6 +31,17 @@ impl Fraction {
     /// Fraction representation of 1/64 (used in bundles)
     pub const ONE_64TH: Fraction = Fraction { numerator: 1, denominator: 64 };
 
+    /// Create a new fraction in const context
+    ///
+    /// # Safety
+    /// Denominator must not be zero. In const context, this cannot be validated
+    /// at compile time, so the caller must ensure this invariant.
+    pub const fn new_const(numerator: i32, denominator: i32) -> Self {
+        // Note: In const context we can't do runtime checks or complex logic
+        // Caller must ensure denominator is positive and non-zero
+        Self { numerator, denominator }
+    }
+
     /// Create a new fraction
     ///
     /// # Panics

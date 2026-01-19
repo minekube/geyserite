@@ -618,21 +618,62 @@ impl ContainerAction {
     }
 }
 
+/// Weight of a bundle nested inside another bundle
+const BUNDLE_IN_BUNDLE_WEIGHT: crate::util::fraction::Fraction =
+    crate::util::fraction::Fraction::new_const(1, 16);
+
 /// Calculate bundle weight
 ///
 /// Ported from: BundleInventoryTranslator.calculateBundleWeight
-pub fn calculate_bundle_weight(_contents: &[GeyserItemStack]) -> crate::util::fraction::Fraction {
-    // TODO: Implement actual bundle weight calculation
-    crate::util::fraction::Fraction::ZERO
+pub fn calculate_bundle_weight(contents: &[GeyserItemStack]) -> crate::util::fraction::Fraction {
+    use crate::util::fraction::Fraction;
+
+    let mut fraction = Fraction::ZERO;
+
+    for content in contents {
+        let weight = calculate_item_weight(content);
+        // Multiply weight by item amount and add to total
+        fraction = fraction + weight * Fraction::new(content.amount(), 1);
+    }
+
+    fraction
 }
 
-/// Get capacity for item stack
+/// Calculate the weight of a single item stack (not multiplied by amount)
+///
+/// Ported from: BundleInventoryTranslator.calculateWeight
+fn calculate_item_weight(item_stack: &GeyserItemStack) -> crate::util::fraction::Fraction {
+    use crate::util::fraction::Fraction;
+
+    // If this is a bundle, its weight is 1/16 plus the weight of its contents
+    if let Some(bundle_data) = item_stack.bundle_data() {
+        return BUNDLE_IN_BUNDLE_WEIGHT + calculate_bundle_weight(bundle_data.contents());
+    }
+
+    // Check for bees component - items with bees have weight 1
+    // This is Java-only and rare, but included for completeness
+    if let Some(components) = item_stack.components() {
+        if components.has_bees() {
+            return Fraction::ONE;
+        }
+    }
+
+    // Normal items have weight 1/maxStackSize
+    Fraction::new(1, item_stack.max_stack_size())
+}
+
+/// Get capacity for item stack in a bundle
 ///
 /// Ported from: BundleInventoryTranslator.capacityForItemStack
 pub fn capacity_for_item_stack(
-    _bundle_weight: &crate::util::fraction::Fraction,
-    _item_stack: &GeyserItemStack,
+    bundle_weight: &crate::util::fraction::Fraction,
+    item_stack: &GeyserItemStack,
 ) -> i32 {
-    // TODO: Implement actual capacity calculation
-    64
+    use crate::util::fraction::Fraction;
+
+    // Remaining capacity is (1 - bundle_weight)
+    let inverse = Fraction::ONE - *bundle_weight;
+    // Divide by item weight to get number of items that can fit
+    let item_weight = calculate_item_weight(item_stack);
+    (inverse / item_weight).to_int().max(0)
 }
