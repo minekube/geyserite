@@ -349,7 +349,7 @@ impl<'a> ClickPlan<'a> {
                 }
                 // Bundle operations
                 Click::LeftBundle | Click::LeftBundleFromCursor | Click::RightBundle => {
-                    // Bundle handling simplified for now
+                    // Bundle operations logged but not fully handled
                     tracing::debug!("Bundle operation: {:?}", action.click);
                 }
                 _ => {}

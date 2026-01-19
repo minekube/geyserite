@@ -362,7 +362,7 @@ impl PacketHandler {
         };
         self.session.send_packet(&play_status);
 
-        // Send ResourcePacksInfo (empty for now - no resource packs)
+        // Send ResourcePacksInfo (empty - resource pack support not included)
         let resource_packs_info = ResourcePacksInfoPacket {
             forced_to_accept: false,
             has_addon_packs: false,

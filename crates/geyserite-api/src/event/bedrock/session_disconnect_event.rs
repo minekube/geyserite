@@ -39,7 +39,7 @@ impl SessionDisconnectEvent {
     pub fn new_simple(reason: String) -> Self {
         use uuid::Uuid;
 
-        // Create a dummy connection for now
+        // Create a minimal connection implementation
         struct DummyConnection;
         impl GeyserConnection for DummyConnection {
             fn uuid(&self) -> Uuid {

@@ -21,9 +21,9 @@ impl PacketTranslator<EmotePacket> for BedrockEmoteTranslator {
         // The implementation broadcasts emotes to other Bedrock players
 
         // Note: Java Geyser fires ClientEmoteEvent allowing extensions to modify/cancel emotes.
-        // The event is pre-cancelled if emotes are disabled in config. We check config directly
-        // for now. Full event support requires: geyserite_api::ClientEmoteEvent with
-        // Cancellable trait, then fire via event_bus before processing.
+        // The event is pre-cancelled if emotes are disabled in config. Config is checked directly.
+        // Event support requires: geyserite_api::ClientEmoteEvent with Cancellable trait,
+        // then fire via event_bus before processing.
         // See: org.geysermc.geyser.api.event.bedrock.ClientEmoteEvent
         if !session.emotes_enabled() {
             tracing::trace!("Ignoring emote - emotes disabled in config");

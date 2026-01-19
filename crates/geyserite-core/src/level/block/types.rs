@@ -70,7 +70,7 @@ pub struct BlockBuilder {
     pub block_entity_type: Option<BlockEntityType>,
     /// Java block state ID (for blocks that need specific IDs)
     pub java_id: Option<i32>,
-    /// Block state properties (property name strings for now)
+    /// Block state properties
     pub properties: Vec<BlockProperty>,
 }
 

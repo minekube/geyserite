@@ -733,7 +733,7 @@ fn generate_read_for_type(ty: &Type, wire_type: &WireType) -> TokenStream2 {
                 }
             };
         }
-        // Generic Vec - would need to extract inner type, for now default
+        // Generic Vec - inner type extraction not supported, uses Default trait
         return quote! {
             {
                 let len = buf.read_var_i32()? as usize;

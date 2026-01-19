@@ -33,7 +33,7 @@ impl PacketTranslator<ClientboundCustomPayloadPacket> for JavaCustomPayloadTrans
     fn translate(&self, session: &GeyserSession, packet: ClientboundCustomPayloadPacket) {
         match packet.channel.as_str() {
             channels::BRAND => {
-                // Server brand - just log it for now
+                // Server brand - log for debugging
                 if let Ok(brand) = String::from_utf8(packet.data.clone()) {
                     // Brand string is prefixed with a varint length
                     let brand = brand.trim_start_matches(|c: char| !c.is_ascii_alphabetic());

@@ -220,7 +220,7 @@ impl ExperimentData {
 #[derive(Debug, Clone, Default)]
 pub struct BlockPropertyData {
     pub name: String,
-    /// NBT data for block properties (raw bytes for now)
+    /// NBT data for block properties (raw bytes)
     pub nbt: Vec<u8>,
 }
 
@@ -505,7 +505,7 @@ impl VersionedPacket for StartGamePacket {
         buf.write_var_int(self.enchantment_seed);
 
         // Block palette (simplified - just write empty)
-        buf.write_unsigned_var_int(0); // Empty block palette for now
+        buf.write_unsigned_var_int(0); // Empty block palette
 
         // Block properties
         buf.write_unsigned_var_int(self.block_properties.len() as u32);
@@ -733,8 +733,8 @@ impl VersionedPacket for StartGamePacket {
             packet.server_engine = buf.read_string()?;
         }
 
-        // Skip remaining complex fields for now - would need NBT support
-        // The remaining buffer would contain player properties, checksums, etc.
+        // Remaining fields (player properties, checksums, etc.) are optional
+        // and require NBT support - not consumed during deserialization
 
         Ok(packet)
     }

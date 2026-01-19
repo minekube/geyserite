@@ -48,7 +48,7 @@ impl GeyserImpl {
     /// Returns the bootstrap that was used to initialize Geyser.
     /// Note: Currently returns self as GeyserBootstrap since standalone uses Geyser::init()
     pub fn bootstrap(&self) -> &dyn geyserite_api::GeyserBootstrap {
-        // Return the stub bootstrap for now - full bootstrap integration pending
+        // Return the minimal bootstrap - standalone uses Geyser::init() directly
         &*STUB_BOOTSTRAP
     }
 

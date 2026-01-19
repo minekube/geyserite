@@ -45,7 +45,7 @@ pub fn handle_bundle_request(
                 let dst_str = format!("{:?}", destination.container_name);
 
                 if is_bundle_slot(&src_str) || is_bundle_slot(&dst_str) {
-                    // Bundle operation detected - reject for now
+                    // Bundle operation detected - rejected (bundle inventory not supported)
                     tracing::debug!(
                         "Bundle swap operation not yet implemented: src={}, dst={}",
                         src_str,
@@ -60,7 +60,7 @@ pub fn handle_bundle_request(
                 let dst_str = format!("{:?}", destination.container_name);
 
                 if is_bundle_slot(&src_str) || is_bundle_slot(&dst_str) {
-                    // Bundle operation detected - reject for now
+                    // Bundle operation detected - rejected (bundle inventory not supported)
                     tracing::debug!(
                         "Bundle take/place operation not yet implemented: src={}, dst={}",
                         src_str,

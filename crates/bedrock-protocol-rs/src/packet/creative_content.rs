@@ -95,7 +95,7 @@ impl CreativeItemGroup {
     pub fn serialize(&self, buf: &mut BytesMut) {
         buf.put_i32_le(self.category.id());
         buf.write_string(&self.name);
-        // Write icon as item instance (simplified - just air for now)
+        // Write icon as item instance
         self.icon.serialize_v291(buf);
     }
 

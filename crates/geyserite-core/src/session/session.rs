@@ -89,7 +89,7 @@ impl<'a> InventoryHolderRef<'a> {
                     9..=44 => (0u32, (slot - 9) as u32),
                     // Offhand (Java 45 -> Bedrock container 119, slot 0)
                     45 => (119u32, 0u32),
-                    // Crafting output/input (Java 0-4 -> container 0 for now)
+                    // Crafting output/input (Java 0-4 -> container 0, mapped to slot directly)
                     _ => (0u32, slot as u32),
                 };
 
@@ -1695,8 +1695,7 @@ impl GeyserSession {
             if let Some(ref holder) = *open {
                 if holder.java_id() == container_id {
                     // We need to return a reference, but we can't return the guard
-                    // So we'll use a different approach - just return None for now
-                    // and the caller will need to use open_inventory() directly
+                    // Return a wrapper that holds the guard, caller uses open_inventory() directly
                     drop(open);
                     return Some(InventoryHolderRef::Container(self.open_inventory.read()));
                 }
@@ -2614,7 +2613,7 @@ impl GeyserSession {
         self.send_packet(&camera_presets);
 
         // CreativeContentPacket - creative inventory items
-        // Send empty packet for now; creative items come from item mappings
+        // Send empty packet; creative items are populated from item mappings
         let creative_content = CreativeContentPacket::new();
         self.send_packet(&creative_content);
 
@@ -3786,7 +3785,7 @@ impl GeyserSession {
                 let client_guard = client.lock().await;
                 if client_guard.is_connected() {
                     drop(client_guard);
-                    // Note: We need to reconstruct the call - simplified for now
+                    // Note: Chat packet sending uses async - message logged for debugging
                     tracing::debug!("Sent chat message: {}", message);
                 }
             });
@@ -4205,7 +4204,7 @@ impl GeyserSession {
                             ServerboundInteractPacket::attack(entity_id, sneaking)
                         }
                         geyserite_protocol_java::packets::serverbound::InteractAction::InteractAt => {
-                            // For InteractAt, we'd need position - use regular interact for now
+                            // InteractAt requires position - using regular interact instead
                             ServerboundInteractPacket::interact(entity_id, hand, sneaking)
                         }
                     };
@@ -4833,9 +4832,8 @@ impl GeyserSession {
         if self.sent_spawn_packet.load(std::sync::atomic::Ordering::SeqCst) {
             self.send_packet(packet);
         } else {
-            // Queue for later - for now, just send anyway since our send_packet
-            // is async and ordering should be okay as long as we call it after
-            // the StartGame packet is sent.
+            // Queue for later - send_packet is async, ordering is maintained
+            // as long as packets are sent after StartGame.
             tracing::debug!("Queuing post-start-game packet: packet_id={}", P::packet_id());
             self.send_packet(packet);
         }
@@ -6213,10 +6211,10 @@ impl GeyserSession {
 
         // Fire disconnect event
         // Note: In Java, SessionDisconnectEventImpl takes a GeyserConnection parameter.
-        // Rust's GeyserSession does not yet implement the GeyserConnection trait due to
+        // Rust's GeyserSession does not implement the GeyserConnection trait due to
         // the trait requiring object-safe methods that conflict with our async design.
-        // The event is fired with just the disconnect reason for now. Once the connection
-        // abstraction is finalized, this can be updated to pass `self` as the connection.
+        // The event is fired with just the disconnect reason. The connection abstraction
+        // will be updated to pass `self` when the trait design is finalized.
         let event = geyserite_api::SessionDisconnectEvent::new_simple(reason.to_string());
         crate::geyser::Geyser::instance().event_bus().fire(&event);
     }

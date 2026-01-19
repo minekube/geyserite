@@ -274,7 +274,7 @@ impl VersionedPacket for AvailableCommandsPacket {
             }
         }
 
-        // v388+: Write enum constraints (empty for now)
+        // v388+: Write enum constraints (none used)
         if version >= 388 {
             buf.write_unsigned_var_int(0);
         }
@@ -386,7 +386,7 @@ fn write_command(
         buf.put_i32_le(-1);
     }
 
-    // v340+: Write chained subcommands (empty for now)
+    // v340+: Write chained subcommands (none used)
     if version >= 340 {
         buf.write_unsigned_var_int(0);
     }

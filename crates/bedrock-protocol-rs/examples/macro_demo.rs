@@ -8,7 +8,7 @@
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
 // =============================================================================
-// Direct test of version-gated serialization (without the macro for now)
+// Direct test of version-gated serialization (manual implementation for comparison)
 // =============================================================================
 
 /// Example Tier 1 packet - AnimatePacket

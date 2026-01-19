@@ -135,7 +135,7 @@ impl EntityDataValue {
             EntityDataFormat::Nbt => {
                 // NBT data is embedded in ItemData format
                 // For deserialization, we read raw NBT compound
-                // This is complex - for now read as raw bytes until end marker
+                // Read as raw bytes until end marker (NBT parsing handled separately)
                 let nbt_data = read_nbt_compound_raw(buf)?;
                 Ok(Self::Nbt(nbt_data))
             }

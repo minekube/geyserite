@@ -4356,7 +4356,7 @@ pub enum EntityMetadataValue {
     Component(String),
     /// ID 6: Optional component
     OptionalComponent(Option<String>),
-    /// ID 7: Item stack (raw NBT bytes for now)
+    /// ID 7: Item stack (raw NBT bytes)
     ItemStack(Vec<u8>),
     /// ID 8: Boolean
     Boolean(bool),
@@ -5153,7 +5153,7 @@ fn write_entity_metadata_value(buf: &mut BytesMut, value: &EntityMetadataValue) 
             write_varint(buf, 20);
             write_varint(buf, *v);
         }
-        // Add more as needed - for now just handle common ones
+        // Additional metadata types can be added here as needed
         _ => {
             // Skip unknown types during serialization
         }
@@ -8512,7 +8512,7 @@ fn read_slot_display(buf: &mut Bytes) -> Result<SlotDisplayData> {
         3 => {
             let item_id = read_varint(buf)?;
             let count = read_varint(buf)?;
-            // Read optional components NBT - for now skip
+            // Read optional components NBT (consumed but not parsed)
             let has_nbt = buf.get_u8() != 0;
             let nbt = if has_nbt {
                 let len = read_varint(buf)? as usize;
@@ -8722,7 +8722,7 @@ impl MinecraftPacket for ClientboundUpdateAdvancementsPacket {
                 let title = read_string(buf)?;
                 let description = read_string(buf)?;
                 let icon_item_id = read_varint(buf)?;
-                // Skip icon NBT for now
+                // Icon NBT data (consumed but not parsed)
                 let _has_nbt = buf.get_u8() != 0;
                 // if has_nbt { skip NBT }
                 let frame_type = read_varint(buf)?;

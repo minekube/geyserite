@@ -58,7 +58,7 @@ impl ServerTransferEvent {
     pub fn new_simple(host: String, port: i32) -> Self {
         use uuid::Uuid;
 
-        // Create a dummy connection for now
+        // Create a minimal connection implementation
         struct DummyConnection;
         impl GeyserConnection for DummyConnection {
             fn uuid(&self) -> Uuid {

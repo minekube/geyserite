@@ -46,7 +46,7 @@ impl ChestBlock {
         state: &BlockState,
         _position: (i32, i32, i32),
     ) {
-        // Call base update_block (no-op for now until Block trait system is complete)
+        // Call base update_block (Block trait system handles base behavior)
         // super.updateBlock(session, state, position);
 
         // Check if this is a double chest

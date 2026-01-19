@@ -206,7 +206,7 @@ impl CommandRegistry {
                 .collect();
         }
 
-        // No further suggestions for now
+        // No additional suggestions available
         Vec::new()
     }
 

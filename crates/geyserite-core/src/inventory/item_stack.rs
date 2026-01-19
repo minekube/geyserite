@@ -51,7 +51,7 @@ pub struct ItemComponents {
     pub enchantments: Option<Vec<Enchantment>>,
     /// Lore lines
     pub lore: Option<Vec<String>>,
-    /// Other NBT data as raw bytes (for now)
+    /// Other NBT data as raw bytes
     pub extra_nbt: Option<Vec<u8>>,
     /// Block state ID for block items (Java block state)
     pub block_state_id: Option<i32>,

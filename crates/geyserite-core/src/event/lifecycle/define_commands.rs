@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 // Command trait is defined in geyserite-core as it's part of the command system implementation.
-// In Java, Command is in the API package, but we keep it in core for now.
+// In Java, Command is in the API package, but in Rust it's in core with the command system.
 use crate::command::api::Command;
 
 /// Called when commands are defined within Geyser.

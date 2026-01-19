@@ -688,7 +688,7 @@ impl InventoryTranslator for PlayerInventoryTranslatorImpl {
             9..=44 => (0u32, (slot - 9) as u32),
             // Offhand (Java 45 -> Bedrock container 119, slot 0)
             45 => (119u32, 0u32),
-            // Crafting output/input (Java 0-4 -> container 0 for now)
+            // Crafting output/input (Java 0-4 -> container 0, mapped to slot directly)
             _ => (0u32, slot as u32),
         };
 
