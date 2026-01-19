@@ -1,17 +1,17 @@
 {
-  "generated": "2026-01-19T10:34:40.414Z",
+  "generated": "2026-01-19T10:39:43.182Z",
   "stats": {
     "missingHeaders": 0,
-    "macroCallsTotal": 29,
+    "macroCallsTotal": 28,
     "unimplementedMacros": 18,
-    "todoMacros": 11,
+    "todoMacros": 10,
     "panicMacros": 0,
     "javaTranslators": 151,
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 634,
-    "javaFilesPorted": 634,
-    "javaFilesMissing": 0
+    "javaFilesPorted": 633,
+    "javaFilesMissing": 1
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -158,12 +158,6 @@
       "line": 142,
       "macro": "todo",
       "message": "read_enchantment_components requires nbtx::CompoundTag"
-    },
-    {
-      "file": "crates/geyserite-core/src/inventory/merchant_container.rs",
-      "line": 138,
-      "macro": "todo",
-      "message": "Blocked on proper VillagerTrade from geyserite-protocol-java"
     },
     {
       "file": "crates/geyserite-core/src/registry/loader/potion_mix_registry_loader.rs",
@@ -1250,6 +1244,13 @@
     }
   ],
   "javaFileCoverage": [
+    {
+      "javaFile": "MerchantContainer",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/MerchantContainer.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
     {
       "javaFile": "AbstractArrowEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/AbstractArrowEntity.java",
@@ -4118,13 +4119,6 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/MathUtils.java",
       "rustFile": "math",
       "rustPath": "crates/geyserite-core/src/util/math.rs",
-      "ported": true
-    },
-    {
-      "javaFile": "MerchantContainer",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/MerchantContainer.java",
-      "rustFile": "merchant_container",
-      "rustPath": "crates/geyserite-core/src/inventory/merchant_container.rs",
       "ported": true
     },
     {

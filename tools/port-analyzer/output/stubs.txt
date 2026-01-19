@@ -1,26 +1,26 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-19T10:34:40.418Z
+Generated: 2026-01-19T10:39:43.185Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     372
+Total stub functions:     370
   - Empty bodies:         0
-  - Default returns:      344
-  - panic!/todo!:         28
+  - Default returns:      343
+  - panic!/todo!:         27
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:                50
-  🟡 Medium:              50
+  🔴 High:                49
+  🟡 Medium:              49
   🟢 Low:                 272
 
 ================================================================================
-🔴 HIGH SEVERITY (50 stubs)
+🔴 HIGH SEVERITY (49 stubs)
 ================================================================================
 
 📁 crates/bedrock/addon/src/behavior/mod.rs
@@ -43,9 +43,6 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/geyser_logger.rs
    L 194 fn player_uuid() → RETURNS None
-
-📁 crates/geyserite-core/src/inventory/merchant_container.rs
-   L 137 fn result() → PANIC/TODO
 
 📁 crates/geyserite-core/src/item/enchantment/enchantment.rs
    L  53 fn read() → PANIC/TODO
@@ -118,7 +115,7 @@ BY SEVERITY:
    L8834 fn serialize() → PANIC/TODO
 
 ================================================================================
-🟡 MEDIUM SEVERITY (50 stubs)
+🟡 MEDIUM SEVERITY (49 stubs)
 ================================================================================
 
 📁 crates/bedrock/nbtx/src/de.rs
@@ -194,9 +191,6 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/geyser_impl.rs
    L 176 fn is_debug() → RETURNS false
-
-📁 crates/geyserite-core/src/inventory/merchant_container.rs
-   L 141 fn xp() → RETURNS 0
 
 📁 crates/geyserite-core/src/inventory/player_inventory.rs
    L 190 fn should_confirm_container_close() → RETURNS false

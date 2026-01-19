@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-19T10:34:40.412Z",
+  "generated": "2026-01-19T10:39:43.179Z",
   "stats": {
-    "total": 928,
-    "todos": 204,
+    "total": 918,
+    "todos": 203,
     "skips": 26,
-    "placeholders": 188,
+    "placeholders": 182,
     "incomplete": 3,
-    "underscoreArgs": 507,
-    "highSeverity": 228,
-    "mediumSeverity": 698,
+    "underscoreArgs": 504,
+    "highSeverity": 227,
+    "mediumSeverity": 689,
     "lowSeverity": 2
   },
   "items": [
@@ -5851,86 +5851,6 @@
       "content": "Next state ID (used for click plan hack)",
       "category": "todo",
       "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/inventory/merchant_container.rs",
-      "line": 111,
-      "type": "line",
-      "content": "TODO: Implement metadata update",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/inventory/merchant_container.rs",
-      "line": 130,
-      "type": "doc",
-      "content": "Placeholder for Entity",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/inventory/merchant_container.rs",
-      "line": 133,
-      "type": "doc",
-      "content": "Placeholder for VillagerTrade",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/inventory/merchant_container.rs",
-      "line": 146,
-      "type": "doc",
-      "content": "Placeholder for Item",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/inventory/merchant_container.rs",
-      "line": 149,
-      "type": "doc",
-      "content": "Placeholder for ClientboundMerchantOffersPacket",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/inventory/merchant_container.rs",
-      "line": 152,
-      "type": "doc",
-      "content": "Placeholder for ContainerType",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/inventory/merchant_container.rs",
-      "line": 155,
-      "type": "doc",
-      "content": "Placeholder for Container",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/inventory/merchant_container.rs",
-      "line": 169,
-      "type": "line",
-      "content": "Unused parameter _slot in function set_item - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/inventory/merchant_container.rs",
-      "line": 169,
-      "type": "line",
-      "content": "Unused parameter _item in function set_item - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/inventory/merchant_container.rs",
-      "line": 169,
-      "type": "line",
-      "content": "Unused parameter _session in function set_item - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/registry/provider/provider_supplier.rs",

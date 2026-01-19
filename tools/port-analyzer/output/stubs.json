@@ -1,13 +1,13 @@
 {
-  "generated": "2026-01-19T10:34:40.419Z",
+  "generated": "2026-01-19T10:39:43.187Z",
   "stats": {
-    "total": 372,
+    "total": 370,
     "emptyBodies": 0,
-    "defaultReturns": 344,
-    "panicUnimplemented": 28,
+    "defaultReturns": 343,
+    "panicUnimplemented": 27,
     "singleLineTrivial": 0,
-    "highSeverity": 50,
-    "mediumSeverity": 50,
+    "highSeverity": 49,
+    "mediumSeverity": 49,
     "lowSeverity": 272
   },
   "stubs": [
@@ -2934,24 +2934,6 @@
       "signature": "fn is_shaped(&self) -> bool",
       "stubType": "default_return",
       "returnExpr": "false",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/inventory/merchant_container.rs",
-      "line": 137,
-      "name": "result",
-      "signature": "pub fn result(&self) -> &Item",
-      "stubType": "panic_unimplemented",
-      "returnExpr": "todo!(\"Blocked on proper VillagerTrade from geyserite-protocol-java\")",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/inventory/merchant_container.rs",
-      "line": 141,
-      "name": "xp",
-      "signature": "pub fn xp(&self) -> i32",
-      "stubType": "default_return",
-      "returnExpr": "0",
       "severity": "medium"
     },
     {

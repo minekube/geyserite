@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-19T10:34:40.409Z
+Generated: 2026-01-19T10:39:43.176Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     928
-  - TODOs/FIXMEs:     204
+Total actionable:     918
+  - TODOs/FIXMEs:     203
   - Skips:            26
-  - Placeholders:     188
+  - Placeholders:     182
   - Incomplete:       3
-  - Unused args (_):  507
+  - Unused args (_):  504
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            228
-  🟡 Medium:          698
+  🔴 High:            227
+  🟡 Medium:          689
   🟢 Low:             2
 
 ================================================================================
-🔴 HIGH SEVERITY (228 items)
+🔴 HIGH SEVERITY (227 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -255,9 +255,6 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/inventory/inventory.rs
    L 122 [TODO      ] Next state ID (used for click plan hack)
-
-📁 crates/geyserite-core/src/inventory/merchant_container.rs
-   L 111 [TODO      ] TODO: Implement metadata update
 
 📁 crates/geyserite-core/src/item/enchantment/enchantment.rs
    L   6 [TODO      ] TODO: Port BedrockEnchantment from inventory/item/bedrock_enchantment
@@ -555,7 +552,7 @@ all_potion_mixes
    L  65 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (698 items)
+🟡 MEDIUM SEVERITY (689 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -1121,17 +1118,6 @@ all_potion_mixes
    L  26 [PLACEHOLDER] Item components/NBT data (placeholder - will be expanded)
    L  32 [PLACEHOLDER] Placeholder for item components/NBT data
    L 394 [PLACEHOLDER] For now, this uses the Java ID directly as a placeholder.
-
-📁 crates/geyserite-core/src/inventory/merchant_container.rs
-   L 130 [PLACEHOLDER] Placeholder for Entity
-   L 133 [PLACEHOLDER] Placeholder for VillagerTrade
-   L 146 [PLACEHOLDER] Placeholder for Item
-   L 149 [PLACEHOLDER] Placeholder for ClientboundMerchantOffersPacket
-   L 152 [PLACEHOLDER] Placeholder for ContainerType
-   L 155 [PLACEHOLDER] Placeholder for Container
-   L 169 [UNUSED_ARG] Unused parameter _slot in function set_item - may indicate missing port
-   L 169 [UNUSED_ARG] Unused parameter _item in function set_item - may indicate missing port
-   L 169 [UNUSED_ARG] Unused parameter _session in function set_item - may indicate missing port
 
 📁 crates/geyserite-core/src/item/enchantment/enchantment.rs
    L  42 [PLACEHOLDER] Stub until BedrockEnchantment is ported
