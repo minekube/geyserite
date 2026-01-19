@@ -182,19 +182,26 @@ impl GeyserServer {
 
     /// Handle a query/ping request and return the MOTD data
     ///
-    /// Based on GeyserServer.onQuery() in Java
+    /// Based on GeyserServer.onQuery() in Java.
+    ///
+    /// # Note
+    /// In the Rust implementation, rak-rs handles RakNet ping responses internally.
+    /// The MOTD, protocol version, and player counts are configured when creating
+    /// the Listener via `Listener::new_raknet()`. This method exists for structural
+    /// compatibility with the Java port reference but is not called in practice.
+    /// To update MOTD or player counts dynamically, use `Listener::set_motd()` or
+    /// similar methods on the rak-rs Listener.
     pub fn on_query<C, A>(&self, _channel: C, _address: A) -> String {
-        // TODO: Implement proper query response with MOTD, player count, etc.
-        // For now, return a basic MOTD
+        // Return format matching RakNet unconnected pong data
         format!(
             "MCPE;{};{};{};{};{};{};{};Survival",
-            "Geyser",          // MOTD 1
-            486,               // Protocol version
-            "1.20.0",          // Version name
-            0,                 // Online players
-            100,               // Max players
-            1,                 // Server unique ID
-            "Geyser"           // MOTD 2
+            self.config.bedrock.motd1,
+            DEFAULT_BEDROCK_PROTOCOL,
+            DEFAULT_BEDROCK_VERSION,
+            0,                              // Online players (not tracked here)
+            self.config.motd.max_players,
+            1,                              // Server unique ID
+            self.config.bedrock.motd2
         )
     }
 

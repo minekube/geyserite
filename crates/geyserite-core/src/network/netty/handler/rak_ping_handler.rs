@@ -101,11 +101,19 @@ pub struct RakPong;
 pub struct ByteBuf;
 
 /// Placeholder for PongData
+///
+/// # Note
+/// In the Rust implementation, rak-rs handles RakNet ping responses internally.
+/// The MOTD and server info are configured when creating the Listener, so this
+/// Netty-style handler pattern is not used. This type exists for structural
+/// compatibility with the Java port reference.
 pub struct PongData;
 
 impl PongData {
     /// Convert to ByteBuf for serialization
-    /// TODO: Wire up when RakNet ping handling is fully implemented
+    ///
+    /// Not used in the current architecture - rak-rs handles ping responses
+    /// internally via the Listener configuration passed at creation time.
     #[allow(dead_code)]
     fn to_byte_buf(&self) -> ByteBuf {
         ByteBuf

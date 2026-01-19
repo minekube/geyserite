@@ -1,11 +1,11 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-19T17:32:12.605Z
+Generated: 2026-01-19T17:51:04.264Z
 
 SUMMARY:
 ----------------------------------------
-Files missing headers:    0
+Files missing headers:    1
 Unimplemented macros:     22
   - unimplemented!():     19
   - todo!():              3
@@ -20,6 +20,15 @@ Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    634
   - With Rust port ref:   634 (100%)
   - No Rust port found:   0
+
+================================================================================
+📋 FILES MISSING "Ported from:" HEADERS (1)
+================================================================================
+
+Per CLAUDE.md, every ported file should have a header like:
+  //! Ported from: org/geysermc/geyser/path/to/File.java
+
+  ❌ crates/geyserite-core/src/extension/event/extension_event_subscriber.rs
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (22)
@@ -55,15 +64,15 @@ Code-level markers indicating incomplete implementation:
    L  29 todo          Blocked on Registries::items().entries() - need version-specific ItemMappings iteration
 
 📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
-   L7885 unimplemented MerchantOffers serialize not needed for client
-   L7995 unimplemented ShowDialogGame serialize not needed for client
-   L8148 unimplemented RegistryData serialize not needed for client
-   L8269 unimplemented ServerLinks serialize not needed for client
-   L8328 unimplemented ShowDialogConfiguration serialize not needed for client
-   L8458 unimplemented RecipeBookAdd serialize not needed for client
-   L8610 unimplemented RecipeBookRemove serialize not needed for client
-   L8691 unimplemented UpdateAdvancements serialize not needed for client
-   L8832 unimplemented UpdateRecipes serialize not needed for client
+   L7888 unimplemented MerchantOffers serialize not needed for client
+   L7998 unimplemented ShowDialogGame serialize not needed for client
+   L8151 unimplemented RegistryData serialize not needed for client
+   L8272 unimplemented ServerLinks serialize not needed for client
+   L8331 unimplemented ShowDialogConfiguration serialize not needed for client
+   L8461 unimplemented RecipeBookAdd serialize not needed for client
+   L8613 unimplemented RecipeBookRemove serialize not needed for client
+   L8694 unimplemented UpdateAdvancements serialize not needed for client
+   L8835 unimplemented UpdateRecipes serialize not needed for client
 
 ================================================================================
 📊 TRANSLATOR PORTING STATUS

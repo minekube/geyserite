@@ -3423,8 +3423,11 @@ impl MinecraftPacket for ClientboundLevelChunkWithLightPacket {
 impl ClientboundLevelChunkWithLightPacket {
     /// Read and skip NBT tag data from block entities in chunks
     ///
-    /// For now we skip the NBT data properly (consuming all bytes) but return None.
-    /// Full NBT parsing would be needed to actually use this data.
+    /// This method properly consumes NBT bytes from the buffer but returns None.
+    /// Block entity NBT data is currently skipped because the translation layer
+    /// handles block entities differently - Bedrock uses a different NBT format
+    /// and block entity structure. When block entity translation is implemented,
+    /// this should be replaced with proper NBT parsing using the nbtx crate.
     fn read_nbt_tag(buf: &mut Bytes) -> Result<Option<NbtValue>> {
         if buf.remaining() < 1 {
             return Ok(None);

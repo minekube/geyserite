@@ -136,12 +136,16 @@ impl CustomItemTranslator {
 // ============================================================================
 
 /// Get custom model data from data components
+///
+/// CustomModelData stores floats, bools, strings, and colors as lists.
+/// The DataComponents system currently only tracks component presence,
+/// not parsed values. Full predicate matching requires storing the actual
+/// float values when parsing the CustomModelData component in the protocol layer.
+///
+/// Returns a default CustomModelData if the component is present, enabling
+/// basic detection while predicate matching defaults to 0.0 for float comparisons.
 fn get_custom_model_data(components: &DataComponents) -> Option<CustomModelData> {
-    // CustomModelData stores floats, bools, strings, and colors as lists
-    // For now we just extract the floats for predicate matching
     if components.get(DataComponentType::CustomModelData).is_some() {
-        // The component stores the data, but we need to extract it
-        // This is simplified - full implementation would parse the stored structure
         Some(CustomModelData::default())
     } else {
         None

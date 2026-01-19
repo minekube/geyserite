@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use geyserite_api::util::PlatformType;
 
+use crate::network::protocol;
 use crate::session::GeyserSession;
 use crate::text::geyser_locale::GeyserLocale;
 use crate::text::MinecraftLocale;
@@ -201,10 +202,12 @@ impl SessionDisconnectListener {
                 "geyser.network.remote.outdated.server"
             };
 
-            // Get the supported Java version
-            // For now, use a static version string. In a full implementation,
-            // this would come from GameProtocol::java_versions()
-            let java_version = "1.21.4".to_string();
+            // Get the supported Java version from GameProtocol
+            let java_version = protocol::java_versions()
+                .first()
+                .copied()
+                .unwrap_or("1.21.4")
+                .to_string();
 
             let outdated_msg = GeyserLocale::get_player_locale_string(outdated_type, &locale, &[&java_version]);
             let original_msg = GeyserLocale::get_player_locale_string(

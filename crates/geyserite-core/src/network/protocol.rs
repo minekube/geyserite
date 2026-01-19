@@ -62,6 +62,43 @@ pub fn version_string(protocol: i32) -> Option<&'static str> {
     get_protocol(protocol).map(|p| p.minecraft_version)
 }
 
+// Java Edition protocol support
+// Based on MCProtocolLib version used by Geyser
+
+/// Supported Java Edition protocol version
+pub const JAVA_PROTOCOL_VERSION: i32 = 769;
+
+/// Supported Java Edition Minecraft version string
+pub const JAVA_MINECRAFT_VERSION: &str = "1.21.4";
+
+/// Get the supported Java Edition version strings
+///
+/// Based on GameProtocol.getJavaVersions() in Java Geyser
+pub fn java_versions() -> Vec<&'static str> {
+    vec![JAVA_MINECRAFT_VERSION]
+}
+
+/// Get the supported Java Edition protocol version
+///
+/// Based on GameProtocol.getJavaProtocolVersion() in Java
+pub fn java_protocol_version() -> i32 {
+    JAVA_PROTOCOL_VERSION
+}
+
+/// Get the supported Java Edition Minecraft version
+///
+/// Based on GameProtocol.getJavaMinecraftVersion() in Java
+pub fn java_minecraft_version() -> &'static str {
+    JAVA_MINECRAFT_VERSION
+}
+
+/// Get a string of all supported Java versions
+///
+/// Based on GameProtocol.getAllSupportedJavaVersions() in Java
+pub fn all_supported_java_versions() -> String {
+    java_versions().join(", ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -84,5 +121,17 @@ mod tests {
         let versions = all_supported_versions();
         assert!(versions.contains("1.21.60"));
         assert!(versions.contains("1.20.70"));
+    }
+
+    #[test]
+    fn test_java_versions() {
+        let versions = java_versions();
+        assert!(!versions.is_empty());
+        assert_eq!(versions[0], "1.21.4");
+    }
+
+    #[test]
+    fn test_java_protocol_version() {
+        assert_eq!(java_protocol_version(), 769);
     }
 }

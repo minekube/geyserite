@@ -102,6 +102,7 @@ impl PacketTranslator<ContainerClosePacket> for BedrockContainerCloseTranslator 
 
                 if session.pending_or_current_bedrock_inventory_id() == holder_bedrock_id {
                     // Virtual inventory was rejected, try to reopen
+                    // Bedrock may reject inventories opened too quickly (1.21.70+)
                     let attempts = session.get_container_open_attempts();
                     if attempts < 7 {
                         session.increment_container_open_attempts();
@@ -109,7 +110,7 @@ impl PacketTranslator<ContainerClosePacket> for BedrockContainerCloseTranslator 
                             "Virtual inventory rejected, scheduling retry (attempt {})",
                             attempts + 1
                         );
-                        // Schedule retry using NetworkStackLatency hack
+                        // Schedule retry after a short delay to allow client to stabilize
                         session.schedule_virtual_inventory_retry();
                         return;
                     } else {

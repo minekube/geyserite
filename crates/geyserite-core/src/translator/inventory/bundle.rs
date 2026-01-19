@@ -26,9 +26,12 @@ pub fn is_bundle_item(stack: &GeyserItemStack) -> bool {
 /// Returns Some(response) if the action was handled as a bundle action,
 /// None to continue with normal transaction handling.
 ///
-/// TODO: Implement bundle handling using ClickPlan.
-/// Bundle operations require special handling because they involve
-/// the dynamic container slot system which differs from regular inventory slots.
+/// Bundle operations use Bedrock's dynamic container slot system (DynamicContainer)
+/// which differs from regular inventory slots. This requires translating between
+/// Bedrock's bundle slot indices and Java's bundle inventory system using ClickPlan.
+///
+/// Currently rejects bundle operations as unsupported to prevent inventory desync.
+/// Full implementation requires ClickPlan integration with bundle slot translation.
 pub fn handle_bundle_request(
     _session: &GeyserSession,
     request_id: i32,

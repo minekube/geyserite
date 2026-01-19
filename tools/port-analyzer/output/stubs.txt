@@ -1,26 +1,26 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-19T17:32:12.610Z
+Generated: 2026-01-19T17:51:04.270Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     384
+Total stub functions:     383
   - Empty bodies:         13
-  - Default returns:      352
+  - Default returns:      351
   - panic!/todo!:         19
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:                43
+  🔴 High:                42
   🟡 Medium:              51
   🟢 Low:                 290
 
 ================================================================================
-🔴 HIGH SEVERITY (43 stubs)
+🔴 HIGH SEVERITY (42 stubs)
 ================================================================================
 
 📁 crates/bedrock/addon/src/behavior/mod.rs
@@ -86,9 +86,6 @@ BY SEVERITY:
    L 220 fn update_allocator() → EMPTY
    L 236 fn initialize_haproxy_support() → EMPTY
 
-📁 crates/geyserite-core/src/pack/option/geyser_url_fallback_option.rs
-   L  21 fn validate() → RETURNS Ok(())
-
 📁 crates/geyserite-core/src/registry/loader/registry_loaders.rs
    L  58 fn load() → RETURNS None
 
@@ -96,7 +93,7 @@ BY SEVERITY:
    L  28 fn load() → RETURNS Vec::new()
 
 📁 crates/geyserite-core/src/session/session.rs
-   L6411 fn xuid() → RETURNS None
+   L6432 fn xuid() → RETURNS None
 
 📁 crates/geyserite-core/src/text/legacy_hover.rs
    L  81 fn serialize_show_item() → RETURNS String::new()
@@ -679,13 +676,13 @@ BY SEVERITY:
    L 555 fn is_tickable() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/minecart_entities.rs
-   L 272 fn is_tickable() → RETURNS true
-   L 407 fn is_tickable() → RETURNS true
-   L 476 fn is_tickable() → RETURNS true
-   L 519 fn is_tickable() → RETURNS true
-   L 562 fn is_tickable() → RETURNS true
-   L 605 fn is_tickable() → RETURNS true
-   L 648 fn is_tickable() → RETURNS true
+   L 276 fn is_tickable() → RETURNS true
+   L 411 fn is_tickable() → RETURNS true
+   L 480 fn is_tickable() → RETURNS true
+   L 523 fn is_tickable() → RETURNS true
+   L 566 fn is_tickable() → RETURNS true
+   L 609 fn is_tickable() → RETURNS true
+   L 652 fn is_tickable() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/misc_animals.rs
    L 372 fn can_walk_on_lava() → RETURNS true
@@ -792,10 +789,10 @@ BY SEVERITY:
    L 225 fn equals() → RETURNS true
 
 📁 crates/geyserite-core/src/pack/url/geyser_url_pack_codec.rs
-   L 157 fn is_url_codec() → RETURNS true
+   L 165 fn is_url_codec() → RETURNS true
 
 📁 crates/geyserite-core/src/session/session.rs
-   L6219 fn emotes_enabled() → RETURNS true
+   L6240 fn emotes_enabled() → RETURNS true
 
 📁 crates/geyserite-core/src/translator/inventory/base.rs
    L 138 fn prepare_inventory() → RETURNS true
@@ -812,15 +809,15 @@ BY SEVERITY:
    L  73 fn size() → RETURNS 1
 
 📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
-   L7883 fn serialize() → PANIC/TODO
-   L7994 fn serialize() → PANIC/TODO
-   L8147 fn serialize() → PANIC/TODO
-   L8268 fn serialize() → PANIC/TODO
-   L8327 fn serialize() → PANIC/TODO
-   L8457 fn serialize() → PANIC/TODO
-   L8609 fn serialize() → PANIC/TODO
-   L8690 fn serialize() → PANIC/TODO
-   L8831 fn serialize() → PANIC/TODO
+   L7886 fn serialize() → PANIC/TODO
+   L7997 fn serialize() → PANIC/TODO
+   L8150 fn serialize() → PANIC/TODO
+   L8271 fn serialize() → PANIC/TODO
+   L8330 fn serialize() → PANIC/TODO
+   L8460 fn serialize() → PANIC/TODO
+   L8612 fn serialize() → PANIC/TODO
+   L8693 fn serialize() → PANIC/TODO
+   L8834 fn serialize() → PANIC/TODO
 
 📁 crates/geyserite-protocol-java/src/registry.rs
    L  30 fn should_run_on_game_thread() → RETURNS true

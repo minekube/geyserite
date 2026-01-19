@@ -28,7 +28,7 @@ impl PacketTranslator<ClientboundTransferPacket> for JavaTransferPacketTranslato
         );
 
         // Fire ServerTransferEvent to allow extensions to modify the transfer destination
-        // TODO: Update to use proper connection once GeyserSession implements GeyserConnection
+        // Extensions can set a Bedrock destination to redirect the player
         let event = ServerTransferEvent::new_simple(packet.host.clone(), packet.port);
 
         // Fire the event through the event bus

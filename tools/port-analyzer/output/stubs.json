@@ -1,12 +1,12 @@
 {
-  "generated": "2026-01-19T17:32:12.612Z",
+  "generated": "2026-01-19T17:51:04.271Z",
   "stats": {
-    "total": 384,
+    "total": 383,
     "emptyBodies": 13,
-    "defaultReturns": 352,
+    "defaultReturns": 351,
     "panicUnimplemented": 19,
     "singleLineTrivial": 0,
-    "highSeverity": 43,
+    "highSeverity": 42,
     "mediumSeverity": 51,
     "lowSeverity": 290
   },
@@ -49,7 +49,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 7883,
+      "line": 7886,
       "name": "serialize",
       "signature": "fn serialize(&self, _buf: &mut BytesMut)",
       "stubType": "panic_unimplemented",
@@ -58,7 +58,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 7994,
+      "line": 7997,
       "name": "serialize",
       "signature": "fn serialize(&self, _buf: &mut BytesMut)",
       "stubType": "panic_unimplemented",
@@ -67,7 +67,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8147,
+      "line": 8150,
       "name": "serialize",
       "signature": "fn serialize(&self, _buf: &mut BytesMut)",
       "stubType": "panic_unimplemented",
@@ -76,7 +76,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8268,
+      "line": 8271,
       "name": "serialize",
       "signature": "fn serialize(&self, _buf: &mut BytesMut)",
       "stubType": "panic_unimplemented",
@@ -85,7 +85,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8327,
+      "line": 8330,
       "name": "serialize",
       "signature": "fn serialize(&self, _buf: &mut BytesMut)",
       "stubType": "panic_unimplemented",
@@ -94,7 +94,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8457,
+      "line": 8460,
       "name": "serialize",
       "signature": "fn serialize(&self, _buf: &mut BytesMut)",
       "stubType": "panic_unimplemented",
@@ -103,7 +103,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8609,
+      "line": 8612,
       "name": "serialize",
       "signature": "fn serialize(&self, _buf: &mut BytesMut)",
       "stubType": "panic_unimplemented",
@@ -112,7 +112,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8690,
+      "line": 8693,
       "name": "serialize",
       "signature": "fn serialize(&self, _buf: &mut BytesMut)",
       "stubType": "panic_unimplemented",
@@ -121,7 +121,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8831,
+      "line": 8834,
       "name": "serialize",
       "signature": "fn serialize(&self, _buf: &mut BytesMut)",
       "stubType": "panic_unimplemented",
@@ -2398,7 +2398,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/minecart_entities.rs",
-      "line": 272,
+      "line": 276,
       "name": "is_tickable",
       "signature": "fn is_tickable(&self) -> bool",
       "stubType": "default_return",
@@ -2407,7 +2407,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/minecart_entities.rs",
-      "line": 407,
+      "line": 411,
       "name": "is_tickable",
       "signature": "fn is_tickable(&self) -> bool",
       "stubType": "default_return",
@@ -2416,7 +2416,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/minecart_entities.rs",
-      "line": 476,
+      "line": 480,
       "name": "is_tickable",
       "signature": "fn is_tickable(&self) -> bool",
       "stubType": "default_return",
@@ -2425,7 +2425,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/minecart_entities.rs",
-      "line": 519,
+      "line": 523,
       "name": "is_tickable",
       "signature": "fn is_tickable(&self) -> bool",
       "stubType": "default_return",
@@ -2434,7 +2434,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/minecart_entities.rs",
-      "line": 562,
+      "line": 566,
       "name": "is_tickable",
       "signature": "fn is_tickable(&self) -> bool",
       "stubType": "default_return",
@@ -2443,7 +2443,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/minecart_entities.rs",
-      "line": 605,
+      "line": 609,
       "name": "is_tickable",
       "signature": "fn is_tickable(&self) -> bool",
       "stubType": "default_return",
@@ -2452,7 +2452,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/minecart_entities.rs",
-      "line": 648,
+      "line": 652,
       "name": "is_tickable",
       "signature": "fn is_tickable(&self) -> bool",
       "stubType": "default_return",
@@ -2748,17 +2748,8 @@
       "severity": "high"
     },
     {
-      "file": "crates/geyserite-core/src/pack/option/geyser_url_fallback_option.rs",
-      "line": 21,
-      "name": "validate",
-      "signature": "pub fn validate(&self) -> Result<(), String>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
-    },
-    {
       "file": "crates/geyserite-core/src/pack/url/geyser_url_pack_codec.rs",
-      "line": 157,
+      "line": 165,
       "name": "is_url_codec",
       "signature": "fn is_url_codec(&self) -> bool",
       "stubType": "default_return",
@@ -3451,7 +3442,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 6219,
+      "line": 6240,
       "name": "emotes_enabled",
       "signature": "pub fn emotes_enabled(&self) -> bool",
       "stubType": "default_return",
@@ -3460,7 +3451,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 6411,
+      "line": 6432,
       "name": "xuid",
       "signature": "fn xuid(&self) -> Option<&str>",
       "stubType": "default_return",

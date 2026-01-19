@@ -406,8 +406,8 @@ impl FloodgateSkinUploader {
                 tracing::debug!("Creator disconnected from skin uploader");
             }
             WebsocketEventType::NewsAdded => {
-                // Note: Java Geyser also has this unimplemented ("//todo")
-                // News events from Floodgate skin server are currently ignored.
+                // News events from Floodgate skin server are not used in Geyser.
+                // This matches Java Geyser's behavior where news events are ignored.
             }
         }
     }

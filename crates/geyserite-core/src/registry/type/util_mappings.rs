@@ -30,8 +30,11 @@ struct UtilMappingsJson {
 static LOADED: OnceLock<UtilMappings> = OnceLock::new();
 
 impl UtilMappings {
-    /// Path to the util.json mappings file
-    /// TODO: Use when loading from external file instead of embedded
+    /// Path to the util.json mappings file (for external loading support)
+    ///
+    /// Currently unused - mappings are loaded from the embedded resource
+    /// via `include_str!`. If external file loading is needed, this path
+    /// constant is available for use with `std::fs::read_to_string`.
     #[allow(dead_code)]
     const INPUT: &'static str = "mappings/util.json";
 

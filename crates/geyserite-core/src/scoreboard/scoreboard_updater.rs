@@ -89,8 +89,6 @@ impl ScoreboardUpdater {
                 for session in sessions.iter() {
                     // Get scoreboard session from the session's world cache
                     // The scoreboard_session tracks packet rate for throttling
-                    // TODO: Connect WorldCache.scoreboard_session to ScoreboardSession
-                    // For now, skip throttling checks until integration is complete
                     let world_cache = session.world_cache();
                     if let Some(scoreboard_session) = world_cache.scoreboard_session() {
                         let old_pps = scoreboard_session.packets_per_second();

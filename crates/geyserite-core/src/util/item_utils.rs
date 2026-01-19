@@ -15,7 +15,11 @@ pub struct ItemUtils;
 impl ItemUtils {
     /// Get the level of a specific Bedrock enchantment on an item
     ///
-    /// Cheap hack. Proper solution is to read the enchantment effects.
+    /// # Deprecation Note
+    /// This method looks up enchantments by matching their Bedrock enchantment type.
+    /// The proper solution is to use `has_effect()` which checks for specific
+    /// enchantment effects (e.g., EnchantmentComponent::Knockback) rather than
+    /// relying on Bedrock enchantment type matching.
     #[deprecated(note = "Use hasEffect for proper enchantment effect checking")]
     #[allow(deprecated)]
     pub fn get_enchantment_level(

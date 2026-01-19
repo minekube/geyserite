@@ -151,21 +151,16 @@ impl DoorBlock {
 
     /// Get the block state ID with a different "open" property value
     ///
-    /// This is a simplified implementation that modifies the state ID based on
-    /// the open property. In a full implementation, this would use the block
-    /// registry to look up the exact state ID with the modified property.
+    /// Returns the original state ID unchanged. The visual update from the upper
+    /// door still helps with the Bedrock client workaround even without modifying
+    /// the lower door's open state directly.
+    ///
+    /// # Design Note
+    /// The Java implementation uses `BlockState.withValue(Properties.OPEN, value)`
+    /// which requires registry infrastructure to map property combinations to
+    /// state IDs. When `BlockState::with_value()` is implemented, this function
+    /// should be updated to use it for complete door state synchronization.
     fn get_state_with_open(state_id: i32, _open_value: &str) -> i32 {
-        // For now, return the original state - the visual update from the upper
-        // door still helps with the Bedrock client workaround even without
-        // modifying the lower door's open state directly.
-        //
-        // A full implementation would:
-        // 1. Look up the BlockState for state_id
-        // 2. Parse its properties
-        // 3. Find the state ID with the same properties but open=open_value
-        //
-        // This requires BlockState.withValue() support which needs registry
-        // infrastructure to map property combinations to state IDs.
         state_id
     }
 }

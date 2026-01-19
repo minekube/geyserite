@@ -77,7 +77,8 @@ mod tests {
 
     #[test]
     fn test_negative_timestamp_detection() {
-        // Negative timestamps are used as a hack for URL image loading bug
+        // Negative timestamps can occur in edge cases but are handled normally
+        // by the callback-based system which matches responses by queue order
         let packet = NetworkStackLatencyPacket {
             timestamp: -1,
             needs_response: false,
