@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-19T10:54:07.916Z
+Generated: 2026-01-19T10:56:23.986Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
@@ -131,7 +131,7 @@ BY SEVERITY:
    L  55 [TODO      ] TODO: Implement GeyserSession::has_form_open()
 
 📁 crates/geyserite-core/src/command/defaults/reload_command.rs
-   L  54 [TODO      ] FIXME: Without this wait, players don't get kicked - same issue on shutdown
+   L  53 [TODO      ] FIXME: Without this wait, players don't get kicked - same issue on shutdown
    L  87 [TODO      ] TODO: Create a mock Geyser instance for testing
 
 📁 crates/geyserite-core/src/command/defaults/stop.rs

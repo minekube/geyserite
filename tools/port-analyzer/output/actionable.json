@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-19T10:54:07.919Z",
+  "generated": "2026-01-19T10:56:23.989Z",
   "stats": {
     "total": 919,
     "todos": 209,
@@ -6406,7 +6406,7 @@
     },
     {
       "file": "crates/geyserite-core/src/command/defaults/reload_command.rs",
-      "line": 54,
+      "line": 53,
       "type": "line",
       "content": "FIXME: Without this wait, players don't get kicked - same issue on shutdown",
       "category": "todo",
