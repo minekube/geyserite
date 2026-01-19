@@ -14,7 +14,9 @@ use geyserite_protocol_java::packets::clientbound::JavaSetBorderWarningDelayPack
 pub struct JavaSetBorderWarningDelayTranslator;
 
 impl PacketTranslator<JavaSetBorderWarningDelayPacket> for JavaSetBorderWarningDelayTranslator {
-    fn translate(&self, _session: &mut GeyserSession, _packet: &JavaSetBorderWarningDelayPacket) {
-        // Empty implementation as in Java
+    fn translate(&self, session: &mut GeyserSession, packet: &JavaSetBorderWarningDelayPacket) {
+        let world_border = session.world_border();
+        world_border.set_warning_delay(packet.warning_delay);
+        world_border.update();
     }
 }

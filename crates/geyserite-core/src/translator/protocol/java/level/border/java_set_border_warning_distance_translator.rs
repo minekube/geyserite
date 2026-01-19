@@ -14,7 +14,9 @@ use geyserite_protocol_java::packets::clientbound::JavaSetBorderWarningDistanceP
 pub struct JavaSetBorderWarningDistanceTranslator;
 
 impl PacketTranslator<JavaSetBorderWarningDistancePacket> for JavaSetBorderWarningDistanceTranslator {
-    fn translate(&self, _session: &mut GeyserSession, _packet: &JavaSetBorderWarningDistancePacket) {
-        // Empty implementation as in Java
+    fn translate(&self, session: &mut GeyserSession, packet: &JavaSetBorderWarningDistancePacket) {
+        let world_border = session.world_border();
+        world_border.set_warning_blocks(packet.warning_blocks);
+        world_border.update();
     }
 }
