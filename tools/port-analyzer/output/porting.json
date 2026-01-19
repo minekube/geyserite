@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-19T11:20:06.459Z",
+  "generated": "2026-01-19T11:22:33.265Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 28,
@@ -10,8 +10,8 @@
     "portedTranslators": 151,
     "missingTranslators": 0,
     "javaFilesTotal": 634,
-    "javaFilesPorted": 633,
-    "javaFilesMissing": 1
+    "javaFilesPorted": 634,
+    "javaFilesMissing": 0
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1244,13 +1244,6 @@
     }
   ],
   "javaFileCoverage": [
-    {
-      "javaFile": "MerchantContainer",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/MerchantContainer.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
     {
       "javaFile": "AbstractArrowEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/AbstractArrowEntity.java",
@@ -4119,6 +4112,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/MathUtils.java",
       "rustFile": "math",
       "rustPath": "crates/geyserite-core/src/util/math.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "MerchantContainer",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/MerchantContainer.java",
+      "rustFile": "container",
+      "rustPath": "crates/geyserite-core/src/inventory/container.rs",
       "ported": true
     },
     {

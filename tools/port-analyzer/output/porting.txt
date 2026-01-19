@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-19T11:20:06.458Z
+Generated: 2026-01-19T11:22:33.265Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    634
-  - With Rust port ref:   633 (100%)
-  - No Rust port found:   1
+  - With Rust port ref:   634 (100%)
+  - No Rust port found:   0
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (28)
@@ -245,12 +245,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (1):
-----------------------------------------
-  📁 core/src/main/java/org/geysermc/geyser/inventory/
-     - MerchantContainer.java
-
-✅ JAVA FILES WITH RUST PORT REFERENCE (633):
+✅ JAVA FILES WITH RUST PORT REFERENCE (634):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/entity/arrow.rs
   AbstractFishEntity.java → crates/geyserite-core/src/entity/water.rs
@@ -662,6 +657,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   MappingsReader_v1.java → crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs
   MaterialInstance.java → crates/geyserite-api/src/block/custom/component/material_instance.rs
   MathUtils.java → crates/geyserite-core/src/util/math.rs
+  MerchantContainer.java → crates/geyserite-core/src/inventory/container.rs
   MessageTranslator.java → crates/geyserite-core/src/translator/text.rs
   MetricsPlatform.java → crates/geyserite-core/src/util/metrics/platform.rs
   MinecartEntity.java → crates/geyserite-core/src/session/cache/entity_cache.rs
