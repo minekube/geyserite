@@ -171,7 +171,7 @@ pub trait GeyserIntegratedPackUtil {
             return Ok(());
         }
 
-        Err(ResourcePackException::new(ResourcePackExceptionCause::Duplicate))
+        Err(ResourcePackException::from_cause(ResourcePackExceptionCause::Duplicate))
     }
 
     /// Handles optional pack detection

@@ -39,12 +39,22 @@ impl GeyserUrlPackCodec {
     /// # Arguments
     /// * `url` - The URL to download the pack from
     /// * `fallback` - The path codec to use as a fallback
-    /// TODO: Use when URL pack download with fallback is implemented
-    #[allow(dead_code)]
-    fn new_with_fallback(url: String, fallback: GeyserPathPackCodec) -> Self {
+    pub fn new_with_fallback(url: String, fallback: GeyserPathPackCodec) -> Self {
         Self {
             url,
             fallback: Some(fallback),
+        }
+    }
+
+    /// Creates a new URL pack codec with a path to the downloaded pack
+    ///
+    /// # Arguments
+    /// * `url` - The URL the pack was downloaded from
+    /// * `path` - The path to the downloaded pack file
+    pub fn new_with_path(url: String, path: std::path::PathBuf) -> Self {
+        Self {
+            url,
+            fallback: Some(GeyserPathPackCodec::new(path)),
         }
     }
 

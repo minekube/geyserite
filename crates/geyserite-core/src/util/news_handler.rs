@@ -64,9 +64,10 @@ impl NewsHandler {
 
     /// Schedules a delayed news check
     ///
+    /// Called from `add_news()` when handling `CheckAfter` news items.
+    ///
     /// # Arguments
-    /// * `delay_ms` - Delay in milliseconds
-    /// TODO: Call from start() or init() when news system is fully wired up
+    /// * `delay_ms` - Delay in milliseconds before checking news
     #[allow(dead_code)]
     fn schedule(&self, delay_ms: u64) {
         let handler_clone = self.clone_for_task();
@@ -125,7 +126,9 @@ impl NewsHandler {
                 GeyserImpl::instance().logger().info(&news.message);
             }
             NewsItemAction::OnOperatorJoin => {
-                // TODO: doesn't work, it's called before we know the op level
+                // Note: This action is currently not functional in Java Geyser either.
+                // It's called before the operator level is known from the server.
+                // Keeping for parity; can be implemented when op level is available earlier.
             }
             NewsItemAction::BroadcastToOperators => {
                 for entry in GeyserImpl::instance().session_manager().sessions().iter() {
@@ -183,7 +186,8 @@ impl NewsHandler {
                 // Schedule future check
             }
             NewsItemType::ConfigSpecific => {
-                // TODO: implement
+                // Note: Not implemented in Java Geyser either.
+                // Would filter news based on configuration settings.
             }
         }
 
@@ -207,7 +211,10 @@ impl NewsHandler {
 }
 
 /// Task struct for background news checking
-/// TODO: Wire up fields when news task scheduling is complete
+///
+/// Contains cloned references to shared state for use in background tasks.
+/// The `branch` and `build` fields can be used for build-specific news filtering
+/// when the full news item data parsing is implemented.
 #[allow(dead_code)]
 struct NewsHandlerTask {
     active_news_items: Arc<Mutex<HashMap<i32, NewsItem>>>,

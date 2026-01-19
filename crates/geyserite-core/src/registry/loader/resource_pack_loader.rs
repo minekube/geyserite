@@ -195,7 +195,7 @@ impl ResourcePackLoader {
     }
 
     /// Loads remote resource packs from config
-    fn load_remote_packs(_event: &mut GeyserDefineResourcePacksEventImpl) {
+    fn load_remote_packs(event: &mut GeyserDefineResourcePacksEventImpl) {
         let instance = GeyserImpl::instance();
         let cached_directory = instance
             .bootstrap()
@@ -212,12 +212,53 @@ impl ResourcePackLoader {
 
         let remote_pack_urls = instance.config().advanced().resource_pack_urls();
         for url in remote_pack_urls {
-            // TODO: URL packs require async download support
-            // For now, just log that the feature is not yet implemented
-            instance.logger().debug(&format!(
-                "Remote URL pack loading not yet implemented: {}",
-                url
-            ));
+            let mut codec = GeyserUrlPackCodec::new(url.clone());
+
+            // Download pack synchronously using a runtime block
+            // The codec's create() method expects the fallback to be set first
+            let download_result = tokio::task::block_in_place(|| {
+                tokio::runtime::Handle::current().block_on(async {
+                    Self::download_pack(&url, false).await
+                })
+            });
+
+            match download_result {
+                Ok(path_codec) => {
+                    // Set the fallback path codec on the URL codec
+                    if let Some(path) = path_codec.path().to_str() {
+                        codec = GeyserUrlPackCodec::new_with_path(url.clone(), PathBuf::from(path));
+                    }
+
+                    // Now create the pack from the codec
+                    match codec.create() {
+                        Ok(pack) => {
+                            if let Err(e) = event.register(&pack, None) {
+                                instance.logger().error(&format!(
+                                    "Failed to register remote pack {}: {:?}",
+                                    url, e
+                                ));
+                            }
+                        }
+                        Err(e) => {
+                            instance.logger().error(&GeyserLocale::get_locale_string_log_args(
+                                "geyser.resource_pack.broken",
+                                &[&url],
+                            ));
+                            instance.logger().error(&e);
+                        }
+                    }
+                }
+                Err(e) => {
+                    instance.logger().error(&GeyserLocale::get_locale_string_log_args(
+                        "geyser.resource_pack.broken",
+                        &[&url],
+                    ));
+                    instance.logger().error(&e);
+                    if instance.config().debug_mode() {
+                        instance.logger().debug(&format!("Download error: {}", e));
+                    }
+                }
+            }
         }
     }
 

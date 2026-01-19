@@ -7,14 +7,11 @@
 //! by adding zero_block_definition_runtime_id and is_valid_block_item.
 
 use super::{BlockDefinition, ItemDefinition, ItemMapping};
+use crate::inventory::item::StoredItemMappings;
 use crate::inventory::GeyserItemStack;
+use bedrock_protocol_rs::packet::{CreativeItemData, CreativeItemGroup};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-
-pub type CreativeItemGroup = String; // TODO: Port creative item groups
-pub type CreativeItemData = String; // TODO: Port creative item data
-pub type StoredItemMappings = HashMap<String, String>; // TODO: Use crate::inventory::StoredItemMappings
-pub type CustomBlockData = String; // TODO: Port from block module
 
 /// Bedrock ItemData representing an item in an inventory slot
 /// Ported from: org.cloudburstmc.protocol.bedrock.data.inventory.ItemData
@@ -381,7 +378,7 @@ pub struct ItemMappingsBuilder {
     creative_item_groups: Vec<CreativeItemGroup>,
     creative_items: Vec<CreativeItemData>,
     item_definitions: HashMap<i32, ItemDefinition>,
-    stored_items: StoredItemMappings,
+    stored_items: Option<StoredItemMappings>,
     java_only_items: HashSet<String>,
     buckets: Vec<ItemDefinition>,
     boats: Vec<ItemDefinition>,
@@ -399,7 +396,7 @@ impl ItemMappingsBuilder {
             creative_item_groups: Vec::new(),
             creative_items: Vec::new(),
             item_definitions: HashMap::new(),
-            stored_items: HashMap::new(),
+            stored_items: None,
             java_only_items: HashSet::new(),
             buckets: Vec::new(),
             boats: Vec::new(),
@@ -429,8 +426,43 @@ impl ItemMappingsBuilder {
         self
     }
 
+    pub fn stored_items(mut self, stored_items: StoredItemMappings) -> Self {
+        self.stored_items = Some(stored_items);
+        self
+    }
+
     pub fn java_only_items(mut self, items: HashSet<String>) -> Self {
         self.java_only_items = items;
+        self
+    }
+
+    pub fn creative_item_groups(mut self, groups: Vec<CreativeItemGroup>) -> Self {
+        self.creative_item_groups = groups;
+        self
+    }
+
+    pub fn creative_items(mut self, items: Vec<CreativeItemData>) -> Self {
+        self.creative_items = items;
+        self
+    }
+
+    pub fn buckets(mut self, buckets: Vec<ItemDefinition>) -> Self {
+        self.buckets = buckets;
+        self
+    }
+
+    pub fn boats(mut self, boats: Vec<ItemDefinition>) -> Self {
+        self.boats = boats;
+        self
+    }
+
+    pub fn custom_id_mappings(mut self, mappings: HashMap<i32, String>) -> Self {
+        self.custom_id_mappings = mappings;
+        self
+    }
+
+    pub fn custom_block_item_definitions(mut self, definitions: HashMap<String, ItemDefinition>) -> Self {
+        self.custom_block_item_definitions = definitions;
         self
     }
 
@@ -447,7 +479,7 @@ impl ItemMappingsBuilder {
             self.creative_item_groups,
             self.creative_items,
             self.item_definitions,
-            self.stored_items,
+            self.stored_items.ok_or("stored_items required")?,
             self.java_only_items,
             self.buckets,
             self.boats,

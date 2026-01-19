@@ -170,9 +170,8 @@ impl MappingsReaderV1 {
             }
         }
 
-        if let Some(JsonValue::Object(_tmp_node)) = node.get("render_offsets") {
-            // TODO: Implement render_offsets parsing
-            // builder = builder.render_offsets(Some(Self::parse_render_offsets(tmp_node)));
+        if let Some(JsonValue::Object(render_offsets_node)) = node.get("render_offsets") {
+            builder.render_offsets(Some(Self::parse_render_offsets(render_offsets_node)));
         }
 
         if let Some(JsonValue::Array(tags)) = node.get("tags") {
@@ -734,25 +733,90 @@ impl MappingsReaderV1 {
     }
 
     /// Convert JSON object to HashMap
-    /// TODO: Use in read_item_mappings when fully implemented
-    #[allow(dead_code)]
     fn from_json_object(obj: &JsonMap<String, JsonValue>) -> HashMap<String, serde_json::Value> {
         obj.iter()
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect()
+    }
+
+    /// Parse render offsets from JSON
+    fn parse_render_offsets(obj: &JsonMap<String, JsonValue>) -> geyserite_api::item::custom::CustomRenderOffsets {
+        use geyserite_api::item::custom::CustomRenderOffsets;
+
+        let main_hand = obj.get("main_hand")
+            .and_then(|v| v.as_object())
+            .map(Self::parse_hand);
+
+        let offhand = obj.get("offhand")
+            .and_then(|v| v.as_object())
+            .map(Self::parse_hand);
+
+        CustomRenderOffsets::new(main_hand, offhand)
+    }
+
+    /// Parse hand offset data
+    fn parse_hand(obj: &JsonMap<String, JsonValue>) -> geyserite_api::item::custom::Hand {
+        use geyserite_api::item::custom::Hand;
+
+        let first_person = obj.get("first_person")
+            .and_then(|v| v.as_object())
+            .map(Self::parse_offset);
+
+        let third_person = obj.get("third_person")
+            .and_then(|v| v.as_object())
+            .map(Self::parse_offset);
+
+        Hand::new(first_person, third_person)
+    }
+
+    /// Parse offset (position, rotation, scale)
+    fn parse_offset(obj: &JsonMap<String, JsonValue>) -> geyserite_api::item::custom::Offset {
+        use geyserite_api::item::custom::Offset;
+
+        let position = obj.get("position")
+            .and_then(|v| v.as_array())
+            .and_then(Self::parse_xyz);
+
+        let rotation = obj.get("rotation")
+            .and_then(|v| v.as_array())
+            .and_then(Self::parse_xyz);
+
+        let scale = obj.get("scale")
+            .and_then(|v| v.as_array())
+            .and_then(Self::parse_xyz);
+
+        Offset::new(position, rotation, scale)
+    }
+
+    /// Parse XYZ array into OffsetXYZ
+    fn parse_xyz(arr: &Vec<JsonValue>) -> Option<geyserite_api::item::custom::OffsetXYZ> {
+        use geyserite_api::item::custom::OffsetXYZ;
+
+        if arr.len() >= 3 {
+            let x = arr[0].as_f64()? as f32;
+            let y = arr[1].as_f64()? as f32;
+            let z = arr[2].as_f64()? as f32;
+            Some(OffsetXYZ::new(x, y, z))
+        } else {
+            None
+        }
     }
 }
 
 impl MappingsReader for MappingsReaderV1 {
     fn read_item_mappings(
         &self,
-        _file: &Path,
-        _mappings_root: &JsonValue,
-        _consumer: &mut dyn FnMut(&str, Box<dyn geyserite_api::item::custom::CustomItemData>),
+        file: &Path,
+        mappings_root: &JsonValue,
+        consumer: &mut dyn FnMut(&str, Box<dyn geyserite_api::item::custom::CustomItemData>),
     ) {
-        // TODO: Implement conversion between CustomItemData types
-        // self.read_item_mappings_v1(file, mappings_root.as_object().unwrap(), consumer);
-        todo!("MappingsReaderV1::read_item_mappings needs type conversion")
+        if let Some(obj) = mappings_root.as_object() {
+            // Use internal v1 reader and convert the consumer
+            self.read_item_mappings_v1(file, obj, &mut |key: String, data: Box<dyn CustomItemData>| {
+                // The internal CustomItemData is the same trait, just boxed differently
+                consumer(&key, data);
+            });
+        }
     }
 
     fn read_block_mappings(
@@ -766,8 +830,12 @@ impl MappingsReader for MappingsReaderV1 {
         }
     }
 
-    fn read_item_mapping_entry(&self, _node: &JsonValue) -> Result<Box<dyn geyserite_api::item::custom::CustomItemData>, crate::item::exception::InvalidCustomMappingsFileException> {
-        todo!("MappingsReaderV1::read_item_mapping_entry needs CustomItemData trait object")
+    fn read_item_mapping_entry(&self, node: &JsonValue) -> Result<Box<dyn geyserite_api::item::custom::CustomItemData>, crate::item::exception::InvalidCustomMappingsFileException> {
+        if let Some(obj) = node.as_object() {
+            self.read_item_mapping_entry(obj)
+        } else {
+            Err(crate::item::exception::InvalidCustomMappingsFileException::new("Expected JSON object"))
+        }
     }
 
     fn read_block_mapping_entry(&self, identifier: &str, node: &JsonValue) -> Result<CustomBlockMapping, crate::item::exception::InvalidCustomMappingsFileException> {

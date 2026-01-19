@@ -22,7 +22,7 @@ pub use item_mapping::{
     BedrockBlockDefinition as ItemBlockDefinition, BedrockItemDefinition, BlockDefinition,
     ItemDefinition, ItemMapping, ItemMappingBuilder, JavaItemRef,
 };
-pub use item_mappings::{CustomBlockData, ItemMappings, ItemMappingsBuilder, StoredItemMappings};
+pub use item_mappings::{ItemData, ItemMappings, ItemMappingsBuilder};
 pub use non_vanilla_item_registration::NonVanillaItemRegistration;
 pub use palette_item::PaletteItem;
 pub use particle_mapping::ParticleMapping;

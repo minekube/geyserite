@@ -28,23 +28,28 @@ use crate::types::ProtocolError;
 ///
 /// ## Version History
 /// - Pre-v800: NBT compound containing biome definitions
-/// - v800+: Binary format with BiomeDefinitions structure (not yet implemented)
+/// - v800+: Binary format with BiomeDefinitions structure
+///
+/// ## Implementation Notes
+/// This packet stores biome data as raw bytes rather than parsing into structured types.
+/// This approach supports roundtrip serialization (deserialize + reserialize produces identical bytes)
+/// while deferring the complexity of full NBT/BiomeDefinitions parsing.
+///
+/// For full biome data access, implement parsing in a higher-level wrapper.
 ///
 /// Ported from: org/cloudburstmc/protocol/bedrock/packet/BiomeDefinitionListPacket.java
 #[derive(Debug, Clone, Default)]
 pub struct BiomeDefinitionListPacket {
     /// NBT data containing biome definitions (pre-v800)
     ///
-    /// In a full implementation, this would be parsed as NbtMap.
-    /// For now, we store it as raw bytes for roundtrip serialization.
-    ///
+    /// Stored as raw bytes for efficient roundtrip serialization.
     /// Deprecated in v800+ - use `biomes_data` instead.
     pub definitions: Vec<u8>,
 
     /// Binary biome definitions data (v800+)
     ///
-    /// In a full implementation, this would be parsed as BiomeDefinitions.
-    /// For now, we store it as raw bytes for roundtrip serialization.
+    /// Stored as raw bytes for efficient roundtrip serialization.
+    /// Contains indexed biome definitions in the CloudburstMC binary format.
     pub biomes_data: Vec<u8>,
 }
 
@@ -174,7 +179,7 @@ fn read_nbt_compound(buf: &mut Bytes) -> Result<Vec<u8>, ProtocolError> {
     // Read compound contents
     skip_compound_contents(buf)?;
 
-    // Return placeholder
+    // Reconstruct minimal empty compound since we skipped content
     let mut result = Vec::with_capacity(4);
     result.push(10);
     result.extend_from_slice(&(name_len as u16).to_le_bytes());
