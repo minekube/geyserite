@@ -934,14 +934,16 @@ fn translate_enderman_block(entity: &dyn Entity, metadata: &MetadataType) {
     }
 }
 
-/// Translate enderman screaming state
+/// Translate enderman screaming state.
 ///
 /// Controls the screaming ambient sound. When true, plays the STARE sound.
 /// Note: The actual sound packet is sent in set_entity_data.rs where session
-/// context is available. This translator just serves as a placeholder for the
-/// registry entry.
+/// context is available. This translator is a no-op stub for the registry
+/// entry - entity and metadata parameters are intentionally unused because
+/// the real handling happens elsewhere with session access.
+///
 /// Ported from: EndermanEntity.setScreaming()
-fn translate_enderman_screaming(_entity: &dyn Entity, _metadata: &MetadataType) {
+fn translate_enderman_screaming(_: &dyn Entity, _: &MetadataType) {
     // Sound is handled in set_entity_data.rs handle_session_dependent_metadata()
     // since it requires session access to send the LevelSoundEventPacket
 }

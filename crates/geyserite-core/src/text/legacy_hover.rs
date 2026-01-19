@@ -67,23 +67,35 @@ impl DummyLegacyHoverEventSerializer {
         }
     }
 
-    /// Deserialize a show item hover event (returns dummy)
-    pub fn deserialize_show_item(&self, _input: &str) -> ShowItem {
+    /// Deserialize a show item hover event.
+    ///
+    /// The input parameter is intentionally unused - this dummy serializer
+    /// always returns a fixed dummy value for legacy protocol compatibility.
+    pub fn deserialize_show_item(&self, _: &str) -> ShowItem {
         self.dummy_show_item.clone()
     }
 
-    /// Deserialize a show entity hover event (returns dummy)
-    pub fn deserialize_show_entity(&self, _input: &str) -> ShowEntity {
+    /// Deserialize a show entity hover event.
+    ///
+    /// The input parameter is intentionally unused - this dummy serializer
+    /// always returns a fixed dummy value for legacy protocol compatibility.
+    pub fn deserialize_show_entity(&self, _: &str) -> ShowEntity {
         self.dummy_show_entity.clone()
     }
 
-    /// Serialize a show item hover event (returns empty)
-    pub fn serialize_show_item(&self, _input: &ShowItem) -> String {
+    /// Serialize a show item hover event.
+    ///
+    /// The input parameter is intentionally unused - this dummy serializer
+    /// always returns an empty string for legacy protocol compatibility.
+    pub fn serialize_show_item(&self, _: &ShowItem) -> String {
         String::new()
     }
 
-    /// Serialize a show entity hover event (returns empty)
-    pub fn serialize_show_entity(&self, _input: &ShowEntity) -> String {
+    /// Serialize a show entity hover event.
+    ///
+    /// The input parameter is intentionally unused - this dummy serializer
+    /// always returns an empty string for legacy protocol compatibility.
+    pub fn serialize_show_entity(&self, _: &ShowEntity) -> String {
         String::new()
     }
 }

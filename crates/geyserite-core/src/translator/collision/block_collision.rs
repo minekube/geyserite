@@ -57,9 +57,16 @@ impl BlockCollision {
         &self.bounding_boxes
     }
 
-    /// Called before position correction (can be overridden by specific block types)
-    pub fn before_correct_position(&self, _x: i32, _y: i32, _z: i32, _player_collision: &mut BoundingBox) {
-        // Default: no-op
+    /// Called before position correction.
+    ///
+    /// This is an extension point meant to be overridden by specific block types
+    /// (e.g., GrassPathCollision) that need custom correction logic before the
+    /// main correction runs.
+    ///
+    /// The base implementation is intentionally a no-op - parameters are unused
+    /// in the default case but used in overriding implementations.
+    pub fn before_correct_position(&self, _: i32, _: i32, _: i32, _: &mut BoundingBox) {
+        // Default: no-op - subclasses override for block-specific behavior
     }
 
     /// Correct player position based on collision with this block

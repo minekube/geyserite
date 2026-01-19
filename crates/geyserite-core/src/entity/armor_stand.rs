@@ -422,9 +422,9 @@ impl ArmorStandEntity {
     /// Per upstream 192c7551f, armor stands use Raw variant to bypass lerping.
     ///
     /// # Note on Rotation Parameters
-    /// The `_pitch` and `_head_yaw` parameters are intentionally unused for armor
+    /// The pitch and head_yaw parameters are intentionally unused for armor
     /// stands. Unlike living entities, armor stands use yaw for all rotation axes
-    /// (see line 441 where yaw is passed three times to move_absolute_raw).
+    /// (the base move_absolute_raw is called with yaw, yaw, yaw).
     ///
     /// Note: Second entity movement is handled externally by the session/entity cache
     /// when it looks up the armor stand by geyser ID and calls move_absolute.
@@ -433,7 +433,7 @@ impl ArmorStandEntity {
     /// This follows Java's pattern where ArmorStandEntity.secondEntity is a field
     /// that gets its moveAbsoluteRaw called directly, but in Rust we use the
     /// entity cache for entity lookups rather than direct object references.
-    fn move_absolute_raw_internal(&self, position: Vec3f, yaw: f32, _pitch: f32, _head_yaw: f32, on_ground: bool, teleported: bool) {
+    fn move_absolute_raw_internal(&self, position: Vec3f, yaw: f32, _: f32, _: f32, on_ground: bool, teleported: bool) {
         // Apply Y offset for nametag positioning
         // Uses definition height (default 1.975) which we approximate here
         let y_offset = self.get_y_offset(1.975);
@@ -466,14 +466,14 @@ impl Entity for ArmorStandEntity {
         "minecraft:armor_stand"
     }
 
-    /// Override move_relative to use Raw variant (no lerping)
+    /// Override move_relative to use Raw variant (no lerping).
     ///
     /// Per upstream 192c7551f, armor stands bypass lerping.
     ///
-    /// The `_session` parameter is intentionally unused as armor stand movement
+    /// The session parameter is intentionally unused as armor stand movement
     /// uses the Raw variant which sends packets via the entity base, not through
     /// session-level methods.
-    fn move_relative(&self, delta_x: f64, delta_y: f64, delta_z: f64, yaw: f32, pitch: f32, head_yaw: f32, on_ground: bool, _session: &GeyserSession) {
+    fn move_relative(&self, delta_x: f64, delta_y: f64, delta_z: f64, yaw: f32, pitch: f32, head_yaw: f32, on_ground: bool, _: &GeyserSession) {
         let pos = self.base().position();
         self.move_absolute_raw_internal(
             Vec3f::new(pos.x + delta_x as f32, pos.y + delta_y as f32, pos.z + delta_z as f32),
@@ -481,14 +481,14 @@ impl Entity for ArmorStandEntity {
         );
     }
 
-    /// Override move_absolute to use Raw variant (no lerping)
+    /// Override move_absolute to use Raw variant (no lerping).
     ///
     /// Per upstream 192c7551f, armor stands bypass lerping.
     ///
-    /// The `_session` parameter is intentionally unused as armor stand movement
+    /// The session parameter is intentionally unused as armor stand movement
     /// uses the Raw variant which sends packets via the entity base, not through
     /// session-level methods.
-    fn move_absolute(&self, position: Vec3f, yaw: f32, pitch: f32, head_yaw: f32, on_ground: bool, teleported: bool, _session: &GeyserSession) {
+    fn move_absolute(&self, position: Vec3f, yaw: f32, pitch: f32, head_yaw: f32, on_ground: bool, teleported: bool, _: &GeyserSession) {
         self.move_absolute_raw_internal(position, yaw, pitch, head_yaw, on_ground, teleported);
     }
 }

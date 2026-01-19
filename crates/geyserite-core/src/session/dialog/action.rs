@@ -122,7 +122,12 @@ pub struct RunCommand {
 }
 
 impl CommandAction for RunCommand {
-    fn command(&self, _session: &GeyserSession, _inputs: &ParsedInputs) -> String {
+    /// Returns the static command string.
+    ///
+    /// The session and inputs parameters are intentionally unused - RunCommand
+    /// returns a fixed command string without substitution. DynamicRunCommand
+    /// uses inputs for variable substitution.
+    fn command(&self, _: &GeyserSession, _: &ParsedInputs) -> String {
         self.command.clone()
     }
 }
@@ -239,7 +244,11 @@ impl DynamicRunCommand {
 }
 
 impl CommandAction for DynamicRunCommand {
-    fn command(&self, _session: &GeyserSession, inputs: &ParsedInputs) -> String {
+    /// Builds the command by substituting template variables with input values.
+    ///
+    /// The session parameter is intentionally unused - DynamicRunCommand only
+    /// needs inputs for variable substitution, not session state.
+    fn command(&self, _: &GeyserSession, inputs: &ParsedInputs) -> String {
         let mut result = String::new();
 
         for (i, var) in self.variables.iter().enumerate() {

@@ -270,26 +270,42 @@ impl SidebarDisplaySlot {
         self.session.send_packet(&packet);
     }
 
-    /// Add a score (sidebar handles this via render)
-    pub fn add_score(&self, _reference: &ScoreReference) {
+    /// Add a score (sidebar handles this via render).
+    ///
+    /// The reference parameter is intentionally unused - sidebar doesn't add
+    /// scores individually. Instead, it sorts all scores and adds them in
+    /// render(). This method exists to satisfy the display slot interface.
+    pub fn add_score(&self, _: &ScoreReference) {
         // Sidebar doesn't add scores individually - it sorts and renders all at once
-        // This is called by the scoreboard but render() handles the actual display
     }
 
-    /// Player registered callback (not used for sidebar)
-    pub fn player_registered(&self, _player: &PlayerEntity) {
+    /// Player registered callback.
+    ///
+    /// The player parameter is intentionally unused - sidebar doesn't track
+    /// individual players. This method exists to satisfy the display slot interface.
+    pub fn player_registered(&self, _: &PlayerEntity) {
         // Sidebar doesn't track individual players
     }
 
-    /// Player removed callback (not used for sidebar)
-    pub fn player_removed(&self, _player: &PlayerEntity) {
+    /// Player removed callback.
+    ///
+    /// The player parameter is intentionally unused - sidebar doesn't track
+    /// individual players. This method exists to satisfy the display slot interface.
+    pub fn player_removed(&self, _: &PlayerEntity) {
         // Sidebar doesn't track individual players
     }
 
-    /// Set team for entities (updates display for team-colored names)
-    pub fn set_team_for(&self, _team: &Team, _entities: &[String]) {
-        // When team changes, the display names may need updating
-        // This will be picked up on next render cycle via shouldUpdate checks
+    /// Set team for entities.
+    ///
+    /// The team and entities parameters are intentionally unused in this
+    /// simplified implementation. When team changes, the display names may
+    /// need updating - this is handled on the next render cycle via
+    /// shouldUpdate checks rather than immediate team tracking.
+    ///
+    /// The Java implementation iterates displayScores and calls score.team(team)
+    /// for matching entities. This simplified Rust version defers updates to render().
+    pub fn set_team_for(&self, _: &Team, _: &[String]) {
+        // Simplified: team changes picked up on next render via shouldUpdate
     }
 }
 

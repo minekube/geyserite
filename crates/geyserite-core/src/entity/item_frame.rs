@@ -440,11 +440,12 @@ impl ItemFrameEntity {
             }
         }
 
-        // Fallback placeholder when block mappings not loaded
+        // Fallback values when block mappings not loaded - these IDs are
+        // arbitrary but consistent, allowing the frame to render in some form
         if self.is_glow {
-            1000 + facing // Placeholder for glow_frame
+            1000 + facing // Glow frame fallback ID
         } else {
-            900 + facing // Placeholder for frame
+            900 + facing // Regular frame fallback ID
         }
     }
 
