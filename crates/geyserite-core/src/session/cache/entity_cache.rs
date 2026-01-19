@@ -102,7 +102,7 @@ impl Entity for CachedEntity {
     ///
     /// Handles minecart-specific interactive tags.
     /// Ported from: org/geysermc/geyser/entity/type/MinecartEntity.java testInteraction()
-    fn test_interaction(&self, session: &GeyserSession, _hand: Hand) -> InteractiveTag {
+    fn test_interaction(&self, session: &GeyserSession, _: Hand) -> InteractiveTag {
         match self.java_type {
             // Chest and hopper minecarts show "Open Container"
             Some(JavaEntityType::ChestMinecart) | Some(JavaEntityType::HopperMinecart) => {

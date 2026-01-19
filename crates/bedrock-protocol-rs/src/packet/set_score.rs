@@ -172,7 +172,8 @@ impl VersionedPacket for SetScorePacket {
         108
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Protocol version reserved for future version-specific serialization
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         // Action type
         buf.put_u8(self.action as u8);
 
@@ -208,7 +209,8 @@ impl VersionedPacket for SetScorePacket {
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError>
+    // Protocol version reserved for future version-specific deserialization
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError>
     where
         Self: Sized,
     {

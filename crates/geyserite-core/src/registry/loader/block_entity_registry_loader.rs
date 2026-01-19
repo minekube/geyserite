@@ -14,7 +14,7 @@ use std::collections::HashMap;
 pub struct BlockEntityRegistryLoader;
 
 impl RegistryLoader<(), HashMap<BlockEntityType, &'static dyn BlockEntityTranslator>> for BlockEntityRegistryLoader {
-    fn load(&self, _input: ()) -> HashMap<BlockEntityType, &'static dyn BlockEntityTranslator> {
+    fn load(&self, _: ()) -> HashMap<BlockEntityType, &'static dyn BlockEntityTranslator> {
         let mut map = HashMap::new();
 
         // Register all block entity types with their translators

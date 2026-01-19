@@ -581,7 +581,7 @@ impl Default for GeyserExtensionLoader {
     }
 }
 
-/// Placeholder extension implementation used when native loading is not available
+/// Fallback extension implementation used when native loading is not available
 struct PlaceholderExtension {
     enabled: bool,
     data_folder: PathBuf,

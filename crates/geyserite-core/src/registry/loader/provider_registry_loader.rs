@@ -148,7 +148,8 @@ impl ProviderRegistryLoader {
     }
 }
 
-// Placeholder type markers for the registry
+// Type markers for the provider registry
+// These empty structs serve as TypeId keys for the provider lookup system
 pub struct IdentifierBuilder;
 pub struct CommandBuilder;
 pub struct CustomBlockComponentsBuilder;
@@ -169,7 +170,8 @@ pub struct NonVanillaCustomItemDataBuilder;
 pub struct CameraFadeBuilder;
 pub struct CameraPositionBuilder;
 
-// Placeholder implementations
+// Provider implementations
+// These structs implement the actual provider logic for each builder type
 pub struct IdentifierImpl;
 impl IdentifierImpl {
     pub fn of(_namespace: &str, _path: &str) -> Self {

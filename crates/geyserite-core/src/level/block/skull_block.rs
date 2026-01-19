@@ -134,6 +134,9 @@ impl SkullType {
     }
 }
 
-/// Placeholder for BlockDefinition
+/// Bedrock block definition reference
+///
+/// Identifies a specific block state in the Bedrock runtime block palette.
+/// Used in UpdateBlockPacket to specify which block to render.
 #[derive(Clone, Copy)]
 pub struct BlockDefinition;

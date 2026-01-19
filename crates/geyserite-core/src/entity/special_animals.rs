@@ -673,7 +673,7 @@ impl SnifferEntity {
 }
 
 impl Tickable for SnifferEntity {
-    fn tick(&self, _session: &crate::session::GeyserSession) {
+    fn tick(&self, _: &crate::session::GeyserSession) {
         let ticks = self.dig_ticks.load(Ordering::Relaxed);
         if ticks > 0 {
             self.dig_ticks.store(ticks - 1, Ordering::Relaxed);

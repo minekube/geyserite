@@ -50,12 +50,14 @@ impl VersionedPacket for SetPlayerGameTypePacket {
         Self::PACKET_ID
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Protocol version reserved for future version-specific serialization
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         buf.write_var_int(self.game_type);
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Protocol version reserved for future version-specific deserialization
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         Ok(Self {
             game_type: buf.read_var_int()?,
         })

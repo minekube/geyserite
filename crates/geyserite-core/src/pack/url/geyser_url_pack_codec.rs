@@ -130,7 +130,7 @@ impl GeyserUrlPackCodec {
     /// 4. If unchanged: log that the resource pack server may have been down
     ///
     /// This is deferred until the async task spawning infrastructure is in place.
-    pub fn test_for_changes(&self, _holder: &ResourcePackHolder) {
+    pub fn test_for_changes(&self, _: &ResourcePackHolder) {
         // Requires async task spawning to download and compare pack versions
         // See Java implementation for the version comparison logic
         GeyserImpl::instance()

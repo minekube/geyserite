@@ -37,7 +37,7 @@ impl ReloadCommand {
 }
 
 impl GeyserCommand for ReloadCommand {
-    fn execute(&self, source: &dyn GeyserCommandSource, _args: &[&str]) {
+    fn execute(&self, source: &dyn GeyserCommandSource, _: &[&str]) {
         // Notify the command source
         let message = GeyserLocale::get_player_locale_string(
             "geyser.commands.reload.message",

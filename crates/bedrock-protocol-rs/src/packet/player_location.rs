@@ -104,7 +104,8 @@ impl VersionedPacket for PlayerLocationPacket {
         Self::PACKET_ID
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Protocol version reserved for future version-specific serialization
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         // Type as little-endian i32
         buf.put_i32_le(self.location_type.ordinal());
 
@@ -121,7 +122,8 @@ impl VersionedPacket for PlayerLocationPacket {
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Protocol version reserved for future version-specific deserialization
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         if buf.remaining() < 4 {
             return Err(ProtocolError::BufferUnderflow);
         }

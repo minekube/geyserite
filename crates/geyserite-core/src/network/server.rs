@@ -195,9 +195,9 @@ impl GeyserServer {
     /// similar methods on the rak-rs Listener.
     ///
     /// # Type Parameters
-    /// * `C` - Channel type (unused - rak-rs handles this internally)
-    /// * `A` - Address type (unused - rak-rs handles this internally)
-    pub fn on_query<C, A>(&self, _channel: C, _address: A) -> String {
+    /// * `C` - Channel type (intentionally unused - rak-rs handles this internally)
+    /// * `A` - Address type (intentionally unused - rak-rs handles this internally)
+    pub fn on_query<C, A>(&self, _: C, _: A) -> String {
         // Return format matching RakNet unconnected pong data
         format!(
             "MCPE;{};{};{};{};{};{};{};Survival",

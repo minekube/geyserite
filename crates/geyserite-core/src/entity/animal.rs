@@ -116,7 +116,7 @@ impl AnimalEntity {
     /// This checks if the item is in the appropriate food tag for this animal.
     /// Uses approximate Java item IDs - proper implementation should use tag cache
     /// when food tags are implemented.
-    pub fn can_eat(&self, _session: &GeyserSession, item: &GeyserItemStack) -> bool {
+    pub fn can_eat(&self, _: &GeyserSession, item: &GeyserItemStack) -> bool {
         if item.is_empty() {
             return false;
         }

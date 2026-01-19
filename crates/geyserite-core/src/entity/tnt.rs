@@ -127,7 +127,7 @@ impl Entity for TNTEntity {
     }
 
     /// Override to apply Y offset for TNT visual positioning
-    fn move_absolute(&self, position: Vec3f, yaw: f32, pitch: f32, head_yaw: f32, on_ground: bool, teleported: bool, _session: &GeyserSession) {
+    fn move_absolute(&self, position: Vec3f, yaw: f32, pitch: f32, head_yaw: f32, on_ground: bool, teleported: bool, _: &GeyserSession) {
         self.move_absolute_raw_impl(position, yaw, pitch, head_yaw, on_ground, teleported);
     }
 }

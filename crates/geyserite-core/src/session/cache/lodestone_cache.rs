@@ -3,7 +3,7 @@
 //! Ported from: org/geysermc/geyser/session/cache/LodestoneCache.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/LodestoneCache.java
 //!
-//! A temporary cache for lodestone information.
+//! A short-lived cache for lodestone information.
 //! Bedrock requests the lodestone position information separately from the item,
 //! so we need to store the mapping between tracking IDs and positions.
 

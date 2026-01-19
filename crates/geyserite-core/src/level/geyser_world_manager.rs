@@ -85,7 +85,7 @@ impl GeyserWorldManager {
     /// Sets a gamerule value
     ///
     /// Caches the value for later retrieval.
-    pub fn set_game_rule(&mut self, _session: &mut GeyserSession, name: String, value: String) {
+    pub fn set_game_rule(&mut self, _: &mut GeyserSession, name: String, value: String) {
         self.gamerule_cache.insert(name, value);
     }
 

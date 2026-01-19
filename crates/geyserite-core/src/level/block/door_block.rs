@@ -160,7 +160,7 @@ impl DoorBlock {
     /// which requires registry infrastructure to map property combinations to
     /// state IDs. When `BlockState::with_value()` is implemented, this function
     /// should be updated to use it for complete door state synchronization.
-    fn get_state_with_open(state_id: i32, _open_value: &str) -> i32 {
+    fn get_state_with_open(state_id: i32, _: &str) -> i32 {
         state_id
     }
 }

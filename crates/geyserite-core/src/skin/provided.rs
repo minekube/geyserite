@@ -26,7 +26,7 @@ pub struct ProvidedSkin {
 impl ProvidedSkin {
     /// Create a new provided skin
     pub fn new(name: &str, is_slim: bool) -> Self {
-        // Generate a placeholder skin identifier
+        // Generate a default skin identifier based on name and model type
         // In production, this would load from actual skin assets
         let identifier = format!("geysermc:{}_{}", name, if is_slim { "slim" } else { "wide" });
         

@@ -44,7 +44,7 @@ impl GeyserCommand for HelpCommand {
         &["?"]
     }
 
-    fn execute(&self, source: &dyn GeyserCommandSource, _args: &[&str]) {
+    fn execute(&self, source: &dyn GeyserCommandSource, _: &[&str]) {
         let locale = source.locale();
 
         // Header

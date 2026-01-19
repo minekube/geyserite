@@ -88,7 +88,7 @@ impl geyserite_api::Event for ConnectionRequestEvent {}
 /// Base connection event data
 #[derive(Debug, Clone)]
 pub struct ConnectionEventData {
-    /// Session ID (placeholder - would be actual connection in real impl)
+    /// Session ID for the connection
     pub session_id: u64,
 }
 

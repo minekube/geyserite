@@ -225,7 +225,7 @@ impl GeyserLegacyPingPassthrough {
 }
 
 impl IGeyserPingPassthrough for GeyserLegacyPingPassthrough {
-    fn get_ping_information(&self, _address: &SocketAddr) -> Option<PingInfo> {
+    fn get_ping_information(&self, _: &SocketAddr) -> Option<PingInfo> {
         self.ping_info.read().clone()
     }
 }

@@ -88,11 +88,11 @@ pub struct StartGamePacketDemo {
 }
 
 pub trait StartGamePacketHooks {
-    /// Hook called before writing level_seed field.
-    /// Default implementation is a no-op (intentionally empty for base trait).
+    /// Hook called before serializing the level_seed field.
+    /// Override to insert version-specific fields at this position.
     fn hook_before_level_seed(_buf: &mut BytesMut, _packet: &StartGamePacketDemo, _version: i32) {}
-    /// Hook called before reading level_seed field.
-    /// Default implementation is a no-op (intentionally empty for base trait).
+    /// Hook called before deserializing the level_seed field.
+    /// Override to read version-specific fields at this position.
     fn hook_before_level_seed_read(_buf: &mut Bytes, _version: i32) {}
 }
 
@@ -101,7 +101,7 @@ impl StartGamePacketHooks for StartGameDefaultHooks {}
 
 pub struct StartGameHooksV827;
 impl StartGamePacketHooks for StartGameHooksV827 {
-    fn hook_before_level_seed(buf: &mut BytesMut, _packet: &StartGamePacketDemo, version: i32) {
+    fn hook_before_level_seed(buf: &mut BytesMut, _: &StartGamePacketDemo, version: i32) {
         if version >= 827 {
             // Insert tick_death_systems_enabled before level_seed
             buf.put_u8(0); // false

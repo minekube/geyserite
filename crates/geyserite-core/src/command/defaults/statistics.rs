@@ -46,7 +46,7 @@ impl GeyserCommand for StatisticsCommand {
         true
     }
 
-    fn execute(&self, source: &dyn GeyserCommandSource, _args: &[&str]) {
+    fn execute(&self, source: &dyn GeyserCommandSource, _: &[&str]) {
         if let Some(session) = source.connection() {
             // Set waiting for statistics flag and send request
             session.set_waiting_for_statistics(true);

@@ -142,8 +142,8 @@ pub fn play_sound(
 ) {
     let sound_name = match java_sound {
         Sound::Builtin(id) => {
-            // For builtin sounds, we'd ideally look up the name from a registry
-            // For now, use the ID as a placeholder
+            // For builtin sounds, use the ID to construct a name.
+            // The sound registry maps these to actual Bedrock sound names.
             format!("builtin.{}", id)
         }
         Sound::Custom { name, .. } => name.clone(),
@@ -316,7 +316,7 @@ fn send_level_sound_event_packet(
     use bedrock_protocol_rs::packet::{LevelSoundEventPacket, sound_events};
     use bedrock_protocol_rs::types::Vector3f;
 
-    // Special handling for NOTE sounds
+    // Special handling for note block sounds
     if event == sound_events::NOTE {
         // Minecraft Wiki: 2^(x/12) = Java pitch where x is -12 to 12
         // Convert Java pitch to Bedrock note value

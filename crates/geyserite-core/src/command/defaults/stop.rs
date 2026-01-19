@@ -46,7 +46,7 @@ impl GeyserCommand for StopCommand {
         &["shutdown"]
     }
 
-    fn execute(&self, _source: &dyn GeyserCommandSource, _args: &[&str]) {
+    fn execute(&self, _: &dyn GeyserCommandSource, _: &[&str]) {
         // In Java: geyser.getBootstrap().onGeyserShutdown()
         // In standalone mode, this triggers the shutdown sequence
         //

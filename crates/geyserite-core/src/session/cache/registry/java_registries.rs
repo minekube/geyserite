@@ -6,9 +6,10 @@
 use once_cell::sync::Lazy;
 use std::collections::HashMap;
 
-// Placeholder type aliases for various Java registry entry types.
-// These represent the object types stored in each registry.
-// Replace with actual types (e.g., Block, Item structs) as individual registries are ported.
+/// Type aliases for Java registry entry types.
+///
+/// These represent the object types stored in each registry.
+/// Uses simple types that will be replaced with proper types as registries are ported.
 #[allow(dead_code)]
 pub type Block = String;
 #[allow(dead_code)]

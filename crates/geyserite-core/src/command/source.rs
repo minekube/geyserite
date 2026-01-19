@@ -68,7 +68,7 @@ impl CommandSource for ConsoleCommandSource {
         tracing::info!("[Console] {}", message);
     }
 
-    fn has_permission(&self, _permission: &str) -> bool {
+    fn has_permission(&self, _: &str) -> bool {
         // Console has all permissions
         true
     }

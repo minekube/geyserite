@@ -28,7 +28,7 @@ pub fn java_to_bedrock(java_dimension: &str) -> i32 {
     }
 }
 
-/// Gets the fake, temporary dimension we send clients to so we aren't switching
+/// Gets the intermediate dimension we send clients to so we aren't switching
 /// to the same dimension without an additional dimension switch.
 ///
 /// # Arguments

@@ -374,13 +374,15 @@ impl ResourcePacksInfoPacket {
         Ok(())
     }
 
-    fn write_uuid(buf: &mut BytesMut, uuid: &Uuid, _version: i32) {
+    // Protocol version reserved for future version-specific UUID encoding
+    fn write_uuid(buf: &mut BytesMut, uuid: &Uuid, _: i32) {
         let (most, least) = uuid.as_u64_pair();
         buf.put_i64_le(most as i64);
         buf.put_i64_le(least as i64);
     }
 
-    fn read_uuid(buf: &mut Bytes, _version: i32) -> Result<Uuid, ProtocolError> {
+    // Protocol version reserved for future version-specific UUID decoding
+    fn read_uuid(buf: &mut Bytes, _: i32) -> Result<Uuid, ProtocolError> {
         let most = buf.get_i64_le() as u64;
         let least = buf.get_i64_le() as u64;
         Ok(Uuid::from_u64_pair(most, least))

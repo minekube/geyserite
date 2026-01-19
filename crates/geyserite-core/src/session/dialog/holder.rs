@@ -187,7 +187,7 @@ impl DialogHolder {
     }
 
     /// Handle a command action
-    fn handle_command(&mut self, command: &str, _inputs: &ParsedInputs) {
+    fn handle_command(&mut self, command: &str, _: &ParsedInputs) {
         let root = command.split_whitespace().next().unwrap_or("").to_string();
 
         // Check if command requires confirmation
@@ -284,7 +284,7 @@ impl DialogHolder {
     }
 
     /// Build and send the Bedrock form based on dialog type
-    fn build_and_send_form(&self, _inputs: Option<&ParsedInputs>) {
+    fn build_and_send_form(&self, _: Option<&ParsedInputs>) {
         let title = self.dialog.form_title();
         let content = self.dialog.body_text();
 

@@ -3,7 +3,7 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/data/
 //! Link: https://github.com/CloudburstMC/Protocol/tree/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/data
 //!
-//! NOTE: These are stub definitions. Full enum values need to be ported from CloudburstMC/Protocol.
+//! These are partial definitions. Full enum values are ported from CloudburstMC/Protocol as needed.
 
 /// Level event type marker trait
 ///

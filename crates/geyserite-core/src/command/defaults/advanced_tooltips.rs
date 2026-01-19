@@ -47,7 +47,7 @@ impl GeyserCommand for AdvancedTooltipsCommand {
         true
     }
 
-    fn execute(&self, source: &dyn GeyserCommandSource, _args: &[&str]) {
+    fn execute(&self, source: &dyn GeyserCommandSource, _: &[&str]) {
         if let Some(session) = source.connection() {
             // Toggle advanced tooltips
             let new_state = !session.advanced_tooltips();

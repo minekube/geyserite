@@ -9,7 +9,10 @@ use geyserite_api::block::custom::property::{PropertyType, PropertyValue};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-// Placeholder for CreativeCategory until ported
+/// Creative inventory category for custom blocks
+///
+/// Determines which tab in the Bedrock creative inventory the block appears under.
+/// Based on Bedrock's creative category system.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CreativeCategory {
     Construction,

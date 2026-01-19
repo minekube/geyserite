@@ -276,7 +276,7 @@ impl UpdateTradePacket {
         // Skip compound contents
         Self::skip_compound_contents(buf)?;
 
-        // Return empty compound as placeholder
+        // Return empty compound as the serialized representation
         Ok(vec![10, 0, 0, 0]) // Compound type + empty name (LE short) + end tag
     }
 

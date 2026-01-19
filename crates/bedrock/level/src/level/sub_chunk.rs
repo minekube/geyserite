@@ -487,7 +487,7 @@ fn bits_needed_to_store(val: u32) -> u8 {
 /// Valid values are: 1, 2, 3, 4, 5, 6, 8, 16.
 ///
 /// - 0 is not valid (special case handled elsewhere for single-block palettes)
-/// - 7 is skipped because 32/7 doesn't divide evenly (4 blocks per word with waste)
+/// - 7 is not used because 32/7 doesn't divide evenly (4 blocks per word with waste)
 /// - Values above 6 round up to 8, then 16
 ///
 /// # Arguments

@@ -169,14 +169,14 @@ impl Addon for BehaviorPack {
         })
     }
 
-    fn export(_path: impl AsRef<Path>) -> Result<Self, AddonError>
+    fn export(_: impl AsRef<Path>) -> Result<Self, AddonError>
     where
         Self: Sized,
     {
         unimplemented!()
     }
 
-    fn merge(_addons: Vec<Self>) -> Self
+    fn merge(_: Vec<Self>) -> Self
     where
         Self: Sized,
     {

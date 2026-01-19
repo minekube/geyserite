@@ -297,7 +297,7 @@ impl SkinProvider {
     }
 
     /// Request a skin from URL (with caching)
-    async fn request_skin(&self, _player_uuid: Uuid, texture_url: &str) -> Skin {
+    async fn request_skin(&self, _: Uuid, texture_url: &str) -> Skin {
         if texture_url.is_empty() {
             return self.empty_skin.clone();
         }

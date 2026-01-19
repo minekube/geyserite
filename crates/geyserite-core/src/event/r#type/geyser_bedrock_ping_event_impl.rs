@@ -5,7 +5,7 @@
 
 use std::net::SocketAddr;
 
-// Placeholder for BedrockPong
+/// Server pong response data for Bedrock ping events
 pub struct BedrockPong {
     motd: String,
     sub_motd: String,

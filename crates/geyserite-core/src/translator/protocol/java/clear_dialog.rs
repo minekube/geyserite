@@ -16,7 +16,7 @@ pub struct ClientboundClearDialogPacket;
 pub struct JavaClearDialogTranslator;
 
 impl PacketTranslator<ClientboundClearDialogPacket> for JavaClearDialogTranslator {
-    fn translate(&self, session: &GeyserSession, _packet: ClientboundClearDialogPacket) {
+    fn translate(&self, session: &GeyserSession, _: ClientboundClearDialogPacket) {
         tracing::debug!("Clearing dialog");
 
         // Close the current dialog

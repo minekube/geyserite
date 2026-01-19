@@ -52,7 +52,7 @@ impl GeyserDefineCommandsEventImpl {
 impl Event for GeyserDefineCommandsEventImpl {}
 
 impl GeyserDefineCommandsEvent for GeyserDefineCommandsEventImpl {
-    fn register(&mut self, _command: Arc<dyn Command>) {
+    fn register(&mut self, _: Arc<dyn Command>) {
         // Base implementation does nothing - subclasses should override
         // In Java this is abstract, but in Rust we provide a default no-op
     }

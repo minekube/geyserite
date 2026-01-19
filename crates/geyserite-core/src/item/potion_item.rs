@@ -112,8 +112,8 @@ impl PotionItem {
 
 /// Base item type
 ///
-/// This is a temporary implementation that will be replaced when the full
-/// Item type system is ported from Java Geyser's item/type/Item.java.
+/// Provides base item translation logic. The full Item type system with
+/// specialized item types (ArmorItem, BlockItem, etc.) is in item/type/.
 pub struct Item;
 
 impl Item {

@@ -115,7 +115,7 @@ fn format_with_decoration(
         })
         .collect();
 
-    // Substitute %s placeholders in order
+    // Substitute %s format specifiers in order
     let mut result = pattern.to_string();
     for arg in args {
         if let Some(pos) = result.find("%s") {

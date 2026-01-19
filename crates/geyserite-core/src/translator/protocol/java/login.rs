@@ -70,7 +70,7 @@ impl PacketTranslator<ClientboundLoginPacket> for JavaLoginTranslator {
 
             let current_bedrock_dimension = session.bedrock_dimension();
 
-            // Check if we need a temporary dimension switch to clear chunks
+            // Check if we need an intermediate dimension switch to clear chunks
             let fake_dim = get_temporary_dimension(current_bedrock_dimension, new_bedrock_dimension);
             if fake_dim != new_bedrock_dimension {
                 // The player's current dimension and new dimension are the same

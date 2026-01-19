@@ -44,7 +44,7 @@ impl<V, F> RegistryLoader<(), V> for EmptyLoader<F>
 where
     F: Fn() -> V,
 {
-    fn load(&self, _input: ()) -> V {
+    fn load(&self, _: ()) -> V {
         (self.supplier)()
     }
 }

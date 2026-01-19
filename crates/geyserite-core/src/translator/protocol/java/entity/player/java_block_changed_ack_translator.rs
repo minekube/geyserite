@@ -14,7 +14,7 @@ use geyserite_protocol_java::packets::clientbound::JavaBlockChangedAckPacket;
 pub struct JavaBlockChangedAckTranslator;
 
 impl PacketTranslator<JavaBlockChangedAckPacket> for JavaBlockChangedAckTranslator {
-    fn translate(&self, session: &mut GeyserSession, _packet: &JavaBlockChangedAckPacket) {
+    fn translate(&self, session: &mut GeyserSession, _: &JavaBlockChangedAckPacket) {
         session.set_pending_confirmed_teleport(session.pending_confirmed_teleport() + 1);
     }
 }

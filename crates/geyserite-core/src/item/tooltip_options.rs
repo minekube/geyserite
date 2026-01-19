@@ -48,7 +48,7 @@ impl TooltipOptions for AllShown {
 pub struct AllHidden;
 
 impl TooltipOptions for AllHidden {
-    fn show_in_tooltip(&self, _component: &DataComponentType) -> bool {
+    fn show_in_tooltip(&self, _: &DataComponentType) -> bool {
         false
     }
 }

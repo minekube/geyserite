@@ -46,7 +46,7 @@ impl GeyserCommand for OffhandCommand {
         true
     }
 
-    fn execute(&self, source: &dyn GeyserCommandSource, _args: &[&str]) {
+    fn execute(&self, source: &dyn GeyserCommandSource, _: &[&str]) {
         if let Some(session) = source.connection() {
             session.request_offhand_swap();
         }

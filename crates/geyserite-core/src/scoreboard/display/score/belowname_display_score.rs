@@ -47,7 +47,7 @@ impl BelownameDisplayScore {
     }
 
     /// Update the display score (currently a no-op as in Java)
-    pub fn update(&mut self, _objective: &Objective) {
+    pub fn update(&mut self, _: &Objective) {
         // Empty implementation matches Java
     }
 

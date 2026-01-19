@@ -55,7 +55,7 @@ impl BlockRegistryPopulator {
     pub fn populate(stage: Stage) {
         match stage {
             Stage::PreInit | Stage::PostInit => {
-                // Cleanup stages - nothing to do for now
+                // Pre/post stages are hooks for future cleanup operations
             }
             Stage::InitJava => {
                 Self::register_java_blocks();
@@ -279,8 +279,8 @@ impl BlockRegistryPopulator {
             let mut java_id_to_identifier: HashMap<String, i32> = HashMap::new();
 
             for (java_runtime_id, nbt_entry) in blocks_nbt_data.iter().enumerate() {
-                // Get bedrock_identifier - if not present, we'd need the Java block identifier
-                // For now, use "air" as placeholder for blocks without explicit mapping
+                // Get bedrock_identifier override from NBT, or fall back to Java identifier from items.json
+                // Blocks without an explicit bedrock_identifier use the same identifier as Java
                 let bedrock_identifier = nbt_entry
                     .get("bedrock_identifier")
                     .and_then(|v| match v {

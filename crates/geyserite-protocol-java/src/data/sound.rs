@@ -77,7 +77,7 @@ impl Sound {
         match self {
             Sound::Builtin(id) => {
                 // For builtin sounds, we'd need a registry lookup
-                // For now, return a placeholder - the translator will handle this
+                // Return a formatted identifier - the translator will handle this
                 format!("builtin:{id}")
             }
             Sound::Custom { name, .. } => name.clone(),

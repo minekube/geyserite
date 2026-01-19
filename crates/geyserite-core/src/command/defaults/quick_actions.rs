@@ -54,7 +54,7 @@ impl GeyserCommand for QuickActionsCommand {
         true
     }
 
-    fn execute(&self, source: &dyn GeyserCommandSource, _args: &[&str]) {
+    fn execute(&self, source: &dyn GeyserCommandSource, _: &[&str]) {
         if let Some(session) = source.connection() {
             // Open the quick actions menu
             session.open_quick_actions();

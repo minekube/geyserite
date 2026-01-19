@@ -112,7 +112,7 @@ impl BlockEntityTranslator for BrushableBlockEntityTranslator {
 /// The DUSTED property indicates brush progress (0=hidden, 3=almost revealed).
 /// Without full block state registry access, this returns 0 as a safe default.
 /// The visual difference is minimal and the item will still be displayed.
-fn extract_dusted_value(_block_state: i32) -> i32 {
+fn extract_dusted_value(_: i32) -> i32 {
     // Block states encode properties in a specific order. For brushable blocks:
     // - suspicious_sand has states: base_id + dusted (0-3)
     // - suspicious_gravel has states: base_id + dusted (0-3)
@@ -126,7 +126,7 @@ fn extract_dusted_value(_block_state: i32) -> i32 {
 ///
 /// Returns the Bedrock block identifier for the brushable block.
 /// Without full block mappings access, this defaults to suspicious_sand.
-fn get_brushable_block_type(_block_state: i32) -> &'static str {
+fn get_brushable_block_type(_: i32) -> &'static str {
     // The Java implementation uses:
     // session.getBlockMappings().getJavaToBedrockIdentifiers().get(blockState.block().javaId())
     //

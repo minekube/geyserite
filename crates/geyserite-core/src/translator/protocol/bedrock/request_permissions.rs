@@ -13,7 +13,7 @@ use crate::translator::PacketTranslator;
 pub struct BedrockRequestPermissionsTranslator;
 
 impl PacketTranslator<RequestPermissionsPacket> for BedrockRequestPermissionsTranslator {
-    fn translate(&self, session: &GeyserSession, _packet: RequestPermissionsPacket) {
+    fn translate(&self, session: &GeyserSession, _: RequestPermissionsPacket) {
         session.send_adventure_settings();
     }
 }

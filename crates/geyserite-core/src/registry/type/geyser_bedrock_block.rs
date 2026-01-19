@@ -5,11 +5,14 @@
 
 use std::collections::HashMap;
 
-/// NBT tag placeholder
+/// NBT tag value for block state properties
+///
+/// Bedrock block states use simple key-value pairs where values are typically strings.
+/// Additional variants can be added as needed for complex block state properties.
 #[derive(Debug, Clone)]
 pub enum NbtTag {
+    /// String value (most common for block state properties)
     String(String),
-    // Other variants as needed
 }
 
 /// Bedrock block definition with runtime ID and state

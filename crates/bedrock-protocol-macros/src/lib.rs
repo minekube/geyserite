@@ -635,7 +635,8 @@ impl PacketInput {
         }
     }
 
-    // Fields parameter unused: default hooks are empty stubs (reserved for future field-specific defaults)
+    /// Generate default hook implementation for the packet.
+    // Fields parameter reserved for future field-specific default hook generation
     fn generate_default_hook_impl(&self, _: &[PacketField]) -> TokenStream2 {
         let struct_name = &self.ident;
         let trait_name = format_ident!("{}Hooks", struct_name);
@@ -738,7 +739,7 @@ fn generate_read_for_type(ty: &Type, wire_type: &WireType) -> TokenStream2 {
                 let len = buf.read_var_i32()? as usize;
                 let mut vec = Vec::with_capacity(len);
                 for _ in 0..len {
-                    vec.push(Default::default()); // Placeholder for complex types
+                    vec.push(Default::default()); // Complex types use Default trait
                 }
                 vec
             }

@@ -169,7 +169,7 @@ impl ConnectionTestCommand {
         port: u16,
         port_specified: bool,
     ) -> bool {
-        // Issue: people commonly checking placeholders
+        // Users often mistakenly test with literal "ip" instead of their actual IP
         if ip == "ip" {
             source.send_message(&format!(
                 "{ip} is not a valid IP, and instead a placeholder. Please specify the IP to check.",

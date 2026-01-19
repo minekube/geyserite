@@ -282,7 +282,7 @@ impl Entity for MinecartEntity {
     /// Per upstream 192c7551f, when NOT using experimental minecart logic,
     /// minecarts lerp if within 64 blocks and close to player.
     /// Per upstream 9aa51fbf9, rotation and onGround are only set when lerping.
-    fn move_absolute(&self, position: Vec3f, yaw: f32, pitch: f32, head_yaw: f32, on_ground: bool, _teleported: bool, session: &GeyserSession) {
+    fn move_absolute(&self, position: Vec3f, yaw: f32, pitch: f32, head_yaw: f32, on_ground: bool, _: bool, session: &GeyserSession) {
         // Check if we should lerp (within 64 blocks of current position and player)
         let current_pos = self.base.position();
         let dist_sq = (position.x - current_pos.x).powi(2)

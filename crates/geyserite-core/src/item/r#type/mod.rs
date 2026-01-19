@@ -51,5 +51,4 @@ pub use written_book_item::WrittenBookItem;
 pub use super::types::{ArrowItem, BlockItem, Item};
 pub use super::type::BedrockRequiresTagItem;
 
-// Forward BannerItem (placeholder - needs to be ported)
-// pub use super::banner_item::BannerItem;
+// BannerItem is already exported from banner_item module above

@@ -319,7 +319,7 @@ fn calculate_skin_height(data: &[u8]) -> u32 {
 /// For Bedrock players connected through this server, returns their original
 /// skin/cape IDs. Requires SessionManager lookup by UUID.
 /// Java Geyser: session.getGeyser().getSessionManager().getByUuid(player_uuid)
-fn get_bedrock_skin_info(_session: &GeyserSession, _player_uuid: Uuid) -> Option<BedrockSkinInfo> {
+fn get_bedrock_skin_info(_: &GeyserSession, _: Uuid) -> Option<BedrockSkinInfo> {
     // SessionManager lookup would check if this player has an active Bedrock session
     // and return their skin/cape IDs from the session's client data.
     None

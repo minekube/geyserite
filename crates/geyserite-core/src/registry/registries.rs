@@ -178,7 +178,7 @@ impl Registries {
     ///
     /// For proper detection, this needs the item ID -> is_bundle mapping from item_mappings.json
     /// or checking if the item has the BUNDLE_CONTENTS component capability.
-    pub fn is_bundle_item(&self, _java_id: i32) -> bool {
+    pub fn is_bundle_item(&self, _: i32) -> bool {
         // Proper implementation would load bundle item IDs from item_mappings.json
         // or check component capabilities. Currently returns false - bundle detection
         // works via components after the first bundle is received with BUNDLE_CONTENTS data.

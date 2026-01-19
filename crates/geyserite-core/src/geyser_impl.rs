@@ -150,7 +150,7 @@ impl geyserite_api::GeyserBootstrap for StubBootstrap {
         std::path::PathBuf::from(".")
     }
 
-    fn get_resource(&self, _name: &str) -> Result<Vec<u8>, String> {
+    fn get_resource(&self, _: &str) -> Result<Vec<u8>, String> {
         Err("Stub bootstrap has no resources".to_string())
     }
 }
@@ -194,7 +194,7 @@ impl GeyserLogger for StubLogger {
         println!("[DEBUG] {}", message);
     }
 
-    fn set_debug(&mut self, _debug: bool) {
+    fn set_debug(&mut self, _: bool) {
         // No-op for stub
     }
 

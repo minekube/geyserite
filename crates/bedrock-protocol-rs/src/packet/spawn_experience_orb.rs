@@ -60,7 +60,8 @@ impl VersionedPacket for SpawnExperienceOrbPacket {
         Self::PACKET_ID
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Protocol version reserved for future version-specific serialization
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         // Position as 3 floats (Vector3f)
         buf.put_f32_le(self.position.0);
         buf.put_f32_le(self.position.1);
@@ -72,7 +73,8 @@ impl VersionedPacket for SpawnExperienceOrbPacket {
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Protocol version reserved for future version-specific deserialization
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         // Position as 3 floats (Vector3f)
         if buf.remaining() < 12 {
             return Err(ProtocolError::BufferUnderflow);

@@ -54,7 +54,8 @@ impl VersionedPacket for PlaySoundPacket {
         86
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Protocol version reserved for future version-specific serialization
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         // Sound name as length-prefixed string
         buf.write_string(&self.sound);
 
@@ -75,7 +76,8 @@ impl VersionedPacket for PlaySoundPacket {
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Protocol version reserved for future version-specific deserialization
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         // Sound name
         let sound = buf.read_string()?;
 

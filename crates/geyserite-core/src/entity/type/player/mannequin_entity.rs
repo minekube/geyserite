@@ -87,7 +87,7 @@ impl MannequinEntity {
     /// 3. Update the entity's displayed description
     ///
     /// See: org/geysermc/geyser/entity/type/player/MannequinEntity.java#setDescription()
-    pub fn set_description(&mut self, _entity_metadata: &EntityMetadata<Option<String>>) {
+    pub fn set_description(&mut self, _: &EntityMetadata<Option<String>>) {
         // Intentionally empty - matches upstream Java implementation
     }
 }

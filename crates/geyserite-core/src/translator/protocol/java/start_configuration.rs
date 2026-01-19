@@ -21,7 +21,7 @@ pub struct ClientboundStartConfigurationPacket;
 pub struct JavaStartConfigurationTranslator;
 
 impl PacketTranslator<ClientboundStartConfigurationPacket> for JavaStartConfigurationTranslator {
-    fn translate(&self, session: &GeyserSession, _packet: ClientboundStartConfigurationPacket) {
+    fn translate(&self, session: &GeyserSession, _: ClientboundStartConfigurationPacket) {
         // ErosionHandler handles world data streaming for external world providers.
         // Java Geyser resets it here:
         //   if erosion_handler.isActive() {

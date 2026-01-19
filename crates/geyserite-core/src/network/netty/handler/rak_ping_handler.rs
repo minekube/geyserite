@@ -126,10 +126,12 @@ impl RakPing {
         self.sender
     }
 
-    /// Create a pong reply. The `_guid` and `_data` parameters are intentionally
-    /// unused as this is a compatibility stub - rak-rs handles ping responses
-    /// internally via the `Listener` configuration.
-    fn reply(&self, _guid: u64, _data: Vec<u8>) -> RakPong {
+    /// Create a pong reply
+    ///
+    /// The guid and data parameters are intentionally unused as this is a
+    /// compatibility stub - rak-rs handles ping responses internally via
+    /// the `Listener` configuration.
+    fn reply(&self, _: u64, _: Vec<u8>) -> RakPong {
         RakPong
     }
 }

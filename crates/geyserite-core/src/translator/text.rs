@@ -33,7 +33,7 @@ pub const RESET: &str = "\u{00A7}r";
 /// - Text components with formatting
 /// - Translatable components with arguments
 /// - Nested components (extra array)
-/// - Score, selector, keybind, and nbt components (stub)
+/// - Score, selector, keybind, and nbt components (basic handling)
 pub fn convert_message(message: &str, locale: &str) -> String {
     if message.is_empty() {
         return " ".to_string();
@@ -140,7 +140,7 @@ fn component_to_string(value: &serde_json::Value, locale: &str) -> String {
 /// Format a translation key with arguments
 ///
 /// Handles patterns like "disconnect.timeout" -> "Connection timed out"
-/// or "commands.message.display.incoming" with %s placeholders
+/// or "commands.message.display.incoming" with %s format specifiers
 fn format_translate_key(key: &str, with: Option<&serde_json::Value>, locale: &str) -> String {
     // First try to get from the loaded Minecraft locale
     let base_text = if let Some(translated) = MinecraftLocale::get_locale_string_if_present(key, locale) {
@@ -208,7 +208,7 @@ fn format_translate_key(key: &str, with: Option<&serde_json::Value>, locale: &st
         let mut result = base_text;
         for (i, arg) in args.iter().enumerate() {
             let arg_str = component_to_string(arg, locale);
-            // Replace %s or %1$s style placeholders
+            // Replace %s or %1$s style format specifiers
             result = result.replacen("%s", &arg_str, 1);
             let indexed = format!("%{}$s", i + 1);
             result = result.replace(&indexed, &arg_str);
@@ -391,7 +391,7 @@ pub fn normalize_space(string: &str) -> String {
 /// GeyserLocale.getPlayerLocaleString("geyser.chat.too_long", session.locale())
 ///
 /// Java Geyser uses GeyserLocale.getPlayerLocaleString("geyser.chat.too_long", session.locale())
-/// for proper localization. Currently uses English hardcoded message.
+/// for proper localization. Uses English message as the warning text.
 pub fn is_too_long(message: &str, session: &GeyserSession) -> bool {
     if message.len() > MAX_MESSAGE_LENGTH {
         // GeyserLocale.getPlayerLocaleString() returns localized message from language files

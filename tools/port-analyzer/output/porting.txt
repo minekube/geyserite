@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-19T19:21:25.158Z
+Generated: 2026-01-19T19:58:52.277Z
 
 SUMMARY:
 ----------------------------------------
@@ -64,15 +64,15 @@ Code-level markers indicating incomplete implementation:
    L  29 todo          Blocked on Registries::items().entries() - need version-specific ItemMappings iteration
 
 📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
-   L7888 unimplemented MerchantOffers serialize not needed for client
-   L7998 unimplemented ShowDialogGame serialize not needed for client
-   L8151 unimplemented RegistryData serialize not needed for client
-   L8272 unimplemented ServerLinks serialize not needed for client
-   L8331 unimplemented ShowDialogConfiguration serialize not needed for client
-   L8461 unimplemented RecipeBookAdd serialize not needed for client
-   L8613 unimplemented RecipeBookRemove serialize not needed for client
-   L8694 unimplemented UpdateAdvancements serialize not needed for client
-   L8835 unimplemented UpdateRecipes serialize not needed for client
+   L7898 unimplemented MerchantOffers serialize not needed for client
+   L8009 unimplemented ShowDialogGame serialize not needed for client
+   L8163 unimplemented RegistryData serialize not needed for client
+   L8284 unimplemented ServerLinks serialize not needed for client
+   L8343 unimplemented ShowDialogConfiguration serialize not needed for client
+   L8473 unimplemented RecipeBookAdd serialize not needed for client
+   L8625 unimplemented RecipeBookRemove serialize not needed for client
+   L8706 unimplemented UpdateAdvancements serialize not needed for client
+   L8847 unimplemented UpdateRecipes serialize not needed for client
 
 ================================================================================
 📊 TRANSLATOR PORTING STATUS

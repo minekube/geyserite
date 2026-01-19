@@ -218,9 +218,11 @@ impl Builder {
         self
     }
 
-    /// Set custom item options (does nothing, as that value won't be read)
-    pub fn custom_item_options(&mut self, _custom_item_options: Box<dyn CustomItemOptions>) -> &mut Self {
-        // Do nothing, as that value won't be read
+    /// Set custom item options (intentionally unused for non-vanilla items)
+    ///
+    /// For NonVanillaCustomItemData, custom item options are not read because non-vanilla
+    /// items do not have Java predicates to match against.
+    pub fn custom_item_options(&mut self, _: Box<dyn CustomItemOptions>) -> &mut Self {
         self
     }
 

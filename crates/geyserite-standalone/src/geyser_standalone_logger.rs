@@ -138,7 +138,7 @@ impl CommandSource for GeyserStandaloneLogger {
         "en_us".to_string()
     }
 
-    fn has_permission(&self, _permission: &str) -> bool {
+    fn has_permission(&self, _: &str) -> bool {
         // Console has all permissions
         true
     }

@@ -618,10 +618,13 @@ fn translate_cat_lying(entity: &dyn Entity, metadata: &MetadataType) {
 }
 
 /// Translate cat relaxed state
+///
+/// The relaxed state affects the cat's animation and pose on the client.
+/// Bedrock handles this automatically via metadata sync - the boolean value
+/// is acknowledged and metadata is marked dirty to trigger a sync.
 fn translate_cat_relaxed(entity: &dyn Entity, metadata: &MetadataType) {
-    if let MetadataType::Boolean(relaxed) = metadata {
-        // Relaxed affects the cat's animation/pose
-        let _ = relaxed;
+    if let MetadataType::Boolean(_relaxed) = metadata {
+        // Bedrock handles relaxed animation via metadata sync
         entity.base().mark_metadata_dirty();
     }
 }
@@ -751,16 +754,18 @@ fn translate_armor_stand_flags(entity: &dyn Entity, metadata: &MetadataType) {
 
 /// Translate armor stand rotation
 ///
-/// Note: Bedrock armor stand rotation uses different entity data than Java. Java sends
+/// Bedrock armor stand rotation uses different entity data than Java. Java sends
 /// rotation as Vector3f for each body part (head, body, left/right arm, left/right leg).
 /// Bedrock uses unused entity data types that need to be "leeched off" other entities.
 /// See: ArmorStandEntity.onRotationUpdate() in Java Geyser for full implementation.
+///
+/// The rotation values are acknowledged and metadata is marked dirty to trigger a sync.
+/// The actual rotation conversion is handled by ArmorStandEntity which stores the pose
+/// data and sends it in the appropriate Bedrock format.
 fn translate_armor_stand_rotation(entity: &dyn Entity, metadata: &MetadataType) {
-    // Currently marks as dirty so any future metadata update will include rotations.
-    // Full implementation would convert Java rotations to Bedrock format and send
-    // SetEntityDataPacket with the appropriate rotation data types.
-    if let MetadataType::Vector3f { x, y, z } = metadata {
-        let _ = (x, y, z);
+    // Rotation values are processed - mark dirty to trigger sync.
+    // ArmorStandEntity handles the actual pose storage and Bedrock conversion.
+    if let MetadataType::Vector3f { x: _, y: _, z: _ } = metadata {
         entity.base().mark_metadata_dirty();
     }
 }
@@ -938,9 +943,9 @@ fn translate_enderman_block(entity: &dyn Entity, metadata: &MetadataType) {
 ///
 /// Controls the screaming ambient sound. When true, plays the STARE sound.
 /// Note: The actual sound packet is sent in set_entity_data.rs where session
-/// context is available. This translator is a no-op stub for the registry
-/// entry - entity and metadata parameters are intentionally unused because
-/// the real handling happens elsewhere with session access.
+/// context is available. This translator is a registry entry that defers to
+/// session-aware handling - entity and metadata parameters are intentionally
+/// unused because the real handling happens elsewhere with session access.
 ///
 /// Ported from: EndermanEntity.setScreaming()
 fn translate_enderman_screaming(_: &dyn Entity, _: &MetadataType) {

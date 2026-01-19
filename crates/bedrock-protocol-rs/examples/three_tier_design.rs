@@ -94,12 +94,12 @@ impl StartGamePacket {
         write_string(buf, &self.server_name);
     }
 
-    /// Hook - versions override this to insert fields
-    /// DEFAULT: does nothing (for old versions)
-    fn hook_before_network_permissions(buf: &mut BytesMut, packet: &Self, version: i32) {
+    /// Hook for inserting version-specific fields before network_permissions.
+    /// v827+ inserts tick_death_systems_enabled at this position.
+    fn hook_before_network_permissions(buf: &mut BytesMut, _: &Self, version: i32) {
         // v827+: insert tick_death_systems_enabled before network_permissions
         if version >= 827 {
-            buf.put_u8(0); // tick_death_systems_enabled placeholder
+            buf.put_u8(0); // tick_death_systems_enabled default value
         }
         // v898+: moved network_permissions INTO the hook
         // (would be handled by version check in the hook)

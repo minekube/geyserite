@@ -47,7 +47,7 @@ impl GeyserCommand for ExtensionsCommand {
         Some(TriState::True)
     }
 
-    fn execute(&self, source: &dyn GeyserCommandSource, _args: &[&str]) {
+    fn execute(&self, source: &dyn GeyserCommandSource, _: &[&str]) {
         let locale = source.locale();
 
         let manager = self.extension_manager.read();

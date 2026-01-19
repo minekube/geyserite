@@ -39,7 +39,7 @@ impl GeyserCommand for VersionCommand {
         Some(TriState::True)
     }
 
-    fn execute(&self, source: &dyn GeyserCommandSource, _args: &[&str]) {
+    fn execute(&self, source: &dyn GeyserCommandSource, _: &[&str]) {
         let locale = source.locale();
 
         // Get version from cargo

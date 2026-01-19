@@ -21,7 +21,7 @@ pub struct ServerboundServerSettingsRequestPacket;
 pub struct BedrockServerSettingsRequestTranslator;
 
 impl PacketTranslator<ServerSettingsRequestPacket> for BedrockServerSettingsRequestTranslator {
-    fn translate(&self, session: &GeyserSession, _packet: ServerSettingsRequestPacket) {
+    fn translate(&self, session: &GeyserSession, _: ServerSettingsRequestPacket) {
         // UUID is null when we're not logged in, which causes permission checks to fail
         if !session.is_logged_in() {
             return;

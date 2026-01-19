@@ -89,7 +89,8 @@ impl VersionedPacket for PacketViolationWarningPacket {
         156
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    // Protocol version reserved for future version-specific serialization
+    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         buf.write_var_int(self.violation_type as i32);
         buf.write_var_int(self.severity as i32);
         buf.write_var_int(self.packet_id);
@@ -97,7 +98,8 @@ impl VersionedPacket for PacketViolationWarningPacket {
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    // Protocol version reserved for future version-specific deserialization
+    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         let violation_type = ViolationType::from(buf.read_var_int()?);
         let severity = ViolationSeverity::from(buf.read_var_int()?);
         let packet_id = buf.read_var_int()?;

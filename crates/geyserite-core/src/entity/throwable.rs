@@ -24,7 +24,7 @@ pub trait Tickable: Send + Sync {
     ///
     /// Used for updating things that are always client-side updated on Java,
     /// regardless of if the server is frozen or not.
-    fn draw_tick(&self, _session: &GeyserSession) {
+    fn draw_tick(&self, _: &GeyserSession) {
         // Default no-op
     }
 

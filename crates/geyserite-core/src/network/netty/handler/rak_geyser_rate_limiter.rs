@@ -19,10 +19,9 @@ impl RakGeyserRateLimiter {
 
     /// Creates a new rate limiter.
     ///
-    /// # Arguments
-    /// * `_channel` - The RakNet server channel (unused in Rust implementation as
-    ///   rak-rs handles rate limiting configuration differently)
-    pub fn new(_channel: &RakServerChannel) -> Self {
+    /// The channel parameter is intentionally unused as rak-rs handles rate
+    /// limiting configuration differently than Netty/network-raknet.
+    pub fn new(_: &RakServerChannel) -> Self {
         Self {}
     }
 

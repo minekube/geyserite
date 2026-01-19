@@ -195,15 +195,15 @@ impl GeyserLocale {
         // Replace & with § for color codes
         let mut message = format_string.replace('&', "\u{00a7}");
 
-        // Replace placeholders
+        // Replace format arguments ({0}, {1}, etc.)
         if !args.is_empty() {
             // Escape single quotes for MessageFormat-style formatting
             message = message.replace('\'', "''");
 
-            // Replace {0}, {1}, etc. style placeholders
+            // Replace {0}, {1}, etc. format arguments
             for (i, arg) in args.iter().enumerate() {
-                let placeholder = format!("{{{}}}", i);
-                message = message.replace(&placeholder, arg);
+                let format_arg = format!("{{{}}}", i);
+                message = message.replace(&format_arg, arg);
             }
         }
 

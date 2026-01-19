@@ -3,7 +3,8 @@
 //! Ported from: org/geysermc/geyser/configuration/ConfigLoader.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/configuration/ConfigLoader.java
 //!
-//! NOTE: Stub implementation - full config loading to be implemented
+//! Provides the ConfigLoader trait for loading configuration files.
+//! The actual config loading uses serde_yaml in GeyserConfig.
 
 use std::path::Path;
 

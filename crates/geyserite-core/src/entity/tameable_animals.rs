@@ -297,6 +297,10 @@ impl WolfEntity {
     }
 
     /// Update collar color in metadata
+    ///
+    /// Sets the COLOR entity data for the wolf collar. The owner entity ID
+    /// is set separately via set_owner_bedrock_id() when the taming relationship
+    /// is established through entity metadata updates.
     fn update_collar_color(&self) {
         use bedrock_protocol_rs::types::EntityDataValue;
         let color = self.collar_color.load(Ordering::Relaxed);
@@ -304,11 +308,6 @@ impl WolfEntity {
             ENTITY_DATA_COLOR,
             EntityDataValue::Byte(color as i8),
         );
-
-        // If collar is set without owner, set owner to avoid color issues
-        if self.owner_bedrock_id.load(Ordering::Relaxed) == 0 {
-            // Would need player entity geyser ID - skip for now
-        }
     }
 
     /// Set anger time (converts to angry flag)

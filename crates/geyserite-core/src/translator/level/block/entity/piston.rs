@@ -34,7 +34,7 @@ impl PistonDirection {
     /// Note: Full implementation would extract facing from block registry state properties.
     /// Currently defaults to Up as a fallback.
     #[allow(dead_code)]
-    pub fn from_block_state(_block_state: i32) -> Self {
+    pub fn from_block_state(_: i32) -> Self {
         Self::Up
     }
 

@@ -266,7 +266,7 @@ impl ChatDecoration {
 
 /// Chat parameter enumeration
 ///
-/// Represents the different placeholders that can appear in chat type translation strings.
+/// Represents the different format parameters that can appear in chat type translation strings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChatParameter {
     Sender,

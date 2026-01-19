@@ -47,7 +47,7 @@ impl GeyserCommand for PingCommand {
         true
     }
 
-    fn execute(&self, source: &dyn GeyserCommandSource, _args: &[&str]) {
+    fn execute(&self, source: &dyn GeyserCommandSource, _: &[&str]) {
         if let Some(session) = source.connection() {
             let ping = session.ping();
             let locale = source.locale();

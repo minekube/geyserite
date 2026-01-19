@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 /// Represents a resource pack manifest
 ///
-/// This is a placeholder trait - implementations are in geyserite-core
+/// Trait definition - implementations are in geyserite-core
 ///
 /// Ported from: org/geysermc/geyser/api/pack/ResourcePackManifest.java
 pub trait ResourcePackManifest {

@@ -36,7 +36,7 @@ impl ListCommand {
 }
 
 impl GeyserCommand for ListCommand {
-    fn execute(&self, source: &dyn GeyserCommandSource, _args: &[&str]) {
+    fn execute(&self, source: &dyn GeyserCommandSource, _: &[&str]) {
         let session_manager = self.geyser.session_manager();
         let sessions = session_manager.all_sessions();
         let count = sessions.len();

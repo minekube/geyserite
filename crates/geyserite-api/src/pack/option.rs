@@ -70,7 +70,7 @@ impl ResourcePackOption for PriorityOption {
         &self.priority
     }
 
-    fn validate(&self, _pack: &dyn super::ResourcePack) -> Result<(), super::ResourcePackException> {
+    fn validate(&self, _: &dyn super::ResourcePack) -> Result<(), super::ResourcePackException> {
         // Priority is validated in the constructor, and is valid for all packs
         // The range check (-100 to 100) is performed in new()
         if !(-100..=100).contains(&self.priority) {

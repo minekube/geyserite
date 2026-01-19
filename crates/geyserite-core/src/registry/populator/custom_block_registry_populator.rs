@@ -50,7 +50,7 @@ impl CustomBlockRegistryPopulator {
     /// This is a no-op until the custom block API and extension system are ported.
     /// The Java implementation fires events, processes mappings, and generates
     /// NBT data for Bedrock block definitions.
-    pub fn populate(_stage: Stage) {
+    pub fn populate(_: Stage) {
         // Custom block population requires:
         // 1. CustomBlockData/CustomBlockState API types
         // 2. GeyserDefineCustomBlocksEvent and event firing

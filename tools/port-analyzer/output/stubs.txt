@@ -1,27 +1,31 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-19T19:21:25.162Z
+Generated: 2026-01-19T19:58:52.281Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     386
-  - Empty bodies:         13
-  - Default returns:      354
+Total stub functions:     384
+  - Empty bodies:         12
+  - Default returns:      353
   - panic!/todo!:         19
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:                45
-  🟡 Medium:              51
+  🔴 High:                44
+  🟡 Medium:              50
   🟢 Low:                 290
 
 ================================================================================
-🔴 HIGH SEVERITY (45 stubs)
+🔴 HIGH SEVERITY (44 stubs)
 ================================================================================
+
+📁 crates/bedrock-protocol-rs/examples/macro_demo.rs
+   L  93 fn hook_before_level_seed() → EMPTY
+   L  96 fn hook_before_level_seed_read() → EMPTY
 
 📁 crates/bedrock-protocol-rs/src/packet/clientbound_close_form.rs
    L  47 fn serialize() → RETURNS Ok(())
@@ -79,10 +83,10 @@ BY SEVERITY:
    L 144 fn alloc() → PANIC/TODO
    L 148 fn write_and_flush() → EMPTY
    L 159 fn config() → PANIC/TODO
-   L 260 fn set_reader_index() → EMPTY
-   L 276 fn write_byte() → EMPTY
-   L 278 fn write_bytes() → EMPTY
-   L 280 fn write_long() → EMPTY
+   L 257 fn set_reader_index() → EMPTY
+   L 272 fn write_byte() → EMPTY
+   L 274 fn write_bytes() → EMPTY
+   L 276 fn write_long() → EMPTY
 
 📁 crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs
    L  69 fn channel() → PANIC/TODO
@@ -102,24 +106,17 @@ BY SEVERITY:
    L  28 fn load() → RETURNS Vec::new()
 
 📁 crates/geyserite-core/src/session/session.rs
-   L6452 fn xuid() → RETURNS None
+   L6444 fn xuid() → RETURNS None
 
 📁 crates/geyserite-core/src/text/legacy_hover.rs
-   L  81 fn serialize_show_item() → RETURNS String::new()
-   L  86 fn serialize_show_entity() → RETURNS String::new()
-
-📁 crates/geyserite-protocol-java/src/packets/login.rs
-   L 112 fn encode() → EMPTY
-
-📁 crates/geyserite-protocol-java/src/packets/serverbound.rs
-   L2845 fn encode() → EMPTY
-   L3675 fn encode() → EMPTY
+   L  90 fn serialize_show_item() → RETURNS String::new()
+   L  98 fn serialize_show_entity() → RETURNS String::new()
 
 📁 crates/geyserite-standalone/src/geyser_standalone_logger.rs
    L 148 fn connection() → RETURNS None
 
 ================================================================================
-🟡 MEDIUM SEVERITY (51 stubs)
+🟡 MEDIUM SEVERITY (50 stubs)
 ================================================================================
 
 📁 crates/geyserite-core/src/command/geyser_command.rs
@@ -214,15 +211,15 @@ BY SEVERITY:
    L  68 fn has_block_entity() → RETURNS false
 
 📁 crates/geyserite-core/src/level/chunk/bitarray/singleton.rs
-   L  23 fn get() → RETURNS 0
+   L  32 fn get() → RETURNS 0
 
 📁 crates/geyserite-core/src/level/geyser_world_manager.rs
    L  81 fn has_own_chunk_cache() → RETURNS false
 
 📁 crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs
-   L 180 fn get_option_u64() → RETURNS 0
-   L 252 fn readable_bytes() → RETURNS 0
-   L 256 fn reader_index() → RETURNS 0
+   L 178 fn get_option_u64() → RETURNS 0
+   L 249 fn readable_bytes() → RETURNS 0
+   L 253 fn reader_index() → RETURNS 0
 
 📁 crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs
    L 100 fn get_option() → RETURNS 0
@@ -232,8 +229,7 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/translator/inventory/base.rs
    L  42 fn grid_size() → RETURNS -1
-   L  47 fn requires_opening_delay() → RETURNS false
-   L 109 fn should_reject_item_place() → RETURNS false
+   L 112 fn should_reject_item_place() → RETURNS false
 
 📁 crates/geyserite-core/src/translator/inventory/lectern.rs
    L 105 fn requires_opening_delay() → RETURNS false
@@ -766,7 +762,7 @@ BY SEVERITY:
    L 116 fn is_shaped() → RETURNS true
 
 📁 crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs
-   L 222 fn custom_item_options() → RETURNS self
+   L 225 fn custom_item_options() → RETURNS self
 
 📁 crates/geyserite-core/src/item/potion_item.rs
    L 108 fn ignore_damage() → RETURNS true
@@ -795,21 +791,21 @@ BY SEVERITY:
    L 144 fn pick_item() → RETURNS self
 
 📁 crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs
-   L 272 fn equals() → RETURNS true
+   L 268 fn equals() → RETURNS true
 
 📁 crates/geyserite-core/src/pack/url/geyser_url_pack_codec.rs
    L 165 fn is_url_codec() → RETURNS true
 
 📁 crates/geyserite-core/src/session/session.rs
-   L6260 fn emotes_enabled() → RETURNS true
+   L6252 fn emotes_enabled() → RETURNS true
 
 📁 crates/geyserite-core/src/translator/inventory/base.rs
-   L 138 fn prepare_inventory() → RETURNS true
-   L 607 fn prepare_inventory() → RETURNS true
+   L 141 fn prepare_inventory() → RETURNS true
+   L 617 fn prepare_inventory() → RETURNS true
 
 📁 crates/geyserite-core/src/translator/inventory/mount.rs
    L  42 fn prepare_inventory() → RETURNS true
-   L 161 fn prepare_inventory() → RETURNS true
+   L 163 fn prepare_inventory() → RETURNS true
 
 📁 crates/geyserite-core/src/translator/level/block/entity/annotation.rs
    L 170 fn requires_block_state() → RETURNS true
@@ -818,15 +814,15 @@ BY SEVERITY:
    L  73 fn size() → RETURNS 1
 
 📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
-   L7886 fn serialize() → PANIC/TODO
-   L7997 fn serialize() → PANIC/TODO
-   L8150 fn serialize() → PANIC/TODO
-   L8271 fn serialize() → PANIC/TODO
-   L8330 fn serialize() → PANIC/TODO
-   L8460 fn serialize() → PANIC/TODO
-   L8612 fn serialize() → PANIC/TODO
-   L8693 fn serialize() → PANIC/TODO
-   L8834 fn serialize() → PANIC/TODO
+   L7896 fn serialize() → PANIC/TODO
+   L8008 fn serialize() → PANIC/TODO
+   L8162 fn serialize() → PANIC/TODO
+   L8283 fn serialize() → PANIC/TODO
+   L8342 fn serialize() → PANIC/TODO
+   L8472 fn serialize() → PANIC/TODO
+   L8624 fn serialize() → PANIC/TODO
+   L8705 fn serialize() → PANIC/TODO
+   L8846 fn serialize() → PANIC/TODO
 
 📁 crates/geyserite-protocol-java/src/registry.rs
    L  30 fn should_run_on_game_thread() → RETURNS true

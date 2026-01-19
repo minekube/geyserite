@@ -213,7 +213,7 @@ pub static LINGERING_POTION: Lazy<Arc<Item>> = Lazy::new(|| {
 /// Legacy item definition type for API compatibility
 ///
 /// This type exists for backward compatibility with code that used the old
-/// ItemDefinition placeholder. New code should use `Item` directly.
+/// ItemDefinition interface. New code should use `Item` directly.
 pub type ItemDefinition = Item;
 
 /// Legacy global items map for API compatibility

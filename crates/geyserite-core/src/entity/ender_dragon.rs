@@ -169,7 +169,7 @@ impl Entity for EnderDragonEntity {
         "minecraft:ender_dragon"
     }
 
-    // NOTE: Per upstream 192c7551f, EnderDragon has shouldLerp() returning false.
+    // Per upstream 192c7551f, EnderDragon has shouldLerp() returning false.
     // This is handled in the MobEntity/LivingEntity hierarchy when fully implemented.
     // The dragon bypasses position lerping since it manages its own movement via segments.
 }
