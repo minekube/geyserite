@@ -3,6 +3,7 @@
 //! Ported from: org/geysermc/geyser/entity/vehicle/CamelVehicleComponent.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/entity/vehicle/CamelVehicleComponent.java
 
+use bedrock_protocol_rs::types::{EntityDataMap, EntityFlag};
 use geyserite_protocol_java::data::Effect;
 
 /// Ticks for standing transition animation
@@ -76,33 +77,56 @@ impl CamelVehicleComponent {
     }
 
     /// Ticks the vehicle
-    pub fn tick_vehicle(&mut self, session_ticks: i32, _world_ticks: i64) {
+    ///
+    /// Returns a result struct containing the flag updates that should be applied
+    /// to the vehicle entity's metadata. The caller is responsible for:
+    /// 1. Applying the flag updates via `apply_flags_to_metadata`
+    /// 2. Calling `update_bedrock_metadata()` on the vehicle entity
+    /// 3. Calling the base vehicle component's tick_vehicle() if needed
+    pub fn tick_vehicle(
+        &mut self,
+        session_ticks: i32,
+        world_ticks: i64,
+        is_saddled: bool,
+    ) -> CamelTickResult {
         // Handle dash cooldown
-        if self.dash_tick != 0 {
+        let has_dash_cooldown = if self.dash_tick != 0 {
             if session_ticks > self.dash_tick {
-                // TODO: vehicle.setFlag(EntityFlag.HAS_DASH_COOLDOWN, false)
                 self.dash_tick = 0;
+                false
             } else {
-                // TODO: vehicle.setFlag(EntityFlag.HAS_DASH_COOLDOWN, true)
+                true
             }
-        }
+        } else {
+            false
+        };
 
-        // TODO: vehicle.setFlag(EntityFlag.CAN_DASH, vehicle.getFlag(EntityFlag.SADDLED) && !isStationary())
-        // TODO: vehicle.updateBedrockMetadata()
-        // TODO: super.tickVehicle()
+        // Can dash if saddled and not stationary (sitting/standing transition)
+        let can_dash = is_saddled && !self.is_stationary(world_ticks);
+
+        CamelTickResult {
+            has_dash_cooldown,
+            can_dash,
+            needs_metadata_update: true,
+        }
     }
 
     /// Called when dismounting
-    pub fn on_dismount(&mut self) {
+    ///
+    /// Returns a result struct containing the flag updates that should be applied.
+    /// The caller is responsible for:
+    /// 1. Applying the flag updates via `apply_flags_to_metadata`
+    /// 2. Calling `update_bedrock_metadata()` on the vehicle entity
+    /// 3. Calling the base vehicle component's on_dismount() if needed
+    pub fn on_dismount(&mut self) -> CamelDismountResult {
         // Prevent camel from getting stuck in dash animation
-        // TODO: vehicle.setFlag(EntityFlag.HAS_DASH_COOLDOWN, false)
-        // TODO: vehicle.updateBedrockMetadata()
-        // TODO: super.onDismount()
+        CamelDismountResult {
+            has_dash_cooldown: false,
+            needs_metadata_update: true,
+        }
     }
 
     /// Checks if the camel is sitting or transitioning to standing pose
-    /// TODO: Call from tick_vehicle when fully implemented
-    #[allow(dead_code)]
     fn is_stationary(&self, world_ticks: i64) -> bool {
         // Java checks if sitting using lastPoseTick
         self.last_pose_tick < 0 || world_ticks < self.last_pose_tick + STANDING_TICKS
@@ -119,19 +143,31 @@ impl CamelVehicleComponent {
     }
 
     /// Sets entity effect
-    pub fn set_effect(&mut self, effect: Effect, effect_amplifier: i32) {
+    ///
+    /// Returns true if the camel component handled this effect,
+    /// false if the caller should delegate to the base vehicle component.
+    pub fn set_effect(&mut self, effect: Effect, effect_amplifier: i32) -> bool {
         if effect == Effect::JumpBoost {
             self.effect_jump_boost = effect_amplifier + 1;
+            true
+        } else {
+            // Delegate to base vehicle component
+            false
         }
-        // TODO: else super.setEffect(effect, effectAmplifier)
     }
 
     /// Removes entity effect
-    pub fn remove_effect(&mut self, effect: Effect) {
+    ///
+    /// Returns true if the camel component handled this effect,
+    /// false if the caller should delegate to the base vehicle component.
+    pub fn remove_effect(&mut self, effect: Effect) -> bool {
         if effect == Effect::JumpBoost {
             self.effect_jump_boost = 0;
+            true
+        } else {
+            // Delegate to base vehicle component
+            false
         }
-        // TODO: else super.removeEffect(effect)
     }
 
     /// Returns true to allow camels to float on water
@@ -160,4 +196,36 @@ impl CamelVehicleComponent {
             }
         }
     }
+
+    /// Apply flag updates from tick_vehicle to an entity data map
+    pub fn apply_tick_flags_to_metadata(metadata: &mut EntityDataMap, result: &CamelTickResult) {
+        metadata.set_flag(EntityFlag::HasDashCooldown, result.has_dash_cooldown);
+        metadata.set_flag(EntityFlag::CanDash, result.can_dash);
+    }
+
+    /// Apply flag updates from on_dismount to an entity data map
+    pub fn apply_dismount_flags_to_metadata(
+        metadata: &mut EntityDataMap,
+        result: &CamelDismountResult,
+    ) {
+        metadata.set_flag(EntityFlag::HasDashCooldown, result.has_dash_cooldown);
+    }
+}
+
+/// Result of a camel vehicle tick
+pub struct CamelTickResult {
+    /// Whether the dash cooldown flag should be set
+    pub has_dash_cooldown: bool,
+    /// Whether the camel can dash (saddled and not stationary)
+    pub can_dash: bool,
+    /// Whether metadata needs to be sent to the client
+    pub needs_metadata_update: bool,
+}
+
+/// Result of a camel dismount
+pub struct CamelDismountResult {
+    /// Whether the dash cooldown flag should be set (always false on dismount)
+    pub has_dash_cooldown: bool,
+    /// Whether metadata needs to be sent to the client
+    pub needs_metadata_update: bool,
 }

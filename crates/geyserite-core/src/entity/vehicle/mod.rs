@@ -19,7 +19,7 @@ pub mod vehicle_component;
 
 pub use boat_vehicle_component::{BoatStatus, BoatVehicleComponent};
 pub use boostable_vehicle_component::BoostableVehicleComponent;
-pub use camel_vehicle_component::CamelVehicleComponent;
+pub use camel_vehicle_component::{CamelDismountResult, CamelTickResult, CamelVehicleComponent};
 pub use client_vehicle::{ClientVehicle, VehicleComponentBase};
 pub use happy_ghast_vehicle_component::{
     HappyGhastVehicleComponent, PlayerMetadataUpdate, VehicleTickResult,

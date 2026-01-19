@@ -1,0 +1,207 @@
+/**
+ * Rust code parsing utilities for the port-analyzer
+ */
+
+import type { FunctionBodyResult } from "../types.js";
+
+/**
+ * Extract a function's body from the code
+ *
+ * @param lines - Array of source code lines
+ * @param startLine - Index of the line containing the function definition
+ * @returns The function body and the line number where it ends
+ */
+export function extractFunctionBody(lines: string[], startLine: number): FunctionBodyResult {
+  // Find opening brace
+  let braceLineIdx = startLine;
+  while (braceLineIdx < lines.length && !lines[braceLineIdx].includes("{")) {
+    braceLineIdx++;
+  }
+
+  if (braceLineIdx >= lines.length) {
+    return { body: "", endLine: startLine + 1 };
+  }
+
+  const braceLine = lines[braceLineIdx];
+  const bracePos = braceLine.indexOf("{");
+
+  // Check for single-line function: fn foo() { body }
+  const closeBraceOnSameLine = braceLine.lastIndexOf("}");
+  if (closeBraceOnSameLine > bracePos) {
+    // Extract content between braces
+    const body = braceLine.substring(bracePos + 1, closeBraceOnSameLine).trim();
+    return { body, endLine: braceLineIdx + 1 };
+  }
+
+  let bodyContent = "";
+  let braceCount = 1;
+
+  // Get content after opening brace on same line
+  const afterBrace = braceLine.substring(bracePos + 1);
+  bodyContent = afterBrace;
+  braceCount += (afterBrace.match(/\{/g) || []).length - (afterBrace.match(/\}/g) || []).length;
+
+  let k = braceLineIdx + 1;
+  while (k < lines.length && braceCount > 0) {
+    const bodyLine = lines[k];
+    const openBraces = (bodyLine.match(/\{/g) || []).length;
+    const closeBraces = (bodyLine.match(/\}/g) || []).length;
+    braceCount += openBraces - closeBraces;
+
+    if (braceCount > 0) {
+      bodyContent += "\n" + bodyLine;
+    } else {
+      // This line contains the final closing brace
+      const closeBraceIdx = bodyLine.lastIndexOf("}");
+      if (closeBraceIdx > 0) {
+        bodyContent += "\n" + bodyLine.substring(0, closeBraceIdx);
+      }
+    }
+    k++;
+  }
+
+  return { body: bodyContent.trim(), endLine: k };
+}
+
+/**
+ * Check if a function body is intentionally empty
+ *
+ * Returns true for:
+ * - Empty body: {}
+ * - Unit return: ()
+ * - Just whitespace
+ */
+export function isIntentionallyEmptyBody(body: string): boolean {
+  const trimmed = body.trim();
+  return trimmed === "" || trimmed === "()" || trimmed === "{ }" || trimmed === "{}";
+}
+
+/**
+ * Check if a function body is an intentional unimplemented with explanation
+ *
+ * Returns true for:
+ * - unimplemented!("some explanation")
+ * - todo!("some explanation")
+ */
+export function isIntentionalUnimplemented(body: string): boolean {
+  const trimmed = body.trim();
+  return /^(unimplemented!|todo!)\s*\(\s*"[^"]+"\s*\)\s*;?\s*$/.test(trimmed);
+}
+
+/**
+ * Check if a parameter name is used in the function body
+ *
+ * @param paramName - The parameter name without leading underscore
+ * @param body - The function body
+ */
+export function isParamUsedInBody(paramName: string, body: string): boolean {
+  // Check if the param name (without underscore) appears in the body
+  // Use word boundary to avoid false matches
+  const regex = new RegExp(`\\b${escapeRegExp(paramName)}\\b`, "g");
+  return regex.test(body);
+}
+
+/**
+ * Escape special regex characters
+ */
+function escapeRegExp(string: string): string {
+  return string.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Find the impl block type for a function
+ *
+ * Looks backwards from the function to find the impl block
+ * and returns the type being implemented for.
+ */
+export function findImplBlockType(lines: string[], fnLineIndex: number): string | null {
+  for (let j = fnLineIndex - 1; j >= Math.max(0, fnLineIndex - 30); j--) {
+    const prevLine = lines[j];
+    const implMatch = prevLine.match(/impl\s+(?:\w+\s+for\s+)?(\w+)/);
+    if (implMatch) {
+      return implMatch[1];
+    }
+    // Stop if we hit another fn definition
+    if (prevLine.match(/^\s*(pub\s+)?(async\s+)?fn\s+\w+/)) {
+      break;
+    }
+  }
+  return null;
+}
+
+/**
+ * Check if preceding lines contain doc comments with specific patterns
+ */
+export function hasDocCommentPattern(lines: string[], fnLineIndex: number, patterns: RegExp[]): boolean {
+  for (let j = Math.max(0, fnLineIndex - 5); j < fnLineIndex; j++) {
+    const prevLine = lines[j];
+    if (prevLine.includes("///") || prevLine.includes("//!")) {
+      const docLower = prevLine.toLowerCase();
+      for (const pattern of patterns) {
+        if (pattern.test(docLower)) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Extract the return expression from a simple function body
+ */
+export function extractReturnExpression(body: string): string | null {
+  const trimmed = body.trim();
+
+  // Check for explicit return
+  const returnMatch = trimmed.match(/return\s+([^;]+)\s*;?\s*$/);
+  if (returnMatch) {
+    return returnMatch[1].trim();
+  }
+
+  // Check for implicit return (last expression without semicolon)
+  // Only if body is a single expression
+  if (!trimmed.includes(";") && !trimmed.includes("\n")) {
+    return trimmed;
+  }
+
+  // Last line might be an implicit return
+  const lines = trimmed.split("\n");
+  const lastLine = lines[lines.length - 1].trim();
+  if (!lastLine.endsWith(";") && lastLine.length > 0) {
+    return lastLine;
+  }
+
+  return null;
+}
+
+/**
+ * Check if a line starts a function definition
+ */
+export function isFunctionDefinition(line: string): RegExpMatchArray | null {
+  return line.match(/^\s*(pub\s+)?(async\s+)?fn\s+(\w+)\s*(?:<[^>]*>)?\s*\(/);
+}
+
+/**
+ * Extract function signature (up to the opening brace)
+ */
+export function extractFunctionSignature(lines: string[], startLine: number): string {
+  let signature = "";
+  let i = startLine;
+
+  while (i < lines.length) {
+    const line = lines[i];
+    signature += line;
+
+    if (line.includes("{")) {
+      // Include everything up to the opening brace
+      const braceIdx = signature.indexOf("{");
+      return signature.substring(0, braceIdx).trim();
+    }
+
+    signature += " ";
+    i++;
+  }
+
+  return signature.trim();
+}
