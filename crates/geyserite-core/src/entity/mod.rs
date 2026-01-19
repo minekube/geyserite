@@ -40,7 +40,6 @@ pub mod attribute;
 pub mod base;
 pub mod breeze;
 pub mod definitions;
-pub mod entity_definitions;
 pub mod display;
 pub mod ender_crystal;
 pub mod ender_dragon;
