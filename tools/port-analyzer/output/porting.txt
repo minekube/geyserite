@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-19T17:55:01.101Z
+Generated: 2026-01-19T19:19:31.149Z
 
 SUMMARY:
 ----------------------------------------
@@ -51,14 +51,14 @@ Code-level markers indicating incomplete implementation:
    L  31 todo          (no message)
 
 📁 crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs
-   L  16 unimplemented (no message)
-   L 129 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
-   L 135 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
-   L 146 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
+   L  23 unimplemented (no message)
+   L 139 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
+   L 145 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
+   L 160 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
 
 📁 crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs
-   L  51 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
-   L  64 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
+   L  70 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
+   L  86 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
 
 📁 crates/geyserite-core/src/registry/loader/potion_mix_registry_loader.rs
    L  29 todo          Blocked on Registries::items().entries() - need version-specific ItemMappings iteration

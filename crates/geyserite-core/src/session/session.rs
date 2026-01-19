@@ -1131,6 +1131,12 @@ impl GeyserSession {
     /// For standalone mode, this uses op level as the permission source.
     /// Platform-specific builds (Spigot, Velocity, etc.) would override this
     /// to check their native permission systems.
+    ///
+    /// # Note
+    /// The `_permission` parameter is intentionally unused in standalone mode.
+    /// In standalone mode, all permission checks simply verify op level >= 2.
+    /// Platform integrations (Spigot, Velocity, etc.) would implement proper
+    /// permission node checking.
     pub fn has_permission(&self, _permission: &str) -> bool {
         // Standalone mode: op level >= 2 has all permissions
         // This matches Java Geyser's StandaloneCloudCommandManager fallback behavior
@@ -1909,7 +1915,12 @@ impl GeyserSession {
 
     /// Handle inventory drop action
     ///
-    /// Sends a drop packet to Java server
+    /// Sends a drop packet to Java server.
+    ///
+    /// # Note
+    /// The `_randomly` parameter indicates whether items should scatter randomly
+    /// when dropped. This is a Bedrock-specific behavior that doesn't have a direct
+    /// Java equivalent - Java always drops items in a predictable direction.
     pub fn handle_inventory_drop(&self, amount: u8, container: String, slot: i32, _randomly: bool) {
         use crate::inventory::{BedrockContainerName, bedrock_to_java_player_slot};
 
@@ -5230,14 +5241,21 @@ impl GeyserSession {
     /// Handle a player becoming unlisted (removed from tab list)
     ///
     /// Based on Java's WaypointCache.unlistPlayer() method.
-    /// If the player has a waypoint, the waypoint may need to switch to using
-    /// a fake player packet. For now, this is a stub for future implementation.
+    ///
+    /// When a player is unlisted from the tab list but still has a waypoint,
+    /// the waypoint needs to switch from using the player's real entity to a
+    /// fake player packet. This ensures the waypoint remains visible even when
+    /// the player entity is no longer tracked.
+    ///
+    /// # Note
+    /// The `_geyser_id` parameter would be used to identify the player entity
+    /// for creating fake player packets. This is currently unused as the full
+    /// GeyserWaypoint abstraction for fake player packets is not yet ported.
     pub fn waypoint_unlist_player(&self, player_uuid: &uuid::Uuid, _geyser_id: u64) {
         let has_waypoint = self.waypoint_cache.read().has_waypoint_on_unlist(player_uuid);
         if has_waypoint {
-            // In the full implementation, we would need to switch the waypoint
-            // from using the player's real entity to a fake player packet.
-            // This requires the GeyserWaypoint abstraction which we haven't ported yet.
+            // TODO: Blocked on GeyserWaypoint - need waypoint.setPlayer(null) to
+            // switch from real entity to fake player packet for persistent waypoints
             tracing::trace!(
                 "Player {} unlisted but has waypoint - fake player packet not yet implemented",
                 player_uuid
@@ -6447,6 +6465,12 @@ impl GeyserConnection for GeyserSession {
         !self.is_closed()
     }
 
+    /// Disconnect the session.
+    ///
+    /// # Note
+    /// The `_reason` parameter would be used to display a disconnect message to
+    /// the player. Currently unused as the disconnect packet is sent separately
+    /// via the async `close()` method which handles proper cleanup.
     fn disconnect(&self, _reason: &str) {
         self.closed.store(true, Ordering::Release);
         // Note: Actual disconnect is async, this just marks the session as closed

@@ -182,6 +182,8 @@ impl GeyserServer {
 
     /// Handle a query/ping request and return the MOTD data
     ///
+    /// Build the query/ping response string for RakNet MOTD.
+    ///
     /// Based on GeyserServer.onQuery() in Java.
     ///
     /// # Note
@@ -191,6 +193,10 @@ impl GeyserServer {
     /// compatibility with the Java port reference but is not called in practice.
     /// To update MOTD or player counts dynamically, use `Listener::set_motd()` or
     /// similar methods on the rak-rs Listener.
+    ///
+    /// # Type Parameters
+    /// * `C` - Channel type (unused - rak-rs handles this internally)
+    /// * `A` - Address type (unused - rak-rs handles this internally)
     pub fn on_query<C, A>(&self, _channel: C, _address: A) -> String {
         // Return format matching RakNet unconnected pong data
         format!(

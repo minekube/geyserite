@@ -1046,21 +1046,27 @@ pub trait Entity: Send + Sync {
 
     /// Update armor on Bedrock client
     ///
-    /// Only does something for living entities.
+    /// Only does something for living entities. The `_session` parameter would
+    /// be used to send equipment update packets, but non-living entities don't
+    /// have armor to update.
     fn update_armor(&self, _session: &crate::session::GeyserSession) {
         // Default: no-op for non-living entities
     }
 
     /// Update main hand on Bedrock client
     ///
-    /// Only does something for living entities.
+    /// Only does something for living entities. The `_session` parameter would
+    /// be used to send equipment update packets, but non-living entities don't
+    /// have a main hand to update.
     fn update_main_hand(&self, _session: &crate::session::GeyserSession) {
         // Default: no-op for non-living entities
     }
 
     /// Update off hand on Bedrock client
     ///
-    /// Only does something for living entities.
+    /// Only does something for living entities. The `_session` parameter would
+    /// be used to send equipment update packets, but non-living entities don't
+    /// have an off hand to update.
     fn update_off_hand(&self, _session: &crate::session::GeyserSession) {
         // Default: no-op for non-living entities
     }
@@ -1086,7 +1092,9 @@ pub trait Entity: Send + Sync {
 
     /// Set the max health of this entity
     ///
-    /// Does nothing for non-living entities.
+    /// Does nothing for non-living entities. The `_max_health` parameter would
+    /// be stored and used for health bar display, but non-living entities don't
+    /// have health.
     fn set_max_health(&self, _max_health: f32) {
         // Default: no-op for non-living entities
     }
@@ -1106,6 +1114,10 @@ pub trait Entity: Send + Sync {
     /// Used for updating things that are always client-side updated on Java,
     /// regardless of if the server is frozen or not.
     /// Only called if `is_tickable()` returns true.
+    ///
+    /// The `_session` parameter would be used by tickable entities to send
+    /// position updates and other packets. Default implementation is no-op
+    /// for non-tickable entities.
     fn draw_tick(&self, _session: &crate::session::GeyserSession) {
         // Default no-op
     }
@@ -1113,6 +1125,10 @@ pub trait Entity: Send + Sync {
     /// Called each game tick when the game is not frozen
     ///
     /// Only called if `is_tickable()` returns true.
+    ///
+    /// The `_session` parameter would be used by tickable entities to send
+    /// physics updates and other packets. Default implementation is no-op
+    /// for non-tickable entities.
     fn tick(&self, _session: &crate::session::GeyserSession) {
         // Default no-op
     }

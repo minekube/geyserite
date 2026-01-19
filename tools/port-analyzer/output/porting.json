@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-19T17:55:01.103Z",
+  "generated": "2026-01-19T19:19:31.150Z",
   "stats": {
     "missingHeaders": 1,
     "macroCallsTotal": 22,
@@ -112,37 +112,37 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
-      "line": 51,
+      "line": 70,
       "macro": "unimplemented",
       "message": "Netty-style channel handling is replaced by rak-rs in Rust"
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
-      "line": 64,
+      "line": 86,
       "macro": "unimplemented",
       "message": "Netty-style channel handling is replaced by rak-rs in Rust"
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 16,
+      "line": 23,
       "macro": "unimplemented",
       "message": "(no message)"
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 129,
+      "line": 139,
       "macro": "unimplemented",
       "message": "Netty-style channel handling is replaced by rak-rs in Rust"
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 135,
+      "line": 145,
       "macro": "unimplemented",
       "message": "Netty-style channel handling is replaced by rak-rs in Rust"
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 146,
+      "line": 160,
       "macro": "unimplemented",
       "message": "Netty-style channel handling is replaced by rak-rs in Rust"
     },

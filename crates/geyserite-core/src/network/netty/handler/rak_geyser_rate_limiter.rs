@@ -17,10 +17,11 @@ impl RakGeyserRateLimiter {
     /// Handler name for the Netty pipeline
     pub const NAME: &'static str = "rak-geyser-rate-limiter";
 
-    /// Creates a new rate limiter
+    /// Creates a new rate limiter.
     ///
     /// # Arguments
-    /// * `_channel` - The RakNet server channel
+    /// * `_channel` - The RakNet server channel (unused in Rust implementation as
+    ///   rak-rs handles rate limiting configuration differently)
     pub fn new(_channel: &RakServerChannel) -> Self {
         Self {}
     }
@@ -49,5 +50,8 @@ impl RakGeyserRateLimiter {
     }
 }
 
-/// Placeholder for RakServerChannel
+/// Network-raknet RakServerChannel equivalent.
+///
+/// In network-raknet (Java), this represents the server-side RakNet channel.
+/// In rak-rs, the `Listener` type serves this purpose. Kept for API compatibility.
 pub struct RakServerChannel;

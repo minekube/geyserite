@@ -433,7 +433,9 @@ impl PacketHandler {
 
     /// Handle ClientToServerHandshake packet
     ///
-    /// Based on handling in Java - this completes encryption handshake
+    /// Based on handling in Java - this completes encryption handshake.
+    /// The packet contents are not used as the handshake is implicit - receiving
+    /// this packet signals that the client has completed the encryption handshake.
     async fn handle_client_handshake(&mut self, _packet: ClientToServerHandshakePacket) -> PacketResult {
         debug!("Client handshake received");
         // Encryption handshake complete
@@ -441,9 +443,14 @@ impl PacketHandler {
         PacketResult::Handled
     }
 
-    /// Handle PlayerAuthInput packet
+    /// Handle PlayerAuthInput packet during login phase
     ///
-    /// Based on UpstreamPacketHandler.handle(PlayerAuthInputPacket)
+    /// Based on UpstreamPacketHandler.handle(PlayerAuthInputPacket).
+    ///
+    /// During the login phase, movement inputs are ignored and a "Please wait"
+    /// message is shown. The actual packet data is not processed here - full
+    /// movement translation happens via the PlayerAuthInput translator after
+    /// spawn is complete.
     async fn handle_player_auth_input(&mut self, _packet: PlayerAuthInputPacket) -> PacketResult {
         // This is sent during login if player moves while logging in
         // Show "Please wait" message
@@ -462,14 +469,14 @@ impl PacketHandler {
             debug!("Player moving during login, showing please wait message");
         }
 
-        // Movement during login is handled above - full movement translation
-        // happens via PlayerAuthInput translator after spawn is complete
         PacketResult::Handled
     }
 
     /// Handle SetLocalPlayerAsInitialized packet
     ///
-    /// This is sent when the client is ready to receive world data
+    /// This is sent when the client is ready to receive world data.
+    /// The packet content is not used as receiving the packet itself signals
+    /// that the client has finished initialization and is ready to play.
     async fn handle_player_initialized(&mut self, _packet: SetLocalPlayerAsInitializedPacket) -> PacketResult {
         if !self.session.is_spawned() {
             info!("Player initialized and ready");

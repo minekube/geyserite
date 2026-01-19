@@ -1,28 +1,39 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-19T17:55:01.093Z
+Generated: 2026-01-19T19:19:31.146Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     471
-  - TODOs/FIXMEs:     3
-  - Skips:            10
-  - Placeholders:     100
-  - Incomplete:       0
-  - Unused args (_):  358
+Total actionable:     376
+  - TODOs/FIXMEs:     4
+  - Skips:            8
+  - Placeholders:     45
+  - Incomplete:       2
+  - Unused args (_):  317
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            0
-  🟡 Medium:          468
+  🔴 High:            3
+  🟡 Medium:          370
   🟢 Low:             3
 
 ================================================================================
-🟡 MEDIUM SEVERITY (468 items)
+🔴 HIGH SEVERITY (3 items)
+================================================================================
+
+📁 crates/bedrock-protocol-rs/src/packet/start_game.rs
+   L 710 [INCOMPLETE] Block palette - complex NBT structure read as count only (NBT parsing not yet implemented)
+   L 713 [INCOMPLETE] Block properties - custom block property NBT data (NBT parsing not yet implemented)
+
+📁 crates/geyserite-core/src/session/session.rs
+   L5257 [TODO      ] TODO: Blocked on GeyserWaypoint - need waypoint.setPlayer(null) to
+
+================================================================================
+🟡 MEDIUM SEVERITY (370 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -55,12 +66,6 @@ BY SEVERITY:
    L  67 [UNUSED_ARG] Unused parameter _version in function serialize - may indicate missing port
    L  76 [UNUSED_ARG] Unused parameter _version in function deserialize - may indicate missing port
 
-📁 crates/bedrock-protocol-rs/src/packet/clientbound_close_form.rs
-   L  46 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
-   L  46 [UNUSED_ARG] Unused parameter _version in function serialize - may indicate missing port
-   L  51 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
-   L  51 [UNUSED_ARG] Unused parameter _version in function deserialize - may indicate missing port
-
 📁 crates/bedrock-protocol-rs/src/packet/clientbound_debug_renderer.rs
    L  94 [UNUSED_ARG] Unused parameter _version in function serialize - may indicate missing port
    L 113 [UNUSED_ARG] Unused parameter _version in function deserialize - may indicate missing port
@@ -76,11 +81,6 @@ BY SEVERITY:
 📁 crates/bedrock-protocol-rs/src/packet/container_set_data.rs
    L  90 [UNUSED_ARG] Unused parameter _version in function serialize - may indicate missing port
    L  97 [UNUSED_ARG] Unused parameter _version in function deserialize - may indicate missing port
-
-📁 crates/bedrock-protocol-rs/src/packet/crafting_data.rs
-   L 556 [PLACEHOLDER] Write placeholder items
-   L 567 [UNUSED_ARG] Unused parameter _version in function write_recipe_item - may indicate missing port
-   L 854 [UNUSED_ARG] Unused parameter _version in function read_recipe_item - may indicate missing port
 
 📁 crates/bedrock-protocol-rs/src/packet/dimension_data.rs
    L  99 [UNUSED_ARG] Unused parameter _version in function serialize - may indicate missing port
@@ -178,12 +178,6 @@ BY SEVERITY:
    L 114 [UNUSED_ARG] Unused parameter _version in function serialize - may indicate missing port
    L 131 [UNUSED_ARG] Unused parameter _version in function deserialize - may indicate missing port
 
-📁 crates/bedrock-protocol-rs/src/packet/refresh_entitlements.rs
-   L  44 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
-   L  44 [UNUSED_ARG] Unused parameter _version in function serialize - may indicate missing port
-   L  49 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
-   L  49 [UNUSED_ARG] Unused parameter _version in function deserialize - may indicate missing port
-
 📁 crates/bedrock-protocol-rs/src/packet/remove_entity.rs
    L  40 [UNUSED_ARG] Unused parameter _version in function serialize - may indicate missing port
    L  46 [UNUSED_ARG] Unused parameter _version in function deserialize - may indicate missing port
@@ -211,12 +205,6 @@ BY SEVERITY:
 📁 crates/bedrock-protocol-rs/src/packet/server_player_post_move_position.rs
    L  49 [UNUSED_ARG] Unused parameter _version in function serialize - may indicate missing port
    L  56 [UNUSED_ARG] Unused parameter _version in function deserialize - may indicate missing port
-
-📁 crates/bedrock-protocol-rs/src/packet/server_settings_request.rs
-   L  38 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
-   L  38 [UNUSED_ARG] Unused parameter _version in function serialize - may indicate missing port
-   L  43 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
-   L  43 [UNUSED_ARG] Unused parameter _version in function deserialize - may indicate missing port
 
 📁 crates/bedrock-protocol-rs/src/packet/server_settings_response.rs
    L  41 [UNUSED_ARG] Unused parameter _version in function serialize - may indicate missing port
@@ -257,12 +245,6 @@ BY SEVERITY:
 📁 crates/bedrock-protocol-rs/src/packet/spawn_experience_orb.rs
    L  63 [UNUSED_ARG] Unused parameter _version in function serialize - may indicate missing port
    L  75 [UNUSED_ARG] Unused parameter _version in function deserialize - may indicate missing port
-
-📁 crates/bedrock-protocol-rs/src/packet/start_game.rs
-   L 403 [PLACEHOLDER] isHardcore placeholder
-   L 411 [PLACEHOLDER] editorWorldType placeholder
-   L 708 [SKIP      ] Block palette (skip for now - complex NBT)
-   L 712 [SKIP      ] Block properties (skip for now)
 
 📁 crates/bedrock-protocol-rs/src/packet/sub_chunk.rs
    L 281 [UNUSED_ARG] Unused parameter _version in function serialize_v475 - may indicate missing port
@@ -332,37 +314,6 @@ BY SEVERITY:
 📁 crates/bedrock/level/src/level/sub_chunk.rs
    L 490 [SKIP      ] - 7 is skipped because 32/7 doesn't divide evenly (4 blocks per word with waste)
 
-📁 crates/bedrock/nbtx/src/de.rs
-   L 354 [UNUSED_ARG] Unused parameter _visitor in function deserialize_str - may indicate missing port
-   L 383 [UNUSED_ARG] Unused parameter _visitor in function deserialize_bytes - may indicate missing port
-   L 424 [UNUSED_ARG] Unused parameter _visitor in function deserialize_unit - may indicate missing port
-
-📁 crates/bedrock/nbtx/src/ser.rs
-   L 435 [UNUSED_ARG] Unused parameter _value in function serialize_some - may indicate missing port
-   L 445 [UNUSED_ARG] Unused parameter _name in function serialize_unit_struct - may indicate missing port
-   L 522 [UNUSED_ARG] Unused parameter _len in function serialize_map - may indicate missing port
-   L 638 [UNUSED_ARG] Unused parameter _key in function serialize_key - may indicate missing port
-   L 648 [UNUSED_ARG] Unused parameter _value in function serialize_value - may indicate missing port
-   L 753 [UNUSED_ARG] Unused parameter _v in function serialize_bool - may indicate missing port
-   L 759 [UNUSED_ARG] Unused parameter _v in function serialize_i8 - may indicate missing port
-   L 765 [UNUSED_ARG] Unused parameter _v in function serialize_i16 - may indicate missing port
-   L 770 [UNUSED_ARG] Unused parameter _v in function serialize_i32 - may indicate missing port
-   L 775 [UNUSED_ARG] Unused parameter _v in function serialize_i64 - may indicate missing port
-   L 780 [UNUSED_ARG] Unused parameter _v in function serialize_f32 - may indicate missing port
-   L 785 [UNUSED_ARG] Unused parameter _v in function serialize_f64 - may indicate missing port
-   L 790 [UNUSED_ARG] Unused parameter _v in function serialize_str - may indicate missing port
-   L 795 [UNUSED_ARG] Unused parameter _v in function serialize_bytes - may indicate missing port
-   L 813 [UNUSED_ARG] Unused parameter _name in function serialize_unit_struct - may indicate missing port
-   L 852 [UNUSED_ARG] Unused parameter _len in function serialize_seq - may indicate missing port
-   L 857 [UNUSED_ARG] Unused parameter _len in function serialize_tuple - may indicate missing port
-   L 885 [UNUSED_ARG] Unused parameter _len in function serialize_map - may indicate missing port
-   L 922 [UNUSED_ARG] Unused parameter _element in function serialize_element - may indicate missing port
-   L 944 [UNUSED_ARG] Unused parameter _element in function serialize_element - may indicate missing port
-   L 966 [UNUSED_ARG] Unused parameter _key in function serialize_key - may indicate missing port
-   L 974 [UNUSED_ARG] Unused parameter _value in function serialize_value - may indicate missing port
-   L 996 [UNUSED_ARG] Unused parameter _key in function serialize_field - may indicate missing port
-   L 996 [UNUSED_ARG] Unused parameter _value in function serialize_field - may indicate missing port
-
 📁 crates/bedrock/proto_core/src/lib.rs
    L   1 [PLACEHOLDER] Placeholder
 
@@ -428,18 +379,18 @@ BY SEVERITY:
    L 119 [UNUSED_ARG] Unused parameter _session in function can_eat - may indicate missing port
 
 📁 crates/geyserite-core/src/entity/armor_stand.rs
-   L 429 [UNUSED_ARG] Unused parameter _pitch in function move_absolute_raw_internal - may indicate missing port
-   L 429 [UNUSED_ARG] Unused parameter _head_yaw in function move_absolute_raw_internal - may indicate missing port
-   L 465 [UNUSED_ARG] Unused parameter _session in function move_relative - may indicate missing port
-   L 476 [UNUSED_ARG] Unused parameter _session in function move_absolute - may indicate missing port
+   L 436 [UNUSED_ARG] Unused parameter _pitch in function move_absolute_raw_internal - may indicate missing port
+   L 436 [UNUSED_ARG] Unused parameter _head_yaw in function move_absolute_raw_internal - may indicate missing port
+   L 476 [UNUSED_ARG] Unused parameter _session in function move_relative - may indicate missing port
+   L 491 [UNUSED_ARG] Unused parameter _session in function move_absolute - may indicate missing port
 
 📁 crates/geyserite-core/src/entity/base.rs
-   L1050 [UNUSED_ARG] Unused parameter _session in function update_armor - may indicate missing port
-   L1057 [UNUSED_ARG] Unused parameter _session in function update_main_hand - may indicate missing port
-   L1064 [UNUSED_ARG] Unused parameter _session in function update_off_hand - may indicate missing port
-   L1090 [UNUSED_ARG] Unused parameter _max_health in function set_max_health - may indicate missing port
-   L1109 [UNUSED_ARG] Unused parameter _session in function draw_tick - may indicate missing port
-   L1116 [UNUSED_ARG] Unused parameter _session in function tick - may indicate missing port
+   L1052 [UNUSED_ARG] Unused parameter _session in function update_armor - may indicate missing port
+   L1061 [UNUSED_ARG] Unused parameter _session in function update_main_hand - may indicate missing port
+   L1070 [UNUSED_ARG] Unused parameter _session in function update_off_hand - may indicate missing port
+   L1098 [UNUSED_ARG] Unused parameter _max_health in function set_max_health - may indicate missing port
+   L1121 [UNUSED_ARG] Unused parameter _session in function draw_tick - may indicate missing port
+   L1132 [UNUSED_ARG] Unused parameter _session in function tick - may indicate missing port
 
 📁 crates/geyserite-core/src/entity/item_frame.rs
    L 443 [PLACEHOLDER] Fallback placeholder when block mappings not loaded
@@ -485,11 +436,6 @@ BY SEVERITY:
    L 153 [UNUSED_ARG] Unused parameter _name in function get_resource - may indicate missing port
    L 197 [UNUSED_ARG] Unused parameter _debug in function set_debug - may indicate missing port
 
-📁 crates/geyserite-core/src/inventory/item_stack.rs
-   L  26 [PLACEHOLDER] Item components/NBT data (placeholder - will be expanded)
-   L  32 [PLACEHOLDER] Placeholder for item components/NBT data
-   L 412 [PLACEHOLDER] For now, this uses the Java ID directly as a placeholder.
-
 📁 crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs
    L 222 [UNUSED_ARG] Unused parameter _custom_item_options in function custom_item_options - may indicate missing port
 
@@ -497,24 +443,13 @@ BY SEVERITY:
    L 216 [PLACEHOLDER] ItemDefinition placeholder. New code should use `Item` directly.
 
 📁 crates/geyserite-core/src/item/potion_item.rs
-   L 113 [PLACEHOLDER] Placeholder for Item
-   L 143 [PLACEHOLDER] Placeholder for ItemBuilder
-   L 146 [PLACEHOLDER] Placeholder for DataComponents
-   L 155 [PLACEHOLDER] Placeholder for PotionContents
-   L 164 [PLACEHOLDER] Placeholder for CustomItemTranslator
-   L 176 [PLACEHOLDER] Placeholder for ItemMapping
-   L 185 [PLACEHOLDER] Placeholder for ItemMappings
-   L 188 [PLACEHOLDER] Placeholder for ItemDefinition
-   L 192 [PLACEHOLDER] Placeholder for ItemData
-   L 201 [PLACEHOLDER] Placeholder for ItemDataBuilder
+   L 115 [PLACEHOLDER] This is a temporary implementation that will be replaced when the full
 
 📁 crates/geyserite-core/src/item/r#type/mod.rs
    L  54 [PLACEHOLDER] Forward BannerItem (placeholder - needs to be ported)
 
 📁 crates/geyserite-core/src/item/tooltip_options.rs
-   L   8 [PLACEHOLDER] Data component type placeholder
-   L  12 [PLACEHOLDER] Data components placeholder
-   L  45 [UNUSED_ARG] Unused parameter _component in function show_in_tooltip - may indicate missing port
+   L  51 [UNUSED_ARG] Unused parameter _component in function show_in_tooltip - may indicate missing port
 
 📁 crates/geyserite-core/src/level/block/door_block.rs
    L 163 [UNUSED_ARG] Unused parameter _open_value in function get_state_with_open - may indicate missing port
@@ -534,66 +469,28 @@ BY SEVERITY:
    L  88 [UNUSED_ARG] Unused parameter _session in function set_game_rule - may indicate missing port
 
 📁 crates/geyserite-core/src/network/handler.rs
-   L 437 [UNUSED_ARG] Unused parameter _packet in function handle_client_handshake - may indicate missing port
-   L 447 [UNUSED_ARG] Unused parameter _packet in function handle_player_auth_input - may indicate missing port
-   L 473 [UNUSED_ARG] Unused parameter _packet in function handle_player_initialized - may indicate missing port
+   L 439 [UNUSED_ARG] Unused parameter _packet in function handle_client_handshake - may indicate missing port
+   L 454 [UNUSED_ARG] Unused parameter _packet in function handle_player_auth_input - may indicate missing port
+   L 480 [UNUSED_ARG] Unused parameter _packet in function handle_player_initialized - may indicate missing port
 
 📁 crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs
-   L   8 [PLACEHOLDER] This module contains Netty pipeline handler placeholders. In Java Geyser,
-   L  12 [PLACEHOLDER] The placeholder types (ChannelHandlerContext, Channel, ByteBuf, etc.) exist
-   L 124 [PLACEHOLDER] Placeholder for ChannelHandlerContext
-   L 141 [PLACEHOLDER] Placeholder for Channel
-   L 150 [PLACEHOLDER] Placeholder for ChannelConfig
-   L 163 [PLACEHOLDER] Placeholder for RakChannelOption
-   L 169 [PLACEHOLDER] Placeholder for Message enum
-   L 175 [PLACEHOLDER] Placeholder for DatagramPacket
-   L 198 [PLACEHOLDER] Placeholder for ByteBuf
-   L 236 [PLACEHOLDER] Placeholder for ByteBufAllocator
-   L 154 [UNUSED_ARG] Unused parameter _option in function get_option - may indicate missing port
-   L 182 [UNUSED_ARG] Unused parameter _buf in function new - may indicate missing port
-   L 182 [UNUSED_ARG] Unused parameter _recipient in function new - may indicate missing port
-   L 221 [UNUSED_ARG] Unused parameter _length in function read_slice - may indicate missing port
-   L 240 [UNUSED_ARG] Unused parameter _initial in function io_buffer - may indicate missing port
-   L 240 [UNUSED_ARG] Unused parameter _max in function io_buffer - may indicate missing port
+   L 174 [UNUSED_ARG] Unused parameter _option in function get_option - may indicate missing port
+   L 222 [UNUSED_ARG] Unused parameter _buf in function new - may indicate missing port
+   L 222 [UNUSED_ARG] Unused parameter _recipient in function new - may indicate missing port
+   L 268 [UNUSED_ARG] Unused parameter _length in function read_slice - may indicate missing port
+   L 292 [UNUSED_ARG] Unused parameter _initial in function io_buffer - may indicate missing port
+   L 292 [UNUSED_ARG] Unused parameter _max in function io_buffer - may indicate missing port
 
 📁 crates/geyserite-core/src/network/netty/handler/rak_geyser_rate_limiter.rs
-   L  52 [PLACEHOLDER] Placeholder for RakServerChannel
-   L  24 [UNUSED_ARG] Unused parameter _channel in function new - may indicate missing port
+   L  25 [UNUSED_ARG] Unused parameter _channel in function new - may indicate missing port
 
 📁 crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs
-   L  46 [PLACEHOLDER] Placeholder for ChannelHandlerContext
-   L  59 [PLACEHOLDER] Placeholder for Channel
-   L  68 [PLACEHOLDER] Placeholder for ChannelConfig
-   L  77 [PLACEHOLDER] Placeholder for RakChannelOption
-   L  82 [PLACEHOLDER] Placeholder for RakPing
-   L  97 [PLACEHOLDER] Placeholder for RakPong
-   L 100 [PLACEHOLDER] Placeholder for ByteBuf
-   L 103 [PLACEHOLDER] Placeholder for PongData
-   L  92 [UNUSED_ARG] Unused parameter _guid in function reply - may indicate missing port
-   L  92 [UNUSED_ARG] Unused parameter _data in function reply - may indicate missing port
-
-📁 crates/geyserite-core/src/network/netty/local_session.rs
-   L   8 [PLACEHOLDER] This module contains Netty API compatibility placeholders. In Java Geyser,
-   L  15 [PLACEHOLDER] The placeholder structs here (EventLoopGroup, Channel, Bootstrap, etc.) exist
-   L  22 [PLACEHOLDER] they are not incomplete ports but architectural placeholders.
-   L 128 [PLACEHOLDER] Placeholder for EventLoopGroup
-   L 140 [PLACEHOLDER] Placeholder for DefaultThreadFactory
-   L 149 [PLACEHOLDER] Placeholder for ChannelFactory
-   L 158 [PLACEHOLDER] Placeholder for LocalChannelWithRemoteAddress
-   L 169 [PLACEHOLDER] Placeholder for Bootstrap
-   L 176 [PLACEHOLDER] Placeholder for ChannelOption
-   L 181 [PLACEHOLDER] Placeholder for Channel
-   L 187 [PLACEHOLDER] This is a placeholder that always returns None
-   L 193 [PLACEHOLDER] Placeholder for MinecraftChannelInitializer
-   L 205 [PLACEHOLDER] Placeholder for MinecraftProtocol
-   L 208 [PLACEHOLDER] Placeholder for Executor
-   L 211 [PLACEHOLDER] Placeholder for PreferredDirectByteBufAllocator
-   L 223 [PLACEHOLDER] Placeholder for ByteBufAllocator
-   L 232 [PLACEHOLDER] Placeholder for NettyHelper
+   L 132 [UNUSED_ARG] Unused parameter _guid in function reply - may indicate missing port
+   L 132 [UNUSED_ARG] Unused parameter _data in function reply - may indicate missing port
 
 📁 crates/geyserite-core/src/network/server.rs
-   L 194 [UNUSED_ARG] Unused parameter _channel in function on_query - may indicate missing port
-   L 194 [UNUSED_ARG] Unused parameter _address in function on_query - may indicate missing port
+   L 200 [UNUSED_ARG] Unused parameter _channel in function on_query - may indicate missing port
+   L 200 [UNUSED_ARG] Unused parameter _address in function on_query - may indicate missing port
 
 📁 crates/geyserite-core/src/pack/url/geyser_url_pack_codec.rs
    L 133 [UNUSED_ARG] Unused parameter _holder in function test_for_changes - may indicate missing port
@@ -651,11 +548,10 @@ BY SEVERITY:
    L 287 [UNUSED_ARG] Unused parameter _inputs in function build_and_send_form - may indicate missing port
 
 📁 crates/geyserite-core/src/session/session.rs
-   L5234 [PLACEHOLDER] a fake player packet. For now, this is a stub for future implementation.
-   L1134 [UNUSED_ARG] Unused parameter _permission in function has_permission - may indicate missing port
-   L1913 [UNUSED_ARG] Unused parameter _randomly in function handle_inventory_drop - may indicate missing port
-   L5235 [UNUSED_ARG] Unused parameter _geyser_id in function waypoint_unlist_player - may indicate missing port
-   L6450 [UNUSED_ARG] Unused parameter _reason in function disconnect - may indicate missing port
+   L1140 [UNUSED_ARG] Unused parameter _permission in function has_permission - may indicate missing port
+   L1924 [UNUSED_ARG] Unused parameter _randomly in function handle_inventory_drop - may indicate missing port
+   L5254 [UNUSED_ARG] Unused parameter _geyser_id in function waypoint_unlist_player - may indicate missing port
+   L6474 [UNUSED_ARG] Unused parameter _reason in function disconnect - may indicate missing port
 
 📁 crates/geyserite-core/src/skin/manager.rs
    L 322 [UNUSED_ARG] Unused parameter _player_uuid in function get_bedrock_skin_info - may indicate missing port
@@ -690,7 +586,6 @@ BY SEVERITY:
    L  74 [UNUSED_ARG] Unused parameter _force in function close_inventory - may indicate missing port
 
 📁 crates/geyserite-core/src/translator/inventory/base.rs
-   L 579 [PLACEHOLDER] Player inventory translator implementation (placeholder)
    L  47 [UNUSED_ARG] Unused parameter _session in function requires_opening_delay - may indicate missing port
    L  47 [UNUSED_ARG] Unused parameter _inventory in function requires_opening_delay - may indicate missing port
    L 142 [UNUSED_ARG] Unused parameter _session in function open_inventory - may indicate missing port
@@ -705,13 +600,13 @@ BY SEVERITY:
    L 238 [UNUSED_ARG] Unused parameter _inventory in function java_slot_to_bedrock_container - may indicate missing port
    L 251 [UNUSED_ARG] Unused parameter _java_slot in function get_slot_type - may indicate missing port
    L 412 [UNUSED_ARG] Unused parameter _session in function requires_opening_delay - may indicate missing port
-   L 603 [UNUSED_ARG] Unused parameter _session in function open_inventory - may indicate missing port
-   L 607 [UNUSED_ARG] Unused parameter _session in function close_inventory - may indicate missing port
-   L 607 [UNUSED_ARG] Unused parameter _force in function close_inventory - may indicate missing port
-   L 611 [UNUSED_ARG] Unused parameter _session in function update_property - may indicate missing port
-   L 611 [UNUSED_ARG] Unused parameter _key in function update_property - may indicate missing port
-   L 611 [UNUSED_ARG] Unused parameter _value in function update_property - may indicate missing port
-   L 713 [UNUSED_ARG] Unused parameter _inventory in function java_slot_to_bedrock_container - may indicate missing port
+   L 611 [UNUSED_ARG] Unused parameter _session in function open_inventory - may indicate missing port
+   L 615 [UNUSED_ARG] Unused parameter _session in function close_inventory - may indicate missing port
+   L 615 [UNUSED_ARG] Unused parameter _force in function close_inventory - may indicate missing port
+   L 619 [UNUSED_ARG] Unused parameter _session in function update_property - may indicate missing port
+   L 619 [UNUSED_ARG] Unused parameter _key in function update_property - may indicate missing port
+   L 619 [UNUSED_ARG] Unused parameter _value in function update_property - may indicate missing port
+   L 721 [UNUSED_ARG] Unused parameter _inventory in function java_slot_to_bedrock_container - may indicate missing port
 
 📁 crates/geyserite-core/src/translator/inventory/beacon.rs
    L  77 [UNUSED_ARG] Unused parameter _session in function close_inventory - may indicate missing port

@@ -5,16 +5,22 @@
 //!
 //! # Architecture Note
 //!
-//! This module contains Netty pipeline handler placeholders. In Java Geyser,
-//! RakNet packets flow through Netty's pipeline system. In Rust Geyserite,
-//! RakNet handling is done by **rak-rs** which has its own event handling.
+//! This module provides Netty pipeline handler types for structural parity with
+//! Java Geyser. In Java, RakNet packets flow through Netty's pipeline system with
+//! handlers like this one filtering connection requests. In Rust Geyserite, RakNet
+//! is handled by **rak-rs** which has its own event-based connection handling.
 //!
-//! The placeholder types (ChannelHandlerContext, Channel, ByteBuf, etc.) exist
-//! to maintain structural parity with Java during porting. The actual RakNet
-//! connection handling in Rust is implemented via rak-rs callbacks.
+//! ## Rust Equivalent
 //!
-//! These stubs returning defaults or using `unimplemented!()` are **by design** -
-//! they mark Netty-specific code that is replaced by rak-rs equivalents.
+//! The connection request filtering logic from this handler is implemented in:
+//! - `GeyserServer::on_connection_request()` - called by rak-rs connection events
+//! - `RakGeyserRateLimiter` - handles rate limiting via rak-rs callbacks
+//!
+//! ## Why These Types Exist
+//!
+//! The types in this module (ChannelHandlerContext, Channel, ByteBuf, etc.) exist
+//! for API compatibility during migration. Methods that would need the Netty
+//! pipeline use `unimplemented!()` to clearly mark them as replaced by rak-rs.
 
 use crate::network::server::GeyserServer;
 use std::net::SocketAddr;
@@ -121,7 +127,11 @@ impl RakConnectionRequestHandler {
     }
 }
 
-/// Placeholder for ChannelHandlerContext
+/// Netty ChannelHandlerContext equivalent.
+///
+/// In Netty, this provides access to the channel, pipeline, and write methods.
+/// In rak-rs, these operations are handled via the `Connection` and `Listener`
+/// types directly. Kept for API compatibility.
 pub struct ChannelHandlerContext;
 
 impl ChannelHandlerContext {
@@ -138,7 +148,11 @@ impl ChannelHandlerContext {
     fn write_and_flush(&self, _msg: Message) {}
 }
 
-/// Placeholder for Channel
+/// Netty Channel equivalent for RakNet connections.
+///
+/// In Netty/network-raknet, this represents the RakNet channel with its config.
+/// In rak-rs, channel operations are handled by `Connection` and `Listener`.
+/// Kept for API compatibility.
 pub struct Channel;
 
 impl Channel {
@@ -147,38 +161,64 @@ impl Channel {
     }
 }
 
-/// Placeholder for ChannelConfig
+/// Netty ChannelConfig equivalent for RakNet options.
+///
+/// In Netty/network-raknet, this provides access to RakNet-specific options like
+/// the unconnected magic bytes and server GUID. In rak-rs, these are configured
+/// when creating the `Listener`. Kept for API compatibility.
 pub struct ChannelConfig;
 
 impl ChannelConfig {
+    /// Get a ByteBuf option. The `_option` parameter is intentionally unused
+    /// as this is a compatibility stub.
     fn get_option(&self, _option: RakChannelOption) -> ByteBuf {
         ByteBuf::new()
     }
 
+    /// Get a u64 option. The `_option` parameter is intentionally unused
+    /// as this is a compatibility stub.
     fn get_option_u64(&self, _option: RakChannelOption) -> u64 {
         0
     }
 }
 
-/// Placeholder for RakChannelOption
+/// Network-raknet RakChannelOption equivalent.
+///
+/// In network-raknet (Java), these configure RakNet-specific channel options.
+/// In rak-rs, these are set via `Listener::new_raknet()` configuration.
+/// Kept for API compatibility.
 pub enum RakChannelOption {
+    /// The magic bytes used in unconnected RakNet messages
     RakUnconnectedMagic,
+    /// The server's unique GUID
     RakGuid,
 }
 
-/// Placeholder for Message enum
+/// Netty pipeline message wrapper.
+///
+/// In Netty, messages flow through the pipeline and are typed. Handlers check
+/// the type and process or pass through. In rak-rs, message handling is done
+/// via async streams. Kept for API compatibility.
 pub enum Message {
+    /// A datagram packet (UDP message)
     Datagram(DatagramPacket),
+    /// Other message types (not datagram)
     Other,
 }
 
-/// Placeholder for DatagramPacket
+/// Netty DatagramPacket equivalent.
+///
+/// In Netty, this wraps UDP datagram content with sender/recipient addresses.
+/// In rak-rs, datagrams are handled internally by the RakNet layer.
+/// Kept for API compatibility.
 pub struct DatagramPacket {
     content: ByteBuf,
     sender: SocketAddr,
 }
 
 impl DatagramPacket {
+    /// Create a new datagram packet. Parameters are intentionally unused as this
+    /// is a compatibility stub - rak-rs handles datagram creation internally.
     fn new(_buf: ByteBuf, _recipient: SocketAddr) -> Self {
         Self {
             content: ByteBuf::new(),
@@ -195,7 +235,12 @@ impl DatagramPacket {
     }
 }
 
-/// Placeholder for ByteBuf
+/// Netty ByteBuf equivalent.
+///
+/// In Netty, this is a reference-counted buffer with read/write cursors.
+/// In Rust, buffer operations use the `bytes` crate (`Bytes`, `BytesMut`).
+/// Kept for API compatibility. Methods with unused parameters are compatibility
+/// stubs that don't perform actual buffer operations.
 #[derive(Clone)]
 pub struct ByteBuf;
 
@@ -218,6 +263,8 @@ impl ByteBuf {
         Ok(0)
     }
 
+    /// Read a slice of the specified length. The `_length` parameter is unused
+    /// as this is a compatibility stub.
     fn read_slice(&self, _length: usize) -> ByteBuf {
         ByteBuf::new()
     }
@@ -233,10 +280,15 @@ impl ByteBuf {
     fn write_long(&mut self, _value: u64) {}
 }
 
-/// Placeholder for ByteBufAllocator
+/// Netty ByteBufAllocator equivalent.
+///
+/// In Netty, this allocates ByteBuf instances with specified sizes. In Rust,
+/// `BytesMut::with_capacity()` serves this purpose. Kept for API compatibility.
 pub struct ByteBufAllocator;
 
 impl ByteBufAllocator {
+    /// Allocate an I/O buffer. The `_initial` and `_max` parameters are unused
+    /// as this is a compatibility stub - actual allocation uses `bytes` crate.
     fn io_buffer(&self, _initial: usize, _max: usize) -> ByteBuf {
         ByteBuf::new()
     }

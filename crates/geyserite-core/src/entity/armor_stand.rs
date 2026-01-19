@@ -417,7 +417,14 @@ impl ArmorStandEntity {
 
     /// Internal method for move absolute raw - handles second entity and Y offset
     ///
+    /// Internal method to move the armor stand without lerping.
+    ///
     /// Per upstream 192c7551f, armor stands use Raw variant to bypass lerping.
+    ///
+    /// # Note on Rotation Parameters
+    /// The `_pitch` and `_head_yaw` parameters are intentionally unused for armor
+    /// stands. Unlike living entities, armor stands use yaw for all rotation axes
+    /// (see line 441 where yaw is passed three times to move_absolute_raw).
     ///
     /// Note: Second entity movement is handled externally by the session/entity cache
     /// when it looks up the armor stand by geyser ID and calls move_absolute.
@@ -462,6 +469,10 @@ impl Entity for ArmorStandEntity {
     /// Override move_relative to use Raw variant (no lerping)
     ///
     /// Per upstream 192c7551f, armor stands bypass lerping.
+    ///
+    /// The `_session` parameter is intentionally unused as armor stand movement
+    /// uses the Raw variant which sends packets via the entity base, not through
+    /// session-level methods.
     fn move_relative(&self, delta_x: f64, delta_y: f64, delta_z: f64, yaw: f32, pitch: f32, head_yaw: f32, on_ground: bool, _session: &GeyserSession) {
         let pos = self.base().position();
         self.move_absolute_raw_internal(
@@ -473,6 +484,10 @@ impl Entity for ArmorStandEntity {
     /// Override move_absolute to use Raw variant (no lerping)
     ///
     /// Per upstream 192c7551f, armor stands bypass lerping.
+    ///
+    /// The `_session` parameter is intentionally unused as armor stand movement
+    /// uses the Raw variant which sends packets via the entity base, not through
+    /// session-level methods.
     fn move_absolute(&self, position: Vec3f, yaw: f32, pitch: f32, head_yaw: f32, on_ground: bool, teleported: bool, _session: &GeyserSession) {
         self.move_absolute_raw_internal(position, yaw, pitch, head_yaw, on_ground, teleported);
     }

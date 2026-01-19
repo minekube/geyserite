@@ -5,21 +5,31 @@
 //!
 //! # Architecture Note
 //!
-//! This module contains Netty API compatibility placeholders. In Java Geyser,
-//! Netty is used for all networking (both Bedrock via RakNet and Java channels).
-//! In Rust Geyserite, we use:
-//! - **rak-rs** for Bedrock RakNet networking
-//! - **tokio** for async I/O
-//! - **bytes** crate for buffer handling
+//! This module provides Netty API compatibility types for structural parity with
+//! the Java codebase. In Java Geyser, Netty is used for all networking (both
+//! Bedrock via RakNet and Java channels). In Rust Geyserite, networking is handled
+//! differently:
 //!
-//! The placeholder structs here (EventLoopGroup, Channel, Bootstrap, etc.) exist
-//! to maintain structural parity with the Java codebase during porting. They are
-//! intentionally minimal and will either be:
-//! 1. Replaced with Rust equivalents when the networking layer is finalized
-//! 2. Removed if the functionality is handled differently in Rust
+//! - **Bedrock (RakNet):** Uses `rak-rs` crate for RakNet protocol handling
+//! - **Async I/O:** Uses `tokio` runtime instead of Netty's event loop
+//! - **Buffers:** Uses `bytes` crate instead of Netty's `ByteBuf`
 //!
-//! These stubs returning `None`, empty values, or doing nothing are **by design** -
-//! they are not incomplete ports but architectural placeholders.
+//! ## Why These Types Exist
+//!
+//! The types in this module (EventLoopGroup, Channel, Bootstrap, etc.) exist for
+//! two purposes:
+//!
+//! 1. **API compatibility:** Allow ported code to reference these types without
+//!    major refactoring until the networking layer is fully migrated.
+//!
+//! 2. **Documentation:** Show the conceptual mapping between Java Netty patterns
+//!    and their Rust equivalents.
+//!
+//! ## Intentional Design
+//!
+//! These types return `None`, empty values, or perform no operations by design.
+//! They are not incomplete implementations but intentional stubs that will be
+//! replaced or removed when the networking layer migration is complete.
 
 #![allow(dead_code)]
 
@@ -125,7 +135,11 @@ impl LocalSession {
     }
 }
 
-/// Placeholder for EventLoopGroup
+/// Netty EventLoopGroup equivalent.
+///
+/// In Netty, this manages thread pools for event handling. In Rust, `tokio`'s
+/// runtime handles async task scheduling, making this type unnecessary.
+/// Kept for API compatibility during migration.
 #[derive(Clone)]
 pub struct EventLoopGroup;
 
@@ -137,7 +151,10 @@ impl EventLoopGroup {
     fn shutdown_gracefully(&self, _quiet_period_ms: u64, _timeout_ms: u64) {}
 }
 
-/// Placeholder for DefaultThreadFactory
+/// Netty DefaultThreadFactory equivalent.
+///
+/// In Netty, this creates named daemon threads for event loops. In Rust, `tokio`
+/// manages its own thread pool internally. Kept for API compatibility.
 pub struct DefaultThreadFactory;
 
 impl DefaultThreadFactory {
@@ -146,7 +163,10 @@ impl DefaultThreadFactory {
     }
 }
 
-/// Placeholder for ChannelFactory
+/// Netty ChannelFactory equivalent.
+///
+/// In Netty, this creates channel instances. In Rust, connections are established
+/// via `tokio::net` or `rak-rs`. Kept for API compatibility.
 pub struct ChannelFactory;
 
 impl ChannelFactory {
@@ -155,7 +175,11 @@ impl ChannelFactory {
     }
 }
 
-/// Placeholder for LocalChannelWithRemoteAddress
+/// Netty LocalChannelWithRemoteAddress equivalent.
+///
+/// In Netty, this is a local (in-process) channel with a spoofed remote address
+/// for HAProxy support. In Rust, address spoofing is handled at the connection
+/// level in `rak-rs`. Kept for API compatibility.
 pub struct LocalChannelWithRemoteAddress {
     spoofed_address: Option<SocketAddr>,
 }
@@ -166,31 +190,48 @@ impl LocalChannelWithRemoteAddress {
     }
 }
 
-/// Placeholder for Bootstrap
+/// Netty Bootstrap equivalent.
+///
+/// In Netty, this configures and creates client connections. In Rust, connection
+/// setup is handled by `tokio::net::TcpStream` or `rak-rs` connection methods.
+/// Kept for API compatibility.
 pub struct Bootstrap;
 
 impl Bootstrap {
     fn set_option<T>(&mut self, _option: ChannelOption, _value: T) {}
 }
 
-/// Placeholder for ChannelOption
+/// Netty ChannelOption equivalent.
+///
+/// In Netty, these configure socket options and allocators. In Rust, socket
+/// options are set via `tokio::net` and allocators are not needed (Rust uses
+/// standard memory management). Kept for API compatibility.
 pub enum ChannelOption {
     Allocator,
 }
 
-/// Placeholder for Channel
+/// Netty Channel equivalent.
+///
+/// In Netty, this represents a network connection with read/write operations.
+/// In Rust, this is handled by `tokio::net::TcpStream` or `rak-rs` connection
+/// types. Kept for API compatibility.
 pub struct Channel;
 
 impl Channel {
-    /// Attempts to downcast the channel to a specific type
+    /// Attempts to downcast the channel to a specific type.
+    ///
+    /// Always returns `None` since this is a compatibility stub. The actual
+    /// channel type handling in Rust uses concrete types rather than downcasting.
     pub fn downcast_mut<T>(&mut self) -> Option<&mut T> {
-        // This is a placeholder that always returns None
-        // In a real implementation, this would use Any::downcast_mut
         None
     }
 }
 
-/// Placeholder for MinecraftChannelInitializer
+/// Netty MinecraftChannelInitializer equivalent.
+///
+/// In Netty/MCProtocolLib, this sets up the channel pipeline with codecs and
+/// handlers. In Rust, packet encoding/decoding is handled by `bedrock-protocol-rs`
+/// and `geyserite-protocol-java`. Kept for API compatibility.
 pub struct MinecraftChannelInitializer;
 
 impl MinecraftChannelInitializer {
@@ -202,13 +243,22 @@ impl MinecraftChannelInitializer {
     }
 }
 
-/// Placeholder for MinecraftProtocol
+/// MCProtocolLib MinecraftProtocol equivalent.
+///
+/// In MCProtocolLib, this holds protocol state and codec information. In Rust,
+/// this is handled by `geyserite-protocol-java`. Kept for API compatibility.
 pub struct MinecraftProtocol;
 
-/// Placeholder for Executor
+/// Java Executor equivalent.
+///
+/// In Java, this provides thread pool execution. In Rust, `tokio::spawn` handles
+/// async task execution. Kept for API compatibility.
 pub struct Executor;
 
-/// Placeholder for PreferredDirectByteBufAllocator
+/// Netty PreferredDirectByteBufAllocator equivalent.
+///
+/// In Netty, this allocates direct (off-heap) ByteBufs for performance. In Rust,
+/// the `bytes` crate handles buffer allocation efficiently. Kept for API compatibility.
 #[derive(Clone)]
 pub struct PreferredDirectByteBufAllocator;
 
@@ -220,7 +270,10 @@ impl PreferredDirectByteBufAllocator {
     fn update_allocator(&self, _allocator: ByteBufAllocator) {}
 }
 
-/// Placeholder for ByteBufAllocator
+/// Netty ByteBufAllocator equivalent.
+///
+/// In Netty, this allocates ByteBuf instances. In Rust, buffer allocation is
+/// handled by the `bytes` crate (`BytesMut::new()`). Kept for API compatibility.
 pub struct ByteBufAllocator;
 
 impl ByteBufAllocator {
@@ -229,7 +282,11 @@ impl ByteBufAllocator {
     }
 }
 
-/// Placeholder for NettyHelper
+/// MCProtocolLib NettyHelper equivalent.
+///
+/// In MCProtocolLib, this provides utilities for HAProxy support and other
+/// Netty pipeline helpers. In Rust, these utilities are integrated into the
+/// connection handling code. Kept for API compatibility.
 pub struct NettyHelper;
 
 impl NettyHelper {
