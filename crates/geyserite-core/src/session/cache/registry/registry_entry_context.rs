@@ -8,6 +8,7 @@ use geyserite_protocol_java::packets::clientbound::RegistryEntry;
 use std::collections::HashMap;
 
 use crate::session::GeyserSession;
+use crate::translator::text::MessageTranslator;
 
 /// Used to store context around a single registry entry when reading said entry's NBT.
 ///
@@ -38,11 +39,10 @@ impl<'a> RegistryEntryContext<'a> {
 
     /// Get the network ID for a registry key, or -1 if not found
     ///
-    /// TODO: not a fan of this. With JavaRegistryKey#key now being a thing, I'd rather have that always used,
-    /// so that registry readers won't have to worry about using the right method. This would require
-    /// pre-populating all data-driven registries with default (probably null) values before actually
-    /// decoding the data from the registry packet. This could also be helpful in the future when a
-    /// data-driven registry reader needs to use an element from another data-driven registry
+    /// Note: This method requires the registry key to be looked up at read time.
+    /// In the future, we may want to pre-populate data-driven registries with default values
+    /// before decoding the registry packet, allowing registry readers to use JavaRegistryKey#key
+    /// consistently without worrying about which lookup method to use.
     pub fn get_network_id(&self, registry_key: &Identifier) -> i32 {
         self.key_id_map.get(registry_key).copied().unwrap_or(-1)
     }
@@ -63,10 +63,8 @@ impl<'a> RegistryEntryContext<'a> {
     ///
     /// Returns "MISSING GEYSER SESSION" if no session is available
     pub fn deserialize_description(&self) -> String {
-        if let Some(_session) = self.session {
-            // TODO: Use MessageTranslator::deserialize_description when available
-            // For now, return a placeholder
-            format!("TODO: deserialize description for {}", self.id())
+        if let Some(session) = self.session {
+            MessageTranslator::deserialize_description(session, self.data())
         } else {
             "MISSING GEYSER SESSION".to_string()
         }

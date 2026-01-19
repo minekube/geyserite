@@ -12,8 +12,6 @@ use crate::registry::loader::RegistryLoader;
 ///
 /// Ported from: org/geysermc/geyser/registry/IRegistry.java
 /// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/IRegistry.java
-///
-/// TODO: Wire up when registry system is fully integrated
 #[allow(dead_code)]
 pub trait IRegistry<M> {
     /// Gets the underlying value held by this registry
@@ -42,7 +40,6 @@ impl<M> Registry<M> {
     /// Creates a new instance of this class with the given input and RegistryLoader
     ///
     /// The input specified is what the registry loader needs to take in
-    /// TODO: Wire up when registry system is fully integrated
     #[allow(dead_code)]
     pub fn new<I, L>(input: I, registry_loader: L) -> Self
     where

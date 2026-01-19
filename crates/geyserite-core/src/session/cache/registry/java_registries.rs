@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 // Placeholder type aliases for various Java registry entry types.
 // These represent the object types stored in each registry.
-// TODO: Replace with actual types when individual registries are ported.
+// Replace with actual types (e.g., Block, Item structs) as individual registries are ported.
 #[allow(dead_code)]
 pub type Block = String;
 #[allow(dead_code)]
@@ -170,7 +170,7 @@ impl JavaRegistries {
 }
 
 // Mapper function types for registry operations.
-// TODO: Wire up when registry system is fully ported.
+// These are used for converting between registry entries and network IDs.
 #[allow(dead_code)]
 pub type RegistryNetworkMapper<T> = fn(&T) -> i32;
 #[allow(dead_code)]

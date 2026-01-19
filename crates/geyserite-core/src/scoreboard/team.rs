@@ -53,7 +53,7 @@ const LAST_UPDATE_REMOVE: i64 = -2;
 ///
 /// Ported from: org/geysermc/geyser/scoreboard/Team.java
 /// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/scoreboard/Team.java
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Team {
     /// Team ID
     id: String,
@@ -188,6 +188,16 @@ impl Team {
     /// Check if team is marked for removal
     pub fn is_removed(&self) -> bool {
         self.last_update == LAST_UPDATE_REMOVE
+    }
+
+    /// Get the last update timestamp
+    pub fn last_update(&self) -> i64 {
+        self.last_update
+    }
+
+    /// Format a player name with team prefix and suffix
+    pub fn display_name(&self, player_name: &str) -> String {
+        format!("{}{}{}", self.prefix, player_name, self.suffix)
     }
 }
 

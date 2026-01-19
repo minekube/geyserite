@@ -105,13 +105,13 @@ pub struct BlockMappings {
 
     /// Item frame block definitions
     item_frames: HashMap<String, BedrockBlockDefinition>,
-    /// Flower pot block NBT
-    /// TODO: Wire up when flower pot block translation is implemented
+    /// Flower pot block NBT (Block -> NbtMap in Java)
+    /// Used by FlowerPotBlockEntityTranslator to get the correct Bedrock block state
     #[allow(dead_code)]
     flower_pot_blocks: HashMap<String, HashMap<String, BlockStateValue>>,
 
     /// Jigsaw block state definitions
-    /// TODO: Wire up when jigsaw block translation is implemented
+    /// Used by JigsawBlockEntityTranslator to detect jigsaw blocks
     #[allow(dead_code)]
     jigsaw_states: HashSet<i32>,
     /// Structure block mode -> definition

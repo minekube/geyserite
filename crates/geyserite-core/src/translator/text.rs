@@ -410,6 +410,100 @@ pub fn is_too_long(message: &str, session: &GeyserSession) -> bool {
 pub struct MessageTranslator;
 
 impl MessageTranslator {
+    /// Deserialize an NbtMap with a description text component (usually provided from a registry)
+    /// into a Bedrock-formatted string.
+    ///
+    /// Ported from: MessageTranslator.deserializeDescription(GeyserSession, NbtMap)
+    pub fn deserialize_description(session: &GeyserSession, tag: &nbtx::Value) -> String {
+        if let nbtx::Value::Compound(map) = tag {
+            if let Some(description) = map.get("description") {
+                let component = Self::component_from_nbt_tag(description);
+                return convert_message(&component, &session.locale());
+            }
+        }
+        String::new()
+    }
+
+    /// Convert an NBT tag to a component string representation
+    ///
+    /// Handles:
+    /// - String: used directly
+    /// - Compound: converted to JSON for component parsing
+    /// - List: converted to JSON array
+    fn component_from_nbt_tag(value: &nbtx::Value) -> String {
+        match value {
+            nbtx::Value::String(s) => s.clone(),
+            nbtx::Value::Compound(map) => {
+                // Convert compound to JSON object format
+                let mut obj = serde_json::Map::new();
+                for (key, val) in map {
+                    if let Some(json_val) = Self::nbt_to_json(val) {
+                        obj.insert(key.clone(), json_val);
+                    }
+                }
+                serde_json::Value::Object(obj).to_string()
+            }
+            nbtx::Value::List(list) => {
+                // Convert list to JSON array format
+                let arr: Vec<serde_json::Value> = list
+                    .iter()
+                    .filter_map(Self::nbt_to_json)
+                    .collect();
+                serde_json::Value::Array(arr).to_string()
+            }
+            _ => String::new(),
+        }
+    }
+
+    /// Convert an NBT value to a JSON value for component parsing
+    fn nbt_to_json(value: &nbtx::Value) -> Option<serde_json::Value> {
+        match value {
+            nbtx::Value::String(s) => Some(serde_json::Value::String(s.clone())),
+            nbtx::Value::Byte(b) => Some(serde_json::Value::Number((*b as i64).into())),
+            nbtx::Value::Short(s) => Some(serde_json::Value::Number((*s as i64).into())),
+            nbtx::Value::Int(i) => Some(serde_json::Value::Number((*i as i64).into())),
+            nbtx::Value::Long(l) => Some(serde_json::Value::Number((*l).into())),
+            nbtx::Value::Float(f) => serde_json::Number::from_f64(*f as f64)
+                .map(serde_json::Value::Number),
+            nbtx::Value::Double(d) => serde_json::Number::from_f64(*d)
+                .map(serde_json::Value::Number),
+            nbtx::Value::Compound(map) => {
+                let mut obj = serde_json::Map::new();
+                for (key, val) in map {
+                    if let Some(json_val) = Self::nbt_to_json(val) {
+                        obj.insert(key.clone(), json_val);
+                    }
+                }
+                Some(serde_json::Value::Object(obj))
+            }
+            nbtx::Value::List(list) => {
+                let arr: Vec<serde_json::Value> = list
+                    .iter()
+                    .filter_map(Self::nbt_to_json)
+                    .collect();
+                Some(serde_json::Value::Array(arr))
+            }
+            nbtx::Value::ByteArray(arr) => {
+                let values: Vec<serde_json::Value> = arr.iter()
+                    .map(|b| serde_json::Value::Number((*b as i64).into()))
+                    .collect();
+                Some(serde_json::Value::Array(values))
+            }
+            nbtx::Value::IntArray(arr) => {
+                let values: Vec<serde_json::Value> = arr.iter()
+                    .map(|i| serde_json::Value::Number((*i as i64).into()))
+                    .collect();
+                Some(serde_json::Value::Array(values))
+            }
+            nbtx::Value::LongArray(arr) => {
+                let values: Vec<serde_json::Value> = arr.iter()
+                    .map(|l| serde_json::Value::Number((*l).into()))
+                    .collect();
+                Some(serde_json::Value::Array(values))
+            }
+        }
+    }
+
     /// Convert an NBT value (JSON component) to Bedrock string format
     ///
     /// Used for sign text and other places where messages are stored in NBT.

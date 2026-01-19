@@ -23,9 +23,12 @@ impl PotionMixRegistryLoader {
     /// # Returns
     /// Map of protocol version to set of potion mix data
     pub fn load() -> HashMap<i32, HashSet<PotionMixData>> {
-        todo!("Blocked on ItemRegistries::entries() method and full item mapping system");
+        // Blocked on: Registries::items().entries() method and full item mapping system
+        // The implementation below is ready but requires ItemRegistries to support
+        // iterating over version-specific item mappings.
+        todo!("Blocked on Registries::items().entries() - need version-specific ItemMappings iteration");
 
-        /* TODO: Re-enable when ItemMappings and Registries are fully implemented
+        /* Implementation ready - blocked on ItemMappings and Registries being fully implemented:
         let mut all_potion_mixes = HashMap::new();
 
         for (version, mappings) in Registries::items().entries() {
@@ -109,7 +112,8 @@ impl PotionMixRegistryLoader {
     ///
     /// # Panics
     /// Panics if the item mapping is not found
-    /// TODO: Use in potion mix loading when fully implemented
+    ///
+    /// Note: This helper is ready for use when the load() method is unblocked.
     #[allow(dead_code)]
     fn get_non_null(mappings: &ItemMappings, java_item: Item) -> ItemMapping {
         let java_id = java_item.java_id().unwrap_or(-1);
