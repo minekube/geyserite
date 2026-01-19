@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-19T08:41:20.860Z",
+  "generated": "2026-01-19T08:49:08.415Z",
   "stats": {
     "missingHeaders": 0,
-    "macroCallsTotal": 35,
+    "macroCallsTotal": 32,
     "unimplementedMacros": 18,
-    "todoMacros": 17,
+    "todoMacros": 14,
     "panicMacros": 0,
     "javaTranslators": 151,
     "portedTranslators": 151,
@@ -145,7 +145,7 @@
       "file": "crates/geyserite-core/src/translator/item/custom_item_translator.rs",
       "line": 172,
       "macro": "todo",
-      "message": "(no message)"
+      "message": "Blocked on proper ItemMapping integration with registry/type/item_mapping.rs"
     },
     {
       "file": "crates/geyserite-core/src/item/enchantment/enchantment.rs",
@@ -163,7 +163,7 @@
       "file": "crates/geyserite-core/src/inventory/merchant_container.rs",
       "line": 138,
       "macro": "todo",
-      "message": "(no message)"
+      "message": "Blocked on proper VillagerTrade from geyserite-protocol-java"
     },
     {
       "file": "crates/geyserite-core/src/registry/loader/potion_mix_registry_loader.rs",
@@ -173,43 +173,25 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 230,
+      "line": 232,
       "macro": "todo",
       "message": "Blocked on type alignment between API and core types"
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 242,
+      "line": 244,
       "macro": "todo",
       "message": "Blocked on type alignment and missing BlockUtils::get_collision"
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 422,
-      "macro": "todo",
-      "message": "Blocked on BlockUtils::get_collision"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 429,
-      "macro": "todo",
-      "message": "Blocked on BlockUtils::get_collision"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 479,
-      "macro": "todo",
-      "message": "Blocked on BlockUtils::get_collision"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 595,
+      "line": 609,
       "macro": "todo",
       "message": "MappingsReaderV1::read_item_mappings needs type conversion"
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 610,
+      "line": 624,
       "macro": "todo",
       "message": "MappingsReaderV1::read_item_mapping_entry needs CustomItemData trait object"
     },
@@ -217,7 +199,7 @@
       "file": "crates/geyserite-core/src/text/chat_decoration.rs",
       "line": 161,
       "macro": "todo",
-      "message": "(no message)"
+      "message": "Blocked on proper registry entry context from data registry system"
     },
     {
       "file": "crates/geyserite-core/src/level/block/cauldron_block.rs",

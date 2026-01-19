@@ -1,14 +1,14 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-19T08:41:20.859Z
+Generated: 2026-01-19T08:49:08.414Z
 
 SUMMARY:
 ----------------------------------------
 Files missing headers:    0
-Unimplemented macros:     35
+Unimplemented macros:     32
   - unimplemented!():     18
-  - todo!():              17
+  - todo!():              14
   - panic!("not impl"):   0
 
 Translator Progress:
@@ -22,7 +22,7 @@ Java File Coverage (files with "Ported from:" references):
   - No Rust port found:   0
 
 ================================================================================
-🚧 UNIMPLEMENTED MACROS (35)
+🚧 UNIMPLEMENTED MACROS (32)
 ================================================================================
 
 Code-level markers indicating incomplete implementation:
@@ -45,7 +45,7 @@ Code-level markers indicating incomplete implementation:
    L  31 todo          (no message)
 
 📁 crates/geyserite-core/src/inventory/merchant_container.rs
-   L 138 todo          (no message)
+   L 138 todo          Blocked on proper VillagerTrade from geyserite-protocol-java
 
 📁 crates/geyserite-core/src/item/enchantment/enchantment.rs
    L  55 todo          Enchantment::read requires nbtx NBT types
@@ -67,19 +67,16 @@ Code-level markers indicating incomplete implementation:
    L  26 todo          Blocked on ItemRegistries::entries() method and full item mapping system
 
 📁 crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs
-   L 230 todo          Blocked on type alignment between API and core types
-   L 242 todo          Blocked on type alignment and missing BlockUtils::get_collision
-   L 422 todo          Blocked on BlockUtils::get_collision
-   L 429 todo          Blocked on BlockUtils::get_collision
-   L 479 todo          Blocked on BlockUtils::get_collision
-   L 595 todo          MappingsReaderV1::read_item_mappings needs type conversion
-   L 610 todo          MappingsReaderV1::read_item_mapping_entry needs CustomItemData trait object
+   L 232 todo          Blocked on type alignment between API and core types
+   L 244 todo          Blocked on type alignment and missing BlockUtils::get_collision
+   L 609 todo          MappingsReaderV1::read_item_mappings needs type conversion
+   L 624 todo          MappingsReaderV1::read_item_mapping_entry needs CustomItemData trait object
 
 📁 crates/geyserite-core/src/text/chat_decoration.rs
-   L 161 todo          (no message)
+   L 161 todo          Blocked on proper registry entry context from data registry system
 
 📁 crates/geyserite-core/src/translator/item/custom_item_translator.rs
-   L 172 todo          (no message)
+   L 172 todo          Blocked on proper ItemMapping integration with registry/type/item_mapping.rs
 
 📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
    L7888 unimplemented MerchantOffers serialize not needed for client

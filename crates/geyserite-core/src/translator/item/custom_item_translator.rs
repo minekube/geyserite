@@ -169,7 +169,7 @@ impl ItemMapping {
     }
 
     pub fn java_item(&self) -> &JavaItem {
-        todo!()
+        todo!("Blocked on proper ItemMapping integration with registry/type/item_mapping.rs")
     }
 }
 

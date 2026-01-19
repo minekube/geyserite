@@ -7,6 +7,8 @@ use crate::item::exception::InvalidCustomMappingsFileException;
 use crate::level::block::GeyserMaterialInstance;
 use crate::registry::mappings::util::{CustomBlockComponentsMapping, CustomBlockMapping};
 use crate::registry::mappings::versions::MappingsReader;
+use crate::util::block_utils::BlockUtils;
+use crate::util::math::MathUtils;
 use crate::util::MinecraftKey;
 use crate::GeyserImpl;
 use geyserite_api::block::custom::component::{
@@ -417,19 +419,22 @@ impl MappingsReaderV1 {
 
     /// Create box component from Java block ID
     ///
-    /// TODO: Blocked on BlockUtils::get_collision
-    fn create_box_component_from_id(&self, _java_id: i32) -> BoxComponent {
-        todo!("Blocked on BlockUtils::get_collision")
+    /// Creates a BoxComponent based on a Java block's collision
+    fn create_box_component_from_id(&self, java_id: i32) -> BoxComponent {
+        self.create_box_component_with_translation(java_id, 0.0)
     }
 
     /// Create box component with height translation
     ///
-    /// TODO: Blocked on BlockUtils::get_collision
-    fn create_box_component_with_translation(&self, _java_id: i32, _height_translation: f32) -> BoxComponent {
-        todo!("Blocked on BlockUtils::get_collision")
-        /*
-        let block_collision = BlockUtils::get_collision(java_id);
-        if block_collision.is_none() || block_collision.as_ref().unwrap().bounding_boxes().is_empty() {
+    /// Creates a BoxComponent based on a Java block's collision with height translation
+    fn create_box_component_with_translation(&self, java_id: i32, height_translation: f32) -> BoxComponent {
+        // Some blocks (e.g. plants) have no collision box
+        let block_collision = match BlockUtils::get_collision(java_id) {
+            Some(collision) => collision,
+            None => return BoxComponent::empty_box(),
+        };
+
+        if block_collision.bounding_boxes().is_empty() {
             return BoxComponent::empty_box();
         }
 
@@ -440,7 +445,7 @@ impl MappingsReaderV1 {
         let mut max_y = -5.0f32;
         let mut max_z = -5.0f32;
 
-        for bounding_box in block_collision.unwrap().bounding_boxes() {
+        for bounding_box in block_collision.bounding_boxes() {
             let offset_x = bounding_box.size_x() * 0.5;
             let offset_y = bounding_box.size_y() * 0.5;
             let offset_z = bounding_box.size_z() * 0.5;
@@ -454,29 +459,38 @@ impl MappingsReaderV1 {
             max_z = max_z.max((bounding_box.middle_z() + offset_z) as f32);
         }
 
-        min_x = MathUtils::clamp(min_x, 0.0, 1.0);
-        min_y = MathUtils::clamp(min_y + height_translation, 0.0, 1.0);
-        min_z = MathUtils::clamp(min_z, 0.0, 1.0);
-        max_x = MathUtils::clamp(max_x, 0.0, 1.0);
-        max_y = MathUtils::clamp(max_y + height_translation, 0.0, 1.0);
-        max_z = MathUtils::clamp(max_z, 0.0, 1.0);
+        min_x = MathUtils::clamp_f32(min_x, 0.0, 1.0);
+        min_y = MathUtils::clamp_f32(min_y + height_translation, 0.0, 1.0);
+        min_z = MathUtils::clamp_f32(min_z, 0.0, 1.0);
+        max_x = MathUtils::clamp_f32(max_x, 0.0, 1.0);
+        max_y = MathUtils::clamp_f32(max_y + height_translation, 0.0, 1.0);
+        max_z = MathUtils::clamp_f32(max_z, 0.0, 1.0);
 
         BoxComponent::new(
-            16.0 * (1.0 - max_x) - 8.0,
+            16.0 * (1.0 - max_x) - 8.0, // For some odd reason X is mirrored on Bedrock
             16.0 * min_y,
             16.0 * min_z - 8.0,
             16.0 * (max_x - min_x),
             16.0 * (max_y - min_y),
             16.0 * (max_z - min_z),
         )
-        */
     }
 
     /// Create extended box component
     ///
-    /// TODO: Blocked on BlockUtils::get_collision
-    fn create_extended_box_component(&self, _java_id: i32) -> Option<BoxComponent> {
-        todo!("Blocked on BlockUtils::get_collision")
+    /// Creates the BoxComponent for an extended collision box based on a Java block's collision.
+    /// Returns None if the block's collision box would not exceed 16 y units.
+    fn create_extended_box_component(&self, java_id: i32) -> Option<BoxComponent> {
+        let block_collision = BlockUtils::get_collision(java_id)?;
+
+        for bounding_box in block_collision.bounding_boxes() {
+            let max_y = 0.5 * bounding_box.size_y() + bounding_box.middle_y();
+            if max_y > 1.0 {
+                return Some(self.create_box_component_with_translation(java_id, -1.0));
+            }
+        }
+
+        None
     }
 
     /// Create box component from JSON

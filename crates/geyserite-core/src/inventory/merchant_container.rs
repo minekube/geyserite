@@ -135,7 +135,7 @@ pub struct VillagerTrade;
 
 impl VillagerTrade {
     pub fn result(&self) -> &Item {
-        todo!()
+        todo!("Blocked on proper VillagerTrade from geyserite-protocol-java")
     }
 
     pub fn xp(&self) -> i32 {

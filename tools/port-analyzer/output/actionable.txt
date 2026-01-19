@@ -1,28 +1,28 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-19T08:41:20.855Z
+Generated: 2026-01-19T08:49:08.408Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     969
-  - TODOs/FIXMEs:     216
+Total actionable:     962
+  - TODOs/FIXMEs:     213
   - Skips:            26
   - Placeholders:     199
   - Incomplete:       3
-  - Unused args (_):  525
+  - Unused args (_):  521
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            240
-  🟡 Medium:          727
+  🔴 High:            237
+  🟡 Medium:          723
   🟢 Low:             2
 
 ================================================================================
-🔴 HIGH SEVERITY (240 items)
+🔴 HIGH SEVERITY (237 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -436,15 +436,12 @@ all_potion_mixes
    L  21 [TODO      ] TODO: Load sound mappings from sound_events.json resource
 
 📁 crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs
-   L 170 [TODO      ] TODO: Implement render_offsets parsing
-   L 188 [TODO      ] TODO: This method needs refactoring to align with the actual GeyserCustomBlockData
-   L 209 [TODO      ] TODO: Implement proper block mapping parsing
-   L 221 [TODO      ] TODO: Blocked on type alignment between API and core types for CustomBlockComponents,
-   L 235 [TODO      ] TODO: Blocked on type alignment and missing BlockUtils::get_collision method.
-   L 420 [TODO      ] TODO: Blocked on BlockUtils::get_collision
-   L 427 [TODO      ] TODO: Blocked on BlockUtils::get_collision
-   L 477 [TODO      ] TODO: Blocked on BlockUtils::get_collision
-   L 593 [TODO      ] TODO: Implement conversion between CustomItemData types
+   L 172 [TODO      ] TODO: Implement render_offsets parsing
+   L 190 [TODO      ] TODO: This method needs refactoring to align with the actual GeyserCustomBlockData
+   L 211 [TODO      ] TODO: Implement proper block mapping parsing
+   L 223 [TODO      ] TODO: Blocked on type alignment between API and core types for CustomBlockComponents,
+   L 237 [TODO      ] TODO: Blocked on type alignment and missing BlockUtils::get_collision method.
+   L 607 [TODO      ] TODO: Implement conversion between CustomItemData types
 
 📁 crates/geyserite-core/src/registry/populator/custom_block_registry_populator.rs
    L  11 [TODO      ] TODO: Populate custom block registry
@@ -573,7 +570,7 @@ all_potion_mixes
    L  65 [PLACEHOLDER] For now, we just track the flag but can't change tracing's level at runtime.
 
 ================================================================================
-🟡 MEDIUM SEVERITY (727 items)
+🟡 MEDIUM SEVERITY (723 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-macros/src/lib.rs
@@ -1383,11 +1380,7 @@ all_potion_mixes
    L  20 [UNUSED_ARG] Unused parameter _input in function load - may indicate missing port
 
 📁 crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs
-   L 421 [UNUSED_ARG] Unused parameter _java_id in function create_box_component_from_id - may indicate missing port
-   L 428 [UNUSED_ARG] Unused parameter _java_id in function create_box_component_with_translation - may indicate missing port
-   L 428 [UNUSED_ARG] Unused parameter _height_translation in function create_box_component_with_translation - may indicate missing port
-   L 478 [UNUSED_ARG] Unused parameter _java_id in function create_extended_box_component - may indicate missing port
-   L 609 [UNUSED_ARG] Unused parameter _node in function read_item_mapping_entry - may indicate missing port
+   L 623 [UNUSED_ARG] Unused parameter _node in function read_item_mapping_entry - may indicate missing port
 
 📁 crates/geyserite-core/src/registry/populator/block.rs
    L 283 [PLACEHOLDER] For now, use "air" as placeholder for blocks without explicit mapping

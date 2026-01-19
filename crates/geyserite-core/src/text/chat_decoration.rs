@@ -158,7 +158,7 @@ pub struct RegistryEntryContext;
 
 impl RegistryEntryContext {
     pub fn data(&self) -> &NbtMap {
-        todo!()
+        todo!("Blocked on proper registry entry context from data registry system")
     }
 }
 

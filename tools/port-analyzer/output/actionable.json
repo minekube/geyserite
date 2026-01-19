@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-19T08:41:20.857Z",
+  "generated": "2026-01-19T08:49:08.412Z",
   "stats": {
-    "total": 969,
-    "todos": 216,
+    "total": 962,
+    "todos": 213,
     "skips": 26,
     "placeholders": 199,
     "incomplete": 3,
-    "underscoreArgs": 525,
-    "highSeverity": 240,
-    "mediumSeverity": 727,
+    "underscoreArgs": 521,
+    "highSeverity": 237,
+    "mediumSeverity": 723,
     "lowSeverity": 2
   },
   "items": [
@@ -6590,7 +6590,7 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 170,
+      "line": 172,
       "type": "line",
       "content": "TODO: Implement render_offsets parsing",
       "category": "todo",
@@ -6598,7 +6598,7 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 188,
+      "line": 190,
       "type": "doc",
       "content": "TODO: This method needs refactoring to align with the actual GeyserCustomBlockData",
       "category": "todo",
@@ -6606,7 +6606,7 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 209,
+      "line": 211,
       "type": "line",
       "content": "TODO: Implement proper block mapping parsing",
       "category": "todo",
@@ -6614,7 +6614,7 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 221,
+      "line": 223,
       "type": "doc",
       "content": "TODO: Blocked on type alignment between API and core types for CustomBlockComponents,",
       "category": "todo",
@@ -6622,7 +6622,7 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 235,
+      "line": 237,
       "type": "doc",
       "content": "TODO: Blocked on type alignment and missing BlockUtils::get_collision method.",
       "category": "todo",
@@ -6630,31 +6630,7 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 420,
-      "type": "doc",
-      "content": "TODO: Blocked on BlockUtils::get_collision",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 427,
-      "type": "doc",
-      "content": "TODO: Blocked on BlockUtils::get_collision",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 477,
-      "type": "doc",
-      "content": "TODO: Blocked on BlockUtils::get_collision",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 593,
+      "line": 607,
       "type": "line",
       "content": "TODO: Implement conversion between CustomItemData types",
       "category": "todo",
@@ -6662,39 +6638,7 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 421,
-      "type": "line",
-      "content": "Unused parameter _java_id in function create_box_component_from_id - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 428,
-      "type": "line",
-      "content": "Unused parameter _java_id in function create_box_component_with_translation - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 428,
-      "type": "line",
-      "content": "Unused parameter _height_translation in function create_box_component_with_translation - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 478,
-      "type": "line",
-      "content": "Unused parameter _java_id in function create_extended_box_component - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 609,
+      "line": 623,
       "type": "line",
       "content": "Unused parameter _node in function read_item_mapping_entry - may indicate missing port",
       "category": "underscore_arg",

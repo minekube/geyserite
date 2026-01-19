@@ -1,12 +1,12 @@
 {
-  "generated": "2026-01-19T08:41:20.866Z",
+  "generated": "2026-01-19T08:49:08.420Z",
   "stats": {
-    "total": 379,
+    "total": 376,
     "emptyBodies": 0,
     "defaultReturns": 345,
-    "panicUnimplemented": 34,
+    "panicUnimplemented": 31,
     "singleLineTrivial": 0,
-    "highSeverity": 56,
+    "highSeverity": 53,
     "mediumSeverity": 50,
     "lowSeverity": 273
   },
@@ -2636,7 +2636,7 @@
       "name": "java_item",
       "signature": "pub fn java_item(&self) -> &JavaItem",
       "stubType": "panic_unimplemented",
-      "returnExpr": "todo!()",
+      "returnExpr": "todo!(\"Blocked on proper ItemMapping integration with registry/type/item_mapping.rs\")",
       "severity": "high"
     },
     {
@@ -2951,7 +2951,7 @@
       "name": "result",
       "signature": "pub fn result(&self) -> &Item",
       "stubType": "panic_unimplemented",
-      "returnExpr": "todo!()",
+      "returnExpr": "todo!(\"Blocked on proper VillagerTrade from geyserite-protocol-java\")",
       "severity": "high"
     },
     {
@@ -3001,7 +3001,7 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 223,
+      "line": 225,
       "name": "create_custom_block_mapping",
       "signature": "fn create_custom_block_mapping( &self, _custom_block_data_builder: crate::level::block::GeyserCu",
       "stubType": "panic_unimplemented",
@@ -3010,7 +3010,7 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 236,
+      "line": 238,
       "name": "create_custom_block_components_mapping",
       "signature": "fn create_custom_block_components_mapping( &self, _element: Option<&JsonValue>, _state_key: &str",
       "stubType": "panic_unimplemented",
@@ -3019,34 +3019,7 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 421,
-      "name": "create_box_component_from_id",
-      "signature": "fn create_box_component_from_id(&self, _java_id: i32) -> BoxComponent",
-      "stubType": "panic_unimplemented",
-      "returnExpr": "todo!(\"Blocked on BlockUtils::get_collision\")",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 428,
-      "name": "create_box_component_with_translation",
-      "signature": "fn create_box_component_with_translation(&self, _java_id: i32, _height_translation: f32) -> BoxC",
-      "stubType": "panic_unimplemented",
-      "returnExpr": "todo!(\"Blocked on BlockUtils::get_collision\")",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 478,
-      "name": "create_extended_box_component",
-      "signature": "fn create_extended_box_component(&self, _java_id: i32) -> Option<BoxComponent>",
-      "stubType": "panic_unimplemented",
-      "returnExpr": "todo!(\"Blocked on BlockUtils::get_collision\")",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 587,
+      "line": 601,
       "name": "read_item_mappings",
       "signature": "fn read_item_mappings( &self, _file: &Path, _mappings_root: &JsonValue, _consumer: &mut dyn FnMu",
       "stubType": "panic_unimplemented",
@@ -3055,7 +3028,7 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 609,
+      "line": 623,
       "name": "read_item_mapping_entry",
       "signature": "fn read_item_mapping_entry(&self, _node: &JsonValue) -> Result<Box<dyn geyserite_api::item::cust",
       "stubType": "panic_unimplemented",
@@ -3302,7 +3275,7 @@
       "name": "data",
       "signature": "pub fn data(&self) -> &NbtMap",
       "stubType": "panic_unimplemented",
-      "returnExpr": "todo!()",
+      "returnExpr": "todo!(\"Blocked on proper registry entry context from data registry system\")",
       "severity": "high"
     },
     {
