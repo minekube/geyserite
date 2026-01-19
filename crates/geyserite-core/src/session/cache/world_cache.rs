@@ -8,8 +8,10 @@
 use parking_lot::RwLock;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, Ordering};
+use std::sync::Arc;
 
 use crate::level::{GameRule, GameRuleType};
+use crate::scoreboard::scoreboard_updater::ScoreboardSession;
 
 /// World cache for a session
 ///
@@ -53,6 +55,10 @@ pub struct WorldCache {
 
     /// Game rule values (integer rules)
     game_rules_int: RwLock<HashMap<GameRule, i32>>,
+
+    /// Scoreboard session for packet rate throttling
+    /// Initialized lazily when first scoreboard packet is processed
+    scoreboard_session: RwLock<Option<Arc<ScoreboardSession>>>,
 }
 
 /// Minecraft difficulty levels
@@ -113,6 +119,7 @@ impl WorldCache {
             daylight_cycle: AtomicBool::new(true),
             game_rules_bool: RwLock::new(game_rules_bool),
             game_rules_int: RwLock::new(game_rules_int),
+            scoreboard_session: RwLock::new(None),
         }
     }
 
@@ -312,6 +319,20 @@ impl WorldCache {
                 return;
             }
         }
+    }
+
+    // ==================== Scoreboard ====================
+
+    /// Get the scoreboard session for packet rate throttling
+    ///
+    /// Returns None if no scoreboard session has been created yet.
+    pub fn scoreboard_session(&self) -> Option<Arc<ScoreboardSession>> {
+        self.scoreboard_session.read().clone()
+    }
+
+    /// Set the scoreboard session
+    pub fn set_scoreboard_session(&self, session: Arc<ScoreboardSession>) {
+        *self.scoreboard_session.write() = Some(session);
     }
 }
 

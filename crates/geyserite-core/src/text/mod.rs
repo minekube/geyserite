@@ -27,7 +27,7 @@ pub use chat_color::{
     DARK_AQUA, DARK_BLUE, DARK_GRAY, DARK_GREEN, DARK_PURPLE, DARK_RED, ESCAPE, GOLD, GRAY, GREEN,
     ITALIC, LIGHT_PURPLE, OBFUSCATED, RED, RESET, STRIKETHROUGH, UNDERLINE, WHITE, YELLOW,
 };
-pub use chat_decoration::{ChatDecoration, ChatParameter, ChatTypeDecoration};
+pub use chat_decoration::{ChatDecoration, ChatParameter, ChatType, Style, get_style_from_nbt};
 pub use geyser_locale::GeyserLocale;
 pub use legacy_hover::{DummyLegacyHoverEventSerializer, ShowEntity, ShowItem};
 pub use minecraft_locale::MinecraftLocale;

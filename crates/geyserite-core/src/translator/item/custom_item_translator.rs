@@ -4,6 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/item/CustomItemTranslator.java
 
 use geyserite_api::util::TriState;
+use geyserite_protocol_java::data::component::{DataComponentType, DataComponents};
 
 /// Custom item translator for mapping data components to custom item definitions
 ///
@@ -30,10 +31,10 @@ impl CustomItemTranslator {
     /// The custom item definition if a match is found, None otherwise
     pub fn get_custom_item(
         components: Option<&DataComponents>,
-        mapping: &ItemMapping,
+        mapping: &ItemMappingWithCustom,
     ) -> Option<ItemDefinition> {
         let components = components?;
-        let custom_mappings = mapping.custom_item_options();
+        let custom_mappings = &mapping.custom_item_options;
 
         if custom_mappings.is_empty() {
             return None;
@@ -41,18 +42,18 @@ impl CustomItemTranslator {
 
         // Extract custom model data
         let mut custom_model_data_float = 0.0f32;
-        if let Some(custom_model_data) = components.get_custom_model_data() {
+        if let Some(custom_model_data) = get_custom_model_data(components) {
             if !custom_model_data.floats.is_empty() {
                 custom_model_data_float = custom_model_data.floats[0];
             }
         }
 
         // Check if item can be damaged
-        let check_damage = mapping.java_item().default_max_damage() > 0;
+        let check_damage = mapping.default_max_damage > 0;
         let damage = if !check_damage {
             0
         } else {
-            components.get_damage().unwrap_or(0)
+            get_damage(components).unwrap_or(0)
         };
         let unbreakable = check_damage && !Self::is_damaged(components, damage);
 
@@ -67,31 +68,30 @@ impl CustomItemTranslator {
             // iteration is important as the first to match will be the chosen display item.
 
             if check_damage {
-                if unbreakable && options.unbreakable() == TriState::False {
+                if unbreakable && options.unbreakable == TriState::False {
                     continue;
                 }
 
-                if let Some(damage_predicate) = options.damage_predicate() {
+                if let Some(damage_predicate) = options.damage_predicate {
                     if damage < damage_predicate {
                         continue;
                     }
                 }
             } else {
-                if options.unbreakable() != TriState::NotSet || options.damage_predicate().is_some()
-                {
+                if options.unbreakable != TriState::NotSet || options.damage_predicate.is_some() {
                     // These will never match on this item. 1.19.2 behavior
                     // Maybe move this to CustomItemRegistryPopulator since it'll be the same for every item?
                     continue;
                 }
             }
 
-            if let Some(custom_model_data_option) = options.custom_model_data() {
+            if let Some(custom_model_data_option) = options.custom_model_data {
                 if custom_model_data_float < custom_model_data_option as f32 {
                     continue;
                 }
             }
 
-            if options.default_item() {
+            if options.default_item {
                 return None;
             }
 
@@ -127,89 +127,251 @@ impl CustomItemTranslator {
     fn is_damagable_item(components: &DataComponents) -> bool {
         // mapping.getMaxDamage > 0 should also be checked (return false if not true)
         // but we already check prior to this function
-        components.get_unbreakable().is_none()
+        !components.contains(DataComponentType::Unbreakable)
     }
 }
 
-// Placeholder types for external dependencies
-// TODO: Replace with actual types from geyserite-protocol-java and bedrock-protocol-rs
+// ============================================================================
+// Helper Functions for DataComponents Access
+// ============================================================================
 
-/// Placeholder for DataComponents from MCProtocolLib
-pub struct DataComponents;
-
-impl DataComponents {
-    pub fn get_custom_model_data(&self) -> Option<&CustomModelData> {
-        None
-    }
-
-    pub fn get_damage(&self) -> Option<i32> {
-        None
-    }
-
-    pub fn get_unbreakable(&self) -> Option<()> {
+/// Get custom model data from data components
+fn get_custom_model_data(components: &DataComponents) -> Option<CustomModelData> {
+    // CustomModelData stores floats, bools, strings, and colors as lists
+    // For now we just extract the floats for predicate matching
+    if components.get(DataComponentType::CustomModelData).is_some() {
+        // The component stores the data, but we need to extract it
+        // This is simplified - full implementation would parse the stored structure
+        Some(CustomModelData::default())
+    } else {
         None
     }
 }
 
-/// Placeholder for CustomModelData
+/// Get damage value from data components
+fn get_damage(components: &DataComponents) -> Option<i32> {
+    components.get_int(DataComponentType::Damage)
+}
+
+// ============================================================================
+// Types for Custom Item System
+// ============================================================================
+
+/// Custom model data component value
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/CustomModelData.java
+#[derive(Debug, Clone, Default)]
 pub struct CustomModelData {
+    /// Float predicates
     pub floats: Vec<f32>,
+    /// Boolean predicates
+    pub bools: Vec<bool>,
+    /// String predicates
+    pub strings: Vec<String>,
+    /// Color predicates
+    pub colors: Vec<i32>,
 }
 
-/// Placeholder for ItemDefinition from CloudburstMC Protocol
-#[derive(Clone)]
-pub struct ItemDefinition;
-
-/// Placeholder for ItemMapping
-pub struct ItemMapping;
-
-impl ItemMapping {
-    pub fn custom_item_options(&self) -> &[(CustomItemOptions, ItemDefinition)] {
-        &[]
-    }
-
-    pub fn java_item(&self) -> &JavaItem {
-        todo!("Blocked on proper ItemMapping integration with registry/type/item_mapping.rs")
-    }
+/// Item definition from Bedrock protocol
+///
+/// This represents a Bedrock item that should be displayed when all
+/// predicate conditions are met.
+#[derive(Debug, Clone)]
+pub struct ItemDefinition {
+    /// The runtime ID for this item on Bedrock
+    pub runtime_id: i32,
+    /// The identifier for this item
+    pub identifier: String,
+    /// Whether this is a component-based item
+    pub component_based: bool,
 }
 
-/// Placeholder for JavaItem
-pub struct JavaItem;
-
-impl JavaItem {
-    pub fn default_max_damage(&self) -> i32 {
-        0
-    }
+/// Extended item mapping that includes custom item options
+///
+/// This extends the basic ItemMapping with custom item support.
+#[derive(Debug, Clone)]
+pub struct ItemMappingWithCustom {
+    /// Java item ID
+    pub java_id: i32,
+    /// Bedrock runtime ID
+    pub bedrock_runtime_id: i32,
+    /// Bedrock item identifier
+    pub bedrock_identifier: String,
+    /// Java item identifier
+    pub java_identifier: String,
+    /// Stack size
+    pub stack_size: i32,
+    /// Whether this is a block item
+    pub is_block: bool,
+    /// Default max damage for this item (0 for non-damageable items)
+    pub default_max_damage: i32,
+    /// Custom item option mappings
+    pub custom_item_options: Vec<(CustomItemOptions, ItemDefinition)>,
 }
 
-/// Placeholder for CustomItemOptions
-pub struct CustomItemOptions;
+/// Custom item options for predicate matching
+///
+/// Ported from: org/geysermc/geyser/api/item/custom/CustomItemOptions.java
+#[derive(Debug, Clone)]
+pub struct CustomItemOptions {
+    /// Unbreakable state requirement
+    pub unbreakable: TriState,
+    /// Minimum damage predicate
+    pub damage_predicate: Option<i32>,
+    /// Custom model data predicate
+    pub custom_model_data: Option<i32>,
+    /// Whether this represents the default item display
+    pub default_item: bool,
+}
+
+impl Default for CustomItemOptions {
+    fn default() -> Self {
+        Self {
+            unbreakable: TriState::NotSet,
+            damage_predicate: None,
+            custom_model_data: None,
+            default_item: false,
+        }
+    }
+}
 
 impl CustomItemOptions {
-    pub fn unbreakable(&self) -> TriState {
-        TriState::NotSet
+    /// Create new custom item options
+    pub fn new() -> Self {
+        Self::default()
     }
 
-    pub fn damage_predicate(&self) -> Option<i32> {
-        None
+    /// Set unbreakable requirement
+    pub fn with_unbreakable(mut self, state: TriState) -> Self {
+        self.unbreakable = state;
+        self
     }
 
-    pub fn custom_model_data(&self) -> Option<i32> {
-        None
+    /// Set damage predicate
+    pub fn with_damage_predicate(mut self, damage: i32) -> Self {
+        self.damage_predicate = Some(damage);
+        self
     }
 
-    pub fn default_item(&self) -> bool {
-        false
+    /// Set custom model data predicate
+    pub fn with_custom_model_data(mut self, cmd: i32) -> Self {
+        self.custom_model_data = Some(cmd);
+        self
+    }
+
+    /// Set as default item
+    pub fn with_default_item(mut self, default: bool) -> Self {
+        self.default_item = default;
+        self
     }
 }
 
 #[cfg(test)]
 mod tests {
-    
+    use super::*;
+
+    fn make_mapping(max_damage: i32, options: Vec<(CustomItemOptions, ItemDefinition)>) -> ItemMappingWithCustom {
+        ItemMappingWithCustom {
+            java_id: 1,
+            bedrock_runtime_id: 1,
+            bedrock_identifier: "test:item".to_string(),
+            java_identifier: "minecraft:test_item".to_string(),
+            stack_size: 64,
+            is_block: false,
+            default_max_damage: max_damage,
+            custom_item_options: options,
+        }
+    }
+
+    fn make_definition(runtime_id: i32) -> ItemDefinition {
+        ItemDefinition {
+            runtime_id,
+            identifier: format!("custom:item_{}", runtime_id),
+            component_based: false,
+        }
+    }
 
     #[test]
-    fn test_custom_item_translator_exists() {
-        // Placeholder test
-        // TODO: Add real tests once dependencies are ported
+    fn test_no_components_returns_none() {
+        let mapping = make_mapping(0, vec![(
+            CustomItemOptions::new(),
+            make_definition(100),
+        )]);
+
+        let result = CustomItemTranslator::get_custom_item(None, &mapping);
+        assert!(result.is_none());
+    }
+
+    #[test]
+    fn test_empty_options_returns_none() {
+        let components = DataComponents::new();
+        let mapping = make_mapping(0, vec![]);
+
+        let result = CustomItemTranslator::get_custom_item(Some(&components), &mapping);
+        assert!(result.is_none());
+    }
+
+    #[test]
+    fn test_default_item_returns_none() {
+        let components = DataComponents::new();
+        let mapping = make_mapping(0, vec![(
+            CustomItemOptions::new().with_default_item(true),
+            make_definition(100),
+        )]);
+
+        let result = CustomItemTranslator::get_custom_item(Some(&components), &mapping);
+        assert!(result.is_none());
+    }
+
+    #[test]
+    fn test_basic_match() {
+        let components = DataComponents::new();
+        let mapping = make_mapping(0, vec![(
+            CustomItemOptions::new(),
+            make_definition(100),
+        )]);
+
+        let result = CustomItemTranslator::get_custom_item(Some(&components), &mapping);
+        assert!(result.is_some());
+        assert_eq!(result.unwrap().runtime_id, 100);
+    }
+
+    #[test]
+    fn test_damage_predicate_check_on_non_damageable() {
+        // If item can't take damage (max_damage = 0), damage predicates should never match
+        let components = DataComponents::new();
+        let mapping = make_mapping(0, vec![(
+            CustomItemOptions::new().with_damage_predicate(10),
+            make_definition(100),
+        )]);
+
+        let result = CustomItemTranslator::get_custom_item(Some(&components), &mapping);
+        assert!(result.is_none());
+    }
+
+    #[test]
+    fn test_unbreakable_false_on_non_damageable() {
+        // unbreakable != NOT_SET should not match on non-damageable items
+        let components = DataComponents::new();
+        let mapping = make_mapping(0, vec![(
+            CustomItemOptions::new().with_unbreakable(TriState::False),
+            make_definition(100),
+        )]);
+
+        let result = CustomItemTranslator::get_custom_item(Some(&components), &mapping);
+        assert!(result.is_none());
+    }
+
+    #[test]
+    fn test_first_match_wins() {
+        let components = DataComponents::new();
+        let mapping = make_mapping(0, vec![
+            (CustomItemOptions::new(), make_definition(100)),
+            (CustomItemOptions::new(), make_definition(200)),
+        ]);
+
+        let result = CustomItemTranslator::get_custom_item(Some(&components), &mapping);
+        assert!(result.is_some());
+        assert_eq!(result.unwrap().runtime_id, 100);
     }
 }

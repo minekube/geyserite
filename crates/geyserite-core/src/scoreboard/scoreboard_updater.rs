@@ -2,6 +2,11 @@
 //!
 //! Ported from: org/geysermc/geyser/scoreboard/ScoreboardUpdater.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/scoreboard/ScoreboardUpdater.java
+//!
+//! This module implements scoreboard update rate limiting to prevent
+//! overwhelming Bedrock clients with scoreboard packets. When servers
+//! send many scoreboard updates (e.g., fast-updating sidebar), this
+//! throttles updates to 4/second or 1/second based on packet rate.
 
 use crate::geyser::Geyser;
 use crate::session::GeyserSession;
@@ -17,8 +22,6 @@ pub const SECOND_SCORE_PACKETS_PER_SECOND_THRESHOLD: i32 = 250;
 const FIRST_MILLIS_BETWEEN_UPDATES: u64 = 250;
 
 /// Second millis between updates (1 update per second)
-/// TODO: Use in throttled update loop when scoreboard updater thread is complete
-#[allow(dead_code)]
 const SECOND_MILLIS_BETWEEN_UPDATES: u64 = 1000;
 
 /// Global shutdown flag for scoreboard updater
@@ -53,47 +56,114 @@ impl ScoreboardUpdater {
     }
 
     /// Main update loop
+    ///
+    /// This loop runs continuously, performing two main tasks:
+    /// 1. Every second: Reset packets-per-second counters and push updates if rate dropped
+    /// 2. Every 250ms: Check packet rate and trigger throttled updates for high-rate sessions
     fn run() {
         let geyser = Geyser::instance();
         let debug_enabled = geyser.config().debug_mode;
+        let first_threshold = Self::first_score_packets_per_second_threshold();
 
         let mut last_update = Instant::now();
         let mut last_packets_per_second_update = Instant::now();
 
         while !SHUTDOWN.load(Ordering::SeqCst) {
+            // Check for time till next action first - sleep if we're ahead
+            let time_till_next_action = Self::get_time_till_next_action(
+                last_update,
+                last_packets_per_second_update,
+            );
+            if time_till_next_action > 0 {
+                thread::sleep(Duration::from_millis(time_till_next_action as u64));
+                continue;
+            }
+
             let current_time = Instant::now();
 
-            // TODO: Blocked on WorldCache.scoreboard_session() - need per-session scoreboard state
             // Reset score-packets per second every second
             if current_time.duration_since(last_packets_per_second_update).as_millis() >= 1000 {
                 last_packets_per_second_update = current_time;
 
                 let sessions = geyser.session_manager().all_sessions();
-                for _session in sessions.iter() {
-                    // TODO: Get scoreboard_session from world_cache
-                    // let scoreboard_session = session.world_cache().scoreboard_session();
-                    // let old_pps = scoreboard_session.packets_per_second();
-                    // let new_pps = scoreboard_session.pending_packets_per_second().swap(0, Ordering::SeqCst);
-                    // scoreboard_session.set_packets_per_second(new_pps);
+                for session in sessions.iter() {
+                    // Get scoreboard session from the session's world cache
+                    // The scoreboard_session tracks packet rate for throttling
+                    // TODO: Connect WorldCache.scoreboard_session to ScoreboardSession
+                    // For now, skip throttling checks until integration is complete
+                    let world_cache = session.world_cache();
+                    if let Some(scoreboard_session) = world_cache.scoreboard_session() {
+                        let old_pps = scoreboard_session.packets_per_second();
+                        let new_pps = scoreboard_session
+                            .pending_packets_per_second()
+                            .swap(0, Ordering::SeqCst);
+                        scoreboard_session.set_packets_per_second(new_pps);
 
-                    // TODO: Check if updates need to be pushed
-                    // if old_pps >= Self::first_score_packets_per_second_threshold()
-                    //     && new_pps < Self::first_score_packets_per_second_threshold()
-                    // {
-                    //     session.world_cache().scoreboard().on_update();
-                    // }
+                        // If rate dropped below threshold, push any pending updates
+                        if old_pps >= first_threshold && new_pps < first_threshold {
+                            session.scoreboard().on_update(session);
+                        }
+                    }
                 }
             }
 
-            // TODO: Blocked on WorldCache.scoreboard() - need scoreboard integration
-            if current_time.duration_since(last_update).as_millis() >= FIRST_MILLIS_BETWEEN_UPDATES as u128
+            // Throttled update check every FIRST_MILLIS_BETWEEN_UPDATES
+            if current_time.duration_since(last_update).as_millis()
+                >= FIRST_MILLIS_BETWEEN_UPDATES as u128
             {
                 last_update = current_time;
 
                 let sessions = geyser.session_manager().all_sessions();
-                for _session in sessions.iter() {
-                    // TODO: Implement scoreboard update throttling logic
-                    // This will check packet rate and trigger scoreboard updates at appropriate intervals
+                for session in sessions.iter() {
+                    let world_cache = session.world_cache();
+                    if let Some(scoreboard_session) = world_cache.scoreboard_session() {
+                        let pps = scoreboard_session.packets_per_second();
+
+                        // Only throttle sessions that exceeded first threshold
+                        if pps >= first_threshold {
+                            let reached_second_threshold =
+                                pps >= SECOND_SCORE_PACKETS_PER_SECOND_THRESHOLD;
+
+                            let millis_between_updates = if reached_second_threshold {
+                                SECOND_MILLIS_BETWEEN_UPDATES
+                            } else {
+                                FIRST_MILLIS_BETWEEN_UPDATES
+                            };
+
+                            let now_millis = current_time
+                                .duration_since(Instant::now())
+                                .as_millis() as u64;
+
+                            if now_millis.saturating_sub(scoreboard_session.last_update_millis())
+                                >= millis_between_updates
+                            {
+                                session.scoreboard().on_update(session);
+                                scoreboard_session.set_last_update_now();
+
+                                // Debug logging every minute
+                                if debug_enabled
+                                    && now_millis.saturating_sub(scoreboard_session.last_log_millis())
+                                        >= 60000
+                                {
+                                    let threshold = if reached_second_threshold {
+                                        SECOND_SCORE_PACKETS_PER_SECOND_THRESHOLD
+                                    } else {
+                                        first_threshold
+                                    };
+
+                                    tracing::info!(
+                                        "Scoreboard throttling for {}: threshold={}, pps={}, interval={}s",
+                                        session.bedrock_username(),
+                                        threshold,
+                                        pps,
+                                        millis_between_updates as f64 / 1000.0
+                                    );
+
+                                    scoreboard_session.set_last_log_now();
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -108,19 +178,20 @@ impl ScoreboardUpdater {
                     );
                 }
             }
-
-            // Calculate time till next action
-            let time_until_next_update =
-                FIRST_MILLIS_BETWEEN_UPDATES as i64 - last_update.elapsed().as_millis() as i64;
-            let time_until_packet_reset =
-                1000i64 - last_packets_per_second_update.elapsed().as_millis() as i64;
-
-            let time_till_next_action = time_until_next_update.min(time_until_packet_reset);
-
-            if time_till_next_action > 0 {
-                thread::sleep(Duration::from_millis(time_till_next_action as u64));
-            }
         }
+    }
+
+    /// Calculate time until next action (either update or packet reset)
+    fn get_time_till_next_action(
+        last_update: Instant,
+        last_packets_per_second_update: Instant,
+    ) -> i64 {
+        let time_until_next_update =
+            FIRST_MILLIS_BETWEEN_UPDATES as i64 - last_update.elapsed().as_millis() as i64;
+        let time_until_packet_reset =
+            1000i64 - last_packets_per_second_update.elapsed().as_millis() as i64;
+
+        time_until_next_update.min(time_until_packet_reset)
     }
 }
 
