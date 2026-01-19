@@ -2,4 +2,4 @@
 
 pub mod geyser_extension_command;
 
-pub use geyser_extension_command::{CommandExecutor, Extension, GeyserExtensionCommand, GeyserExtensionCommandBuilder};
+pub use geyser_extension_command::{CommandExecutor, GeyserExtensionCommand, GeyserExtensionCommandBuilder};

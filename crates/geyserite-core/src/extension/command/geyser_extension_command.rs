@@ -4,10 +4,12 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/extension/command/GeyserExtensionCommand.java
 
 use crate::command::{CommandInfo, geyser_command::TriState};
+use crate::extension::Extension;
+use std::sync::Arc;
 
 /// Base class for extension commands
 pub struct GeyserExtensionCommand {
-    extension: Extension,
+    extension: Arc<dyn Extension>,
     root_command: String,
     base: CommandInfo,
 }
@@ -24,7 +26,7 @@ impl GeyserExtensionCommand {
     /// * `player_only` - Whether command requires a player
     /// * `bedrock_only` - Whether command is bedrock-only
     pub fn new(
-        extension: Extension,
+        extension: Arc<dyn Extension>,
         name: String,
         description: String,
         permission: String,
@@ -54,7 +56,7 @@ impl GeyserExtensionCommand {
     }
 
     /// Returns the extension this command belongs to
-    pub fn extension(&self) -> &Extension {
+    pub fn extension(&self) -> &Arc<dyn Extension> {
         &self.extension
     }
 
@@ -66,7 +68,7 @@ impl GeyserExtensionCommand {
 
 /// Builder for extension commands
 pub struct GeyserExtensionCommandBuilder<T> {
-    extension: Extension,
+    extension: Arc<dyn Extension>,
     source_type: Option<std::any::TypeId>,
     name: Option<String>,
     description: String,
@@ -85,7 +87,7 @@ impl<T> GeyserExtensionCommandBuilder<T> {
     ///
     /// # Arguments
     /// * `extension` - The extension
-    pub fn new(extension: Extension) -> Self {
+    pub fn new(extension: Arc<dyn Extension>) -> Self {
         Self {
             extension,
             source_type: None,
@@ -201,18 +203,4 @@ pub trait CommandExecutor<T> {
     /// * `command` - The command
     /// * `args` - Command arguments
     fn execute(&self, source: &T, command: &GeyserExtensionCommand, args: &[&str]);
-}
-
-/// Placeholder for Extension
-#[derive(Clone)]
-pub struct Extension;
-
-impl Extension {
-    pub fn name(&self) -> &str {
-        "unknown"
-    }
-
-    pub fn root_command(&self) -> &str {
-        "geyser"
-    }
 }
