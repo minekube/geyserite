@@ -42,7 +42,7 @@ impl ResourcePackException {
 impl fmt::Display for ResourcePackException {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if let Some(msg) = &self.message {
-            write!(f, "{}", msg)
+            write!(f, "{msg}")
         } else {
             write!(f, "{}", self.cause.message())
         }

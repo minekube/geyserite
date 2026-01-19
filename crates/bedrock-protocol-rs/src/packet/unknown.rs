@@ -50,7 +50,7 @@ impl UnknownPacket {
         } else {
             self.payload
                 .iter()
-                .map(|b| format!("{:02x}", b))
+                .map(|b| format!("{b:02x}"))
                 .collect::<Vec<_>>()
                 .join(" ")
         }
@@ -137,7 +137,7 @@ mod tests {
     #[test]
     fn test_display() {
         let packet = UnknownPacket::with_payload(999, vec![0xca, 0xfe]);
-        let s = format!("{}", packet);
+        let s = format!("{packet}");
         assert!(s.contains("UNKNOWN"));
         assert!(s.contains("999"));
         assert!(s.contains("ca fe"));

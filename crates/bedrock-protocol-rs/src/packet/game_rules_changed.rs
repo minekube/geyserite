@@ -188,7 +188,7 @@ impl VersionedPacket for GameRulesChangedPacket {
                 2 => GameRuleValue::Int(buf.read_unsigned_var_int()?),
                 3 => GameRuleValue::Float(buf.read_float_le()?),
                 _ => return Err(ProtocolError::DeserializeError(
-                    format!("Invalid game rule type: {}", type_id)
+                    format!("Invalid game rule type: {type_id}")
                 )),
             };
 

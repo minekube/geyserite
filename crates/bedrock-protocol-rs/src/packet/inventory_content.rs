@@ -485,7 +485,7 @@ impl VersionedPacket for InventoryContentPacket {
         }
 
         // v712-v728: Just dynamic ID
-        if version >= 712 && version < 729 {
+        if (712..729).contains(&version) {
             let dynamic_id = self.container_name_data
                 .as_ref()
                 .and_then(|c| c.dynamic_id)
@@ -539,7 +539,7 @@ impl VersionedPacket for InventoryContentPacket {
         let mut storage_item = None;
 
         // v712-v728: Just dynamic ID
-        if version >= 712 && version < 729 {
+        if (712..729).contains(&version) {
             let dynamic_id = buf.read_unsigned_var_int()?;
             container_name_data = Some(FullContainerName {
                 container: ContainerSlotType::Unknown,

@@ -40,7 +40,7 @@ impl SkinGeometry {
     fn get_legacy(is_slim: bool) -> Self {
         let suffix = if is_slim { "Slim" } else { "" };
         Self::new(
-            format!("{{\"geometry\" :{{\"default\" :\"geometry.humanoid.custom{}\" }}}}", suffix),
+            format!("{{\"geometry\" :{{\"default\" :\"geometry.humanoid.custom{suffix}\" }}}}"),
             String::new(),
         )
     }

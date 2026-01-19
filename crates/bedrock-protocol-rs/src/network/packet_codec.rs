@@ -114,7 +114,7 @@ impl PacketCodec {
                 CompressionAlgorithm::Snappy => {
                     let compressed = snap::raw::Encoder::new()
                         .compress_vec(&batch)
-                        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+                        .map_err(std::io::Error::other)?;
 
                     let mut result = BytesMut::with_capacity(1 + compressed.len());
                     result.put_u8(CompressionAlgorithm::Snappy.header_byte());
@@ -146,7 +146,7 @@ impl PacketCodec {
             .ok_or_else(|| {
                 std::io::Error::new(
                     std::io::ErrorKind::InvalidData,
-                    format!("Unknown compression type: 0x{:02X}", compression_byte),
+                    format!("Unknown compression type: 0x{compression_byte:02X}"),
                 )
             })?;
 

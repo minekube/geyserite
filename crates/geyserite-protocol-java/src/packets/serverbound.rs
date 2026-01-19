@@ -2567,7 +2567,7 @@ impl ServerboundCustomClickActionPacket {
 
         if payload_len > Self::MAX_PAYLOAD_SIZE {
             return Err(crate::error::JavaProtocolError::Decoding(
-                format!("CustomClickAction payload too large: {}", payload_len),
+                format!("CustomClickAction payload too large: {payload_len}"),
             ));
         }
 
@@ -2582,7 +2582,7 @@ impl ServerboundCustomClickActionPacket {
         }
 
         let payload_bytes = buf.copy_to_bytes(payload_len);
-        let has_nbt = payload_bytes.get(0).copied().unwrap_or(0) != 0;
+        let has_nbt = payload_bytes.first().copied().unwrap_or(0) != 0;
 
         let payload = if has_nbt && payload_len > 1 {
             Some(payload_bytes[1..].to_vec())

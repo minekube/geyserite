@@ -334,7 +334,7 @@ mod tests {
         let decoded = AdventureSettingsPacket::deserialize(&mut read_buf, 291).unwrap();
 
         for setting in AdventureSetting::all_flags1() {
-            assert!(decoded.has_setting(*setting), "Missing setting {:?}", setting);
+            assert!(decoded.has_setting(*setting), "Missing setting {setting:?}");
         }
     }
 }

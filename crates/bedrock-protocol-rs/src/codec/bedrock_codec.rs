@@ -359,7 +359,7 @@ mod tests {
         let codec = BedrockCodec::builder()
             .protocol_version(291)
             .minecraft_version("1.7.0")
-            .helper(|| BedrockCodecHelper::new())
+            .helper(BedrockCodecHelper::new)
             .register_packet::<TextPacket, _>(9, PacketRecipient::Both, DummySerializer)
             .build();
 
@@ -373,7 +373,7 @@ mod tests {
         let base = BedrockCodec::builder()
             .protocol_version(291)
             .minecraft_version("1.7.0")
-            .helper(|| BedrockCodecHelper::new())
+            .helper(BedrockCodecHelper::new)
             .register_packet::<TextPacket, _>(9, PacketRecipient::Both, DummySerializer)
             .build();
 

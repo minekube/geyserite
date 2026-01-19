@@ -44,7 +44,7 @@ impl ModalFormRequestPacket {
     pub fn simple_form(form_id: u32, title: &str, content: &str, buttons: &[&str]) -> Self {
         let buttons_json: Vec<String> = buttons
             .iter()
-            .map(|b| format!(r#"{{"text":"{}"}}"#, b))
+            .map(|b| format!(r#"{{"text":"{b}"}}"#))
             .collect();
 
         let form_data = format!(
@@ -66,8 +66,7 @@ impl ModalFormRequestPacket {
         button2: &str,
     ) -> Self {
         let form_data = format!(
-            r#"{{"type":"modal","title":"{}","content":"{}","button1":"{}","button2":"{}"}}"#,
-            title, content, button1, button2
+            r#"{{"type":"modal","title":"{title}","content":"{content}","button1":"{button1}","button2":"{button2}"}}"#
         );
 
         Self::new(form_id, form_data)

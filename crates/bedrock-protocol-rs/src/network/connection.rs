@@ -131,7 +131,7 @@ impl Connection {
         let conn = self.inner.lock().await;
         conn.send(&frame, true)
             .await
-            .map_err(|e| ConnectionError::RakNet(format!("{:?}", e)))?;
+            .map_err(|e| ConnectionError::RakNet(format!("{e:?}")))?;
 
         trace!("Sent {} packets to {}", packets.len(), self.address);
         Ok(())
@@ -158,7 +158,7 @@ impl Connection {
         let conn = self.inner.lock().await;
         conn.send(&frame, true)
             .await
-            .map_err(|e| ConnectionError::RakNet(format!("{:?}", e)))?;
+            .map_err(|e| ConnectionError::RakNet(format!("{e:?}")))?;
 
         Ok(())
     }
@@ -184,7 +184,7 @@ impl Connection {
         let data = conn
             .recv()
             .await
-            .map_err(|e| ConnectionError::RakNet(format!("{:?}", e)))?;
+            .map_err(|e| ConnectionError::RakNet(format!("{e:?}")))?;
         drop(conn);
 
         // Check for game packet wrapper (0xFE)

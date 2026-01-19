@@ -242,12 +242,10 @@ impl ItemStackResponsePacket {
     fn read_response(buf: &mut Bytes, version: i32) -> Result<ItemStackResponse, ProtocolError> {
         let result = if version >= 419 {
             ItemStackResponseStatus::from_ordinal(buf.get_u8())
+        } else if buf.read_bool()? {
+            ItemStackResponseStatus::Ok
         } else {
-            if buf.read_bool()? {
-                ItemStackResponseStatus::Ok
-            } else {
-                ItemStackResponseStatus::Error
-            }
+            ItemStackResponseStatus::Error
         };
 
         let request_id = buf.read_var_int()?;

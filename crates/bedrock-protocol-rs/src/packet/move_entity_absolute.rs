@@ -218,7 +218,7 @@ mod tests {
         for angle in [0.0, 45.0, 90.0, 135.0, 180.0, 270.0] {
             let byte = angle_to_byte(angle);
             let recovered = byte_to_angle(byte);
-            assert!((recovered - angle).abs() < 2.0, "Failed for angle {}", angle);
+            assert!((recovered - angle).abs() < 2.0, "Failed for angle {angle}");
         }
     }
 }

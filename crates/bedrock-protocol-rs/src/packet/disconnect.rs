@@ -152,7 +152,7 @@ pub enum DisconnectFailReason {
 impl From<i32> for DisconnectFailReason {
     fn from(value: i32) -> Self {
         // For safety, map unknown values to Unknown
-        if value >= 0 && value <= 124 {
+        if (0..=124).contains(&value) {
             // Safe transmute since we've verified the range
             unsafe { std::mem::transmute(value) }
         } else {

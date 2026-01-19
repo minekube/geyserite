@@ -207,7 +207,7 @@ mod tests {
         let mut read_buf = buf.freeze();
         let decoded = ResourcePackStackPacket::deserialize(&mut read_buf, 685).unwrap();
 
-        assert_eq!(decoded.texture_pack_required, false);
+        assert!(!decoded.texture_pack_required);
         assert_eq!(decoded.game_version, "*");
     }
 }

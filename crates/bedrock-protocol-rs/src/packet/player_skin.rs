@@ -736,7 +736,7 @@ mod tests {
 
         assert_eq!(decoded.uuid, packet.uuid);
         assert_eq!(decoded.skin.skin_id, "test_skin");
-        assert_eq!(decoded.skin.premium, true);
+        assert!(decoded.skin.premium);
         assert_eq!(decoded.new_skin_name, "new");
         assert_eq!(decoded.old_skin_name, "old");
     }
@@ -767,10 +767,10 @@ mod tests {
         let decoded = PlayerSkinPacket::deserialize(&mut read_buf, 390).unwrap();
 
         assert_eq!(decoded.skin.skin_id, "persona_skin");
-        assert_eq!(decoded.skin.persona, true);
+        assert!(decoded.skin.persona);
         assert_eq!(decoded.skin.arm_size, "slim");
         assert_eq!(decoded.skin.skin_color, "#FF0000");
-        assert_eq!(decoded.trusted_skin, true);
+        assert!(decoded.trusted_skin);
     }
 
     #[test]
@@ -800,8 +800,8 @@ mod tests {
 
         assert_eq!(decoded.skin.play_fab_id, "playfab123");
         assert_eq!(decoded.skin.geometry_data_engine_version, "1.0.0");
-        assert_eq!(decoded.skin.primary_user, true);
-        assert_eq!(decoded.skin.overriding_player_appearance, false);
+        assert!(decoded.skin.primary_user);
+        assert!(!decoded.skin.overriding_player_appearance);
     }
 
     #[test]

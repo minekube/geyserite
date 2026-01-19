@@ -143,7 +143,7 @@ impl VersionedPacket for ResourcePacksInfoPacket {
         }
 
         // forcingServerPacksEnabled (v448-v728)
-        if version >= 448 && version < 729 {
+        if (448..729).contains(&version) {
             buf.write_bool(self.forcing_server_packs_enabled);
         }
 
@@ -162,7 +162,7 @@ impl VersionedPacket for ResourcePacksInfoPacket {
         Self::write_packs(buf, &self.resource_pack_infos, version, true)?;
 
         // CDN entries (v618-v728, moved into entries in v748)
-        if version >= 618 && version < 729 {
+        if (618..729).contains(&version) {
             Self::write_cdn_entries(buf, &self.resource_pack_infos)?;
         }
 
@@ -190,7 +190,7 @@ impl VersionedPacket for ResourcePacksInfoPacket {
             false
         };
 
-        let forcing_server_packs_enabled = if version >= 448 && version < 729 {
+        let forcing_server_packs_enabled = if (448..729).contains(&version) {
             buf.read_bool()?
         } else {
             false
@@ -215,7 +215,7 @@ impl VersionedPacket for ResourcePacksInfoPacket {
         let mut resource_pack_infos = Self::read_packs(buf, version, true)?;
 
         // CDN entries (v618-v728)
-        if version >= 618 && version < 729 {
+        if (618..729).contains(&version) {
             Self::read_cdn_entries(buf, &mut resource_pack_infos)?;
         }
 

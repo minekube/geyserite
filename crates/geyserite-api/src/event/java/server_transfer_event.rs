@@ -146,7 +146,7 @@ impl ServerTransferEvent {
     /// Panics if the port is out of range
     pub fn set_bedrock_port(&mut self, port: i32) {
         if !(0..=65535).contains(&port) {
-            panic!("Server port must be between 0 and 65535, was {}", port);
+            panic!("Server port must be between 0 and 65535, was {port}");
         }
         self.bedrock_port = port;
     }

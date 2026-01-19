@@ -267,7 +267,7 @@ mod tests {
             let mut reader = buf.freeze();
             let read_value = reader.read_unsigned_var_int().unwrap();
 
-            assert_eq!(value, read_value, "Failed for value {}", value);
+            assert_eq!(value, read_value, "Failed for value {value}");
         }
     }
 
@@ -282,7 +282,7 @@ mod tests {
             let mut reader = buf.freeze();
             let read_value = reader.read_var_int().unwrap();
 
-            assert_eq!(value, read_value, "Failed for value {}", value);
+            assert_eq!(value, read_value, "Failed for value {value}");
         }
     }
 

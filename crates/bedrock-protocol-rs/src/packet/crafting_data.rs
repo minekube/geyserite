@@ -506,7 +506,7 @@ impl CraftingDataPacket {
         }
 
         // Priority (v361+)
-        if version >= 361 && version < 748 {
+        if (361..748).contains(&version) {
             buf.write_var_int(recipe.priority);
         }
 
@@ -728,7 +728,7 @@ impl CraftingDataPacket {
         };
 
         // Priority (v361+, removed in v748)
-        let priority = if version >= 361 && version < 748 {
+        let priority = if (361..748).contains(&version) {
             buf.read_var_int()?
         } else {
             0

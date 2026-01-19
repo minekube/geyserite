@@ -219,7 +219,7 @@ impl VersionedPacket for ContainerOpenPacket {
         // Container type (byte)
         let type_id = buf.read_i8()?;
         let container_type = ContainerType::from_id(type_id)
-            .ok_or_else(|| ProtocolError::DeserializeError(format!("Unknown container type: {}", type_id)))?;
+            .ok_or_else(|| ProtocolError::DeserializeError(format!("Unknown container type: {type_id}")))?;
 
         // Block position (x: signed VarInt, y: unsigned VarInt, z: signed VarInt)
         let block_position_x = buf.read_var_int()?;

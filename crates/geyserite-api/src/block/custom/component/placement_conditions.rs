@@ -71,7 +71,7 @@ impl std::str::FromStr for Face {
             "SOUTH" => Ok(Face::South),
             "WEST" => Ok(Face::West),
             "EAST" => Ok(Face::East),
-            _ => Err(format!("Invalid face: {}", s)),
+            _ => Err(format!("Invalid face: {s}")),
         }
     }
 }

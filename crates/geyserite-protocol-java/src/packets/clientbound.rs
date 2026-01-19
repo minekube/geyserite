@@ -3605,7 +3605,7 @@ impl ClientboundLevelChunkWithLightPacket {
             Ok(())
         }
         _ => Err(crate::error::JavaProtocolError::Decoding(
-            format!("NBT: unknown tag type: {}", tag_type),
+            format!("NBT: unknown tag type: {tag_type}"),
         )),
         }
     }
@@ -4476,7 +4476,7 @@ fn read_entity_metadata_value(buf: &mut Bytes, type_id: i32) -> Result<EntityMet
                 // Skip component data patch
                 crate::data::skip_data_component_patch(buf)
                     .map_err(|e| crate::error::JavaProtocolError::Decoding(format!(
-                        "Failed to skip entity metadata item components: {}", e
+                        "Failed to skip entity metadata item components: {e}"
                     )))?;
                 EntityMetadataValue::ItemStack(vec![])
             }
@@ -5096,7 +5096,7 @@ fn read_string_with_max(buf: &mut Bytes, max_len: usize) -> Result<String> {
     }
     let bytes = buf.copy_to_bytes(len);
     String::from_utf8(bytes.to_vec()).map_err(|e| {
-        crate::error::JavaProtocolError::Decoding(format!("Invalid UTF-8 string: {}", e))
+        crate::error::JavaProtocolError::Decoding(format!("Invalid UTF-8 string: {e}"))
     })
 }
 
@@ -5310,7 +5310,7 @@ fn read_optional_item_stack(buf: &mut Bytes) -> Result<ItemStackJava> {
         // Use the proper skip_component_value that handles all 104 component types
         crate::data::skip_component_value(buf, component_type)
             .map_err(|e| crate::error::JavaProtocolError::Decoding(format!(
-                "Failed to skip component {}: {}", component_type, e
+                "Failed to skip component {component_type}: {e}"
             )))?;
     }
 
@@ -5878,8 +5878,7 @@ impl MinecraftPacket for ClientboundBossEventPacket {
         let action_id = read_varint(buf)?;
         let action = BossEventAction::from_ordinal(action_id).ok_or_else(|| {
             crate::error::JavaProtocolError::Decoding(format!(
-                "Unknown boss event action: {}",
-                action_id
+                "Unknown boss event action: {action_id}"
             ))
         })?;
 
@@ -6467,7 +6466,7 @@ fn read_optional_nbt(buf: &mut Bytes) -> Result<Option<NbtValue>> {
     // Skip the NBT payload - we don't need to parse it, just consume the bytes
     crate::data::skip_nbt_payload(buf, tag_type)
         .map_err(|e| crate::error::JavaProtocolError::Decoding(format!(
-            "Failed to skip NBT payload (type {}): {}", tag_type, e
+            "Failed to skip NBT payload (type {tag_type}): {e}"
         )))?;
 
     // Return a placeholder compound - the actual data was skipped
@@ -6490,8 +6489,7 @@ fn read_number_format(buf: &mut Bytes) -> Result<NumberFormat> {
             Ok(NumberFormat::Fixed(component))
         }
         _ => Err(crate::error::JavaProtocolError::Decoding(format!(
-            "Unknown number format type: {}",
-            format_type
+            "Unknown number format type: {format_type}"
         ))),
     }
 }
@@ -7555,8 +7553,7 @@ impl MinecraftPacket for ClientboundAwardStatsPacket {
             let category_id = read_varint(buf)?;
             let category = StatisticCategory::from_id(category_id).ok_or_else(|| {
                 crate::error::JavaProtocolError::Decoding(format!(
-                    "Invalid statistic category: {}",
-                    category_id
+                    "Invalid statistic category: {category_id}"
                 ))
             })?;
             let stat_id = read_varint(buf)?;
@@ -7861,7 +7858,7 @@ fn read_item_cost(buf: &mut Bytes) -> Result<TradeItemCost> {
         // Use proper component skipping from data module
         crate::data::skip_component_value(buf, component_type)
             .map_err(|e| crate::error::JavaProtocolError::Decoding(format!(
-                "Failed to skip trade component {}: {}", component_type, e
+                "Failed to skip trade component {component_type}: {e}"
             )))?;
     }
     Ok(TradeItemCost { item_id, count })
@@ -8167,7 +8164,7 @@ impl MinecraftPacket for ClientboundRegistryDataPacket {
                 // Skip the NBT payload - we don't need to parse it for most uses
                 crate::data::skip_nbt_payload(buf, tag_type)
                     .map_err(|e| crate::error::JavaProtocolError::Decoding(format!(
-                        "Failed to skip registry NBT (type {}): {}", tag_type, e
+                        "Failed to skip registry NBT (type {tag_type}): {e}"
                     )))?;
                 // Return placeholder - registry data is typically not needed in parsed form
                 Some(NbtValue::Compound(Default::default()))
@@ -8536,7 +8533,7 @@ fn read_slot_display(buf: &mut Bytes) -> Result<SlotDisplayData> {
             Ok(SlotDisplayData::Composite(options))
         }
         _ => Err(crate::error::JavaProtocolError::Decoding(
-            format!("Unknown slot display type: {}", display_type)
+            format!("Unknown slot display type: {display_type}")
         )),
     }
 }
@@ -8594,7 +8591,7 @@ fn read_recipe_display(buf: &mut Bytes) -> Result<RecipeDisplayData> {
             Ok(RecipeDisplayData::Smithing { template, base, addition, result, crafting_station })
         }
         _ => Err(crate::error::JavaProtocolError::Decoding(
-            format!("Unknown recipe display type: {}", display_type)
+            format!("Unknown recipe display type: {display_type}")
         )),
     }
 }

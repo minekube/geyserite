@@ -133,7 +133,7 @@ impl ParticleType {
     /// Convert from raw ID
     pub fn from_id(id: i32) -> Option<Self> {
         // Use a range check since we have sequential IDs
-        if id >= 0 && id <= 112 {
+        if (0..=112).contains(&id) {
             // SAFETY: We've verified the value is in range
             Some(unsafe { std::mem::transmute::<i32, ParticleType>(id) })
         } else {
@@ -320,7 +320,7 @@ impl Particle {
                     // Skip component data patch using the proper component skipper
                     crate::data::skip_data_component_patch(buf)
                         .map_err(|e| crate::error::JavaProtocolError::Decoding(format!(
-                            "Failed to skip particle item components: {}", e
+                            "Failed to skip particle item components: {e}"
                         )))?;
                 }
                 ParticleData::Item(vec![])

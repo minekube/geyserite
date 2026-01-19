@@ -43,7 +43,7 @@ impl PriorityOption {
     pub const LOWEST: i32 = -100;
 
     pub fn new(priority: i32) -> Result<Self, String> {
-        if priority < -100 || priority > 100 {
+        if !(-100..=100).contains(&priority) {
             return Err("Priority must be between -100 and 100 inclusive!".to_string());
         }
         Ok(Self { priority })

@@ -447,12 +447,10 @@ impl EntityDataMap {
             } else {
                 self.flags &= !(1u128 << bit);
             }
+        } else if value {
+            self.flags_extended |= 1u128 << (bit - 128);
         } else {
-            if value {
-                self.flags_extended |= 1u128 << (bit - 128);
-            } else {
-                self.flags_extended &= !(1u128 << (bit - 128));
-            }
+            self.flags_extended &= !(1u128 << (bit - 128));
         }
     }
 

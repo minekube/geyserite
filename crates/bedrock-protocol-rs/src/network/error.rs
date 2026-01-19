@@ -44,12 +44,12 @@ pub enum ConnectionError {
 
 impl From<rak_rs::error::server::ServerError> for ConnectionError {
     fn from(err: rak_rs::error::server::ServerError) -> Self {
-        ConnectionError::RakNet(format!("{:?}", err))
+        ConnectionError::RakNet(format!("{err:?}"))
     }
 }
 
 impl From<rak_rs::error::connection::ConnectionError> for ConnectionError {
     fn from(err: rak_rs::error::connection::ConnectionError) -> Self {
-        ConnectionError::RakNet(format!("{:?}", err))
+        ConnectionError::RakNet(format!("{err:?}"))
     }
 }

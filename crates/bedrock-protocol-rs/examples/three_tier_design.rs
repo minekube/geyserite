@@ -157,7 +157,7 @@ impl TextPacket {
         let format_type = match packet.text_type {
             0 | 5 | 6 => 0u8, // RAW, TIP, SYSTEM -> MessageOnly
             1 | 7 | 8 => 1u8, // CHAT, WHISPER, ANNOUNCEMENT -> AuthorAndMessage
-            2 | 3 | 4 => 2u8, // TRANSLATION, POPUP, JUKEBOX -> MessageAndParams
+            2..=4 => 2u8, // TRANSLATION, POPUP, JUKEBOX -> MessageAndParams
             _ => 0u8,
         };
         buf.put_u8(format_type);

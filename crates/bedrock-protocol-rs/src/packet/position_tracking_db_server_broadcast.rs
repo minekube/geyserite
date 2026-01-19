@@ -41,6 +41,7 @@ impl BroadcastAction {
 ///
 /// Ported from: org/cloudburstmc/protocol/bedrock/packet/PositionTrackingDBServerBroadcastPacket.java
 #[derive(Debug, Clone)]
+#[derive(Default)]
 pub struct PositionTrackingDBServerBroadcastPacket {
     /// The action/response type
     pub action: BroadcastAction,
@@ -51,15 +52,6 @@ pub struct PositionTrackingDBServerBroadcastPacket {
     pub tag: Option<nbtx::Value>,
 }
 
-impl Default for PositionTrackingDBServerBroadcastPacket {
-    fn default() -> Self {
-        Self {
-            action: BroadcastAction::default(),
-            tracking_id: 0,
-            tag: None,
-        }
-    }
-}
 
 impl PositionTrackingDBServerBroadcastPacket {
     /// Packet ID constant
@@ -105,7 +97,7 @@ impl PositionTrackingDBServerBroadcastPacket {
 
         let mut tag = HashMap::new();
         tag.insert("dim".to_string(), nbtx::Value::Int(bedrock_dimension));
-        tag.insert("id".to_string(), nbtx::Value::String(format!("0x{:08X}", tracking_id)));
+        tag.insert("id".to_string(), nbtx::Value::String(format!("0x{tracking_id:08X}")));
         tag.insert("version".to_string(), nbtx::Value::Byte(1));
         tag.insert("status".to_string(), nbtx::Value::Byte(0));
         tag.insert("pos".to_string(), nbtx::Value::IntArray(vec![x, y, z]));
@@ -130,7 +122,7 @@ impl VersionedPacket for PositionTrackingDBServerBroadcastPacket {
             None => &nbtx::Value::Compound(std::collections::HashMap::new()),
         };
         let nbt_bytes = nbtx::to_net_bytes(tag_to_serialize)
-            .map_err(|e| ProtocolError::NbtError(format!("Failed to serialize NBT: {}", e)))?;
+            .map_err(|e| ProtocolError::NbtError(format!("Failed to serialize NBT: {e}")))?;
         buf.extend_from_slice(&nbt_bytes);
 
         Ok(())
@@ -149,7 +141,7 @@ impl VersionedPacket for PositionTrackingDBServerBroadcastPacket {
             let remaining = buf.to_vec();
             let mut cursor = std::io::Cursor::new(remaining);
             Some(nbtx::from_net_bytes::<nbtx::Value, _>(&mut cursor)
-                .map_err(|e| ProtocolError::NbtError(format!("Failed to deserialize NBT: {}", e)))?)
+                .map_err(|e| ProtocolError::NbtError(format!("Failed to deserialize NBT: {e}")))?)
         } else {
             None
         };

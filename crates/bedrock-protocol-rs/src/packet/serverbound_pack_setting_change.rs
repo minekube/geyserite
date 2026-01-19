@@ -164,7 +164,7 @@ impl VersionedPacket for ServerboundPackSettingChangePacket {
             }
             2 => PackSettingValue::String(buf.read_string()?),
             _ => return Err(ProtocolError::DeserializeError(
-                format!("Invalid pack setting type: {}", value_type)
+                format!("Invalid pack setting type: {value_type}")
             )),
         };
 

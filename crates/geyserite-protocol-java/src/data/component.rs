@@ -535,8 +535,8 @@ impl std::fmt::Display for ComponentReadError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::BufferTooShort => write!(f, "Buffer too short"),
-            Self::UnknownComponentType(id) => write!(f, "Unknown component type: {}", id),
-            Self::InvalidData(msg) => write!(f, "Invalid component data: {}", msg),
+            Self::UnknownComponentType(id) => write!(f, "Unknown component type: {id}"),
+            Self::InvalidData(msg) => write!(f, "Invalid component data: {msg}"),
         }
     }
 }
@@ -576,7 +576,7 @@ fn read_string(buf: &mut Bytes) -> Result<String, ComponentReadError> {
     }
     let bytes = buf.copy_to_bytes(length);
     String::from_utf8(bytes.to_vec())
-        .map_err(|e| ComponentReadError::InvalidData(format!("Invalid UTF-8: {}", e)))
+        .map_err(|e| ComponentReadError::InvalidData(format!("Invalid UTF-8: {e}")))
 }
 
 /// Skip NBT data in the buffer (reads tag type byte and skips payload)
@@ -712,7 +712,7 @@ pub fn skip_nbt_payload(buf: &mut Bytes, tag_type: u8) -> Result<(), ComponentRe
             buf.advance(length * 8);
             Ok(())
         }
-        _ => Err(ComponentReadError::InvalidData(format!("Unknown NBT tag type: {}", tag_type))),
+        _ => Err(ComponentReadError::InvalidData(format!("Unknown NBT tag type: {tag_type}"))),
     }
 }
 
@@ -1700,7 +1700,7 @@ fn skip_consume_effect(buf: &mut Bytes) -> Result<(), ComponentReadError> {
             skip_sound(buf)?;
         }
         _ => {
-            return Err(ComponentReadError::InvalidData(format!("Unknown consume effect type: {}", effect_type)));
+            return Err(ComponentReadError::InvalidData(format!("Unknown consume effect type: {effect_type}")));
         }
     }
     Ok(())

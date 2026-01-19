@@ -672,7 +672,7 @@ impl VersionedPacket for InventoryTransactionPacket {
         // Transaction type
         let type_id = buf.read_unsigned_var_int()?;
         packet.transaction_type = InventoryTransactionType::from_id(type_id)
-            .ok_or_else(|| ProtocolError::DeserializeError(format!("Invalid transaction type: {}", type_id)))?;
+            .ok_or_else(|| ProtocolError::DeserializeError(format!("Invalid transaction type: {type_id}")))?;
 
         // Actions array
         let has_network_ids = if version >= 407 {

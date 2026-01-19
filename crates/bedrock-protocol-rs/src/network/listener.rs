@@ -29,7 +29,7 @@ impl Listener {
     pub async fn bind(address: &str) -> Result<Self, ConnectionError> {
         let addr: SocketAddr = address
             .parse()
-            .map_err(|e| ConnectionError::InvalidAddress(format!("{}: {}", address, e)))?;
+            .map_err(|e| ConnectionError::InvalidAddress(format!("{address}: {e}")))?;
 
         Self::bind_addr(addr).await
     }

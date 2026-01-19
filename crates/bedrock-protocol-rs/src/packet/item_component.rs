@@ -328,7 +328,7 @@ impl ItemComponentPacket {
                 buf.advance(len * 8);
             }
             _ => {
-                return Err(ProtocolError::DeserializeError(format!("Unknown NBT tag type: {}", tag_type)));
+                return Err(ProtocolError::DeserializeError(format!("Unknown NBT tag type: {tag_type}")));
             }
         }
 

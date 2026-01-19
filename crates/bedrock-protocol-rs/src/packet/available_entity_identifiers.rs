@@ -280,8 +280,7 @@ fn skip_tag_value(buf: &mut Bytes, tag_type: u8) -> Result<(), ProtocolError> {
         }
         _ => {
             return Err(ProtocolError::DeserializeError(format!(
-                "Unknown NBT tag type: {}",
-                tag_type
+                "Unknown NBT tag type: {tag_type}"
             )));
         }
     }

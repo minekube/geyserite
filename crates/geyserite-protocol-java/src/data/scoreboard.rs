@@ -96,8 +96,10 @@ impl From<ScoreboardPosition> for u8 {
 ///
 /// Determines how a score value is displayed to players.
 #[derive(Debug, Clone, PartialEq)]
+#[derive(Default)]
 pub enum NumberFormat {
     /// Show nothing (blank)
+    #[default]
     Blank,
     /// Show a fixed text component instead of the number
     Fixed {
@@ -111,11 +113,6 @@ pub enum NumberFormat {
     },
 }
 
-impl Default for NumberFormat {
-    fn default() -> Self {
-        NumberFormat::Blank
-    }
-}
 
 impl NumberFormat {
     /// Create a blank format (show nothing)
