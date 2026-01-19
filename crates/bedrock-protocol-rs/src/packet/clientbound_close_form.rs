@@ -43,13 +43,13 @@ impl VersionedPacket for ClientboundCloseFormPacket {
         238
     }
 
-    fn serialize(&self, _buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
-        // Empty packet - no data to serialize
+    /// Signal-only packet with no data fields. Parameters intentionally unused.
+    fn serialize(&self, _: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         Ok(())
     }
 
-    fn deserialize(_buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
-        // Empty packet - no data to deserialize
+    /// Signal-only packet with no data fields. Parameters intentionally unused.
+    fn deserialize(_: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         Ok(Self)
     }
 }

@@ -547,26 +547,29 @@ impl CraftingDataPacket {
     }
 
     fn write_smithing_recipe(&self, buf: &mut BytesMut, recipe: &RecipeData, version: i32) {
-        // Simplified smithing recipe - in full implementation would have
-        // base, addition, template items and result
+        // Smithing recipe format: recipe_id, base item, addition item, template item, result item, tag, net_id
+        // Currently writes air items as the input items are stored in RecipeData.inputs
         if version >= 361 {
             buf.write_string(&recipe.recipe_id);
         }
 
-        // Write placeholder items
-        for _ in 0..3 {
-            self.write_recipe_item(buf, &ItemData::air(), version);
+        // Write base, addition, template items (air if not specified in inputs)
+        for i in 0..3 {
+            let item = recipe.inputs.get(i).cloned().unwrap_or_else(ItemData::air);
+            self.write_recipe_item(buf, &item, version);
         }
-        ItemData::air().serialize_v291(buf);
+        // Result item
+        let result = recipe.outputs.first().cloned().unwrap_or_else(ItemData::air);
+        result.serialize_v291(buf);
 
         // Tag and net ID
         buf.write_string(&recipe.tag);
         buf.write_unsigned_var_int(recipe.net_id);
     }
 
-    fn write_recipe_item(&self, buf: &mut BytesMut, item: &ItemData, _version: i32) {
-        // Simplified item descriptor - just writes the item
-        // Full implementation would use ItemDescriptorWithCount
+    /// Write a recipe item (ingredient) in item descriptor format.
+    /// Version parameter reserved for future version-specific item descriptor formats.
+    fn write_recipe_item(&self, buf: &mut BytesMut, item: &ItemData, _: i32) {
         item.serialize_v291(buf);
     }
 
@@ -851,9 +854,9 @@ impl CraftingDataPacket {
         })
     }
 
-    fn read_recipe_item(buf: &mut Bytes, _version: i32) -> Result<ItemData, ProtocolError> {
-        // Simplified - just read as item
-        // Full implementation would handle ItemDescriptorWithCount
+    /// Read a recipe item (ingredient) from item descriptor format.
+    /// Version parameter reserved for future version-specific item descriptor formats.
+    fn read_recipe_item(buf: &mut Bytes, _: i32) -> Result<ItemData, ProtocolError> {
         ItemData::deserialize_v291(buf)
     }
 

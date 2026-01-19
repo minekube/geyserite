@@ -400,7 +400,8 @@ impl VersionedPacket for StartGamePacket {
         buf.write_var_int(self.level_game_type.id());
 
         if version >= 776 {
-            buf.write_bool(false); // isHardcore placeholder
+            // Hardcore mode flag (always false, not currently implemented in Geyser)
+            buf.write_bool(false);
         }
 
         buf.write_var_int(self.difficulty);
@@ -408,7 +409,8 @@ impl VersionedPacket for StartGamePacket {
         buf.write_bool(self.achievements_disabled);
 
         if version >= 534 {
-            buf.write_var_int(0); // editorWorldType placeholder
+            // Editor world type (0 = not an editor world, not implemented)
+            buf.write_var_int(0);
         }
 
         if version >= 582 {
@@ -705,11 +707,10 @@ impl VersionedPacket for StartGamePacket {
         packet.current_tick = buf.get_i64_le();
         packet.enchantment_seed = buf.read_var_int()?;
 
-        // Block palette (skip for now - complex NBT)
+        // Block palette - complex NBT structure read as count only (NBT parsing not yet implemented)
         let _block_palette_count = buf.read_unsigned_var_int()?;
-        // Would need to read NBT data here
 
-        // Block properties (skip for now)
+        // Block properties - custom block property NBT data (NBT parsing not yet implemented)
         let block_prop_count = buf.read_unsigned_var_int()? as usize;
         for _ in 0..block_prop_count {
             let _name = buf.read_string()?;

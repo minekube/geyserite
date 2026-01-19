@@ -432,7 +432,7 @@ where
         ))
     }
 
-    fn serialize_some<T: Serialize + ?Sized>(self, _value: &T) -> Result<(), NbtError> {
+    fn serialize_some<T: Serialize + ?Sized>(self, _: &T) -> Result<(), NbtError> {
         Err(NbtError::Unsupported(
             "Serializing Options is not supported",
         ))
@@ -442,7 +442,7 @@ where
         Err(NbtError::Unsupported("Serializing () is not supported"))
     }
 
-    fn serialize_unit_struct(self, _name: &'static str) -> Result<(), NbtError> {
+    fn serialize_unit_struct(self, _: &'static str) -> Result<(), NbtError> {
         Err(NbtError::Unsupported(
             "Serializing unit structs is not supported",
         ))
@@ -450,9 +450,9 @@ where
 
     fn serialize_unit_variant(
         self,
-        _name: &'static str,
-        _variant_index: u32,
-        _variant: &'static str,
+        _: &'static str,
+        _: u32,
+        _: &'static str,
     ) -> Result<(), NbtError> {
         Err(NbtError::Unsupported(
             "Serializing unit variants is not supported",
@@ -461,8 +461,8 @@ where
 
     fn serialize_newtype_struct<T: Serialize + ?Sized>(
         self,
-        _name: &'static str,
-        _value: &T,
+        _: &'static str,
+        _: &T,
     ) -> Result<(), NbtError> {
         Err(NbtError::Unsupported(
             "Serializing newtype structs is not supported",
@@ -471,10 +471,10 @@ where
 
     fn serialize_newtype_variant<T: Serialize + ?Sized>(
         self,
-        _name: &'static str,
-        _variant_index: u32,
-        _variant: &'static str,
-        _value: &T,
+        _: &'static str,
+        _: u32,
+        _: &'static str,
+        _: &T,
     ) -> Result<(), NbtError> {
         Err(NbtError::Unsupported(
             "Serializing newtype variants is not supported",
@@ -499,8 +499,8 @@ where
 
     fn serialize_tuple_struct(
         self,
-        _name: &'static str,
-        _len: usize,
+        _: &'static str,
+        _: usize,
     ) -> Result<Self::SerializeTupleStruct, Self::Error> {
         Err(NbtError::Unsupported(
             "Serializing tuple structs is not supported",
@@ -509,17 +509,17 @@ where
 
     fn serialize_tuple_variant(
         self,
-        _name: &'static str,
-        _variant_index: u32,
-        _variant: &'static str,
-        _len: usize,
+        _: &'static str,
+        _: u32,
+        _: &'static str,
+        _: usize,
     ) -> Result<Self::SerializeTupleVariant, Self::Error> {
         Err(NbtError::Unsupported(
             "Serializing tuple variants is not supported",
         ))
     }
 
-    fn serialize_map(self, _len: Option<usize>) -> Result<Self::SerializeMap, Self::Error> {
+    fn serialize_map(self, _: Option<usize>) -> Result<Self::SerializeMap, Self::Error> {
         // nbt::Value does not distinguish between maps and structs.
         // Therefore, this is also necessary here
         if self.is_initial {
@@ -534,7 +534,7 @@ where
     fn serialize_struct(
         self,
         name: &'static str,
-        _len: usize,
+        _: usize,
     ) -> Result<Self::SerializeStruct, Self::Error> {
         if self.is_initial {
             self.writer.write_u8(FieldType::Compound as u8)?;
@@ -547,10 +547,10 @@ where
 
     fn serialize_struct_variant(
         self,
-        _name: &'static str,
-        _variant_index: u32,
-        _variant: &'static str,
-        _len: usize,
+        _: &'static str,
+        _: u32,
+        _: &'static str,
+        _: usize,
     ) -> Result<Self::SerializeStructVariant, Self::Error> {
         Err(NbtError::Unsupported(
             "Serializing struct variants is not supported",
@@ -634,8 +634,9 @@ where
     type Ok = ();
     type Error = NbtError;
 
-    /// This function *must* not be used. Use [`serialize_key`](Self::serialize_key) instead.
-    fn serialize_key<K>(&mut self, _key: &K) -> Result<(), NbtError>
+    /// This function is not supported. Use [`serialize_entry`](Self::serialize_entry) instead.
+    /// The key parameter is intentionally unused as this method returns an error.
+    fn serialize_key<K>(&mut self, _: &K) -> Result<(), NbtError>
     where
         K: ?Sized + Serialize,
     {
@@ -644,8 +645,9 @@ where
         ))
     }
 
-    /// This function *must* not be used. Use [`serialize_key`](Self::serialize_key) instead.
-    fn serialize_value<V>(&mut self, _value: &V) -> Result<(), NbtError>
+    /// This function is not supported. Use [`serialize_entry`](Self::serialize_entry) instead.
+    /// The value parameter is intentionally unused as this method returns an error.
+    fn serialize_value<V>(&mut self, _: &V) -> Result<(), NbtError>
     where
         V: ?Sized + Serialize,
     {
@@ -714,6 +716,9 @@ where
 /// Serde does not provide any type information, hence this exists.
 ///
 /// This serialiser writes the data type of the given value and does not consume it.
+/// The actual value is serialized separately by the main `Serializer`, so all value
+/// parameters in this type's `serialize_*` methods are intentionally unused - only
+/// the type information is extracted to write the NBT type tag byte.
 struct FieldTypeSerializer<'a, W, F>
 where
     W: WriteBytesExt,
@@ -749,50 +754,53 @@ where
 
     forward_unsupported_field!(char, u8, u16, u32, u64, i128);
 
+    // Note: All value parameters below are intentionally unused because this serializer
+    // only writes NBT type tags, not the actual values. The main Serializer writes values.
+
     #[inline]
-    fn serialize_bool(self, _v: bool) -> Result<bool, Self::Error> {
+    fn serialize_bool(self, _: bool) -> Result<bool, Self::Error> {
         self.ser.writer.write_u8(FieldType::Byte as u8)?;
         Ok(false)
     }
 
     #[inline]
-    fn serialize_i8(self, _v: i8) -> Result<Self::Ok, Self::Error> {
+    fn serialize_i8(self, _: i8) -> Result<Self::Ok, Self::Error> {
         self.ser.writer.write_u8(FieldType::Byte as u8)?;
         Ok(false)
     }
 
     #[inline]
-    fn serialize_i16(self, _v: i16) -> Result<Self::Ok, Self::Error> {
+    fn serialize_i16(self, _: i16) -> Result<Self::Ok, Self::Error> {
         self.ser.writer.write_u8(FieldType::Short as u8)?;
         Ok(false)
     }
 
-    fn serialize_i32(self, _v: i32) -> Result<Self::Ok, Self::Error> {
+    fn serialize_i32(self, _: i32) -> Result<Self::Ok, Self::Error> {
         self.ser.writer.write_u8(FieldType::Int as u8)?;
         Ok(false)
     }
 
-    fn serialize_i64(self, _v: i64) -> Result<Self::Ok, Self::Error> {
+    fn serialize_i64(self, _: i64) -> Result<Self::Ok, Self::Error> {
         self.ser.writer.write_u8(FieldType::Long as u8)?;
         Ok(false)
     }
 
-    fn serialize_f32(self, _v: f32) -> Result<Self::Ok, Self::Error> {
+    fn serialize_f32(self, _: f32) -> Result<Self::Ok, Self::Error> {
         self.ser.writer.write_u8(FieldType::Float as u8)?;
         Ok(false)
     }
 
-    fn serialize_f64(self, _v: f64) -> Result<Self::Ok, Self::Error> {
+    fn serialize_f64(self, _: f64) -> Result<Self::Ok, Self::Error> {
         self.ser.writer.write_u8(FieldType::Double as u8)?;
         Ok(false)
     }
 
-    fn serialize_str(self, _v: &str) -> Result<Self::Ok, Self::Error> {
+    fn serialize_str(self, _: &str) -> Result<Self::Ok, Self::Error> {
         self.ser.writer.write_u8(FieldType::String as u8)?;
         Ok(false)
     }
 
-    fn serialize_bytes(self, _v: &[u8]) -> Result<Self::Ok, Self::Error> {
+    fn serialize_bytes(self, _: &[u8]) -> Result<Self::Ok, Self::Error> {
         self.ser.writer.write_u8(FieldType::ByteArray as u8)?;
         Ok(false)
     }
@@ -810,7 +818,7 @@ where
         Err(NbtError::Unsupported("Serializing () is not supported"))
     }
 
-    fn serialize_unit_struct(self, _name: &'static str) -> Result<Self::Ok, Self::Error> {
+    fn serialize_unit_struct(self, _: &'static str) -> Result<Self::Ok, Self::Error> {
         Err(NbtError::Unsupported(
             "Serializing unit structs is not supported",
         ))
@@ -818,9 +826,9 @@ where
 
     fn serialize_unit_variant(
         self,
-        _name: &'static str,
-        _variant_index: u32,
-        _variant: &'static str,
+        _: &'static str,
+        _: u32,
+        _: &'static str,
     ) -> Result<Self::Ok, Self::Error> {
         Err(NbtError::Unsupported(
             "Serializing unit variants is not supported",
@@ -829,8 +837,8 @@ where
 
     fn serialize_newtype_struct<T: Serialize + ?Sized>(
         self,
-        _name: &'static str,
-        _value: &T,
+        _: &'static str,
+        _: &T,
     ) -> Result<Self::Ok, Self::Error> {
         Err(NbtError::Unsupported(
             "Serializing newtype structs is not supported",
@@ -839,30 +847,30 @@ where
 
     fn serialize_newtype_variant<T: Serialize + ?Sized>(
         self,
-        _name: &'static str,
-        _variant_index: u32,
-        _variant: &'static str,
-        _value: &T,
+        _: &'static str,
+        _: u32,
+        _: &'static str,
+        _: &T,
     ) -> Result<Self::Ok, Self::Error> {
         Err(NbtError::Unsupported(
             "Serializing newtype variants is not supported",
         ))
     }
 
-    fn serialize_seq(self, _len: Option<usize>) -> Result<Self::SerializeSeq, Self::Error> {
+    fn serialize_seq(self, _: Option<usize>) -> Result<Self::SerializeSeq, Self::Error> {
         self.ser.writer.write_u8(FieldType::List as u8)?;
         Ok(self)
     }
 
-    fn serialize_tuple(self, _len: usize) -> Result<Self::SerializeTuple, Self::Error> {
+    fn serialize_tuple(self, _: usize) -> Result<Self::SerializeTuple, Self::Error> {
         self.ser.writer.write_u8(FieldType::List as u8)?;
         Ok(self)
     }
 
     fn serialize_tuple_struct(
         self,
-        _name: &'static str,
-        _len: usize,
+        _: &'static str,
+        _: usize,
     ) -> Result<Self::SerializeTupleStruct, Self::Error> {
         Err(NbtError::Unsupported(
             "Serializing tuple structs is not supported",
@@ -871,10 +879,10 @@ where
 
     fn serialize_tuple_variant(
         self,
-        _name: &'static str,
-        _variant_index: u32,
-        _variant: &'static str,
-        _len: usize,
+        _: &'static str,
+        _: u32,
+        _: &'static str,
+        _: usize,
     ) -> Result<Self::SerializeTupleVariant, Self::Error> {
         Err(NbtError::Unsupported(
             "Serializing tuple variants is not supported",
@@ -882,7 +890,7 @@ where
     }
 
     #[inline]
-    fn serialize_map(self, _len: Option<usize>) -> Result<Self::SerializeMap, Self::Error> {
+    fn serialize_map(self, _: Option<usize>) -> Result<Self::SerializeMap, Self::Error> {
         self.ser.writer.write_u8(FieldType::Compound as u8)?;
         Ok(self)
     }
@@ -890,8 +898,8 @@ where
     #[inline]
     fn serialize_struct(
         self,
-        _name: &'static str,
-        _len: usize,
+        _: &'static str,
+        _: usize,
     ) -> Result<Self::SerializeStruct, Self::Error> {
         self.ser.writer.write_u8(FieldType::Compound as u8)?;
         Ok(self)
@@ -899,16 +907,19 @@ where
 
     fn serialize_struct_variant(
         self,
-        _name: &'static str,
-        _variant_index: u32,
-        _variant: &'static str,
-        _len: usize,
+        _: &'static str,
+        _: u32,
+        _: &'static str,
+        _: usize,
     ) -> Result<Self::SerializeStructVariant, Self::Error> {
         Err(NbtError::Unsupported(
             "Serializing struct variants is not supported",
         ))
     }
 }
+
+// Note: The following trait implementations for FieldTypeSerializer intentionally ignore
+// element/key/value parameters because this serializer only writes NBT type tags, not values.
 
 impl<W, F> SerializeSeq for FieldTypeSerializer<'_, W, F>
 where
@@ -919,7 +930,7 @@ where
     type Error = NbtError;
 
     #[inline]
-    fn serialize_element<T>(&mut self, _element: &T) -> Result<(), NbtError>
+    fn serialize_element<T>(&mut self, _: &T) -> Result<(), NbtError>
     where
         T: ?Sized + Serialize,
     {
@@ -941,7 +952,7 @@ where
     type Error = NbtError;
 
     #[inline]
-    fn serialize_element<T>(&mut self, _element: &T) -> Result<(), NbtError>
+    fn serialize_element<T>(&mut self, _: &T) -> Result<(), NbtError>
     where
         T: ?Sized + Serialize,
     {
@@ -963,7 +974,7 @@ where
     type Error = NbtError;
 
     #[inline]
-    fn serialize_key<K>(&mut self, _key: &K) -> Result<(), NbtError>
+    fn serialize_key<K>(&mut self, _: &K) -> Result<(), NbtError>
     where
         K: ?Sized + Serialize,
     {
@@ -971,7 +982,7 @@ where
     }
 
     #[inline]
-    fn serialize_value<V>(&mut self, _value: &V) -> Result<(), NbtError>
+    fn serialize_value<V>(&mut self, _: &V) -> Result<(), NbtError>
     where
         V: ?Sized + Serialize,
     {
@@ -993,7 +1004,7 @@ where
     type Error = NbtError;
 
     #[inline]
-    fn serialize_field<V>(&mut self, _key: &'static str, _value: &V) -> Result<(), NbtError>
+    fn serialize_field<V>(&mut self, _: &'static str, _: &V) -> Result<(), NbtError>
     where
         V: ?Sized + Serialize,
     {

@@ -350,8 +350,11 @@ where
         visitor.visit_f64(n)
     }
 
+    /// Deserializing borrowed string references is not supported because NBT requires
+    /// heap allocation for string data. Use `deserialize_string` for owned strings.
+    /// The visitor parameter is intentionally unused as this method returns an error.
     #[inline]
-    fn deserialize_str<V>(self, _visitor: V) -> Result<V::Value, NbtError>
+    fn deserialize_str<V>(self, _: V) -> Result<V::Value, NbtError>
     where
         V: Visitor<'de>,
     {
@@ -380,13 +383,13 @@ where
         visitor.visit_string(string)
     }
 
-    fn deserialize_bytes<V>(self, _visitor: V) -> Result<V::Value, NbtError>
+    /// Deserializing borrowed byte slices is not supported because NBT requires
+    /// heap allocation. Use `deserialize_byte_buf` for owned byte vectors instead.
+    /// The visitor parameter is intentionally unused as this method returns an error.
+    fn deserialize_bytes<V>(self, _: V) -> Result<V::Value, NbtError>
     where
         V: Visitor<'de>,
     {
-        // Byte slice deserialization requires zero-copy access to the underlying buffer,
-        // which is not possible with the current cursor-based approach that requires
-        // heap allocation. Use deserialize_byte_buf instead for owned byte vectors.
         Err(NbtError::Unsupported(
             "Deserializing byte slices is not supported",
         ))
@@ -421,7 +424,9 @@ where
         visitor.visit_some(self)
     }
 
-    fn deserialize_unit<V>(self, _visitor: V) -> Result<V::Value, NbtError>
+    /// Deserializing unit values is not supported in NBT format.
+    /// The visitor parameter is intentionally unused as this method returns an error.
+    fn deserialize_unit<V>(self, _: V) -> Result<V::Value, NbtError>
     where
         V: Visitor<'de>,
     {
