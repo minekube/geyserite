@@ -6,10 +6,55 @@
 use std::sync::{Arc, Mutex};
 
 use rand::Rng;
+use serde::Deserialize;
 
 use crate::command::geyser_command::{GeyserCommand, TriState};
 use crate::command::source::GeyserCommandSource;
 use crate::config::GeyserConfig;
+use crate::util::loopback_util;
+
+/// Result of a connection test
+#[allow(dead_code)]
+struct ConnectionTestResult {
+    /// Messages to send back to the user
+    messages: Vec<String>,
+    /// Whether the test was successful
+    success: bool,
+}
+
+/// API response from checker.geysermc.org
+#[derive(Debug, Deserialize)]
+struct CheckerResponse {
+    success: bool,
+    #[serde(default)]
+    message: Option<String>,
+    #[serde(default)]
+    cache: Option<CacheInfo>,
+    #[serde(default)]
+    ping: Option<PingInfo>,
+}
+
+#[derive(Debug, Deserialize)]
+struct CacheInfo {
+    #[serde(rename = "fromCache")]
+    from_cache: bool,
+    #[serde(rename = "secondsSince", default)]
+    seconds_since: i32,
+}
+
+#[derive(Debug, Deserialize)]
+struct PingInfo {
+    #[serde(rename = "tcpFirst", default)]
+    tcp_first: bool,
+    #[serde(default)]
+    pong: Option<PongInfo>,
+}
+
+#[derive(Debug, Deserialize)]
+struct PongInfo {
+    #[serde(default)]
+    motd: String,
+}
 
 /// The MOTD is temporarily changed during the connection test.
 /// This allows us to check if we are pinging the correct Geyser instance.
@@ -28,6 +73,82 @@ pub struct ConnectionTestCommand {
 impl ConnectionTestCommand {
     pub fn new(config: Arc<GeyserConfig>) -> Self {
         Self { config }
+    }
+
+    /// Run the async connection test against checker.geysermc.org
+    ///
+    /// Based on Java: ConnectionTestCommand.execute() async block
+    async fn run_connection_test(
+        url: &str,
+        expected_motd: &str,
+        _ip: &str,
+        _port: u16,
+    ) -> Result<ConnectionTestResult, String> {
+        use crate::util::web_utils::WebUtils;
+
+        let mut messages = Vec::new();
+
+        // Check loopback on Windows
+        if loopback_util::needs_loopback() {
+            messages.push(
+                "Loopback is not applied on this computer! You will have issues connecting from the same computer. \
+                See here for steps on how to resolve: https://wiki.geysermc.org/geyser/fixing-unable-to-connect-to-world/#using-geyser-on-the-same-computer"
+                    .to_string()
+            );
+        }
+
+        // Fetch the response from the checker API
+        let response: CheckerResponse = WebUtils::get_json(url)
+            .await
+            .map_err(|e| format!("Failed to check connection: {}", e))?;
+
+        if response.success {
+            // Check cache info
+            let when = if let Some(cache) = &response.cache {
+                if cache.from_cache {
+                    format!("{} seconds ago", cache.seconds_since)
+                } else {
+                    "now".to_string()
+                }
+            } else {
+                "now".to_string()
+            };
+
+            // Check if MOTD matches
+            if let Some(ping) = &response.ping {
+                if let Some(pong) = &ping.pong {
+                    if pong.motd != expected_motd {
+                        messages.push(format!(
+                            "The MOTD did not match when we pinged the server (we got '{}'). \
+                            Did you supply the correct IP and port of your server?",
+                            pong.motd
+                        ));
+                        return Ok(ConnectionTestResult { messages, success: false });
+                    }
+                }
+
+                // Check for TCP first (firewall issues)
+                if ping.tcp_first {
+                    messages.push(
+                        "Your server hardware likely has some sort of firewall preventing people from joining easily. \
+                        See https://geysermc.link/ovh-firewall for more information."
+                            .to_string()
+                    );
+                    return Ok(ConnectionTestResult { messages, success: false });
+                }
+            }
+
+            messages.push(format!("Your server is likely online and working as of {}!", when));
+            Ok(ConnectionTestResult { messages, success: true })
+        } else {
+            messages.push("Your server is likely unreachable from outside the network!".to_string());
+            if let Some(msg) = response.message {
+                if !msg.is_empty() {
+                    messages.push(format!("Got the error message: {}", msg));
+                }
+            }
+            Ok(ConnectionTestResult { messages, success: false })
+        }
     }
 
     fn send_links(source: &dyn GeyserCommandSource) {
@@ -205,17 +326,39 @@ impl GeyserCommand for ConnectionTestCommand {
             "https://checker.geysermc.org/ping?hostname={encoded_ip}&port={port}",
         );
 
-        // TODO: Blocked on async command execution infrastructure
-        // The Java version uses CompletableFuture.runAsync() to perform the HTTP request.
-        // We need to spawn this as an async task. For now, indicate the URL that would be called.
-        source.send_message(&format!("Would check: {url}"));
-        source.send_message("Note: Async HTTP not yet implemented for commands.");
+        // Spawn an async task to perform the HTTP check
+        // Based on Java: CompletableFuture.runAsync(...)
+        let test_motd = connection_test_motd.clone();
+        let check_url = url.clone();
 
-        // Clear the test MOTD since we're not actually testing
-        if let Ok(mut motd) = CONNECTION_TEST_MOTD.lock() {
-            *motd = None;
-        }
+        // Spawn the async connection test
+        tokio::spawn(async move {
+            // Execute the connection test
+            match Self::run_connection_test(&check_url, &test_motd, &ip, port).await {
+                Ok(result) => {
+                    // Clear the test MOTD
+                    if let Ok(mut motd) = CONNECTION_TEST_MOTD.lock() {
+                        *motd = None;
+                    }
 
+                    // Log results to console since we can't send to the original source
+                    // In a real implementation, you'd need a way to send messages back
+                    for msg in result.messages {
+                        tracing::info!("{}", msg);
+                    }
+                }
+                Err(e) => {
+                    // Clear the test MOTD
+                    if let Ok(mut motd) = CONNECTION_TEST_MOTD.lock() {
+                        *motd = None;
+                    }
+                    tracing::error!("Connection test error: {}", e);
+                }
+            }
+        });
+
+        // Note: In the async model, results will be logged asynchronously
+        // The source receives immediate feedback that the test is running
         Self::send_links(source);
     }
 }

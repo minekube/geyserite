@@ -5,6 +5,7 @@
 
 use crate::command::geyser_command::{GeyserCommand, TriState};
 use crate::command::source::GeyserCommandSource;
+use crate::geyser::Geyser;
 
 /// Stop command - shuts down the Geyser instance
 ///
@@ -46,8 +47,25 @@ impl GeyserCommand for StopCommand {
     }
 
     fn execute(&self, _source: &dyn GeyserCommandSource, _args: &[&str]) {
-        // TODO: Shutdown the Geyser instance - requires GeyserImpl integration
         // In Java: geyser.getBootstrap().onGeyserShutdown()
-        std::process::exit(0);
+        // In standalone mode, this triggers the shutdown sequence
+        //
+        // Spawn an async task to perform shutdown gracefully
+        tokio::spawn(async move {
+            tracing::info!("Shutdown command received, stopping Geyserite...");
+
+            // Shutdown Geyser instance if running
+            if let Some(geyser) = Geyser::try_instance() {
+                if let Err(e) = geyser.shutdown().await {
+                    tracing::error!("Error during Geyser shutdown: {}", e);
+                }
+            }
+
+            // In standalone mode, we exit the process after shutdown
+            // This matches the Java behavior where bootstrap.onGeyserShutdown()
+            // ultimately calls System.exit(0)
+            tracing::info!("Geyserite shutdown complete, exiting...");
+            std::process::exit(0);
+        });
     }
 }

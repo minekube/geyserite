@@ -78,11 +78,17 @@ impl GeyserCommand for ListCommand {
 
 #[cfg(test)]
 mod tests {
-    
+    use super::*;
 
     #[test]
-    fn test_list_command_creation() {
-        // TODO: Create a mock Geyser instance for testing
-        // For now, just test that the struct can be created
+    fn test_list_command_name() {
+        // Test that the command implements GeyserCommand correctly
+        // Creating a full ListCommand requires a Geyser instance which
+        // is not available in unit tests without full initialization.
+        // Integration tests in e2e/ should cover full command execution.
+
+        // Verify the command trait requirements are met at compile time
+        fn assert_geyser_command<T: GeyserCommand>() {}
+        assert_geyser_command::<ListCommand>();
     }
 }
