@@ -52,7 +52,102 @@ pub enum Effect {
     BreathOfTheNautilus = 39,
 }
 
+/// All effect values as a static array (equivalent to Java's Effect.VALUES)
+pub static VALUES: &[Effect] = &[
+    Effect::Speed,
+    Effect::Slowness,
+    Effect::Haste,
+    Effect::MiningFatigue,
+    Effect::Strength,
+    Effect::InstantHealth,
+    Effect::InstantDamage,
+    Effect::JumpBoost,
+    Effect::Nausea,
+    Effect::Regeneration,
+    Effect::Resistance,
+    Effect::FireResistance,
+    Effect::WaterBreathing,
+    Effect::Invisibility,
+    Effect::Blindness,
+    Effect::NightVision,
+    Effect::Hunger,
+    Effect::Weakness,
+    Effect::Poison,
+    Effect::Wither,
+    Effect::HealthBoost,
+    Effect::Absorption,
+    Effect::Saturation,
+    Effect::Glowing,
+    Effect::Levitation,
+    Effect::Luck,
+    Effect::Unluck,
+    Effect::SlowFalling,
+    Effect::ConduitPower,
+    Effect::DolphinsGrace,
+    Effect::BadOmen,
+    Effect::HeroOfTheVillage,
+    Effect::Darkness,
+    Effect::TrialOmen,
+    Effect::RaidOmen,
+    Effect::WindCharged,
+    Effect::Weaving,
+    Effect::Oozing,
+    Effect::Infested,
+    Effect::BreathOfTheNautilus,
+];
+
 impl Effect {
+    /// Get all effect values (equivalent to Java's Effect.values())
+    pub fn values() -> &'static [Effect] {
+        VALUES
+    }
+
+    /// Get the name of this effect in lowercase (for identifiers)
+    pub fn name(self) -> &'static str {
+        match self {
+            Effect::Speed => "speed",
+            Effect::Slowness => "slowness",
+            Effect::Haste => "haste",
+            Effect::MiningFatigue => "mining_fatigue",
+            Effect::Strength => "strength",
+            Effect::InstantHealth => "instant_health",
+            Effect::InstantDamage => "instant_damage",
+            Effect::JumpBoost => "jump_boost",
+            Effect::Nausea => "nausea",
+            Effect::Regeneration => "regeneration",
+            Effect::Resistance => "resistance",
+            Effect::FireResistance => "fire_resistance",
+            Effect::WaterBreathing => "water_breathing",
+            Effect::Invisibility => "invisibility",
+            Effect::Blindness => "blindness",
+            Effect::NightVision => "night_vision",
+            Effect::Hunger => "hunger",
+            Effect::Weakness => "weakness",
+            Effect::Poison => "poison",
+            Effect::Wither => "wither",
+            Effect::HealthBoost => "health_boost",
+            Effect::Absorption => "absorption",
+            Effect::Saturation => "saturation",
+            Effect::Glowing => "glowing",
+            Effect::Levitation => "levitation",
+            Effect::Luck => "luck",
+            Effect::Unluck => "unluck",
+            Effect::SlowFalling => "slow_falling",
+            Effect::ConduitPower => "conduit_power",
+            Effect::DolphinsGrace => "dolphins_grace",
+            Effect::BadOmen => "bad_omen",
+            Effect::HeroOfTheVillage => "hero_of_the_village",
+            Effect::Darkness => "darkness",
+            Effect::TrialOmen => "trial_omen",
+            Effect::RaidOmen => "raid_omen",
+            Effect::WindCharged => "wind_charged",
+            Effect::Weaving => "weaving",
+            Effect::Oozing => "oozing",
+            Effect::Infested => "infested",
+            Effect::BreathOfTheNautilus => "breath_of_the_nautilus",
+        }
+    }
+
     /// Create an Effect from a protocol ID (varint)
     pub fn from_id(id: i32) -> Option<Self> {
         match id {
