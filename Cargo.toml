@@ -69,6 +69,8 @@ flate2 = "1.0"
 
 # Cryptography
 md-5 = "0.10"
+sha2 = "0.10"
+sha1 = "0.10"
 p384 = "0.13"
 ecdsa = { version = "0.16", features = ["verifying"] }
 

@@ -99,17 +99,25 @@ pub fn ensure_dir(path: impl AsRef<Path>) -> Result<(), FileError> {
 }
 
 /// Calculate SHA-256 hash of file contents
-/// 
-/// Note: Returns hex-encoded hash string. Uses built-in Rust hashing
-/// since sha2 crate is not available.
-pub fn calculate_file_hash(path: impl AsRef<Path>) -> Result<u64, FileError> {
-    use std::collections::hash_map::DefaultHasher;
-    use std::hash::Hasher;
-    
+///
+/// Returns the raw 32-byte SHA-256 hash of the file contents.
+pub fn calculate_sha256(path: impl AsRef<Path>) -> Result<Vec<u8>, FileError> {
+    use sha2::{Sha256, Digest};
+
     let contents = fs::read(path)?;
-    let mut hasher = DefaultHasher::new();
-    hasher.write(&contents);
-    Ok(hasher.finish())
+    let hash = Sha256::digest(&contents);
+    Ok(hash.to_vec())
+}
+
+/// Calculate SHA-1 hash of file contents
+///
+/// Returns the raw 20-byte SHA-1 hash of the file contents.
+pub fn calculate_sha1(path: impl AsRef<Path>) -> Result<Vec<u8>, FileError> {
+    use sha1::{Sha1, Digest};
+
+    let contents = fs::read(path)?;
+    let hash = Sha1::digest(&contents);
+    Ok(hash.to_vec())
 }
 
 /// FileUtils struct for Java-style static method access
@@ -150,23 +158,16 @@ impl FileUtils {
 
     /// Calculate SHA-256 hash of a file
     ///
-    /// Note: This is a simplified implementation using Rust's default hasher
-    /// since the sha2 crate may not be available. In a full implementation,
-    /// this should use actual SHA-256.
+    /// Returns raw 32-byte SHA-256 hash of file contents, or empty vec on error.
     pub fn calculate_sha256(path: impl AsRef<Path>) -> Vec<u8> {
-        use std::collections::hash_map::DefaultHasher;
-        use std::hash::Hasher;
+        calculate_sha256(path).unwrap_or_default()
+    }
 
-        match fs::read(path) {
-            Ok(contents) => {
-                // Use a simple hash for now - in production would use SHA256
-                let mut hasher = DefaultHasher::new();
-                hasher.write(&contents);
-                let hash = hasher.finish();
-                hash.to_be_bytes().to_vec()
-            }
-            Err(_) => Vec::new(),
-        }
+    /// Calculate SHA-1 hash of a file
+    ///
+    /// Returns raw 20-byte SHA-1 hash of file contents, or empty vec on error.
+    pub fn calculate_sha1(path: impl AsRef<Path>) -> Vec<u8> {
+        calculate_sha1(path).unwrap_or_default()
     }
 }
 
