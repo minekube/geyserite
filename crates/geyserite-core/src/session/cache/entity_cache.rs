@@ -547,8 +547,6 @@ impl EntityCache {
     ///
     /// Removes all entities except player entities, as players persist across dimensions.
     pub fn clear_non_player_entities(&mut self) {
-        use crate::entity::Entity;
-
         // Get all non-player entity IDs
         let player_geyser_ids: std::collections::HashSet<_> = self
             .player_entities
