@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-19T10:17:00.909Z",
+  "generated": "2026-01-19T10:19:15.377Z",
   "stats": {
-    "total": 373,
+    "total": 372,
     "emptyBodies": 0,
-    "defaultReturns": 345,
+    "defaultReturns": 344,
     "panicUnimplemented": 28,
     "singleLineTrivial": 0,
     "highSeverity": 50,
     "mediumSeverity": 50,
-    "lowSeverity": 273
+    "lowSeverity": 272
   },
   "stubs": [
     {
@@ -1957,16 +1957,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/living.rs",
-      "line": 450,
-      "name": "should_lerp",
-      "signature": "pub fn should_lerp(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/living.rs",
-      "line": 507,
+      "line": 510,
       "name": "is_living_entity",
       "signature": "fn is_living_entity(&self) -> bool",
       "stubType": "default_return",
@@ -1975,7 +1966,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/living.rs",
-      "line": 551,
+      "line": 554,
       "name": "is_tickable",
       "signature": "fn is_tickable(&self) -> bool",
       "stubType": "default_return",

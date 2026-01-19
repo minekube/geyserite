@@ -1,15 +1,15 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-19T10:17:00.896Z
+Generated: 2026-01-19T10:19:15.366Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     943
-  - TODOs/FIXMEs:     205
+Total actionable:     944
+  - TODOs/FIXMEs:     206
   - Skips:            26
   - Placeholders:     198
   - Incomplete:       3
@@ -17,12 +17,12 @@ Total actionable:     943
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            229
+  🔴 High:            230
   🟡 Medium:          712
   🟢 Low:             2
 
 ================================================================================
-🔴 HIGH SEVERITY (229 items)
+🔴 HIGH SEVERITY (230 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/benches/codec_bench.rs
@@ -151,7 +151,8 @@ BY SEVERITY:
    L  21 [TODO      ] TODO: Use bedrock-protocol-rs::types::entity_data::EntityDataMap when exported
 
 📁 crates/geyserite-core/src/entity/living.rs
-   L 639 [INCOMPLETE] Check for ClientVehicle would go here (not yet implemented)
+   L 452 [TODO      ] TODO: Check for ClientVehicle and return !clientVehicle.isClientControlled()
+   L 642 [INCOMPLETE] Check for ClientVehicle would go here (not yet implemented)
 
 📁 crates/geyserite-core/src/entity/minecart_entities.rs
    L 181 [PLACEHOLDER] For now, we assume old behavior (experimental is opt-in)

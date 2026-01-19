@@ -1,13 +1,13 @@
 {
-  "generated": "2026-01-19T10:17:00.899Z",
+  "generated": "2026-01-19T10:19:15.368Z",
   "stats": {
-    "total": 943,
-    "todos": 205,
+    "total": 944,
+    "todos": 206,
     "skips": 26,
     "placeholders": 198,
     "incomplete": 3,
     "underscoreArgs": 511,
-    "highSeverity": 229,
+    "highSeverity": 230,
     "mediumSeverity": 712,
     "lowSeverity": 2
   },
@@ -2830,7 +2830,15 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/living.rs",
-      "line": 639,
+      "line": 452,
+      "type": "line",
+      "content": "TODO: Check for ClientVehicle and return !clientVehicle.isClientControlled()",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/living.rs",
+      "line": 642,
       "type": "line",
       "content": "Check for ClientVehicle would go here (not yet implemented)",
       "category": "incomplete",

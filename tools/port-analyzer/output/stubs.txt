@@ -1,23 +1,23 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-19T10:17:00.908Z
+Generated: 2026-01-19T10:19:15.375Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     373
+Total stub functions:     372
   - Empty bodies:         0
-  - Default returns:      345
+  - Default returns:      344
   - panic!/todo!:         28
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:                50
   🟡 Medium:              50
-  🟢 Low:                 273
+  🟢 Low:                 272
 
 ================================================================================
 🔴 HIGH SEVERITY (50 stubs)
@@ -240,7 +240,7 @@ BY SEVERITY:
    L 124 fn is_console() → RETURNS false
 
 ================================================================================
-🟢 LOW SEVERITY (273 stubs)
+🟢 LOW SEVERITY (272 stubs)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/src/packet/add_entity.rs
@@ -673,9 +673,8 @@ BY SEVERITY:
    L 381 fn is_tickable() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/living.rs
-   L 450 fn should_lerp() → RETURNS true
-   L 507 fn is_living_entity() → RETURNS true
-   L 551 fn is_tickable() → RETURNS true
+   L 510 fn is_living_entity() → RETURNS true
+   L 554 fn is_tickable() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/minecart_entities.rs
    L 272 fn is_tickable() → RETURNS true
