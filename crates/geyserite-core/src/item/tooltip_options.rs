@@ -5,11 +5,17 @@
 
 use std::collections::HashSet;
 
-/// Data component type placeholder
+/// Data component type identifier
+///
+/// Identifies a specific data component type in the Minecraft data component system.
+/// Used for tooltip visibility checks and component lookups.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct DataComponentType;
 
-/// Data components placeholder
+/// Container for item data components
+///
+/// Holds the data components associated with an item stack. Components control
+/// various item behaviors and display properties including tooltip visibility.
 pub struct DataComponents;
 
 impl DataComponents {

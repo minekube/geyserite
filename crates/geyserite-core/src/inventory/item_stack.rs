@@ -23,13 +23,18 @@ pub struct GeyserItemStack {
     amount: i32,
     /// Network ID used by Bedrock for item stack tracking
     net_id: i32,
-    /// Item components/NBT data (placeholder - will be expanded)
+    /// Item components/NBT data
+    ///
+    /// Contains custom properties like enchantments, display name, damage, etc.
     components: Option<ItemComponents>,
     /// Bundle data (if this item is a bundle)
     bundle_data: Option<BundleData>,
 }
 
-/// Placeholder for item components/NBT data
+/// Item components containing custom item properties
+///
+/// Stores the data component values that modify item behavior and display.
+/// Mirrors the Minecraft data component system introduced in 1.20.5+.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ItemComponents {
     /// Custom name component
@@ -408,8 +413,9 @@ impl GeyserItemStack {
     /// Convert to Bedrock ItemData for network serialization
     ///
     /// This creates an ItemData suitable for sending to the Bedrock client.
-    /// Note: Java ID to Bedrock runtime ID mapping should be done by the registry.
-    /// For now, this uses the Java ID directly as a placeholder.
+    ///
+    /// Note: Currently uses Java ID directly. The full implementation requires
+    /// ItemMappings to convert Java item IDs to Bedrock runtime IDs properly.
     pub fn to_item_data(&self) -> bedrock_protocol_rs::packet::ItemData {
         use bedrock_protocol_rs::packet::ItemData;
 

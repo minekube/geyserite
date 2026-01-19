@@ -576,7 +576,15 @@ impl Default for InventoryTranslatorRegistry {
     }
 }
 
-/// Player inventory translator implementation (placeholder)
+/// Player inventory translator implementation
+///
+/// Handles the player's personal inventory which has a unique layout:
+/// - Slot 0: Crafting output
+/// - Slots 1-4: 2x2 crafting grid
+/// - Slots 5-8: Armor slots
+/// - Slots 9-35: Main inventory
+/// - Slots 36-44: Hotbar
+/// - Slot 45: Offhand
 struct PlayerInventoryTranslatorImpl {
     size: usize,
 }

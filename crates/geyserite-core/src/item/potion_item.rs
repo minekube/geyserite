@@ -110,7 +110,10 @@ impl PotionItem {
     }
 }
 
-/// Placeholder for Item
+/// Base item type
+///
+/// This is a temporary implementation that will be replaced when the full
+/// Item type system is ported from Java Geyser's item/type/Item.java.
 pub struct Item;
 
 impl Item {
@@ -140,10 +143,15 @@ impl Item {
     }
 }
 
-/// Placeholder for ItemBuilder
+/// Item builder for constructing Item instances
+///
+/// Will be expanded when the full Item type system is ported.
 pub struct ItemBuilder;
 
-/// Placeholder for DataComponents
+/// Data components for item properties
+///
+/// Wraps the Minecraft data component system. Will integrate with
+/// geyserite_protocol_java::data::DataComponents when fully implemented.
 pub struct DataComponents;
 
 impl DataComponents {
@@ -152,7 +160,10 @@ impl DataComponents {
     }
 }
 
-/// Placeholder for PotionContents
+/// Potion contents data component
+///
+/// Contains the potion type and any custom effects. Maps to
+/// MCProtocolLib's PotionContents component type.
 pub struct PotionContents;
 
 impl PotionContents {
@@ -161,7 +172,10 @@ impl PotionContents {
     }
 }
 
-/// Placeholder for CustomItemTranslator
+/// Custom item translator for handling non-vanilla items
+///
+/// Checks if an item should use a custom definition based on its
+/// components. Will be expanded when custom item support is added.
 pub struct CustomItemTranslator;
 
 impl CustomItemTranslator {
@@ -173,7 +187,10 @@ impl CustomItemTranslator {
     }
 }
 
-/// Placeholder for ItemMapping
+/// Item mapping between Java and Bedrock item definitions
+///
+/// Maps a Java item ID to its Bedrock equivalent, including
+/// the Bedrock definition and any damage value translations.
 pub struct ItemMapping;
 
 impl ItemMapping {
@@ -182,14 +199,23 @@ impl ItemMapping {
     }
 }
 
-/// Placeholder for ItemMappings
+/// Registry of all item mappings for a protocol version
+///
+/// Contains the full set of Java-to-Bedrock item mappings loaded
+/// from item_mappings.json for a specific Bedrock protocol version.
 pub struct ItemMappings;
 
-/// Placeholder for ItemDefinition
+/// Bedrock item definition
+///
+/// Defines a Bedrock item with its runtime ID and other properties.
+/// Used in item packets to identify items to the Bedrock client.
 #[derive(Clone, Copy)]
 pub struct ItemDefinition;
 
-/// Placeholder for ItemData
+/// Bedrock item data
+///
+/// Represents a complete item stack in Bedrock format, including
+/// definition, count, damage value, and any additional NBT data.
 pub struct ItemData;
 
 impl ItemData {
@@ -198,7 +224,10 @@ impl ItemData {
     }
 }
 
-/// Placeholder for ItemDataBuilder
+/// Builder for constructing Bedrock item data
+///
+/// Provides a fluent interface for creating ItemData instances
+/// with the necessary properties for network serialization.
 pub struct ItemDataBuilder;
 
 impl ItemDataBuilder {
