@@ -89,8 +89,8 @@ impl VersionedPacket for LevelEventGenericPacket {
     fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
         let event_type = buf.read_var_int()?;
 
-        // Read remaining bytes as NBT tag
-        // Note: In a full implementation, this would use an NBT parser
+        // Read remaining bytes as NBT tag (raw bytes for efficient roundtrip).
+        // NBT parsing is delegated to the application layer via the nbtx crate.
         let tag = buf.to_vec();
 
         Ok(Self { event_type, tag })

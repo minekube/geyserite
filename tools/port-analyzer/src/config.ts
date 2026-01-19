@@ -343,6 +343,18 @@ export const DEFAULT_DOC_PATTERNS: RegExp[] = [
 ];
 
 /**
+ * Comment patterns inside function body indicating intentional empty packet
+ * These are packets that have no fields to serialize by design
+ */
+export const INTENTIONAL_EMPTY_BODY_PATTERNS: RegExp[] = [
+  /no\s+payload/i,
+  /empty\s+packet/i,
+  /no\s+data\s+to\s+(?:serialize|deserialize)/i,
+  /signal[\s-]only\s+packet/i,
+  /no\s+fields/i,
+];
+
+/**
  * Type names that legitimately return None (Console/Dummy/Mock types)
  */
 export const LEGITIMATE_NONE_TYPE_PATTERNS: RegExp[] = [

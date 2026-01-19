@@ -88,8 +88,12 @@ pub struct StartGamePacketDemo {
 }
 
 pub trait StartGamePacketHooks {
-    fn hook_before_level_seed(buf: &mut BytesMut, packet: &StartGamePacketDemo, version: i32) {}
-    fn hook_before_level_seed_read(buf: &mut Bytes, version: i32) {}
+    /// Hook called before writing level_seed field.
+    /// Default implementation is a no-op (intentionally empty for base trait).
+    fn hook_before_level_seed(_buf: &mut BytesMut, _packet: &StartGamePacketDemo, _version: i32) {}
+    /// Hook called before reading level_seed field.
+    /// Default implementation is a no-op (intentionally empty for base trait).
+    fn hook_before_level_seed_read(_buf: &mut Bytes, _version: i32) {}
 }
 
 pub struct StartGameDefaultHooks;

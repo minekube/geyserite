@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-19T15:58:41.842Z",
+  "generated": "2026-01-19T17:32:12.606Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 22,
-    "unimplementedMacros": 18,
-    "todoMacros": 4,
+    "unimplementedMacros": 19,
+    "todoMacros": 3,
     "panicMacros": 0,
     "javaTranslators": 151,
     "portedTranslators": 151,
@@ -70,12 +70,6 @@
       "message": "UpdateRecipes serialize not needed for client"
     },
     {
-      "file": "crates/bedrock/nbtx/src/de.rs",
-      "line": 402,
-      "macro": "todo",
-      "message": "Obtain slice from cursor directly without copying to heap"
-    },
-    {
       "file": "crates/bedrock/server/src/server/mod.rs",
       "line": 31,
       "macro": "todo",
@@ -125,27 +119,33 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 116,
+      "line": 16,
+      "macro": "unimplemented",
+      "message": "(no message)"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 129,
       "macro": "unimplemented",
       "message": "Netty-style channel handling is replaced by rak-rs in Rust"
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 122,
+      "line": 135,
       "macro": "unimplemented",
       "message": "Netty-style channel handling is replaced by rak-rs in Rust"
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 133,
+      "line": 146,
       "macro": "unimplemented",
       "message": "Netty-style channel handling is replaced by rak-rs in Rust"
     },
     {
       "file": "crates/geyserite-core/src/registry/loader/potion_mix_registry_loader.rs",
-      "line": 26,
+      "line": 29,
       "macro": "todo",
-      "message": "Blocked on ItemRegistries::entries() method and full item mapping system"
+      "message": "Blocked on Registries::items().entries() - need version-specific ItemMappings iteration"
     }
   ],
   "translators": [

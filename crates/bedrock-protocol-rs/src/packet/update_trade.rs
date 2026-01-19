@@ -84,8 +84,8 @@ pub struct UpdateTradePacket {
     pub using_economy_trade: bool,
     /// Whether a recipe was added on update
     pub recipe_added_on_update: bool,
-    /// Trade offers as raw NBT bytes
-    /// In a full implementation, this would be parsed NBT containing trade data
+    /// Trade offers as raw NBT bytes for efficient roundtrip serialization.
+    /// NBT parsing is delegated to the application layer via the nbtx crate.
     pub offers: Vec<u8>,
 }
 

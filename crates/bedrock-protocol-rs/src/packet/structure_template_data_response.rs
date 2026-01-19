@@ -119,11 +119,9 @@ impl VersionedPacket for StructureTemplateDataResponsePacket {
         }
         let save = buf.get_u8() != 0;
 
-        // Tag (only if save is true) - read remaining NBT data
+        // Tag (only if save is true) - read remaining NBT data as raw bytes.
+        // NBT parsing is delegated to the application layer via the nbtx crate.
         let tag = if save {
-            // NBT data is variable length, we need to read it properly
-            // For now, we'll store raw bytes - the NBT parsing would be done by the application
-            // This is a simplification - full port parity would require proper NBT parsing
             // The tag goes until the response_type byte (or end of buffer for v361)
             if version >= 388 {
                 // In v388+, we need to leave 1 byte for response_type

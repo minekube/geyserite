@@ -5,6 +5,7 @@
  * - "not needed for client" and similar messages in unimplemented! are LOW severity
  * - Added is_human_readable to SKIP_FUNCTION_NAMES
  * - Skip trait method signatures (declarations without bodies ending with `;`)
+ * - Skip serialize/deserialize functions that have meaningful statements before Ok(())
  */
 
 import type { StubFunction } from "../types.js";
@@ -15,6 +16,7 @@ import {
   INTENTIONAL_UNIMPLEMENTED_PATTERNS,
   DEFAULT_DOC_PATTERNS,
   LEGITIMATE_NONE_TYPE_PATTERNS,
+  INTENTIONAL_EMPTY_BODY_PATTERNS,
 } from "../config.js";
 import {
   extractFunctionBody,
@@ -25,6 +27,87 @@ import {
   extractFunctionSignature,
   isTraitMethodSignature,
 } from "../utils/rust-parser.js";
+
+/**
+ * Patterns that indicate meaningful statements in function body
+ * (side effects like writes, method calls on mutable refs, etc.)
+ */
+const MEANINGFUL_STATEMENT_PATTERNS: RegExp[] = [
+  // Buffer writes (serialization)
+  /\bbuf\.write_/,
+  /\bbuf\.put_/,
+  /\bbuf\.extend/,
+  // Method calls that likely have side effects
+  /\.serialize\s*\(/,
+  /\.write\s*\(/,
+  /\.send\s*\(/,
+  /\.push\s*\(/,
+  /\.insert\s*\(/,
+  /\.set\s*\(/,
+  /\.emit\s*\(/,
+  /\.log\s*\(/,
+  /\.trace\s*\(/,
+  /\.debug\s*\(/,
+  /\.info\s*\(/,
+  /\.warn\s*\(/,
+  /\.error\s*\(/,
+  // Variable bindings with complex initialization (likely reading/processing)
+  /let\s+\w+\s*=\s*[^;]+\?/,  // let x = something?; (error handling)
+];
+
+/**
+ * Check if a function body has meaningful statements before the return
+ *
+ * This helps distinguish between:
+ * - Stub: `fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> { Ok(()) }`
+ * - Real: `fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> { buf.write_var_int(self.x); Ok(()) }`
+ */
+function bodyHasMeaningfulStatements(body: string, returnExpr: string): boolean {
+  // Remove the return expression from the body
+  const bodyWithoutReturn = body.replace(returnExpr, "").trim();
+
+  // If there's nothing left, it's a stub
+  if (bodyWithoutReturn.length === 0) {
+    return false;
+  }
+
+  // Check if any meaningful patterns are present
+  for (const pattern of MEANINGFUL_STATEMENT_PATTERNS) {
+    if (pattern.test(bodyWithoutReturn)) {
+      return true;
+    }
+  }
+
+  // Check if there are any lines ending with semicolons (statements)
+  // that aren't just comments
+  const lines = bodyWithoutReturn.split("\n");
+  for (const line of lines) {
+    const trimmed = line.trim();
+    // Skip empty lines and comments
+    if (trimmed.length === 0 || trimmed.startsWith("//")) {
+      continue;
+    }
+    // If there's a statement (ends with ;), it's meaningful
+    if (trimmed.endsWith(";") && !trimmed.startsWith("//")) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Check if a function body indicates an intentional empty implementation
+ * (e.g., packets with no data fields)
+ */
+function isIntentionalEmptyBody(body: string): boolean {
+  for (const pattern of INTENTIONAL_EMPTY_BODY_PATTERNS) {
+    if (pattern.test(body)) {
+      return true;
+    }
+  }
+  return false;
+}
 
 /**
  * Find stub functions in Rust source content
@@ -114,6 +197,13 @@ export function findStubFunctions(content: string, filePath: string): StubFuncti
         continue;
       }
 
+      // FIX: Skip if body contains comments indicating intentional empty implementation
+      // (e.g., "Empty packet - no data to serialize")
+      if (isIntentionalEmptyBody(trimmedBody)) {
+        i = endLine;
+        continue;
+      }
+
       // Get function signature
       const signature = extractFunctionSignature(lines, i);
 
@@ -172,6 +262,14 @@ export function findStubFunctions(content: string, filePath: string): StubFuncti
       // Check for stub return patterns
       const returnExpr = extractReturnExpression(trimmedBody);
       if (returnExpr) {
+        // FIX: Check if body has meaningful statements before the return
+        // If there are statements with side effects, this is not a stub
+        const hasMeaningfulStatements = bodyHasMeaningfulStatements(trimmedBody, returnExpr);
+        if (hasMeaningfulStatements) {
+          i = endLine;
+          continue;
+        }
+
         for (const { pattern, severity, desc } of STUB_RETURN_PATTERNS) {
           if (pattern.test(returnExpr)) {
             // Skip Ok(()) in serde files

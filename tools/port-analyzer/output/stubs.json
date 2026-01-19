@@ -1,43 +1,16 @@
 {
-  "generated": "2026-01-19T15:58:41.847Z",
+  "generated": "2026-01-19T17:32:12.612Z",
   "stats": {
-    "total": 805,
-    "emptyBodies": 15,
-    "defaultReturns": 771,
+    "total": 384,
+    "emptyBodies": 13,
+    "defaultReturns": 352,
     "panicUnimplemented": 19,
     "singleLineTrivial": 0,
-    "highSeverity": 83,
-    "mediumSeverity": 54,
-    "lowSeverity": 668
+    "highSeverity": 43,
+    "mediumSeverity": 51,
+    "lowSeverity": 290
   },
   "stubs": [
-    {
-      "file": "crates/geyserite-protocol-java/src/protocol_codec.rs",
-      "line": 71,
-      "name": "protocol_version",
-      "signature": "pub fn protocol_version(mut self, version: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/protocol_codec.rs",
-      "line": 77,
-      "name": "minecraft_version",
-      "signature": "pub fn minecraft_version(mut self, version: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/protocol_codec.rs",
-      "line": 83,
-      "name": "state",
-      "signature": "pub fn state(mut self, state: ProtocolState, registry: MinecraftPacketRegistryBuilder) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
     {
       "file": "crates/geyserite-protocol-java/src/registry.rs",
       "line": 30,
@@ -48,24 +21,6 @@
       "severity": "low"
     },
     {
-      "file": "crates/geyserite-protocol-java/src/registry.rs",
-      "line": 221,
-      "name": "skip_clientbound",
-      "signature": "pub fn skip_clientbound(mut self, count: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/registry.rs",
-      "line": 251,
-      "name": "skip_serverbound",
-      "signature": "pub fn skip_serverbound(mut self, count: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
       "file": "crates/geyserite-protocol-java/src/packets/login.rs",
       "line": 112,
       "name": "encode",
@@ -73,69 +28,6 @@
       "stubType": "empty",
       "returnExpr": null,
       "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/packets/serverbound.rs",
-      "line": 2451,
-      "name": "with_forward",
-      "signature": "pub fn with_forward(mut self, forward: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/packets/serverbound.rs",
-      "line": 2457,
-      "name": "with_backward",
-      "signature": "pub fn with_backward(mut self, backward: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/packets/serverbound.rs",
-      "line": 2463,
-      "name": "with_left",
-      "signature": "pub fn with_left(mut self, left: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/packets/serverbound.rs",
-      "line": 2469,
-      "name": "with_right",
-      "signature": "pub fn with_right(mut self, right: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/packets/serverbound.rs",
-      "line": 2475,
-      "name": "with_jump",
-      "signature": "pub fn with_jump(mut self, jump: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/packets/serverbound.rs",
-      "line": 2481,
-      "name": "with_shift",
-      "signature": "pub fn with_shift(mut self, shift: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/packets/serverbound.rs",
-      "line": 2487,
-      "name": "with_sprint",
-      "signature": "pub fn with_sprint(mut self, sprint: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/serverbound.rs",
@@ -246,132 +138,6 @@
       "severity": "low"
     },
     {
-      "file": "crates/geyserite-protocol-java/src/data/component.rs",
-      "line": 720,
-      "name": "skip_resource_location",
-      "signature": "fn skip_resource_location(buf: &mut Bytes) -> Result<(), ComponentReadError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
-    },
-    {
-      "file": "crates/bedrock/nbtx/src/nbt_map.rs",
-      "line": 163,
-      "name": "put_byte",
-      "signature": "pub fn put_byte(mut self, key: impl Into<String>, value: i8) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock/nbtx/src/nbt_map.rs",
-      "line": 169,
-      "name": "put_short",
-      "signature": "pub fn put_short(mut self, key: impl Into<String>, value: i16) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock/nbtx/src/nbt_map.rs",
-      "line": 175,
-      "name": "put_int",
-      "signature": "pub fn put_int(mut self, key: impl Into<String>, value: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock/nbtx/src/nbt_map.rs",
-      "line": 181,
-      "name": "put_long",
-      "signature": "pub fn put_long(mut self, key: impl Into<String>, value: i64) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock/nbtx/src/nbt_map.rs",
-      "line": 187,
-      "name": "put_float",
-      "signature": "pub fn put_float(mut self, key: impl Into<String>, value: f32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock/nbtx/src/nbt_map.rs",
-      "line": 193,
-      "name": "put_double",
-      "signature": "pub fn put_double(mut self, key: impl Into<String>, value: f64) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock/nbtx/src/nbt_map.rs",
-      "line": 199,
-      "name": "put_string",
-      "signature": "pub fn put_string(mut self, key: impl Into<String>, value: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock/nbtx/src/nbt_map.rs",
-      "line": 205,
-      "name": "put_compound",
-      "signature": "pub fn put_compound(mut self, key: impl Into<String>, value: NbtMap) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock/nbtx/src/nbt_map.rs",
-      "line": 211,
-      "name": "put_list",
-      "signature": "pub fn put_list(mut self, key: impl Into<String>, value: Vec<Value>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock/nbtx/src/nbt_map.rs",
-      "line": 217,
-      "name": "put_byte_array",
-      "signature": "pub fn put_byte_array(mut self, key: impl Into<String>, value: Vec<u8>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock/nbtx/src/nbt_map.rs",
-      "line": 223,
-      "name": "put_int_array",
-      "signature": "pub fn put_int_array(mut self, key: impl Into<String>, value: Vec<i32>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock/nbtx/src/nbt_map.rs",
-      "line": 229,
-      "name": "put_long_array",
-      "signature": "pub fn put_long_array(mut self, key: impl Into<String>, value: Vec<i64>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock/nbtx/src/nbt_map.rs",
-      "line": 235,
-      "name": "put",
-      "signature": "pub fn put(mut self, key: impl Into<String>, value: Value) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
       "file": "crates/bedrock/server/src/server/mod.rs",
       "line": 30,
       "name": "accept",
@@ -379,33 +145,6 @@
       "stubType": "panic_unimplemented",
       "returnExpr": "todo!()",
       "severity": "high"
-    },
-    {
-      "file": "crates/bedrock/server/src/server/builder.rs",
-      "line": 18,
-      "name": "name",
-      "signature": "pub fn name(mut self, name: &str) -> ServerBuilder",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock/server/src/server/builder.rs",
-      "line": 23,
-      "name": "sub_name",
-      "signature": "pub fn sub_name(mut self, sub_name: &str) -> ServerBuilder",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock/server/src/server/builder.rs",
-      "line": 28,
-      "name": "listener",
-      "signature": "pub fn listener(mut self, addr: SocketAddr) -> ServerBuilder",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
     },
     {
       "file": "crates/bedrock/addon/src/behavior/mod.rs",
@@ -444,35 +183,8 @@
       "severity": "high"
     },
     {
-      "file": "crates/geyserite-standalone/src/bootstrap.rs",
-      "line": 38,
-      "name": "on_geyser_enable",
-      "signature": "async fn on_geyser_enable(&mut self) -> anyhow::Result<()>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-standalone/src/bootstrap.rs",
-      "line": 45,
-      "name": "on_geyser_disable",
-      "signature": "async fn on_geyser_disable(&mut self) -> anyhow::Result<()>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-standalone/src/bootstrap.rs",
-      "line": 52,
-      "name": "on_geyser_shutdown",
-      "signature": "async fn on_geyser_shutdown(&mut self) -> anyhow::Result<()>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
-    },
-    {
       "file": "crates/geyserite-standalone/src/geyser_standalone_logger.rs",
-      "line": 84,
+      "line": 132,
       "name": "is_console",
       "signature": "fn is_console(&self) -> bool",
       "stubType": "default_return",
@@ -481,7 +193,7 @@
     },
     {
       "file": "crates/geyserite-standalone/src/geyser_standalone_logger.rs",
-      "line": 93,
+      "line": 141,
       "name": "has_permission",
       "signature": "fn has_permission(&self, _permission: &str) -> bool",
       "stubType": "default_return",
@@ -490,7 +202,7 @@
     },
     {
       "file": "crates/geyserite-standalone/src/geyser_standalone_logger.rs",
-      "line": 100,
+      "line": 148,
       "name": "connection",
       "signature": "fn connection(&self) -> Option<Arc<GeyserSession>>",
       "stubType": "default_return",
@@ -507,202 +219,13 @@
       "severity": "high"
     },
     {
-      "file": "crates/geyserite-api/src/block/custom/component/material_instance.rs",
-      "line": 70,
-      "name": "texture",
-      "signature": "pub fn texture(mut self, texture: Option<String>) -> Self",
+      "file": "crates/geyserite-api/src/block/custom/custom_block_data.rs",
+      "line": 185,
+      "name": "components",
+      "signature": "fn components(&self) -> Option<&dyn CustomBlockComponents>",
       "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-api/src/block/custom/component/material_instance.rs",
-      "line": 76,
-      "name": "render_method",
-      "signature": "pub fn render_method(mut self, render_method: Option<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-api/src/block/custom/component/material_instance.rs",
-      "line": 82,
-      "name": "tint_method",
-      "signature": "pub fn tint_method(mut self, tint_method: Option<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-api/src/block/custom/component/material_instance.rs",
-      "line": 88,
-      "name": "face_dimming",
-      "signature": "pub fn face_dimming(mut self, face_dimming: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-api/src/block/custom/component/material_instance.rs",
-      "line": 94,
-      "name": "ambient_occlusion",
-      "signature": "pub fn ambient_occlusion(mut self, ambient_occlusion: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-api/src/block/custom/component/material_instance.rs",
-      "line": 100,
-      "name": "isotropic",
-      "signature": "pub fn isotropic(mut self, isotropic: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-api/src/block/custom/component/geometry_component.rs",
-      "line": 54,
-      "name": "identifier",
-      "signature": "pub fn identifier(mut self, identifier: String) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-api/src/block/custom/component/geometry_component.rs",
-      "line": 60,
-      "name": "bone_visibility",
-      "signature": "pub fn bone_visibility(mut self, bone_visibility: Option<HashMap<String, String>>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-api/src/block/custom/component/custom_block_components.rs",
-      "line": 229,
-      "name": "display_name",
-      "signature": "pub fn display_name(mut self, display_name: String) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-api/src/block/custom/component/custom_block_components.rs",
-      "line": 235,
-      "name": "geometry",
-      "signature": "pub fn geometry(mut self, geometry: GeometryComponent) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-api/src/block/custom/component/custom_block_components.rs",
-      "line": 241,
-      "name": "material_instance",
-      "signature": "pub fn material_instance(mut self, name: String, material_instance: MaterialInstance) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-api/src/block/custom/component/custom_block_components.rs",
-      "line": 247,
-      "name": "placement_filter",
-      "signature": "pub fn placement_filter(mut self, placement_filter: Vec<PlacementConditions>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-api/src/block/custom/component/custom_block_components.rs",
-      "line": 299,
-      "name": "unit_cube",
-      "signature": "pub fn unit_cube(mut self, unit_cube: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-api/src/block/custom/component/custom_block_components.rs",
-      "line": 305,
-      "name": "place_air",
-      "signature": "pub fn place_air(mut self, place_air: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-api/src/block/custom/component/custom_block_components.rs",
-      "line": 311,
-      "name": "tags",
-      "signature": "pub fn tags(mut self, tags: HashSet<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/examples/macro_demo.rs",
-      "line": 91,
-      "name": "hook_before_level_seed",
-      "signature": "fn hook_before_level_seed(buf: &mut BytesMut, packet: &StartGamePacketDemo, version: i32)",
-      "stubType": "empty",
-      "returnExpr": null,
+      "returnExpr": "None",
       "severity": "high"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/examples/macro_demo.rs",
-      "line": 92,
-      "name": "hook_before_level_seed_read",
-      "signature": "fn hook_before_level_seed_read(buf: &mut Bytes, version: i32)",
-      "stubType": "empty",
-      "returnExpr": null,
-      "severity": "high"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/codec/bedrock_codec.rs",
-      "line": 204,
-      "name": "protocol_version",
-      "signature": "pub fn protocol_version(mut self, version: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/codec/bedrock_codec.rs",
-      "line": 210,
-      "name": "minecraft_version",
-      "signature": "pub fn minecraft_version(mut self, version: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/codec/bedrock_codec.rs",
-      "line": 216,
-      "name": "raknet_protocol_version",
-      "signature": "pub fn raknet_protocol_version(mut self, version: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/codec/bedrock_codec.rs",
-      "line": 222,
-      "name": "helper",
-      "signature": "pub fn helper<F>(mut self, factory: F) -> Self     where         F: Fn() -> BedrockCodecHelper + Sen",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/codec/bedrock_codec.rs",
-      "line": 276,
-      "name": "deregister_packet",
-      "signature": "pub fn deregister_packet<P: BedrockPacket + 'static>(mut self) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
     },
     {
       "file": "crates/bedrock-protocol-rs/src/packet/take_item_entity.rs",
@@ -718,24 +241,6 @@
       "line": 48,
       "name": "as_any_mut",
       "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/take_item_entity.rs",
-      "line": 58,
-      "name": "serialize",
-      "signature": "fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/level_event_generic.rs",
-      "line": 52,
-      "name": "with_tag",
-      "signature": "pub fn with_tag(mut self, tag: Vec<u8>) -> Self",
       "stubType": "default_return",
       "returnExpr": "self",
       "severity": "low"
@@ -777,15 +282,6 @@
       "severity": "low"
     },
     {
-      "file": "crates/bedrock-protocol-rs/src/packet/set_difficulty.rs",
-      "line": 93,
-      "name": "serialize",
-      "signature": "fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
-    },
-    {
       "file": "crates/bedrock-protocol-rs/src/packet/available_commands.rs",
       "line": 169,
       "name": "as_any",
@@ -817,24 +313,6 @@
       "line": 69,
       "name": "as_any_mut",
       "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/add_player.rs",
-      "line": 169,
-      "name": "with_position",
-      "signature": "pub fn with_position(mut self, x: f32, y: f32, z: f32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/add_player.rs",
-      "line": 175,
-      "name": "with_rotation",
-      "signature": "pub fn with_rotation(mut self, pitch: f32, yaw: f32, head_yaw: f32) -> Self",
       "stubType": "default_return",
       "returnExpr": "self",
       "severity": "low"
@@ -912,17 +390,8 @@
       "severity": "low"
     },
     {
-      "file": "crates/bedrock-protocol-rs/src/packet/agent_animation.rs",
-      "line": 51,
-      "name": "serialize",
-      "signature": "fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
-    },
-    {
       "file": "crates/bedrock-protocol-rs/src/packet/block_entity_data.rs",
-      "line": 61,
+      "line": 59,
       "name": "as_any",
       "signature": "fn as_any(&self) -> &dyn std::any::Any",
       "stubType": "default_return",
@@ -931,7 +400,7 @@
     },
     {
       "file": "crates/bedrock-protocol-rs/src/packet/block_entity_data.rs",
-      "line": 65,
+      "line": 63,
       "name": "as_any_mut",
       "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
       "stubType": "default_return",
@@ -952,42 +421,6 @@
       "line": 64,
       "name": "as_any_mut",
       "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/update_attributes.rs",
-      "line": 305,
-      "name": "add_attribute",
-      "signature": "pub fn add_attribute(mut self, attribute: AttributeData) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/update_attributes.rs",
-      "line": 311,
-      "name": "with_tick",
-      "signature": "pub fn with_tick(mut self, tick: u64) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/add_entity.rs",
-      "line": 204,
-      "name": "with_position",
-      "signature": "pub fn with_position(mut self, x: f32, y: f32, z: f32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/add_entity.rs",
-      "line": 210,
-      "name": "with_rotation",
-      "signature": "pub fn with_rotation(mut self, pitch: f32, yaw: f32) -> Self",
       "stubType": "default_return",
       "returnExpr": "self",
       "severity": "low"
@@ -1029,15 +462,6 @@
       "severity": "low"
     },
     {
-      "file": "crates/bedrock-protocol-rs/src/packet/toast_request.rs",
-      "line": 58,
-      "name": "serialize",
-      "signature": "fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
-    },
-    {
       "file": "crates/bedrock-protocol-rs/src/packet/sub_chunk.rs",
       "line": 162,
       "name": "as_any",
@@ -1072,15 +496,6 @@
       "stubType": "default_return",
       "returnExpr": "self",
       "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/request_permissions.rs",
-      "line": 50,
-      "name": "serialize",
-      "signature": "fn serialize(&self, buf: &mut BytesMut, _protocol_version: i32) -> Result<(), ProtocolError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
     },
     {
       "file": "crates/bedrock-protocol-rs/src/packet/respawn.rs",
@@ -1138,33 +553,6 @@
     },
     {
       "file": "crates/bedrock-protocol-rs/src/packet/mob_equipment.rs",
-      "line": 56,
-      "name": "with_inventory_slot",
-      "signature": "pub fn with_inventory_slot(mut self, slot: u8) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/mob_equipment.rs",
-      "line": 62,
-      "name": "with_hotbar_slot",
-      "signature": "pub fn with_hotbar_slot(mut self, slot: u8) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/mob_equipment.rs",
-      "line": 68,
-      "name": "with_container_id",
-      "signature": "pub fn with_container_id(mut self, id: i8) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/mob_equipment.rs",
       "line": 79,
       "name": "as_any",
       "signature": "fn as_any(&self) -> &dyn Any",
@@ -1200,24 +588,6 @@
       "severity": "low"
     },
     {
-      "file": "crates/bedrock-protocol-rs/src/packet/script_custom_event.rs",
-      "line": 54,
-      "name": "serialize",
-      "signature": "fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/server_settings_response.rs",
-      "line": 41,
-      "name": "serialize",
-      "signature": "fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
-    },
-    {
       "file": "crates/bedrock-protocol-rs/src/packet/crafting_data.rs",
       "line": 310,
       "name": "as_any",
@@ -1236,33 +606,6 @@
       "severity": "low"
     },
     {
-      "file": "crates/bedrock-protocol-rs/src/packet/update_abilities.rs",
-      "line": 303,
-      "name": "with_player_permission",
-      "signature": "pub fn with_player_permission(mut self, permission: AbilityPlayerPermission) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/update_abilities.rs",
-      "line": 309,
-      "name": "with_command_permission",
-      "signature": "pub fn with_command_permission(mut self, permission: AbilityCommandPermission) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/update_abilities.rs",
-      "line": 315,
-      "name": "add_layer",
-      "signature": "pub fn add_layer(mut self, layer: AbilityLayer) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
       "file": "crates/bedrock-protocol-rs/src/packet/update_client_input_locks.rs",
       "line": 39,
       "name": "as_any",
@@ -1276,60 +619,6 @@
       "line": 43,
       "name": "as_any_mut",
       "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/update_client_input_locks.rs",
-      "line": 53,
-      "name": "serialize",
-      "signature": "fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/mob_armor_equipment.rs",
-      "line": 58,
-      "name": "with_helmet",
-      "signature": "pub fn with_helmet(mut self, helmet: ItemData) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/mob_armor_equipment.rs",
-      "line": 64,
-      "name": "with_chestplate",
-      "signature": "pub fn with_chestplate(mut self, chestplate: ItemData) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/mob_armor_equipment.rs",
-      "line": 70,
-      "name": "with_leggings",
-      "signature": "pub fn with_leggings(mut self, leggings: ItemData) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/mob_armor_equipment.rs",
-      "line": 76,
-      "name": "with_boots",
-      "signature": "pub fn with_boots(mut self, boots: ItemData) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/mob_armor_equipment.rs",
-      "line": 82,
-      "name": "with_body",
-      "signature": "pub fn with_body(mut self, body: ItemData) -> Self",
       "stubType": "default_return",
       "returnExpr": "self",
       "severity": "low"
@@ -1390,24 +679,6 @@
     },
     {
       "file": "crates/bedrock-protocol-rs/src/packet/set_entity_data.rs",
-      "line": 58,
-      "name": "with_metadata",
-      "signature": "pub fn with_metadata(mut self, metadata: EntityDataMap) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/set_entity_data.rs",
-      "line": 64,
-      "name": "with_tick",
-      "signature": "pub fn with_tick(mut self, tick: u64) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/set_entity_data.rs",
       "line": 75,
       "name": "as_any",
       "signature": "fn as_any(&self) -> &dyn Any",
@@ -1443,24 +714,6 @@
       "severity": "low"
     },
     {
-      "file": "crates/bedrock-protocol-rs/src/packet/movement_effect.rs",
-      "line": 91,
-      "name": "serialize",
-      "signature": "fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/server_settings_request.rs",
-      "line": 38,
-      "name": "serialize",
-      "signature": "fn serialize(&self, _buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
-    },
-    {
       "file": "crates/bedrock-protocol-rs/src/packet/refresh_entitlements.rs",
       "line": 30,
       "name": "as_any",
@@ -1477,15 +730,6 @@
       "stubType": "default_return",
       "returnExpr": "self",
       "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/refresh_entitlements.rs",
-      "line": 44,
-      "name": "serialize",
-      "signature": "fn serialize(&self, _buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
     },
     {
       "file": "crates/bedrock-protocol-rs/src/packet/clientbound_close_form.rs",
@@ -1506,15 +750,6 @@
       "severity": "low"
     },
     {
-      "file": "crates/bedrock-protocol-rs/src/packet/clientbound_close_form.rs",
-      "line": 46,
-      "name": "serialize",
-      "signature": "fn serialize(&self, _buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
-    },
-    {
       "file": "crates/bedrock-protocol-rs/src/packet/level_sound_event.rs",
       "line": 61,
       "name": "as_any",
@@ -1528,24 +763,6 @@
       "line": 65,
       "name": "as_any_mut",
       "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/level_sound_event.rs",
-      "line": 146,
-      "name": "with_extra_data",
-      "signature": "pub fn with_extra_data(mut self, extra_data: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/level_sound_event.rs",
-      "line": 152,
-      "name": "with_identifier",
-      "signature": "pub fn with_identifier(mut self, identifier: impl Into<String>) -> Self",
       "stubType": "default_return",
       "returnExpr": "self",
       "severity": "low"
@@ -1585,15 +802,6 @@
       "stubType": "default_return",
       "returnExpr": "self",
       "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/server_player_post_move_position.rs",
-      "line": 49,
-      "name": "serialize",
-      "signature": "fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
     },
     {
       "file": "crates/bedrock-protocol-rs/src/packet/biome_definition_list.rs",
@@ -1684,15 +892,6 @@
       "stubType": "default_return",
       "returnExpr": "self",
       "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/position_tracking_db_client_request.rs",
-      "line": 63,
-      "name": "serialize",
-      "signature": "fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
     },
     {
       "file": "crates/bedrock-protocol-rs/src/packet/toggle_crafter_slot_request.rs",
@@ -1803,62 +1002,8 @@
       "severity": "low"
     },
     {
-      "file": "crates/bedrock-protocol-rs/src/packet/set_default_game_type.rs",
-      "line": 53,
-      "name": "serialize",
-      "signature": "fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/update_adventure_settings.rs",
-      "line": 47,
-      "name": "with_no_pvm",
-      "signature": "pub fn with_no_pvm(mut self, value: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/update_adventure_settings.rs",
-      "line": 53,
-      "name": "with_no_mvp",
-      "signature": "pub fn with_no_mvp(mut self, value: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/update_adventure_settings.rs",
-      "line": 59,
-      "name": "with_immutable_world",
-      "signature": "pub fn with_immutable_world(mut self, value: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/update_adventure_settings.rs",
-      "line": 65,
-      "name": "with_show_name_tags",
-      "signature": "pub fn with_show_name_tags(mut self, value: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/update_adventure_settings.rs",
-      "line": 71,
-      "name": "with_auto_jump",
-      "signature": "pub fn with_auto_jump(mut self, value: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
       "file": "crates/bedrock-protocol-rs/src/packet/available_entity_identifiers.rs",
-      "line": 55,
+      "line": 53,
       "name": "as_any",
       "signature": "fn as_any(&self) -> &dyn std::any::Any",
       "stubType": "default_return",
@@ -1867,7 +1012,7 @@
     },
     {
       "file": "crates/bedrock-protocol-rs/src/packet/available_entity_identifiers.rs",
-      "line": 59,
+      "line": 57,
       "name": "as_any_mut",
       "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
       "stubType": "default_return",
@@ -1888,24 +1033,6 @@
       "line": 158,
       "name": "as_any_mut",
       "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/move_entity_delta.rs",
-      "line": 162,
-      "name": "with_on_ground",
-      "signature": "pub fn with_on_ground(mut self, on_ground: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/move_entity_delta.rs",
-      "line": 168,
-      "name": "with_teleporting",
-      "signature": "pub fn with_teleporting(mut self, teleporting: bool) -> Self",
       "stubType": "default_return",
       "returnExpr": "self",
       "severity": "low"
@@ -1978,33 +1105,6 @@
       "line": 86,
       "name": "as_any_mut",
       "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/show_credits.rs",
-      "line": 96,
-      "name": "serialize",
-      "signature": "fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/add_item_entity.rs",
-      "line": 57,
-      "name": "with_position",
-      "signature": "pub fn with_position(mut self, x: f32, y: f32, z: f32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/add_item_entity.rs",
-      "line": 63,
-      "name": "with_motion",
-      "signature": "pub fn with_motion(mut self, x: f32, y: f32, z: f32) -> Self",
       "stubType": "default_return",
       "returnExpr": "self",
       "severity": "low"
@@ -2100,15 +1200,6 @@
       "severity": "low"
     },
     {
-      "file": "crates/bedrock-protocol-rs/src/packet/remove_entity.rs",
-      "line": 40,
-      "name": "serialize",
-      "signature": "fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
-    },
-    {
       "file": "crates/bedrock-protocol-rs/src/packet/level_sound_event1.rs",
       "line": 72,
       "name": "as_any",
@@ -2145,15 +1236,6 @@
       "severity": "low"
     },
     {
-      "file": "crates/bedrock-protocol-rs/src/packet/update_equip.rs",
-      "line": 49,
-      "name": "with_tag",
-      "signature": "pub fn with_tag(mut self, tag: Vec<u8>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
       "file": "crates/bedrock-protocol-rs/src/packet/unknown.rs",
       "line": 76,
       "name": "as_any",
@@ -2170,15 +1252,6 @@
       "stubType": "default_return",
       "returnExpr": "self",
       "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/unknown.rs",
-      "line": 91,
-      "name": "serialize",
-      "signature": "fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
     },
     {
       "file": "crates/bedrock-protocol-rs/src/packet/animate_entity.rs",
@@ -2212,15 +1285,6 @@
       "line": 696,
       "name": "as_any_mut",
       "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/lectern_update.rs",
-      "line": 56,
-      "name": "with_total_pages",
-      "signature": "pub fn with_total_pages(mut self, total_pages: u8) -> Self",
       "stubType": "default_return",
       "returnExpr": "self",
       "severity": "low"
@@ -2262,15 +1326,6 @@
       "severity": "low"
     },
     {
-      "file": "crates/bedrock-protocol-rs/src/packet/open_sign.rs",
-      "line": 58,
-      "name": "serialize",
-      "signature": "fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
-    },
-    {
       "file": "crates/bedrock-protocol-rs/src/packet/update_soft_enum.rs",
       "line": 216,
       "name": "as_any",
@@ -2289,24 +1344,6 @@
       "severity": "low"
     },
     {
-      "file": "crates/bedrock-protocol-rs/src/packet/update_soft_enum.rs",
-      "line": 230,
-      "name": "serialize",
-      "signature": "fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/container_set_data.rs",
-      "line": 90,
-      "name": "serialize",
-      "signature": "fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
-    },
-    {
       "file": "crates/bedrock-protocol-rs/src/packet/serverbound_pack_setting_change.rs",
       "line": 100,
       "name": "as_any",
@@ -2320,15 +1357,6 @@
       "line": 104,
       "name": "as_any_mut",
       "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/level_sound_event2.rs",
-      "line": 68,
-      "name": "with_identifier",
-      "signature": "pub fn with_identifier(mut self, identifier: impl Into<String>) -> Self",
       "stubType": "default_return",
       "returnExpr": "self",
       "severity": "low"
@@ -2388,15 +1416,6 @@
       "severity": "low"
     },
     {
-      "file": "crates/bedrock-protocol-rs/src/packet/network_chunk_publisher_update.rs",
-      "line": 160,
-      "name": "with_saved_chunk",
-      "signature": "pub fn with_saved_chunk(mut self, x: i32, z: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
       "file": "crates/bedrock-protocol-rs/src/packet/filter_text.rs",
       "line": 38,
       "name": "as_any",
@@ -2413,15 +1432,6 @@
       "stubType": "default_return",
       "returnExpr": "self",
       "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/filter_text.rs",
-      "line": 52,
-      "name": "serialize",
-      "signature": "fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
     },
     {
       "file": "crates/bedrock-protocol-rs/src/packet/set_player_inventory_options.rs",
@@ -2443,7 +1453,7 @@
     },
     {
       "file": "crates/bedrock-protocol-rs/src/packet/item_component.rs",
-      "line": 121,
+      "line": 120,
       "name": "as_any",
       "signature": "fn as_any(&self) -> &dyn std::any::Any",
       "stubType": "default_return",
@@ -2452,7 +1462,7 @@
     },
     {
       "file": "crates/bedrock-protocol-rs/src/packet/item_component.rs",
-      "line": 125,
+      "line": 124,
       "name": "as_any_mut",
       "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
       "stubType": "default_return",
@@ -2476,15 +1486,6 @@
       "stubType": "default_return",
       "returnExpr": "self",
       "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/set_entity_link.rs",
-      "line": 185,
-      "name": "serialize",
-      "signature": "fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
     },
     {
       "file": "crates/bedrock-protocol-rs/src/packet/resource_pack_client_response.rs",
@@ -2577,15 +1578,6 @@
       "severity": "low"
     },
     {
-      "file": "crates/bedrock-protocol-rs/src/packet/player_hotbar.rs",
-      "line": 99,
-      "name": "serialize",
-      "signature": "fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
-    },
-    {
       "file": "crates/bedrock-protocol-rs/src/packet/photo_info_request.rs",
       "line": 32,
       "name": "as_any",
@@ -2602,15 +1594,6 @@
       "stubType": "default_return",
       "returnExpr": "self",
       "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/photo_info_request.rs",
-      "line": 46,
-      "name": "serialize",
-      "signature": "fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
     },
     {
       "file": "crates/bedrock-protocol-rs/src/packet/dimension_data.rs",
@@ -2644,15 +1627,6 @@
       "line": 84,
       "name": "as_any_mut",
       "signature": "fn as_any_mut(&mut self) -> &mut dyn Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/set_title.rs",
-      "line": 152,
-      "name": "with_times",
-      "signature": "pub fn with_times(mut self, fade_in: i32, stay: i32, fade_out: i32) -> Self",
       "stubType": "default_return",
       "returnExpr": "self",
       "severity": "low"
@@ -2746,15 +1720,6 @@
       "stubType": "default_return",
       "returnExpr": "self",
       "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/set_player_game_type.rs",
-      "line": 53,
-      "name": "serialize",
-      "signature": "fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
     },
     {
       "file": "crates/bedrock-protocol-rs/src/packet/modal_form_response.rs",
@@ -2883,15 +1848,6 @@
       "severity": "low"
     },
     {
-      "file": "crates/bedrock-protocol-rs/src/packet/item_stack_request.rs",
-      "line": 800,
-      "name": "serialize",
-      "signature": "fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
-    },
-    {
       "file": "crates/bedrock-protocol-rs/src/packet/disconnect.rs",
       "line": 241,
       "name": "as_any",
@@ -2905,33 +1861,6 @@
       "line": 245,
       "name": "as_any_mut",
       "signature": "fn as_any_mut(&mut self) -> &mut dyn std::any::Any",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/client_cheat_ability.rs",
-      "line": 57,
-      "name": "with_player_permission",
-      "signature": "pub fn with_player_permission(mut self, permission: AbilityPlayerPermission) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/client_cheat_ability.rs",
-      "line": 63,
-      "name": "with_command_permission",
-      "signature": "pub fn with_command_permission(mut self, permission: AbilityCommandPermission) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/client_cheat_ability.rs",
-      "line": 69,
-      "name": "add_layer",
-      "signature": "pub fn add_layer(mut self, layer: AbilityLayer) -> Self",
       "stubType": "default_return",
       "returnExpr": "self",
       "severity": "low"
@@ -2973,15 +1902,6 @@
       "severity": "low"
     },
     {
-      "file": "crates/bedrock-protocol-rs/src/packet/remove_objective.rs",
-      "line": 56,
-      "name": "serialize",
-      "signature": "fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
-    },
-    {
       "file": "crates/bedrock-protocol-rs/src/packet/creative_content.rs",
       "line": 232,
       "name": "as_any",
@@ -3018,87 +1938,6 @@
       "severity": "low"
     },
     {
-      "file": "crates/bedrock-protocol-rs/src/packet/packet_violation_warning.rs",
-      "line": 92,
-      "name": "serialize",
-      "signature": "fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/impl/camera/geyser_camera_position.rs",
-      "line": 109,
-      "name": "camera_fade",
-      "signature": "pub fn camera_fade(mut self, camera_fade: Option<CameraFade>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/impl/camera/geyser_camera_position.rs",
-      "line": 115,
-      "name": "render_player_effects",
-      "signature": "pub fn render_player_effects(mut self, render_player_effects: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/impl/camera/geyser_camera_position.rs",
-      "line": 121,
-      "name": "player_position_for_audio",
-      "signature": "pub fn player_position_for_audio(mut self, player_position_for_audio: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/impl/camera/geyser_camera_position.rs",
-      "line": 127,
-      "name": "ease_type",
-      "signature": "pub fn ease_type(mut self, ease_type: Option<CameraEaseType>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/impl/camera/geyser_camera_position.rs",
-      "line": 142,
-      "name": "position",
-      "signature": "pub fn position(mut self, position: Vec3) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/impl/camera/geyser_camera_position.rs",
-      "line": 157,
-      "name": "rotation_y",
-      "signature": "pub fn rotation_y(mut self, rotation_y: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/impl/camera/geyser_camera_position.rs",
-      "line": 163,
-      "name": "facing_position",
-      "signature": "pub fn facing_position(mut self, facing_position: Option<Vec3>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/skin/texture.rs",
-      "line": 63,
-      "name": "with_cape",
-      "signature": "pub fn with_cape(mut self, cape: CapeTexture) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
       "file": "crates/geyserite-core/src/configuration/geyser_plugin_config.rs",
       "line": 43,
       "name": "forward_hostname",
@@ -3106,222 +1945,6 @@
       "stubType": "default_return",
       "returnExpr": "true",
       "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/dump/bootstrap.rs",
-      "line": 82,
-      "name": "with_main",
-      "signature": "pub fn with_main(mut self, main: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/dump/bootstrap.rs",
-      "line": 88,
-      "name": "with_authors",
-      "signature": "pub fn with_authors(mut self, authors: impl IntoIterator<Item = impl Into<String>>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/extension/description.rs",
-      "line": 284,
-      "name": "id",
-      "signature": "pub fn id(mut self, id: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/extension/description.rs",
-      "line": 290,
-      "name": "name",
-      "signature": "pub fn name(mut self, name: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/extension/description.rs",
-      "line": 296,
-      "name": "version",
-      "signature": "pub fn version(mut self, version: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/extension/description.rs",
-      "line": 302,
-      "name": "main",
-      "signature": "pub fn main(mut self, main: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/extension/description.rs",
-      "line": 308,
-      "name": "author",
-      "signature": "pub fn author(mut self, author: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/extension/description.rs",
-      "line": 314,
-      "name": "authors",
-      "signature": "pub fn authors(mut self, authors: Vec<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/extension/description.rs",
-      "line": 331,
-      "name": "dependency",
-      "signature": "pub fn dependency(mut self, id: impl Into<String>, dependency: Dependency) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/extension/command/geyser_extension_command.rs",
-      "line": 113,
-      "name": "source",
-      "signature": "pub fn source(mut self, source_type: std::any::TypeId) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/extension/command/geyser_extension_command.rs",
-      "line": 119,
-      "name": "name",
-      "signature": "pub fn name(mut self, name: String) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/extension/command/geyser_extension_command.rs",
-      "line": 125,
-      "name": "description",
-      "signature": "pub fn description(mut self, description: String) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/extension/command/geyser_extension_command.rs",
-      "line": 131,
-      "name": "permission",
-      "signature": "pub fn permission(mut self, permission: String) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/extension/command/geyser_extension_command.rs",
-      "line": 144,
-      "name": "aliases",
-      "signature": "pub fn aliases(mut self, aliases: Vec<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/extension/command/geyser_extension_command.rs",
-      "line": 151,
-      "name": "suggested_op_only",
-      "signature": "pub fn suggested_op_only(mut self, suggested_op_only: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/extension/command/geyser_extension_command.rs",
-      "line": 161,
-      "name": "executable_on_console",
-      "signature": "pub fn executable_on_console(mut self, executable_on_console: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/extension/command/geyser_extension_command.rs",
-      "line": 167,
-      "name": "player_only",
-      "signature": "pub fn player_only(mut self, player_only: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/extension/command/geyser_extension_command.rs",
-      "line": 173,
-      "name": "bedrock_only",
-      "signature": "pub fn bedrock_only(mut self, bedrock_only: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/extension/command/geyser_extension_command.rs",
-      "line": 179,
-      "name": "executor",
-      "signature": "pub fn executor(mut self, executor: Box<dyn CommandExecutor<T>>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/attribute.rs",
-      "line": 54,
-      "name": "with_modifier",
-      "signature": "pub fn with_modifier(mut self, modifier: AttributeModifier) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/web.rs",
-      "line": 153,
-      "name": "field",
-      "signature": "pub fn field(mut self, key: impl Into<String>, value: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/web_utils.rs",
-      "line": 437,
-      "name": "touch_file",
-      "signature": "fn touch_file(path: &Path) -> std::io::Result<()>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/file_utils.rs",
-      "line": 38,
-      "name": "write_json",
-      "signature": "pub fn write_json<T: serde::Serialize>(path: impl AsRef<Path>, value: &T) -> Result<(), FileError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/file_utils.rs",
-      "line": 93,
-      "name": "ensure_dir",
-      "signature": "pub fn ensure_dir(path: impl AsRef<Path>) -> Result<(), FileError>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/config/mod.rs",
@@ -3333,17 +1956,8 @@
       "severity": "low"
     },
     {
-      "file": "crates/geyserite-core/src/config/mod.rs",
-      "line": 348,
-      "name": "save_to_file",
-      "signature": "pub fn save_to_file(&self, path: &std::path::Path) -> anyhow::Result<()>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
-    },
-    {
       "file": "crates/geyserite-core/src/entity/animal.rs",
-      "line": 232,
+      "line": 236,
       "name": "can_be_leashed",
       "signature": "fn can_be_leashed(&self) -> bool",
       "stubType": "default_return",
@@ -3352,18 +1966,9 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/animal.rs",
-      "line": 247,
+      "line": 251,
       "name": "is_living_entity",
       "signature": "fn is_living_entity(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/animal.rs",
-      "line": 263,
-      "name": "set_equipment_slot",
-      "signature": "fn set_equipment_slot(&self, slot: EquipmentSlot, item: GeyserItemStack) -> bool",
       "stubType": "default_return",
       "returnExpr": "true",
       "severity": "low"
@@ -3397,7 +2002,16 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/living.rs",
-      "line": 510,
+      "line": 454,
+      "name": "should_lerp",
+      "signature": "pub fn should_lerp(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/living.rs",
+      "line": 511,
       "name": "is_living_entity",
       "signature": "fn is_living_entity(&self) -> bool",
       "stubType": "default_return",
@@ -3406,7 +2020,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/living.rs",
-      "line": 554,
+      "line": 555,
       "name": "is_tickable",
       "signature": "fn is_tickable(&self) -> bool",
       "stubType": "default_return",
@@ -3451,7 +2065,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/vehicle/vehicle_component.rs",
-      "line": 377,
+      "line": 378,
       "name": "can_float_while_ridden",
       "signature": "fn can_float_while_ridden(&self) -> bool",
       "stubType": "default_return",
@@ -3490,15 +2104,6 @@
       "line": 242,
       "name": "is_living_entity",
       "signature": "fn is_living_entity(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/mob.rs",
-      "line": 258,
-      "name": "set_equipment_slot",
-      "signature": "fn set_equipment_slot(&self, slot: EquipmentSlot, item: GeyserItemStack) -> bool",
       "stubType": "default_return",
       "returnExpr": "true",
       "severity": "low"
@@ -3639,6 +2244,15 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/entity/base.rs",
+      "line": 1184,
+      "name": "should_lerp",
+      "signature": "fn should_lerp(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "true",
+      "severity": "low"
+    },
+    {
       "file": "crates/geyserite-core/src/entity/ender_dragon.rs",
       "line": 158,
       "name": "can_be_leashed",
@@ -3733,15 +2347,6 @@
       "line": 176,
       "name": "should_lerp",
       "signature": "fn should_lerp(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "false",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/firework.rs",
-      "line": 96,
-      "name": "on_despawn",
-      "signature": "pub fn on_despawn(&self) -> bool",
       "stubType": "default_return",
       "returnExpr": "false",
       "severity": "medium"
@@ -3882,69 +2487,6 @@
       "severity": "low"
     },
     {
-      "file": "crates/geyserite-core/src/entity/spawn/mod.rs",
-      "line": 154,
-      "name": "java_id",
-      "signature": "pub fn java_id(mut self, java_id: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/spawn/mod.rs",
-      "line": 160,
-      "name": "uuid",
-      "signature": "pub fn uuid(mut self, uuid: Option<Uuid>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/spawn/mod.rs",
-      "line": 176,
-      "name": "position_raw",
-      "signature": "pub fn position_raw(mut self, position: Vec3f) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/spawn/mod.rs",
-      "line": 182,
-      "name": "motion",
-      "signature": "pub fn motion(mut self, motion: Vec3f) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/spawn/mod.rs",
-      "line": 188,
-      "name": "yaw",
-      "signature": "pub fn yaw(mut self, yaw: f32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/spawn/mod.rs",
-      "line": 194,
-      "name": "pitch",
-      "signature": "pub fn pitch(mut self, pitch: f32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/spawn/mod.rs",
-      "line": 200,
-      "name": "head_yaw",
-      "signature": "pub fn head_yaw(mut self, head_yaw: f32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
       "file": "crates/geyserite-core/src/entity/player.rs",
       "line": 490,
       "name": "is_living_entity",
@@ -3964,246 +2506,12 @@
     },
     {
       "file": "crates/geyserite-core/src/erosion/geyserbound_handshake_packet_handler.rs",
-      "line": 34,
+      "line": 52,
       "name": "is_active",
       "signature": "pub fn is_active(&self) -> bool",
       "stubType": "default_return",
       "returnExpr": "false",
       "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/camera/fade.rs",
-      "line": 125,
-      "name": "color",
-      "signature": "pub fn color(mut self, color: FadeColor) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/camera/fade.rs",
-      "line": 131,
-      "name": "fade_in_seconds",
-      "signature": "pub fn fade_in_seconds(mut self, seconds: f32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/camera/fade.rs",
-      "line": 137,
-      "name": "fade_hold_seconds",
-      "signature": "pub fn fade_hold_seconds(mut self, seconds: f32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/camera/fade.rs",
-      "line": 143,
-      "name": "fade_out_seconds",
-      "signature": "pub fn fade_out_seconds(mut self, seconds: f32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/camera/position.rs",
-      "line": 146,
-      "name": "position",
-      "signature": "pub fn position(mut self, position: Vec3f) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/camera/position.rs",
-      "line": 152,
-      "name": "ease_type",
-      "signature": "pub fn ease_type(mut self, ease_type: CameraEaseType) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/camera/position.rs",
-      "line": 158,
-      "name": "camera_fade",
-      "signature": "pub fn camera_fade(mut self, camera_fade: CameraFadeInstruction) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/camera/position.rs",
-      "line": 164,
-      "name": "ease_seconds",
-      "signature": "pub fn ease_seconds(mut self, seconds: f32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/camera/position.rs",
-      "line": 170,
-      "name": "rotation_x",
-      "signature": "pub fn rotation_x(mut self, rotation: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/camera/position.rs",
-      "line": 176,
-      "name": "rotation_y",
-      "signature": "pub fn rotation_y(mut self, rotation: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/camera/position.rs",
-      "line": 182,
-      "name": "facing_position",
-      "signature": "pub fn facing_position(mut self, position: Vec3f) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/camera/position.rs",
-      "line": 188,
-      "name": "render_player_effects",
-      "signature": "pub fn render_player_effects(mut self, render: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/camera/position.rs",
-      "line": 194,
-      "name": "player_position_for_audio",
-      "signature": "pub fn player_position_for_audio(mut self, use_player: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/camera/api.rs",
-      "line": 178,
-      "name": "color",
-      "signature": "pub fn color(mut self, color: CameraColor) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/camera/api.rs",
-      "line": 184,
-      "name": "fade_in_seconds",
-      "signature": "pub fn fade_in_seconds(mut self, seconds: f32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/camera/api.rs",
-      "line": 190,
-      "name": "fade_hold_seconds",
-      "signature": "pub fn fade_hold_seconds(mut self, seconds: f32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/camera/api.rs",
-      "line": 196,
-      "name": "fade_out_seconds",
-      "signature": "pub fn fade_out_seconds(mut self, seconds: f32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/camera/api.rs",
-      "line": 281,
-      "name": "position",
-      "signature": "pub fn position(mut self, x: f32, y: f32, z: f32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/camera/api.rs",
-      "line": 287,
-      "name": "ease_type",
-      "signature": "pub fn ease_type(mut self, ease_type: super::ease_type::CameraEaseType) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/camera/api.rs",
-      "line": 293,
-      "name": "camera_fade",
-      "signature": "pub fn camera_fade(mut self, fade: CameraFade) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/camera/api.rs",
-      "line": 299,
-      "name": "ease_seconds",
-      "signature": "pub fn ease_seconds(mut self, seconds: f32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/camera/api.rs",
-      "line": 305,
-      "name": "rotation_x",
-      "signature": "pub fn rotation_x(mut self, rotation: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/camera/api.rs",
-      "line": 311,
-      "name": "rotation_y",
-      "signature": "pub fn rotation_y(mut self, rotation: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/camera/api.rs",
-      "line": 317,
-      "name": "facing_position",
-      "signature": "pub fn facing_position(mut self, x: f32, y: f32, z: f32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/camera/api.rs",
-      "line": 323,
-      "name": "render_player_effects",
-      "signature": "pub fn render_player_effects(mut self, render: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/camera/api.rs",
-      "line": 329,
-      "name": "player_position_for_audio",
-      "signature": "pub fn player_position_for_audio(mut self, use_player: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
@@ -4234,7 +2542,7 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 115,
+      "line": 128,
       "name": "channel",
       "signature": "fn channel(&self) -> &Channel",
       "stubType": "panic_unimplemented",
@@ -4243,7 +2551,7 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 119,
+      "line": 132,
       "name": "fire_channel_read",
       "signature": "fn fire_channel_read(&self, _msg: Message)",
       "stubType": "empty",
@@ -4252,7 +2560,7 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 121,
+      "line": 134,
       "name": "alloc",
       "signature": "fn alloc(&self) -> &ByteBufAllocator",
       "stubType": "panic_unimplemented",
@@ -4261,7 +2569,7 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 125,
+      "line": 138,
       "name": "write_and_flush",
       "signature": "fn write_and_flush(&self, _msg: Message)",
       "stubType": "empty",
@@ -4270,7 +2578,7 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 132,
+      "line": 145,
       "name": "config",
       "signature": "fn config(&self) -> &ChannelConfig",
       "stubType": "panic_unimplemented",
@@ -4279,7 +2587,7 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 145,
+      "line": 158,
       "name": "get_option_u64",
       "signature": "fn get_option_u64(&self, _option: RakChannelOption) -> u64",
       "stubType": "default_return",
@@ -4288,7 +2596,7 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 194,
+      "line": 207,
       "name": "readable_bytes",
       "signature": "fn readable_bytes(&self) -> usize",
       "stubType": "default_return",
@@ -4297,7 +2605,7 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 198,
+      "line": 211,
       "name": "reader_index",
       "signature": "fn reader_index(&self) -> usize",
       "stubType": "default_return",
@@ -4306,7 +2614,7 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 202,
+      "line": 215,
       "name": "set_reader_index",
       "signature": "fn set_reader_index(&self, _index: usize)",
       "stubType": "empty",
@@ -4315,7 +2623,7 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 212,
+      "line": 225,
       "name": "equals",
       "signature": "fn equals(&self, _other: &ByteBuf) -> bool",
       "stubType": "default_return",
@@ -4324,7 +2632,7 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 216,
+      "line": 229,
       "name": "write_byte",
       "signature": "fn write_byte(&mut self, _value: u8)",
       "stubType": "empty",
@@ -4333,7 +2641,7 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 218,
+      "line": 231,
       "name": "write_bytes",
       "signature": "fn write_bytes(&mut self, _src: &ByteBuf, _src_index: usize, _length: usize)",
       "stubType": "empty",
@@ -4342,7 +2650,7 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 220,
+      "line": 233,
       "name": "write_long",
       "signature": "fn write_long(&mut self, _value: u64)",
       "stubType": "empty",
@@ -4351,7 +2659,7 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/local_session.rs",
-      "line": 123,
+      "line": 137,
       "name": "shutdown_gracefully",
       "signature": "fn shutdown_gracefully(&self, _quiet_period_ms: u64, _timeout_ms: u64)",
       "stubType": "empty",
@@ -4360,7 +2668,7 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/local_session.rs",
-      "line": 159,
+      "line": 173,
       "name": "set_option",
       "signature": "fn set_option<T>(&mut self, _option: ChannelOption, _value: T)",
       "stubType": "empty",
@@ -4369,7 +2677,7 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/local_session.rs",
-      "line": 172,
+      "line": 186,
       "name": "downcast_mut",
       "signature": "pub fn downcast_mut<T>(&mut self) -> Option<&mut T>",
       "stubType": "default_return",
@@ -4378,7 +2686,7 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/local_session.rs",
-      "line": 206,
+      "line": 220,
       "name": "update_allocator",
       "signature": "fn update_allocator(&self, _allocator: ByteBufAllocator)",
       "stubType": "empty",
@@ -4387,7 +2695,7 @@
     },
     {
       "file": "crates/geyserite-core/src/network/netty/local_session.rs",
-      "line": 222,
+      "line": 236,
       "name": "initialize_haproxy_support",
       "signature": "fn initialize_haproxy_support(_channel: &mut Channel)",
       "stubType": "empty",
@@ -4395,62 +2703,8 @@
       "severity": "high"
     },
     {
-      "file": "crates/geyserite-core/src/network/remote_server.rs",
-      "line": 100,
-      "name": "with_protocol_version",
-      "signature": "pub fn with_protocol_version(mut self, version: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/network/remote_server.rs",
-      "line": 106,
-      "name": "with_minecraft_version",
-      "signature": "pub fn with_minecraft_version(mut self, version: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/network/remote_server.rs",
-      "line": 112,
-      "name": "with_auth_type",
-      "signature": "pub fn with_auth_type(mut self, auth_type: AuthType) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/network/remote_server.rs",
-      "line": 118,
-      "name": "with_resolve_srv",
-      "signature": "pub fn with_resolve_srv(mut self, resolve: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/network/bedrock_listener.rs",
-      "line": 77,
-      "name": "with_broadcast_port",
-      "signature": "pub fn with_broadcast_port(mut self, broadcast_port: u16) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
       "file": "crates/geyserite-core/src/geyser_impl.rs",
-      "line": 104,
-      "name": "enable_integrated_pack",
-      "signature": "pub fn enable_integrated_pack(&self) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "true",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/geyser_impl.rs",
-      "line": 176,
+      "line": 201,
       "name": "is_debug",
       "signature": "fn is_debug(&self) -> bool",
       "stubType": "default_return",
@@ -4459,7 +2713,7 @@
     },
     {
       "file": "crates/geyserite-core/src/geyser_impl.rs",
-      "line": 190,
+      "line": 215,
       "name": "is_console",
       "signature": "fn is_console(&self) -> bool",
       "stubType": "default_return",
@@ -4468,7 +2722,7 @@
     },
     {
       "file": "crates/geyserite-core/src/geyser_impl.rs",
-      "line": 198,
+      "line": 223,
       "name": "player_uuid",
       "signature": "fn player_uuid(&self) -> Option<uuid::Uuid>",
       "stubType": "default_return",
@@ -4477,7 +2731,7 @@
     },
     {
       "file": "crates/geyserite-core/src/geyser_impl.rs",
-      "line": 202,
+      "line": 227,
       "name": "has_permission",
       "signature": "fn has_permission(&self, _permission: &str) -> bool",
       "stubType": "default_return",
@@ -4486,7 +2740,7 @@
     },
     {
       "file": "crates/geyserite-core/src/geyser_impl.rs",
-      "line": 208,
+      "line": 233,
       "name": "connection",
       "signature": "fn connection(&self) -> Option<std::sync::Arc<crate::session::GeyserSession>>",
       "stubType": "default_return",
@@ -4494,53 +2748,8 @@
       "severity": "high"
     },
     {
-      "file": "crates/geyserite-core/src/pack/manifest.rs",
-      "line": 216,
-      "name": "with_module",
-      "signature": "pub fn with_module(mut self, module: ManifestModule) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/pack/manifest.rs",
-      "line": 222,
-      "name": "with_dependency",
-      "signature": "pub fn with_dependency(mut self, dependency: ManifestDependency) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/pack/manifest.rs",
-      "line": 228,
-      "name": "with_subpack",
-      "signature": "pub fn with_subpack(mut self, subpack: ManifestSubpack) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/pack/manifest.rs",
-      "line": 234,
-      "name": "with_setting",
-      "signature": "pub fn with_setting(mut self, setting: ManifestSetting) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
       "file": "crates/geyserite-core/src/pack/option/geyser_url_fallback_option.rs",
       "line": 21,
-      "name": "validate",
-      "signature": "pub fn validate(&self) -> Result<(), String>",
-      "stubType": "default_return",
-      "returnExpr": "Ok(())",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/pack/option/geyser_priority_option.rs",
-      "line": 24,
       "name": "validate",
       "signature": "pub fn validate(&self) -> Result<(), String>",
       "stubType": "default_return",
@@ -4557,51 +2766,6 @@
       "severity": "low"
     },
     {
-      "file": "crates/geyserite-core/src/pack/geyser_resource_pack.rs",
-      "line": 59,
-      "name": "with_content_key",
-      "signature": "pub fn with_content_key(mut self, content_key: String) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/pack/geyser_resource_pack.rs",
-      "line": 65,
-      "name": "with_codec",
-      "signature": "pub fn with_codec(mut self, codec: Arc<dyn PackCodec>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/pack/geyser_resource_pack.rs",
-      "line": 71,
-      "name": "with_manifest",
-      "signature": "pub fn with_manifest(mut self, manifest: GeyserResourcePackManifest) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/pack/geyser_resource_pack.rs",
-      "line": 138,
-      "name": "content_key",
-      "signature": "pub fn content_key(mut self, content_key: String) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/pack/resource_pack.rs",
-      "line": 118,
-      "name": "with_content_key",
-      "signature": "pub fn with_content_key(mut self, content_key: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
       "file": "crates/geyserite-core/src/translator/protocol/bedrock/command_request.rs",
       "line": 124,
       "name": "is_console",
@@ -4609,33 +2773,6 @@
       "stubType": "default_return",
       "returnExpr": "false",
       "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/item/custom_item_translator.rs",
-      "line": 245,
-      "name": "with_unbreakable",
-      "signature": "pub fn with_unbreakable(mut self, state: TriState) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/item/custom_item_translator.rs",
-      "line": 251,
-      "name": "with_damage_predicate",
-      "signature": "pub fn with_damage_predicate(mut self, damage: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/item/custom_item_translator.rs",
-      "line": 257,
-      "name": "with_custom_model_data",
-      "signature": "pub fn with_custom_model_data(mut self, cmd: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
     },
     {
       "file": "crates/geyserite-core/src/translator/inventory/base.rs",
@@ -4719,33 +2856,6 @@
       "severity": "low"
     },
     {
-      "file": "crates/geyserite-core/src/translator/level/block/entity/annotation.rs",
-      "line": 209,
-      "name": "with_block_state",
-      "signature": "pub fn with_block_state(mut self) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/level/block/entity/annotation.rs",
-      "line": 215,
-      "name": "bedrock_only",
-      "signature": "pub fn bedrock_only(mut self) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/collision/block_collision.rs",
-      "line": 271,
-      "name": "with_params",
-      "signature": "pub fn with_params(mut self, uses_params: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
       "file": "crates/geyserite-core/src/item/types.rs",
       "line": 82,
       "name": "ignore_damage",
@@ -4753,33 +2863,6 @@
       "stubType": "default_return",
       "returnExpr": "false",
       "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/types.rs",
-      "line": 121,
-      "name": "attack_damage",
-      "signature": "pub fn attack_damage(mut self, damage: f64) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/types.rs",
-      "line": 128,
-      "name": "max_stack_size",
-      "signature": "pub fn max_stack_size(mut self, size: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/types.rs",
-      "line": 134,
-      "name": "max_damage",
-      "signature": "pub fn max_damage(mut self, damage: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
     },
     {
       "file": "crates/geyserite-core/src/item/types.rs",
@@ -4818,35 +2901,8 @@
       "severity": "low"
     },
     {
-      "file": "crates/geyserite-core/src/item/types.rs",
-      "line": 367,
-      "name": "with_blocks",
-      "signature": "pub fn with_blocks(mut self, blocks: impl IntoIterator<Item = impl Into<String>>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_custom_item_options.rs",
-      "line": 91,
-      "name": "custom_model_data",
-      "signature": "pub fn custom_model_data(&mut self, custom_model_data: i32) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_custom_item_options.rs",
-      "line": 97,
-      "name": "damage_predicate",
-      "signature": "pub fn damage_predicate(&mut self, damage_predicate: i32) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
       "file": "crates/geyserite-core/src/item/potion_item.rs",
-      "line": 109,
+      "line": 108,
       "name": "ignore_damage",
       "signature": "pub fn ignore_damage(&self) -> bool",
       "stubType": "default_return",
@@ -4855,7 +2911,7 @@
     },
     {
       "file": "crates/geyserite-core/src/item/potion_item.rs",
-      "line": 151,
+      "line": 150,
       "name": "get_potion_contents",
       "signature": "pub fn get_potion_contents(&self) -> Option<&PotionContents>",
       "stubType": "default_return",
@@ -4864,7 +2920,7 @@
     },
     {
       "file": "crates/geyserite-core/src/item/potion_item.rs",
-      "line": 160,
+      "line": 159,
       "name": "potion_id",
       "signature": "pub fn potion_id(&self) -> i32",
       "stubType": "default_return",
@@ -4873,7 +2929,7 @@
     },
     {
       "file": "crates/geyserite-core/src/item/potion_item.rs",
-      "line": 169,
+      "line": 168,
       "name": "get_custom_item",
       "signature": "pub fn get_custom_item(         _components: Option<&DataComponents>,         _mapping: &ItemMapping",
       "stubType": "default_return",
@@ -4882,7 +2938,7 @@
     },
     {
       "file": "crates/geyserite-core/src/item/potion_item.rs",
-      "line": 197,
+      "line": 196,
       "name": "damage",
       "signature": "pub fn damage(&self) -> i32",
       "stubType": "default_return",
@@ -4891,7 +2947,7 @@
     },
     {
       "file": "crates/geyserite-core/src/item/potion_item.rs",
-      "line": 210,
+      "line": 209,
       "name": "definition",
       "signature": "pub fn definition(self, _definition: ItemDefinition) -> Self",
       "stubType": "default_return",
@@ -4900,7 +2956,7 @@
     },
     {
       "file": "crates/geyserite-core/src/item/potion_item.rs",
-      "line": 214,
+      "line": 213,
       "name": "damage",
       "signature": "pub fn damage(self, _damage: i32) -> Self",
       "stubType": "default_return",
@@ -4909,108 +2965,9 @@
     },
     {
       "file": "crates/geyserite-core/src/item/potion_item.rs",
-      "line": 218,
+      "line": 217,
       "name": "count",
       "signature": "pub fn count(self, _count: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_custom_item_data.rs",
-      "line": 145,
-      "name": "name",
-      "signature": "pub fn name(&mut self, name: String) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_custom_item_data.rs",
-      "line": 151,
-      "name": "custom_item_options",
-      "signature": "pub fn custom_item_options(&mut self, custom_item_options: Box<dyn CustomItemOptions>) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_custom_item_data.rs",
-      "line": 157,
-      "name": "display_name",
-      "signature": "pub fn display_name(&mut self, display_name: String) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_custom_item_data.rs",
-      "line": 163,
-      "name": "icon",
-      "signature": "pub fn icon(&mut self, icon: String) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_custom_item_data.rs",
-      "line": 169,
-      "name": "allow_offhand",
-      "signature": "pub fn allow_offhand(&mut self, allow_offhand: bool) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_custom_item_data.rs",
-      "line": 175,
-      "name": "display_handheld",
-      "signature": "pub fn display_handheld(&mut self, display_handheld: bool) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_custom_item_data.rs",
-      "line": 181,
-      "name": "creative_category",
-      "signature": "pub fn creative_category(&mut self, creative_category: i32) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_custom_item_data.rs",
-      "line": 187,
-      "name": "creative_group",
-      "signature": "pub fn creative_group(&mut self, creative_group: Option<String>) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_custom_item_data.rs",
-      "line": 193,
-      "name": "texture_size",
-      "signature": "pub fn texture_size(&mut self, texture_size: i32) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_custom_item_data.rs",
-      "line": 199,
-      "name": "render_offsets",
-      "signature": "pub fn render_offsets(&mut self, render_offsets: Option<CustomRenderOffsets>) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_custom_item_data.rs",
-      "line": 205,
-      "name": "tags",
-      "signature": "pub fn tags(&mut self, tags: Option<HashSet<String>>) -> &mut Self",
       "stubType": "default_return",
       "returnExpr": "self",
       "severity": "low"
@@ -5023,15 +2980,6 @@
       "stubType": "default_return",
       "returnExpr": "true",
       "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/r#type/compass_item.rs",
-      "line": 79,
-      "name": "is_lodestone_compass",
-      "signature": "fn is_lodestone_compass(components: Option<&DataComponents>) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "false",
-      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/item/r#type/goat_horn_item.rs",
@@ -5053,252 +3001,9 @@
     },
     {
       "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
-      "line": 216,
-      "name": "name",
-      "signature": "pub fn name(&mut self, name: String) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
       "line": 222,
       "name": "custom_item_options",
       "signature": "pub fn custom_item_options(&mut self, _custom_item_options: Box<dyn CustomItemOptions>) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
-      "line": 228,
-      "name": "allow_offhand",
-      "signature": "pub fn allow_offhand(&mut self, allow_offhand: bool) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
-      "line": 234,
-      "name": "display_handheld",
-      "signature": "pub fn display_handheld(&mut self, display_handheld: bool) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
-      "line": 240,
-      "name": "display_name",
-      "signature": "pub fn display_name(&mut self, display_name: String) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
-      "line": 246,
-      "name": "icon",
-      "signature": "pub fn icon(&mut self, icon: String) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
-      "line": 252,
-      "name": "texture_size",
-      "signature": "pub fn texture_size(&mut self, texture_size: i32) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
-      "line": 258,
-      "name": "render_offsets",
-      "signature": "pub fn render_offsets(&mut self, render_offsets: Option<CustomRenderOffsets>) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
-      "line": 264,
-      "name": "tags",
-      "signature": "pub fn tags(&mut self, tags: Option<HashSet<String>>) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
-      "line": 270,
-      "name": "identifier",
-      "signature": "pub fn identifier(&mut self, identifier: String) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
-      "line": 276,
-      "name": "java_id",
-      "signature": "pub fn java_id(&mut self, java_id: i32) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
-      "line": 282,
-      "name": "stack_size",
-      "signature": "pub fn stack_size(&mut self, stack_size: i32) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
-      "line": 288,
-      "name": "max_damage",
-      "signature": "pub fn max_damage(&mut self, max_damage: i32) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
-      "line": 294,
-      "name": "attack_damage",
-      "signature": "pub fn attack_damage(&mut self, attack_damage: i32) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
-      "line": 300,
-      "name": "tool_type",
-      "signature": "pub fn tool_type(&mut self, tool_type: Option<String>) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
-      "line": 306,
-      "name": "tool_tier",
-      "signature": "pub fn tool_tier(&mut self, tool_tier: Option<String>) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
-      "line": 312,
-      "name": "armor_type",
-      "signature": "pub fn armor_type(&mut self, armor_type: Option<String>) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
-      "line": 318,
-      "name": "protection_value",
-      "signature": "pub fn protection_value(&mut self, protection_value: i32) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
-      "line": 324,
-      "name": "translation_string",
-      "signature": "pub fn translation_string(&mut self, translation_string: Option<String>) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
-      "line": 330,
-      "name": "repair_materials",
-      "signature": "pub fn repair_materials(&mut self, repair_materials: Option<HashSet<String>>) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
-      "line": 336,
-      "name": "creative_category",
-      "signature": "pub fn creative_category(&mut self, creative_category: i32) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
-      "line": 342,
-      "name": "creative_group",
-      "signature": "pub fn creative_group(&mut self, creative_group: Option<String>) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
-      "line": 348,
-      "name": "hat",
-      "signature": "pub fn hat(&mut self, is_hat: bool) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
-      "line": 354,
-      "name": "foil",
-      "signature": "pub fn foil(&mut self, is_foil: bool) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
-      "line": 360,
-      "name": "edible",
-      "signature": "pub fn edible(&mut self, is_edible: bool) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
-      "line": 366,
-      "name": "can_always_eat",
-      "signature": "pub fn can_always_eat(&mut self, can_always_eat: bool) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
-      "line": 372,
-      "name": "chargeable",
-      "signature": "pub fn chargeable(&mut self, is_chargeable: bool) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs",
-      "line": 378,
-      "name": "block",
-      "signature": "pub fn block(&mut self, block: Option<String>) -> &mut Self",
       "stubType": "default_return",
       "returnExpr": "self",
       "severity": "low"
@@ -5329,357 +3034,6 @@
       "stubType": "default_return",
       "returnExpr": "false",
       "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/custom/non_vanilla.rs",
-      "line": 138,
-      "name": "identifier",
-      "signature": "pub fn identifier(mut self, identifier: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/custom/non_vanilla.rs",
-      "line": 144,
-      "name": "java_id",
-      "signature": "pub fn java_id(mut self, java_id: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/custom/non_vanilla.rs",
-      "line": 150,
-      "name": "stack_size",
-      "signature": "pub fn stack_size(mut self, size: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/custom/non_vanilla.rs",
-      "line": 156,
-      "name": "max_damage",
-      "signature": "pub fn max_damage(mut self, damage: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/custom/non_vanilla.rs",
-      "line": 162,
-      "name": "attack_damage",
-      "signature": "pub fn attack_damage(mut self, damage: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/custom/non_vanilla.rs",
-      "line": 168,
-      "name": "tool_type",
-      "signature": "pub fn tool_type(mut self, tool_type: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/custom/non_vanilla.rs",
-      "line": 174,
-      "name": "armor_type",
-      "signature": "pub fn armor_type(mut self, armor_type: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/custom/non_vanilla.rs",
-      "line": 180,
-      "name": "protection_value",
-      "signature": "pub fn protection_value(mut self, value: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/custom/non_vanilla.rs",
-      "line": 186,
-      "name": "hat",
-      "signature": "pub fn hat(mut self, is_hat: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/custom/non_vanilla.rs",
-      "line": 192,
-      "name": "foil",
-      "signature": "pub fn foil(mut self, is_foil: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/custom/non_vanilla.rs",
-      "line": 198,
-      "name": "edible",
-      "signature": "pub fn edible(mut self, is_edible: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/custom/non_vanilla.rs",
-      "line": 204,
-      "name": "can_always_eat",
-      "signature": "pub fn can_always_eat(mut self, can_always_eat: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/custom/non_vanilla.rs",
-      "line": 210,
-      "name": "chargeable",
-      "signature": "pub fn chargeable(mut self, is_chargeable: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/custom/non_vanilla.rs",
-      "line": 216,
-      "name": "block",
-      "signature": "pub fn block(mut self, block: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/custom/mod.rs",
-      "line": 55,
-      "name": "unbreakable",
-      "signature": "pub fn unbreakable(mut self, value: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/custom/mod.rs",
-      "line": 61,
-      "name": "custom_model_data",
-      "signature": "pub fn custom_model_data(mut self, value: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/custom/mod.rs",
-      "line": 67,
-      "name": "damage_predicate",
-      "signature": "pub fn damage_predicate(mut self, value: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/custom/mod.rs",
-      "line": 196,
-      "name": "custom_item_options",
-      "signature": "pub fn custom_item_options(mut self, options: CustomItemOptions) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/custom/mod.rs",
-      "line": 202,
-      "name": "display_name",
-      "signature": "pub fn display_name(mut self, name: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/custom/mod.rs",
-      "line": 208,
-      "name": "icon",
-      "signature": "pub fn icon(mut self, icon: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/custom/mod.rs",
-      "line": 214,
-      "name": "allow_offhand",
-      "signature": "pub fn allow_offhand(mut self, value: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/custom/mod.rs",
-      "line": 220,
-      "name": "display_handheld",
-      "signature": "pub fn display_handheld(mut self, value: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/custom/mod.rs",
-      "line": 226,
-      "name": "creative_category",
-      "signature": "pub fn creative_category(mut self, category: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/custom/mod.rs",
-      "line": 232,
-      "name": "creative_group",
-      "signature": "pub fn creative_group(mut self, group: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/custom/mod.rs",
-      "line": 238,
-      "name": "texture_size",
-      "signature": "pub fn texture_size(mut self, size: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/custom/mod.rs",
-      "line": 244,
-      "name": "render_offsets",
-      "signature": "pub fn render_offsets(mut self, offsets: CustomRenderOffsets) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/custom/mod.rs",
-      "line": 250,
-      "name": "tags",
-      "signature": "pub fn tags(mut self, tags: HashSet<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/builder.rs",
-      "line": 53,
-      "name": "set_custom_name",
-      "signature": "pub fn set_custom_name(&mut self, name: impl Into<String>) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/builder.rs",
-      "line": 77,
-      "name": "set_damage",
-      "signature": "pub fn set_damage(&mut self, damage: i32) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/builder.rs",
-      "line": 85,
-      "name": "add_enchantment_glint",
-      "signature": "pub fn add_enchantment_glint(&mut self) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/builder.rs",
-      "line": 91,
-      "name": "put_byte",
-      "signature": "pub fn put_byte(&mut self, name: impl Into<String>, value: i8) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/builder.rs",
-      "line": 97,
-      "name": "put_byte_int",
-      "signature": "pub fn put_byte_int(&mut self, name: impl Into<String>, value: i32) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/builder.rs",
-      "line": 103,
-      "name": "put_short",
-      "signature": "pub fn put_short(&mut self, name: impl Into<String>, value: i16) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/builder.rs",
-      "line": 109,
-      "name": "put_int",
-      "signature": "pub fn put_int(&mut self, name: impl Into<String>, value: i32) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/builder.rs",
-      "line": 115,
-      "name": "put_long",
-      "signature": "pub fn put_long(&mut self, name: impl Into<String>, value: i64) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/builder.rs",
-      "line": 121,
-      "name": "put_string",
-      "signature": "pub fn put_string(&mut self, name: impl Into<String>, value: impl Into<String>) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/builder.rs",
-      "line": 127,
-      "name": "put_list",
-      "signature": "pub fn put_list(&mut self, name: impl Into<String>, value: Vec<NbtBuilderValue>) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/builder.rs",
-      "line": 133,
-      "name": "put_compound",
-      "signature": "pub fn put_compound(&mut self, name: impl Into<String>, value: HashMap<String, NbtBuilderValue>) -> ",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/inventory/holder/block.rs",
-      "line": 146,
-      "name": "with_block_class",
-      "signature": "pub fn with_block_class(mut self, class_name: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
     },
     {
       "file": "crates/geyserite-core/src/inventory/inventory.rs",
@@ -5727,267 +3081,6 @@
       "severity": "medium"
     },
     {
-      "file": "crates/geyserite-core/src/registry/type/geyser_mapping_item.rs",
-      "line": 59,
-      "name": "with_first_block_runtime_id",
-      "signature": "pub fn with_first_block_runtime_id(mut self, id: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/type/geyser_mapping_item.rs",
-      "line": 65,
-      "name": "with_last_block_runtime_id",
-      "signature": "pub fn with_last_block_runtime_id(mut self, id: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/type/geyser_mapping_item.rs",
-      "line": 71,
-      "name": "with_tool_type",
-      "signature": "pub fn with_tool_type(mut self, tool_type: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/type/geyser_mapping_item.rs",
-      "line": 77,
-      "name": "with_armor_type",
-      "signature": "pub fn with_armor_type(mut self, armor_type: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/type/geyser_mapping_item.rs",
-      "line": 83,
-      "name": "with_protection_value",
-      "signature": "pub fn with_protection_value(mut self, value: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/type/geyser_mapping_item.rs",
-      "line": 89,
-      "name": "with_edible",
-      "signature": "pub fn with_edible(mut self, edible: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/type/geyser_mapping_item.rs",
-      "line": 95,
-      "name": "with_entity_placer",
-      "signature": "pub fn with_entity_placer(mut self, entity_placer: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/type/block_mappings.rs",
-      "line": 32,
-      "name": "with_state",
-      "signature": "pub fn with_state(mut self, key: impl Into<String>, value: BlockStateValue) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/type/item_mapping.rs",
-      "line": 268,
-      "name": "bedrock_identifier",
-      "signature": "pub fn bedrock_identifier(mut self, identifier: String) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/type/item_mapping.rs",
-      "line": 273,
-      "name": "bedrock_definition",
-      "signature": "pub fn bedrock_definition(mut self, definition: BedrockItemDefinition) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/type/item_mapping.rs",
-      "line": 278,
-      "name": "bedrock_data",
-      "signature": "pub fn bedrock_data(mut self, data: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/type/item_mapping.rs",
-      "line": 283,
-      "name": "bedrock_block_definition",
-      "signature": "pub fn bedrock_block_definition(mut self, definition: BedrockBlockDefinition) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/type/item_mapping.rs",
-      "line": 288,
-      "name": "tool_type",
-      "signature": "pub fn tool_type(mut self, tool_type: String) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/type/item_mapping.rs",
-      "line": 293,
-      "name": "translation_string",
-      "signature": "pub fn translation_string(mut self, translation: String) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/type/item_mapping.rs",
-      "line": 298,
-      "name": "custom_item_options",
-      "signature": "pub fn custom_item_options(         mut self,         options: Vec<(CustomItemOptions, BedrockItemDe",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/type/item_mapping.rs",
-      "line": 306,
-      "name": "java_item",
-      "signature": "pub fn java_item(mut self, item: JavaItemRef) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
-      "line": 409,
-      "name": "items",
-      "signature": "pub fn items(mut self, items: Vec<Arc<ItemMapping>>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
-      "line": 414,
-      "name": "lodestone_compass",
-      "signature": "pub fn lodestone_compass(mut self, compass: Arc<ItemMapping>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
-      "line": 419,
-      "name": "light_blocks",
-      "signature": "pub fn light_blocks(mut self, blocks: HashMap<i32, Arc<ItemMapping>>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
-      "line": 424,
-      "name": "item_definitions",
-      "signature": "pub fn item_definitions(mut self, definitions: HashMap<i32, ItemDefinition>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
-      "line": 429,
-      "name": "stored_items",
-      "signature": "pub fn stored_items(mut self, stored_items: StoredItemMappings) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
-      "line": 434,
-      "name": "java_only_items",
-      "signature": "pub fn java_only_items(mut self, items: HashSet<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
-      "line": 439,
-      "name": "creative_item_groups",
-      "signature": "pub fn creative_item_groups(mut self, groups: Vec<CreativeItemGroup>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
-      "line": 444,
-      "name": "creative_items",
-      "signature": "pub fn creative_items(mut self, items: Vec<CreativeItemData>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
-      "line": 449,
-      "name": "buckets",
-      "signature": "pub fn buckets(mut self, buckets: Vec<ItemDefinition>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
-      "line": 454,
-      "name": "boats",
-      "signature": "pub fn boats(mut self, boats: Vec<ItemDefinition>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
-      "line": 459,
-      "name": "custom_id_mappings",
-      "signature": "pub fn custom_id_mappings(mut self, mappings: HashMap<i32, String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
-      "line": 464,
-      "name": "custom_block_item_definitions",
-      "signature": "pub fn custom_block_item_definitions(mut self, definitions: HashMap<String, ItemDefinition>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/type/item_mappings.rs",
-      "line": 469,
-      "name": "zero_block_definition_runtime_id",
-      "signature": "pub fn zero_block_definition_runtime_id(mut self, ids: Vec<i32>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
       "file": "crates/geyserite-core/src/registry/registries.rs",
       "line": 181,
       "name": "is_bundle_item",
@@ -6015,96 +3108,6 @@
       "severity": "high"
     },
     {
-      "file": "crates/geyserite-core/src/registry/mappings/custom_block_mapping.rs",
-      "line": 91,
-      "name": "with_override_item",
-      "signature": "pub fn with_override_item(mut self, override_item: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/mappings/custom_block_mapping.rs",
-      "line": 97,
-      "name": "with_state",
-      "signature": "pub fn with_state(         mut self,         state_string: impl Into<String>,         mapping: Custo",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs",
-      "line": 727,
-      "name": "split_state_string",
-      "signature": "fn split_state_string(&self, state: &str) -> Vec<String>",
-      "stubType": "default_return",
-      "returnExpr": "Vec::new()",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/types.rs",
-      "line": 111,
-      "name": "name",
-      "signature": "pub fn name(mut self, name: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/types.rs",
-      "line": 117,
-      "name": "description",
-      "signature": "pub fn description(mut self, description: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/types.rs",
-      "line": 123,
-      "name": "permission",
-      "signature": "pub fn permission(mut self, permission: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/types.rs",
-      "line": 136,
-      "name": "alias",
-      "signature": "pub fn alias(mut self, alias: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/types.rs",
-      "line": 142,
-      "name": "aliases",
-      "signature": "pub fn aliases(mut self, aliases: Vec<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/types.rs",
-      "line": 148,
-      "name": "player_only",
-      "signature": "pub fn player_only(mut self, player_only: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/types.rs",
-      "line": 154,
-      "name": "bedrock_only",
-      "signature": "pub fn bedrock_only(mut self, bedrock_only: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
       "file": "crates/geyserite-core/src/command/geyser_command.rs",
       "line": 41,
       "name": "is_player_only",
@@ -6121,33 +3124,6 @@
       "stubType": "default_return",
       "returnExpr": "false",
       "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/geyser_command.rs",
-      "line": 88,
-      "name": "player_only",
-      "signature": "pub fn player_only(mut self) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/geyser_command.rs",
-      "line": 93,
-      "name": "bedrock_only",
-      "signature": "pub fn bedrock_only(mut self) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/geyser_command.rs",
-      "line": 99,
-      "name": "with_aliases",
-      "signature": "pub fn with_aliases(mut self, aliases: Vec<&'static str>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
     },
     {
       "file": "crates/geyserite-core/src/command/source.rs",
@@ -6286,7 +3262,7 @@
     },
     {
       "file": "crates/geyserite-core/src/command/defaults/quick_actions.rs",
-      "line": 44,
+      "line": 49,
       "name": "is_bedrock_only",
       "signature": "fn is_bedrock_only(&self) -> bool",
       "stubType": "default_return",
@@ -6295,7 +3271,7 @@
     },
     {
       "file": "crates/geyserite-core/src/command/defaults/quick_actions.rs",
-      "line": 48,
+      "line": 53,
       "name": "is_player_only",
       "signature": "fn is_player_only(&self) -> bool",
       "stubType": "default_return",
@@ -6339,51 +3315,6 @@
       "severity": "low"
     },
     {
-      "file": "crates/geyserite-core/src/command/api.rs",
-      "line": 141,
-      "name": "with_description",
-      "signature": "pub fn with_description(mut self, desc: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/api.rs",
-      "line": 147,
-      "name": "with_permission",
-      "signature": "pub fn with_permission(mut self, perm: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/api.rs",
-      "line": 153,
-      "name": "with_aliases",
-      "signature": "pub fn with_aliases(mut self, aliases: Vec<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/api.rs",
-      "line": 159,
-      "name": "player_only",
-      "signature": "pub fn player_only(mut self, value: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/command/api.rs",
-      "line": 165,
-      "name": "bedrock_only",
-      "signature": "pub fn bedrock_only(mut self, value: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
       "file": "crates/geyserite-core/src/text/legacy_hover.rs",
       "line": 81,
       "name": "serialize_show_item",
@@ -6399,24 +3330,6 @@
       "signature": "pub fn serialize_show_entity(&self, _input: &ShowEntity) -> String",
       "stubType": "default_return",
       "returnExpr": "String::new()",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/text/chat_decoration.rs",
-      "line": 62,
-      "name": "color",
-      "signature": "pub fn color(mut self, color: TextColor) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/text/chat_decoration.rs",
-      "line": 325,
-      "name": "get_compound_from_map",
-      "signature": "fn get_compound_from_map<'a>(map: &'a HashMap<String, NbtValue>, key: &str) -> Option<&'a HashMap<St",
-      "stubType": "default_return",
-      "returnExpr": "None",
       "severity": "high"
     },
     {
@@ -6447,409 +3360,13 @@
       "severity": "medium"
     },
     {
-      "file": "crates/geyserite-core/src/level/block/types.rs",
-      "line": 148,
-      "name": "requires_special_handling",
-      "signature": "pub fn requires_special_handling(mut self) -> Self",
+      "file": "crates/geyserite-core/src/level/block/chest_block.rs",
+      "line": 93,
+      "name": "get_chest_type",
+      "signature": "pub fn get_chest_type(&self) -> Option<ChestType>",
       "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/types.rs",
-      "line": 154,
-      "name": "is_air",
-      "signature": "pub fn is_air(mut self) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/types.rs",
-      "line": 160,
-      "name": "has_block_entity",
-      "signature": "pub fn has_block_entity(mut self) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/types.rs",
-      "line": 166,
-      "name": "requires_correct_tool_for_drops",
-      "signature": "pub fn requires_correct_tool_for_drops(mut self) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/types.rs",
-      "line": 172,
-      "name": "destroy_time",
-      "signature": "pub fn destroy_time(mut self, time: f32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/types.rs",
-      "line": 178,
-      "name": "push_reaction",
-      "signature": "pub fn push_reaction(mut self, reaction: PistonBehavior) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/types.rs",
-      "line": 184,
-      "name": "push_reaction_by_name",
-      "signature": "pub fn push_reaction_by_name(mut self, name: &str) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/types.rs",
-      "line": 190,
-      "name": "set_block_entity",
-      "signature": "pub fn set_block_entity(mut self, entity_type: BlockEntityType) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/types.rs",
-      "line": 197,
-      "name": "java_id",
-      "signature": "pub fn java_id(mut self, id: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/types.rs",
-      "line": 203,
-      "name": "boolean_state",
-      "signature": "pub fn boolean_state(mut self, property: &str) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/types.rs",
-      "line": 209,
-      "name": "int_state",
-      "signature": "pub fn int_state(mut self, property: &str, min: i32, max: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/types.rs",
-      "line": 215,
-      "name": "enum_state",
-      "signature": "pub fn enum_state(mut self, property: &str, values: &[&str]) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/geyser_non_vanilla_custom_block_data.rs",
-      "line": 97,
-      "name": "namespace",
-      "signature": "pub fn namespace(mut self, namespace: String) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/geyser_non_vanilla_custom_block_data.rs",
-      "line": 106,
-      "name": "name",
-      "signature": "pub fn name(mut self, name: String) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/geyser_non_vanilla_custom_block_data.rs",
-      "line": 115,
-      "name": "included_in_creative_inventory",
-      "signature": "pub fn included_in_creative_inventory(mut self, included: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/geyser_non_vanilla_custom_block_data.rs",
-      "line": 124,
-      "name": "creative_category",
-      "signature": "pub fn creative_category(mut self, category: Option<CreativeCategory>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/geyser_non_vanilla_custom_block_data.rs",
-      "line": 133,
-      "name": "creative_group",
-      "signature": "pub fn creative_group(mut self, group: Option<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/geyser_non_vanilla_custom_block_data.rs",
-      "line": 142,
-      "name": "components",
-      "signature": "pub fn components(mut self, components: crate::level::block::GeyserCustomBlockComponents) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/geyser_non_vanilla_custom_block_data.rs",
-      "line": 151,
-      "name": "boolean_property",
-      "signature": "pub fn boolean_property(mut self, property_name: String) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/geyser_non_vanilla_custom_block_data.rs",
-      "line": 161,
-      "name": "int_property",
-      "signature": "pub fn int_property(mut self, property_name: String, values: Vec<i32>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/geyser_non_vanilla_custom_block_data.rs",
-      "line": 171,
-      "name": "string_property",
-      "signature": "pub fn string_property(mut self, property_name: String, values: Vec<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/geyser_non_vanilla_custom_block_data.rs",
-      "line": 180,
-      "name": "permutations",
-      "signature": "pub fn permutations(mut self, permutations: Vec<CustomBlockPermutation>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/geyser_custom_block_data.rs",
-      "line": 126,
-      "name": "name",
-      "signature": "pub fn name(mut self, name: String) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/geyser_custom_block_data.rs",
-      "line": 131,
-      "name": "included_in_creative_inventory",
-      "signature": "pub fn included_in_creative_inventory(mut self, included: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/geyser_custom_block_data.rs",
-      "line": 136,
-      "name": "creative_category",
-      "signature": "pub fn creative_category(mut self, category: Option<CreativeCategory>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/geyser_custom_block_data.rs",
-      "line": 141,
-      "name": "creative_group",
-      "signature": "pub fn creative_group(mut self, group: Option<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/geyser_custom_block_data.rs",
-      "line": 146,
-      "name": "components",
-      "signature": "pub fn components(mut self, components: GeyserCustomBlockComponents) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/geyser_custom_block_data.rs",
-      "line": 184,
-      "name": "permutations",
-      "signature": "pub fn permutations(mut self, permutations: Vec<CustomBlockPermutation>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/geyser_custom_block_state.rs",
-      "line": 54,
-      "name": "boolean_property",
-      "signature": "pub fn boolean_property(mut self, property_name: String, value: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/geyser_custom_block_state.rs",
-      "line": 60,
-      "name": "int_property",
-      "signature": "pub fn int_property(mut self, property_name: String, value: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/geyser_custom_block_state.rs",
-      "line": 66,
-      "name": "string_property",
-      "signature": "pub fn string_property(mut self, property_name: String, value: String) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/custom_block_components.rs",
-      "line": 138,
-      "name": "display_name",
-      "signature": "pub fn display_name(mut self, display_name: String) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/custom_block_components.rs",
-      "line": 144,
-      "name": "geometry",
-      "signature": "pub fn geometry(mut self, geometry: GeometryComponent) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/custom_block_components.rs",
-      "line": 150,
-      "name": "material_instance",
-      "signature": "pub fn material_instance(mut self, name: String, material_instance: MaterialInstance) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/custom_block_components.rs",
-      "line": 156,
-      "name": "placement_filter",
-      "signature": "pub fn placement_filter(mut self, placement_filter: Vec<PlacementConditions>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/custom_block_components.rs",
-      "line": 208,
-      "name": "unit_cube",
-      "signature": "pub fn unit_cube(mut self, unit_cube: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/custom_block_components.rs",
-      "line": 214,
-      "name": "place_air",
-      "signature": "pub fn place_air(mut self, place_air: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/custom_block_components.rs",
-      "line": 220,
-      "name": "tags",
-      "signature": "pub fn tags(mut self, tags: HashSet<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/custom_block_components.rs",
-      "line": 230,
-      "name": "selection_box_unchecked",
-      "signature": "pub fn selection_box_unchecked(mut self, selection_box: BoxComponent) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/custom_block_components.rs",
-      "line": 236,
-      "name": "collision_box_unchecked",
-      "signature": "pub fn collision_box_unchecked(mut self, collision_box: BoxComponent) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/custom_block_components.rs",
-      "line": 242,
-      "name": "destructible_by_mining_unchecked",
-      "signature": "pub fn destructible_by_mining_unchecked(mut self, destructible_by_mining: f32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/custom_block_components.rs",
-      "line": 248,
-      "name": "friction_unchecked",
-      "signature": "pub fn friction_unchecked(mut self, friction: f32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/custom_block_components.rs",
-      "line": 254,
-      "name": "light_emission_unchecked",
-      "signature": "pub fn light_emission_unchecked(mut self, light_emission: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/custom_block_components.rs",
-      "line": 260,
-      "name": "light_dampening_unchecked",
-      "signature": "pub fn light_dampening_unchecked(mut self, light_dampening: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/custom_block_components.rs",
-      "line": 266,
-      "name": "transformation_unchecked",
-      "signature": "pub fn transformation_unchecked(mut self, transformation: TransformationComponent) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
+      "returnExpr": "None",
+      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/level/block/geyser_java_block_state.rs",
@@ -6871,90 +3388,9 @@
     },
     {
       "file": "crates/geyserite-core/src/level/block/geyser_java_block_state.rs",
-      "line": 101,
-      "name": "identifier",
-      "signature": "pub fn identifier(&mut self, identifier: String) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/geyser_java_block_state.rs",
-      "line": 107,
-      "name": "java_id",
-      "signature": "pub fn java_id(&mut self, java_id: i32) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/geyser_java_block_state.rs",
-      "line": 113,
-      "name": "state_group_id",
-      "signature": "pub fn state_group_id(&mut self, state_group_id: i32) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/geyser_java_block_state.rs",
-      "line": 119,
-      "name": "block_hardness",
-      "signature": "pub fn block_hardness(&mut self, block_hardness: f32) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/geyser_java_block_state.rs",
-      "line": 125,
-      "name": "waterlogged",
-      "signature": "pub fn waterlogged(&mut self, waterlogged: bool) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/geyser_java_block_state.rs",
-      "line": 131,
-      "name": "collision",
-      "signature": "pub fn collision(&mut self, collision: Vec<JavaBoundingBox>) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/geyser_java_block_state.rs",
-      "line": 137,
-      "name": "can_break_with_hand",
-      "signature": "pub fn can_break_with_hand(&mut self, can_break_with_hand: bool) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/geyser_java_block_state.rs",
       "line": 144,
       "name": "pick_item",
       "signature": "pub fn pick_item(&mut self, _pick_item: Option<String>) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/geyser_java_block_state.rs",
-      "line": 149,
-      "name": "piston_behavior",
-      "signature": "pub fn piston_behavior(&mut self, piston_behavior: Option<String>) -> &mut Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/level/block/geyser_java_block_state.rs",
-      "line": 156,
-      "name": "has_block_entity",
-      "signature": "pub fn has_block_entity(&mut self, has_block_entity: bool) -> &mut Self",
       "stubType": "default_return",
       "returnExpr": "self",
       "severity": "low"
@@ -7014,224 +3450,8 @@
       "severity": "low"
     },
     {
-      "file": "crates/geyserite-core/src/block/custom/geometry_component.rs",
-      "line": 67,
-      "name": "identifier",
-      "signature": "pub fn identifier(mut self, identifier: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/block/custom/geometry_component.rs",
-      "line": 73,
-      "name": "bone_visibility",
-      "signature": "pub fn bone_visibility(mut self, bone_visibility: HashMap<String, String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/block/custom/nonvanilla/java_block_state.rs",
-      "line": 90,
-      "name": "identifier",
-      "signature": "pub fn identifier(mut self, identifier: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/block/custom/nonvanilla/java_block_state.rs",
-      "line": 96,
-      "name": "java_id",
-      "signature": "pub fn java_id(mut self, java_id: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/block/custom/nonvanilla/java_block_state.rs",
-      "line": 102,
-      "name": "state_group_id",
-      "signature": "pub fn state_group_id(mut self, state_group_id: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/block/custom/nonvanilla/java_block_state.rs",
-      "line": 108,
-      "name": "block_hardness",
-      "signature": "pub fn block_hardness(mut self, block_hardness: f32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/block/custom/nonvanilla/java_block_state.rs",
-      "line": 114,
-      "name": "waterlogged",
-      "signature": "pub fn waterlogged(mut self, waterlogged: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/block/custom/nonvanilla/java_block_state.rs",
-      "line": 120,
-      "name": "collision",
-      "signature": "pub fn collision(mut self, collision: Vec<JavaBoundingBox>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/block/custom/nonvanilla/java_block_state.rs",
-      "line": 126,
-      "name": "can_break_with_hand",
-      "signature": "pub fn can_break_with_hand(mut self, can_break_with_hand: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/block/custom/nonvanilla/java_block_state.rs",
-      "line": 137,
-      "name": "pick_item",
-      "signature": "pub fn pick_item(mut self, pick_item: Option<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/block/custom/nonvanilla/java_block_state.rs",
-      "line": 143,
-      "name": "piston_behavior",
-      "signature": "pub fn piston_behavior(mut self, piston_behavior: Option<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/block/custom/nonvanilla/java_block_state.rs",
-      "line": 156,
-      "name": "has_block_entity",
-      "signature": "pub fn has_block_entity(mut self, has_block_entity: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/block/custom/data.rs",
-      "line": 250,
-      "name": "with_bool",
-      "signature": "pub fn with_bool(mut self, name: impl Into<String>, value: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/block/custom/data.rs",
-      "line": 256,
-      "name": "with_int",
-      "signature": "pub fn with_int(mut self, name: impl Into<String>, value: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/block/custom/data.rs",
-      "line": 262,
-      "name": "with_string",
-      "signature": "pub fn with_string(mut self, name: impl Into<String>, value: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/block/custom/data.rs",
-      "line": 332,
-      "name": "name",
-      "signature": "pub fn name(mut self, name: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/block/custom/data.rs",
-      "line": 338,
-      "name": "included_in_creative_inventory",
-      "signature": "pub fn included_in_creative_inventory(mut self, value: bool) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/block/custom/data.rs",
-      "line": 344,
-      "name": "creative_category",
-      "signature": "pub fn creative_category(mut self, category: CreativeCategory) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/block/custom/data.rs",
-      "line": 350,
-      "name": "creative_group",
-      "signature": "pub fn creative_group(mut self, group: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/block/custom/data.rs",
-      "line": 356,
-      "name": "components",
-      "signature": "pub fn components(mut self, components: CustomBlockComponents) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/block/custom/data.rs",
-      "line": 362,
-      "name": "boolean_property",
-      "signature": "pub fn boolean_property(mut self, name: impl Into<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/block/custom/data.rs",
-      "line": 369,
-      "name": "int_property",
-      "signature": "pub fn int_property(mut self, name: impl Into<String>, values: Vec<i32>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/block/custom/data.rs",
-      "line": 376,
-      "name": "string_property",
-      "signature": "pub fn string_property(mut self, name: impl Into<String>, values: Vec<String>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/block/custom/data.rs",
-      "line": 383,
-      "name": "permutations",
-      "signature": "pub fn permutations(mut self, permutations: Vec<CustomBlockPermutation>) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
-      "severity": "low"
-    },
-    {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 6173,
+      "line": 6219,
       "name": "emotes_enabled",
       "signature": "pub fn emotes_enabled(&self) -> bool",
       "stubType": "default_return",
@@ -7240,21 +3460,12 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 6365,
+      "line": 6411,
       "name": "xuid",
       "signature": "fn xuid(&self) -> Option<&str>",
       "stubType": "default_return",
       "returnExpr": "None",
       "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/cache/bundle_cache.rs",
-      "line": 255,
-      "name": "tick",
-      "signature": "pub fn tick(&mut self, current_tick: i64) -> bool",
-      "stubType": "default_return",
-      "returnExpr": "false",
-      "severity": "medium"
     }
   ]
 }

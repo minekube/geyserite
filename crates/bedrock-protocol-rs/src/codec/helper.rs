@@ -17,8 +17,9 @@ use crate::types::{ProtocolResult, VarIntRead, VarIntWrite};
 pub struct BedrockCodecHelper {
     /// The protocol version this helper is associated with
     protocol_version: i32,
-    // In CloudburstMC, this holds entity data type maps, game rule types, etc.
-    // For now, we keep it simple.
+    // CloudburstMC's helper holds entity data type maps, game rule types, etc.
+    // These are handled by the individual packet serializers in our Rust port,
+    // using the version parameter passed to serialize/deserialize methods.
 }
 
 impl BedrockCodecHelper {

@@ -1,11 +1,206 @@
-//! Benchmark for codec operations
+//! Benchmarks for Bedrock protocol codec operations
+//!
+//! Run with: cargo bench -p bedrock-protocol-rs
 
-use criterion::{criterion_group, criterion_main, Criterion};
+use bedrock_protocol_rs::packet::{
+    set_time::SetTimePacket, set_title::SetTitlePacket, text::TextPacket, VersionedPacket,
+};
+use bedrock_protocol_rs::types::{VarIntRead, VarIntWrite};
+use bytes::{Bytes, BytesMut};
+use criterion::{black_box, criterion_group, criterion_main, Criterion, Throughput};
 
-fn codec_benchmark(_c: &mut Criterion) {
-    // Placeholder for benchmarks
-    // TODO: Add serialization/deserialization benchmarks
+fn varint_write_benchmark(c: &mut Criterion) {
+    let mut group = c.benchmark_group("varint_write");
+    group.throughput(Throughput::Elements(1));
+
+    group.bench_function("small_value", |b| {
+        let mut buf = BytesMut::with_capacity(16);
+        b.iter(|| {
+            buf.clear();
+            buf.write_var_int(black_box(42));
+        });
+    });
+
+    group.bench_function("medium_value", |b| {
+        let mut buf = BytesMut::with_capacity(16);
+        b.iter(|| {
+            buf.clear();
+            buf.write_var_int(black_box(16383));
+        });
+    });
+
+    group.bench_function("large_value", |b| {
+        let mut buf = BytesMut::with_capacity(16);
+        b.iter(|| {
+            buf.clear();
+            buf.write_var_int(black_box(i32::MAX));
+        });
+    });
+
+    group.finish();
 }
 
-criterion_group!(benches, codec_benchmark);
+fn varint_read_benchmark(c: &mut Criterion) {
+    let mut group = c.benchmark_group("varint_read");
+    group.throughput(Throughput::Elements(1));
+
+    // Pre-encode values
+    let mut small_buf = BytesMut::new();
+    small_buf.write_var_int(42);
+    let small_bytes = small_buf.freeze();
+
+    let mut medium_buf = BytesMut::new();
+    medium_buf.write_var_int(16383);
+    let medium_bytes = medium_buf.freeze();
+
+    let mut large_buf = BytesMut::new();
+    large_buf.write_var_int(i32::MAX);
+    let large_bytes = large_buf.freeze();
+
+    group.bench_function("small_value", |b| {
+        b.iter(|| {
+            let mut buf = small_bytes.clone();
+            black_box(buf.read_var_int().unwrap())
+        });
+    });
+
+    group.bench_function("medium_value", |b| {
+        b.iter(|| {
+            let mut buf = medium_bytes.clone();
+            black_box(buf.read_var_int().unwrap())
+        });
+    });
+
+    group.bench_function("large_value", |b| {
+        b.iter(|| {
+            let mut buf = large_bytes.clone();
+            black_box(buf.read_var_int().unwrap())
+        });
+    });
+
+    group.finish();
+}
+
+fn packet_serialize_benchmark(c: &mut Criterion) {
+    let mut group = c.benchmark_group("packet_serialize");
+
+    // SetTimePacket - simple packet with one VarInt
+    let set_time = SetTimePacket::new(12000);
+    group.bench_function("set_time", |b| {
+        let mut buf = BytesMut::with_capacity(64);
+        b.iter(|| {
+            buf.clear();
+            black_box(set_time.serialize(&mut buf, 291).unwrap());
+        });
+    });
+
+    // SetTitlePacket - moderate complexity with strings and version gating
+    let set_title = SetTitlePacket {
+        title_type: bedrock_protocol_rs::packet::set_title::TitleType::Title,
+        text: "Hello World".to_string(),
+        fade_in_time: 10,
+        stay_time: 70,
+        fade_out_time: 20,
+        xuid: "123456".to_string(),
+        platform_online_id: "test".to_string(),
+        filtered_title_text: "Hello World".to_string(),
+    };
+    group.bench_function("set_title", |b| {
+        let mut buf = BytesMut::with_capacity(256);
+        b.iter(|| {
+            buf.clear();
+            black_box(set_title.serialize(&mut buf, 712).unwrap());
+        });
+    });
+
+    // TextPacket - complex packet with conditional fields
+    let text = TextPacket {
+        text_type: bedrock_protocol_rs::packet::text::TextType::Chat,
+        needs_translation: false,
+        source_name: "Player".to_string(),
+        message: "Hello everyone!".to_string(),
+        parameters: vec![],
+        xuid: "12345".to_string(),
+        platform_chat_id: "".to_string(),
+        filtered_message: "Hello everyone!".to_string(),
+    };
+    group.bench_function("text", |b| {
+        let mut buf = BytesMut::with_capacity(512);
+        b.iter(|| {
+            buf.clear();
+            black_box(text.serialize(&mut buf, 712).unwrap());
+        });
+    });
+
+    group.finish();
+}
+
+fn packet_deserialize_benchmark(c: &mut Criterion) {
+    let mut group = c.benchmark_group("packet_deserialize");
+
+    // Pre-serialize packets
+    let set_time = SetTimePacket::new(12000);
+    let mut set_time_buf = BytesMut::new();
+    set_time.serialize(&mut set_time_buf, 291).unwrap();
+    let set_time_bytes = set_time_buf.freeze();
+
+    let set_title = SetTitlePacket {
+        title_type: bedrock_protocol_rs::packet::set_title::TitleType::Title,
+        text: "Hello World".to_string(),
+        fade_in_time: 10,
+        stay_time: 70,
+        fade_out_time: 20,
+        xuid: "123456".to_string(),
+        platform_online_id: "test".to_string(),
+        filtered_title_text: "Hello World".to_string(),
+    };
+    let mut set_title_buf = BytesMut::new();
+    set_title.serialize(&mut set_title_buf, 712).unwrap();
+    let set_title_bytes = set_title_buf.freeze();
+
+    let text = TextPacket {
+        text_type: bedrock_protocol_rs::packet::text::TextType::Chat,
+        needs_translation: false,
+        source_name: "Player".to_string(),
+        message: "Hello everyone!".to_string(),
+        parameters: vec![],
+        xuid: "12345".to_string(),
+        platform_chat_id: "".to_string(),
+        filtered_message: "Hello everyone!".to_string(),
+    };
+    let mut text_buf = BytesMut::new();
+    text.serialize(&mut text_buf, 712).unwrap();
+    let text_bytes = text_buf.freeze();
+
+    group.bench_function("set_time", |b| {
+        b.iter(|| {
+            let mut buf = set_time_bytes.clone();
+            black_box(SetTimePacket::deserialize(&mut buf, 291).unwrap())
+        });
+    });
+
+    group.bench_function("set_title", |b| {
+        b.iter(|| {
+            let mut buf = set_title_bytes.clone();
+            black_box(SetTitlePacket::deserialize(&mut buf, 712).unwrap())
+        });
+    });
+
+    group.bench_function("text", |b| {
+        b.iter(|| {
+            let mut buf = text_bytes.clone();
+            black_box(TextPacket::deserialize(&mut buf, 712).unwrap())
+        });
+    });
+
+    group.finish();
+}
+
+criterion_group!(
+    benches,
+    varint_write_benchmark,
+    varint_read_benchmark,
+    packet_serialize_benchmark,
+    packet_deserialize_benchmark,
+);
 criterion_main!(benches);

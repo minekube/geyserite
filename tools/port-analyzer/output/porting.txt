@@ -1,14 +1,14 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-19T15:58:41.841Z
+Generated: 2026-01-19T17:32:12.605Z
 
 SUMMARY:
 ----------------------------------------
 Files missing headers:    0
 Unimplemented macros:     22
-  - unimplemented!():     18
-  - todo!():              4
+  - unimplemented!():     19
+  - todo!():              3
   - panic!("not impl"):   0
 
 Translator Progress:
@@ -35,9 +35,6 @@ Code-level markers indicating incomplete implementation:
    L  48 unimplemented (no message)
    L  55 unimplemented (no message)
 
-📁 crates/bedrock/nbtx/src/de.rs
-   L 402 todo          Obtain slice from cursor directly without copying to heap
-
 📁 crates/bedrock/server/src/login/mod.rs
    L  17 todo          (no message)
 
@@ -45,16 +42,17 @@ Code-level markers indicating incomplete implementation:
    L  31 todo          (no message)
 
 📁 crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs
-   L 116 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
-   L 122 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
-   L 133 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
+   L  16 unimplemented (no message)
+   L 129 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
+   L 135 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
+   L 146 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
 
 📁 crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs
    L  51 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
    L  64 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
 
 📁 crates/geyserite-core/src/registry/loader/potion_mix_registry_loader.rs
-   L  26 todo          Blocked on ItemRegistries::entries() method and full item mapping system
+   L  29 todo          Blocked on Registries::items().entries() - need version-specific ItemMappings iteration
 
 📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
    L7885 unimplemented MerchantOffers serialize not needed for client
