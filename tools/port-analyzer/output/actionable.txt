@@ -1,15 +1,15 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-19T17:51:04.261Z
+Generated: 2026-01-19T17:55:01.093Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     476
-  - TODOs/FIXMEs:     8
+Total actionable:     471
+  - TODOs/FIXMEs:     3
   - Skips:            10
   - Placeholders:     100
   - Incomplete:       0
@@ -17,28 +17,9 @@ Total actionable:     476
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            5
+  🔴 High:            0
   🟡 Medium:          468
   🟢 Low:             3
-
-================================================================================
-🔴 HIGH SEVERITY (5 items)
-================================================================================
-
-📁 crates/geyserite-core/src/registry/loader/resource_pack_loader.rs
-   L  76 [TODO      ] Add custom skull pack (TODO: SkullResourcePackManager not yet implemented)
-
-📁 crates/geyserite-core/src/registry/loader/sound_events_registry_loader.rs
-   L  21 [TODO      ] TODO: Load sound mappings from sound_events.json resource
-
-📁 crates/geyserite-core/src/registry/populator/custom_block_registry_populator.rs
-   L  11 [TODO      ] TODO: Populate custom block registry
-
-📁 crates/geyserite-core/src/registry/populator/data_component_registry_populator.rs
-   L  11 [TODO      ] TODO: Populate data component registry
-
-📁 crates/geyserite-core/src/registry/populator/tag_registry_populator.rs
-   L  11 [TODO      ] TODO: Populate tag registries
 
 ================================================================================
 🟡 MEDIUM SEVERITY (468 items)
@@ -630,11 +611,11 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/registry/loader/registry_loaders.rs
    L  47 [UNUSED_ARG] Unused parameter _input in function load - may indicate missing port
 
-📁 crates/geyserite-core/src/registry/loader/sound_events_registry_loader.rs
-   L  20 [UNUSED_ARG] Unused parameter _input in function load - may indicate missing port
-
 📁 crates/geyserite-core/src/registry/populator/block.rs
    L 283 [PLACEHOLDER] For now, use "air" as placeholder for blocks without explicit mapping
+
+📁 crates/geyserite-core/src/registry/populator/custom_block_registry_populator.rs
+   L  53 [UNUSED_ARG] Unused parameter _stage in function populate - may indicate missing port
 
 📁 crates/geyserite-core/src/registry/registries.rs
    L 181 [UNUSED_ARG] Unused parameter _java_id in function is_bundle_item - may indicate missing port

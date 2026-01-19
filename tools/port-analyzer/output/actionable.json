@@ -1,13 +1,13 @@
 {
-  "generated": "2026-01-19T17:51:04.263Z",
+  "generated": "2026-01-19T17:55:01.096Z",
   "stats": {
-    "total": 476,
-    "todos": 8,
+    "total": 471,
+    "todos": 3,
     "skips": 10,
     "placeholders": 100,
     "incomplete": 0,
     "underscoreArgs": 358,
-    "highSeverity": 5,
+    "highSeverity": 0,
     "mediumSeverity": 468,
     "lowSeverity": 3
   },
@@ -3357,30 +3357,6 @@
       "severity": "medium"
     },
     {
-      "file": "crates/geyserite-core/src/registry/loader/sound_events_registry_loader.rs",
-      "line": 21,
-      "type": "line",
-      "content": "TODO: Load sound mappings from sound_events.json resource",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/loader/sound_events_registry_loader.rs",
-      "line": 20,
-      "type": "line",
-      "content": "Unused parameter _input in function load - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/loader/resource_pack_loader.rs",
-      "line": 76,
-      "type": "line",
-      "content": "Add custom skull pack (TODO: SkullResourcePackManager not yet implemented)",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
       "file": "crates/geyserite-core/src/registry/loader/provider_registry_loader.rs",
       "line": 151,
       "type": "line",
@@ -3414,19 +3390,11 @@
     },
     {
       "file": "crates/geyserite-core/src/registry/populator/custom_block_registry_populator.rs",
-      "line": 11,
+      "line": 53,
       "type": "line",
-      "content": "TODO: Populate custom block registry",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/populator/tag_registry_populator.rs",
-      "line": 11,
-      "type": "line",
-      "content": "TODO: Populate tag registries",
-      "category": "todo",
-      "severity": "high"
+      "content": "Unused parameter _stage in function populate - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/registry/populator/block.rs",
@@ -3435,14 +3403,6 @@
       "content": "For now, use \"air\" as placeholder for blocks without explicit mapping",
       "category": "placeholder",
       "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/populator/data_component_registry_populator.rs",
-      "line": 11,
-      "type": "line",
-      "content": "TODO: Populate data component registry",
-      "category": "todo",
-      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/command/source.rs",
