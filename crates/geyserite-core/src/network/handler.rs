@@ -241,15 +241,12 @@ impl PacketHandler {
         #[cfg(feature = "packet-capture")]
         {
             if let Some(recorder) = self.session.packet_recorder() {
-                tracing::info!("[CAPTURE HOOK] About to record Bedrock ingress packet: {}", packet_name);
                 recorder.record_bedrock_ingress(
                     packet_id,
                     packet_name,
                     &format!("{:?}", self.state),
                     &data,
                 );
-            } else {
-                tracing::warn!("[CAPTURE HOOK] No recorder available for packet: {}", packet_name);
             }
         }
 
@@ -983,7 +980,14 @@ impl PacketHandler {
 
         // Track if we should send StartGame to Bedrock client after config phase
         let mut config_complete = false;
-        let mut prev_state = ProtocolState::Login;
+
+        // Initialize prev_state with actual current state to avoid false transition logs
+        let mut prev_state = {
+            let ds_guard = session.downstream().read();
+            ds_guard.as_ref()
+                .map(|ds| ds.state_sync())
+                .unwrap_or(ProtocolState::Handshake)
+        };
 
         debug!("[JAVA] Started Java packet handler loop, initial state: {:?}", prev_state);
 
