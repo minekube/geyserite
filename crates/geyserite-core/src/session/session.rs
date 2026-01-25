@@ -641,6 +641,11 @@ pub struct GeyserSession {
     /// a manual update of the lower half (Bedrock client workaround).
     /// Based on Java's `private Vector3i lastLowerDoorPosition;`
     last_lower_door_position: RwLock<Option<(i32, i32, i32)>>,
+
+    // ==================== Debug/Capture ====================
+    /// Packet recorder for debugging (optional, feature-gated)
+    #[cfg(feature = "packet-capture")]
+    packet_recorder: RwLock<Option<Arc<geyserite_debug::PacketRecorder>>>,
 }
 
 impl GeyserSession {
@@ -758,6 +763,8 @@ impl GeyserSession {
             placed_bucket: AtomicBool::new(false),
             dropping_lectern_book: AtomicBool::new(false),
             last_lower_door_position: RwLock::new(None),
+            #[cfg(feature = "packet-capture")]
+            packet_recorder: RwLock::new(None),
         }
     }
 
@@ -1028,10 +1035,26 @@ impl GeyserSession {
 
     /// Set client render distance (chunk radius)
     ///
-    /// Based on Java's setClientRenderDistance
+    /// Ported from: GeyserSession.setClientRenderDistance()
+    ///
+    /// When the client render distance changes relative to server render distance,
+    /// we may need to recalculate and send a new ChunkRadiusUpdatedPacket.
     pub fn set_client_render_distance(&self, distance: i32) {
+        let server_distance = self.server_render_distance.load(Ordering::Acquire);
+        let old_client_distance = self.client_render_distance.load(Ordering::Acquire);
+
+        // Check if square-to-circle conversion behavior changed
+        let old_square_to_circle = old_client_distance < server_distance;
+        let new_square_to_circle = distance < server_distance;
+
         self.client_render_distance.store(distance, Ordering::Release);
         tracing::debug!("Client render distance set to {}", distance);
+
+        // If server render distance is set and the square-to-circle behavior changed,
+        // recalculate the Bedrock render distance
+        if server_distance != -1 && old_square_to_circle != new_square_to_circle {
+            self.recalculate_bedrock_render_distance();
+        }
     }
 
     /// Get server render distance
@@ -1040,8 +1063,40 @@ impl GeyserSession {
     }
 
     /// Set server render distance
+    ///
+    /// Ported from: GeyserSession.setServerRenderDistance()
+    ///
+    /// Caps at 96 (max for mobile clients), stores the value, and sends
+    /// ChunkRadiusUpdatedPacket to the client.
     pub fn set_server_render_distance(&self, distance: i32) {
-        self.server_render_distance.store(distance, Ordering::Release);
+        // Cap at 96 - larger values crash mobile clients
+        let capped_distance = distance.min(96);
+        self.server_render_distance.store(capped_distance, Ordering::Release);
+        tracing::debug!("Server render distance set to {}", capped_distance);
+
+        // Send ChunkRadiusUpdatedPacket to client
+        self.recalculate_bedrock_render_distance();
+    }
+
+    /// Sends ChunkRadiusUpdatedPacket with the correct render distance
+    ///
+    /// Ported from: GeyserSession.recalculateBedrockRenderDistance()
+    ///
+    /// Converts Java render distance (square) to Bedrock (circular) using
+    /// the formula: ceil((renderDistance + 1) * sqrt(2))
+    fn recalculate_bedrock_render_distance(&self) {
+        use bedrock_protocol_rs::packet::ChunkRadiusUpdatedPacket;
+
+        let server_distance = self.server_render_distance.load(Ordering::Acquire);
+
+        // Convert Java square render distance to Bedrock circular
+        // Formula from ChunkUtils.squareToCircle: ceil((renderDistance + 1) * sqrt(2))
+        const SQRT_OF_TWO: f64 = std::f64::consts::SQRT_2;
+        let render_distance = ((server_distance + 1) as f64 * SQRT_OF_TWO).ceil() as i32;
+
+        let packet = ChunkRadiusUpdatedPacket::new(render_distance);
+        self.send_packet(&packet);
+        tracing::info!("Sent ChunkRadiusUpdated with radius: {}", render_distance);
     }
 
     /// Get last chunk position (chunk coordinates)
@@ -2501,20 +2556,24 @@ impl GeyserSession {
         self.send_packet(&start_game);
         self.set_sent_spawn_packet(true);
 
-        // Send PlayStatus with PLAYER_SPAWN
+        // Send additional initialization packets
+        // Ported from: GeyserSession.java - order is critical:
+        // 1. ItemComponentPacket
+        // 2. sendEmptyChunks (at least one chunk at player position)
+        // 3. BiomeDefinitionListPacket
+        // 4. AvailableEntityIdentifiersPacket
+        // 5. CameraPresetsPacket
+        // 6. CreativeContentPacket
+        // 7. PlayStatus PLAYER_SPAWN
+        // 8. SetCommandsEnabledPacket
+        // 9. UpdateAttributesPacket
+        // 10. GameRulesChangedPacket
+        self.send_init_packets();
+
+        // Send PlayStatus with PLAYER_SPAWN after init packets
         let play_status = PlayStatusPacket::player_spawn();
         self.send_packet(&play_status);
-
-        // Send initial game rules
-        let game_rules_packet = GameRulesChangedPacket {
-            game_rules: vec![
-                GameRuleData { name: "naturalregeneration".to_string(), editable: false, value: GameRuleValue::Bool(false) },
-                GameRuleData { name: "keepinventory".to_string(), editable: false, value: GameRuleValue::Bool(true) },
-                GameRuleData { name: "recipesunlock".to_string(), editable: false, value: GameRuleValue::Bool(true) },
-                GameRuleData { name: "locatorBar".to_string(), editable: false, value: GameRuleValue::Bool(false) },
-            ],
-        };
-        self.send_packet(&game_rules_packet);
+        tracing::info!("Sent PlayStatus PLAYER_SPAWN to Bedrock client");
 
         // Enable commands
         let commands_enabled = SetCommandsEnabledPacket {
@@ -2536,10 +2595,19 @@ impl GeyserSession {
         ));
         self.send_packet(&attributes);
 
-        tracing::info!("Sent StartGame and initialization packets");
+        // Send initial game rules
+        let game_rules_packet = GameRulesChangedPacket {
+            game_rules: vec![
+                GameRuleData { name: "naturalregeneration".to_string(), editable: false, value: GameRuleValue::Bool(false) },
+                GameRuleData { name: "keepinventory".to_string(), editable: false, value: GameRuleValue::Bool(true) },
+                GameRuleData { name: "spawnradius".to_string(), editable: false, value: GameRuleValue::Int(0) },
+                GameRuleData { name: "recipesunlock".to_string(), editable: false, value: GameRuleValue::Bool(true) },
+                GameRuleData { name: "locatorBar".to_string(), editable: false, value: GameRuleValue::Bool(false) },
+            ],
+        };
+        self.send_packet(&game_rules_packet);
 
-        // Send additional initialization packets
-        self.send_init_packets();
+        tracing::info!("Sent StartGame and initialization packets");
     }
 
     /// Send additional initialization packets after StartGame
@@ -2553,19 +2621,29 @@ impl GeyserSession {
             CreativeContentPacket, ItemComponentPacket,
         };
 
+        // Embedded registry data files from resources/bedrock/
+        static ENTITY_IDENTIFIERS: &[u8] = include_bytes!("../../../../resources/bedrock/entity_identifiers.dat");
+        static BIOME_DEFINITIONS: &[u8] = include_bytes!("../../../../resources/bedrock/biome_definitions.dat");
+
         // ItemComponentPacket - defines custom item components
-        // For now, send empty packet (no custom items)
+        // Send empty packet (no custom items defined yet)
         let item_component = ItemComponentPacket::new();
         self.send_packet(&item_component);
 
+        // Send empty chunk at player's initial position (0, 69, 0) = chunk (0, 0)
+        // This provides the client with chunk data during loading - required before PlayStatus PLAYER_SPAWN.
+        // A second empty chunk at the real position is sent by JavaPlayerPositionTranslator
+        // when we receive the actual spawn position from the Java server.
+        // Ported from: GeyserSession.connect() line 864 - ChunkUtils.sendEmptyChunks()
+        self.send_empty_chunk(0, 0, false);
+
         // BiomeDefinitionListPacket - biome definitions for the client
-        // Send empty NBT compound; proper data loading is a separate task
-        let biome_list = BiomeDefinitionListPacket::new();
+        // NBT format works for all protocol versions
+        let biome_list = BiomeDefinitionListPacket::with_definitions(BIOME_DEFINITIONS.to_vec());
         self.send_packet(&biome_list);
 
-        // AvailableEntityIdentifiersPacket - entity type registry
-        // Send empty NBT compound; proper data loading is a separate task
-        let entity_identifiers = AvailableEntityIdentifiersPacket::new();
+        // AvailableEntityIdentifiersPacket - entity type registry (always NBT format)
+        let entity_identifiers = AvailableEntityIdentifiersPacket::with_data(ENTITY_IDENTIFIERS.to_vec());
         self.send_packet(&entity_identifiers);
 
         // CameraPresetsPacket - camera presets for the client
@@ -2618,6 +2696,60 @@ impl GeyserSession {
         self.send_packet(&creative_content);
 
         tracing::debug!("Sent init packets: ItemComponent, BiomeDefinitionList, AvailableEntityIdentifiers, CameraPresets, CreativeContent");
+    }
+
+    /// Send an empty chunk to the Bedrock client
+    ///
+    /// Ported from: org/geysermc/geyser/util/ChunkUtils.sendEmptyChunk()
+    ///
+    /// Empty chunks contain only biome data (no block sections). The client needs
+    /// at least one chunk to be present before the player can spawn.
+    ///
+    /// # Arguments
+    /// * `chunk_x` - Chunk X coordinate
+    /// * `chunk_z` - Chunk Z coordinate
+    /// * `_force_update` - Whether to force a block update (unused for empty chunks)
+    pub fn send_empty_chunk(&self, chunk_x: i32, chunk_z: i32, _force_update: bool) {
+        use bedrock_protocol_rs::packet::LevelChunkPacket;
+
+        // For empty chunks, we need to send biome data for each vertical section.
+        // Bedrock dimension height is typically 384 blocks (-64 to 320), which is 24 sub-chunks.
+        // The biome data format for an empty chunk section is:
+        // - First section: version byte (0 bits per block, runtime flag) + palette entry (biome ID 0)
+        // - Subsequent sections: copy-from-previous marker (255 = (127 << 1) | 1)
+
+        let sub_chunk_count = 24; // Overworld: 384 / 16 = 24 sections
+
+        // Build the chunk data payload
+        // Format: biome data for each section + border blocks byte
+        let mut data = Vec::with_capacity(sub_chunk_count + 2);
+
+        // First section biome data: version byte (1 = 0 bits per block + runtime flag) + VarInt palette
+        // Version byte: (bits_per_block << 1) | runtime_flag = (0 << 1) | 1 = 1
+        // Palette: single entry, biome ID 0 (plains) as VarInt = 0
+        data.push(1); // Version byte
+        data.push(0); // VarInt 0 for palette entry
+
+        // Remaining sections: copy from previous
+        // Marker byte: (127 << 1) | 1 = 255
+        for _ in 1..sub_chunk_count {
+            data.push(255); // Copy from previous section marker
+        }
+
+        // Border blocks - Edu edition only, write 0
+        data.push(0);
+
+        let data_len = data.len();
+        let chunk_packet = LevelChunkPacket::new(
+            chunk_x,
+            chunk_z,
+            0, // Overworld dimension ID
+            0, // sub_chunk_count of 0 means only biome data, no block sections
+            data,
+        );
+
+        self.send_packet(&chunk_packet);
+        tracing::info!("Sent empty chunk at ({}, {}) with {} bytes of data", chunk_x, chunk_z, data_len);
     }
 
     /// Send adventure settings to the Bedrock client
@@ -3034,6 +3166,30 @@ impl GeyserSession {
     /// Called after modifying player entity data like INTERACT_TEXT.
     pub fn update_player_metadata(&self) {
         self.player_entity.update_bedrock_metadata(self);
+    }
+
+    /// Send player entity data to the Bedrock client
+    ///
+    /// Ported from: Entity.updateBedrockMetadata() called in JavaPlayerPositionTranslator.java line 83
+    ///
+    /// Unlike `update_player_metadata()` which only sends dirty data, this method
+    /// always sends the full entity data. Required during initial spawn to tell
+    /// the Bedrock client about the player entity's flags/metadata so it can
+    /// properly initialize the player and exit the loading screen.
+    pub fn send_player_entity_data(&self) {
+        use bedrock_protocol_rs::packet::SetEntityDataPacket;
+
+        let player = self.player_entity();
+        let geyser_id = player.geyser_id();
+
+        // Build full entity data (not just dirty data)
+        let metadata = player.base().build_entity_data();
+
+        let packet = SetEntityDataPacket::new(geyser_id)
+            .with_metadata(metadata);
+
+        self.send_packet(&packet);
+        tracing::info!("Sent SetEntityDataPacket for player entity (geyser_id={})", geyser_id);
     }
 
     /// Get the upstream (Bedrock client) session
@@ -4779,18 +4935,39 @@ impl GeyserSession {
         use bedrock_protocol_rs::types::VarIntWrite;
         use bytes::BytesMut;
 
+        let packet_id = P::packet_id();
+
         // Get protocol version from upstream
         let protocol_version = self.upstream.read().protocol_version() as i32;
 
         // Serialize: VarInt packet ID + packet data
         let mut buf = BytesMut::new();
-        buf.write_unsigned_var_int(P::packet_id());
+        buf.write_unsigned_var_int(packet_id);
         if let Err(e) = packet.serialize(&mut buf, protocol_version) {
-            tracing::error!("Failed to serialize packet {}: {}", P::packet_id(), e);
+            tracing::error!("Failed to serialize packet {}: {}", packet_id, e);
             return;
         }
 
+        let data_len = buf.len();
+        tracing::debug!(
+            "[BEDROCK -> CLIENT] Packet ID={} (0x{:02X}) DataLen={}",
+            packet_id, packet_id, data_len
+        );
+
         let data = buf.freeze();
+
+        // Capture packet if recording enabled
+        #[cfg(feature = "packet-capture")]
+        if let Some(recorder) = self.packet_recorder() {
+            let packet_name = crate::network::handler::packet_ids::packet_name(packet_id);
+            // Note: Using a placeholder state since we don't track it per-packet
+            recorder.record_bedrock_egress(
+                packet_id,
+                packet_name,
+                "InGame", // Could be improved with actual state tracking
+                &data,
+            );
+        }
         let upstream = self.upstream.read();
         let conn = upstream.connection();
 
@@ -4810,6 +4987,74 @@ impl GeyserSession {
     /// In the current implementation, all sends are immediate via async tasks.
     pub fn send_packet_immediately<P: bedrock_protocol_rs::packet::VersionedPacket>(&self, packet: &P) {
         self.send_packet(packet);
+    }
+
+    /// Send a packet to the Bedrock client and wait for it to be sent
+    ///
+    /// This async method serializes and sends the packet, waiting for completion.
+    /// Use this for critical packets where ordering matters (e.g., during login flow).
+    pub async fn send_packet_async<P: bedrock_protocol_rs::packet::VersionedPacket>(&self, packet: &P) -> anyhow::Result<()> {
+        use bedrock_protocol_rs::types::VarIntWrite;
+        use bytes::BytesMut;
+
+        let packet_id = P::packet_id();
+
+        // Get protocol version from upstream
+        let protocol_version = self.upstream.read().protocol_version() as i32;
+
+        // Serialize: VarInt packet ID + packet data
+        let mut buf = BytesMut::new();
+        buf.write_unsigned_var_int(packet_id);
+        packet.serialize(&mut buf, protocol_version)?;
+
+        let data_len = buf.len();
+        tracing::debug!(
+            "[BEDROCK -> CLIENT] Packet ID={} (0x{:02X}) DataLen={} (async)",
+            packet_id, packet_id, data_len
+        );
+
+        let data = buf.freeze();
+
+        // Capture packet if recording enabled
+        #[cfg(feature = "packet-capture")]
+        if let Some(recorder) = self.packet_recorder() {
+            let packet_name = crate::network::handler::packet_ids::packet_name(packet_id);
+            recorder.record_bedrock_egress(
+                packet_id,
+                packet_name,
+                "InGame",
+                &data,
+            );
+        }
+
+        // Get connection Arc while holding parking_lot lock briefly
+        let conn = {
+            let upstream = self.upstream.read();
+            upstream.connection()
+        };
+
+        let guard = conn.lock().await;
+        if guard.is_closed() {
+            return Ok(()); // Silently succeed if connection closed
+        }
+        guard.send_raw(data).await?;
+        Ok(())
+    }
+
+    /// Enable compression on the upstream (Bedrock client) connection
+    ///
+    /// Must be called after sending NetworkSettings packet.
+    /// Based on Java's setCompression() call after sending NetworkSettingsPacket.
+    pub async fn enable_upstream_compression(&self, threshold: usize, level: u32) {
+        // Get connection Arc while holding parking_lot lock briefly
+        let conn = {
+            let upstream = self.upstream.read();
+            upstream.connection()
+            // lock is dropped here
+        };
+        // Now call enable_compression on the connection directly
+        let guard = conn.lock().await;
+        guard.enable_compression(threshold, level).await;
     }
 
     /// Send a filter text response to the Bedrock client
@@ -5865,7 +6110,7 @@ impl GeyserSession {
             // Serialize and send
             let mut packet_buf = BytesMut::new();
             packet_buf.write_var_int(UpdateAttributesPacket::packet_id() as i32);
-            if let Err(e) = packet.serialize(&mut packet_buf, 786) {
+            if let Err(e) = packet.serialize(&mut packet_buf, 898) {
                 tracing::error!("Failed to serialize UpdateAttributesPacket: {}", e);
                 return;
             }
@@ -6088,7 +6333,7 @@ impl GeyserSession {
 
                 let mut packet_buf = BytesMut::new();
                 packet_buf.write_var_int(SetTitlePacket::packet_id() as i32);
-                if let Err(e) = packet.serialize(&mut packet_buf, 786) {
+                if let Err(e) = packet.serialize(&mut packet_buf, 898) {
                     tracing::error!("Failed to serialize cooldown packet: {}", e);
                     break;
                 }
@@ -6120,7 +6365,7 @@ impl GeyserSession {
 
                     let mut clear_buf = BytesMut::new();
                     clear_buf.write_var_int(SetTitlePacket::packet_id() as i32);
-                    if let Ok(()) = clear_packet.serialize(&mut clear_buf, 786) {
+                    if let Ok(()) = clear_packet.serialize(&mut clear_buf, 898) {
                         let conn = conn_arc.lock().await;
                         if !conn.is_closed() {
                             let _ = conn.send_raw(clear_buf.freeze()).await;
@@ -6140,6 +6385,13 @@ impl GeyserSession {
     pub async fn close(&self, reason: &str) {
         if self.closed.swap(true, Ordering::AcqRel) {
             return; // Already closed
+        }
+
+        // Flush packet capture before closing
+        #[cfg(feature = "packet-capture")]
+        if let Some(recorder) = self.packet_recorder() {
+            let _ = recorder.flush();
+            tracing::debug!("Flushed packet capture on session close");
         }
 
         // Clear queued immediately packets (entity lerping, etc.)
@@ -6170,7 +6422,7 @@ impl GeyserSession {
             // Serialize the packet using bedrock-protocol-rs
             let mut packet_buf = BytesMut::new();
             packet_buf.write_var_int(DisconnectPacket::packet_id() as i32);
-            let _ = disconnect_packet.serialize(&mut packet_buf, 786); // Use protocol version 786
+            let _ = disconnect_packet.serialize(&mut packet_buf, 898); // Use protocol version 898
 
             let conn = conn_arc.lock().await;
             if !conn.is_closed() {
@@ -6474,6 +6726,47 @@ impl GeyserConnection for GeyserSession {
 
         let packet = TextPacket::system(message);
         self.send_packet(&packet);
+    }
+}
+
+// ==================== Packet Capture (Debug) ====================
+
+impl GeyserSession {
+    /// Initialize packet capture if enabled in config
+    #[cfg(feature = "packet-capture")]
+    pub fn init_packet_capture(&self, config: &crate::config::PacketCaptureConfig) {
+        use geyserite_debug::{PacketRecorder, timeline::ClientInfo};
+
+        if !config.enabled {
+            return;
+        }
+
+        let session_id = format!("session_{}", self.geyser_id);
+
+        // Gather client info
+        let client_info = ClientInfo {
+            username: self.username.read().clone().into(),
+            address: self.upstream.read().address().to_string(),
+            protocol_version: self.protocol_version(),
+            platform: self.client_data().and_then(|d| Some(format!("{:?}", d.device_os))),
+            version: self.client_data().and_then(|d| Some(d.game_version)),
+        };
+
+        match PacketRecorder::new(session_id, client_info, config.clone()) {
+            Ok(recorder) => {
+                tracing::info!("Packet capture enabled, writing to: {}", recorder.file_path().display());
+                *self.packet_recorder.write() = Some(recorder);
+            }
+            Err(e) => {
+                tracing::warn!("Failed to initialize packet capture: {}", e);
+            }
+        }
+    }
+
+    /// Get the packet recorder if enabled
+    #[cfg(feature = "packet-capture")]
+    pub fn packet_recorder(&self) -> Option<std::sync::Arc<geyserite_debug::PacketRecorder>> {
+        self.packet_recorder.read().clone()
     }
 }
 

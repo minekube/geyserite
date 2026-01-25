@@ -161,6 +161,18 @@ impl JavaPacketHandler {
         let id = packet.id;
         let mut data = packet.data.clone();
 
+        // Capture packet if recording enabled
+        #[cfg(feature = "packet-capture")]
+        if let Some(recorder) = self.session.packet_recorder() {
+            let packet_name = format!("JavaPacket_{:#x}", id);
+            recorder.record_java_ingress(
+                id as u32,
+                &packet_name,
+                "Game", // Java packets in this handler are all Game state
+                &data,
+            );
+        }
+
         // Get the registry for the GAME state
         let registry = match MINECRAFT_CODEC.get_registry(ProtocolState::Game) {
             Some(r) => r,
@@ -392,7 +404,7 @@ impl JavaPacketHandler {
             self.handle_show_dialog_game(&mut data);
         } else {
             // Unknown or unhandled packet
-            debug!("Unhandled Java packet ID: 0x{:02X}", id);
+            tracing::info!("[JAVA HANDLER] Unhandled Java packet ID: 0x{:02X} ({})", id, id);
         }
     }
 
@@ -714,8 +726,10 @@ impl JavaPacketHandler {
     }
 
     fn handle_level_chunk_with_light(&self, data: &mut Bytes) {
+        tracing::info!("[CHUNK HANDLER] handle_level_chunk_with_light called");
         match ClientboundLevelChunkWithLightPacket::deserialize(data) {
             Ok(pkt) => {
+                tracing::info!("[CHUNK HANDLER] Received chunk packet for ({}, {})", pkt.x, pkt.z);
                 use crate::level::bedrock_dimension::BedrockDimension;
                 use crate::registry::BlockRegistries;
                 use crate::session::cache::ChunkPosition;
@@ -791,9 +805,9 @@ impl JavaPacketHandler {
                     let cached_chunk = crate::session::cache::CachedChunk::new(position, chunk_height);
                     self.session.chunk_cache().write().add_chunk(cached_chunk);
 
-                    debug!("Translated and sent chunk ({}, {})", pkt.x, pkt.z);
+                    tracing::info!("[CHUNK] Translated and sent chunk ({}, {}) with {} sections", pkt.x, pkt.z, section_count);
                 } else {
-                    warn!("Failed to translate chunk ({}, {})", pkt.x, pkt.z);
+                    tracing::warn!("[CHUNK] Failed to translate chunk ({}, {})", pkt.x, pkt.z);
                 }
             }
             Err(e) => warn!("Failed to decode LevelChunkWithLight packet: {}", e),
