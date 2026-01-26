@@ -266,6 +266,183 @@ jq '[.allDependencies[].unportedExternalDeps[]] | group_by(.javaPath) | map({fil
 | Check port status | `cd tools/port-analyzer && bun run extract`                |
 | View Java source  | `upstream/GeyserMC/Geyser/`                                |
 
+## Testing Workflow: Replay-Based Equivalence Testing
+
+**Primary testing method: Compare Geyserite packet output against Java Geyser golden file.**
+
+### Overview
+
+Testing has TWO phases:
+1. **Recording (once)**: Capture Java Geyser's correct behavior → golden file
+2. **Comparison (automated)**: Compare Geyserite output against golden file
+
+```
+┌──────────────────────────────────────────────────────────────────────────────┐
+│                         PHASE 1: RECORDING (ONE-TIME)                        │
+│                                                                              │
+│  ┌─────────────┐    ┌───────────────┐    ┌──────────────┐                   │
+│  │ iOS Client  │───▶│  Java Geyser  │───▶│ Paper Server │                   │
+│  │ (manual)    │    │  + capture    │    │              │                   │
+│  └─────────────┘    └───────┬───────┘    └──────────────┘                   │
+│                             │                                                │
+│                     ┌───────▼───────┐                                        │
+│                     │  golden.jsonl │  (reference - captures all packets)   │
+│                     └───────────────┘                                        │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│                      PHASE 2: COMPARISON (AUTOMATED)                         │
+│                                                                              │
+│  Current: Requires user to connect once to create Geyserite capture         │
+│  Future: In-process replay with mock client/server (no manual connection)   │
+│                                                                              │
+│  ┌─────────────────┐     ┌─────────────────┐     ┌─────────────────┐        │
+│  │ golden.jsonl    │     │ Geyserite       │     │ Equivalence     │        │
+│  │ (Java Geyser)   │────▶│ capture.jsonl   │────▶│ Test            │        │
+│  └─────────────────┘     └─────────────────┘     └────────┬────────┘        │
+│                                                           │                  │
+│                                              ┌────────────▼────────────┐     │
+│                                              │ Report: missing packets │     │
+│                                              │ extra packets, counts   │     │
+│                                              └─────────────────────────┘     │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+### Step 1: Record Java Geyser Golden File (One-Time)
+
+**Prerequisites:**
+- Paper server running on port 25565 (Minecraft 1.21.1)
+- Java Geyser JAR built
+- Packet capture agent built
+
+```bash
+# 1. Build the Java packet capture agent
+cd tools/java-packet-agent && ./gradlew build
+
+# 2. Start Paper server
+cd minecraft-server && java -jar paper-*.jar --nogui
+
+# 3. Start Java Geyser with capture agent (port 19132)
+java -javaagent:tools/java-packet-agent/build/libs/java-packet-agent-1.0-SNAPSHOT.jar \
+     -jar upstream/GeyserMC/Geyser/bootstrap/standalone/build/libs/Geyser-Standalone.jar
+
+# 4. Connect with Bedrock client (iOS/Android), complete spawn sequence, disconnect
+
+# 5. Find the capture and copy to golden files
+ls captures/java-geyser-raw/  # Find latest session_*.jsonl
+cp captures/java-geyser-raw/session_*.jsonl \
+   crates/geyserite-test-harness/tests/golden_files/java_geyser_full_session.jsonl
+```
+
+### Step 2: Create Geyserite Capture (After Each Fix)
+
+```bash
+# 1. Ensure config has packet capture enabled
+# config-rust.yml should have:
+#   advanced:
+#     packet-capture:
+#       enabled: true
+#       output-dir: "captures/rust-geyserite"
+
+# 2. Start Geyserite with packet capture feature
+cargo run -p geyserite-standalone --features packet-capture -- --config config-rust.yml
+
+# 3. Connect with Bedrock client, then disconnect
+# Capture is saved to captures/rust-geyserite/session_*.jsonl
+```
+
+### Step 3: Run Equivalence Test (Automated)
+
+```bash
+cargo test -p geyserite-test-harness --test equivalence_test -- --nocapture
+```
+
+**Output shows:**
+- Packet count comparison by type
+- Missing packets (in golden but not Geyserite)
+- Extra packets (in Geyserite but not golden)
+- SetLocalPlayerAsInitialized status (spawn success indicator)
+
+### Step 4: Fix Differences
+
+For each missing packet:
+1. Search Java Geyser: `grep -r "PacketName" upstream/GeyserMC/Geyser/`
+2. Port the translator to Geyserite
+3. Create new Geyserite capture (Step 2)
+4. Re-run equivalence test (Step 3)
+
+### File Locations
+
+| File | Purpose |
+|------|---------|
+| `crates/geyserite-test-harness/tests/golden_files/java_geyser_full_session.jsonl` | Reference golden file from Java Geyser |
+| `captures/rust-geyserite/session_*.jsonl` | Geyserite captures (latest by timestamp) |
+| `captures/golden-recording/merged_golden.jsonl` | Alternative golden location |
+
+### When to Re-Record
+
+**Golden file (rarely):**
+- Java Geyser upstream changed significantly
+- Golden file corrupted/incomplete
+- Protocol version changed
+
+**Geyserite capture (after each fix):**
+- After fixing packet translation bugs
+- After porting new translators
+- After any protocol-related changes
+
+### Future Enhancement: In-Process Replay Testing
+
+**Current limitation:** Geyser uses a global singleton, preventing in-process testing.
+
+**Goal:** Run Geyserite as a library within the test, with mock client/server:
+```
+Mock Bedrock Client ─(C→P packets)─▶ Geyserite ─(P→S packets)─▶ Mock Java Server
+                   ◀─(P→C packets)─           ◀─(S→P packets)─
+```
+
+**Required refactoring:**
+- Remove `OnceCell<Geyser>` singleton in `geyserite-core/src/geyser.rs`
+- Make `Geyser` instantiable for testing
+- Test harness creates in-memory connections
+
+This would eliminate the need for manual client connections during testing.
+
+## Current Debug Status
+
+**Goal:** Get Bedrock client joining to work in Geyserite (Rust) like it works in Java Geyser.
+
+**Problem:** iOS client gets stuck on loading screen, never sends `SetLocalPlayerAsInitialized`.
+
+**Method:** Compare Geyserite's packet output against Java Geyser's golden file to find differences.
+
+### Key Differences (from latest equivalence test)
+
+| Packet | Java Geyser | Geyserite | Status |
+|--------|-------------|-----------|--------|
+| StartGame | 1 | 1 | ✅ |
+| SyncEntityProperty | 10 | 0 | ❌ Missing |
+| ItemComponent | 1 | 1 | ✅ |
+| AvailableEntityIdentifiers | 1 | 1 | ✅ |
+| LevelChunk | 1434 | 11 | ⚠️ Low |
+| SetLocalPlayerAsInitialized | ✅ | ❌ | Client stuck |
+
+**Priority: Fix missing SyncEntityProperty packets** - These are sent right after StartGame.
+
+### Infrastructure
+
+- **Rust Geyserite:** Port 19132 (`cargo run -p geyserite-standalone -- --config config-rust.yml`)
+- **Java Paper Server:** Port 25565 (backend) - **Must be Minecraft 1.21.1**
+- **Golden file:** `crates/geyserite-test-harness/tests/golden_files/java_geyser_full_session.jsonl`
+
+**IMPORTANT: Always use `auth-type: offline`** - No Xbox/Microsoft authentication for testing.
+
+### Packet Captures
+
+- Geyserite captures: `captures/session_*.jsonl` (latest by modification time)
+- Java golden file: `crates/geyserite-test-harness/tests/golden_files/java_geyser_full_session.jsonl`
+- Recording instructions: See `golden_files/README.md`
+
 ## Subsystem Documentation
 
 | Directory                         | CLAUDE.md                                                                            | Purpose                                  |
@@ -333,6 +510,146 @@ cd e2e && bun test
 ```
 
 See `e2e/CLAUDE.md` for full setup.
+
+## Packet Replay Testing (Behavioral Equivalence)
+
+### Philosophy
+
+The goal is **behavioral equivalence**: Geyserite must produce identical packet output to Java Geyser for the same inputs. We achieve this through:
+
+1. **Golden File Recording** - Capture a complete session from Java Geyser (the reference implementation)
+2. **Validation Test** - Verify the golden file still works with Java Geyser (catches protocol updates)
+3. **Equivalence Test** - Run the same inputs through Geyserite and compare outputs
+
+### Test Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────────────┐
+│                    RECORDING PHASE (manual, one-time)                   │
+│                                                                         │
+│  ┌──────────────┐    ┌───────────────┐    ┌──────────────┐             │
+│  │ Real Bedrock │───▶│  Java Geyser  │───▶│ Paper Server │             │
+│  │ Client (iOS) │◀───│  (instrumented)│◀───│              │             │
+│  └──────────────┘    └───────┬───────┘    └──────────────┘             │
+│                              │                                          │
+│                      ┌───────▼───────┐                                  │
+│                      │ golden.jsonl  │  All 4 directions:              │
+│                      │               │  C→P, P→C, P→S, S→P             │
+│                      └───────────────┘                                  │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│                    VALIDATION PHASE (CI)                                │
+│                                                                         │
+│  Test: "Does Java Geyser still work with our golden file?"             │
+│  Purpose: Detect Geyser protocol changes requiring re-recording        │
+│                                                                         │
+│  ┌─────────────────┐     ┌───────────────┐     ┌──────────────┐        │
+│  │ golden.jsonl    │────▶│  Java Geyser  │────▶│ Paper Server │        │
+│  │ (C→P as input)  │     │  (live)       │     │              │        │
+│  └─────────────────┘     └───────┬───────┘     └──────────────┘        │
+│                                  │                                      │
+│                          ┌───────▼───────┐                              │
+│                          │ COMPARE P→C   │ ◀── If different,           │
+│                          │ with golden   │     Geyser changed,         │
+│                          └───────────────┘     need new recording      │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│                    EQUIVALENCE PHASE (CI)                               │
+│                                                                         │
+│  Test: "Does Geyserite produce identical output to Java Geyser?"       │
+│                                                                         │
+│  ┌─────────────────┐     ┌───────────────┐     ┌──────────────┐        │
+│  │ golden.jsonl    │     │   Geyserite   │     │ Mock Java    │        │
+│  │                 │     │  (under test) │     │ Server       │        │
+│  │ C→P packets ────┼────▶│               │────▶│ (responds    │        │
+│  │ S→P packets ────┼────▶│               │◀────│  with S→P)   │        │
+│  └─────────────────┘     └───────┬───────┘     └──────────────┘        │
+│                                  │                                      │
+│                          ┌───────▼───────┐                              │
+│                          │ COMPARE P→C   │  Same inputs (C→P, S→P)     │
+│                          │ COMPARE P→S   │  must produce same outputs  │
+│                          │ with golden   │  (P→C, P→S)                 │
+│                          └───────────────┘                              │
+│                                                                         │
+│  PASS = Geyserite behaves identically to Java Geyser                   │
+│  FAIL = Geyserite diverges - fix the Rust port                         │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+### Commands
+
+```bash
+# Run all packet replay tests
+cargo test -p geyserite-test-harness
+
+# Re-record golden files (requires Paper server + Java Geyser)
+cargo test -p geyserite-test-harness --features record-golden -- --ignored
+
+# Validate golden file still works with Java Geyser
+cargo test -p geyserite-test-harness -- test_validate_golden_with_java_geyser
+
+# Test Geyserite equivalence
+cargo test -p geyserite-test-harness -- test_geyserite_equivalence
+```
+
+### Golden File Location
+
+```
+crates/geyserite-test-harness/tests/golden_files/
+├── java_geyser_full_session.jsonl   # Complete login → spawn session
+└── README.md                         # Recording instructions
+```
+
+### When to Re-record
+
+Re-record golden files when:
+1. **Validation test fails** - Java Geyser changed protocol
+2. **Upstream Geyser updates** - After bumping `upstream/GeyserMC/Geyser`
+3. **Protocol version changes** - New Minecraft/Bedrock version
+
+### Recording Setup
+
+The test harness handles recording automatically:
+
+1. Starts Java Geyser with instrumentation agent
+2. Starts Paper server
+3. Runs mock Bedrock client through full login sequence
+4. Captures all packets to golden file
+5. Cleans up processes
+
+No manual file copying required.
+
+### Packet Capture Format (JSONL)
+
+```json
+{"ts":26549,"dir":"C→P","proto":"Bedrock","id":193,"name":"RequestNetworkSettings","state":"Login","size":4,"data":[...]}
+{"ts":30881,"dir":"P→C","proto":"Bedrock","id":7225,"name":"NetworkSettingsPacket","state":"Login","size":10,"data":[...]}
+```
+
+Fields:
+- `ts` - Timestamp in microseconds since session start
+- `dir` - Direction: `C→P`, `P→C`, `P→S`, `S→P`
+- `proto` - Protocol: `Bedrock` or `Java`
+- `id` - Packet ID
+- `name` - Human-readable packet name
+- `state` - Session state when captured
+- `size` - Packet size in bytes
+- `data` - Raw packet bytes (base64 or JSON array)
+
+### Comparison Rules
+
+Since we replay the exact same captured session, outputs should match exactly:
+
+| Aspect | Comparison |
+|--------|------------|
+| Packet presence | All packets must appear |
+| Packet order | Must match exactly |
+| Packet content | Must match exactly (same inputs = same outputs) |
+| Timing | Not compared (replay is deterministic) |
+
+See `crates/geyserite-test-harness/src/comparator.rs` for comparison logic.
 
 ## Project Structure
 

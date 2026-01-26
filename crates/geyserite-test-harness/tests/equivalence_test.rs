@@ -27,9 +27,15 @@ fn golden_file_path() -> PathBuf {
 }
 
 fn latest_geyserite_capture() -> Option<PathBuf> {
-    let captures = project_root().join("captures");
-    let mut files: Vec<_> = std::fs::read_dir(&captures)
-        .ok()?
+    // Check multiple possible capture locations
+    let capture_dirs = [
+        project_root().join("captures"),
+        project_root().join("captures").join("rust-geyserite"),
+    ];
+
+    let mut files: Vec<_> = capture_dirs.iter()
+        .filter_map(|dir| std::fs::read_dir(dir).ok())
+        .flatten()
         .filter_map(|e| e.ok())
         .filter(|e| {
             let name = e.file_name().to_string_lossy().to_string();
