@@ -51,6 +51,13 @@ impl RecvQueue {
 
     pub fn insert(&mut self, packet: FramePacket) -> Result<(), RecvQueueError> {
         if !self.window.insert(packet.sequence) {
+            crate::rakrs_debug!(
+                true,
+                "[RECV_QUEUE] Rejecting frame seq={} window=({}, {})",
+                packet.sequence,
+                self.window.range().0,
+                self.window.range().1
+            );
             return Err(RecvQueueError::OldSeq);
         }
 
@@ -62,6 +69,15 @@ impl RecvQueue {
 
         self.ack.insert((packet.sequence, current_epoch()));
 
+        crate::rakrs_debug!(
+            true,
+            "[RECV_QUEUE] Accepted frame seq={} with {} frames, window now=({}, {})",
+            packet.sequence,
+            packet.frames.len(),
+            self.window.range().0,
+            self.window.range().1
+        );
+
         for frame in packet.frames.iter() {
             self.handle_frame(frame);
         }
@@ -70,7 +86,15 @@ impl RecvQueue {
     }
 
     pub fn flush(&mut self) -> Vec<Vec<u8>> {
-        self.ready.drain(..).collect::<Vec<Vec<u8>>>()
+        let packets: Vec<Vec<u8>> = self.ready.drain(..).collect();
+        if !packets.is_empty() {
+            crate::rakrs_debug!(
+                true,
+                "[RECV_QUEUE] Flushing {} ready packets",
+                packets.len()
+            );
+        }
+        packets
     }
 
     pub fn ack_flush(&mut self) -> Vec<u32> {

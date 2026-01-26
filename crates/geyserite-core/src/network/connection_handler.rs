@@ -179,22 +179,23 @@ async fn run_session_task(session: Arc<GeyserSession>) {
 
 /// Receive packets from the session's connection
 ///
-/// This handles the complexity of getting mutable access to the connection
+/// This handles the complexity of getting access to the connection
 /// while the session is shared across tasks.
 /// Returns: Vec<(packet_id, raw_packet_data)>
+///
+/// NOTE: No outer Mutex is needed because the Connection handles concurrent
+/// send/recv internally. The recv path uses a separate channel that doesn't
+/// block the send path.
 async fn recv_packets(session: &GeyserSession) -> anyhow::Result<Vec<(u32, bytes::Bytes)>> {
     trace!("recv_packets: called for {}", session.address());
     // Get the connection Arc while holding the upstream lock briefly
     // We must release the parking_lot guard before any await
-    let conn_arc = {
+    let conn = {
         let upstream = session.upstream();
         let upstream_guard = upstream.read();
         upstream_guard.connection()
         // upstream_guard is dropped here at end of block
     };
-
-    // Now we can safely await with just the tokio Mutex
-    let conn = conn_arc.lock().await;
 
     // Check if closed (synchronous check)
     if conn.is_closed() {
@@ -209,6 +210,7 @@ async fn recv_packets(session: &GeyserSession) -> anyhow::Result<Vec<(u32, bytes
     }
 
     // Receive packets - returns (packet_id, raw_data) pairs
+    // NOTE: This does NOT block sends - Connection uses a separate recv channel
     match conn.recv().await {
         Ok(packets) => {
             debug!("Received {} packet(s)", packets.len());

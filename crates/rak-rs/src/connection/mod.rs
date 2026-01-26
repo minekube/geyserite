@@ -114,7 +114,11 @@ use self::{
     queue::{RecvQueue, SendQueue, SendQueueError},
     state::ConnectionState,
 };
-pub(crate) type ConnNetChan = Arc<Mutex<Receiver<Vec<u8>>>>;
+/// Channel type for receiving network packets.
+///
+/// This is exposed to allow concurrent send/receive operations by
+/// extracting the receive channel from the Connection.
+pub type ConnNetChan = Arc<Mutex<Receiver<Vec<u8>>>>;
 
 #[derive(Debug, Clone, Copy)]
 pub struct ConnMeta {
@@ -792,6 +796,14 @@ impl Connection {
             return Err(e);
         }
         Ok(())
+    }
+
+    /// Get a clone of the internal network receive channel.
+    ///
+    /// This allows receiving packets without holding a lock on the entire Connection,
+    /// enabling concurrent send and receive operations.
+    pub fn recv_channel(&self) -> ConnNetChan {
+        self.internal_net_recv.clone()
     }
 
     /// This method should be used when you are ready to disconnect the client.

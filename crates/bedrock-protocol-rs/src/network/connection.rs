@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use bytes::{Bytes, BytesMut};
-use rak_rs::connection::Connection as RakConnection;
+use rak_rs::connection::{ConnNetChan, Connection as RakConnection};
 use tokio::sync::Mutex;
 use tracing::{debug, info, trace, warn};
 
@@ -18,8 +18,11 @@ use crate::types::{VarIntRead, VarIntWrite};
 ///
 /// Wraps a RakNet connection with packet codec and Bedrock-specific handling.
 pub struct Connection {
-    /// The underlying RakNet connection
+    /// The underlying RakNet connection (used for send operations)
     inner: Arc<Mutex<RakConnection>>,
+    /// Separate recv channel - allows receiving without locking inner
+    /// This prevents deadlock where recv blocks while holding lock, preventing sends
+    recv_channel: ConnNetChan,
     /// Client address
     address: SocketAddr,
     /// Packet codec for compression/decompression
@@ -34,8 +37,12 @@ impl Connection {
     /// Create a Connection from a RakNet connection
     pub(crate) fn from_rak(rak_conn: RakConnection) -> Self {
         let address = rak_conn.address;
+        // Extract the recv channel before wrapping in Mutex
+        // This allows receiving packets without holding the main connection lock
+        let recv_channel = rak_conn.recv_channel();
         Self {
             inner: Arc::new(Mutex::new(rak_conn)),
+            recv_channel,
             address,
             codec: Arc::new(Mutex::new(PacketCodec::uncompressed())),
             closed: AtomicBool::new(false),
@@ -145,6 +152,7 @@ impl Connection {
     /// Send raw packet bytes (already serialized)
     pub async fn send_raw(&self, data: Bytes) -> Result<(), ConnectionError> {
         if self.is_closed() {
+            info!("[CONN] send_raw called but connection is closed");
             return Err(ConnectionError::Closed);
         }
 
@@ -160,12 +168,19 @@ impl Connection {
         frame.extend_from_slice(&[0xFE]);
         frame.extend_from_slice(&encoded);
 
-        let conn = self.inner.lock().await;
-        conn.send(&frame, true)
-            .await
-            .map_err(|e| ConnectionError::RakNet(format!("{e:?}")))?;
+        info!("[CONN] send_raw: sending {} bytes via RakNet", frame.len());
 
-        Ok(())
+        let conn = self.inner.lock().await;
+        match conn.send(&frame, true).await {
+            Ok(()) => {
+                info!("[CONN] send_raw: successfully queued packet");
+                Ok(())
+            }
+            Err(e) => {
+                warn!("[CONN] send_raw: RakNet send failed: {:?}", e);
+                Err(ConnectionError::RakNet(format!("{e:?}")))
+            }
+        }
     }
 
     /// Receive raw packet bytes
@@ -175,6 +190,10 @@ impl Connection {
     ///
     /// This loops internally to skip non-game packets (RakNet control messages)
     /// until it receives a game packet (0xFE wrapper) or the connection closes.
+    ///
+    /// IMPORTANT: This method uses a separate recv channel and does NOT hold
+    /// the main connection lock while waiting for packets. This allows
+    /// concurrent send operations to proceed without deadlock.
     pub async fn recv_raw(&self) -> Result<Vec<Bytes>, ConnectionError> {
         // Loop to skip non-game packets
         let max_retries = 100; // Prevent infinite loop
@@ -183,20 +202,21 @@ impl Connection {
                 return Err(ConnectionError::Closed);
             }
 
-            let mut conn = self.inner.lock().await;
+            // Receive from the channel directly - no need to lock the main connection!
+            // This allows concurrent sends to proceed while we wait for packets.
+            let recv_result = {
+                let mut channel = self.recv_channel.lock().await;
+                channel.recv().await
+            };
 
-            // Check if closed
-            if conn.is_closed().await {
-                self.closed.store(true, Ordering::Relaxed);
-                return Err(ConnectionError::Closed);
-            }
-
-            // Receive from RakNet
-            let data = conn
-                .recv()
-                .await
-                .map_err(|e| ConnectionError::RakNet(format!("{e:?}")))?;
-            drop(conn);
+            let data = match recv_result {
+                Some(data) => data,
+                None => {
+                    // Channel closed
+                    self.closed.store(true, Ordering::Relaxed);
+                    return Err(ConnectionError::Closed);
+                }
+            };
 
             // Check for game packet wrapper (0xFE)
             if data.is_empty() {

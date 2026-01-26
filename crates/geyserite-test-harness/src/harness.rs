@@ -359,13 +359,27 @@ advanced:
                     eprintln!("[HARNESS] Collected {} post-login responses", login_responses);
                 }
 
-                // After ResourcePackClientResponse, Geyserite connects to the Java server
-                // (NOT after Login - Geyserite waits for resource pack completion first)
+                // After ResourcePackClientResponse with COMPLETED status (0x04), Geyserite connects to the Java server
+                // (NOT after HAVE_ALL_PACKS status (0x03) - that just means "I have all packs")
+                // ResourcePackClientResponse packet format: [status byte][pack IDs...]
+                // Status 0x03 = HAVE_ALL_PACKS, 0x04 = COMPLETED
                 let is_resource_pack_response = entry.packet_name.contains("ResourcePackClientResponse")
                     || entry.packet_id == 8;
 
-                if is_resource_pack_response && java_session.is_none() {
-                    tracing::info!("Sent ResourcePackClientResponse, waiting for Java connection...");
+                // Check if this is the COMPLETED status (0x04) which triggers Java connection
+                let is_completed_status = if is_resource_pack_response {
+                    if let Some(data) = entry.data.as_raw_bytes() {
+                        // First byte after packet ID is the status
+                        data.first() == Some(&0x04)
+                    } else {
+                        false
+                    }
+                } else {
+                    false
+                };
+
+                if is_completed_status && java_session.is_none() {
+                    tracing::info!("Sent ResourcePackClientResponse COMPLETED, waiting for Java connection...");
 
                     // Wait a bit for Geyserite to process and connect to Java
                     sleep(Duration::from_millis(500)).await;
@@ -401,8 +415,8 @@ advanced:
                 }
 
                 // Delay between packets to allow processing
-                // Longer delay after resource pack response to allow Java connection setup
-                if is_resource_pack_response {
+                // Longer delay after resource pack COMPLETED response to allow Java connection setup
+                if is_completed_status {
                     tracing::info!("Waiting for Java connection to stabilize...");
                     sleep(Duration::from_millis(500)).await;
                 } else {
@@ -423,16 +437,20 @@ advanced:
         }
 
         // Wait for Geyserite to process and send remaining responses
-        // The spawn sequence takes time - wait up to 10 seconds, collecting packets
-        eprintln!("[HARNESS] All C→P packets sent, collecting P→C responses for up to 10 seconds...");
+        // The spawn sequence takes time - Geyserite needs to:
+        // 1. Process ResourcePackClientResponse
+        // 2. Connect to Java server and complete login/configuration
+        // 3. Send packets to Bedrock client
+        // This can take 15+ seconds, so we use a generous timeout
+        eprintln!("[HARNESS] All C→P packets sent, collecting P→C responses for up to 60 seconds...");
 
         let collection_start = std::time::Instant::now();
-        let collection_timeout = Duration::from_secs(10);
+        let collection_timeout = Duration::from_secs(60);
         let mut idle_count = 0;
 
         while collection_start.elapsed() < collection_timeout {
-            // Try to receive a packet with a 500ms timeout
-            match timeout(Duration::from_millis(500), mock_bedrock.receive_packet()).await {
+            // Try to receive a packet with a 1 second timeout
+            match timeout(Duration::from_millis(1000), mock_bedrock.receive_packet()).await {
                 Ok(Ok(pkt)) => {
                     received_count += 1;
                     let pkt_name = pkt.packet_name.clone();
@@ -449,8 +467,9 @@ advanced:
                     // Timeout - no packet available
                     idle_count += 1;
                     eprintln!("[HARNESS] Timeout #{}, waiting for more packets...", idle_count);
-                    // After 5 consecutive idle periods (2.5s), stop collecting
-                    if idle_count >= 5 {
+                    // After 15 consecutive idle periods (15s), stop collecting
+                    // This gives Geyserite time to connect to Java server and process
+                    if idle_count >= 15 {
                         eprintln!("[HARNESS] No more packets after {} idle periods, stopping collection", idle_count);
                         break;
                     }

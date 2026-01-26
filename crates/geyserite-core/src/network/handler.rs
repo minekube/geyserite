@@ -480,23 +480,20 @@ impl PacketHandler {
 
         // Send the packet directly through upstream and wait for it
         // Get the connection Arc while holding the lock briefly, then drop the lock
+        // NOTE: No outer lock needed - Connection handles concurrency internally
         let conn = {
             let upstream = self.session.upstream().read();
             upstream.connection()
-            // lock is dropped here
         };
 
         // Now send with just the Arc (no parking_lot guard held across await)
-        {
-            let guard = conn.lock().await;
-            if guard.is_closed() {
-                warn!("Connection closed before sending NetworkSettings");
-                return PacketResult::Disconnect;
-            }
-            if let Err(e) = guard.send(&response).await {
-                warn!("Failed to send NetworkSettings: {:?}", e);
-                return PacketResult::Disconnect;
-            }
+        if conn.is_closed() {
+            warn!("Connection closed before sending NetworkSettings");
+            return PacketResult::Disconnect;
+        }
+        if let Err(e) = conn.send(&response).await {
+            warn!("Failed to send NetworkSettings: {:?}", e);
+            return PacketResult::Disconnect;
         }
 
         // Now enable compression on the connection

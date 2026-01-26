@@ -5146,15 +5146,21 @@ impl GeyserSession {
         }
         let upstream = self.upstream.read();
         let conn = upstream.connection();
+        let packet_id_for_log = packet_id;
 
+        // NOTE: No outer lock needed - Connection handles concurrency internally
+        // The recv path uses a separate channel that doesn't block the send path
         tokio::spawn(async move {
-            let guard = conn.lock().await;
-            if guard.is_closed() {
+            tracing::info!("[SPAWN] Task for packet {} starting...", packet_id_for_log);
+            if conn.is_closed() {
+                tracing::warn!("[SPAWN] Connection closed, dropping packet {}", packet_id_for_log);
                 return;
             }
-            if let Err(e) = guard.send_raw(data).await {
+            tracing::info!("[SPAWN] Calling send_raw for packet {}", packet_id_for_log);
+            if let Err(e) = conn.send_raw(data).await {
                 tracing::error!("Failed to send packet: {}", e);
             }
+            tracing::info!("[SPAWN] send_raw completed for packet {}", packet_id_for_log);
         });
     }
 
@@ -5204,16 +5210,16 @@ impl GeyserSession {
         }
 
         // Get connection Arc while holding parking_lot lock briefly
+        // NOTE: No outer lock needed - Connection handles concurrency internally
         let conn = {
             let upstream = self.upstream.read();
             upstream.connection()
         };
 
-        let guard = conn.lock().await;
-        if guard.is_closed() {
+        if conn.is_closed() {
             return Ok(()); // Silently succeed if connection closed
         }
-        guard.send_raw(data).await?;
+        conn.send_raw(data).await?;
         Ok(())
     }
 
@@ -5223,14 +5229,12 @@ impl GeyserSession {
     /// Based on Java's setCompression() call after sending NetworkSettingsPacket.
     pub async fn enable_upstream_compression(&self, threshold: usize, level: u32) {
         // Get connection Arc while holding parking_lot lock briefly
+        // NOTE: No outer lock needed - Connection handles concurrency internally
         let conn = {
             let upstream = self.upstream.read();
             upstream.connection()
-            // lock is dropped here
         };
-        // Now call enable_compression on the connection directly
-        let guard = conn.lock().await;
-        guard.enable_compression(threshold, level).await;
+        conn.enable_compression(threshold, level).await;
     }
 
     /// Send a filter text response to the Bedrock client
@@ -5308,14 +5312,14 @@ impl GeyserSession {
             tracing::info!("[QUEUE] Sending {} post-start-game packets", packets.len());
 
             // Send packets asynchronously
+            // NOTE: No outer lock needed - Connection handles concurrency internally
             tokio::spawn(async move {
-                let conn = upstream_conn.lock().await;
-                if conn.is_closed() {
+                if upstream_conn.is_closed() {
                     return;
                 }
 
                 for packet_data in packets {
-                    if let Err(e) = conn.send_raw(bytes::Bytes::from(packet_data)).await {
+                    if let Err(e) = upstream_conn.send_raw(bytes::Bytes::from(packet_data)).await {
                         tracing::error!("Failed to send post-start-game packet: {}", e);
                     }
                 }
@@ -5596,17 +5600,17 @@ impl GeyserSession {
         };
 
         // Get the connection once for all packets
+        // NOTE: No outer lock needed - Connection handles concurrency internally
         let upstream = self.upstream.read();
         let conn = upstream.connection();
 
         tokio::spawn(async move {
-            let guard = conn.lock().await;
-            if guard.is_closed() {
+            if conn.is_closed() {
                 return;
             }
             // Send all packets in sequence
             for packet_bytes in packets {
-                if let Err(e) = guard.send_raw(packet_bytes).await {
+                if let Err(e) = conn.send_raw(packet_bytes).await {
                     tracing::error!("Failed to send queued packet: {}", e);
                 }
             }
@@ -6385,9 +6389,9 @@ impl GeyserSession {
             }
 
             // Check if connection is still open and send
-            let conn = conn_arc.lock().await;
-            if !conn.is_closed() {
-                if let Err(e) = conn.send_raw(packet_buf.freeze()).await {
+            // NOTE: No outer lock needed - Connection handles concurrency internally
+            if !conn_arc.is_closed() {
+                if let Err(e) = conn_arc.send_raw(packet_buf.freeze()).await {
                     tracing::debug!("Failed to send URL image fix packet: {}", e);
                 }
             }
@@ -6420,9 +6424,9 @@ impl GeyserSession {
             let packet_buf = packet_builder();
 
             // Check if connection is still open and send
-            let conn = conn_arc.lock().await;
-            if !conn.is_closed() {
-                let _ = conn.send_raw(packet_buf.freeze()).await;
+            // NOTE: No outer lock needed - Connection handles concurrency internally
+            if !conn_arc.is_closed() {
+                let _ = conn_arc.send_raw(packet_buf.freeze()).await;
             }
         });
     }
@@ -6455,9 +6459,9 @@ impl GeyserSession {
             buf.write_unsigned_var_int(P::packet_id());
             if packet.serialize(&mut buf, protocol_version).is_ok() {
                 // Send if connection is still open
-                let conn = conn_arc.lock().await;
-                if !conn.is_closed() {
-                    let _ = conn.send_raw(buf.freeze()).await;
+                // NOTE: No outer lock needed - Connection handles concurrency internally
+                if !conn_arc.is_closed() {
+                    let _ = conn_arc.send_raw(buf.freeze()).await;
                 }
             }
         });
@@ -6608,15 +6612,14 @@ impl GeyserSession {
                 }
 
                 // Send the packet
-                let conn = conn_arc.lock().await;
-                if conn.is_closed() {
+                // NOTE: No outer lock needed - Connection handles concurrency internally
+                if conn_arc.is_closed() {
                     break; // Session closed
                 }
-                if let Err(e) = conn.send_raw(packet_buf.freeze()).await {
+                if let Err(e) = conn_arc.send_raw(packet_buf.freeze()).await {
                     tracing::debug!("Failed to send cooldown packet: {}", e);
                     break;
                 }
-                drop(conn);
 
                 // Check if cooldown is complete
                 if cooldown >= 1.0 {
@@ -6635,9 +6638,8 @@ impl GeyserSession {
                     let mut clear_buf = BytesMut::new();
                     clear_buf.write_var_int(SetTitlePacket::packet_id() as i32);
                     if let Ok(()) = clear_packet.serialize(&mut clear_buf, 898) {
-                        let conn = conn_arc.lock().await;
-                        if !conn.is_closed() {
-                            let _ = conn.send_raw(clear_buf.freeze()).await;
+                        if !conn_arc.is_closed() {
+                            let _ = conn_arc.send_raw(clear_buf.freeze()).await;
                         }
                     }
                     break;
@@ -6693,17 +6695,15 @@ impl GeyserSession {
             packet_buf.write_var_int(DisconnectPacket::packet_id() as i32);
             let _ = disconnect_packet.serialize(&mut packet_buf, 898); // Use protocol version 898
 
-            let conn = conn_arc.lock().await;
-            if !conn.is_closed() {
+            // NOTE: No outer lock needed - Connection handles concurrency internally
+            if !conn_arc.is_closed() {
                 // Try to send disconnect packet, but don't wait for confirmation
-                let _ = conn.send_raw(packet_buf.freeze()).await;
+                let _ = conn_arc.send_raw(packet_buf.freeze()).await;
             }
         }
 
         // Close the Bedrock connection
-        let conn = conn_arc.lock().await;
-        conn.close().await;
-        drop(conn);
+        conn_arc.close().await;
 
         // Disconnect from Java server if connected
         // Get the client Arc while holding the RwLock briefly, then drop the guard before awaiting

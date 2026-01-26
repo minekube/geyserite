@@ -10,7 +10,6 @@ use std::sync::Arc;
 
 use bedrock_protocol_rs::network::Connection;
 use bedrock_protocol_rs::packet::{DisconnectPacket, DisconnectFailReason, VersionedPacket};
-use tokio::sync::Mutex;
 use tracing::error;
 
 /// Wrapper around the Bedrock server session (upstream = client → proxy direction)
@@ -20,10 +19,14 @@ use tracing::error;
 /// - Sending packets to the Bedrock client
 /// - Queueing packets that must wait until after login
 /// - Connection state management
+///
+/// NOTE: No outer Mutex is needed because `bedrock_protocol_rs::Connection` handles
+/// concurrent send/recv internally. The recv path uses a separate channel that doesn't
+/// block the send path's internal lock.
 pub struct UpstreamSession {
     /// The underlying connection to the Bedrock client
-    /// Uses tokio::sync::Mutex to allow holding across await points
-    connection: Arc<Mutex<Connection>>,
+    /// No outer Mutex - Connection handles concurrency internally via separate send/recv paths
+    connection: Arc<Connection>,
 
     /// The client's socket address (stored separately to avoid locking for reads)
     address: SocketAddr,
@@ -48,7 +51,7 @@ impl UpstreamSession {
     pub fn new(connection: Connection, protocol_version: i32) -> Self {
         let address = connection.address();
         Self {
-            connection: Arc::new(Mutex::new(connection)),
+            connection: Arc::new(connection),
             address,
             initialized: false,
             post_start_game_packets: Some(VecDeque::new()),
@@ -61,23 +64,21 @@ impl UpstreamSession {
     ///
     /// Based on UpstreamSession.sendPacket() in Java
     pub async fn send_packet<P: VersionedPacket>(&self, packet: &P) -> anyhow::Result<()> {
-        let conn = self.connection.lock().await;
-        if conn.is_closed() {
+        if self.connection.is_closed() {
             return Ok(()); // Silently ignore if connection is closed
         }
 
-        conn.send(packet).await?;
+        self.connection.send(packet).await?;
         Ok(())
     }
 
     /// Send raw packet data to the Bedrock client
     pub async fn send_packet_raw(&self, data: &[u8]) -> anyhow::Result<()> {
-        let conn = self.connection.lock().await;
-        if conn.is_closed() {
+        if self.connection.is_closed() {
             return Ok(()); // Silently ignore if connection is closed
         }
 
-        conn.send_raw(bytes::Bytes::copy_from_slice(data)).await?;
+        self.connection.send_raw(bytes::Bytes::copy_from_slice(data)).await?;
         Ok(())
     }
 
@@ -113,8 +114,7 @@ impl UpstreamSession {
         // Send immediately before closing
         let _ = self.send_packet(&disconnect_packet).await;
 
-        let conn = self.connection.lock().await;
-        conn.close().await;
+        self.connection.close().await;
     }
 
     /// Queue a packet that must be delayed until after StartGame
@@ -138,11 +138,8 @@ impl UpstreamSession {
     ///
     /// Based on UpstreamSession.sendPostStartGamePackets() in Java
     pub async fn send_post_start_game_packets(&mut self) {
-        {
-            let conn = self.connection.lock().await;
-            if conn.is_closed() {
-                return;
-            }
+        if self.connection.is_closed() {
+            return;
         }
 
         if let Some(mut queue) = self.post_start_game_packets.take() {
@@ -168,8 +165,7 @@ impl UpstreamSession {
         if self.closed.load(Ordering::Acquire) {
             return true;
         }
-        let conn = self.connection.lock().await;
-        let closed = conn.is_closed();
+        let closed = self.connection.is_closed_async().await;
         if closed {
             self.closed.store(true, Ordering::Release);
         }
@@ -205,12 +201,14 @@ impl UpstreamSession {
     /// Based on UpstreamSession.forciblyClose() in Java
     pub async fn forcibly_close(&self) {
         self.closed.store(true, Ordering::Release);
-        let conn = self.connection.lock().await;
-        conn.close().await;
+        self.connection.close().await;
     }
 
     /// Get a clone of the connection Arc for async operations
-    pub fn connection(&self) -> Arc<Mutex<Connection>> {
+    ///
+    /// NOTE: The Connection handles concurrency internally - no outer Mutex needed.
+    /// The recv path uses a separate channel that doesn't block the send path.
+    pub fn connection(&self) -> Arc<Connection> {
         Arc::clone(&self.connection)
     }
 
@@ -219,8 +217,7 @@ impl UpstreamSession {
     /// Must be called after sending NetworkSettings packet.
     /// Based on Java's setCompression() call after sending NetworkSettingsPacket.
     pub async fn enable_compression(&self, threshold: usize, level: u32) {
-        let conn = self.connection.lock().await;
-        conn.enable_compression(threshold, level).await;
+        self.connection.enable_compression(threshold, level).await;
     }
 
     /// Set the protocol version
