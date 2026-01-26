@@ -271,9 +271,25 @@ advanced:
 
         // Send each client packet
         for (i, entry) in client_packets.iter().enumerate() {
-            let is_login_packet = entry.packet_name.contains("Login") && !entry.packet_name.contains("SetLocalPlayer");
             let is_request_network_settings = entry.packet_name.contains("RequestNetworkSettings")
                 || entry.packet_id == 193;
+
+            // Check if packet data is corrupted (toString() instead of binary)
+            // These packets have their class name as the first bytes: "Client..."
+            let has_corrupt_data = if let Some(data) = entry.data.as_raw_bytes() {
+                // Check if data starts with "Client" (ASCII: 67, 108, 105, 101, 110, 116)
+                data.len() >= 6 && data[0..6] == [67, 108, 105, 101, 110, 116]
+            } else {
+                false
+            };
+
+            if has_corrupt_data {
+                tracing::warn!(
+                    "Skipping packet {} (ID {}) - has toString() data instead of binary",
+                    entry.packet_name, entry.packet_id
+                );
+                continue;
+            }
 
             if entry.data.has_raw_bytes() {
                 match mock_bedrock.send_capture_entry(entry).await {
@@ -317,17 +333,46 @@ advanced:
                     }
                 }
 
-                // After sending LoginPacket, wait for Java connection to be established
-                // Geyserite connects to Java server after receiving Bedrock login
-                if is_login_packet && java_session.is_none() {
-                    tracing::info!("Sent LoginPacket, waiting for Java connection...");
+                // After sending Login packet, wait longer for server to process
+                // Login is a large packet (~588KB) that gets fragmented
+                let is_login = entry.packet_name.contains("LoginPacket") || entry.packet_id == 1;
+                if is_login {
+                    tracing::info!("Sent Login packet, waiting for server to process...");
+                    // Wait for Login to be fully delivered and acknowledged
+                    sleep(Duration::from_millis(500)).await;
 
-                    // Wait a bit for Geyserite to process login and connect to Java
-                    sleep(Duration::from_millis(1000)).await;
+                    // Collect all pending responses (PlayStatus, ResourcePacksInfo, etc.)
+                    eprintln!("[HARNESS] Collecting responses after Login...");
+                    let mut login_responses = 0;
+                    loop {
+                        match timeout(Duration::from_millis(200), mock_bedrock.receive_packet()).await {
+                            Ok(Ok(response)) => {
+                                login_responses += 1;
+                                received_count += 1;
+                                eprintln!("[HARNESS] Post-login response {}: {} (ID {})",
+                                    login_responses, response.packet_name, response.packet_id);
+                                self.bedrock_received.push(response);
+                            }
+                            _ => break, // Timeout or error, move on
+                        }
+                    }
+                    eprintln!("[HARNESS] Collected {} post-login responses", login_responses);
+                }
+
+                // After ResourcePackClientResponse, Geyserite connects to the Java server
+                // (NOT after Login - Geyserite waits for resource pack completion first)
+                let is_resource_pack_response = entry.packet_name.contains("ResourcePackClientResponse")
+                    || entry.packet_id == 8;
+
+                if is_resource_pack_response && java_session.is_none() {
+                    tracing::info!("Sent ResourcePackClientResponse, waiting for Java connection...");
+
+                    // Wait a bit for Geyserite to process and connect to Java
+                    sleep(Duration::from_millis(500)).await;
 
                     // Accept connection from Geyserite to mock Java server
                     match timeout(
-                        Duration::from_secs(30),
+                        Duration::from_secs(10),
                         mock_java.accept_connection(),
                     )
                     .await
@@ -356,9 +401,9 @@ advanced:
                 }
 
                 // Delay between packets to allow processing
-                // Longer delay after large packets (like Login) to allow fragment reassembly
-                if is_login_packet {
-                    tracing::info!("Waiting for Login packet fragments to be delivered...");
+                // Longer delay after resource pack response to allow Java connection setup
+                if is_resource_pack_response {
+                    tracing::info!("Waiting for Java connection to stabilize...");
                     sleep(Duration::from_millis(500)).await;
                 } else {
                     sleep(Duration::from_millis(10)).await;
@@ -377,16 +422,43 @@ advanced:
             }
         }
 
-        // Wait a bit for any remaining responses
-        sleep(Duration::from_millis(500)).await;
+        // Wait for Geyserite to process and send remaining responses
+        // The spawn sequence takes time - wait up to 10 seconds, collecting packets
+        eprintln!("[HARNESS] All C→P packets sent, collecting P→C responses for up to 10 seconds...");
 
-        // Collect remaining responses
-        while let Ok(response) = timeout(Duration::from_millis(100), mock_bedrock.receive_packet()).await {
-            if let Ok(pkt) = response {
-                received_count += 1;
-                self.bedrock_received.push(pkt);
+        let collection_start = std::time::Instant::now();
+        let collection_timeout = Duration::from_secs(10);
+        let mut idle_count = 0;
+
+        while collection_start.elapsed() < collection_timeout {
+            // Try to receive a packet with a 500ms timeout
+            match timeout(Duration::from_millis(500), mock_bedrock.receive_packet()).await {
+                Ok(Ok(pkt)) => {
+                    received_count += 1;
+                    let pkt_name = pkt.packet_name.clone();
+                    self.bedrock_received.push(pkt);
+                    idle_count = 0; // Reset idle counter on successful receive
+                    eprintln!("[HARNESS] Collected response {}: {}", received_count, pkt_name);
+                }
+                Ok(Err(e)) => {
+                    // Connection error
+                    eprintln!("[HARNESS] Error receiving packet: {:?}", e);
+                    break;
+                }
+                Err(_) => {
+                    // Timeout - no packet available
+                    idle_count += 1;
+                    eprintln!("[HARNESS] Timeout #{}, waiting for more packets...", idle_count);
+                    // After 5 consecutive idle periods (2.5s), stop collecting
+                    if idle_count >= 5 {
+                        eprintln!("[HARNESS] No more packets after {} idle periods, stopping collection", idle_count);
+                        break;
+                    }
+                }
             }
         }
+
+        eprintln!("[HARNESS] Collected {} P→C responses in {:?}", received_count, collection_start.elapsed());
 
         // Get Java packets received by mock server
         self.java_received = mock_java.received_packets();
