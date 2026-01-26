@@ -267,9 +267,13 @@ advanced:
         let mut java_session = None;
         let mut java_handle = None;
 
+        let mut compression_enabled = false;
+
         // Send each client packet
         for (i, entry) in client_packets.iter().enumerate() {
-            let is_login_packet = entry.packet_name.contains("Login");
+            let is_login_packet = entry.packet_name.contains("Login") && !entry.packet_name.contains("SetLocalPlayer");
+            let is_request_network_settings = entry.packet_name.contains("RequestNetworkSettings")
+                || entry.packet_id == 193;
 
             if entry.data.has_raw_bytes() {
                 match mock_bedrock.send_capture_entry(entry).await {
@@ -279,6 +283,37 @@ advanced:
                     }
                     Err(e) => {
                         errors.push(format!("Failed to send packet {}: {}", entry.packet_name, e));
+                    }
+                }
+
+                // After sending RequestNetworkSettings, wait for NetworkSettings response
+                // and enable compression
+                if is_request_network_settings && !compression_enabled {
+                    tracing::info!("Sent RequestNetworkSettings, waiting for NetworkSettings response...");
+
+                    // Wait for NetworkSettings response (with timeout)
+                    match timeout(Duration::from_secs(5), mock_bedrock.receive_packet()).await {
+                        Ok(Ok(response)) => {
+                            received_count += 1;
+                            tracing::info!(
+                                "Received {} (ID {}), enabling compression",
+                                response.packet_name,
+                                response.packet_id
+                            );
+                            self.bedrock_received.push(response);
+
+                            // Enable compression for subsequent packets
+                            mock_bedrock.enable_compression();
+                            compression_enabled = true;
+                        }
+                        Ok(Err(e)) => {
+                            tracing::warn!("Failed to receive NetworkSettings: {:?}", e);
+                            errors.push(format!("Failed to receive NetworkSettings: {:?}", e));
+                        }
+                        Err(_) => {
+                            tracing::warn!("Timeout waiting for NetworkSettings");
+                            errors.push("Timeout waiting for NetworkSettings".to_string());
+                        }
                     }
                 }
 
@@ -320,8 +355,14 @@ advanced:
                     }
                 }
 
-                // Small delay between packets to allow processing
-                sleep(Duration::from_millis(10)).await;
+                // Delay between packets to allow processing
+                // Longer delay after large packets (like Login) to allow fragment reassembly
+                if is_login_packet {
+                    tracing::info!("Waiting for Login packet fragments to be delivered...");
+                    sleep(Duration::from_millis(500)).await;
+                } else {
+                    sleep(Duration::from_millis(10)).await;
+                }
 
                 // Try to receive any pending responses
                 while let Some(response) = mock_bedrock.try_receive_packet().await {
@@ -393,9 +434,35 @@ advanced:
             client.disconnect().await;
         }
 
-        // Kill Geyserite process
+        // Kill Geyserite process and capture output
         if let Some(ref mut process) = self.geyserite_process {
             let _ = process.kill();
+
+            // Try to read stdout/stderr for debugging
+            if let Some(stdout) = process.stdout.take() {
+                let output = std::io::BufRead::lines(std::io::BufReader::new(stdout))
+                    .filter_map(|l| l.ok())
+                    .take(100)
+                    .collect::<Vec<_>>();
+                if !output.is_empty() {
+                    eprintln!("\n=== Geyserite stdout (last 100 lines) ===");
+                    for line in &output {
+                        eprintln!("{}", line);
+                    }
+                }
+            }
+            if let Some(stderr) = process.stderr.take() {
+                let output = std::io::BufRead::lines(std::io::BufReader::new(stderr))
+                    .filter_map(|l| l.ok())
+                    .take(100)
+                    .collect::<Vec<_>>();
+                if !output.is_empty() {
+                    eprintln!("\n=== Geyserite stderr (last 100 lines) ===");
+                    for line in &output {
+                        eprintln!("{}", line);
+                    }
+                }
+            }
         }
 
         tracing::info!("Test harness shutdown complete");

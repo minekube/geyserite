@@ -20,6 +20,9 @@ use bedrock_protocol_rs::packet::{
 };
 use bytes::BytesMut;
 use flate2::read::DeflateDecoder;
+use flate2::write::DeflateEncoder;
+use flate2::Compression;
+use std::io::Write;
 use geyserite_debug::{Direction, Protocol};
 use rak_rs::client::Client;
 use std::io::Read;
@@ -46,7 +49,7 @@ impl Default for MockBedrockConfig {
             connect_timeout: Duration::from_secs(30),
             receive_timeout: Duration::from_secs(5),
             raknet_version: 11, // Standard MCPE RakNet version
-            mtu: 576, // Start with minimum MTU for better compatibility
+            mtu: 1492, // Use larger MTU to reduce fragmentation
         }
     }
 }
@@ -65,6 +68,8 @@ pub struct MockBedrockClient {
     received_packets: Vec<CaptureEntry>,
     /// Monotonic timestamp counter for capture entries
     timestamp_counter: u64,
+    /// Whether compression is enabled (after NetworkSettings)
+    compression_enabled: bool,
 }
 
 impl MockBedrockClient {
@@ -79,6 +84,7 @@ impl MockBedrockClient {
             connected: false,
             received_packets: Vec::new(),
             timestamp_counter: 0,
+            compression_enabled: false,
         }
     }
 
@@ -104,7 +110,9 @@ impl MockBedrockClient {
     ///
     /// Bedrock game packets must be wrapped with:
     /// - 0xFE prefix (game packet wrapper in RakNet)
-    /// - Batch format: [varint packet_len][packet_id varint][payload]
+    /// - Batch format depends on compression state:
+    ///   - Before NetworkSettings: [varint packet_len][packet_id varint][payload]
+    ///   - After NetworkSettings: [compression_header][compressed/raw batch]
     ///
     /// The `data` parameter should be the raw packet content: [packet_id varint][payload]
     /// This function handles wrapping it in the proper format.
@@ -115,20 +123,47 @@ impl MockBedrockClient {
             ));
         }
 
-        // Build the game packet batch:
-        // Format: 0xFE [varint packet_len][packet_data]
-        let mut batch = Vec::with_capacity(1 + 5 + data.len());
-        batch.push(0xFE); // Game packet wrapper
-        write_varint(&mut batch, data.len() as i32); // Packet length
-        batch.extend_from_slice(data); // Packet data: [packet_id varint][payload]
+        // Build the batch (without compression header):
+        // [varint packet_len][packet_data]
+        let mut batch_raw = Vec::with_capacity(5 + data.len());
+        write_varint(&mut batch_raw, data.len() as i32); // Packet length
+        batch_raw.extend_from_slice(data); // Packet data: [packet_id varint][payload]
 
-        eprintln!("send_packet: sending {} bytes (wrapped): {:02x?}", batch.len(), &batch[..batch.len().min(32)]);
+        // Build the final packet
+        let mut packet = Vec::with_capacity(1 + 1 + batch_raw.len());
+        packet.push(0xFE); // Game packet wrapper
+
+        if self.compression_enabled {
+            // After NetworkSettings: [compression_header][compressed batch]
+            // Header 0x00 = zlib deflate compressed
+            let compressed = compress_zlib(&batch_raw)?;
+
+            // Only use compression if it actually saves space
+            if compressed.len() < batch_raw.len() {
+                packet.push(0x00); // Zlib compression header
+                packet.extend_from_slice(&compressed);
+            } else {
+                // Send uncompressed with header 0xFF
+                packet.push(0xFF); // Uncompressed header
+                packet.extend_from_slice(&batch_raw);
+            }
+        } else {
+            // Before NetworkSettings: no compression header, raw batch
+            packet.extend_from_slice(&batch_raw);
+        }
+
+        eprintln!(
+            "send_packet: sending {} bytes (compressed={}, wrapped): {:02x?}",
+            packet.len(),
+            self.compression_enabled,
+            &packet[..packet.len().min(32)]
+        );
 
         // Send with immediate delivery on channel 0 (default game channel)
         // Use ReliableOrdered to ensure delivery
         use rak_rs::protocol::reliability::Reliability;
         match self.client
-            .send_immediate(&batch, Reliability::ReliableOrd, 0)
+            .send_immediate(&packet, Reliability::ReliableOrd, 0)
             .await
         {
             Ok(()) => {
@@ -142,6 +177,12 @@ impl MockBedrockClient {
                 Err(HarnessError::ConnectionFailed(format!("Failed to send packet: {:?}", e)))
             }
         }
+    }
+
+    /// Enable compression (call after receiving NetworkSettings)
+    pub fn enable_compression(&mut self) {
+        self.compression_enabled = true;
+        tracing::info!("Compression enabled for mock Bedrock client");
     }
 
     /// Send a RequestNetworkSettings packet (first packet in login sequence)
@@ -200,9 +241,32 @@ impl MockBedrockClient {
     }
 
     /// Send a capture entry's packet
+    ///
+    /// The golden file's `data` field contains the PAYLOAD only (without packet ID).
+    /// We need to prepend the packet ID as a varint.
     pub async fn send_capture_entry(&mut self, entry: &CaptureEntry) -> HarnessResult<()> {
-        if let Some(bytes) = entry.data.as_raw_bytes() {
-            self.send_packet(bytes).await
+        if let Some(payload) = entry.data.as_raw_bytes() {
+            // Build full packet: [packet_id varint][payload]
+            let mut data = Vec::with_capacity(5 + payload.len());
+
+            // Write packet ID as unsigned varint
+            let mut packet_id = entry.packet_id;
+            loop {
+                let mut byte = (packet_id & 0x7F) as u8;
+                packet_id >>= 7;
+                if packet_id != 0 {
+                    byte |= 0x80;
+                }
+                data.push(byte);
+                if packet_id == 0 {
+                    break;
+                }
+            }
+
+            // Append payload
+            data.extend_from_slice(payload);
+
+            self.send_packet(&data).await
         } else {
             Err(HarnessError::MissingPackets(format!(
                 "Capture entry {} has no raw bytes",
@@ -460,6 +524,15 @@ fn decompress_zlib(data: &[u8]) -> Result<Vec<u8>, std::io::Error> {
     let mut decompressed = Vec::new();
     decoder.read_to_end(&mut decompressed)?;
     Ok(decompressed)
+}
+
+/// Compress data using zlib deflate
+fn compress_zlib(data: &[u8]) -> HarnessResult<Vec<u8>> {
+    let mut encoder = DeflateEncoder::new(Vec::new(), Compression::default());
+    encoder.write_all(data)
+        .map_err(|e| HarnessError::ConnectionFailed(format!("Compression write error: {}", e)))?;
+    encoder.finish()
+        .map_err(|e| HarnessError::ConnectionFailed(format!("Compression finish error: {}", e)))
 }
 
 /// Get human-readable packet name from ID
