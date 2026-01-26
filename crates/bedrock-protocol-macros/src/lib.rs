@@ -131,6 +131,8 @@ enum WireType {
     VarInt,
     /// Serialize as big-endian i32 (rare, but used by PlayStatusPacket)
     I32BigEndian,
+    /// Serialize as VarULong (unsigned variable-length 64-bit)
+    VarULong,
 }
 
 /// Parsed field with version info
@@ -173,6 +175,7 @@ impl PacketField {
                     wire_type = match wt.as_str() {
                         "varint" => WireType::VarInt,
                         "i32be" => WireType::I32BigEndian,
+                        "varulong" => WireType::VarULong,
                         _ => WireType::Default,
                     };
                 }
@@ -689,6 +692,10 @@ fn generate_write_for_type(field_name: &Ident, ty: &Type, wire_type: &WireType) 
             // #[wire(i32be)] - serialize as big-endian i32 (for enums like PlayStatus)
             return quote! { buf.put_i32(self.#field_name as i32); };
         }
+        WireType::VarULong => {
+            // #[wire(varulong)] - serialize as unsigned variable-length 64-bit
+            return quote! { buf.write_unsigned_var_long(self.#field_name); };
+        }
         WireType::Default => {}
     }
 
@@ -755,6 +762,10 @@ fn generate_read_for_type(ty: &Type, wire_type: &WireType) -> TokenStream2 {
         WireType::I32BigEndian => {
             // #[wire(i32be)] - deserialize from big-endian i32 with TryFrom<i32>
             return quote! { #ty::try_from(buf.get_i32())? };
+        }
+        WireType::VarULong => {
+            // #[wire(varulong)] - deserialize as unsigned variable-length 64-bit
+            return quote! { buf.read_unsigned_var_long()? };
         }
         WireType::Default => {}
     }

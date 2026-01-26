@@ -19,12 +19,15 @@ use geyserite_debug::{Direction, Protocol};
 use parking_lot::Mutex;
 use std::collections::VecDeque;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::time::timeout;
+
+/// Login state LoginCompression packet ID
+const LOGIN_COMPRESSION_PACKET_ID: u32 = 3;
 
 /// Configuration for the mock Java server
 #[derive(Debug, Clone)]
@@ -65,6 +68,8 @@ pub struct MockJavaServer {
     packet_counter: Arc<AtomicUsize>,
     /// Whether the server is running
     running: Arc<AtomicBool>,
+    /// Compression threshold (-1 = disabled, set after LoginCompression packet)
+    compression_threshold: Arc<AtomicI32>,
 }
 
 /// A packet queued to be sent
@@ -119,6 +124,7 @@ impl MockJavaServer {
             received_packets: Arc::new(Mutex::new(Vec::new())),
             packet_counter: Arc::new(AtomicUsize::new(0)),
             running: Arc::new(AtomicBool::new(true)),
+            compression_threshold: Arc::new(AtomicI32::new(-1)),
         })
     }
 
@@ -253,6 +259,7 @@ impl MockJavaServer {
             self.running.clone(),
             self.config.read_timeout,
             self.config.write_timeout,
+            self.compression_threshold.clone(),
         );
 
         Ok(session)
@@ -316,6 +323,8 @@ pub struct MockJavaSession {
     read_timeout: Duration,
     /// Write timeout
     write_timeout: Duration,
+    /// Compression threshold (-1 = disabled)
+    compression_threshold: Arc<AtomicI32>,
 }
 
 impl MockJavaSession {
@@ -330,6 +339,7 @@ impl MockJavaSession {
         running: Arc<AtomicBool>,
         read_timeout: Duration,
         write_timeout: Duration,
+        compression_threshold: Arc<AtomicI32>,
     ) -> Self {
         Self {
             remote_addr,
@@ -341,6 +351,7 @@ impl MockJavaSession {
             running,
             read_timeout,
             write_timeout,
+            compression_threshold,
         }
     }
 
@@ -383,12 +394,42 @@ impl MockJavaSession {
             let packet = self.response_queue.lock().pop_front();
 
             if let Some(packet) = packet {
-                self.send_raw(&packet.data).await?;
+                // Check if compression is enabled
+                let threshold = self.compression_threshold.load(Ordering::Relaxed);
+
+                // Transform packet data for compression if needed
+                let data_to_send = if threshold >= 0 {
+                    // Compression is enabled - wrap in compression format
+                    // The framed data is [length][packet_id][payload]
+                    // We need to convert to [packet_length][data_length][packet_id][payload]
+                    // For simplicity, we use data_length = 0 (uncompressed) for all packets
+                    reframe_for_compression(&packet.data)?
+                } else {
+                    // No compression - send as-is
+                    packet.data.clone()
+                };
+
+                self.send_raw(&data_to_send).await?;
                 tracing::debug!(
-                    "Sent response packet: {} (id={})",
+                    "Sent response packet: {} (id={}) compression={}",
                     packet.name,
-                    packet.packet_id
+                    packet.packet_id,
+                    threshold >= 0
                 );
+
+                // If this was LoginCompression packet, enable compression for subsequent packets
+                if packet.packet_id == LOGIN_COMPRESSION_PACKET_ID {
+                    // Extract threshold from packet data
+                    // The framed format is [length][packet_id][threshold_varint]
+                    if let Some(extracted_threshold) = extract_compression_threshold(&packet.data) {
+                        tracing::info!(
+                            "Enabling compression with threshold {} for mock Java server",
+                            extracted_threshold
+                        );
+                        self.compression_threshold.store(extracted_threshold, Ordering::Relaxed);
+                    }
+                }
+
                 sent += 1;
             } else {
                 break;
@@ -671,6 +712,58 @@ fn write_varint(value: i32) -> Vec<u8> {
         }
     }
     result
+}
+
+/// Reframe a packet for compression format
+///
+/// Input: [length][packet_id][payload] (old uncompressed format)
+/// Output: [packet_length][data_length=0][packet_id][payload] (compression format, uncompressed)
+///
+/// The data_length = 0 indicates the packet is NOT compressed (below threshold).
+fn reframe_for_compression(framed_data: &[u8]) -> HarnessResult<Vec<u8>> {
+    // Parse the old framed format to extract packet_id and payload
+    let (length, length_consumed) = read_varint(framed_data);
+    if length_consumed == 0 || framed_data.len() < length_consumed + length as usize {
+        return Err(HarnessError::MockServerError("Invalid framed packet".to_string()));
+    }
+
+    // The inner data is [packet_id][payload]
+    let inner_data = &framed_data[length_consumed..length_consumed + length as usize];
+
+    // New format: [packet_length][data_length=0][inner_data]
+    // packet_length = varint_size(0) + inner_data.len() = 1 + inner_data.len()
+    let data_length_bytes = write_varint(0); // data_length = 0 means uncompressed
+    let packet_length = data_length_bytes.len() + inner_data.len();
+
+    let mut result = Vec::with_capacity(5 + packet_length);
+    result.extend_from_slice(&write_varint(packet_length as i32));
+    result.extend_from_slice(&data_length_bytes);
+    result.extend_from_slice(inner_data);
+
+    Ok(result)
+}
+
+/// Extract compression threshold from a LoginCompression packet
+///
+/// Framed format: [length][packet_id=3][threshold_varint]
+fn extract_compression_threshold(framed_data: &[u8]) -> Option<i32> {
+    // Parse length
+    let (length, length_consumed) = read_varint(framed_data);
+    if length_consumed == 0 || framed_data.len() < length_consumed + length as usize {
+        return None;
+    }
+
+    // Parse packet ID
+    let inner_data = &framed_data[length_consumed..];
+    let (packet_id, id_consumed) = read_varint(inner_data);
+    if id_consumed == 0 || packet_id != LOGIN_COMPRESSION_PACKET_ID as u32 {
+        return None;
+    }
+
+    // Parse threshold
+    let threshold_data = &inner_data[id_consumed..];
+    let (threshold, _) = read_varint(threshold_data);
+    Some(threshold as i32)
 }
 
 #[cfg(test)]
