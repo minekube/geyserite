@@ -12,6 +12,8 @@ members = [
     # CloudburstMC/Protocol port (version inheritance pattern)
     "crates/bedrock-protocol-rs",
     "crates/bedrock-protocol-macros",
+    # RakNet - our maintained fork of rak-rs
+    "crates/rak-rs",
     # Bedrock utility crates (from bedrock-rs - only what's actually used)
     "crates/bedrock/nbtx",
     "crates/bedrock/shared",
