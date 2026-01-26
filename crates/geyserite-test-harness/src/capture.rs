@@ -1,0 +1,387 @@
+//! Capture file loading and manipulation
+//!
+//! Loads JSONL packet captures into Rust structs for replay testing.
+
+use crate::error::{HarnessError, HarnessResult};
+use geyserite_debug::{Direction, Protocol};
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+use tokio::fs::File;
+use tokio::io::{AsyncBufReadExt, BufReader};
+
+/// A single entry in a packet capture
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CaptureEntry {
+    /// Timestamp in microseconds since session start
+    #[serde(rename = "ts")]
+    pub timestamp_us: u64,
+
+    /// Packet direction
+    #[serde(rename = "dir")]
+    pub direction: Direction,
+
+    /// Protocol type (Bedrock or Java)
+    #[serde(rename = "proto")]
+    pub protocol: Protocol,
+
+    /// Packet ID
+    #[serde(rename = "id")]
+    pub packet_id: u32,
+
+    /// Human-readable packet name
+    #[serde(rename = "name")]
+    pub packet_name: String,
+
+    /// Session state when packet was captured
+    #[serde(rename = "state")]
+    pub session_state: String,
+
+    /// Packet size in bytes
+    #[serde(rename = "size")]
+    pub size_bytes: usize,
+
+    /// Packet data (raw bytes, summary, or full)
+    #[serde(rename = "data")]
+    pub data: CaptureData,
+}
+
+/// Packet data variants in captures
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum CaptureData {
+    /// Raw bytes (Vec<u8> serialized as JSON array)
+    Raw(Vec<u8>),
+    /// Summary with size only
+    Summary { size: usize },
+    /// Full deserialized packet data
+    Full(serde_json::Value),
+}
+
+impl CaptureData {
+    /// Try to get raw bytes from the capture data
+    pub fn as_raw_bytes(&self) -> Option<&[u8]> {
+        match self {
+            CaptureData::Raw(bytes) => Some(bytes),
+            _ => None,
+        }
+    }
+
+    /// Check if this capture has raw bytes
+    pub fn has_raw_bytes(&self) -> bool {
+        matches!(self, CaptureData::Raw(_))
+    }
+
+    /// Get size of the packet data
+    pub fn size(&self) -> usize {
+        match self {
+            CaptureData::Raw(bytes) => bytes.len(),
+            CaptureData::Summary { size } => *size,
+            CaptureData::Full(_) => 0, // Size not tracked for full data
+        }
+    }
+}
+
+/// A complete packet capture session
+#[derive(Debug, Clone)]
+pub struct Capture {
+    /// Path to the capture file (if loaded from file)
+    pub source_path: Option<String>,
+
+    /// All packet entries in chronological order
+    pub entries: Vec<CaptureEntry>,
+}
+
+impl Capture {
+    /// Load a capture from a JSONL file
+    pub async fn load<P: AsRef<Path>>(path: P) -> HarnessResult<Self> {
+        let path = path.as_ref();
+        let file = File::open(path).await.map_err(|e| {
+            HarnessError::CaptureLoad(format!("Failed to open {}: {}", path.display(), e))
+        })?;
+
+        let reader = BufReader::new(file);
+        let mut lines = reader.lines();
+        let mut entries = Vec::new();
+        let mut line_num = 0;
+
+        while let Some(line) = lines.next_line().await? {
+            line_num += 1;
+            if line.trim().is_empty() {
+                continue;
+            }
+
+            let entry: CaptureEntry = serde_json::from_str(&line).map_err(|e| {
+                HarnessError::CaptureParseError {
+                    line: line_num,
+                    message: e.to_string(),
+                }
+            })?;
+            entries.push(entry);
+        }
+
+        if entries.is_empty() {
+            return Err(HarnessError::EmptyCapture);
+        }
+
+        Ok(Self {
+            source_path: Some(path.to_string_lossy().to_string()),
+            entries,
+        })
+    }
+
+    /// Load a capture from a JSONL string (for testing)
+    pub fn from_jsonl(jsonl: &str) -> HarnessResult<Self> {
+        let mut entries = Vec::new();
+        for (line_num, line) in jsonl.lines().enumerate() {
+            if line.trim().is_empty() {
+                continue;
+            }
+            let entry: CaptureEntry = serde_json::from_str(line).map_err(|e| {
+                HarnessError::CaptureParseError {
+                    line: line_num + 1,
+                    message: e.to_string(),
+                }
+            })?;
+            entries.push(entry);
+        }
+
+        if entries.is_empty() {
+            return Err(HarnessError::EmptyCapture);
+        }
+
+        Ok(Self {
+            source_path: None,
+            entries,
+        })
+    }
+
+    /// Create an empty capture
+    pub fn new() -> Self {
+        Self {
+            source_path: None,
+            entries: Vec::new(),
+        }
+    }
+
+    /// Add an entry to the capture
+    pub fn add_entry(&mut self, entry: CaptureEntry) {
+        self.entries.push(entry);
+    }
+
+    /// Get the total number of entries
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Check if the capture is empty
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// Get the duration of the capture in microseconds
+    pub fn duration_us(&self) -> u64 {
+        self.entries.last().map(|e| e.timestamp_us).unwrap_or(0)
+    }
+
+    /// Filter entries by direction
+    pub fn filter_by_direction(&self, direction: Direction) -> Vec<&CaptureEntry> {
+        self.entries
+            .iter()
+            .filter(|e| e.direction == direction)
+            .collect()
+    }
+
+    /// Filter entries by protocol
+    pub fn filter_by_protocol(&self, protocol: Protocol) -> Vec<&CaptureEntry> {
+        self.entries
+            .iter()
+            .filter(|e| e.protocol == protocol)
+            .collect()
+    }
+
+    /// Filter entries by packet name
+    pub fn filter_by_name(&self, name: &str) -> Vec<&CaptureEntry> {
+        self.entries
+            .iter()
+            .filter(|e| e.packet_name == name)
+            .collect()
+    }
+
+    /// Get entries that represent client→proxy (Bedrock) packets
+    /// These are inputs for replay testing
+    pub fn client_to_proxy(&self) -> Vec<&CaptureEntry> {
+        self.filter_by_direction(Direction::ClientToProxy)
+    }
+
+    /// Get entries that represent proxy→client (Bedrock) packets
+    /// These are expected outputs during replay testing
+    pub fn proxy_to_client(&self) -> Vec<&CaptureEntry> {
+        self.filter_by_direction(Direction::ProxyToClient)
+    }
+
+    /// Get entries that represent proxy→server (Java) packets
+    /// These are expected outputs during replay testing
+    pub fn proxy_to_server(&self) -> Vec<&CaptureEntry> {
+        self.filter_by_direction(Direction::ProxyToServer)
+    }
+
+    /// Get entries that represent server→proxy (Java) packets
+    /// These are inputs for replay testing
+    pub fn server_to_proxy(&self) -> Vec<&CaptureEntry> {
+        self.filter_by_direction(Direction::ServerToProxy)
+    }
+
+    /// Get only Bedrock protocol entries
+    pub fn bedrock_entries(&self) -> Vec<&CaptureEntry> {
+        self.filter_by_protocol(Protocol::Bedrock)
+    }
+
+    /// Get only Java protocol entries
+    pub fn java_entries(&self) -> Vec<&CaptureEntry> {
+        self.filter_by_protocol(Protocol::Java)
+    }
+
+    /// Check if this capture has raw packet bytes (needed for replay)
+    pub fn has_raw_bytes(&self) -> bool {
+        self.entries.iter().any(|e| e.data.has_raw_bytes())
+    }
+
+    /// Get all unique packet names in this capture
+    pub fn unique_packet_names(&self) -> Vec<&str> {
+        let mut names: Vec<&str> = self.entries.iter().map(|e| e.packet_name.as_str()).collect();
+        names.sort();
+        names.dedup();
+        names
+    }
+
+    /// Get packet counts by direction
+    pub fn packet_counts(&self) -> PacketCounts {
+        let mut counts = PacketCounts::default();
+        for entry in &self.entries {
+            match entry.direction {
+                Direction::ClientToProxy => counts.client_to_proxy += 1,
+                Direction::ProxyToClient => counts.proxy_to_client += 1,
+                Direction::ProxyToServer => counts.proxy_to_server += 1,
+                Direction::ServerToProxy => counts.server_to_proxy += 1,
+            }
+        }
+        counts
+    }
+
+    /// Find the first occurrence of a packet by name
+    pub fn find_packet(&self, name: &str) -> Option<&CaptureEntry> {
+        self.entries.iter().find(|e| e.packet_name == name)
+    }
+
+    /// Find all occurrences of a packet by name
+    pub fn find_all_packets(&self, name: &str) -> Vec<&CaptureEntry> {
+        self.entries
+            .iter()
+            .filter(|e| e.packet_name == name)
+            .collect()
+    }
+
+    /// Check if capture contains a specific packet
+    pub fn contains_packet(&self, name: &str) -> bool {
+        self.entries.iter().any(|e| e.packet_name == name)
+    }
+
+    /// Get entries in a specific time range (microseconds)
+    pub fn in_time_range(&self, start_us: u64, end_us: u64) -> Vec<&CaptureEntry> {
+        self.entries
+            .iter()
+            .filter(|e| e.timestamp_us >= start_us && e.timestamp_us <= end_us)
+            .collect()
+    }
+}
+
+impl Default for Capture {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Packet counts by direction
+#[derive(Debug, Clone, Default)]
+pub struct PacketCounts {
+    pub client_to_proxy: usize,
+    pub proxy_to_client: usize,
+    pub proxy_to_server: usize,
+    pub server_to_proxy: usize,
+}
+
+impl PacketCounts {
+    /// Total packet count
+    pub fn total(&self) -> usize {
+        self.client_to_proxy + self.proxy_to_client + self.proxy_to_server + self.server_to_proxy
+    }
+
+    /// Total Bedrock packets (client↔proxy)
+    pub fn bedrock_total(&self) -> usize {
+        self.client_to_proxy + self.proxy_to_client
+    }
+
+    /// Total Java packets (proxy↔server)
+    pub fn java_total(&self) -> usize {
+        self.proxy_to_server + self.server_to_proxy
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_summary_capture() {
+        let jsonl = r#"{"ts":26549,"dir":"C→P","proto":"Bedrock","id":193,"name":"RequestNetworkSettings","state":"WaitingForNetworkSettings","size":4,"data":{"size":4}}
+{"ts":306408,"dir":"P→C","proto":"Bedrock","id":2,"name":"PlayStatus","state":"InGame","size":5,"data":{"size":5}}"#;
+
+        let capture = Capture::from_jsonl(jsonl).unwrap();
+        assert_eq!(capture.len(), 2);
+        assert_eq!(capture.entries[0].packet_name, "RequestNetworkSettings");
+        assert_eq!(capture.entries[0].direction, Direction::ClientToProxy);
+        assert_eq!(capture.entries[1].packet_name, "PlayStatus");
+        assert_eq!(capture.entries[1].direction, Direction::ProxyToClient);
+    }
+
+    #[test]
+    fn test_parse_raw_capture() {
+        let jsonl = r#"{"ts":100,"dir":"C→P","proto":"Bedrock","id":1,"name":"Login","state":"WaitingForLogin","size":4,"data":[1,2,3,4]}"#;
+
+        let capture = Capture::from_jsonl(jsonl).unwrap();
+        assert_eq!(capture.len(), 1);
+        assert!(capture.has_raw_bytes());
+        assert_eq!(capture.entries[0].data.as_raw_bytes(), Some(&[1u8, 2, 3, 4][..]));
+    }
+
+    #[test]
+    fn test_filter_by_direction() {
+        let jsonl = r#"{"ts":100,"dir":"C→P","proto":"Bedrock","id":1,"name":"A","state":"S","size":1,"data":{"size":1}}
+{"ts":200,"dir":"P→C","proto":"Bedrock","id":2,"name":"B","state":"S","size":1,"data":{"size":1}}
+{"ts":300,"dir":"C→P","proto":"Bedrock","id":3,"name":"C","state":"S","size":1,"data":{"size":1}}"#;
+
+        let capture = Capture::from_jsonl(jsonl).unwrap();
+        let client_packets = capture.client_to_proxy();
+        assert_eq!(client_packets.len(), 2);
+        assert_eq!(client_packets[0].packet_name, "A");
+        assert_eq!(client_packets[1].packet_name, "C");
+    }
+
+    #[test]
+    fn test_packet_counts() {
+        let jsonl = r#"{"ts":100,"dir":"C→P","proto":"Bedrock","id":1,"name":"A","state":"S","size":1,"data":{"size":1}}
+{"ts":200,"dir":"P→C","proto":"Bedrock","id":2,"name":"B","state":"S","size":1,"data":{"size":1}}
+{"ts":300,"dir":"P→S","proto":"Java","id":3,"name":"C","state":"S","size":1,"data":{"size":1}}
+{"ts":400,"dir":"S→P","proto":"Java","id":4,"name":"D","state":"S","size":1,"data":{"size":1}}"#;
+
+        let capture = Capture::from_jsonl(jsonl).unwrap();
+        let counts = capture.packet_counts();
+        assert_eq!(counts.client_to_proxy, 1);
+        assert_eq!(counts.proxy_to_client, 1);
+        assert_eq!(counts.proxy_to_server, 1);
+        assert_eq!(counts.server_to_proxy, 1);
+        assert_eq!(counts.total(), 4);
+        assert_eq!(counts.bedrock_total(), 2);
+        assert_eq!(counts.java_total(), 2);
+    }
+}

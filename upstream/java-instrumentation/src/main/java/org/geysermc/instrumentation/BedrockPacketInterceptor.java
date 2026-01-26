@@ -5,90 +5,196 @@ import net.bytebuddy.implementation.bind.annotation.RuntimeType;
 import net.bytebuddy.implementation.bind.annotation.SuperCall;
 import net.bytebuddy.implementation.bind.annotation.This;
 
+import java.lang.reflect.Method;
+import java.nio.ByteBuffer;
 import java.util.concurrent.Callable;
 
 /**
- * Intercepts GeyserSession.sendUpstreamPacket() - Proxy→Client Bedrock packets
+ * Intercepts BedrockServerSession.sendPacket() - Proxy→Client Bedrock packets
+ *
+ * This hooks the low-level CloudburstMC method that ALL Bedrock packets go through,
+ * ensuring we capture everything including StartGamePacket, BiomeDefinitionListPacket, etc.
  */
 public class BedrockPacketInterceptor {
 
     @RuntimeType
     public static void intercept(
-        @This Object session,
+        @This Object bedrockSession,
         @Argument(0) Object packet,
         @SuperCall Callable<?> zuper
     ) throws Exception {
         try {
-            // Get session ID
-            String sessionId = getSessionId(session);
+            // Get session ID from BedrockServerSession
+            String sessionId = getSessionId(bedrockSession);
 
             // Get packet info
             String packetName = packet.getClass().getSimpleName();
             int packetId = getPacketId(packet);
-            int size = getPacketSize(packet);
-            String state = getSessionState(session);
+
+            // Try to serialize packet to bytes
+            byte[] rawBytes = serializePacket(bedrockSession, packet);
+            int size = rawBytes != null ? rawBytes.length : 0;
 
             // Direction: Proxy→Client (sending TO Bedrock client)
             String direction = "P→C";
 
-            // Create packet entry
+            // Create packet entry with raw bytes
             PacketEntry entry = new PacketEntry(
                 PacketCaptureWriter.getTimestamp(),
                 direction,
                 "Bedrock",
                 packetId,
                 packetName,
-                state,
-                size
+                "InGame", // State not easily available at this level
+                size,
+                rawBytes
             );
 
             // Capture it
             PacketCaptureWriter.capturePacket(sessionId, entry);
-            System.out.println("[PacketCapture] Captured P→C Bedrock: " + packetName);
 
         } catch (Exception e) {
             // Don't break packet processing if capture fails
             System.err.println("[PacketCapture] Error capturing Bedrock packet: " + e.getMessage());
-            e.printStackTrace();
         }
 
         // Call original method
         zuper.call();
     }
 
-    private static String getSessionId(Object session) {
+    private static String getSessionId(Object bedrockSession) {
         try {
-            // Try to get session ID via reflection
-            var method = session.getClass().getMethod("javaUuid");
-            Object uuid = method.invoke(session);
-            return "java_session_" + uuid.toString().replace("-", "");
-        } catch (Exception e) {
-            return "java_session_unknown";
-        }
+            // Try to get peer address as session identifier
+            Object peer = callMethod(bedrockSession, "getPeer");
+            if (peer != null) {
+                Object channel = callMethod(peer, "getChannel");
+                if (channel != null) {
+                    Object remoteAddress = callMethod(channel, "remoteAddress");
+                    if (remoteAddress != null) {
+                        return "bedrock_session_" + remoteAddress.toString().hashCode();
+                    }
+                }
+            }
+        } catch (Exception e) {}
+        return "bedrock_session_unknown";
     }
 
     private static int getPacketId(Object packet) {
         try {
-            // Try to get packet ID from packet
-            var field = packet.getClass().getField("PACKET_ID");
-            return (int) field.get(null);
+            // CloudburstMC Protocol packets have getPacketId()
+            Method method = packet.getClass().getMethod("getPacketId");
+            return (int) method.invoke(packet);
         } catch (Exception e) {
-            // Fallback: hash of class name
-            return packet.getClass().getSimpleName().hashCode() & 0xFFFF;
+            try {
+                // Try PACKET_ID field
+                var field = packet.getClass().getField("PACKET_ID");
+                return (int) field.get(null);
+            } catch (Exception e2) {
+                return packet.getClass().getSimpleName().hashCode() & 0xFFFF;
+            }
         }
     }
 
-    private static int getPacketSize(Object packet) {
-        // Approximate size - would need actual serialization
-        return 0; // Placeholder
+    /**
+     * Serialize packet to raw bytes using the session's codec
+     */
+    private static byte[] serializePacket(Object bedrockSession, Object packet) {
+        try {
+            // Get the codec directly from BedrockServerSession
+            Object codec = callMethod(bedrockSession, "getCodec");
+            if (codec == null) {
+                return fallbackSerialize(packet);
+            }
+
+            // Get codec helper from peer
+            Object peer = callMethod(bedrockSession, "getPeer");
+            if (peer == null) {
+                return fallbackSerialize(packet);
+            }
+
+            Object helper = callMethod(peer, "getCodecHelper");
+            if (helper == null) {
+                return fallbackSerialize(packet);
+            }
+
+            // Create a ByteBuf to serialize into
+            Class<?> unpooledClass = Class.forName("io.netty.buffer.Unpooled");
+            Method bufferMethod = unpooledClass.getMethod("buffer", int.class);
+            Object byteBuf = bufferMethod.invoke(null, 4096);
+
+            try {
+                // Try to serialize using codec.tryEncode(helper, buf, packet)
+                // Find the tryEncode method by iterating over all methods
+                for (Method method : codec.getClass().getMethods()) {
+                    if (method.getName().equals("tryEncode") && method.getParameterCount() == 3) {
+                        try {
+                            method.invoke(codec, helper, byteBuf, packet);
+                            break;
+                        } catch (Exception e) {
+                            // Try next method signature
+                        }
+                    }
+                }
+
+                // Read bytes from ByteBuf
+                Method readableBytes = byteBuf.getClass().getMethod("readableBytes");
+                int length = (int) readableBytes.invoke(byteBuf);
+
+                if (length > 0) {
+                    byte[] bytes = new byte[length];
+                    Method getBytes = byteBuf.getClass().getMethod("getBytes", int.class, byte[].class);
+                    getBytes.invoke(byteBuf, 0, bytes);
+                    return bytes;
+                }
+            } finally {
+                // Release ByteBuf
+                Method release = byteBuf.getClass().getMethod("release");
+                release.invoke(byteBuf);
+            }
+        } catch (Exception e) {
+            // Fall through to fallback
+        }
+
+        return fallbackSerialize(packet);
+    }
+
+    /**
+     * Fallback serialization using packet's toString()
+     */
+    private static byte[] fallbackSerialize(Object packet) {
+        try {
+            String str = packet.toString();
+            return str.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            return new byte[0];
+        }
+    }
+
+    private static Object getField(Object obj, String fieldName) {
+        try {
+            var field = obj.getClass().getDeclaredField(fieldName);
+            field.setAccessible(true);
+            return field.get(obj);
+        } catch (Exception e) {
+            // Try getter method
+            return callMethod(obj, "get" + Character.toUpperCase(fieldName.charAt(0)) + fieldName.substring(1));
+        }
+    }
+
+    private static Object callMethod(Object obj, String methodName) {
+        try {
+            Method method = obj.getClass().getMethod(methodName);
+            return method.invoke(obj);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private static String getSessionState(Object session) {
         try {
-            // Try to get connection state
             var method = session.getClass().getMethod("getConnectionState");
             Object state = method.invoke(session);
-            return state.toString();
+            return state != null ? state.toString() : "Unknown";
         } catch (Exception e) {
             return "Unknown";
         }

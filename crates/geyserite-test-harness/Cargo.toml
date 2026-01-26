@@ -1,0 +1,38 @@
+[package]
+name = "geyserite-test-harness"
+version.workspace = true
+edition.workspace = true
+description = "E2E testing infrastructure for Geyserite with packet replay"
+
+[dependencies]
+# Async runtime
+tokio = { workspace = true, features = ["full", "test-util"] }
+
+# Serialization
+serde = { workspace = true }
+serde_json = { workspace = true }
+base64 = "0.22"
+
+# Error handling
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+
+# Logging
+tracing = { workspace = true }
+
+# Utilities
+bytes = { workspace = true }
+futures = { workspace = true }
+parking_lot = { workspace = true }
+
+# Compression (for Bedrock packet compression)
+flate2 = { workspace = true }
+
+# Internal crates - reuse geyserite-debug types
+geyserite-debug = { workspace = true }
+bedrock-protocol-rs = { workspace = true }
+geyserite-protocol-java = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
+tracing-subscriber = { workspace = true }

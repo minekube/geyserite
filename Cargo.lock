@@ -277,6 +277,8 @@ dependencies = [
  "once_cell",
  "rak-rs",
  "rand 0.8.5",
+ "serde",
+ "serde_json",
  "snap",
  "thiserror 1.0.69",
  "tokio",
@@ -453,6 +455,7 @@ dependencies = [
  "iana-time-zone",
  "js-sys",
  "num-traits",
+ "serde",
  "wasm-bindgen",
  "windows-link",
 ]
@@ -1194,6 +1197,7 @@ dependencies = [
  "flate2",
  "futures",
  "geyserite-api",
+ "geyserite-debug",
  "geyserite-protocol-java",
  "hashbrown 0.15.5",
  "httpdate",
@@ -1225,6 +1229,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "geyserite-debug"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "chrono",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.17",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "geyserite-protocol-java"
 version = "0.1.0"
 dependencies = [
@@ -1239,6 +1256,7 @@ dependencies = [
  "serde",
  "thiserror 1.0.69",
  "tokio",
+ "tracing",
  "uuid",
 ]
 
@@ -1253,6 +1271,27 @@ dependencies = [
  "geyserite-core",
  "serde",
  "serde_yaml",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "geyserite-test-harness"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64",
+ "bedrock-protocol-rs",
+ "bytes",
+ "flate2",
+ "futures",
+ "geyserite-debug",
+ "geyserite-protocol-java",
+ "parking_lot",
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
  "tokio",
  "tracing",
  "tracing-subscriber",

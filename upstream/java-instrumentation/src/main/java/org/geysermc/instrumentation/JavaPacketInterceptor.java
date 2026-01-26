@@ -5,6 +5,7 @@ import net.bytebuddy.implementation.bind.annotation.RuntimeType;
 import net.bytebuddy.implementation.bind.annotation.SuperCall;
 import net.bytebuddy.implementation.bind.annotation.This;
 
+import java.lang.reflect.Method;
 import java.util.concurrent.Callable;
 
 /**
@@ -25,13 +26,16 @@ public class JavaPacketInterceptor {
             // Get packet info
             String packetName = packet.getClass().getSimpleName();
             int packetId = getPacketId(packet);
-            int size = getPacketSize(packet);
             String state = getProtocolState(session);
+
+            // Serialize packet to bytes
+            byte[] rawBytes = serializePacket(packet);
+            int size = rawBytes != null ? rawBytes.length : 0;
 
             // Direction: Proxy→Server (sending TO Java server)
             String direction = "P→S";
 
-            // Create packet entry
+            // Create packet entry with raw bytes
             PacketEntry entry = new PacketEntry(
                 PacketCaptureWriter.getTimestamp(),
                 direction,
@@ -39,17 +43,15 @@ public class JavaPacketInterceptor {
                 packetId,
                 packetName,
                 state,
-                size
+                size,
+                rawBytes
             );
 
             // Capture it
             PacketCaptureWriter.capturePacket(sessionId, entry);
-            System.out.println("[PacketCapture] Captured P→S Java: " + packetName);
 
         } catch (Exception e) {
-            // Don't break packet processing if capture fails
             System.err.println("[PacketCapture] Error capturing Java packet: " + e.getMessage());
-            e.printStackTrace();
         }
 
         // Call original method
@@ -68,7 +70,6 @@ public class JavaPacketInterceptor {
 
     private static int getPacketId(Object packet) {
         try {
-            // Try to get packet ID
             var method = packet.getClass().getMethod("getId");
             return (int) method.invoke(packet);
         } catch (Exception e) {
@@ -76,16 +77,21 @@ public class JavaPacketInterceptor {
         }
     }
 
-    private static int getPacketSize(Object packet) {
-        // Approximate size
-        return 0; // Placeholder
+    private static byte[] serializePacket(Object packet) {
+        // Use toString() as fallback - it contains the packet data fields
+        try {
+            String str = packet.toString();
+            return str.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            return new byte[0];
+        }
     }
 
     private static String getProtocolState(Object session) {
         try {
             var method = session.getClass().getMethod("getProtocolState");
             Object state = method.invoke(session);
-            return state.toString();
+            return state != null ? state.toString() : "Unknown";
         } catch (Exception e) {
             return "Unknown";
         }

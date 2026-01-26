@@ -6,6 +6,9 @@ members = [
     "crates/geyserite-core",
     "crates/geyserite-standalone",
     "crates/geyserite-protocol-java",
+    # Debug and testing infrastructure
+    "crates/geyserite-debug",
+    "crates/geyserite-test-harness",
     # CloudburstMC/Protocol port (version inheritance pattern)
     "crates/bedrock-protocol-rs",
     "crates/bedrock-protocol-macros",
@@ -91,6 +94,10 @@ nbtx = { path = "crates/bedrock/nbtx" }
 
 # CloudburstMC/Protocol port (version-aware serialization) - primary packet crate
 bedrock-protocol-rs = { path = "crates/bedrock-protocol-rs" }
+
+# Debug and testing infrastructure
+geyserite-debug = { path = "crates/geyserite-debug" }
+geyserite-test-harness = { path = "crates/geyserite-test-harness" }
 
 [profile.release]
 lto = true
