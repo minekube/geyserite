@@ -303,18 +303,19 @@ impl MockBedrockClient {
                 continue;
             }
 
-            // Filter out RakNet control packets (IDs 0x00-0x1F are control messages)
-            // - 0x10 = NewIncomingConnection
-            // - 0x13 = DisconnectNotification
-            // - etc.
+            // Filter out RakNet control packets and internal frame data
+            // - 0x00-0x1F: Control packets (ping, pong, connect, etc.)
+            // - 0x80-0x8F: Reliable frame sets (should be handled internally by rak-rs)
+            // - 0xA0: ACK
+            // - 0xC0: NAK
             // Game packets either:
             // - Start with 0xFE (game packet wrapper in RakNet)
             // - Are sent directly as game batch (varint length + packet)
             let first_byte = recv_data[0];
 
-            // Skip known RakNet control packets
-            if first_byte <= 0x1F {
-                eprintln!("Skipping RakNet control packet: 0x{:02x}", first_byte);
+            // Skip known RakNet control/internal packets
+            if first_byte <= 0x1F || (first_byte >= 0x80 && first_byte <= 0x8F) || first_byte == 0xA0 || first_byte == 0xC0 {
+                eprintln!("Skipping RakNet internal packet: 0x{:02x} ({} bytes)", first_byte, recv_data.len());
                 continue;
             }
 
@@ -358,7 +359,31 @@ impl MockBedrockClient {
     /// Try to receive a packet without blocking (with very short timeout)
     pub async fn try_receive_packet(&mut self) -> Option<CaptureEntry> {
         match timeout(Duration::from_millis(10), self.client.recv()).await {
-            Ok(Ok(data)) => {
+            Ok(Ok(recv_data)) => {
+                if recv_data.is_empty() {
+                    return None;
+                }
+
+                // Skip RakNet control packets and frame headers
+                // - 0x00-0x1F: Control packets (ping, pong, connect, etc.)
+                // - 0x80-0x8F: Reliable frame sets (should be handled internally by rak-rs)
+                // - 0xA0: ACK
+                // - 0xC0: NAK
+                let first_byte = recv_data[0];
+                if first_byte <= 0x1F || (first_byte >= 0x80 && first_byte <= 0x8F) || first_byte == 0xA0 || first_byte == 0xC0 {
+                    eprintln!("try_receive: Skipping RakNet internal packet: 0x{:02x} ({} bytes)", first_byte, recv_data.len());
+                    return None;
+                }
+
+                // Strip 0xFE game packet wrapper if present
+                let data = if first_byte == 0xFE {
+                    eprintln!("try_receive: Got game packet wrapper (0xFE), {} bytes", recv_data.len());
+                    recv_data[1..].to_vec()
+                } else {
+                    eprintln!("try_receive: Got raw packet, first byte: 0x{:02x}, {} bytes", first_byte, recv_data.len());
+                    recv_data
+                };
+
                 match parse_game_packet(&data) {
                     Ok((packet_id, packet_data)) => {
                         self.timestamp_counter += 1000;
@@ -379,7 +404,10 @@ impl MockBedrockClient {
                         self.received_packets.push(entry.clone());
                         Some(entry)
                     }
-                    Err(_) => None,
+                    Err(e) => {
+                        eprintln!("try_receive: parse error: {:?}", e);
+                        None
+                    }
                 }
             }
             _ => None,
@@ -469,20 +497,42 @@ fn parse_game_packet(data: &[u8]) -> HarnessResult<(u32, Vec<u8>)> {
         0x00 => {
             // Zlib compressed
             let compressed = &data[1..];
+            eprintln!("parse_game_packet: detected Zlib compression header, compressed {} bytes", compressed.len());
             match decompress_zlib(compressed) {
-                Ok(d) => (d, true),
-                Err(_) => {
+                Ok(d) => {
+                    eprintln!("parse_game_packet: decompressed to {} bytes: {:02x?}", d.len(), &d[..d.len().min(64)]);
+                    (d, true)
+                }
+                Err(e) => {
+                    eprintln!("parse_game_packet: Zlib decompression FAILED: {:?}, falling back to raw", e);
                     // Maybe not actually compressed, try as raw
+                    (data.to_vec(), false)
+                }
+            }
+        }
+        0x01 => {
+            // Snappy compressed
+            let compressed = &data[1..];
+            eprintln!("parse_game_packet: detected Snappy compression header, compressed {} bytes", compressed.len());
+            match snap::raw::Decoder::new().decompress_vec(compressed) {
+                Ok(d) => {
+                    eprintln!("parse_game_packet: snappy decompressed to {} bytes: {:02x?}", d.len(), &d[..d.len().min(64)]);
+                    (d, true)
+                }
+                Err(e) => {
+                    eprintln!("parse_game_packet: Snappy decompression FAILED: {:?}, falling back to raw", e);
                     (data.to_vec(), false)
                 }
             }
         }
         0xFF => {
             // Explicitly uncompressed with header
+            eprintln!("parse_game_packet: detected uncompressed header (0xFF), using {} bytes after header", data.len() - 1);
             (data[1..].to_vec(), true)
         }
         _ => {
             // No compression header - raw batch (before NetworkSettings)
+            eprintln!("parse_game_packet: no compression header (first_byte=0x{:02x}), treating as raw", first_byte);
             (data.to_vec(), false)
         }
     };

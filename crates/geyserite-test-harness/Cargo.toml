@@ -27,6 +27,7 @@ parking_lot = { workspace = true }
 
 # Compression (for Bedrock packet compression)
 flate2 = { workspace = true }
+snap = "1.1"
 
 # RakNet client for mock Bedrock connections - our maintained fork
 rak-rs = { path = "../rak-rs", default-features = false, features = ["async_tokio", "mcpe", "debug", "debug_all"] }
