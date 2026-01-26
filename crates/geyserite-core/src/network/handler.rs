@@ -539,11 +539,13 @@ impl PacketHandler {
             AuthPayload::CertificateChain { chain, .. } => chain.clone(),
             AuthPayload::Token { token, auth_type } => {
                 // Token payloads are used for split screen guests (v818+)
-                // For now, we don't support split screen so reject these
-                warn!("Received Token auth payload (split screen), auth_type: {:?}", auth_type);
-                warn!("Token: {} (truncated)", &token[..token.len().min(50)]);
-                self.session.close("Split screen authentication is not supported").await;
-                return PacketResult::Disconnect;
+                // The token itself is a JWT that contains identity claims
+                // Treat it as a single-element chain for identity extraction
+                debug!("Received Token auth payload, auth_type: {:?}", auth_type);
+
+                // In offline mode, we can accept Token auth and extract identity from it
+                // The Token JWT has the same claims structure as identity JWTs
+                vec![token.clone()]
             }
         };
 
