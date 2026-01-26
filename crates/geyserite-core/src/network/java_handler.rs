@@ -161,6 +161,9 @@ impl JavaPacketHandler {
         let id = packet.id;
         let mut data = packet.data.clone();
 
+        // Log ALL incoming packets with their IDs and sizes
+        tracing::info!("[JAVA RECV] PacketID={} (0x{:02X}) DataLen={}", id, id, data.len());
+
         // Capture packet if recording enabled
         #[cfg(feature = "packet-capture")]
         if let Some(recorder) = self.session.packet_recorder() {
@@ -181,6 +184,18 @@ impl JavaPacketHandler {
                 return;
             }
         };
+
+        // Debug: Check specific packet ID matching for chunk batches
+        // Log ALL IDs in the chunk batch range (10-50) to catch any mismatches
+        if id >= 10 && id <= 50 {
+            let batch_finished_id = registry.get_clientbound_id::<ClientboundChunkBatchFinishedPacket>();
+            let batch_start_id = registry.get_clientbound_id::<ClientboundChunkBatchStartPacket>();
+            let chunk_id = registry.get_clientbound_id::<ClientboundLevelChunkWithLightPacket>();
+            tracing::warn!(
+                "[CHUNK BATCH DEBUG] Packet ID={} (0x{:02X}) received, data_len={}. Registry: ChunkBatchFinished={:?}, ChunkBatchStart={:?}, LevelChunk={:?}",
+                id, id, data.len(), batch_finished_id, batch_start_id, chunk_id
+            );
+        }
 
         // Dispatch based on packet ID
         // We compare against registered packet IDs from the codec
@@ -217,6 +232,7 @@ impl JavaPacketHandler {
         } else if Some(id) == registry.get_clientbound_id::<ClientboundForgetLevelChunkPacket>() {
             self.handle_forget_level_chunk(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundLevelChunkWithLightPacket>() {
+            tracing::info!("[PACKET DEBUG] LevelChunkWithLight packet ID={} (0x{:02X}), data_len={}", id, id, data.len());
             self.handle_level_chunk_with_light(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundGameEventPacket>() {
             self.handle_game_event(&mut data);
@@ -696,7 +712,10 @@ impl JavaPacketHandler {
 
     fn handle_chunk_batch_finished(&self, data: &mut Bytes) {
         match ClientboundChunkBatchFinishedPacket::deserialize(data) {
-            Ok(pkt) => JavaChunkBatchFinishedTranslator.translate(&self.session, pkt),
+            Ok(pkt) => {
+                tracing::info!("[CHUNK BATCH] Batch finished, size={}", pkt.batch_size);
+                JavaChunkBatchFinishedTranslator.translate(&self.session, pkt);
+            }
             Err(e) => warn!("Failed to decode ChunkBatchFinished packet: {}", e),
         }
     }
@@ -704,8 +723,7 @@ impl JavaPacketHandler {
     fn handle_chunk_batch_start(&self, data: &mut Bytes) {
         match ClientboundChunkBatchStartPacket::deserialize(data) {
             Ok(_pkt) => {
-                // Empty packet - just signals start of batch
-                debug!("Chunk batch started");
+                tracing::info!("[CHUNK BATCH] Batch started");
             }
             Err(e) => warn!("Failed to decode ChunkBatchStart packet: {}", e),
         }
@@ -729,7 +747,8 @@ impl JavaPacketHandler {
         tracing::info!("[CHUNK HANDLER] handle_level_chunk_with_light called");
         match ClientboundLevelChunkWithLightPacket::deserialize(data) {
             Ok(pkt) => {
-                tracing::info!("[CHUNK HANDLER] Received chunk packet for ({}, {})", pkt.x, pkt.z);
+                tracing::info!("[CHUNK HANDLER] Received chunk packet for ({}, {}) with {} bytes of chunk data",
+                    pkt.x, pkt.z, pkt.chunk_data.len());
                 use crate::level::bedrock_dimension::BedrockDimension;
                 use crate::registry::BlockRegistries;
                 use crate::session::cache::ChunkPosition;
@@ -806,6 +825,9 @@ impl JavaPacketHandler {
                     self.session.chunk_cache().write().add_chunk(cached_chunk);
 
                     tracing::info!("[CHUNK] Translated and sent chunk ({}, {}) with {} sections", pkt.x, pkt.z, section_count);
+
+                    // NOTE: Do NOT send ChunkBatchReceived here - wait for ChunkBatchFinished from server
+                    // Sending it prematurely may confuse the server's chunk batch state machine.
                 } else {
                     tracing::warn!("[CHUNK] Failed to translate chunk ({}, {})", pkt.x, pkt.z);
                 }
@@ -1513,13 +1535,8 @@ impl JavaPacketHandler {
 
         match ClientboundUpdateRecipesPacket::deserialize(data) {
             Ok(pkt) => {
-                // Convert property sets to item sets
-                let item_sets: HashMap<String, Vec<i32>> = pkt.property_sets.into_iter()
-                    .map(|(name, entries)| {
-                        let items: Vec<i32> = entries.into_iter().map(|e| e.item_id).collect();
-                        (name, items)
-                    })
-                    .collect();
+                // Convert item sets from Vec to HashMap
+                let item_sets: HashMap<String, Vec<i32>> = pkt.item_sets.into_iter().collect();
 
                 // Convert stonecutter recipes
                 let stonecutter_recipes: Vec<SelectableRecipe> = pkt.stonecutter_recipes.into_iter()
