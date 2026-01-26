@@ -141,11 +141,13 @@ macro_rules! update_state {
         }
         return;
     }};
-    ($done: expr, $shared_state: expr, $state: expr, $send_q: expr) => {{
+    ($done: expr, $shared_state: expr, $state: expr, $send_q: expr, $recv_seq: expr) => {{
         let mut state = $shared_state.lock().unwrap();
         state.status = $state;
         state.send_seq = $send_q.get_send_seq();
         state.reliable_seq = $send_q.get_reliable_seq();
+        // Set the next expected receive sequence (highest seen + 1)
+        state.recv_seq = $recv_seq;
         state.done = true;
         if let Some(waker) = state.waker.take() {
             waker.wake();
@@ -200,6 +202,9 @@ pub struct HandshakeResult {
     pub status: HandshakeStatus,
     pub send_seq: u32,
     pub reliable_seq: u32,
+    /// The highest received frame sequence + 1 (next expected sequence)
+    /// Used to initialize recv_queue window to avoid reprocessing handshake packets
+    pub recv_seq: u32,
 }
 
 pub(crate) struct HandshakeState {
@@ -209,6 +214,8 @@ pub(crate) struct HandshakeState {
     /// Final sequence numbers from the handshake
     send_seq: u32,
     reliable_seq: u32,
+    /// The highest received frame sequence + 1 (next expected)
+    recv_seq: u32,
 }
 
 pub struct ClientHandshake {
@@ -230,6 +237,7 @@ impl ClientHandshake {
             waker: None,
             send_seq: 0,
             reliable_seq: 0,
+            recv_seq: 0,
         }));
 
         let shared_state = state.clone();
@@ -315,6 +323,8 @@ impl ClientHandshake {
                 socket.peer_addr().unwrap(),
             );
             let mut recv_q = RecvQueue::new();
+            // Track the highest received frame sequence + 1 for proper window initialization
+            let mut highest_recv_seq: u32 = 0;
 
             if let Err(_) = Self::send_connection_request(&mut send_q, id).await {
                 update_state!(true, shared_state, HandshakeStatus::Failed);
@@ -362,6 +372,10 @@ impl ClientHandshake {
                 match buf[0] {
                     0x80..=0x8d => {
                         if let Ok(pk) = FramePacket::read(&mut reader) {
+                            // Track highest received sequence for proper recv_queue initialization
+                            if pk.sequence >= highest_recv_seq {
+                                highest_recv_seq = pk.sequence.wrapping_add(1);
+                            }
                             if let Err(_) = recv_q.insert(pk) {
                                 continue;
                             }
@@ -436,7 +450,8 @@ impl ClientHandshake {
                                                     true,
                                                     shared_state,
                                                     HandshakeStatus::Completed,
-                                                    send_q
+                                                    send_q,
+                                                    highest_recv_seq
                                                 );
                                             }
                                         }
@@ -503,6 +518,7 @@ impl Future for ClientHandshake {
                 status: state.status,
                 send_seq: state.send_seq,
                 reliable_seq: state.reliable_seq,
+                recv_seq: state.recv_seq,
             });
         } else {
             state.waker = Some(cx.waker().clone());

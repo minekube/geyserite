@@ -41,6 +41,14 @@ impl RecvQueue {
         }
     }
 
+    /// Create a RecvQueue with a specific starting sequence number.
+    /// This is used after handshake to ensure we don't reprocess old handshake packets.
+    pub fn with_start_seq(start_seq: u32) -> Self {
+        let mut queue = Self::new();
+        queue.window.set_start(start_seq);
+        queue
+    }
+
     pub fn insert(&mut self, packet: FramePacket) -> Result<(), RecvQueueError> {
         if !self.window.insert(packet.sequence) {
             return Err(RecvQueueError::OldSeq);

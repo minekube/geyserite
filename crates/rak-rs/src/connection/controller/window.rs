@@ -75,6 +75,15 @@ impl ReliableWindow {
         self.window
     }
 
+    /// Set the window start to a specific sequence number.
+    /// This is used after handshake to avoid reprocessing old packets.
+    pub fn set_start(&mut self, start: u32) {
+        self.window.0 = start;
+        self.window.1 = start.wrapping_add(self.size);
+        // Clear any entries that are now outside the window
+        self.queue.retain(|k, _| *k >= self.window.0 && *k <= self.window.1);
+    }
+
     /// Forcefully clears packets that are not in the window.
     /// This is used when the window is too small to fit all the packets.
     pub fn clear_outdated(&mut self) {

@@ -336,9 +336,10 @@ impl Client {
 
         rakrs_debug!(
             true,
-            "[CLIENT] Handshake completed! send_seq={}, reliable_seq={}",
+            "[CLIENT] Handshake completed! send_seq={}, reliable_seq={}, recv_seq={}",
             handshake_result.send_seq,
-            handshake_result.reliable_seq
+            handshake_result.reliable_seq,
+            handshake_result.recv_seq
         );
 
         // Create the send queue with sequence numbers from the handshake
@@ -354,6 +355,10 @@ impl Client {
         )));
 
         self.send_queue = Some(send_queue.clone());
+
+        // Reinitialize recv_queue with the handshake's receive sequence
+        // This ensures we don't reprocess packets that were already handled during handshake
+        *self.recv_queue.lock().await = RecvQueue::with_start_seq(handshake_result.recv_seq);
 
         let socket_task = task::spawn(async move {
             let mut buf: [u8; 2048] = [0; 2048];
