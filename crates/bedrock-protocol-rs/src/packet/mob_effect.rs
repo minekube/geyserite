@@ -4,8 +4,17 @@
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/MobEffectPacket.java
 //!
 //! Packet ID: 28
+//!
+//! Serialization versions:
+//! - v291: Base format
+//! - v662: Added tick field (little-endian i64)
+//! - v748: Changed tick to unsigned var long
+//! - v898: Added ambient field (boolean)
 
-use bedrock_protocol_macros::BedrockPacket;
+use std::any::Any;
+use bytes::{Buf, BufMut, Bytes, BytesMut};
+use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Effect event type
 ///
@@ -54,12 +63,16 @@ impl TryFrom<u8> for MobEffectEvent {
 ///
 /// Applies, modifies, or removes a mob effect (potion effect) from an entity.
 ///
+/// Wire format changes by version:
+/// - v291: Base format (no tick, no ambient)
+/// - v662: Added tick as little-endian i64
+/// - v748: Changed tick to unsigned var long
+/// - v898: Added ambient field as boolean
+///
 /// Ported from: org/cloudburstmc/protocol/bedrock/packet/MobEffectPacket.java
-#[derive(BedrockPacket, Debug, Clone, Default)]
-#[packet(id = 28, internal = true)]
+#[derive(Debug, Clone, Default)]
 pub struct MobEffectPacket {
     /// Runtime entity ID to apply the effect to
-    #[wire(unsigned_var_long)]
     pub runtime_entity_id: u64,
 
     /// Event type (add, modify, remove)
@@ -78,15 +91,27 @@ pub struct MobEffectPacket {
     pub duration: i32,
 
     /// Server tick when the effect was applied
-    /// @since v748
-    #[since(748)]
-    #[wire(unsigned_var_long)]
+    /// @since v662 (as little-endian i64)
+    /// @since v748 (as unsigned var long)
     pub tick: u64,
 
     /// Whether this is an ambient effect (from beacon, etc.)
     /// @since v898
-    #[since(898)]
     pub ambient: bool,
+}
+
+impl BedrockPacket for MobEffectPacket {
+    fn packet_type(&self) -> BedrockPacketType {
+        BedrockPacketType::MobEffect
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
+    fn as_any_mut(&mut self) -> &mut dyn Any {
+        self
+    }
 }
 
 impl MobEffectPacket {
@@ -136,6 +161,98 @@ impl MobEffectPacket {
             duration,
             ..Default::default()
         }
+    }
+}
+
+impl VersionedPacket for MobEffectPacket {
+    fn packet_id() -> u32 {
+        28
+    }
+
+    fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
+        // v291 base format
+        buf.write_unsigned_var_long(self.runtime_entity_id);
+        buf.put_u8(self.event as u8);
+        buf.write_var_int(self.effect_id);
+        buf.write_var_int(self.amplifier);
+        buf.put_u8(if self.particles { 1 } else { 0 });
+        buf.write_var_int(self.duration);
+
+        // v662+: tick field
+        if version >= 662 {
+            if version >= 748 {
+                // v748+: unsigned var long
+                buf.write_unsigned_var_long(self.tick);
+            } else {
+                // v662-v747: little-endian i64
+                buf.put_i64_le(self.tick as i64);
+            }
+        }
+
+        // v898+: ambient field
+        if version >= 898 {
+            buf.put_u8(if self.ambient { 1 } else { 0 });
+        }
+
+        Ok(())
+    }
+
+    fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
+        // v291 base format
+        let runtime_entity_id = buf.read_unsigned_var_long()?;
+
+        if buf.remaining() < 1 {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        let event_byte = buf.get_u8();
+        let event = MobEffectEvent::try_from(event_byte)?;
+
+        let effect_id = buf.read_var_int()?;
+        let amplifier = buf.read_var_int()?;
+
+        if buf.remaining() < 1 {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        let particles = buf.get_u8() != 0;
+
+        let duration = buf.read_var_int()?;
+
+        // v662+: tick field
+        let tick = if version >= 662 {
+            if version >= 748 {
+                // v748+: unsigned var long
+                buf.read_unsigned_var_long()?
+            } else {
+                // v662-v747: little-endian i64
+                if buf.remaining() < 8 {
+                    return Err(ProtocolError::BufferUnderflow);
+                }
+                buf.get_i64_le() as u64
+            }
+        } else {
+            0
+        };
+
+        // v898+: ambient field
+        let ambient = if version >= 898 {
+            if buf.remaining() < 1 {
+                return Err(ProtocolError::BufferUnderflow);
+            }
+            buf.get_u8() != 0
+        } else {
+            false
+        };
+
+        Ok(Self {
+            runtime_entity_id,
+            event,
+            effect_id,
+            amplifier,
+            particles,
+            duration,
+            tick,
+            ambient,
+        })
     }
 }
 
@@ -195,10 +312,37 @@ mod tests {
         assert_eq!(decoded.amplifier, 1);
         assert!(decoded.particles);
         assert_eq!(decoded.duration, 600);
+        // tick should not be serialized in v291
+        assert_eq!(decoded.tick, 0);
+        assert!(!decoded.ambient);
+    }
+
+    #[test]
+    fn test_mob_effect_roundtrip_v662() {
+        // v662 introduced tick field as little-endian i64
+        let mut original = MobEffectPacket::add(12345, effects::HASTE, 1, true, 1000);
+        original.tick = 0x123456789ABCDEF0; // Large value to test i64 format
+
+        let mut buf = BytesMut::new();
+        original.serialize(&mut buf, 662).unwrap();
+
+        // Verify the tick is written as little-endian i64 (8 bytes)
+        // The buffer should have the tick as the last 8 bytes
+        let buf_len = buf.len();
+        assert!(buf_len >= 8);
+
+        let mut read_buf = buf.freeze();
+        let decoded = MobEffectPacket::deserialize(&mut read_buf, 662).unwrap();
+
+        assert_eq!(decoded.runtime_entity_id, 12345);
+        assert_eq!(decoded.effect_id, effects::HASTE);
+        assert_eq!(decoded.tick, 0x123456789ABCDEF0);
+        assert!(!decoded.ambient); // ambient not present in v662
     }
 
     #[test]
     fn test_mob_effect_roundtrip_v748() {
+        // v748 changed tick to unsigned var long
         let mut original = MobEffectPacket::add(12345, effects::REGENERATION, 2, false, 1200);
         original.tick = 98765;
 
@@ -211,10 +355,12 @@ mod tests {
         assert_eq!(decoded.runtime_entity_id, 12345);
         assert_eq!(decoded.effect_id, effects::REGENERATION);
         assert_eq!(decoded.tick, 98765);
+        assert!(!decoded.ambient); // ambient not present in v748
     }
 
     #[test]
     fn test_mob_effect_roundtrip_v898() {
+        // v898 added ambient field
         let mut original = MobEffectPacket::add(12345, effects::CONDUIT_POWER, 0, true, 6000);
         original.tick = 12345678;
         original.ambient = true;
@@ -229,5 +375,26 @@ mod tests {
         assert_eq!(decoded.effect_id, effects::CONDUIT_POWER);
         assert_eq!(decoded.tick, 12345678);
         assert!(decoded.ambient);
+    }
+
+    #[test]
+    fn test_mob_effect_tick_wire_format_v662_vs_v748() {
+        // Verify that v662 and v748 use different wire formats for tick
+        let mut packet = MobEffectPacket::add(1, effects::SPEED, 0, false, 100);
+        packet.tick = 12345;
+
+        // v662: tick as little-endian i64 (8 bytes fixed)
+        let mut buf_662 = BytesMut::new();
+        packet.serialize(&mut buf_662, 662).unwrap();
+
+        // v748: tick as unsigned var long (variable length)
+        let mut buf_748 = BytesMut::new();
+        packet.serialize(&mut buf_748, 748).unwrap();
+
+        // The buffers should have different lengths because:
+        // - v662 uses fixed 8-byte little-endian i64
+        // - v748 uses variable-length unsigned var long (12345 fits in 2 bytes)
+        assert_ne!(buf_662.len(), buf_748.len());
+        assert!(buf_662.len() > buf_748.len()); // LE i64 is larger than varint for small values
     }
 }

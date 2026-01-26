@@ -21,7 +21,7 @@ pub struct ServerboundKeepAlivePacket {
 }
 
 impl ServerboundKeepAlivePacket {
-    pub const PACKET_ID: i32 = 0x18; // 1.21.4
+    pub const PACKET_ID: i32 = 0x1B; // Protocol 774 (1.21.11)
 
     pub fn new(id: i64) -> Self {
         Self { id }
@@ -51,7 +51,7 @@ pub struct ServerboundPongPacket {
 }
 
 impl ServerboundPongPacket {
-    pub const PACKET_ID: i32 = 0x26; // 1.21.4
+    pub const PACKET_ID: i32 = 0x2C; // Protocol 774 (1.21.11)
 
     pub fn new(id: i32) -> Self {
         Self { id }
@@ -143,7 +143,7 @@ pub struct ServerboundChatCommandPacket {
 }
 
 impl ServerboundChatCommandPacket {
-    pub const PACKET_ID: i32 = 0x04; // 1.21.4
+    pub const PACKET_ID: i32 = 0x08; // Protocol 774 (1.21.11)
 
     pub fn new(command: String) -> Self {
         Self {
@@ -193,7 +193,7 @@ pub enum ClientCommand {
 }
 
 impl ServerboundClientCommandPacket {
-    pub const PACKET_ID: i32 = 0x09; // 1.21.4
+    pub const PACKET_ID: i32 = 0x0B; // Protocol 774 (1.21.11)
 
     pub fn new(action: ClientCommand) -> Self {
         Self { action }
@@ -226,7 +226,7 @@ pub enum Hand {
 }
 
 impl ServerboundSwingPacket {
-    pub const PACKET_ID: i32 = 0x39; // 1.21.4 (after SignUpdate 0x38)
+    pub const PACKET_ID: i32 = 0x3C; // Protocol 774 (1.21.11)
 
     pub fn new(hand: Hand) -> Self {
         Self { hand }
@@ -271,7 +271,7 @@ pub struct ServerboundClientInformationPacket {
 }
 
 impl ServerboundClientInformationPacket {
-    pub const PACKET_ID: i32 = 0x0A; // 1.21.4
+    pub const PACKET_ID: i32 = 0x0D; // Protocol 774 (1.21.11)
 
     pub fn new(locale: String, view_distance: i8) -> Self {
         Self {
@@ -335,7 +335,7 @@ pub struct ServerboundMovePlayerPosRotPacket {
 }
 
 impl ServerboundMovePlayerPosRotPacket {
-    pub const PACKET_ID: i32 = 0x1C; // 1.21.4
+    pub const PACKET_ID: i32 = 0x1E; // Protocol 774 (1.21.4) - ID 30 (MovePlayerPos is 29)
 
     pub fn new(x: f64, y: f64, z: f64, yaw: f32, pitch: f32, on_ground: bool, horizontal_collision: bool) -> Self {
         let mut flags = 0u8;
@@ -370,7 +370,7 @@ pub struct ServerboundMovePlayerPosPacket {
 }
 
 impl ServerboundMovePlayerPosPacket {
-    pub const PACKET_ID: i32 = 0x1B; // 1.21.4
+    pub const PACKET_ID: i32 = 0x1D; // Protocol 774 (1.21.11) - ID 29 (PosRot is 30/0x1E)
 
     pub fn new(x: f64, y: f64, z: f64, on_ground: bool, horizontal_collision: bool) -> Self {
         let mut flags = 0u8;
@@ -402,7 +402,7 @@ pub struct ServerboundMovePlayerRotPacket {
 }
 
 impl ServerboundMovePlayerRotPacket {
-    pub const PACKET_ID: i32 = 0x1D; // 1.21.4
+    pub const PACKET_ID: i32 = 0x1F; // Protocol 774 (1.21.11)
 
     pub fn new(yaw: f32, pitch: f32, on_ground: bool, horizontal_collision: bool) -> Self {
         let mut flags = 0u8;
@@ -521,7 +521,7 @@ pub struct ServerboundChunkBatchReceivedPacket {
 }
 
 impl ServerboundChunkBatchReceivedPacket {
-    pub const PACKET_ID: i32 = 0x08; // 1.21.4
+    pub const PACKET_ID: i32 = 0x0A; // Protocol 774 (1.21.11)
 
     pub fn new(desired_chunks_per_tick: f32) -> Self {
         Self { desired_chunks_per_tick }
@@ -549,7 +549,7 @@ pub struct ServerboundCookieResponsePacket {
 }
 
 impl ServerboundCookieResponsePacket {
-    pub const PACKET_ID: i32 = 0x11; // 1.21.4
+    pub const PACKET_ID: i32 = 0x14; // Protocol 774 (1.21.11)
 
     pub fn new(key: String, payload: Option<Vec<u8>>) -> Self {
         Self { key, payload }
@@ -581,7 +581,7 @@ impl ServerboundCookieResponsePacket {
 pub struct ServerboundPlayerLoadedPacket;
 
 impl ServerboundPlayerLoadedPacket {
-    pub const PACKET_ID: i32 = 0x29; // 1.21.4
+    pub const PACKET_ID: i32 = 0x2B; // ID 43 - Protocol 774 (1.21.11)
 
     pub fn new() -> Self {
         Self
@@ -675,7 +675,7 @@ pub struct ServerboundPlayerAbilitiesPacket {
 }
 
 impl ServerboundPlayerAbilitiesPacket {
-    pub const PACKET_ID: i32 = 0x23; // 1.21.4
+    pub const PACKET_ID: i32 = 0x27; // Protocol 774 (1.21.11)
 
     pub fn new(flying: bool) -> Self {
         Self { flying }
@@ -724,7 +724,7 @@ pub struct ServerboundInteractPacket {
 }
 
 impl ServerboundInteractPacket {
-    pub const PACKET_ID: i32 = 0x16; // 1.21.4
+    pub const PACKET_ID: i32 = 0x19; // Protocol 774 (1.21.11)
 
     /// Create an interact (right-click) packet
     pub fn interact(entity_id: i32, hand: Hand, sneaking: bool) -> Self {
@@ -830,7 +830,7 @@ pub struct ServerboundPlayerActionPacket {
 }
 
 impl ServerboundPlayerActionPacket {
-    pub const PACKET_ID: i32 = 0x24; // 1.21.4
+    pub const PACKET_ID: i32 = 0x28; // Protocol 774 (1.21.11)
 
     pub fn new(status: PlayerActionStatus, x: i32, y: i32, z: i32, face: Direction, sequence: i32) -> Self {
         Self {
@@ -2127,7 +2127,7 @@ pub struct ServerboundCustomPayloadPacket {
 }
 
 impl ServerboundCustomPayloadPacket {
-    pub const PACKET_ID: i32 = 0x12; // 1.21.4 (play phase)
+    pub const PACKET_ID: i32 = 0x15; // Protocol 774 (1.21.11) play phase
     pub const CONFIG_PACKET_ID: i32 = 0x02; // Configuration phase
 
     pub fn new(channel: String, data: Vec<u8>) -> Self {

@@ -64,11 +64,15 @@ impl PacketTranslator<ClientboundPlayerPositionPacket> for JavaPlayerPositionTra
         let teleport_id = packet.id;
 
         // Accept the teleport from Java server
+        // Ported from: JavaPlayerPositionTranslator.acceptTeleport()
+        // We need to send BOTH AcceptTeleportation AND MovePlayerPosRot packets.
+        // Servers (especially ones like Hypixel) expect exact coordinates given back to them.
+        // Without the position packet, the server won't know where to load chunks!
         tracing::debug!(
             "Accepting teleport id={} at position ({:.2}, {:.2}, {:.2})",
             teleport_id, x, y, z
         );
-        session.send_teleport_confirmation(teleport_id);
+        session.send_teleport_acceptance(teleport_id, x, y, z, new_yaw, new_pitch);
 
         if !session.is_spawned() {
             // First spawn - initialize player position
@@ -85,6 +89,12 @@ impl PacketTranslator<ClientboundPlayerPositionPacket> for JavaPlayerPositionTra
                 runtime_entity_id: 0, // Bedrock server behavior
             };
             session.send_packet(&respawn_packet);
+
+            // Send SetEntityDataPacket with player entity metadata
+            // Ported from: JavaPlayerPositionTranslator.java line 83 - entity.updateBedrockMetadata()
+            // This is CRITICAL for the client to exit the loading screen. Without this,
+            // the client stays stuck on loading because it doesn't receive player flags/metadata.
+            session.send_player_entity_data();
 
             // Send MovePlayerPacket
             let move_packet = MovePlayerPacket {
@@ -109,10 +119,35 @@ impl PacketTranslator<ClientboundPlayerPositionPacket> for JavaPlayerPositionTra
                 session.send_packet(&chunk_radius_packet);
             }
 
-            tracing::info!(
-                "Player spawned at position: x={:.2}, y={:.2}, z={:.2}",
-                x, y, z
+            // Send NetworkChunkPublisherUpdatePacket to tell client where chunks will come from
+            // This is critical for the client to receive and display chunks
+            // Ported from: ChunkUtils.updateChunkPosition()
+            use bedrock_protocol_rs::packet::NetworkChunkPublisherUpdatePacket;
+
+            let render_radius = ((server_render_distance + 1) as f32 * std::f32::consts::SQRT_2).ceil() as u32;
+            let chunk_publisher_packet = NetworkChunkPublisherUpdatePacket::at(
+                x as i32, y as i32, z as i32,
+                render_radius << 4, // Convert to block distance
             );
+            session.send_packet(&chunk_publisher_packet);
+
+            // Send empty chunks at player's actual position
+            // Ported from: ChunkUtils.sendEmptyChunks() - radius 0 = just one chunk
+            // This is critical - client needs at least one chunk at spawn position
+            let chunk_x = (x as i32) >> 4;
+            let chunk_z = (z as i32) >> 4;
+            session.send_empty_chunk(chunk_x, chunk_z, false);
+
+            tracing::info!(
+                "Player spawned at position: x={:.2}, y={:.2}, z={:.2} (chunk {}, {})",
+                x, y, z, chunk_x, chunk_z
+            );
+
+            // Send PlayerLoaded to Java server to signal we're ready for more chunks
+            // Note: Java Geyser normally waits for SetLocalPlayerAsInitialized from Bedrock,
+            // but we send it early to unblock chunk loading while Bedrock is still loading.
+            session.send_player_loaded();
+
             return;
         }
 

@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-19T21:20:13.493Z
+Generated: 2026-01-22T08:41:00.502Z
 
 SUMMARY:
 ----------------------------------------
@@ -57,12 +57,12 @@ Code-level markers indicating incomplete implementation:
    L7898 unimplemented MerchantOffers serialize not needed for client
    L8009 unimplemented ShowDialogGame serialize not needed for client
    L8163 unimplemented RegistryData serialize not needed for client
-   L8284 unimplemented ServerLinks serialize not needed for client
-   L8343 unimplemented ShowDialogConfiguration serialize not needed for client
-   L8473 unimplemented RecipeBookAdd serialize not needed for client
-   L8625 unimplemented RecipeBookRemove serialize not needed for client
-   L8706 unimplemented UpdateAdvancements serialize not needed for client
-   L8847 unimplemented UpdateRecipes serialize not needed for client
+   L8292 unimplemented ServerLinks serialize not needed for client
+   L8351 unimplemented ShowDialogConfiguration serialize not needed for client
+   L8481 unimplemented RecipeBookAdd serialize not needed for client
+   L8633 unimplemented RecipeBookRemove serialize not needed for client
+   L8714 unimplemented UpdateAdvancements serialize not needed for client
+   L8855 unimplemented UpdateRecipes serialize not needed for client
 
 ================================================================================
 📊 TRANSLATOR PORTING STATUS

@@ -49,9 +49,11 @@ pub struct PlayerListEntry {
     pub teacher: bool,
     /// Whether the player is a host
     pub host: bool,
-    /// Whether the player is a sub-client
+    /// Whether the player is a sub-client (v649+)
     pub sub_client: bool,
-    /// Whether the skin is trusted (v765+)
+    /// Player name color as ARGB (v800+)
+    pub color: u32,
+    /// Whether the skin is trusted (v390+)
     pub trusted_skin: bool,
 }
 
@@ -284,22 +286,44 @@ fn serialize_player_entry(buf: &mut BytesMut, entry: &PlayerListEntry, version: 
     serialize_skin(buf, &entry.skin, version)?;
     buf.put_u8(if entry.teacher { 1 } else { 0 });
     buf.put_u8(if entry.host { 1 } else { 0 });
-    buf.put_u8(if entry.sub_client { 1 } else { 0 });
+    // v649+: sub_client field
+    if version >= 649 {
+        buf.put_u8(if entry.sub_client { 1 } else { 0 });
+    }
+    // v800+: color field (ARGB as little-endian i32)
+    if version >= 800 {
+        buf.put_i32_le(entry.color as i32);
+    }
     Ok(())
 }
 
 fn deserialize_player_entry(buf: &mut Bytes, version: i32) -> Result<PlayerListEntry, ProtocolError> {
+    let uuid = read_uuid(buf)?;
+    let entity_id = buf.read_var_long()?;
+    let name = buf.read_string()?;
+    let xuid = buf.read_string()?;
+    let platform_chat_id = buf.read_string()?;
+    let build_platform = buf.get_i32_le();
+    let skin = deserialize_skin(buf, version)?;
+    let teacher = buf.get_u8() != 0;
+    let host = buf.get_u8() != 0;
+    // v649+: sub_client field
+    let sub_client = if version >= 649 { buf.get_u8() != 0 } else { false };
+    // v800+: color field (ARGB as little-endian i32)
+    let color = if version >= 800 { buf.get_i32_le() as u32 } else { 0 };
+
     Ok(PlayerListEntry {
-        uuid: read_uuid(buf)?,
-        entity_id: buf.read_var_long()?,
-        name: buf.read_string()?,
-        xuid: buf.read_string()?,
-        platform_chat_id: buf.read_string()?,
-        build_platform: buf.get_i32_le(),
-        skin: deserialize_skin(buf, version)?,
-        teacher: buf.get_u8() != 0,
-        host: buf.get_u8() != 0,
-        sub_client: buf.get_u8() != 0,
+        uuid,
+        entity_id,
+        name,
+        xuid,
+        platform_chat_id,
+        build_platform,
+        skin,
+        teacher,
+        host,
+        sub_client,
+        color,
         trusted_skin: false, // Set later if version >= 390
     })
 }

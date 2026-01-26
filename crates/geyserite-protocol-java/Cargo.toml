@@ -29,3 +29,4 @@ thiserror.workspace = true
 # Utilities
 uuid.workspace = true
 once_cell.workspace = true
+tracing.workspace = true

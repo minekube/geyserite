@@ -9,6 +9,9 @@ description = "Standalone CLI for Geyserite"
 name = "geyserite"
 path = "src/main.rs"
 
+[features]
+packet-capture = ["geyserite-core/packet-capture"]
+
 [dependencies]
 geyserite-api.workspace = true
 geyserite-core.workspace = true

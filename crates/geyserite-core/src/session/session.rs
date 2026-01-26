@@ -672,7 +672,9 @@ impl GeyserSession {
             spawned: AtomicBool::new(false),
             logged_in: AtomicBool::new(false),
             logging_in: AtomicBool::new(false),
-            client_render_distance: AtomicI32::new(0),
+            // Default to 10 chunks - will be updated when Bedrock client sends RequestChunkRadius
+            // IMPORTANT: Must not be 0 or Java server won't send chunks!
+            client_render_distance: AtomicI32::new(10),
             server_render_distance: AtomicI32::new(0),
             can_fly: AtomicBool::new(false),
             flying: AtomicBool::new(false),
@@ -2451,7 +2453,8 @@ impl GeyserSession {
     /// to the Bedrock client after receiving the Java Login packet.
     pub fn connect(&self) {
         use bedrock_protocol_rs::packet::{
-            AuthoritativeMovementMode, ChatRestrictionLevel, ExperimentData,
+            AuthoritativeMovementMode, ChatRestrictionLevel, DimensionDataPacket,
+            DimensionDefinition, ExperimentData,
             GamePublishSetting, GameRuleData, GameRuleValue, GameRulesChangedPacket,
             GameType, PlayStatusPacket, StartGamePlayerPermission, SetCommandsEnabledPacket,
             SpawnBiomeType, StartGamePacket, UpdateAttributesPacket, AttributeData,
@@ -2470,21 +2473,32 @@ impl GeyserSession {
             _ => GameType::Survival,
         };
 
+        // Send DimensionDataPacket BEFORE StartGame (required for v503+)
+        // Ported from: GeyserSession.connect() - sends dimension definitions to client
+        // The client needs to know world bounds (minY, maxY) before loading
+        let dimension_data = DimensionDataPacket {
+            definitions: vec![
+                DimensionDefinition::new("minecraft:overworld", 320, -64, 5), // 5 = Void
+            ],
+        };
+        self.send_packet(&dimension_data);
+        tracing::info!("Sent DimensionDataPacket with overworld definition (minY=-64, maxY=320)");
+
         // Build StartGamePacket using the new bedrock-protocol-rs structure
         let start_game = StartGamePacket {
             unique_entity_id: geyser_id as i64,
             runtime_entity_id: geyser_id,
             player_game_type: game_type,
             player_position: Vector3f::new(0.0, 69.0, 0.0),
-            rotation: Vector2f::new(0.0, 0.0),
-            seed: 0,
+            rotation: Vector2f::new(1.0, 1.0),  // Match Java Geyser
+            seed: -1,  // Match Java Geyser: setSeed(-1L)
             spawn_biome_type: SpawnBiomeType::Default,
             custom_biome_name: String::new(),
             dimension_id: 0, // Overworld
             generator_id: 1, // Infinite
             level_game_type: GameType::Survival,
-            difficulty: 2, // Normal
-            default_spawn: Vector3i::new(0, 64, 0),
+            difficulty: 1,  // Match Java Geyser: setDifficulty(1)
+            default_spawn: Vector3i::new(0, 0, 0),  // Match Java Geyser
             achievements_disabled: true,
             day_cycle_stop_time: -1,
             edu_edition_offers: 0,
@@ -2507,7 +2521,7 @@ impl GeyserSession {
             experiments_previously_toggled: true,
             bonus_chest_enabled: false,
             starting_with_map: false,
-            trusting_players: false,
+            trusting_players: true,  // Match Java Geyser
             default_player_permission: StartGamePlayerPermission::Member,
             server_chunk_tick_range: 4,
             behavior_pack_locked: false,
@@ -2533,7 +2547,7 @@ impl GeyserSession {
             authoritative_movement_mode: AuthoritativeMovementMode::Server,
             rewind_history_size: 0,
             server_authoritative_block_breaking: true,
-            current_tick: 0,
+            current_tick: -1,  // Match Java Geyser
             enchantment_seed: 0,
             block_properties: Vec::new(),
             multiplayer_correlation_id: String::new(),
@@ -2550,11 +2564,16 @@ impl GeyserSession {
             server_id: String::new(),
             world_id: String::new(),
             scenario_id: String::new(),
+            owner_id: String::new(),  // v818+
             ..Default::default()
         };
 
         self.send_packet(&start_game);
         self.set_sent_spawn_packet(true);
+
+        // Sync entity properties - must be sent right after StartGame
+        // Ported from: GeyserSession.java:858 - syncEntityProperties()
+        self.sync_entity_properties();
 
         // Send additional initialization packets
         // Ported from: GeyserSession.java - order is critical:
@@ -2610,6 +2629,53 @@ impl GeyserSession {
         tracing::info!("Sent StartGame and initialization packets");
     }
 
+    /// Send entity property definitions to the Bedrock client.
+    ///
+    /// Ported from: org/geysermc/geyser/session/GeyserSession.java:1841 - syncEntityProperties()
+    /// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/GeyserSession.java
+    ///
+    /// Sends one SyncEntityPropertyPacket per entity type that has custom properties.
+    /// These packets must be sent right after StartGame and before ItemComponentPacket.
+    fn sync_entity_properties(&self) {
+        use bedrock_protocol_rs::packet::SyncEntityPropertyPacket;
+
+        // Entity properties data extracted from Java Geyser session
+        // Format: count (u16LE), then for each entry: length (u16LE) + NBT bytes
+        static ENTITY_PROPERTIES: &[u8] = include_bytes!("../../../../resources/bedrock/entity_properties.dat");
+
+        // Parse the embedded data
+        if ENTITY_PROPERTIES.len() < 2 {
+            tracing::warn!("Entity properties data is too short");
+            return;
+        }
+
+        let count = u16::from_le_bytes([ENTITY_PROPERTIES[0], ENTITY_PROPERTIES[1]]) as usize;
+        let mut offset = 2;
+
+        for i in 0..count {
+            if offset + 2 > ENTITY_PROPERTIES.len() {
+                tracing::warn!("Unexpected end of entity properties data at entry {}", i);
+                break;
+            }
+
+            let len = u16::from_le_bytes([ENTITY_PROPERTIES[offset], ENTITY_PROPERTIES[offset + 1]]) as usize;
+            offset += 2;
+
+            if offset + len > ENTITY_PROPERTIES.len() {
+                tracing::warn!("Entity property {} data extends past end of file", i);
+                break;
+            }
+
+            let nbt_data = ENTITY_PROPERTIES[offset..offset + len].to_vec();
+            offset += len;
+
+            let packet = SyncEntityPropertyPacket::with_data(nbt_data);
+            self.send_packet(&packet);
+        }
+
+        tracing::info!("Sent {} SyncEntityPropertyPackets", count);
+    }
+
     /// Send additional initialization packets after StartGame
     ///
     /// Ported from: org/geysermc/geyser/session/GeyserSession.java (sendStartGameResponsePackets)
@@ -2618,17 +2684,31 @@ impl GeyserSession {
         use bedrock_protocol_rs::packet::{
             AvailableEntityIdentifiersPacket, BiomeDefinitionListPacket,
             CameraAudioListener, CameraPreset, CameraPresetsPacket,
-            CreativeContentPacket, ItemComponentPacket,
+            CreativeContentPacket, ItemComponentPacket, ItemDefinition, ItemVersion,
         };
+        use crate::registry::BiomeDefinitions;
+        use crate::registry::populator::get_bedrock_item_definitions;
 
         // Embedded registry data files from resources/bedrock/
         static ENTITY_IDENTIFIERS: &[u8] = include_bytes!("../../../../resources/bedrock/entity_identifiers.dat");
-        static BIOME_DEFINITIONS: &[u8] = include_bytes!("../../../../resources/bedrock/biome_definitions.dat");
 
-        // ItemComponentPacket - defines custom item components
-        // Send empty packet (no custom items defined yet)
-        let item_component = ItemComponentPacket::new();
+        // ItemComponentPacket - all item definitions
+        // For v776+, item definitions must be sent via ItemComponentPacket
+        // Ported from: GeyserSession.connect() - componentPacket.getItems().addAll(itemMappings.getItemDefinitions().values())
+        let bedrock_items = get_bedrock_item_definitions();
+        let item_definitions: Vec<ItemDefinition> = bedrock_items
+            .iter()
+            .map(|state| ItemDefinition {
+                identifier: state.name.clone(),
+                runtime_id: state.id as i16,
+                component_based: state.component_based,
+                version: ItemVersion::Legacy, // Most vanilla items are legacy
+                component_data: Vec::new(), // No custom component data for vanilla items
+            })
+            .collect();
+        let item_component = ItemComponentPacket::with_items(item_definitions);
         self.send_packet(&item_component);
+        tracing::info!("Sent ItemComponentPacket with {} item definitions", bedrock_items.len());
 
         // Send empty chunk at player's initial position (0, 69, 0) = chunk (0, 0)
         // This provides the client with chunk data during loading - required before PlayStatus PLAYER_SPAWN.
@@ -2638,13 +2718,18 @@ impl GeyserSession {
         self.send_empty_chunk(0, 0, false);
 
         // BiomeDefinitionListPacket - biome definitions for the client
-        // NBT format works for all protocol versions
-        let biome_list = BiomeDefinitionListPacket::with_definitions(BIOME_DEFINITIONS.to_vec());
+        // v800+ uses binary format serialized from stripped_biome_definitions.json
+        // Ported from: GeyserSession.connect() - biomeDefinitionListPacket.setBiomes(Registries.BIOMES.get())
+        let biome_data = BiomeDefinitions::get_serialized_v800();
+        let biome_list = BiomeDefinitionListPacket::with_biomes_data(biome_data.to_vec());
         self.send_packet(&biome_list);
+        tracing::info!("Sent BiomeDefinitionListPacket with {} bytes of v800+ data", biome_data.len());
 
         // AvailableEntityIdentifiersPacket - entity type registry (always NBT format)
+        tracing::info!("Sending AvailableEntityIdentifiersPacket with {} bytes of NBT data", ENTITY_IDENTIFIERS.len());
         let entity_identifiers = AvailableEntityIdentifiersPacket::with_data(ENTITY_IDENTIFIERS.to_vec());
         self.send_packet(&entity_identifiers);
+        tracing::info!("Sent AvailableEntityIdentifiersPacket (ID=119)");
 
         // CameraPresetsPacket - camera presets for the client
         // Define the standard camera presets that Geyser uses
@@ -2691,9 +2776,12 @@ impl GeyserSession {
         self.send_packet(&camera_presets);
 
         // CreativeContentPacket - creative inventory items
-        // Send empty packet; creative items are populated from item mappings
+        // TODO: Blocked on ItemRegistryPopulator.populateCreativeItems()
+        // Java Geyser populates this from itemMappings.getCreativeItems() and getCreativeItemGroups()
+        // Need to port creative item loading from: org/geysermc/geyser/registry/populator/ItemRegistryPopulator.java
         let creative_content = CreativeContentPacket::new();
         self.send_packet(&creative_content);
+        tracing::warn!("Sent empty CreativeContentPacket - creative items not yet implemented");
 
         tracing::debug!("Sent init packets: ItemComponent, BiomeDefinitionList, AvailableEntityIdentifiers, CameraPresets, CreativeContent");
     }
@@ -2866,9 +2954,21 @@ impl GeyserSession {
             let locale = self.locale().to_lowercase();
             let view_distance = self.client_render_distance.load(Ordering::Acquire) as i8;
 
+            // IMPORTANT: Read state_sync() NOW (before spawning) because it's set synchronously
+            // in finish_configuration.rs via set_state_sync(). The client's internal state
+            // (client_guard.state()) is only updated later in the async task, which creates
+            // a race condition where we might send the wrong packet ID.
+            let current_state = ds.state_sync();
+
+            tracing::info!(
+                "[CLIENT SETTINGS] Sending Java client settings: locale={}, view_distance={}, state={:?}",
+                locale, view_distance, current_state
+            );
+
             tokio::spawn(async move {
                 use geyserite_protocol_java::packets::serverbound::ServerboundClientInformationPacket;
                 use geyserite_protocol_java::packet::RawPacket;
+                use geyserite_protocol_java::ProtocolState;
                 use bytes::BytesMut;
 
                 let mut client_guard = client.lock().await;
@@ -2887,7 +2987,21 @@ impl GeyserSession {
 
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
-                    let raw = RawPacket::new(ServerboundClientInformationPacket::PACKET_ID, buf.freeze());
+
+                    // Use correct packet ID based on protocol state captured before spawn:
+                    // - Configuration state: ID 0
+                    // - Game state: ID 0x0D (13)
+                    let packet_id = match current_state {
+                        ProtocolState::Configuration => 0,  // Configuration state ClientInformation ID
+                        _ => ServerboundClientInformationPacket::PACKET_ID,  // Game state ID (0x0D = 13)
+                    };
+
+                    tracing::info!(
+                        "[CLIENT SETTINGS] Using packet ID {} for captured state {:?}",
+                        packet_id, current_state
+                    );
+
+                    let raw = RawPacket::new(packet_id, buf.freeze());
                     if let Err(e) = client_guard.send_raw(&raw).await {
                         tracing::error!("Failed to send client settings: {}", e);
                     } else {
@@ -4124,6 +4238,58 @@ impl GeyserSession {
         }
     }
 
+    /// Send teleport acceptance to the Java server (AcceptTeleportation + MovePlayerPosRot)
+    ///
+    /// Ported from: JavaPlayerPositionTranslator.acceptTeleport()
+    /// Servers expect BOTH packets - AcceptTeleportation to confirm the teleport ID,
+    /// and MovePlayerPosRot to echo back the exact position. Without the position packet,
+    /// the server won't properly track player position and won't load chunks correctly.
+    pub fn send_teleport_acceptance(&self, teleport_id: i32, x: f64, y: f64, z: f64, yaw: f32, pitch: f32) {
+        let downstream = self.downstream.read();
+        if let Some(ref ds) = *downstream {
+            let client = ds.client();
+            tokio::spawn(async move {
+                use geyserite_protocol_java::packets::serverbound::{
+                    ServerboundAcceptTeleportationPacket,
+                    ServerboundMovePlayerPosRotPacket,
+                };
+                use geyserite_protocol_java::packet::RawPacket;
+                use bytes::BytesMut;
+
+                let mut client_guard = client.lock().await;
+                if client_guard.is_connected() {
+                    // 1. Send AcceptTeleportation
+                    let accept_packet = ServerboundAcceptTeleportationPacket::new(teleport_id);
+                    let mut buf = BytesMut::new();
+                    accept_packet.encode(&mut buf);
+                    let raw = RawPacket::new(ServerboundAcceptTeleportationPacket::PACKET_ID, buf.freeze());
+                    if let Err(e) = client_guard.send_raw(&raw).await {
+                        tracing::error!("Failed to send AcceptTeleportation: {}", e);
+                        return;
+                    }
+
+                    // 2. Send MovePlayerPosRot with exact coordinates
+                    // Servers (especially ones like Hypixel) expect exact coordinates given back to them
+                    let pos_packet = ServerboundMovePlayerPosRotPacket::new(x, y, z, yaw, pitch, false, false);
+                    let mut buf = BytesMut::new();
+                    pos_packet.encode(&mut buf);
+                    let raw = RawPacket::new(ServerboundMovePlayerPosRotPacket::PACKET_ID, buf.freeze());
+                    if let Err(e) = client_guard.send_raw(&raw).await {
+                        tracing::error!("Failed to send MovePlayerPosRot: {}", e);
+                        return;
+                    }
+
+                    tracing::info!(
+                        "[TELEPORT] Accepted teleport id={} and sent position ({:.2}, {:.2}, {:.2})",
+                        teleport_id, x, y, z
+                    );
+                }
+            });
+        } else {
+            tracing::warn!("Cannot send teleport acceptance - not connected to Java server");
+        }
+    }
+
     /// Send chunk batch received acknowledgement to the Java server
     ///
     /// Based on Java's ServerboundChunkBatchReceivedPacket.
@@ -4949,24 +5115,34 @@ impl GeyserSession {
         }
 
         let data_len = buf.len();
-        tracing::debug!(
-            "[BEDROCK -> CLIENT] Packet ID={} (0x{:02X}) DataLen={}",
-            packet_id, packet_id, data_len
+        let packet_name = crate::network::handler::packet_ids::packet_name(packet_id);
+        // Log ALL P→C packets at INFO level temporarily for spawn debugging
+        tracing::info!(
+            "[P→C] ID={} (0x{:02X}) Name={} Size={}",
+            packet_id, packet_id, packet_name, data_len
         );
 
         let data = buf.freeze();
 
         // Capture packet if recording enabled
         #[cfg(feature = "packet-capture")]
-        if let Some(recorder) = self.packet_recorder() {
-            let packet_name = crate::network::handler::packet_ids::packet_name(packet_id);
-            // Note: Using a placeholder state since we don't track it per-packet
-            recorder.record_bedrock_egress(
-                packet_id,
-                packet_name,
-                "InGame", // Could be improved with actual state tracking
-                &data,
-            );
+        {
+            if packet_id == 119 {
+                tracing::info!("Attempting to capture AvailableEntityIdentifiers packet, recorder present: {}", self.packet_recorder().is_some());
+            }
+            if let Some(recorder) = self.packet_recorder() {
+                let packet_name = crate::network::handler::packet_ids::packet_name(packet_id);
+                // Note: Using a placeholder state since we don't track it per-packet
+                recorder.record_bedrock_egress(
+                    packet_id,
+                    packet_name,
+                    "InGame", // Could be improved with actual state tracking
+                    &data,
+                );
+                if packet_id == 119 {
+                    tracing::info!("Captured AvailableEntityIdentifiers packet to recorder");
+                }
+            }
         }
         let upstream = self.upstream.read();
         let conn = upstream.connection();
@@ -5075,12 +5251,75 @@ impl GeyserSession {
     pub fn queue_post_start_game_packet<P: bedrock_protocol_rs::packet::VersionedPacket>(&self, packet: &P) {
         // If StartGame has already been sent, just send immediately
         if self.sent_spawn_packet.load(std::sync::atomic::Ordering::SeqCst) {
+            tracing::info!("[QUEUE] StartGame already sent, sending packet {} immediately", P::packet_id());
             self.send_packet(packet);
         } else {
-            // Queue for later - send_packet is async, ordering is maintained
-            // as long as packets are sent after StartGame.
-            tracing::debug!("Queuing post-start-game packet: packet_id={}", P::packet_id());
-            self.send_packet(packet);
+            // Serialize the packet WITH packet ID header (same as send_packet)
+            use bedrock_protocol_rs::types::VarIntWrite;
+            use bytes::BytesMut;
+
+            let packet_id = P::packet_id();
+            let protocol_version = self.protocol_version();
+
+            // Serialize: VarInt packet ID + packet data
+            let mut buf = BytesMut::new();
+            buf.write_var_int(packet_id as i32);
+            if let Err(e) = packet.serialize(&mut buf, protocol_version) {
+                tracing::error!("[QUEUE] Failed to serialize post-start-game packet: {}", e);
+                return;
+            }
+
+            tracing::info!(
+                "[QUEUE] Queuing post-start-game packet: packet_id={} ({} bytes)",
+                packet_id,
+                buf.len()
+            );
+
+            // Queue in UpstreamSession
+            let mut upstream = self.upstream.write();
+            upstream.queue_post_start_game_packet(buf.to_vec());
+        }
+    }
+
+    /// Send all queued post-start-game packets
+    ///
+    /// Based on Java's UpstreamSession.sendPostStartGamePackets() method.
+    /// Called after StartGame packet is sent to flush the queue.
+    pub fn send_post_start_game_packets(&self) {
+        tracing::info!("[QUEUE] send_post_start_game_packets called");
+
+        let upstream_conn = {
+            let upstream = self.upstream.read();
+            upstream.connection().clone()
+        };
+
+        // Take the queue and send packets
+        let queue = {
+            let mut upstream = self.upstream.write();
+            upstream.take_post_start_game_queue()
+        };
+
+        if let Some(packets) = queue {
+            if packets.is_empty() {
+                tracing::info!("[QUEUE] No post-start-game packets to send (queue empty)");
+                return;
+            }
+
+            tracing::info!("[QUEUE] Sending {} post-start-game packets", packets.len());
+
+            // Send packets asynchronously
+            tokio::spawn(async move {
+                let conn = upstream_conn.lock().await;
+                if conn.is_closed() {
+                    return;
+                }
+
+                for packet_data in packets {
+                    if let Err(e) = conn.send_raw(bytes::Bytes::from(packet_data)).await {
+                        tracing::error!("Failed to send post-start-game packet: {}", e);
+                    }
+                }
+            });
         }
     }
 
@@ -5903,13 +6142,20 @@ impl GeyserSession {
     ///
     /// Based on Java's ServerboundKeepAlivePacket.
     /// Called when the Bedrock client responds to a latency packet.
+    ///
+    /// Note: KeepAlive packets have different IDs in Configuration vs Game state:
+    /// - Configuration state: serverbound ID 4
+    /// - Game state: serverbound ID 0x1B (27)
     pub fn send_keep_alive_response(&self, id: i64) {
         let downstream = self.downstream.read();
         if let Some(ref ds) = *downstream {
+            // Get current state BEFORE spawning - determines packet ID
+            let current_state = ds.state_sync();
             let client = ds.client();
             tokio::spawn(async move {
                 use geyserite_protocol_java::packets::serverbound::ServerboundKeepAlivePacket;
                 use geyserite_protocol_java::packet::RawPacket;
+                use geyserite_protocol_java::ProtocolState;
                 use bytes::BytesMut;
 
                 let mut client_guard = client.lock().await;
@@ -5917,11 +6163,19 @@ impl GeyserSession {
                     let packet = ServerboundKeepAlivePacket::new(id);
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
-                    let raw = RawPacket::new(ServerboundKeepAlivePacket::PACKET_ID, buf.freeze());
+
+                    // Use correct packet ID based on protocol state
+                    // Configuration state has different packet IDs than Game state
+                    let packet_id = match current_state {
+                        ProtocolState::Configuration => 4,  // Configuration serverbound KeepAlive
+                        _ => ServerboundKeepAlivePacket::PACKET_ID,  // Game state: 0x1B (27)
+                    };
+
+                    let raw = RawPacket::new(packet_id, buf.freeze());
                     if let Err(e) = client_guard.send_raw(&raw).await {
                         tracing::error!("Failed to send keep alive response: {}", e);
                     } else {
-                        tracing::trace!("Sent keep alive response to Java server: id={}", id);
+                        tracing::trace!("Sent keep alive response to Java server: id={}, state={:?}, packet_id={}", id, current_state, packet_id);
                     }
                 }
             });
@@ -5935,13 +6189,20 @@ impl GeyserSession {
     /// Based on Java's ServerboundPongPacket.
     /// This is different from keep alive - it's a separate ping/pong mechanism
     /// used for latency measurement during gameplay.
+    ///
+    /// Note: Pong packets have different IDs in Configuration vs Game state:
+    /// - Configuration state: serverbound ID 5
+    /// - Game state: serverbound ID 0x2C (44)
     pub fn send_pong(&self, id: i32) {
         let downstream = self.downstream.read();
         if let Some(ref ds) = *downstream {
+            // Get current state BEFORE spawning - determines packet ID
+            let current_state = ds.state_sync();
             let client = ds.client();
             tokio::spawn(async move {
                 use geyserite_protocol_java::packets::serverbound::ServerboundPongPacket;
                 use geyserite_protocol_java::packet::RawPacket;
+                use geyserite_protocol_java::ProtocolState;
                 use bytes::BytesMut;
 
                 let mut client_guard = client.lock().await;
@@ -5949,11 +6210,19 @@ impl GeyserSession {
                     let packet = ServerboundPongPacket::new(id);
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
-                    let raw = RawPacket::new(ServerboundPongPacket::PACKET_ID, buf.freeze());
+
+                    // Use correct packet ID based on protocol state
+                    // Configuration state has different packet IDs than Game state
+                    let packet_id = match current_state {
+                        ProtocolState::Configuration => 5,  // Configuration serverbound Pong
+                        _ => ServerboundPongPacket::PACKET_ID,  // Game state: 0x2C (44)
+                    };
+
+                    let raw = RawPacket::new(packet_id, buf.freeze());
                     if let Err(e) = client_guard.send_raw(&raw).await {
                         tracing::error!("Failed to send pong response: {}", e);
                     } else {
-                        tracing::trace!("Sent pong response to Java server: id={}", id);
+                        tracing::trace!("Sent pong response to Java server: id={}, state={:?}, packet_id={}", id, current_state, packet_id);
                     }
                 }
             });
@@ -6791,4 +7060,35 @@ fn build_cooldown_title(cooldown: f64) -> String {
     }
 
     builder
+}
+
+#[cfg(test)]
+mod entity_identifiers_tests {
+    use super::*;
+    use bytes::BytesMut;
+    use bedrock_protocol_rs::packet::{AvailableEntityIdentifiersPacket, VersionedPacket};
+    use bedrock_protocol_rs::types::VarIntWrite;
+
+    static ENTITY_IDENTIFIERS: &[u8] = include_bytes!("../../../../resources/bedrock/entity_identifiers.dat");
+
+    #[test]
+    fn test_entity_identifiers_serialization() {
+        println!("ENTITY_IDENTIFIERS length: {} bytes", ENTITY_IDENTIFIERS.len());
+        assert!(!ENTITY_IDENTIFIERS.is_empty(), "ENTITY_IDENTIFIERS should not be empty");
+
+        let packet = AvailableEntityIdentifiersPacket::with_data(ENTITY_IDENTIFIERS.to_vec());
+        println!("Packet identifiers length: {} bytes", packet.identifiers.len());
+
+        let mut buf = BytesMut::new();
+        buf.write_unsigned_var_int(AvailableEntityIdentifiersPacket::packet_id());
+        
+        let result = packet.serialize(&mut buf, 776);
+        assert!(result.is_ok(), "Serialization should succeed: {:?}", result.err());
+        
+        println!("Serialized buffer length: {} bytes", buf.len());
+        println!("First 20 bytes: {:02X?}", &buf[..buf.len().min(20)]);
+        
+        // Packet ID 119 should be serialized as VarInt = 0x77
+        assert_eq!(buf[0], 0x77, "First byte should be packet ID 119 (0x77)");
+    }
 }

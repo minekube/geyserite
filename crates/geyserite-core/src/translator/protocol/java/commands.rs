@@ -81,6 +81,7 @@ impl PacketTranslator<ClientboundCommandsPacket> for JavaCommandsTranslator {
                         CommandPermissionLevel::Any
                     },
                     aliases: None,
+                    subcommands: Vec::new(), // Java commands don't have chained subcommands
                     overloads: build_command_overloads(child, nodes),
                 };
                 bedrock_commands.push(command_entry);

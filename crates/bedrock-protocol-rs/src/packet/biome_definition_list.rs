@@ -6,8 +6,11 @@
 //! Serializers:
 //! - v313: Simple NBT compound containing biome definitions
 //! - v582: Compressed NBT (CompressedBiomeDefinitionListSerializer_v582)
-//! - v800: Binary format with BiomeDefinitions structure
-//! - v827+: Various extensions to the binary format
+//! - v800: Binary format with BiomeDefinitions structure, indexed strings
+//! - v827: Changes definition ID encoding (writes -1 for null directly, not via writeOptional)
+//! - v844: BiomeDefinitionData removes spore/ash density fields, adds foliageSnow;
+//!         BiomeClimateData reduced from 8 to 4 floats; adds hasDefaultOverworldSurface flag
+//! - v859: Adds BiomeReplacementData to BiomeDefinitionChunkGenData
 //!
 //! Packet ID: 122
 //!
@@ -28,14 +31,19 @@ use crate::types::ProtocolError;
 ///
 /// ## Version History
 /// - Pre-v800: NBT compound containing biome definitions
-/// - v800+: Binary format with BiomeDefinitions structure
+/// - v800: Binary format with BiomeDefinitions structure, indexed strings
+/// - v827: Changes definition ID encoding (writes -1 for null directly)
+/// - v844: BiomeDefinitionData removes spore/ash density, adds foliageSnow;
+///         BiomeClimateData reduced from 8 to 4 floats; adds hasDefaultOverworldSurface
+/// - v859: Adds BiomeReplacementData to BiomeDefinitionChunkGenData
 ///
 /// ## Implementation Notes
 /// This packet stores biome data as raw bytes rather than parsing into structured types.
 /// This approach supports roundtrip serialization (deserialize + reserialize produces identical bytes)
-/// while deferring the complexity of full NBT/BiomeDefinitions parsing.
+/// while deferring the complexity of full BiomeDefinitions parsing to higher-level code.
 ///
-/// For full biome data access, implement parsing in a higher-level wrapper.
+/// The raw bytes approach is version-agnostic - all protocol versions 800-898+ work
+/// because the binary data passes through unchanged.
 ///
 /// Ported from: org/cloudburstmc/protocol/bedrock/packet/BiomeDefinitionListPacket.java
 #[derive(Debug, Clone, Default)]

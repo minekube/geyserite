@@ -4,12 +4,18 @@
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/StartGamePacket.java
 //!
 //! This is the most complex packet in the Bedrock protocol with 80+ fields.
-//! Serializers exist for many versions: v313, v407, v465, v503, v527, v534, v544, v567, v589, v776.
+//! Serializers exist for many versions: v313, v407, v465, v503, v527, v534, v544, v567, v589, v776, v827, v898.
 //!
 //! Packet ID: 11
 //!
 //! Tier 2 packet: Extremely complex with many version-specific fields.
 //! This implementation provides the essential structure - additional fields should be added as needed.
+//!
+//! ## Version-specific NetworkPermissions handling
+//!
+//! - v589-826: NetworkPermissions only (server_auth_sounds boolean)
+//! - v827-897: tick_death_systems_enabled THEN NetworkPermissions
+//! - v898+: NetworkPermissions only (tick_death_systems_enabled removed)
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
@@ -181,6 +187,32 @@ pub struct EduSharedUriResource {
     pub link_uri: String,
 }
 
+/// Network permissions
+///
+/// Ported from: org/cloudburstmc/protocol/bedrock/data/NetworkPermissions.java
+/// Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/data/NetworkPermissions.java
+///
+/// Added in v589.
+#[derive(Debug, Clone, Default)]
+pub struct NetworkPermissions {
+    pub server_auth_sounds: bool,
+}
+
+impl NetworkPermissions {
+    /// Default network permissions with server_auth_sounds disabled.
+    pub const DEFAULT: Self = Self { server_auth_sounds: false };
+
+    pub fn serialize(&self, buf: &mut BytesMut) {
+        buf.write_bool(self.server_auth_sounds);
+    }
+
+    pub fn deserialize(buf: &mut Bytes) -> Result<Self, ProtocolError> {
+        Ok(Self {
+            server_auth_sounds: buf.read_bool()?,
+        })
+    }
+}
+
 impl EduSharedUriResource {
     pub fn serialize(&self, buf: &mut BytesMut) {
         buf.write_string(&self.button_name);
@@ -329,10 +361,19 @@ pub struct StartGamePacket {
     // Game rules
     pub game_rules: Vec<GameRuleData>,
 
+    // v589+ additions
+    pub network_permissions: NetworkPermissions,
+
     // v685+ additions
     pub server_id: String,
     pub world_id: String,
     pub scenario_id: String,
+
+    // v818+ additions
+    pub owner_id: String,
+
+    // v827+ additions (NOTE: removed in v898, see serialization)
+    pub tick_death_systems_enabled: bool,
 }
 
 impl StartGamePacket {
@@ -455,7 +496,7 @@ impl VersionedPacket for StartGamePacket {
         buf.write_bool(self.bonus_chest_enabled);
         buf.write_bool(self.starting_with_map);
         buf.write_var_int(self.default_player_permission.id());
-        buf.write_var_int(self.server_chunk_tick_range);
+        buf.put_i32_le(self.server_chunk_tick_range);
         buf.write_bool(self.behavior_pack_locked);
         buf.write_bool(self.resource_pack_locked);
         buf.write_bool(self.from_locked_world_template);
@@ -470,8 +511,8 @@ impl VersionedPacket for StartGamePacket {
         }
 
         buf.write_string(&self.vanilla_version);
-        buf.write_var_int(self.limited_world_width);
-        buf.write_var_int(self.limited_world_height);
+        buf.put_i32_le(self.limited_world_width);
+        buf.put_i32_le(self.limited_world_height);
         buf.write_bool(self.nether_type);
 
         if version >= 465 {
@@ -488,6 +529,18 @@ impl VersionedPacket for StartGamePacket {
         if version >= 545 {
             buf.write_u8(self.chat_restriction_level.id());
             buf.write_bool(self.disabling_player_interactions);
+        }
+
+        // v685+ additions at end of level settings
+        if version >= 685 {
+            buf.write_string(&self.server_id);
+            buf.write_string(&self.world_id);
+            buf.write_string(&self.scenario_id);
+        }
+
+        // v818+ additions at end of level settings
+        if version >= 818 {
+            buf.write_string(&self.owner_id);
         }
 
         // Level info
@@ -530,8 +583,12 @@ impl VersionedPacket for StartGamePacket {
         }
 
         if version >= 527 {
-            // Player property data (empty NBT map)
-            buf.put_u8(0x00); // NBT end tag
+            // Player property data (empty NBT compound in network format)
+            // Network NBT format: tag_type (1 byte) + name_length (LE u16) + name + data
+            // For empty compound: 0x0a (compound) + 0x00 0x00 (empty name) + 0x00 (end tag)
+            buf.put_u8(0x0a); // Compound tag type
+            buf.put_u16_le(0); // Empty name length (little-endian)
+            buf.put_u8(0x00); // End tag
             buf.put_i64_le(self.block_registry_checksum);
             buf.extend_from_slice(&self.world_template_id); // UUID bytes
         }
@@ -548,15 +605,16 @@ impl VersionedPacket for StartGamePacket {
             buf.write_bool(self.block_network_ids_hashed);
         }
 
+        // Network permissions handling (version-specific)
+        // - v589-826: write only NetworkPermissions
+        // - v827-897: write tick_death_systems_enabled THEN NetworkPermissions
+        // - v898+: write only NetworkPermissions (tick_death_systems_enabled removed)
         if version >= 589 {
-            // Network permissions (simplified)
-            buf.write_bool(false); // server_auth_sounds
-        }
-
-        if version >= 685 {
-            buf.write_string(&self.server_id);
-            buf.write_string(&self.world_id);
-            buf.write_string(&self.scenario_id);
+            if version >= 827 && version < 898 {
+                // v827-897: tick_death_systems_enabled comes before network_permissions
+                buf.write_bool(self.tick_death_systems_enabled);
+            }
+            self.network_permissions.serialize(buf);
         }
 
         Ok(())
@@ -655,7 +713,10 @@ impl VersionedPacket for StartGamePacket {
         packet.bonus_chest_enabled = buf.read_bool()?;
         packet.starting_with_map = buf.read_bool()?;
         packet.default_player_permission = PlayerPermission::from_id(buf.read_var_int()?);
-        packet.server_chunk_tick_range = buf.read_var_int()?;
+        if buf.remaining() < 4 {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        packet.server_chunk_tick_range = buf.get_i32_le();
         packet.behavior_pack_locked = buf.read_bool()?;
         packet.resource_pack_locked = buf.read_bool()?;
         packet.from_locked_world_template = buf.read_bool()?;
@@ -670,8 +731,11 @@ impl VersionedPacket for StartGamePacket {
         }
 
         packet.vanilla_version = buf.read_string()?;
-        packet.limited_world_width = buf.read_var_int()?;
-        packet.limited_world_height = buf.read_var_int()?;
+        if buf.remaining() < 8 {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        packet.limited_world_width = buf.get_i32_le();
+        packet.limited_world_height = buf.get_i32_le();
         packet.nether_type = buf.read_bool()?;
 
         if version >= 465 {
@@ -688,6 +752,18 @@ impl VersionedPacket for StartGamePacket {
         if version >= 545 {
             packet.chat_restriction_level = ChatRestrictionLevel::from_id(buf.read_u8()?);
             packet.disabling_player_interactions = buf.read_bool()?;
+        }
+
+        // v685+ additions at end of level settings
+        if version >= 685 {
+            packet.server_id = buf.read_string()?;
+            packet.world_id = buf.read_string()?;
+            packet.scenario_id = buf.read_string()?;
+        }
+
+        // v818+ additions at end of level settings
+        if version >= 818 {
+            packet.owner_id = buf.read_string()?;
         }
 
         // Level info
@@ -733,8 +809,46 @@ impl VersionedPacket for StartGamePacket {
             packet.server_engine = buf.read_string()?;
         }
 
-        // Remaining fields (player properties, checksums, etc.) are optional
-        // and require NBT support - not consumed during deserialization
+        if version >= 527 {
+            // Player property data (NBT) - skip for now as we don't have full NBT support
+            // In practice this is an empty NBT compound tag (0x00 end tag)
+            if buf.remaining() > 0 {
+                let _ = buf.get_u8(); // Skip NBT end tag
+            }
+            if buf.remaining() >= 8 {
+                packet.block_registry_checksum = buf.get_i64_le();
+            }
+            if buf.remaining() >= 16 {
+                let mut uuid_bytes = [0u8; 16];
+                uuid_bytes.copy_from_slice(&buf[..16]);
+                buf.advance(16);
+                packet.world_template_id = uuid_bytes;
+            }
+        }
+
+        if version >= 545 && buf.remaining() > 0 {
+            packet.client_side_generation_enabled = buf.read_bool()?;
+        }
+
+        if version >= 567 && buf.remaining() > 0 {
+            packet.emote_chat_muted = buf.read_bool()?;
+        }
+
+        if version >= 582 && buf.remaining() > 0 {
+            packet.block_network_ids_hashed = buf.read_bool()?;
+        }
+
+        // Network permissions handling (version-specific)
+        // - v589-826: read only NetworkPermissions
+        // - v827-897: read tick_death_systems_enabled THEN NetworkPermissions
+        // - v898+: read only NetworkPermissions (tick_death_systems_enabled removed)
+        if version >= 589 && buf.remaining() > 0 {
+            if version >= 827 && version < 898 {
+                // v827-897: tick_death_systems_enabled comes before network_permissions
+                packet.tick_death_systems_enabled = buf.read_bool()?;
+            }
+            packet.network_permissions = NetworkPermissions::deserialize(buf)?;
+        }
 
         Ok(packet)
     }
@@ -801,6 +915,27 @@ mod tests {
 
         assert_eq!(decoded.name, "test_experiment");
         assert!(decoded.enabled);
+    }
+
+    #[test]
+    fn test_network_permissions_roundtrip() {
+        let perms = NetworkPermissions {
+            server_auth_sounds: true,
+        };
+
+        let mut buf = BytesMut::new();
+        perms.serialize(&mut buf);
+
+        let mut read_buf = buf.freeze();
+        let decoded = NetworkPermissions::deserialize(&mut read_buf).unwrap();
+
+        assert!(decoded.server_auth_sounds);
+    }
+
+    #[test]
+    fn test_network_permissions_default() {
+        let perms = NetworkPermissions::DEFAULT;
+        assert!(!perms.server_auth_sounds);
     }
 
     // Note: Full roundtrip tests are limited due to NBT complexity

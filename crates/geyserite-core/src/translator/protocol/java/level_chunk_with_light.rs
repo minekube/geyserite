@@ -82,6 +82,11 @@ impl JavaLevelChunkWithLightTranslator {
         let section_count_diff = y_offset - (dimension.min_y >> 4);
         let max_bedrock_section_y = (dimension.height >> 4) - 1;
 
+        tracing::info!(
+            "[CHUNK DEBUG] Chunk ({}, {}): chunk_height={}, chunk_min_y={}, y_offset={}, section_count_diff={}, max_bedrock_section_y={}",
+            chunk_x, chunk_z, chunk_height, chunk_min_y, y_offset, section_count_diff, max_bedrock_section_y
+        );
+
         // Create array for Bedrock sections
         let total_sections = chunk_height + section_count_diff as usize;
         let mut sections: Vec<Option<GeyserChunkSection>> = (0..total_sections).map(|_| None).collect();
@@ -114,14 +119,27 @@ impl JavaLevelChunkWithLightTranslator {
             // Skip sections outside Bedrock's bounds
             if bedrock_section_y < 0 || bedrock_section_y > max_bedrock_section_y {
                 // Still store the block palette for block entity lookups
+                tracing::info!(
+                    "[CHUNK DEBUG] Section {} at ({}, {}) skipped: out of bounds (bedrock_y={}, max={})",
+                    section_y, chunk_x, chunk_z, bedrock_section_y, max_bedrock_section_y
+                );
                 block_palettes[section_y] = Some(block_data);
                 continue;
             }
 
             // Handle empty sections
             if block_data.is_empty() {
+                tracing::info!(
+                    "[CHUNK DEBUG] Section {} at ({}, {}) skipped: empty block data",
+                    section_y, chunk_x, chunk_z
+                );
                 continue;
             }
+
+            tracing::info!(
+                "[CHUNK DEBUG] Section {} at ({}, {}) converting (has_storage={})",
+                section_y, chunk_x, chunk_z, block_data.storage().is_some()
+            );
 
             // Convert the section
             let bedrock_section = Self::convert_section(
@@ -142,6 +160,12 @@ impl JavaLevelChunkWithLightTranslator {
         while section_count > 0 && sections[section_count - 1].is_none() {
             section_count -= 1;
         }
+
+        let non_empty_count = sections.iter().filter(|s| s.is_some()).count();
+        tracing::info!(
+            "[CHUNK DEBUG] Chunk ({}, {}) final: total_sections={}, section_count={}, non_empty={}",
+            chunk_x, chunk_z, sections.len(), section_count, non_empty_count
+        );
 
         // Calculate biome count based on dimension height
         let biome_count = (dimension.height >> 4) as usize;
@@ -257,16 +281,23 @@ impl JavaLevelChunkWithLightTranslator {
     ) -> Option<(DataPalette, DataPalette)> {
         use std::io::Read;
 
+        let pos_before = cursor.position();
+
         // Read block count (2 bytes)
         let mut block_count_buf = [0u8; 2];
         cursor.read_exact(&mut block_count_buf).ok()?;
-        let _block_count = i16::from_be_bytes(block_count_buf);
+        let block_count = i16::from_be_bytes(block_count_buf);
+
+        tracing::info!(
+            "[SECTION READ] pos={}, block_count={}",
+            pos_before, block_count
+        );
 
         // Read block palette
-        let block_palette = Self::read_data_palette(cursor, PaletteType::BlockState)?;
+        let block_palette = Self::read_data_palette(cursor, PaletteType::BlockState, "block")?;
 
         // Read biome palette
-        let biome_palette = Self::read_data_palette(cursor, PaletteType::Biome)?;
+        let biome_palette = Self::read_data_palette(cursor, PaletteType::Biome, "biome")?;
 
         Some((block_palette, biome_palette))
     }
@@ -275,6 +306,7 @@ impl JavaLevelChunkWithLightTranslator {
     fn read_data_palette(
         cursor: &mut std::io::Cursor<&[u8]>,
         palette_type: PaletteType,
+        label: &str,
     ) -> Option<DataPalette> {
         use std::io::Read;
 
@@ -284,21 +316,32 @@ impl JavaLevelChunkWithLightTranslator {
         let bits_per_entry = bits_buf[0] as usize;
 
         let max_entries = palette_type.max_entries();
+        let global_bits = palette_type.global_bits();
+
+        tracing::info!(
+            "[PALETTE READ] {}: bits_per_entry={}, max_entries={}, global_bits={}",
+            label, bits_per_entry, max_entries, global_bits
+        );
 
         if bits_per_entry == 0 {
             // Singleton palette - read single value
             let value = Self::read_varint(cursor)?;
+            tracing::info!(
+                "[PALETTE READ] {}: SINGLETON value={}",
+                label, value
+            );
             let palette = Palette::Singleton(SingletonPalette::new(value));
             return Some(DataPalette::new(palette, None, palette_type, max_entries));
         }
-
-        // Determine if global or local palette
-        let global_bits = palette_type.global_bits();
 
         if bits_per_entry >= global_bits {
             // Global palette - no palette entries to read
             // Read data array
             let data_size = Self::read_varint(cursor)? as usize;
+            tracing::info!(
+                "[PALETTE READ] {}: GLOBAL data_size={}",
+                label, data_size
+            );
             let mut data = vec![0i64; data_size];
             for i in 0..data_size {
                 let mut long_buf = [0u8; 8];
@@ -306,7 +349,8 @@ impl JavaLevelChunkWithLightTranslator {
                 data[i] = i64::from_be_bytes(long_buf);
             }
 
-            let storage = BitStorage::new(bits_per_entry as u8, max_entries);
+            // Use try_with_data to handle invalid bits_per_entry gracefully
+            let storage = BitStorage::try_with_data(bits_per_entry as u8, max_entries, Some(data))?;
             let palette = Palette::Global(GlobalPalette::new());
             return Some(DataPalette::new(palette, Some(storage), palette_type, max_entries));
         }
@@ -318,6 +362,11 @@ impl JavaLevelChunkWithLightTranslator {
             palette_entries.push(Self::read_varint(cursor)?);
         }
 
+        tracing::info!(
+            "[PALETTE READ] {}: LOCAL palette_size={}, first_entries={:?}",
+            label, palette_size, &palette_entries[..palette_entries.len().min(5)]
+        );
+
         // Read data array
         let data_size = Self::read_varint(cursor)? as usize;
         let mut data = vec![0i64; data_size];
@@ -327,7 +376,13 @@ impl JavaLevelChunkWithLightTranslator {
             data[i] = i64::from_be_bytes(long_buf);
         }
 
-        let storage = BitStorage::new(bits_per_entry as u8, max_entries);
+        tracing::info!(
+            "[PALETTE READ] {}: data_size={} longs",
+            label, data_size
+        );
+
+        // Use try_with_data to handle invalid bits_per_entry gracefully
+        let storage = BitStorage::try_with_data(bits_per_entry as u8, max_entries, Some(data))?;
 
         // Choose appropriate palette type based on size
         let palette = if bits_per_entry <= 4 {
@@ -465,18 +520,26 @@ impl JavaLevelChunkWithLightTranslator {
             }
         }
 
-        // Determine bit array version based on palette size
-        let bits_needed = if bedrock_palette.is_empty() {
-            1
-        } else {
-            32 - (bedrock_palette.len() as u32).leading_zeros()
-        };
-        let version = BitArrayVersion::for_bits_ceil(bits_needed as u8)
+        // Get Java storage
+        let storage = java_data.storage();
+
+        // Determine bit array version based on Java storage's bits_per_entry
+        // This ensures we can hold any palette index that Java might return
+        let bits_needed = storage
+            .map(|s| s.bits_per_entry())
+            .unwrap_or_else(|| {
+                // Fallback: calculate from palette size
+                if bedrock_palette.is_empty() {
+                    1
+                } else {
+                    (32 - (bedrock_palette.len() as u32).leading_zeros()) as u8
+                }
+            });
+        let version = BitArrayVersion::for_bits_ceil(bits_needed)
             .unwrap_or(BitArrayVersion::V2);
         let mut bit_array = version.create_array(BLOCK_STORAGE_SIZE);
 
         // Convert data with coordinate reordering
-        let storage = java_data.storage();
         let has_waterlogged = !waterlogged_indices.is_empty();
         let mut water_bits: Vec<bool> = if has_waterlogged {
             vec![false; BLOCK_STORAGE_SIZE]

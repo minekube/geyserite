@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use bedrock_protocol_rs::network::Connection;
 use tokio::sync::mpsc;
-use tracing::{debug, info, warn};
+use tracing::{debug, info, trace, warn};
 
 use geyserite_api::GeyserConnection;
 use crate::geyser::Geyser;
@@ -85,6 +85,13 @@ impl ConnectionHandler {
         // Store weak self reference for scheduled task access
         session.set_self_ref(&session);
 
+        // Initialize packet capture if enabled
+        #[cfg(feature = "packet-capture")]
+        {
+            let config = Geyser::instance().config();
+            session.init_packet_capture(&config.advanced.packet_capture);
+        }
+
         // Check rate limiting
         let session_manager = Geyser::instance().session_manager();
         if session_manager.reached_max_connections(&session) {
@@ -121,7 +128,7 @@ impl ConnectionHandler {
 /// 4. Handles disconnection
 async fn run_session_task(session: Arc<GeyserSession>) {
     let addr = session.address();
-    debug!("Starting packet receive loop for {}", addr);
+    info!("Starting packet receive loop for {}", addr);
 
     // Create the packet handler
     let mut handler = PacketHandler::new(session.clone());
@@ -155,9 +162,9 @@ async fn run_session_task(session: Arc<GeyserSession>) {
                 }
             }
             Err(e) => {
-                // Connection error, disconnect
+                // Connection error, disconnect - always log, even if session closed
+                warn!("Connection error from {}: {}", addr, e);
                 if !session.is_closed() {
-                    debug!("Connection error from {}: {}", addr, e);
                     session.close("Connection error").await;
                 }
                 break;
@@ -176,6 +183,7 @@ async fn run_session_task(session: Arc<GeyserSession>) {
 /// while the session is shared across tasks.
 /// Returns: Vec<(packet_id, raw_packet_data)>
 async fn recv_packets(session: &GeyserSession) -> anyhow::Result<Vec<(u32, bytes::Bytes)>> {
+    trace!("recv_packets: called for {}", session.address());
     // Get the connection Arc while holding the upstream lock briefly
     // We must release the parking_lot guard before any await
     let conn_arc = {
@@ -188,16 +196,29 @@ async fn recv_packets(session: &GeyserSession) -> anyhow::Result<Vec<(u32, bytes
     // Now we can safely await with just the tokio Mutex
     let conn = conn_arc.lock().await;
 
-    // Check if closed
+    // Check if closed (synchronous check)
     if conn.is_closed() {
-        return Err(anyhow::anyhow!("Connection closed"));
+        debug!("Connection already closed before recv");
+        return Err(anyhow::anyhow!("Connection already closed"));
+    }
+
+    // Check if closed async (checks underlying rak-rs state)
+    if conn.is_closed_async().await {
+        debug!("Connection closed (async check) before recv");
+        return Err(anyhow::anyhow!("Connection closed (async)"));
     }
 
     // Receive packets - returns (packet_id, raw_data) pairs
-    let packets = conn.recv().await
-        .map_err(|e| anyhow::anyhow!("Recv error: {:?}", e))?;
-
-    Ok(packets)
+    match conn.recv().await {
+        Ok(packets) => {
+            debug!("Received {} packet(s)", packets.len());
+            Ok(packets)
+        }
+        Err(e) => {
+            warn!("recv() failed: {:?}", e);
+            Err(anyhow::anyhow!("Recv error: {:?}", e))
+        }
+    }
 }
 
 /// Clean up a session after disconnection

@@ -9,8 +9,9 @@
 //! - `downstream`: DownstreamSession - wrapper around Java server connections
 //! - `protocol`: Protocol version handling and constants
 //! - `handler`: PacketHandler - handles login flow and packet routing (Bedrock)
-//! - `java_handler`: JavaPacketHandler - handles packets from Java server
+//! - `java_handler`: JavaPacketHandler - handles packets from Java server (GAME state)
 //! - `java_config_handler`: JavaConfigHandler - handles Configuration state packets from Java server
+//! - `java_login_handler`: JavaLoginHandler - handles Login state packets from Java server
 //! - `connection_handler`: ConnectionHandler - spawns session tasks for new connections
 //! - `bedrock_listener`: BedrockListener - listener configuration trait
 
@@ -20,6 +21,7 @@ pub mod downstream;
 pub mod handler;
 pub mod java_config_handler;
 pub mod java_handler;
+pub mod java_login_handler;
 pub mod netty;
 pub mod protocol;
 pub mod remote_server;
@@ -30,9 +32,10 @@ pub use bedrock_listener::{BedrockListener, SimpleBedrockListener};
 pub use remote_server::{AuthType, DefaultRemoteServer, RemoteServer};
 pub use connection_handler::ConnectionHandler;
 pub use downstream::DownstreamSession;
-pub use handler::{PacketHandler, PacketResult, LoginState};
+pub use handler::{PacketHandler, PacketResult, LoginState, packet_ids};
 pub use java_config_handler::JavaConfigHandler;
 pub use java_handler::JavaPacketHandler;
+pub use java_login_handler::JavaLoginHandler;
 pub use protocol::{
     all_supported_versions, get_protocol, is_supported, version_string,
     BedrockProtocol, DEFAULT_BEDROCK_PROTOCOL, DEFAULT_BEDROCK_VERSION,

@@ -5,14 +5,22 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/EventPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/EventPacket.java
 //!
-//! Serializers: v291, v332, v340, v354, v471, v589, v898
+//! Serializers: v291, v332, v340, v354, v471, v589, v671, v685, v898
 //!
 //! Packet ID: 65
 //!
 //! Tier 2 packet: Complex polymorphic EventData with many event types.
 //!
-//! Note: This is a simplified implementation with common event types.
-//! Additional event types can be added as needed.
+//! Version history:
+//! - v291: Initial with core event types
+//! - v332: Added MobBorn event
+//! - v340: Added pet_entity_type to PetDied
+//! - v354: Added in_raid to PlayerDied
+//! - v471: Added more event types
+//! - v589: Added CarefulRestoration event
+//! - v671: EntityInteract now includes interacted_entity_id
+//! - v685: Added ItemUsedEvent
+//! - v898: Serialize/deserialize writes event type ordinal twice (signed + unsigned)
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use std::any::Any;
@@ -21,6 +29,8 @@ use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Event data types
+///
+/// Matches Java: org/cloudburstmc/protocol/bedrock/data/event/EventDataType.java
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(i32)]
 pub enum EventDataType {
@@ -39,9 +49,25 @@ pub enum EventDataType {
     FishBucketed = 12,
     MobBorn = 13,
     PetDied = 14,
-    CauldronBlockUsed = 15,
-    ComposterBlockUsed = 16,
-    BellBlockUsed = 17,
+    CauldronInteract = 15,
+    ComposterInteract = 16,
+    BellUsed = 17,
+    EntityDefinitionTrigger = 18,
+    RaidUpdate = 19,
+    MovementAnomaly = 20,
+    MovementCorrected = 21,
+    ExtractHoney = 22,
+    TargetBlockHit = 23,
+    PiglinBarter = 24,
+    CopperWaxedOrUnwaxed = 25,
+    CodeBuilderAction = 26,
+    CodeBuilderScoreboard = 27,
+    StriderRiddenInLavaInOverworld = 28,
+    SneakCloseToSculkSensor = 29,
+    /// @since v589
+    CarefulRestoration = 30,
+    /// @since v685
+    ItemUsedEvent = 31,
 }
 
 impl EventDataType {
@@ -62,9 +88,23 @@ impl EventDataType {
             12 => Some(Self::FishBucketed),
             13 => Some(Self::MobBorn),
             14 => Some(Self::PetDied),
-            15 => Some(Self::CauldronBlockUsed),
-            16 => Some(Self::ComposterBlockUsed),
-            17 => Some(Self::BellBlockUsed),
+            15 => Some(Self::CauldronInteract),
+            16 => Some(Self::ComposterInteract),
+            17 => Some(Self::BellUsed),
+            18 => Some(Self::EntityDefinitionTrigger),
+            19 => Some(Self::RaidUpdate),
+            20 => Some(Self::MovementAnomaly),
+            21 => Some(Self::MovementCorrected),
+            22 => Some(Self::ExtractHoney),
+            23 => Some(Self::TargetBlockHit),
+            24 => Some(Self::PiglinBarter),
+            25 => Some(Self::CopperWaxedOrUnwaxed),
+            26 => Some(Self::CodeBuilderAction),
+            27 => Some(Self::CodeBuilderScoreboard),
+            28 => Some(Self::StriderRiddenInLavaInOverworld),
+            29 => Some(Self::SneakCloseToSculkSensor),
+            30 => Some(Self::CarefulRestoration),
+            31 => Some(Self::ItemUsedEvent),
             _ => None,
         }
     }
@@ -76,7 +116,7 @@ impl EventDataType {
 
 /// Event data variants
 ///
-/// This is a simplified implementation with common event types.
+/// Matches Java: org/cloudburstmc/protocol/bedrock/data/event/EventData.java and subclasses
 #[derive(Debug, Clone)]
 pub enum EventData {
     /// Achievement was awarded
@@ -84,9 +124,12 @@ pub enum EventData {
         achievement_id: i32,
     },
     /// Entity interaction
+    /// Note: interacted_entity_id added in v671
     EntityInteract {
+        /// Added in v671, -1 for older versions
+        interacted_entity_id: i64,
         interaction_type: i32,
-        entity_type: i32,
+        legacy_entity_type_id: i32,
         variant: i32,
         palette_color: u8,
     },
@@ -119,6 +162,7 @@ pub enum EventData {
         attacker_entity_id: i32,
         attacker_variant: i32,
         entity_damage_cause: i32,
+        /// Added in v354
         in_raid: bool,
     },
     /// Boss was killed
@@ -149,8 +193,8 @@ pub enum EventData {
     SlashCommandExecuted {
         command_name: String,
         success_count: i32,
-        error_count: i32,
-        error_list: String,
+        /// Stored as output_messages list, semicolon-joined for wire format
+        output_messages: Vec<String>,
     },
     /// Fish was bucketed
     FishBucketed {
@@ -171,21 +215,89 @@ pub enum EventData {
         killer_unique_entity_id: i64,
         pet_unique_entity_id: i64,
         entity_damage_cause: i32,
+        /// Added in v340
         pet_entity_type: i32,
     },
-    /// Cauldron block used (separate from CauldronUsed)
-    CauldronBlockUsed {
+    /// Cauldron interact
+    CauldronInteract {
         block_interaction_type: i32,
         item_id: i32,
     },
-    /// Composter block used
-    ComposterBlockUsed {
+    /// Composter interact
+    ComposterInteract {
         block_interaction_type: i32,
         item_id: i32,
     },
-    /// Bell block used
-    BellBlockUsed {
+    /// Bell used
+    BellUsed {
         item_id: i32,
+    },
+    /// Entity definition trigger
+    EntityDefinitionTrigger {
+        event_name: String,
+    },
+    /// Raid update
+    RaidUpdate {
+        current_raid_wave: i32,
+        total_raid_waves: i32,
+        won_raid: bool,
+    },
+    /// Movement anomaly
+    MovementAnomaly {
+        event_type: u8,
+        cheating_score: f32,
+        average_pos_delta: f32,
+        total_pos_delta: f32,
+        min_pos_delta: f32,
+        max_pos_delta: f32,
+    },
+    /// Movement corrected
+    MovementCorrected {
+        pos_delta: f32,
+        cheating_score: f32,
+        score_threshold: f32,
+        distance_threshold: f32,
+        duration_threshold: i32,
+    },
+    /// Extract honey
+    ExtractHoney,
+    /// Target block hit
+    TargetBlockHit {
+        redstone_level: i32,
+    },
+    /// Piglin barter
+    PiglinBarter {
+        item_id: i32,
+        was_targeting_bartering_player: bool,
+    },
+    /// Copper waxed or unwaxed
+    CopperWaxedOrUnwaxed {
+        player_waxed_or_unwaxed_copper_block: bool,
+    },
+    /// Code builder action
+    CodeBuilderAction {
+        action: String,
+    },
+    /// Code builder scoreboard
+    CodeBuilderScoreboard {
+        objective_name: String,
+        score: i32,
+    },
+    /// Strider ridden in lava in overworld
+    StriderRiddenInLavaInOverworld,
+    /// Sneak close to sculk sensor
+    SneakCloseToSculkSensor,
+    /// Careful restoration (@since v589)
+    CarefulRestoration {
+        items_crafted: i32,
+    },
+    /// Item used event (@since v685)
+    /// Note: Uses little-endian fixed-size integers
+    ItemUsedEvent {
+        item_id: i16,
+        item_aux: i32,
+        use_method: i32,
+        use_count: i32,
     },
     /// Unknown event type (for forward compatibility)
     Unknown {
@@ -212,9 +324,23 @@ impl EventData {
             Self::FishBucketed { .. } => EventDataType::FishBucketed,
             Self::MobBorn { .. } => EventDataType::MobBorn,
             Self::PetDied { .. } => EventDataType::PetDied,
-            Self::CauldronBlockUsed { .. } => EventDataType::CauldronBlockUsed,
-            Self::ComposterBlockUsed { .. } => EventDataType::ComposterBlockUsed,
-            Self::BellBlockUsed { .. } => EventDataType::BellBlockUsed,
+            Self::CauldronInteract { .. } => EventDataType::CauldronInteract,
+            Self::ComposterInteract { .. } => EventDataType::ComposterInteract,
+            Self::BellUsed { .. } => EventDataType::BellUsed,
+            Self::EntityDefinitionTrigger { .. } => EventDataType::EntityDefinitionTrigger,
+            Self::RaidUpdate { .. } => EventDataType::RaidUpdate,
+            Self::MovementAnomaly { .. } => EventDataType::MovementAnomaly,
+            Self::MovementCorrected { .. } => EventDataType::MovementCorrected,
+            Self::ExtractHoney => EventDataType::ExtractHoney,
+            Self::TargetBlockHit { .. } => EventDataType::TargetBlockHit,
+            Self::PiglinBarter { .. } => EventDataType::PiglinBarter,
+            Self::CopperWaxedOrUnwaxed { .. } => EventDataType::CopperWaxedOrUnwaxed,
+            Self::CodeBuilderAction { .. } => EventDataType::CodeBuilderAction,
+            Self::CodeBuilderScoreboard { .. } => EventDataType::CodeBuilderScoreboard,
+            Self::StriderRiddenInLavaInOverworld => EventDataType::StriderRiddenInLavaInOverworld,
+            Self::SneakCloseToSculkSensor => EventDataType::SneakCloseToSculkSensor,
+            Self::CarefulRestoration { .. } => EventDataType::CarefulRestoration,
+            Self::ItemUsedEvent { .. } => EventDataType::ItemUsedEvent,
             Self::Unknown { event_type, .. } => EventDataType::from_ordinal(*event_type)
                 .unwrap_or(EventDataType::AchievementAwarded),
         }
@@ -228,6 +354,7 @@ impl EventData {
 /// ## Version History
 /// - v291: Initial with core event types
 /// - v332+: Additional event types added over time
+/// - v898+: Event type ordinal written twice (signed then unsigned)
 ///
 /// Ported from: org/cloudburstmc/protocol/bedrock/packet/EventPacket.java
 #[derive(Debug, Clone)]
@@ -285,16 +412,53 @@ impl VersionedPacket for EventPacket {
 
     fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
         buf.write_var_long(self.unique_entity_id);
-        buf.write_var_int(self.event_data.event_type().ordinal());
+        let event_type_ordinal = self.event_data.event_type().ordinal();
+        buf.write_var_int(event_type_ordinal);
         buf.write_bool(self.use_player_id);
 
+        // v898+: Write event type ordinal again as unsigned VarInt
+        if version >= 898 {
+            buf.write_unsigned_var_int(event_type_ordinal as u32);
+        }
+
+        self.serialize_event_data(buf, version)?;
+        Ok(())
+    }
+
+    fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
+        let unique_entity_id = buf.read_var_long()?;
+        let event_type_ordinal = buf.read_var_int()?;
+        let use_player_id = buf.read_bool()?;
+
+        // v898+: Read and discard the duplicate event type ordinal
+        if version >= 898 {
+            let _ = buf.read_unsigned_var_int()?;
+        }
+
+        let event_data = Self::deserialize_event_data(buf, version, event_type_ordinal)?;
+
+        Ok(Self {
+            unique_entity_id,
+            use_player_id,
+            event_data,
+        })
+    }
+}
+
+impl EventPacket {
+    /// Serialize event-specific data
+    fn serialize_event_data(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
         match &self.event_data {
             EventData::AchievementAwarded { achievement_id } => {
                 buf.write_var_int(*achievement_id);
             }
-            EventData::EntityInteract { interaction_type, entity_type, variant, palette_color } => {
+            EventData::EntityInteract { interacted_entity_id, interaction_type, legacy_entity_type_id, variant, palette_color } => {
+                // v671+: Write interacted_entity_id first
+                if version >= 671 {
+                    buf.write_var_long(*interacted_entity_id);
+                }
                 buf.write_var_int(*interaction_type);
-                buf.write_var_int(*entity_type);
+                buf.write_var_int(*legacy_entity_type_id);
                 buf.write_var_int(*variant);
                 buf.put_u8(*palette_color);
             }
@@ -314,7 +478,7 @@ impl VersionedPacket for EventPacket {
                 buf.write_string(villager_display_name);
             }
             EventData::CauldronUsed { potion_id, color, fill_level } => {
-                buf.write_var_int(*potion_id);
+                buf.write_unsigned_var_int(*potion_id as u32);
                 buf.write_var_int(*color);
                 buf.write_var_int(*fill_level);
             }
@@ -348,11 +512,11 @@ impl VersionedPacket for EventPacket {
                 buf.write_var_int(*pattern_index);
                 buf.write_var_int(*pattern_color);
             }
-            EventData::SlashCommandExecuted { command_name, success_count, error_count, error_list } => {
-                buf.write_string(command_name);
+            EventData::SlashCommandExecuted { command_name, success_count, output_messages } => {
                 buf.write_var_int(*success_count);
-                buf.write_var_int(*error_count);
-                buf.write_string(error_list);
+                buf.write_var_int(output_messages.len() as i32);
+                buf.write_string(command_name);
+                buf.write_string(&output_messages.join(";"));
             }
             EventData::FishBucketed { pattern, preset, bucketed_entity_type, release } => {
                 buf.write_var_int(*pattern);
@@ -374,30 +538,85 @@ impl VersionedPacket for EventPacket {
                     buf.write_var_int(*pet_entity_type);
                 }
             }
-            EventData::CauldronBlockUsed { block_interaction_type, item_id } => {
+            EventData::CauldronInteract { block_interaction_type, item_id } => {
                 buf.write_var_int(*block_interaction_type);
                 buf.write_var_int(*item_id);
             }
-            EventData::ComposterBlockUsed { block_interaction_type, item_id } => {
+            EventData::ComposterInteract { block_interaction_type, item_id } => {
                 buf.write_var_int(*block_interaction_type);
                 buf.write_var_int(*item_id);
             }
-            EventData::BellBlockUsed { item_id } => {
+            EventData::BellUsed { item_id } => {
                 buf.write_var_int(*item_id);
+            }
+            EventData::EntityDefinitionTrigger { event_name } => {
+                buf.write_string(event_name);
+            }
+            EventData::RaidUpdate { current_raid_wave, total_raid_waves, won_raid } => {
+                buf.write_var_int(*current_raid_wave);
+                buf.write_var_int(*total_raid_waves);
+                buf.write_bool(*won_raid);
+            }
+            EventData::MovementAnomaly { event_type, cheating_score, average_pos_delta, total_pos_delta, min_pos_delta, max_pos_delta } => {
+                buf.put_u8(*event_type);
+                buf.put_f32_le(*cheating_score);
+                buf.put_f32_le(*average_pos_delta);
+                buf.put_f32_le(*total_pos_delta);
+                buf.put_f32_le(*min_pos_delta);
+                buf.put_f32_le(*max_pos_delta);
+            }
+            EventData::MovementCorrected { pos_delta, cheating_score, score_threshold, distance_threshold, duration_threshold } => {
+                buf.put_f32_le(*pos_delta);
+                buf.put_f32_le(*cheating_score);
+                buf.put_f32_le(*score_threshold);
+                buf.put_f32_le(*distance_threshold);
+                buf.write_var_int(*duration_threshold);
+            }
+            EventData::ExtractHoney => {
+                // No data
+            }
+            EventData::TargetBlockHit { redstone_level } => {
+                buf.write_var_int(*redstone_level);
+            }
+            EventData::PiglinBarter { item_id, was_targeting_bartering_player } => {
+                buf.write_var_int(*item_id);
+                buf.write_bool(*was_targeting_bartering_player);
+            }
+            EventData::CopperWaxedOrUnwaxed { player_waxed_or_unwaxed_copper_block } => {
+                buf.write_bool(*player_waxed_or_unwaxed_copper_block);
+            }
+            EventData::CodeBuilderAction { action } => {
+                buf.write_string(action);
+            }
+            EventData::CodeBuilderScoreboard { objective_name, score } => {
+                buf.write_string(objective_name);
+                buf.write_var_int(*score);
+            }
+            EventData::StriderRiddenInLavaInOverworld => {
+                // No data
+            }
+            EventData::SneakCloseToSculkSensor => {
+                // No data
+            }
+            EventData::CarefulRestoration { items_crafted } => {
+                buf.write_var_int(*items_crafted);
+            }
+            EventData::ItemUsedEvent { item_id, item_aux, use_method, use_count } => {
+                // v685+: Uses little-endian fixed-size integers
+                buf.put_i16_le(*item_id);
+                buf.put_i32_le(*item_aux);
+                buf.put_i32_le(*use_method);
+                buf.put_i32_le(*use_count);
             }
             EventData::Unknown { raw_data, .. } => {
                 buf.extend_from_slice(raw_data);
             }
         }
-
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
-        let unique_entity_id = buf.read_var_long()?;
-        let event_type_ordinal = buf.read_var_int()?;
-        let use_player_id = buf.read_bool()?;
-
+    /// Deserialize event-specific data
+    fn deserialize_event_data(buf: &mut Bytes, version: i32, event_type_ordinal: i32) -> Result<EventData, ProtocolError> {
         let event_data = match EventDataType::from_ordinal(event_type_ordinal) {
             Some(EventDataType::AchievementAwarded) => {
                 EventData::AchievementAwarded {
@@ -405,9 +624,16 @@ impl VersionedPacket for EventPacket {
                 }
             }
             Some(EventDataType::EntityInteract) => {
+                // v671+: interacted_entity_id is first
+                let interacted_entity_id = if version >= 671 {
+                    buf.read_var_long()?
+                } else {
+                    -1
+                };
                 EventData::EntityInteract {
+                    interacted_entity_id,
                     interaction_type: buf.read_var_int()?,
-                    entity_type: buf.read_var_int()?,
+                    legacy_entity_type_id: buf.read_var_int()?,
                     variant: buf.read_var_int()?,
                     palette_color: buf.get_u8(),
                 }
@@ -477,11 +703,18 @@ impl VersionedPacket for EventPacket {
                 }
             }
             Some(EventDataType::SlashCommandExecuted) => {
+                let success_count = buf.read_var_int()?;
+                let _message_count = buf.read_var_int()?; // Read but not used - list parsed from joined string
+                let command_name = buf.read_string()?;
+                let output_string = buf.read_string()?;
+                let output_messages: Vec<String> = output_string
+                    .split(';')
+                    .map(|s| s.to_string())
+                    .collect();
                 EventData::SlashCommandExecuted {
-                    command_name: buf.read_string()?,
-                    success_count: buf.read_var_int()?,
-                    error_count: buf.read_var_int()?,
-                    error_list: buf.read_string()?,
+                    command_name,
+                    success_count,
+                    output_messages,
                 }
             }
             Some(EventDataType::FishBucketed) => {
@@ -508,21 +741,102 @@ impl VersionedPacket for EventPacket {
                     pet_entity_type: if version >= 340 { buf.read_var_int()? } else { 0 },
                 }
             }
-            Some(EventDataType::CauldronBlockUsed) => {
-                EventData::CauldronBlockUsed {
+            Some(EventDataType::CauldronInteract) => {
+                EventData::CauldronInteract {
                     block_interaction_type: buf.read_var_int()?,
                     item_id: buf.read_var_int()?,
                 }
             }
-            Some(EventDataType::ComposterBlockUsed) => {
-                EventData::ComposterBlockUsed {
+            Some(EventDataType::ComposterInteract) => {
+                EventData::ComposterInteract {
                     block_interaction_type: buf.read_var_int()?,
                     item_id: buf.read_var_int()?,
                 }
             }
-            Some(EventDataType::BellBlockUsed) => {
-                EventData::BellBlockUsed {
+            Some(EventDataType::BellUsed) => {
+                EventData::BellUsed {
                     item_id: buf.read_var_int()?,
+                }
+            }
+            Some(EventDataType::EntityDefinitionTrigger) => {
+                EventData::EntityDefinitionTrigger {
+                    event_name: buf.read_string()?,
+                }
+            }
+            Some(EventDataType::RaidUpdate) => {
+                EventData::RaidUpdate {
+                    current_raid_wave: buf.read_var_int()?,
+                    total_raid_waves: buf.read_var_int()?,
+                    won_raid: buf.read_bool()?,
+                }
+            }
+            Some(EventDataType::MovementAnomaly) => {
+                EventData::MovementAnomaly {
+                    event_type: buf.get_u8(),
+                    cheating_score: buf.get_f32_le(),
+                    average_pos_delta: buf.get_f32_le(),
+                    total_pos_delta: buf.get_f32_le(),
+                    min_pos_delta: buf.get_f32_le(),
+                    max_pos_delta: buf.get_f32_le(),
+                }
+            }
+            Some(EventDataType::MovementCorrected) => {
+                EventData::MovementCorrected {
+                    pos_delta: buf.get_f32_le(),
+                    cheating_score: buf.get_f32_le(),
+                    score_threshold: buf.get_f32_le(),
+                    distance_threshold: buf.get_f32_le(),
+                    duration_threshold: buf.read_var_int()?,
+                }
+            }
+            Some(EventDataType::ExtractHoney) => {
+                EventData::ExtractHoney
+            }
+            Some(EventDataType::TargetBlockHit) => {
+                EventData::TargetBlockHit {
+                    redstone_level: buf.read_var_int()?,
+                }
+            }
+            Some(EventDataType::PiglinBarter) => {
+                EventData::PiglinBarter {
+                    item_id: buf.read_var_int()?,
+                    was_targeting_bartering_player: buf.read_bool()?,
+                }
+            }
+            Some(EventDataType::CopperWaxedOrUnwaxed) => {
+                EventData::CopperWaxedOrUnwaxed {
+                    player_waxed_or_unwaxed_copper_block: buf.read_bool()?,
+                }
+            }
+            Some(EventDataType::CodeBuilderAction) => {
+                EventData::CodeBuilderAction {
+                    action: buf.read_string()?,
+                }
+            }
+            Some(EventDataType::CodeBuilderScoreboard) => {
+                EventData::CodeBuilderScoreboard {
+                    objective_name: buf.read_string()?,
+                    score: buf.read_var_int()?,
+                }
+            }
+            Some(EventDataType::StriderRiddenInLavaInOverworld) => {
+                EventData::StriderRiddenInLavaInOverworld
+            }
+            Some(EventDataType::SneakCloseToSculkSensor) => {
+                EventData::SneakCloseToSculkSensor
+            }
+            Some(EventDataType::CarefulRestoration) => {
+                EventData::CarefulRestoration {
+                    items_crafted: buf.read_var_int()?,
+                }
+            }
+            Some(EventDataType::ItemUsedEvent) => {
+                // v685+: Uses little-endian fixed-size integers
+                EventData::ItemUsedEvent {
+                    item_id: buf.get_i16_le(),
+                    item_aux: buf.get_i32_le(),
+                    use_method: buf.get_i32_le(),
+                    use_count: buf.get_i32_le(),
                 }
             }
             None => {
@@ -536,12 +850,7 @@ impl VersionedPacket for EventPacket {
                 }
             }
         };
-
-        Ok(Self {
-            unique_entity_id,
-            use_player_id,
-            event_data,
-        })
+        Ok(event_data)
     }
 }
 
@@ -627,8 +936,81 @@ mod tests {
     }
 
     #[test]
+    fn test_roundtrip_entity_interact_v671() {
+        let packet = EventPacket::new(100, EventData::EntityInteract {
+            interacted_entity_id: 42,
+            interaction_type: 1,
+            legacy_entity_type_id: 2,
+            variant: 3,
+            palette_color: 4,
+        });
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 671).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = EventPacket::deserialize(&mut read_buf, 671).unwrap();
+
+        match decoded.event_data {
+            EventData::EntityInteract { interacted_entity_id, interaction_type, legacy_entity_type_id, variant, palette_color } => {
+                assert_eq!(interacted_entity_id, 42);
+                assert_eq!(interaction_type, 1);
+                assert_eq!(legacy_entity_type_id, 2);
+                assert_eq!(variant, 3);
+                assert_eq!(palette_color, 4);
+            }
+            _ => panic!("Wrong event type"),
+        }
+    }
+
+    #[test]
+    fn test_roundtrip_item_used_event_v685() {
+        let packet = EventPacket::new(100, EventData::ItemUsedEvent {
+            item_id: 123,
+            item_aux: 456,
+            use_method: 1,
+            use_count: 5,
+        });
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 685).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = EventPacket::deserialize(&mut read_buf, 685).unwrap();
+
+        match decoded.event_data {
+            EventData::ItemUsedEvent { item_id, item_aux, use_method, use_count } => {
+                assert_eq!(item_id, 123);
+                assert_eq!(item_aux, 456);
+                assert_eq!(use_method, 1);
+                assert_eq!(use_count, 5);
+            }
+            _ => panic!("Wrong event type"),
+        }
+    }
+
+    #[test]
+    fn test_roundtrip_v898_format() {
+        // v898 writes event type ordinal twice
+        let packet = EventPacket::new(100, EventData::AchievementAwarded { achievement_id: 10 });
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 898).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = EventPacket::deserialize(&mut read_buf, 898).unwrap();
+
+        match decoded.event_data {
+            EventData::AchievementAwarded { achievement_id } => {
+                assert_eq!(achievement_id, 10);
+            }
+            _ => panic!("Wrong event type"),
+        }
+    }
+
+    #[test]
     fn test_event_data_type_roundtrip() {
-        for ordinal in 0..=17i32 {
+        for ordinal in 0..=31i32 {
             if let Some(event_type) = EventDataType::from_ordinal(ordinal) {
                 assert_eq!(event_type.ordinal(), ordinal);
             }
@@ -639,5 +1021,29 @@ mod tests {
     fn test_packet_id() {
         assert_eq!(EventPacket::PACKET_ID, 65);
         assert_eq!(EventPacket::packet_id(), 65);
+    }
+
+    #[test]
+    fn test_slash_command_executed_roundtrip() {
+        let packet = EventPacket::new(100, EventData::SlashCommandExecuted {
+            command_name: "test".to_string(),
+            success_count: 1,
+            output_messages: vec!["msg1".to_string(), "msg2".to_string()],
+        });
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 291).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = EventPacket::deserialize(&mut read_buf, 291).unwrap();
+
+        match decoded.event_data {
+            EventData::SlashCommandExecuted { command_name, success_count, output_messages } => {
+                assert_eq!(command_name, "test");
+                assert_eq!(success_count, 1);
+                assert_eq!(output_messages, vec!["msg1".to_string(), "msg2".to_string()]);
+            }
+            _ => panic!("Wrong event type"),
+        }
     }
 }

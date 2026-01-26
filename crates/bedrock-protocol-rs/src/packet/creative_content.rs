@@ -199,6 +199,9 @@ pub struct CreativeContentPacket {
     pub groups: Vec<CreativeItemGroup>,
     /// Creative item contents
     pub contents: Vec<CreativeItemData>,
+    /// Raw pre-serialized data (for passing through captured packets)
+    /// When set, this is serialized directly instead of groups/contents
+    raw_data: Option<Vec<u8>>,
 }
 
 impl CreativeContentPacket {
@@ -215,12 +218,25 @@ impl CreativeContentPacket {
         Self {
             groups: Vec::new(),
             contents,
+            raw_data: None,
         }
     }
 
     /// Create with groups and contents (v776+ style)
     pub fn with_groups(groups: Vec<CreativeItemGroup>, contents: Vec<CreativeItemData>) -> Self {
-        Self { groups, contents }
+        Self { groups, contents, raw_data: None }
+    }
+
+    /// Create from pre-serialized raw packet body data.
+    ///
+    /// This is useful for passing through captured packet data without
+    /// having to deserialize and re-serialize complex item data.
+    pub fn from_raw_data(data: Vec<u8>) -> Self {
+        Self {
+            groups: Vec::new(),
+            contents: Vec::new(),
+            raw_data: Some(data),
+        }
     }
 }
 
@@ -244,6 +260,12 @@ impl VersionedPacket for CreativeContentPacket {
     }
 
     fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
+        // If we have raw pre-serialized data, use it directly
+        if let Some(ref data) = self.raw_data {
+            buf.extend_from_slice(data);
+            return Ok(());
+        }
+
         if version >= 776 {
             // Write groups array
             buf.write_unsigned_var_int(self.groups.len() as u32);
@@ -295,7 +317,7 @@ impl VersionedPacket for CreativeContentPacket {
             (Vec::new(), contents)
         };
 
-        Ok(Self { groups, contents })
+        Ok(Self { groups, contents, raw_data: None })
     }
 }
 

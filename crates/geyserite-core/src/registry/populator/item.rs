@@ -451,6 +451,32 @@ static COMMON_JAVA_ITEMS: &[&str] = &[
     "minecraft:totem_of_undying",
 ];
 
+// Static storage for item definitions
+use std::sync::OnceLock;
+
+/// Pre-loaded Bedrock item definitions for ItemComponentPacket
+static BEDROCK_ITEM_DEFINITIONS: OnceLock<Vec<BedrockItemState>> = OnceLock::new();
+
+/// Get all Bedrock item definitions for ItemComponentPacket
+///
+/// For v776+, item definitions must be sent via ItemComponentPacket.
+/// This returns all vanilla Bedrock items with their runtime IDs.
+pub fn get_bedrock_item_definitions() -> &'static [BedrockItemState] {
+    BEDROCK_ITEM_DEFINITIONS.get_or_init(|| {
+        let runtime_states_json = include_str!("../../../../../resources/mappings/runtime_item_states.json");
+        match serde_json::from_str::<Vec<BedrockItemState>>(runtime_states_json) {
+            Ok(states) => {
+                tracing::info!("Loaded {} Bedrock item definitions for ItemComponentPacket", states.len());
+                states
+            }
+            Err(e) => {
+                tracing::error!("Failed to parse runtime_item_states.json: {}", e);
+                Vec::new()
+            }
+        }
+    })
+}
+
 /// Populate item mappings from resources
 pub fn populate_item_mappings() -> Result<ItemMappings, String> {
     let mut builder = ItemMappingsBuilder::new();

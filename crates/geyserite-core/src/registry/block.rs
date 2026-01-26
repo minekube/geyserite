@@ -17,7 +17,7 @@ use super::types::{BedrockBlock, BlockMapping, BlockMappings};
 use crate::translator::collision::block_collision::BlockCollision;
 
 /// Default protocol version for block mappings
-pub const DEFAULT_BEDROCK_PROTOCOL: i32 = 786;
+pub const DEFAULT_BEDROCK_PROTOCOL: i32 = 898;
 
 /// Block registries holder
 ///

@@ -21,11 +21,11 @@ use crate::error::{JavaProtocolError, Result};
 use crate::packet::RawPacket;
 use crate::state::ProtocolState;
 
-/// Java Edition protocol version (1.21.4)
-pub const PROTOCOL_VERSION: i32 = 769;
+/// Java Edition protocol version (1.21.11 = protocol 774)
+pub const PROTOCOL_VERSION: i32 = 774;
 
 /// Default Java Edition version string
-pub const VERSION_STRING: &str = "1.21.4";
+pub const VERSION_STRING: &str = "1.21.11";
 
 /// Java protocol client
 ///
@@ -113,6 +113,18 @@ impl JavaClient {
         })?;
 
         let encoded = self.codec.encode(packet)?;
+
+        // Log first few bytes of encoded packet
+        let preview: Vec<u8> = encoded.iter().take(16).cloned().collect();
+        tracing::info!(
+            "[JAVA SEND] State={:?} PacketID={} (0x{:02X}) DataLen={} EncodedLen={} Bytes={:02X?}",
+            self.state,
+            packet.id,
+            packet.id,
+            packet.data.len(),
+            encoded.len(),
+            preview
+        );
 
         let mut stream = stream.lock().await;
         stream.write_all(&encoded).await.map_err(|e| {

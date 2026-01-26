@@ -126,6 +126,14 @@ impl UpstreamSession {
         }
     }
 
+    /// Take the post-start-game packet queue
+    ///
+    /// Returns the queue and clears it from the session.
+    /// Used by GeyserSession.send_post_start_game_packets().
+    pub fn take_post_start_game_queue(&mut self) -> Option<Vec<Vec<u8>>> {
+        self.post_start_game_packets.take().map(|q| q.into_iter().collect())
+    }
+
     /// Send all queued post-start-game packets
     ///
     /// Based on UpstreamSession.sendPostStartGamePackets() in Java
@@ -204,5 +212,19 @@ impl UpstreamSession {
     /// Get a clone of the connection Arc for async operations
     pub fn connection(&self) -> Arc<Mutex<Connection>> {
         Arc::clone(&self.connection)
+    }
+
+    /// Enable compression on the connection
+    ///
+    /// Must be called after sending NetworkSettings packet.
+    /// Based on Java's setCompression() call after sending NetworkSettingsPacket.
+    pub async fn enable_compression(&self, threshold: usize, level: u32) {
+        let conn = self.connection.lock().await;
+        conn.enable_compression(threshold, level).await;
+    }
+
+    /// Set the protocol version
+    pub fn set_protocol_version(&mut self, version: i32) {
+        self.protocol_version = version;
     }
 }

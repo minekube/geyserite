@@ -87,7 +87,7 @@ impl PlayerLocationPacket {
 
 impl BedrockPacket for PlayerLocationPacket {
     fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown
+        BedrockPacketType::PlayerLocation
     }
 
     fn as_any(&self) -> &dyn Any {

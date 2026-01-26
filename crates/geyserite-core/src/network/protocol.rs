@@ -25,13 +25,21 @@ pub static SUPPORTED_PROTOCOLS: &[BedrockProtocol] = &[
     BedrockProtocol { protocol: 766, minecraft_version: "1.21.44" },
     BedrockProtocol { protocol: 776, minecraft_version: "1.21.50" },
     BedrockProtocol { protocol: 786, minecraft_version: "1.21.60" },
+    BedrockProtocol { protocol: 800, minecraft_version: "1.21.80" },
+    BedrockProtocol { protocol: 818, minecraft_version: "1.21.90" },
+    BedrockProtocol { protocol: 819, minecraft_version: "1.21.93" },
+    BedrockProtocol { protocol: 827, minecraft_version: "1.21.100" },
+    BedrockProtocol { protocol: 844, minecraft_version: "1.21.111" },
+    BedrockProtocol { protocol: 859, minecraft_version: "1.21.120" },
+    BedrockProtocol { protocol: 860, minecraft_version: "1.21.124" },
+    BedrockProtocol { protocol: 898, minecraft_version: "1.21.130" },
 ];
 
 /// Default (latest) protocol version
-pub const DEFAULT_BEDROCK_PROTOCOL: i32 = 786;
+pub const DEFAULT_BEDROCK_PROTOCOL: i32 = 898;
 
 /// Default (latest) Minecraft version string
-pub const DEFAULT_BEDROCK_VERSION: &str = "1.21.60";
+pub const DEFAULT_BEDROCK_VERSION: &str = "1.21.130";
 
 /// Minimum supported protocol version
 pub const MIN_BEDROCK_PROTOCOL: i32 = 662;

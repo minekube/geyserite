@@ -226,6 +226,7 @@ impl SkullPlayerEntity {
             teacher: false,
             host: false,
             sub_client: false,
+            color: 0,
             trusted_skin: true,
         };
 

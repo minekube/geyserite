@@ -16,7 +16,8 @@
 //! - v729: Adds rotationSpeed, snapToTarget, entityOffset
 //! - v766: Adds horizontalRotationLimit, verticalRotationLimit, continueTargeting, blockListeningRadius, minYawLimit, maxYawLimit
 //! - v776: Adds alignTargetAndCameraForward, aimAssistPreset
-//! - v818: Adds controlScheme
+//! - v800: Adds controlScheme
+//! - v818: Removes alignTargetAndCameraForward
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
@@ -46,23 +47,35 @@ impl CameraAudioListener {
     }
 }
 
-/// Control scheme type (v818+)
+/// Control scheme type for camera movement
+///
+/// Ported from: org/cloudburstmc/protocol/bedrock/data/ControlScheme.java
+/// Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/data/ControlScheme.java
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[repr(u8)]
 pub enum ControlScheme {
+    /// Locked player-relative strafing movement
     #[default]
-    Locked = 0,
-    FirstPerson = 1,
-    ThirdPerson = 2,
+    LockedPlayerRelativeStrafe = 0,
+    /// Camera-relative movement
+    CameraRelative = 1,
+    /// Camera-relative strafing movement
+    CameraRelativeStrafe = 2,
+    /// Player-relative movement
+    PlayerRelative = 3,
+    /// Player-relative strafing movement
+    PlayerRelativeStrafe = 4,
 }
 
 impl ControlScheme {
     pub fn from_ordinal(ordinal: u8) -> Self {
         match ordinal {
-            0 => Self::Locked,
-            1 => Self::FirstPerson,
-            2 => Self::ThirdPerson,
-            _ => Self::Locked,
+            0 => Self::LockedPlayerRelativeStrafe,
+            1 => Self::CameraRelative,
+            2 => Self::CameraRelativeStrafe,
+            3 => Self::PlayerRelative,
+            4 => Self::PlayerRelativeStrafe,
+            _ => Self::LockedPlayerRelativeStrafe,
         }
     }
 
@@ -437,14 +450,17 @@ fn write_preset(buf: &mut BytesMut, preset: &CameraPreset, version: i32) -> Resu
     write_optional_listener(buf, &preset.listener);
     write_optional_bool(buf, &preset.play_effect);
 
-    // v776+: alignTargetAndCameraForward, aimAssistPreset
+    // v776+: alignTargetAndCameraForward (removed in v818), aimAssistPreset
     if version >= 776 {
-        write_optional_bool(buf, &preset.align_target_and_camera_forward);
+        // alignTargetAndCameraForward was removed in v818
+        if version < 818 {
+            write_optional_bool(buf, &preset.align_target_and_camera_forward);
+        }
         write_aim_assist(buf, &preset.aim_assist_preset)?;
     }
 
-    // v818+: controlScheme
-    if version >= 818 {
+    // v800+: controlScheme
+    if version >= 800 {
         if let Some(scheme) = &preset.control_scheme {
             buf.put_u8(1);
             buf.put_u8(scheme.ordinal());
@@ -523,15 +539,21 @@ fn read_preset(buf: &mut Bytes, version: i32) -> Result<CameraPreset, ProtocolEr
     let listener = read_optional_listener(buf)?;
     let play_effect = read_optional_bool(buf)?;
 
-    // v776+: alignTargetAndCameraForward, aimAssistPreset
+    // v776+: alignTargetAndCameraForward (removed in v818), aimAssistPreset
     let (align_target_and_camera_forward, aim_assist_preset) = if version >= 776 {
-        (read_optional_bool(buf)?, read_aim_assist(buf)?)
+        // alignTargetAndCameraForward was removed in v818
+        let align = if version < 818 {
+            read_optional_bool(buf)?
+        } else {
+            None
+        };
+        (align, read_aim_assist(buf)?)
     } else {
         (None, None)
     };
 
-    // v818+: controlScheme
-    let control_scheme = if version >= 818 {
+    // v800+: controlScheme
+    let control_scheme = if version >= 800 {
         if buf.remaining() < 1 {
             return Err(ProtocolError::BufferUnderflow);
         }
@@ -721,12 +743,38 @@ mod tests {
     }
 
     #[test]
-    fn test_roundtrip_v818_with_control_scheme() {
+    fn test_roundtrip_v800_with_control_scheme() {
+        // v800 adds controlScheme field
         let packet = CameraPresetsPacket::with_presets(vec![
             CameraPreset {
                 identifier: "first_person".into(),
                 parent_preset: "".into(),
-                control_scheme: Some(ControlScheme::FirstPerson),
+                control_scheme: Some(ControlScheme::CameraRelative),
+                align_target_and_camera_forward: Some(true),
+                ..Default::default()
+            },
+        ]);
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 800).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = CameraPresetsPacket::deserialize(&mut read_buf, 800).unwrap();
+
+        // v800 should have both alignTargetAndCameraForward and controlScheme
+        assert_eq!(decoded.presets[0].align_target_and_camera_forward, Some(true));
+        assert_eq!(decoded.presets[0].control_scheme, Some(ControlScheme::CameraRelative));
+    }
+
+    #[test]
+    fn test_roundtrip_v818_removes_align_target() {
+        // v818 removes alignTargetAndCameraForward but keeps controlScheme
+        let packet = CameraPresetsPacket::with_presets(vec![
+            CameraPreset {
+                identifier: "first_person".into(),
+                parent_preset: "".into(),
+                control_scheme: Some(ControlScheme::CameraRelative),
+                align_target_and_camera_forward: Some(true), // should not be serialized
                 ..Default::default()
             },
         ]);
@@ -737,7 +785,9 @@ mod tests {
         let mut read_buf = buf.freeze();
         let decoded = CameraPresetsPacket::deserialize(&mut read_buf, 818).unwrap();
 
-        assert_eq!(decoded.presets[0].control_scheme, Some(ControlScheme::FirstPerson));
+        // v818 should have controlScheme but NOT alignTargetAndCameraForward
+        assert_eq!(decoded.presets[0].align_target_and_camera_forward, None);
+        assert_eq!(decoded.presets[0].control_scheme, Some(ControlScheme::CameraRelative));
     }
 
     #[test]

@@ -16,8 +16,8 @@ use std::io::Cursor;
 use crate::packet::VersionedPacket;
 
 /// Default protocol version for ProtoCodec serialization
-/// This is v786 which is the current protocol version
-pub const DEFAULT_PROTOCOL_VERSION: i32 = 786;
+/// This is v898 which is the current protocol version
+pub const DEFAULT_PROTOCOL_VERSION: i32 = 898;
 
 // ============================================================================
 // TextPacket ProtoCodec implementation

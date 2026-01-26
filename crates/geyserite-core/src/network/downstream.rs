@@ -8,6 +8,7 @@
 
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use bytes::BytesMut;
 use geyserite_protocol_java::{JavaClient, JavaProtocolError, ProtocolState};
@@ -29,6 +30,29 @@ use geyserite_protocol_java::packets::serverbound::{
 use tokio::sync::Mutex;
 use tracing::{debug, info};
 
+/// Convert ProtocolState to u8 for atomic storage
+fn state_to_u8(state: ProtocolState) -> u8 {
+    match state {
+        ProtocolState::Handshake => 0,
+        ProtocolState::Status => 1,
+        ProtocolState::Login => 2,
+        ProtocolState::Configuration => 3,
+        ProtocolState::Game => 4,
+    }
+}
+
+/// Convert u8 back to ProtocolState
+fn u8_to_state(val: u8) -> ProtocolState {
+    match val {
+        0 => ProtocolState::Handshake,
+        1 => ProtocolState::Status,
+        2 => ProtocolState::Login,
+        3 => ProtocolState::Configuration,
+        4 => ProtocolState::Game,
+        _ => ProtocolState::Login, // Fallback
+    }
+}
+
 /// Wrapper around the Java server connection (downstream = proxy → server direction)
 ///
 /// Based on Java's DownstreamSession which wraps MCProtocolLib's ClientSession.
@@ -41,23 +65,73 @@ pub struct DownstreamSession {
     client: Arc<Mutex<JavaClient>>,
     /// Server address
     address: SocketAddr,
+    /// Protocol state tracked separately for lock-free reads
+    /// This is kept in sync with the client's state
+    /// Wrapped in Arc so clones share the same state
+    state: Arc<AtomicU8>,
+    /// Weak reference to parent session (for packet capture)
+    #[cfg(feature = "packet-capture")]
+    session_ref: std::sync::Weak<crate::session::GeyserSession>,
+}
+
+impl Clone for DownstreamSession {
+    fn clone(&self) -> Self {
+        Self {
+            client: self.client.clone(),
+            address: self.address,
+            state: self.state.clone(),  // Share the same atomic state
+            #[cfg(feature = "packet-capture")]
+            session_ref: self.session_ref.clone(),
+        }
+    }
 }
 
 impl DownstreamSession {
     /// Create a new DownstreamSession by connecting to a Java server
     ///
     /// Based on Java's DownstreamSession constructor and connectDownstream() logic.
+    #[cfg(not(feature = "packet-capture"))]
     pub async fn connect(address: SocketAddr) -> Result<Self, JavaProtocolError> {
         info!("Connecting to Java server at {}", address);
 
         let mut client = JavaClient::new(address);
         client.connect().await?;
 
+        // Get initial state from the client
+        let initial_state = client.state();
+
         debug!("Connected to Java server at {}", address);
 
         Ok(Self {
             client: Arc::new(Mutex::new(client)),
             address,
+            state: Arc::new(AtomicU8::new(state_to_u8(initial_state))),
+        })
+    }
+
+    /// Create a new DownstreamSession by connecting to a Java server (with packet capture support)
+    ///
+    /// Based on Java's DownstreamSession constructor and connectDownstream() logic.
+    #[cfg(feature = "packet-capture")]
+    pub async fn connect(
+        address: SocketAddr,
+        session_ref: std::sync::Weak<crate::session::GeyserSession>,
+    ) -> Result<Self, JavaProtocolError> {
+        info!("Connecting to Java server at {}", address);
+
+        let mut client = JavaClient::new(address);
+        client.connect().await?;
+
+        // Get initial state from the client
+        let initial_state = client.state();
+
+        debug!("Connected to Java server at {}", address);
+
+        Ok(Self {
+            client: Arc::new(Mutex::new(client)),
+            address,
+            state: Arc::new(AtomicU8::new(state_to_u8(initial_state))),
+            session_ref,
         })
     }
 
@@ -65,6 +139,21 @@ impl DownstreamSession {
     ///
     /// Based on DownstreamSession.sendPacket() in Java
     pub async fn send_packet(&self, packet: &RawPacket) -> Result<(), JavaProtocolError> {
+        // Capture packet if recording enabled
+        #[cfg(feature = "packet-capture")]
+        if let Some(session) = self.session_ref.upgrade() {
+            if let Some(recorder) = session.packet_recorder() {
+                let packet_name = format!("JavaPacket_{:#x}", packet.id);
+                let state = self.state_sync();
+                recorder.record_java_egress(
+                    packet.id as u32,
+                    &packet_name,
+                    &format!("{:?}", state),
+                    &packet.data,
+                );
+            }
+        }
+
         let mut client = self.client.lock().await;
         if !client.is_connected() {
             return Err(JavaProtocolError::ConnectionClosed);
@@ -81,6 +170,35 @@ impl DownstreamSession {
             return Err(JavaProtocolError::ConnectionClosed);
         }
         client.recv_raw().await
+    }
+
+    /// Receive a raw packet with timeout
+    ///
+    /// Returns Ok(Some(packet)) if a packet was received,
+    /// Ok(None) if timeout elapsed, Err if connection error.
+    pub async fn recv_packet_timeout(&self, timeout: std::time::Duration) -> Result<Option<(i32, bytes::Bytes)>, JavaProtocolError> {
+        match tokio::time::timeout(timeout, self.recv_packet()).await {
+            Ok(Ok(Some(packet))) => Ok(Some((packet.id, packet.data))),
+            Ok(Ok(None)) => Ok(None),
+            Ok(Err(e)) => Err(e),
+            Err(_) => Ok(None), // Timeout
+        }
+    }
+
+    /// Check if connected (sync version using try_lock)
+    pub fn is_closed_sync(&self) -> bool {
+        match self.client.try_lock() {
+            Ok(client) => !client.is_connected(),
+            Err(_) => false, // Assume connected if can't get lock
+        }
+    }
+
+    /// Get protocol state (lock-free read from atomic)
+    ///
+    /// This reads the state from an atomic variable that is kept in sync
+    /// with the client's state, avoiding lock contention issues.
+    pub fn state_sync(&self) -> ProtocolState {
+        u8_to_state(self.state.load(Ordering::Acquire))
     }
 
     /// Disconnect from the Java server
@@ -107,9 +225,23 @@ impl DownstreamSession {
     }
 
     /// Set the protocol state
+    ///
+    /// Updates both the client's internal state and the atomic state
+    /// for lock-free reads via state_sync().
     pub async fn set_state(&self, state: ProtocolState) {
+        // Update atomic first for immediate visibility
+        self.state.store(state_to_u8(state), Ordering::Release);
+        // Then update the client
         let mut client = self.client.lock().await;
         client.set_state(state);
+    }
+
+    /// Set the protocol state (sync version for use in handlers)
+    ///
+    /// Only updates the atomic state - use this when you're already
+    /// holding the client lock and will update it separately.
+    pub fn set_state_sync(&self, state: ProtocolState) {
+        self.state.store(state_to_u8(state), Ordering::Release);
     }
 
     /// Enable compression with the given threshold

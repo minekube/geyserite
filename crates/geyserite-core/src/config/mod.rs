@@ -11,6 +11,9 @@ use uuid::Uuid;
 
 pub use custom_skulls::GeyserCustomSkullConfiguration;
 
+#[cfg(feature = "packet-capture")]
+pub use geyserite_debug::config::CaptureConfig as PacketCaptureConfig;
+
 /// Current config version for migrations
 pub const CONFIG_VERSION: i32 = 4;
 
@@ -316,6 +319,10 @@ pub struct AdvancedConfig {
     pub java: AdvancedJavaConfig,
     /// Advanced Bedrock networking settings
     pub bedrock: AdvancedBedrockConfig,
+    /// Packet capture configuration (debugging/testing only)
+    #[cfg(feature = "packet-capture")]
+    #[serde(rename = "packet-capture", default)]
+    pub packet_capture: PacketCaptureConfig,
 }
 
 impl Default for AdvancedConfig {
@@ -328,6 +335,8 @@ impl Default for AdvancedConfig {
             floodgate_key_file: "key.pem".to_string(),
             java: AdvancedJavaConfig::default(),
             bedrock: AdvancedBedrockConfig::default(),
+            #[cfg(feature = "packet-capture")]
+            packet_capture: PacketCaptureConfig::default(),
         }
     }
 }

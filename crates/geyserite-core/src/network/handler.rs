@@ -148,23 +148,137 @@ pub mod packet_ids {
             78 => "CommandBlockUpdate",
             79 => "CommandOutput",
             80 => "UpdateTrade",
+            81 => "UpdateEquip",
+            82 => "ResourcePackDataInfo",
+            83 => "ResourcePackChunkData",
+            84 => "ResourcePackChunkRequest",
+            85 => "Transfer",
+            86 => "PlaySound",
+            87 => "StopSound",
+            88 => "SetTitle",
+            89 => "AddBehaviorTree",
+            90 => "StructureBlockUpdate",
+            91 => "ShowStoreOffer",
+            92 => "PurchaseReceipt",
+            93 => "PlayerSkin",
+            94 => "SubClientLogin",
+            95 => "AutomationClientConnect",
+            96 => "SetLastHurtBy",
+            97 => "BookEdit",
+            98 => "NpcRequest",
+            99 => "PhotoTransfer",
+            100 => "ModalFormRequest",
+            101 => "ModalFormResponse",
+            102 => "ServerSettingsRequest",
+            103 => "ServerSettingsResponse",
+            104 => "ShowProfile",
+            105 => "SetDefaultGameType",
+            106 => "RemoveObjective",
+            107 => "SetDisplayObjective",
+            108 => "SetScore",
+            109 => "LabTable",
+            110 => "UpdateBlockSynced",
+            111 => "MoveEntityDelta",
+            112 => "SetScoreboardIdentity",
             113 => "SetLocalPlayerAsInitialized",
-            119 => "NetworkStackLatency",
+            114 => "UpdateSoftEnum",
+            115 => "NetworkStackLatency",
+            116 => "BlockPalette (deprecated)",
+            117 => "ScriptCustomEvent",
+            118 => "PhotoInfoRequest",
+            119 => "AvailableEntityIdentifiers",
+            120 => "SubChunk",
             121 => "NetworkChunkPublisherUpdate",
             122 => "BiomeDefinitionList",
-            129 => "ClientCacheStatus",
-            131 => "SetTitle",
+            123 => "LevelSoundEvent",
+            124 => "LecternUpdate",
+            125 => "VideoStreamConnect",
+            126 => "AddEntity (v388)",
+            127 => "RemoveEntity (v388)",
+            128 => "ClientCacheStatus",
+            129 => "ClientCacheStatus (v388)",
+            130 => "OnScreenTextureAnimation",
+            131 => "MapCreateLockedCopy",
+            132 => "StructureTemplateDataRequest",
+            133 => "StructureTemplateDataRequest",
+            134 => "StructureTemplateDataResponse",
+            135 => "UpdateBlockProperties",
+            136 => "ClientboundCloseForm",
+            137 => "ServerToClientHandshake (deprecated)",
+            138 => "NpcDialogue",
+            139 => "EduUriResource",
+            140 => "CreatePhoto (deprecated)",
+            141 => "UpdateSubChunkBlocks (deprecated)",
+            142 => "CodeBuilder",
+            143 => "CodeBuilderSource",
             144 => "PlayerAuthInput",
             145 => "CreativeContent",
+            146 => "PlayerEnchantOptions",
+            147 => "ItemStackRequest",
+            148 => "ItemStackResponse",
+            149 => "PlayerArmorDamage",
+            150 => "CodeBuilderContent",
+            151 => "UpdatePlayerGameType",
             152 => "EmoteList",
+            153 => "PositionTrackingDBServerBroadcast",
             154 => "PositionTrackingDBClientRequest",
+            155 => "DebugInfo",
             156 => "PacketViolationWarning",
+            157 => "MotionPredictionHints",
+            158 => "AnimateEntity",
+            159 => "CameraShake",
+            160 => "PlayerFog",
+            161 => "CorrectPlayerMovePrediction",
             162 => "ItemComponent",
+            163 => "FilterText",
+            164 => "ClientboundDebugRenderer",
+            165 => "SyncEntityProperty",
+            166 => "AddVolumeEntity",
+            167 => "RemoveVolumeEntity",
+            168 => "SimulationType",
+            169 => "NpcDialogue (deprecated)",
+            170 => "EduUriResource (deprecated)",
+            171 => "CreatePhoto (deprecated2)",
+            172 => "UpdateSubChunkBlocks (deprecated2)",
+            173 => "SubChunkRequest",
+            174 => "DimensionData",
+            175 => "AgentAction",
+            176 => "ChangeMobProperty",
+            177 => "LessonProgress",
+            178 => "RequestAbility",
+            179 => "RequestPermissions",
+            180 => "ToastRequest",
+            181 => "UpdateAbilities (deprecated)",
+            182 => "UpdateAdventureSettings (deprecated)",
+            183 => "DeathInfo",
+            184 => "EditorNetwork",
+            185 => "FeatureRegistry",
+            186 => "ServerStats",
             187 => "UpdateAbilities",
             188 => "UpdateAdventureSettings",
+            189 => "RequestNetworkSettings (deprecated)",
+            190 => "GameTestRequest",
+            191 => "GameTestResults",
+            192 => "UpdateClientInputLocks",
             193 => "RequestNetworkSettings",
             194 => "NetworkSettings",
+            195 => "PlayerStartItemCooldown",
+            196 => "ScriptMessage",
+            197 => "CodeBuilderSource (deprecated)",
             198 => "CameraPresets",
+            199 => "UnlockedRecipes",
+            200 => "CameraInstruction",
+            201 => "CompressedBiomeDefinitionList",
+            202 => "Deprecated (old TrimData)",
+            203 => "OpenSign",
+            204 => "AgentAnimation",
+            205 => "RefreshEntitlements",
+            206 => "ToggleCrafterSlotRequest",
+            207 => "SetPlayerInventoryOptions",
+            208 => "SetHud",
+            209 => "AwardAchievement",
+            210 => "TrimData (old)",  // Old wrong ID, should be 302
+            302 => "TrimData",
             321 => "CameraAimAssistInstruction",
             _ => "Unknown",
         }
@@ -232,7 +346,7 @@ impl PacketHandler {
     pub async fn handle_packet_raw(&mut self, packet_id: u32, mut data: Bytes) -> PacketResult {
         // Log all incoming Bedrock packets for debugging
         let packet_name = packet_ids::packet_name(packet_id);
-        debug!(
+        info!(
             "[BEDROCK <- CLIENT] Packet ID={} (0x{:02X}) Name={} State={:?} DataLen={}",
             packet_id, packet_id, packet_name, self.state, data.len()
         );
@@ -1063,17 +1177,15 @@ impl PacketHandler {
                             // Handle configuration packets
                             config_handler.handle_packet(packet.id, packet.data.clone());
 
-                            // Check if config phase is complete (FinishConfiguration received)
-                            // The JavaFinishConfigurationTranslator will set a flag or send packets
-                            // For now, we'll trigger StartGame after first config packet
-                            if !config_complete {
-                                // Check if we received FinishConfiguration
-                                // This is signaled by the session having logged_in=true
-                                if session.is_logged_in() && !session.sent_spawn_packet() {
-                                    info!("[JAVA] Configuration complete, sending StartGame to Bedrock client");
-                                    session.connect();
-                                    config_complete = true;
-                                }
+                            // Note: We do NOT call session.connect() here!
+                            // The connect() is called from JavaLoginTranslator when the
+                            // Java Login (JoinGame) packet arrives in Game state.
+                            // Calling connect() here during Configuration phase would cause
+                            // a duplicate call when the Login packet arrives, triggering
+                            // unwanted ChangeDimension packets that break client initialization.
+                            if !config_complete && session.is_logged_in() {
+                                config_complete = true;
+                                info!("[JAVA] Configuration complete, waiting for Login packet in Game state");
                             }
                         }
                         ProtocolState::Game => {

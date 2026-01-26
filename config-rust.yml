@@ -7,11 +7,11 @@ bedrock:
 remote:
   address: 127.0.0.1
   port: 25565
-  auth_type: offline
+  auth-type: offline
 
 advanced:
+  bedrock:
+    validate-bedrock-login: false
   packet-capture:
-    enabled: false
-    mode: summary
-    output-dir: captures
-    format: jsonl
+    enabled: true
+    output-dir: "captures/rust-geyserite"

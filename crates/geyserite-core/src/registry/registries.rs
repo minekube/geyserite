@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use uuid::Uuid;
 use once_cell::sync::Lazy;
 
-use super::{BiomeIdentifiers, BlockRegistries, BlockRegistryPopulator, EffectRegistries, EntityRegistries, ItemRegistries, ParticleRegistries, SoundRegistries};
+use super::{BiomeDefinitions, BiomeIdentifiers, BlockRegistries, BlockRegistryPopulator, EffectRegistries, EntityRegistries, ItemRegistries, ParticleRegistries, SoundRegistries};
 use crate::pack::ResourcePackHolder;
 
 /// Global flag to track if registries have been loaded
@@ -89,8 +89,9 @@ impl Registries {
         // Load block registries using the populator (loads actual NBT data)
         BlockRegistryPopulator::load_all();
 
-        // Load biome identifier mappings
+        // Load biome identifier mappings and definitions
         BiomeIdentifiers::load();
+        BiomeDefinitions::load();
 
         // Load other sub-registries
         ItemRegistries::load();

@@ -4,11 +4,13 @@
 
 pub mod enums;
 pub mod nbt;
+mod datastore;
 mod entity_data;
 mod scoreboard;
 mod varint;
 mod vector;
 
+pub use datastore::*;
 pub use entity_data::*;
 pub use enums::*;
 pub use scoreboard::{ScoreInfo, ScorerType};

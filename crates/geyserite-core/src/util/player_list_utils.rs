@@ -113,6 +113,7 @@ pub fn for_skull_player_entity(
         teacher: false,
         host: false,
         sub_client: false,
+        color: 0,
         trusted_skin: true,
     }
 }
@@ -151,6 +152,7 @@ pub fn build_entry_manually(
         teacher: false,
         host: false,
         sub_client: false,
+        color: 0,
         trusted_skin: true,
     }
 }

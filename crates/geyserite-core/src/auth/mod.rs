@@ -14,7 +14,7 @@ mod chain;
 mod client_data;
 pub mod microsoft;
 
-pub use chain::{AuthChainData, AuthError, IdentityData, parse_login_chain, verify_jwt_chain};
+pub use chain::{AuthChainData, AuthError, IdentityData, parse_auth_chain, parse_login_chain, verify_jwt_chain};
 pub use client_data::{
     ClientData, ClientDataError, DeviceOS, InputMode, UIProfile,
     SkinData, SkinAnimation, PersonaPiece, PieceTintColor, parse_client_data,

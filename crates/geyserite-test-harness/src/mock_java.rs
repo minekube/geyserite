@@ -1,20 +1,29 @@
 //! Mock Java server for testing
 //!
-//! Provides a mock TCP server that responds to Geyserite's Java Edition
-//! protocol requests with pre-recorded responses from packet captures.
+//! Provides a mock TCP server that replays pre-recorded Java Edition protocol
+//! packets in sequence. This enables deterministic, isolated E2E testing.
+//!
+//! ## Replay Strategy
+//!
+//! The mock server maintains two queues:
+//! 1. **Expected requests (P→S)**: What we expect Geyserite to send
+//! 2. **Queued responses (S→P)**: What we should send back
+//!
+//! When a packet is received from Geyserite, we:
+//! 1. Record it for later comparison
+//! 2. Send all queued S→P responses up to the next expected P→S packet
 
-use crate::capture::{Capture, CaptureEntry};
+use crate::capture::{Capture, CaptureData, CaptureEntry};
 use crate::error::{HarnessError, HarnessResult};
-// bytes used for packet building
 use geyserite_debug::{Direction, Protocol};
 use parking_lot::Mutex;
-use std::collections::HashMap;
+use std::collections::VecDeque;
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-// mpsc used for internal communication
 use tokio::time::timeout;
 
 /// Configuration for the mock Java server
@@ -24,21 +33,21 @@ pub struct MockJavaConfig {
     pub port: u16,
     /// Read timeout for packets
     pub read_timeout: Duration,
-    /// Whether to auto-respond with captured packets
-    pub auto_respond: bool,
+    /// Write timeout for packets
+    pub write_timeout: Duration,
 }
 
 impl Default for MockJavaConfig {
     fn default() -> Self {
         Self {
             port: 0, // Auto-assign
-            read_timeout: Duration::from_secs(5),
-            auto_respond: true,
+            read_timeout: Duration::from_secs(10),
+            write_timeout: Duration::from_secs(5),
         }
     }
 }
 
-/// Mock Java server that responds to Geyserite's Java requests
+/// Mock Java server that replays captured packet sequences
 pub struct MockJavaServer {
     /// Configuration
     config: MockJavaConfig,
@@ -46,25 +55,45 @@ pub struct MockJavaServer {
     listener: TcpListener,
     /// Bound address
     bound_addr: SocketAddr,
-    /// Expected responses: packet_id → response data
-    responses: Arc<Mutex<HashMap<i32, Vec<ResponseEntry>>>>,
+    /// Sequence of S→P packets to send (ordered)
+    response_queue: Arc<Mutex<VecDeque<QueuedPacket>>>,
+    /// Expected P→S packets (for validation)
+    expected_requests: Arc<Mutex<VecDeque<ExpectedPacket>>>,
     /// All received packets (for assertions)
     received_packets: Arc<Mutex<Vec<CaptureEntry>>>,
     /// Packet counter for timestamps
-    packet_counter: Arc<Mutex<u64>>,
-    /// Active sessions
-    sessions: Arc<Mutex<Vec<MockJavaSession>>>,
+    packet_counter: Arc<AtomicUsize>,
+    /// Whether the server is running
+    running: Arc<AtomicBool>,
 }
 
-/// A pre-configured response for a packet
+/// A packet queued to be sent
 #[derive(Debug, Clone)]
-struct ResponseEntry {
-    /// Response packet data
+struct QueuedPacket {
+    /// Raw packet data (already framed for TCP)
     data: Vec<u8>,
     /// Packet name for logging
     name: String,
-    /// Whether this response has been used
-    used: bool,
+    /// Original packet ID
+    packet_id: u32,
+    /// Whether this should be sent before waiting for a request
+    /// (Some server packets are proactive, not responses)
+    proactive: bool,
+    /// Timestamp from capture (for sequencing)
+    timestamp_us: u64,
+}
+
+/// An expected P→S packet
+#[derive(Debug, Clone)]
+struct ExpectedPacket {
+    /// Packet ID
+    packet_id: u32,
+    /// Packet name
+    name: String,
+    /// Timestamp from capture
+    timestamp_us: u64,
+    /// Whether we've received this packet
+    received: bool,
 }
 
 impl MockJavaServer {
@@ -85,10 +114,11 @@ impl MockJavaServer {
             config,
             listener,
             bound_addr,
-            responses: Arc::new(Mutex::new(HashMap::new())),
+            response_queue: Arc::new(Mutex::new(VecDeque::new())),
+            expected_requests: Arc::new(Mutex::new(VecDeque::new())),
             received_packets: Arc::new(Mutex::new(Vec::new())),
-            packet_counter: Arc::new(Mutex::new(0)),
-            sessions: Arc::new(Mutex::new(Vec::new())),
+            packet_counter: Arc::new(AtomicUsize::new(0)),
+            running: Arc::new(AtomicBool::new(true)),
         })
     }
 
@@ -102,46 +132,107 @@ impl MockJavaServer {
         self.bound_addr.port()
     }
 
-    /// Configure expected responses from a capture file
+    /// Load packet sequence from a capture file
     ///
-    /// Extracts S→P (server to proxy) packets from the capture
-    /// and uses them as responses to matching P→S (proxy to server) requests.
-    pub fn load_responses_from_capture(&mut self, capture: &Capture) {
-        let server_packets = capture.server_to_proxy();
-        let mut responses = self.responses.lock();
+    /// This extracts both:
+    /// - S→P (server to proxy) packets as responses to queue
+    /// - P→S (proxy to server) packets as expected requests
+    pub fn load_from_capture(&mut self, capture: &Capture) {
+        let mut response_queue = self.response_queue.lock();
+        let mut expected_requests = self.expected_requests.lock();
 
-        for entry in server_packets {
-            if let Some(data) = entry.data.as_raw_bytes() {
-                let response = ResponseEntry {
-                    data: data.to_vec(),
-                    name: entry.packet_name.clone(),
-                    used: false,
-                };
+        response_queue.clear();
+        expected_requests.clear();
 
-                responses
-                    .entry(entry.packet_id as i32)
-                    .or_insert_with(Vec::new)
-                    .push(response);
+        // Get all Java packets sorted by timestamp
+        let mut java_packets: Vec<_> = capture
+            .entries
+            .iter()
+            .filter(|e| e.protocol == Protocol::Java)
+            .collect();
+
+        java_packets.sort_by_key(|e| e.timestamp_us);
+
+        let mut s2p_count = 0;
+        let mut p2s_count = 0;
+
+        for entry in java_packets {
+            match entry.direction {
+                Direction::ServerToProxy => {
+                    // This is a packet we need to send
+                    // Prefer framed_base64 (wire-ready) > payload (needs framing) > legacy data
+                    let data = if let Some(framed) = entry.get_framed_bytes() {
+                        // Already framed - use directly
+                        framed
+                    } else if let Some(payload) = entry.data.as_raw_bytes() {
+                        // Legacy format - need to add framing
+                        frame_packet(payload)
+                    } else {
+                        continue;
+                    };
+
+                    response_queue.push_back(QueuedPacket {
+                        data,
+                        name: entry.packet_name.clone(),
+                        packet_id: entry.packet_id,
+                        proactive: false, // Will determine later
+                        timestamp_us: entry.timestamp_us,
+                    });
+                    s2p_count += 1;
+                }
+                Direction::ProxyToServer => {
+                    // This is a packet we expect to receive
+                    expected_requests.push_back(ExpectedPacket {
+                        packet_id: entry.packet_id,
+                        name: entry.packet_name.clone(),
+                        timestamp_us: entry.timestamp_us,
+                        received: false,
+                    });
+                    p2s_count += 1;
+                }
+                _ => {}
             }
         }
 
-        tracing::debug!(
-            "Loaded {} unique packet types as responses",
-            responses.len()
+        // Mark proactive packets - packets that come before the first expected request
+        // or between expected requests with a big timestamp gap
+        self.mark_proactive_packets(&mut response_queue, &expected_requests);
+
+        tracing::info!(
+            "Loaded Java packet sequence: {} S→P responses, {} P→S expected requests",
+            s2p_count,
+            p2s_count
         );
     }
 
-    /// Add a specific response for a packet ID
-    pub fn expect_packet(&mut self, packet_id: i32, name: &str, response: Vec<u8>) {
-        let mut responses = self.responses.lock();
-        responses
-            .entry(packet_id)
-            .or_insert_with(Vec::new)
-            .push(ResponseEntry {
-                data: response,
-                name: name.to_string(),
-                used: false,
-            });
+    /// Mark packets that should be sent proactively (server-initiated)
+    fn mark_proactive_packets(
+        &self,
+        responses: &mut VecDeque<QueuedPacket>,
+        requests: &VecDeque<ExpectedPacket>,
+    ) {
+        // Build a sorted list of request timestamps for efficient lookup
+        let mut request_timestamps: Vec<u64> = requests.iter().map(|r| r.timestamp_us).collect();
+        request_timestamps.sort();
+
+        // For each response, check if it comes before the next expected request
+        // This handles the complex sequencing where server sends many packets
+        // before expecting client responses
+        let mut req_idx = 0;
+
+        for response in responses.iter_mut() {
+            // Skip past any requests that came before this response
+            while req_idx < request_timestamps.len()
+                && request_timestamps[req_idx] < response.timestamp_us
+            {
+                req_idx += 1;
+            }
+
+            // If no more requests after this response, or response is before next request,
+            // mark as proactive. Most server packets ARE proactive in Java protocol.
+            // We'll send them in order regardless.
+            response.proactive = true;
+        }
     }
 
     /// Accept a connection from Geyserite
@@ -155,18 +246,23 @@ impl MockJavaServer {
         let session = MockJavaSession::new(
             stream,
             addr,
-            self.responses.clone(),
+            self.response_queue.clone(),
+            self.expected_requests.clone(),
             self.received_packets.clone(),
             self.packet_counter.clone(),
+            self.running.clone(),
             self.config.read_timeout,
+            self.config.write_timeout,
         );
 
-        self.sessions.lock().push(session.clone());
         Ok(session)
     }
 
     /// Accept a connection with timeout
-    pub async fn accept_connection_timeout(&self, timeout_duration: Duration) -> HarnessResult<MockJavaSession> {
+    pub async fn accept_connection_timeout(
+        &self,
+        timeout_duration: Duration,
+    ) -> HarnessResult<MockJavaSession> {
         timeout(timeout_duration, self.accept_connection())
             .await
             .map_err(|_| HarnessError::Timeout {
@@ -174,24 +270,28 @@ impl MockJavaServer {
             })?
     }
 
-    /// Get all received packets across all sessions
+    /// Get all received packets
     pub fn received_packets(&self) -> Vec<CaptureEntry> {
         self.received_packets.lock().clone()
     }
 
-    /// Clear received packets
-    pub fn clear_received(&self) {
-        self.received_packets.lock().clear();
+    /// Get count of responses still in queue
+    pub fn pending_response_count(&self) -> usize {
+        self.response_queue.lock().len()
     }
 
-    /// Get count of unused responses
-    pub fn unused_response_count(&self) -> usize {
-        self.responses
+    /// Get count of expected requests not yet received
+    pub fn pending_request_count(&self) -> usize {
+        self.expected_requests
             .lock()
-            .values()
-            .flat_map(|v| v.iter())
-            .filter(|r| !r.used)
+            .iter()
+            .filter(|r| !r.received)
             .count()
+    }
+
+    /// Stop the server
+    pub fn stop(&self) {
+        self.running.store(false, Ordering::Relaxed);
     }
 }
 
@@ -202,58 +302,100 @@ pub struct MockJavaSession {
     pub remote_addr: SocketAddr,
     /// Shared stream wrapped for async operations
     stream: Arc<tokio::sync::Mutex<TcpStream>>,
-    /// Expected responses
-    responses: Arc<Mutex<HashMap<i32, Vec<ResponseEntry>>>>,
+    /// Response queue (shared with server)
+    response_queue: Arc<Mutex<VecDeque<QueuedPacket>>>,
+    /// Expected requests (shared with server)
+    expected_requests: Arc<Mutex<VecDeque<ExpectedPacket>>>,
     /// Received packets
     received_packets: Arc<Mutex<Vec<CaptureEntry>>>,
     /// Packet counter
-    packet_counter: Arc<Mutex<u64>>,
+    packet_counter: Arc<AtomicUsize>,
+    /// Running flag
+    running: Arc<AtomicBool>,
     /// Read timeout
     read_timeout: Duration,
-    /// Session state
-    state: Arc<Mutex<SessionState>>,
-}
-
-/// Java protocol session state
-#[derive(Debug, Clone, Default)]
-struct SessionState {
-    /// Current protocol state (handshake, status, login, configuration, play)
-    protocol_state: JavaProtocolState,
-    /// Compression threshold (-1 = disabled)
-    compression_threshold: i32,
-    /// Whether encryption is enabled
-    encryption_enabled: bool,
-}
-
-/// Java protocol states
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum JavaProtocolState {
-    #[default]
-    Handshake,
-    Status,
-    Login,
-    Configuration,
-    Play,
+    /// Write timeout
+    write_timeout: Duration,
 }
 
 impl MockJavaSession {
+    #[allow(clippy::too_many_arguments)]
     fn new(
         stream: TcpStream,
         remote_addr: SocketAddr,
-        responses: Arc<Mutex<HashMap<i32, Vec<ResponseEntry>>>>,
+        response_queue: Arc<Mutex<VecDeque<QueuedPacket>>>,
+        expected_requests: Arc<Mutex<VecDeque<ExpectedPacket>>>,
         received_packets: Arc<Mutex<Vec<CaptureEntry>>>,
-        packet_counter: Arc<Mutex<u64>>,
+        packet_counter: Arc<AtomicUsize>,
+        running: Arc<AtomicBool>,
         read_timeout: Duration,
+        write_timeout: Duration,
     ) -> Self {
         Self {
             remote_addr,
             stream: Arc::new(tokio::sync::Mutex::new(stream)),
-            responses,
+            response_queue,
+            expected_requests,
             received_packets,
             packet_counter,
+            running,
             read_timeout,
-            state: Arc::new(Mutex::new(SessionState::default())),
+            write_timeout,
         }
+    }
+
+    /// Send all proactive packets (server-initiated)
+    pub async fn send_proactive_packets(&self) -> HarnessResult<usize> {
+        let mut sent = 0;
+
+        loop {
+            // Check if next packet is proactive
+            let packet = {
+                let mut queue = self.response_queue.lock();
+                if let Some(front) = queue.front() {
+                    if front.proactive {
+                        queue.pop_front()
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            };
+
+            if let Some(packet) = packet {
+                self.send_raw(&packet.data).await?;
+                tracing::debug!("Sent proactive packet: {} (id={})", packet.name, packet.packet_id);
+                sent += 1;
+            } else {
+                break;
+            }
+        }
+
+        Ok(sent)
+    }
+
+    /// Send the next N responses from the queue
+    pub async fn send_next_responses(&self, count: usize) -> HarnessResult<usize> {
+        let mut sent = 0;
+
+        for _ in 0..count {
+            let packet = self.response_queue.lock().pop_front();
+
+            if let Some(packet) = packet {
+                self.send_raw(&packet.data).await?;
+                tracing::debug!(
+                    "Sent response packet: {} (id={})",
+                    packet.name,
+                    packet.packet_id
+                );
+                sent += 1;
+            } else {
+                break;
+            }
+        }
+
+        Ok(sent)
     }
 
     /// Read a packet from Geyserite
@@ -271,30 +413,39 @@ impl MockJavaSession {
         timeout(self.read_timeout, stream.read_exact(&mut data))
             .await
             .map_err(|_| HarnessError::Timeout {
-                operation: "read_packet".to_string(),
+                operation: "read_packet_data".to_string(),
             })?
-            .map_err(|e| HarnessError::Io(e))?;
+            .map_err(HarnessError::Io)?;
 
         // Extract packet ID (varint at start of data)
         let (packet_id, _consumed) = read_varint(&data);
 
         // Create capture entry
-        let mut counter = self.packet_counter.lock();
-        *counter += 1000;
-        let timestamp = *counter;
+        let timestamp = self.packet_counter.fetch_add(1000, Ordering::Relaxed) as u64;
 
         let entry = CaptureEntry {
             timestamp_us: timestamp,
             direction: Direction::ProxyToServer,
             protocol: Protocol::Java,
             packet_id,
-            packet_name: self.packet_name(packet_id),
-            session_state: format!("{:?}", self.state.lock().protocol_state),
+            packet_name: format!("Java_0x{:02X}", packet_id),
+            session_state: "Unknown".to_string(),
             size_bytes: data.len(),
-            data: crate::capture::CaptureData::Raw(data),
+            data: CaptureData::Raw(data),
+            framed_base64: None,
+            payload_base64: None,
         };
 
         self.received_packets.lock().push(entry.clone());
+
+        // Mark expected request as received
+        {
+            let mut requests = self.expected_requests.lock();
+            if let Some(expected) = requests.iter_mut().find(|r| !r.received && r.packet_id == packet_id) {
+                expected.received = true;
+            }
+        }
+
         Ok(entry)
     }
 
@@ -310,7 +461,7 @@ impl MockJavaSession {
                 .map_err(|_| HarnessError::Timeout {
                     operation: "read_varint".to_string(),
                 })?
-                .map_err(|e| HarnessError::Io(e))?;
+                .map_err(HarnessError::Io)?;
 
             value |= ((byte[0] & 0x7F) as i32) << shift;
             if byte[0] & 0x80 == 0 {
@@ -318,187 +469,169 @@ impl MockJavaSession {
             }
             shift += 7;
             if shift >= 35 {
-                return Err(HarnessError::MockServerError(
-                    "Varint too large".to_string(),
-                ));
+                return Err(HarnessError::MockServerError("Varint too large".to_string()));
             }
         }
 
         Ok(value)
     }
 
-    /// Send a packet to Geyserite
-    pub async fn send_packet(&self, packet_id: i32, data: &[u8]) -> HarnessResult<()> {
-        let mut stream = self.stream.lock().await;
-
-        // Build packet: [packet_id varint][data]
-        let mut packet_data = write_varint(packet_id);
-        packet_data.extend_from_slice(data);
-
-        // Build frame: [length varint][packet_data]
-        let mut frame = write_varint(packet_data.len() as i32);
-        frame.extend_from_slice(&packet_data);
-
-        stream.write_all(&frame).await.map_err(|e| {
-            HarnessError::MockServerError(format!("Failed to write packet: {}", e))
-        })?;
-
-        stream.flush().await.map_err(|e| {
-            HarnessError::MockServerError(format!("Failed to flush: {}", e))
-        })?;
-
-        Ok(())
-    }
-
-    /// Send a raw packet (already framed)
+    /// Send raw packet data (already framed)
     pub async fn send_raw(&self, data: &[u8]) -> HarnessResult<()> {
         let mut stream = self.stream.lock().await;
-        stream.write_all(data).await.map_err(|e| {
-            HarnessError::MockServerError(format!("Failed to write raw packet: {}", e))
-        })?;
-        stream.flush().await.map_err(|e| {
-            HarnessError::MockServerError(format!("Failed to flush: {}", e))
-        })?;
+
+        timeout(self.write_timeout, stream.write_all(data))
+            .await
+            .map_err(|_| HarnessError::Timeout {
+                operation: "send_packet".to_string(),
+            })?
+            .map_err(|e| HarnessError::MockServerError(format!("Failed to write: {}", e)))?;
+
+        timeout(self.write_timeout, stream.flush())
+            .await
+            .map_err(|_| HarnessError::Timeout {
+                operation: "flush".to_string(),
+            })?
+            .map_err(|e| HarnessError::MockServerError(format!("Failed to flush: {}", e)))?;
+
         Ok(())
     }
 
-    /// Handle a packet by sending the configured response (if any)
-    pub async fn auto_respond(&self, received: &CaptureEntry) -> HarnessResult<bool> {
-        // Extract data while holding the lock, then drop the lock before awaiting
-        let data_to_send = {
-            let mut responses = self.responses.lock();
-            if let Some(entries) = responses.get_mut(&(received.packet_id as i32)) {
-                // Find first unused response
-                if let Some(response) = entries.iter_mut().find(|r| !r.used) {
-                    let data = response.data.clone();
-                    response.used = true;
-                    Some(data)
-                } else {
-                    None
-                }
-            } else {
-                None
-            }
-        }; // Lock is dropped here
-
-        if let Some(data) = data_to_send {
-            self.send_raw(&data).await?;
-            return Ok(true);
-        }
-        Ok(false)
-    }
-
-    /// Read packet and auto-respond in a loop
+    /// Handle packets in a loop: send responses continuously, receive requests
+    ///
+    /// The Java protocol is mostly server-driven - the server sends many packets
+    /// in sequence without waiting for client responses. This function:
+    /// 1. Sends packets from the queue continuously (with small delays)
+    /// 2. Reads any incoming packets (non-blocking)
+    /// 3. Records received packets for later comparison
     pub async fn handle_packets(&self) -> HarnessResult<()> {
-        loop {
-            match self.read_packet().await {
-                Ok(entry) => {
+        tracing::info!(
+            "Starting Java packet handler with {} queued responses",
+            self.response_queue.lock().len()
+        );
+
+        // Send packets in batches, reading incoming packets between batches
+        while self.running.load(Ordering::Relaxed) {
+            // Send a batch of packets (up to 10 at a time)
+            let sent = self.send_next_responses(10).await?;
+
+            if sent > 0 {
+                tracing::debug!("Sent {} Java packets", sent);
+                // Small delay between batches to allow processing
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+
+            // Try to read any incoming packets (non-blocking)
+            match timeout(Duration::from_millis(50), self.read_packet()).await {
+                Ok(Ok(entry)) => {
                     tracing::debug!(
                         "Received Java packet: {} (id={})",
                         entry.packet_name,
                         entry.packet_id
                     );
+                }
+                Ok(Err(HarnessError::ConnectionFailed(_))) => {
+                    tracing::info!("Java connection closed");
+                    break;
+                }
+                Ok(Err(e)) => {
+                    tracing::warn!("Error reading Java packet: {}", e);
+                }
+                Err(_) => {
+                    // Timeout is expected - we're just checking for packets
+                }
+            }
 
-                    // Update protocol state based on packet
-                    self.update_state(&entry);
+            // If we've sent all packets and there's nothing left, we're done
+            if sent == 0 && self.response_queue.lock().is_empty() {
+                // Wait a bit for any final packets from client
+                tokio::time::sleep(Duration::from_millis(500)).await;
 
-                    // Auto-respond if configured
-                    if !self.auto_respond(&entry).await? {
-                        tracing::warn!(
-                            "No response configured for packet {} (id={})",
-                            entry.packet_name,
-                            entry.packet_id
-                        );
+                // Check for more incoming
+                while let Ok(Ok(entry)) =
+                    timeout(Duration::from_millis(100), self.read_packet()).await
+                {
+                    tracing::debug!(
+                        "Received late Java packet: {} (id={})",
+                        entry.packet_name,
+                        entry.packet_id
+                    );
+                }
+                break;
+            }
+        }
+
+        tracing::info!(
+            "Java packet handler finished. Sent all packets, received {}",
+            self.received_count()
+        );
+        Ok(())
+    }
+
+    /// Send responses until we hit the next expected request timestamp
+    async fn send_responses_until_next_request(&self) -> HarnessResult<usize> {
+        let mut sent = 0;
+
+        loop {
+            // Get next expected request timestamp
+            let next_request_ts = {
+                let requests = self.expected_requests.lock();
+                requests
+                    .iter()
+                    .find(|r| !r.received)
+                    .map(|r| r.timestamp_us)
+            };
+
+            // Get next response
+            let response = {
+                let mut queue = self.response_queue.lock();
+                if let Some(front) = queue.front() {
+                    // Send if no pending request or response comes before next request
+                    let should_send = next_request_ts
+                        .map(|ts| front.timestamp_us < ts)
+                        .unwrap_or(true);
+
+                    if should_send {
+                        queue.pop_front()
+                    } else {
+                        None
                     }
+                } else {
+                    None
                 }
-                Err(HarnessError::Timeout { .. }) => {
-                    // Timeout is normal when waiting for packets
-                    continue;
-                }
-                Err(e) => {
-                    tracing::warn!("Error reading packet: {}", e);
-                    return Err(e);
-                }
+            };
+
+            if let Some(packet) = response {
+                self.send_raw(&packet.data).await?;
+                tracing::debug!("Sent response: {} (id={})", packet.name, packet.packet_id);
+                sent += 1;
+            } else {
+                break;
             }
         }
+
+        Ok(sent)
     }
 
-    /// Update protocol state based on received packet
-    fn update_state(&self, entry: &CaptureEntry) {
-        let mut state = self.state.lock();
-
-        // Handle state transitions based on packet IDs
-        // These are common Java protocol packets that trigger state changes
-        match entry.packet_id {
-            0x00 if state.protocol_state == JavaProtocolState::Handshake => {
-                // Handshake packet - next state determined by intent field
-                // For now, assume login intent
-                state.protocol_state = JavaProtocolState::Login;
-            }
-            0x02 if state.protocol_state == JavaProtocolState::Login => {
-                // Login Success - transition to configuration or play
-                state.protocol_state = JavaProtocolState::Configuration;
-            }
-            0x03 if state.protocol_state == JavaProtocolState::Configuration => {
-                // Finish Configuration - transition to play
-                state.protocol_state = JavaProtocolState::Play;
-            }
-            _ => {}
-        }
+    /// Get count of packets received
+    pub fn received_count(&self) -> usize {
+        self.received_packets.lock().len()
     }
 
-    /// Get packet name from ID (simplified)
-    fn packet_name(&self, packet_id: u32) -> String {
-        let state = self.state.lock();
-        match state.protocol_state {
-            JavaProtocolState::Handshake => match packet_id {
-                0x00 => "Handshake".to_string(),
-                _ => format!("Unknown_Handshake_{}", packet_id),
-            },
-            JavaProtocolState::Login => match packet_id {
-                0x00 => "LoginStart".to_string(),
-                0x01 => "EncryptionResponse".to_string(),
-                0x02 => "LoginPluginResponse".to_string(),
-                0x03 => "LoginAcknowledged".to_string(),
-                _ => format!("Unknown_Login_{}", packet_id),
-            },
-            JavaProtocolState::Configuration => match packet_id {
-                0x00 => "ClientInformation".to_string(),
-                0x01 => "CookieResponse".to_string(),
-                0x02 => "PluginMessage".to_string(),
-                0x03 => "AcknowledgeFinishConfiguration".to_string(),
-                0x04 => "KeepAlive".to_string(),
-                0x05 => "Pong".to_string(),
-                0x06 => "ResourcePackResponse".to_string(),
-                0x07 => "KnownPacks".to_string(),
-                _ => format!("Unknown_Config_{}", packet_id),
-            },
-            JavaProtocolState::Play => match packet_id {
-                0x00 => "TeleportConfirm".to_string(),
-                0x01 => "QueryBlockNbt".to_string(),
-                0x05 => "ChatCommand".to_string(),
-                0x06 => "SignedChatCommand".to_string(),
-                0x07 => "ChatMessage".to_string(),
-                0x12 => "KeepAlive".to_string(),
-                0x14 => "PlayerPosition".to_string(),
-                0x15 => "PlayerPositionAndRotation".to_string(),
-                0x16 => "PlayerRotation".to_string(),
-                0x17 => "PlayerOnGround".to_string(),
-                _ => format!("Unknown_Play_{}", packet_id),
-            },
-            _ => format!("Unknown_{}", packet_id),
-        }
+    /// Get count of responses still pending
+    pub fn pending_responses(&self) -> usize {
+        self.response_queue.lock().len()
     }
+}
 
-    /// Get current protocol state
-    pub fn protocol_state(&self) -> JavaProtocolState {
-        self.state.lock().protocol_state
-    }
-
-    /// Set protocol state manually
-    pub fn set_protocol_state(&self, state: JavaProtocolState) {
-        self.state.lock().protocol_state = state;
-    }
+/// Frame a packet for TCP transmission
+///
+/// Input: raw packet bytes (packet_id varint + data)
+/// Output: [length varint][packet bytes]
+fn frame_packet(data: &[u8]) -> Vec<u8> {
+    let mut framed = write_varint(data.len() as i32);
+    framed.extend_from_slice(data);
+    framed
 }
 
 /// Read a varint from bytes
@@ -551,6 +684,19 @@ mod tests {
             let (decoded, _) = read_varint(&encoded);
             assert_eq!(value as u32, decoded);
         }
+    }
+
+    #[test]
+    fn test_frame_packet() {
+        // Packet with ID 0 and no data
+        let packet = vec![0x00];
+        let framed = frame_packet(&packet);
+        assert_eq!(framed, vec![0x01, 0x00]); // length=1, packet_id=0
+
+        // Packet with ID 1 and some data
+        let packet = vec![0x01, 0xAB, 0xCD];
+        let framed = frame_packet(&packet);
+        assert_eq!(framed, vec![0x03, 0x01, 0xAB, 0xCD]); // length=3
     }
 
     #[tokio::test]

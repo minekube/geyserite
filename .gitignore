@@ -16,3 +16,41 @@ Thumbs.db
 # Cargo lock is usually committed for binaries
 # but can be ignored for libraries
 # Cargo.lock
+
+tmp/
+
+# Local test server
+minecraft-server/
+
+# Runtime data
+cache/
+logs/
+captures/
+
+# Generated configs (keep config-*.yml templates)
+custom-skulls.yml
+permissions.yml
+
+# Locale files (generated at runtime)
+locales/
+
+# Local cargo config
+.cargo/
+
+# Temporary debug plans
+CONNECTION_DEBUG_PLAN.md
+PACKET_CAPTURE_IMPLEMENTATION.md
+TESTING_PACKET_CAPTURE.md
+
+# Java build artifacts (keep source, ignore compiled)
+upstream/java-instrumentation/build/
+upstream/java-instrumentation/.gradle/
+
+# E2E golden captures (generated during testing)
+e2e/golden/
+
+# External upstream references (not submodules)
+upstream/PrismarineJS/
+
+# Java agent tool (separate project)
+tools/java-packet-agent/node_modules/

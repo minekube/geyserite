@@ -7,7 +7,7 @@ use std::sync::Arc;
 use bytes::{Bytes, BytesMut};
 use rak_rs::connection::Connection as RakConnection;
 use tokio::sync::Mutex;
-use tracing::{debug, trace, warn};
+use tracing::{debug, info, trace, warn};
 
 use super::error::ConnectionError;
 use super::packet_codec::PacketCodec;
@@ -78,11 +78,16 @@ impl Connection {
     }
 
     /// Enable compression with the specified settings
+    ///
+    /// This also enables prefixed mode - after NetworkSettings negotiation,
+    /// all packets must include the compression header byte prefix.
     pub async fn enable_compression(&self, threshold: usize, level: u32) {
         let mut codec = self.codec.lock().await;
-        codec.compression = super::packet_codec::CompressionAlgorithm::Zlib;
-        codec.compression_threshold = threshold;
-        codec.compression_level = level;
+        codec.enable_compression(
+            super::packet_codec::CompressionAlgorithm::Zlib,
+            threshold,
+            level,
+        );
         debug!("Enabled compression for {} (threshold: {}, level: {})",
                self.address, threshold, level);
     }
@@ -167,44 +172,59 @@ impl Connection {
     ///
     /// Returns a vector of raw packet bytes (packet ID + data).
     /// Use this when you need to handle packets dynamically.
+    ///
+    /// This loops internally to skip non-game packets (RakNet control messages)
+    /// until it receives a game packet (0xFE wrapper) or the connection closes.
     pub async fn recv_raw(&self) -> Result<Vec<Bytes>, ConnectionError> {
-        if self.is_closed() {
-            return Err(ConnectionError::Closed);
+        // Loop to skip non-game packets
+        let max_retries = 100; // Prevent infinite loop
+        for _ in 0..max_retries {
+            if self.is_closed() {
+                return Err(ConnectionError::Closed);
+            }
+
+            let mut conn = self.inner.lock().await;
+
+            // Check if closed
+            if conn.is_closed().await {
+                self.closed.store(true, Ordering::Relaxed);
+                return Err(ConnectionError::Closed);
+            }
+
+            // Receive from RakNet
+            let data = conn
+                .recv()
+                .await
+                .map_err(|e| ConnectionError::RakNet(format!("{e:?}")))?;
+            drop(conn);
+
+            // Check for game packet wrapper (0xFE)
+            if data.is_empty() {
+                // Empty data, try again
+                continue;
+            }
+
+            if data[0] != 0xFE {
+                // RakNet control packet, skip and try again
+                info!("Skipping non-game packet from {}: 0x{:02X} (len={})", self.address, data[0], data.len());
+                continue;
+            }
+
+            // Got a game packet! Decode the batch
+            info!("Got game packet from {}: {} bytes, batch data={:02x?}",
+                self.address, data.len(), &data[..data.len().min(32)]);
+            let codec = self.codec.lock().await;
+            let packets = codec
+                .decode_batch(Bytes::from(data[1..].to_vec()))
+                .map_err(|e| ConnectionError::CompressionError(e.to_string()))?;
+
+            trace!("Received {} packets from {}", packets.len(), self.address);
+            return Ok(packets);
         }
 
-        let mut conn = self.inner.lock().await;
-
-        // Check if closed
-        if conn.is_closed().await {
-            self.closed.store(true, Ordering::Relaxed);
-            return Err(ConnectionError::Closed);
-        }
-
-        // Receive from RakNet
-        let data = conn
-            .recv()
-            .await
-            .map_err(|e| ConnectionError::RakNet(format!("{e:?}")))?;
-        drop(conn);
-
-        // Check for game packet wrapper (0xFE)
-        if data.is_empty() {
-            return Ok(vec![]);
-        }
-
-        if data[0] != 0xFE {
-            warn!("Received non-game packet from {}: 0x{:02X}", self.address, data[0]);
-            return Ok(vec![]);
-        }
-
-        // Decode the batch
-        let codec = self.codec.lock().await;
-        let packets = codec
-            .decode_batch(Bytes::from(data[1..].to_vec()))
-            .map_err(|e| ConnectionError::CompressionError(e.to_string()))?;
-
-        trace!("Received {} packets from {}", packets.len(), self.address);
-        Ok(packets)
+        // Exhausted retries
+        warn!("recv_raw: exceeded max retries waiting for game packet");
+        Ok(vec![])
     }
 
     /// Receive and deserialize packets

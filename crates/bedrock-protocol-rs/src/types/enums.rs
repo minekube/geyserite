@@ -593,19 +593,30 @@ pub enum SoundEvent {
     PlaceItem,
     SingleItemSwap,
     MultiItemSwap,
-    /// @since v897
+    /// @since v898
     Lunge1,
+    /// @since v898
     Lunge2,
+    /// @since v898
     Lunge3,
+    /// @since v898
     AttackCritical,
+    /// @since v898
     SpearAttackHit,
+    /// @since v898
     SpearAttackMiss,
+    /// @since v898
     WoodenSpearAttackHit,
+    /// @since v898
     WoodenSpearAttackMiss,
-    ImitateParched,
-    ImitateCamelHusk,
+    /// @since v898
     SpearUse,
+    /// @since v898
     WoodenSpearUse,
+    /// @since v898
+    ImitateParched,
+    /// @since v898
+    ImitateCamelHusk,
     Undefined,
 }
 

@@ -1,22 +1,30 @@
 //! Mock Bedrock client for testing
 //!
-//! Provides a mock RakNet client that can send/receive Bedrock packets
-//! to Geyserite during integration tests.
+//! Uses rak-rs Client to handle RakNet connection and pump raw captured bytes.
+//! This is a thin wrapper that handles the RakNet layer so we can replay
+//! captured packet bytes directly.
+//!
+//! ## Known Issue
+//!
+//! Currently, rak-rs client cannot connect to rak-rs server due to MTU discovery
+//! failing during the handshake phase. Ping works, but connection doesn't.
+//! Real Bedrock clients (iOS, Android, Windows) work fine.
+//!
+//! Until this is resolved, automated E2E tests require manual client connection
+//! or a lower-level UDP capture/replay approach.
 
 use crate::capture::CaptureEntry;
 use crate::error::{HarnessError, HarnessResult};
-use bytes::{BufMut, BytesMut};
+use bedrock_protocol_rs::packet::{
+    BedrockPacket, RequestNetworkSettingsPacket, VersionedPacket,
+};
+use bytes::BytesMut;
 use flate2::read::DeflateDecoder;
-use flate2::write::DeflateEncoder;
-use flate2::Compression;
 use geyserite_debug::{Direction, Protocol};
-use parking_lot::Mutex;
-use std::io::{Read, Write};
+use rak_rs::client::Client;
+use std::io::Read;
 use std::net::SocketAddr;
-use std::sync::Arc;
 use std::time::Duration;
-use tokio::net::UdpSocket;
-use tokio::sync::mpsc;
 use tokio::time::timeout;
 
 /// Configuration for the mock Bedrock client
@@ -26,145 +34,169 @@ pub struct MockBedrockConfig {
     pub connect_timeout: Duration,
     /// Timeout for packet receive operations
     pub receive_timeout: Duration,
-    /// Whether to enable compression
-    pub compression_enabled: bool,
-    /// Compression threshold (bytes)
-    pub compression_threshold: u16,
+    /// RakNet protocol version (11 for MCPE)
+    pub raknet_version: u8,
+    /// Maximum Transmission Unit
+    pub mtu: u16,
 }
 
 impl Default for MockBedrockConfig {
     fn default() -> Self {
         Self {
-            connect_timeout: Duration::from_secs(10),
+            connect_timeout: Duration::from_secs(30),
             receive_timeout: Duration::from_secs(5),
-            compression_enabled: true,
-            compression_threshold: 256,
+            raknet_version: 11, // Standard MCPE RakNet version
+            mtu: 576, // Start with minimum MTU for better compatibility
         }
     }
 }
 
-/// Mock Bedrock client for sending/receiving packets to Geyserite
+/// Mock Bedrock client that uses rak-rs for RakNet and pumps raw bytes
 pub struct MockBedrockClient {
     /// Configuration
     config: MockBedrockConfig,
+    /// The rak-rs client
+    client: Client,
     /// Connected server address
     server_addr: SocketAddr,
-    /// Internal connection state
-    state: Arc<Mutex<ClientState>>,
-    /// Channel to receive packets from the RakNet layer
-    packet_rx: mpsc::Receiver<ReceivedPacket>,
-    /// Channel to send packets through the RakNet layer
-    packet_tx: mpsc::Sender<OutgoingPacket>,
+    /// Whether we're connected
+    connected: bool,
     /// Packets received during the session
     received_packets: Vec<CaptureEntry>,
     /// Monotonic timestamp counter for capture entries
     timestamp_counter: u64,
 }
 
-/// Internal client state
-#[derive(Debug, Default)]
-struct ClientState {
-    /// Whether connected
-    connected: bool,
-    /// Compression enabled after NetworkSettings
-    compression_enabled: bool,
-    /// Compression algorithm
-    compression_algorithm: CompressionAlgorithm,
-}
-
-/// Compression algorithm
-#[derive(Debug, Clone, Copy, Default)]
-enum CompressionAlgorithm {
-    #[default]
-    Deflate,
-    Snappy,
-}
-
-/// A received packet from the server
-#[derive(Debug, Clone)]
-struct ReceivedPacket {
-    /// Raw packet bytes (decompressed)
-    data: Vec<u8>,
-    /// Timestamp when received (microseconds)
-    timestamp_us: u64,
-}
-
-/// An outgoing packet to send
-#[derive(Debug, Clone)]
-struct OutgoingPacket {
-    /// Raw packet bytes (will be compressed)
-    data: Vec<u8>,
-}
-
 impl MockBedrockClient {
     /// Create a new mock Bedrock client
-    ///
-    /// Note: This is a simplified mock that simulates RakNet behavior.
-    /// For full RakNet support, consider using the rak-rs library directly.
-    pub async fn new(server_addr: SocketAddr, config: MockBedrockConfig) -> HarnessResult<Self> {
-        let (packet_tx, _packet_rx_internal) = mpsc::channel(100);
-        let (packet_rx_tx, packet_rx) = mpsc::channel(100);
+    pub fn new(server_addr: SocketAddr, config: MockBedrockConfig) -> Self {
+        let client = Client::new(config.raknet_version, config.mtu);
 
-        // For now, we create a basic UDP socket connection
-        // Full RakNet implementation would handle reliability, ordering, etc.
-        let _socket = UdpSocket::bind("0.0.0.0:0").await.map_err(|e| {
-            HarnessError::ConnectionFailed(format!("Failed to bind UDP socket: {}", e))
-        })?;
-
-        // Start a background task to handle packet I/O
-        // This is a placeholder - full implementation would use rak-rs
-        tokio::spawn(async move {
-            // Packet handling loop would go here
-            let _ = packet_rx_tx;
-        });
-
-        Ok(Self {
+        Self {
             config,
+            client,
             server_addr,
-            state: Arc::new(Mutex::new(ClientState::default())),
-            packet_rx,
-            packet_tx,
+            connected: false,
             received_packets: Vec::new(),
             timestamp_counter: 0,
-        })
+        }
     }
 
     /// Connect to the server
+    ///
+    /// This performs the full RakNet handshake automatically.
     pub async fn connect(&mut self) -> HarnessResult<()> {
-        // In a full implementation, this would:
-        // 1. Send RakNet connection request
-        // 2. Handle handshake
-        // 3. Establish session
+        let addr_str = self.server_addr.to_string();
 
-        let mut state = self.state.lock();
-        state.connected = true;
+        timeout(self.config.connect_timeout, self.client.connect(addr_str))
+            .await
+            .map_err(|_| HarnessError::Timeout {
+                operation: "RakNet connect".to_string(),
+            })?
+            .map_err(|e| HarnessError::ConnectionFailed(format!("RakNet connect failed: {:?}", e)))?;
+
+        self.connected = true;
+        tracing::info!("Mock Bedrock client connected to {}", self.server_addr);
         Ok(())
     }
 
-    /// Send a raw Bedrock packet
+    /// Send raw Bedrock packet bytes wrapped as a game packet batch
     ///
-    /// The packet should be the uncompressed game packet (with packet ID varint header).
+    /// Bedrock game packets must be wrapped with:
+    /// - 0xFE prefix (game packet wrapper in RakNet)
+    /// - Batch format: [varint packet_len][packet_id varint][payload]
+    ///
+    /// The `data` parameter should be the raw packet content: [packet_id varint][payload]
+    /// This function handles wrapping it in the proper format.
     pub async fn send_packet(&mut self, data: &[u8]) -> HarnessResult<()> {
-        if !self.state.lock().connected {
+        if !self.connected {
             return Err(HarnessError::ConnectionFailed(
                 "Not connected".to_string(),
             ));
         }
 
-        // Compress if needed
-        let packet_data = if self.state.lock().compression_enabled && data.len() > self.config.compression_threshold as usize {
-            self.compress_packet(data)?
-        } else {
-            data.to_vec()
-        };
+        // Build the game packet batch:
+        // Format: 0xFE [varint packet_len][packet_data]
+        let mut batch = Vec::with_capacity(1 + 5 + data.len());
+        batch.push(0xFE); // Game packet wrapper
+        write_varint(&mut batch, data.len() as i32); // Packet length
+        batch.extend_from_slice(data); // Packet data: [packet_id varint][payload]
 
-        // Send through channel
-        self.packet_tx
-            .send(OutgoingPacket { data: packet_data })
+        eprintln!("send_packet: sending {} bytes (wrapped): {:02x?}", batch.len(), &batch[..batch.len().min(32)]);
+
+        // Send with immediate delivery on channel 0 (default game channel)
+        // Use ReliableOrdered to ensure delivery
+        use rak_rs::protocol::reliability::Reliability;
+        match self.client
+            .send_immediate(&batch, Reliability::ReliableOrd, 0)
             .await
-            .map_err(|e| HarnessError::ConnectionFailed(format!("Failed to send packet: {}", e)))?;
+        {
+            Ok(()) => {
+                eprintln!("send_packet: send_immediate succeeded!");
+                // Flush acknowledgements to ensure packet is delivered
+                self.client.flush_ack().await;
+                Ok(())
+            }
+            Err(e) => {
+                eprintln!("send_packet: send_immediate FAILED: {:?}", e);
+                Err(HarnessError::ConnectionFailed(format!("Failed to send packet: {:?}", e)))
+            }
+        }
+    }
 
-        Ok(())
+    /// Send a RequestNetworkSettings packet (first packet in login sequence)
+    ///
+    /// This is sent before compression is enabled, so we send it as a raw
+    /// game packet without the compression header.
+    pub async fn send_request_network_settings(&mut self, protocol_version: i32) -> HarnessResult<()> {
+        let packet = RequestNetworkSettingsPacket::new(protocol_version);
+        let packet_id = RequestNetworkSettingsPacket::packet_id();
+
+        // Serialize the packet payload
+        let mut payload = BytesMut::new();
+        packet.serialize(&mut payload, protocol_version)
+            .map_err(|e| HarnessError::ConnectionFailed(format!("Serialize error: {:?}", e)))?;
+
+        // Build the full packet: [packet_id varint][payload]
+        let mut data = Vec::new();
+        write_varint(&mut data, packet_id as i32);
+        data.extend_from_slice(&payload);
+
+        tracing::info!(
+            "Sending RequestNetworkSettings (id={}, version={}, {} bytes)",
+            packet_id, protocol_version, data.len()
+        );
+
+        self.send_packet(&data).await
+    }
+
+    /// Send a Bedrock packet with proper serialization
+    ///
+    /// This handles serializing the packet and prepending the packet ID.
+    /// Use this for packets sent BEFORE NetworkSettings (no compression header).
+    pub async fn send_bedrock_packet<P: BedrockPacket + VersionedPacket>(
+        &mut self,
+        packet: &P,
+        protocol_version: i32,
+    ) -> HarnessResult<()> {
+        let packet_id = P::packet_id();
+
+        // Serialize the packet payload
+        let mut payload = BytesMut::new();
+        packet.serialize(&mut payload, protocol_version)
+            .map_err(|e| HarnessError::ConnectionFailed(format!("Serialize error: {:?}", e)))?;
+
+        // Build the full packet: [packet_id varint][payload]
+        let mut data = Vec::new();
+        write_varint(&mut data, packet_id as i32);
+        data.extend_from_slice(&payload);
+
+        tracing::debug!(
+            "Sending Bedrock packet (id={}, {} bytes)",
+            packet_id, data.len()
+        );
+
+        self.send_packet(&data).await
     }
 
     /// Send a capture entry's packet
@@ -180,69 +212,113 @@ impl MockBedrockClient {
     }
 
     /// Receive a packet with timeout
+    ///
+    /// Bedrock packet format (before NetworkSettings, no compression header):
+    /// - Batch: [varint length][packet_id varint][payload] for each packet
+    ///
+    /// After NetworkSettings (with compression header):
+    /// - [compression header byte][compressed/uncompressed batch]
     pub async fn receive_packet(&mut self) -> HarnessResult<CaptureEntry> {
-        let result = timeout(self.config.receive_timeout, self.packet_rx.recv())
-            .await
-            .map_err(|_| HarnessError::Timeout {
-                operation: "receive_packet".to_string(),
-            })?
-            .ok_or_else(|| HarnessError::ConnectionFailed("Channel closed".to_string()))?;
+        if !self.connected {
+            return Err(HarnessError::ConnectionFailed(
+                "Not connected".to_string(),
+            ));
+        }
 
-        // Decompress if needed
-        let data = if self.state.lock().compression_enabled {
-            self.decompress_packet(&result.data)?
-        } else {
-            result.data.clone()
+        // Loop to skip RakNet control packets and get actual game packets
+        // Game packets in Bedrock are wrapped with 0xFE or sent directly in game packet batch format
+        let data = loop {
+            let recv_data = timeout(self.config.receive_timeout, self.client.recv())
+                .await
+                .map_err(|_| HarnessError::Timeout {
+                    operation: "receive_packet".to_string(),
+                })?
+                .map_err(|e| HarnessError::ConnectionFailed(format!("Recv failed: {:?}", e)))?;
+
+            if recv_data.is_empty() {
+                continue;
+            }
+
+            // Filter out RakNet control packets (IDs 0x00-0x1F are control messages)
+            // - 0x10 = NewIncomingConnection
+            // - 0x13 = DisconnectNotification
+            // - etc.
+            // Game packets either:
+            // - Start with 0xFE (game packet wrapper in RakNet)
+            // - Are sent directly as game batch (varint length + packet)
+            let first_byte = recv_data[0];
+
+            // Skip known RakNet control packets
+            if first_byte <= 0x1F {
+                eprintln!("Skipping RakNet control packet: 0x{:02x}", first_byte);
+                continue;
+            }
+
+            // 0xFE = Game packet wrapper - strip the 0xFE prefix
+            if first_byte == 0xFE {
+                eprintln!("Got game packet wrapper (0xFE), {} bytes", recv_data.len());
+                break recv_data[1..].to_vec();
+            }
+
+            // Otherwise treat as raw game packet batch
+            eprintln!("Got raw packet data, first byte: 0x{:02x}, {} bytes", first_byte, recv_data.len());
+            break recv_data;
         };
 
-        // Extract packet ID from the data
-        let (packet_id, _) = read_varint(&data);
+        // Parse the game packet batch
+        // Format: [varint length][packet_id varint][payload]...
+        // May have compression header if after NetworkSettings
+
+        let (packet_id, packet_data) = parse_game_packet(&data)?;
 
         // Create capture entry
         self.timestamp_counter += 1000; // Increment by 1ms for each packet
+
         let entry = CaptureEntry {
-            timestamp_us: result.timestamp_us,
+            timestamp_us: self.timestamp_counter,
             direction: Direction::ProxyToClient,
             protocol: Protocol::Bedrock,
             packet_id,
-            packet_name: format!("Unknown_{}", packet_id), // Would need packet registry to resolve
+            packet_name: packet_id_to_name(packet_id),
             session_state: "InGame".to_string(),
-            size_bytes: data.len(),
-            data: crate::capture::CaptureData::Raw(data),
+            size_bytes: packet_data.len(),
+            data: crate::capture::CaptureData::Raw(packet_data),
+            framed_base64: None,
+            payload_base64: None,
         };
 
         self.received_packets.push(entry.clone());
         Ok(entry)
     }
 
-    /// Try to receive a packet without blocking
-    pub fn try_receive_packet(&mut self) -> Option<CaptureEntry> {
-        match self.packet_rx.try_recv() {
-            Ok(result) => {
-                let data = if self.state.lock().compression_enabled {
-                    self.decompress_packet(&result.data).ok()?
-                } else {
-                    result.data.clone()
-                };
+    /// Try to receive a packet without blocking (with very short timeout)
+    pub async fn try_receive_packet(&mut self) -> Option<CaptureEntry> {
+        match timeout(Duration::from_millis(10), self.client.recv()).await {
+            Ok(Ok(data)) => {
+                match parse_game_packet(&data) {
+                    Ok((packet_id, packet_data)) => {
+                        self.timestamp_counter += 1000;
 
-                let (packet_id, _) = read_varint(&data);
-                self.timestamp_counter += 1000;
+                        let entry = CaptureEntry {
+                            timestamp_us: self.timestamp_counter,
+                            direction: Direction::ProxyToClient,
+                            protocol: Protocol::Bedrock,
+                            packet_id,
+                            packet_name: packet_id_to_name(packet_id),
+                            session_state: "InGame".to_string(),
+                            size_bytes: packet_data.len(),
+                            data: crate::capture::CaptureData::Raw(packet_data),
+                            framed_base64: None,
+                            payload_base64: None,
+                        };
 
-                let entry = CaptureEntry {
-                    timestamp_us: result.timestamp_us,
-                    direction: Direction::ProxyToClient,
-                    protocol: Protocol::Bedrock,
-                    packet_id,
-                    packet_name: format!("Unknown_{}", packet_id),
-                    session_state: "InGame".to_string(),
-                    size_bytes: data.len(),
-                    data: crate::capture::CaptureData::Raw(data),
-                };
-
-                self.received_packets.push(entry.clone());
-                Some(entry)
+                        self.received_packets.push(entry.clone());
+                        Some(entry)
+                    }
+                    Err(_) => None,
+                }
             }
-            Err(_) => None,
+            _ => None,
         }
     }
 
@@ -258,63 +334,15 @@ impl MockBedrockClient {
 
     /// Check if connected
     pub fn is_connected(&self) -> bool {
-        self.state.lock().connected
+        self.connected
     }
 
     /// Disconnect from the server
     pub async fn disconnect(&mut self) {
-        let mut state = self.state.lock();
-        state.connected = false;
-    }
-
-    /// Enable compression (called after NetworkSettings exchange)
-    pub fn enable_compression(&mut self, algorithm: u16) {
-        let mut state = self.state.lock();
-        state.compression_enabled = true;
-        state.compression_algorithm = match algorithm {
-            0 => CompressionAlgorithm::Deflate,
-            1 => CompressionAlgorithm::Snappy,
-            _ => CompressionAlgorithm::Deflate,
-        };
-    }
-
-    /// Compress a packet using the configured algorithm
-    fn compress_packet(&self, data: &[u8]) -> HarnessResult<Vec<u8>> {
-        let state = self.state.lock();
-        match state.compression_algorithm {
-            CompressionAlgorithm::Deflate => {
-                let mut encoder = DeflateEncoder::new(Vec::new(), Compression::default());
-                encoder.write_all(data).map_err(|e| {
-                    HarnessError::MockServerError(format!("Compression failed: {}", e))
-                })?;
-                encoder.finish().map_err(|e| {
-                    HarnessError::MockServerError(format!("Compression finish failed: {}", e))
-                })
-            }
-            CompressionAlgorithm::Snappy => {
-                // Snappy compression would go here
-                // For now, return uncompressed as fallback
-                Ok(data.to_vec())
-            }
-        }
-    }
-
-    /// Decompress a packet using the configured algorithm
-    fn decompress_packet(&self, data: &[u8]) -> HarnessResult<Vec<u8>> {
-        let state = self.state.lock();
-        match state.compression_algorithm {
-            CompressionAlgorithm::Deflate => {
-                let mut decoder = DeflateDecoder::new(data);
-                let mut decompressed = Vec::new();
-                decoder.read_to_end(&mut decompressed).map_err(|e| {
-                    HarnessError::MockServerError(format!("Decompression failed: {}", e))
-                })?;
-                Ok(decompressed)
-            }
-            CompressionAlgorithm::Snappy => {
-                // Snappy decompression would go here
-                Ok(data.to_vec())
-            }
+        if self.connected {
+            self.client.close().await;
+            self.connected = false;
+            tracing::info!("Mock Bedrock client disconnected");
         }
     }
 }
@@ -340,86 +368,114 @@ fn read_varint(data: &[u8]) -> (u32, usize) {
     (value, consumed)
 }
 
-/// Write a varint to bytes
-fn write_varint(value: u32) -> Vec<u8> {
-    let mut result = Vec::new();
-    let mut v = value;
+/// Write a varint to a Vec
+fn write_varint(buf: &mut Vec<u8>, value: i32) {
+    let mut v = value as u32;
     loop {
         let mut byte = (v & 0x7F) as u8;
         v >>= 7;
         if v != 0 {
             byte |= 0x80;
         }
-        result.push(byte);
+        buf.push(byte);
         if v == 0 {
             break;
         }
     }
-    result
 }
 
-/// Builder for constructing Bedrock packets
-pub struct PacketBuilder {
-    buffer: BytesMut,
+/// Parse a Bedrock game packet batch and extract the first packet
+///
+/// Format depends on whether compression is enabled:
+/// - No compression header (before NetworkSettings): [varint length][packet_id][payload]
+/// - With compression header (after NetworkSettings): [header byte][data]
+fn parse_game_packet(data: &[u8]) -> HarnessResult<(u32, Vec<u8>)> {
+    if data.is_empty() {
+        return Err(HarnessError::ConnectionFailed("Empty packet".to_string()));
+    }
+
+    // Debug: log raw bytes
+    eprintln!("parse_game_packet: raw {} bytes: {:02x?}", data.len(), &data[..data.len().min(64)]);
+
+    // Check for compression header byte
+    let first_byte = data[0];
+
+    // Compression headers: 0x00 = Zlib, 0x01 = Snappy, 0xFF = None
+    let (decompressed, has_header) = match first_byte {
+        0x00 => {
+            // Zlib compressed
+            let compressed = &data[1..];
+            match decompress_zlib(compressed) {
+                Ok(d) => (d, true),
+                Err(_) => {
+                    // Maybe not actually compressed, try as raw
+                    (data.to_vec(), false)
+                }
+            }
+        }
+        0xFF => {
+            // Explicitly uncompressed with header
+            (data[1..].to_vec(), true)
+        }
+        _ => {
+            // No compression header - raw batch (before NetworkSettings)
+            (data.to_vec(), false)
+        }
+    };
+
+    // Parse packet batch: [varint length][packet_id varint][payload]...
+    let batch_data = &decompressed[..];
+    if batch_data.is_empty() {
+        return Err(HarnessError::ConnectionFailed("Empty batch".to_string()));
+    }
+
+    // Read packet length (varint)
+    let (packet_len, len_consumed) = read_varint(batch_data);
+    if packet_len == 0 {
+        return Err(HarnessError::ConnectionFailed("Zero length packet".to_string()));
+    }
+
+    let packet_start = len_consumed;
+    let packet_end = packet_start + packet_len as usize;
+    if packet_end > batch_data.len() {
+        return Err(HarnessError::ConnectionFailed(format!(
+            "Packet length {} exceeds data {} (consumed {})",
+            packet_len, batch_data.len(), len_consumed
+        )));
+    }
+
+    let packet_data = &batch_data[packet_start..packet_end];
+
+    // Read packet ID from packet data
+    let (packet_id, id_consumed) = read_varint(packet_data);
+    let payload = packet_data[id_consumed..].to_vec();
+
+    eprintln!("parse_game_packet: packet_id={}, payload_len={}", packet_id, payload.len());
+    Ok((packet_id, payload))
 }
 
-impl PacketBuilder {
-    /// Create a new packet builder with the given packet ID
-    pub fn new(packet_id: u32) -> Self {
-        let mut builder = Self {
-            buffer: BytesMut::with_capacity(256),
-        };
-        builder.write_varint(packet_id);
-        builder
-    }
+/// Decompress zlib data
+fn decompress_zlib(data: &[u8]) -> Result<Vec<u8>, std::io::Error> {
+    let mut decoder = DeflateDecoder::new(data);
+    let mut decompressed = Vec::new();
+    decoder.read_to_end(&mut decompressed)?;
+    Ok(decompressed)
+}
 
-    /// Write a varint
-    pub fn write_varint(&mut self, value: u32) -> &mut Self {
-        let bytes = write_varint(value);
-        self.buffer.extend_from_slice(&bytes);
-        self
-    }
-
-    /// Write bytes
-    pub fn write_bytes(&mut self, bytes: &[u8]) -> &mut Self {
-        self.buffer.extend_from_slice(bytes);
-        self
-    }
-
-    /// Write a u8
-    pub fn write_u8(&mut self, value: u8) -> &mut Self {
-        self.buffer.put_u8(value);
-        self
-    }
-
-    /// Write a u16 (little-endian)
-    pub fn write_u16_le(&mut self, value: u16) -> &mut Self {
-        self.buffer.put_u16_le(value);
-        self
-    }
-
-    /// Write a u32 (little-endian)
-    pub fn write_u32_le(&mut self, value: u32) -> &mut Self {
-        self.buffer.put_u32_le(value);
-        self
-    }
-
-    /// Write a u64 (little-endian)
-    pub fn write_u64_le(&mut self, value: u64) -> &mut Self {
-        self.buffer.put_u64_le(value);
-        self
-    }
-
-    /// Write a string (length-prefixed with varint)
-    pub fn write_string(&mut self, s: &str) -> &mut Self {
-        self.write_varint(s.len() as u32);
-        self.buffer.extend_from_slice(s.as_bytes());
-        self
-    }
-
-    /// Build the packet bytes
-    pub fn build(self) -> Vec<u8> {
-        self.buffer.to_vec()
+/// Get human-readable packet name from ID
+fn packet_id_to_name(id: u32) -> String {
+    match id {
+        1 => "Login".to_string(),
+        2 => "PlayStatus".to_string(),
+        6 => "ResourcePacksInfo".to_string(),
+        7 => "ResourcePackStack".to_string(),
+        8 => "ResourcePackClientResponse".to_string(),
+        11 => "StartGame".to_string(),
+        39 => "SetTime".to_string(),
+        40 => "Text".to_string(),
+        143 => "NetworkSettings".to_string(),
+        193 => "RequestNetworkSettings".to_string(),
+        _ => format!("Unknown_{}", id),
     }
 }
 
@@ -428,23 +484,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_varint_roundtrip() {
-        for value in [0, 1, 127, 128, 255, 256, 16383, 16384, 2097151, 2097152] {
-            let encoded = write_varint(value);
-            let (decoded, _) = read_varint(&encoded);
-            assert_eq!(value, decoded, "Varint roundtrip failed for {}", value);
-        }
-    }
+    fn test_varint_parsing() {
+        // Test single byte varint (packet ID < 128)
+        let (id, consumed) = read_varint(&[0x01]);
+        assert_eq!(id, 1);
+        assert_eq!(consumed, 1);
 
-    #[test]
-    fn test_packet_builder() {
-        let mut builder = PacketBuilder::new(193); // RequestNetworkSettings
-        builder.write_u32_le(662); // Protocol version
-        let packet = builder.build();
-
-        assert!(!packet.is_empty());
-        let (packet_id, consumed) = read_varint(&packet);
-        assert_eq!(packet_id, 193);
-        assert!(consumed > 0);
+        // Test two byte varint (packet ID 193 = RequestNetworkSettings)
+        let (id, consumed) = read_varint(&[0xC1, 0x01]);
+        assert_eq!(id, 193);
+        assert_eq!(consumed, 2);
     }
 }

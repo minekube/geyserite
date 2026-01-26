@@ -1,22 +1,59 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-01-19T21:20:13.492Z
+Generated: 2026-01-22T08:41:00.498Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     0
-  - TODOs/FIXMEs:     0
-  - Skips:            0
-  - Placeholders:     0
+Total actionable:     11
+  - TODOs/FIXMEs:     1
+  - Skips:            1
+  - Placeholders:     2
   - Incomplete:       0
-  - Unused args (_):  0
+  - Unused args (_):  7
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            0
-  🟡 Medium:          0
-  🟢 Low:             0
+  🔴 High:            2
+  🟡 Medium:          8
+  🟢 Low:             1
+
+================================================================================
+🔴 HIGH SEVERITY (2 items)
+================================================================================
+
+📁 crates/geyserite-core/src/network/handler.rs
+   L 361 [PLACEHOLDER] For now, we don't support split screen so reject these
+   L 995 [PLACEHOLDER] For now, we'll trigger StartGame after first config packet
+
+================================================================================
+🟡 MEDIUM SEVERITY (8 items)
+================================================================================
+
+📁 crates/bedrock-protocol-rs/src/packet/clientbound_data_store.rs
+   L  50 [UNUSED_ARG] Unused parameter _version in function serialize - may indicate missing port
+   L  62 [UNUSED_ARG] Unused parameter _version in function deserialize - may indicate missing port
+
+📁 crates/bedrock-protocol-rs/src/packet/graphics_parameter_override.rs
+   L 133 [UNUSED_ARG] Unused parameter _version in function serialize - may indicate missing port
+   L 156 [UNUSED_ARG] Unused parameter _version in function deserialize - may indicate missing port
+
+📁 crates/bedrock-protocol-rs/src/packet/serverbound_data_store.rs
+   L  62 [UNUSED_ARG] Unused parameter _version in function serialize - may indicate missing port
+   L  77 [UNUSED_ARG] Unused parameter _version in function deserialize - may indicate missing port
+
+📁 crates/bedrock-protocol-rs/src/packet/start_game.rs
+   L 786 [SKIP      ] Player property data (NBT) - skip for now as we don't have full NBT support
+
+📁 crates/geyserite-core/src/session/session.rs
+   L2705 [UNUSED_ARG] Unused parameter _force_update in function send_empty_chunk - may indicate missing port
+
+================================================================================
+🟢 LOW SEVERITY (1 items)
+================================================================================
+
+📁 crates/bedrock-protocol-rs/src/packet/start_game.rs
+   L 372 [TODO      ] v827+ additions (NOTE: removed in v898, see serialization)

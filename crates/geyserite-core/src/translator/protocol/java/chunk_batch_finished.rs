@@ -18,7 +18,7 @@ pub struct JavaChunkBatchFinishedTranslator;
 
 impl PacketTranslator<ClientboundChunkBatchFinishedPacket> for JavaChunkBatchFinishedTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundChunkBatchFinishedPacket) {
-        tracing::debug!("Chunk batch finished, size={}", packet.batch_size);
+        tracing::info!("[CHUNK BATCH] Translating batch finished, size={}, sending ack with 20 chunks/tick", packet.batch_size);
 
         // Send acknowledgement to the Java server
         // Using a fixed value of 20 chunks per tick (same as Java Geyser)

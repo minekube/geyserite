@@ -5,7 +5,7 @@
 //!
 //! Serializers: v582
 //!
-//! Packet ID: 210
+//! Packet ID: 302
 //!
 //! This packet was added in 1.19.80 (v582) for armor trim customization.
 
@@ -81,7 +81,7 @@ impl TrimMaterial {
     }
 }
 
-/// Packet ID: 210
+/// Packet ID: 302
 ///
 /// Contains armor trim pattern and material data for customization.
 /// Added in 1.19.80 (v582).
@@ -97,7 +97,7 @@ pub struct TrimDataPacket {
 
 impl TrimDataPacket {
     /// Packet ID constant
-    pub const PACKET_ID: u32 = 210;
+    pub const PACKET_ID: u32 = 302;
 
     /// Create a new TrimDataPacket
     pub fn new() -> Self {

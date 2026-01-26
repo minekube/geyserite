@@ -2,6 +2,7 @@
 //!
 //! Loads JSONL packet captures into Rust structs for replay testing.
 
+use base64::Engine as _;
 use crate::error::{HarnessError, HarnessResult};
 use geyserite_debug::{Direction, Protocol};
 use serde::{Deserialize, Serialize};
@@ -43,6 +44,99 @@ pub struct CaptureEntry {
     /// Packet data (raw bytes, summary, or full)
     #[serde(rename = "data")]
     pub data: CaptureData,
+
+    /// Wire-ready framed packet in base64 (preferred for replay)
+    /// For Java: [length varint][packet_id varint][payload]
+    /// Can be decoded and sent directly without conversion
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub framed_base64: Option<String>,
+
+    /// Raw payload in base64 (without framing)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payload_base64: Option<String>,
+}
+
+impl CaptureEntry {
+    /// Get wire-ready bytes for replay (framed, ready to send over the wire)
+    ///
+    /// Prefers framed_base64 > payload_base64 (with framing added) > data array
+    pub fn get_framed_bytes(&self) -> Option<Vec<u8>> {
+        // First choice: framed_base64 (complete wire format)
+        if let Some(ref b64) = self.framed_base64 {
+            if !b64.is_empty() {
+                return base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64).ok();
+            }
+        }
+
+        // Second choice: payload_base64 (needs framing for Java)
+        if let Some(ref b64) = self.payload_base64 {
+            if !b64.is_empty() {
+                if let Ok(payload) = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64) {
+                    // For Java protocol, add framing
+                    if self.protocol == Protocol::Java {
+                        return Some(frame_java_packet(self.packet_id, &payload));
+                    }
+                    return Some(payload);
+                }
+            }
+        }
+
+        // Third choice: legacy data array
+        self.data.as_raw_bytes().map(|b| b.to_vec())
+    }
+
+    /// Get raw payload bytes (without framing)
+    pub fn get_payload_bytes(&self) -> Option<Vec<u8>> {
+        // First choice: payload_base64
+        if let Some(ref b64) = self.payload_base64 {
+            if !b64.is_empty() {
+                return base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64).ok();
+            }
+        }
+
+        // Second choice: legacy data array
+        self.data.as_raw_bytes().map(|b| b.to_vec())
+    }
+}
+
+/// Frame a Java packet for wire transmission
+/// Format: [length varint][packet_id varint][payload]
+fn frame_java_packet(packet_id: u32, payload: &[u8]) -> Vec<u8> {
+    let mut result = Vec::new();
+
+    // Build inner packet: [packet_id varint][payload]
+    let packet_id_bytes = write_varint(packet_id as i32);
+    let inner_len = packet_id_bytes.len() + payload.len();
+
+    // Write length
+    let length_bytes = write_varint(inner_len as i32);
+    result.extend_from_slice(&length_bytes);
+
+    // Write packet ID
+    result.extend_from_slice(&packet_id_bytes);
+
+    // Write payload
+    result.extend_from_slice(payload);
+
+    result
+}
+
+/// Write a VarInt to bytes
+fn write_varint(value: i32) -> Vec<u8> {
+    let mut result = Vec::new();
+    let mut v = value as u32;
+    loop {
+        let mut byte = (v & 0x7F) as u8;
+        v >>= 7;
+        if v != 0 {
+            byte |= 0x80;
+        }
+        result.push(byte);
+        if v == 0 {
+            break;
+        }
+    }
+    result
 }
 
 /// Packet data variants in captures

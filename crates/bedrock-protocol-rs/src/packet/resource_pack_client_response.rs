@@ -14,28 +14,33 @@ use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Resource pack response status
+///
+/// Ported from: org/cloudburstmc/protocol/bedrock/packet/ResourcePackClientResponsePacket.Status
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[repr(u8)]
 pub enum ResourcePackResponse {
-    /// No response / cancel
+    /// No response
     #[default]
-    Cancel = 0,
-    /// Client is waiting for more packs
-    Downloading = 1,
-    /// Client has all packs and is ready
-    DownloadingFinished = 2,
-    /// Client has finished applying packs
-    ResourcePackStackFinished = 3,
+    None = 0,
+    /// Client refused resource packs
+    Refused = 1,
+    /// Client is requesting specific packs to download
+    SendPacks = 2,
+    /// Client has all packs and is ready for the stack packet
+    HaveAllPacks = 3,
+    /// Client has finished applying the resource pack stack
+    Completed = 4,
 }
 
 impl From<u8> for ResourcePackResponse {
     fn from(value: u8) -> Self {
         match value {
-            0 => ResourcePackResponse::Cancel,
-            1 => ResourcePackResponse::Downloading,
-            2 => ResourcePackResponse::DownloadingFinished,
-            3 => ResourcePackResponse::ResourcePackStackFinished,
-            _ => ResourcePackResponse::Cancel,
+            0 => ResourcePackResponse::None,
+            1 => ResourcePackResponse::Refused,
+            2 => ResourcePackResponse::SendPacks,
+            3 => ResourcePackResponse::HaveAllPacks,
+            4 => ResourcePackResponse::Completed,
+            _ => ResourcePackResponse::None,
         }
     }
 }
@@ -113,7 +118,7 @@ mod tests {
     #[test]
     fn test_roundtrip() {
         let original = ResourcePackClientResponsePacket {
-            response: ResourcePackResponse::DownloadingFinished,
+            response: ResourcePackResponse::HaveAllPacks,
             pack_ids: vec!["pack1".to_string(), "pack2".to_string()],
         };
 
@@ -123,7 +128,7 @@ mod tests {
         let mut read_buf = buf.freeze();
         let decoded = ResourcePackClientResponsePacket::deserialize(&mut read_buf, 291).unwrap();
 
-        assert_eq!(decoded.response, ResourcePackResponse::DownloadingFinished);
+        assert_eq!(decoded.response, ResourcePackResponse::HaveAllPacks);
         assert_eq!(decoded.pack_ids.len(), 2);
     }
 }

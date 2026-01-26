@@ -1,14 +1,14 @@
 {
-  "generated": "2026-01-19T21:20:13.498Z",
+  "generated": "2026-01-22T08:41:00.508Z",
   "stats": {
-    "total": 45,
+    "total": 47,
     "emptyBodies": 0,
-    "defaultReturns": 45,
+    "defaultReturns": 47,
     "panicUnimplemented": 0,
     "singleLineTrivial": 0,
     "highSeverity": 0,
-    "mediumSeverity": 13,
-    "lowSeverity": 32
+    "mediumSeverity": 14,
+    "lowSeverity": 33
   },
   "stubs": [
     {
@@ -36,6 +36,24 @@
       "signature": "fn has_permission(&self, _: &str) -> bool",
       "stubType": "default_return",
       "returnExpr": "true",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/types/datastore.rs",
+      "line": 104,
+      "name": "action_type",
+      "signature": "fn action_type(&self) -> u32",
+      "stubType": "default_return",
+      "returnExpr": "0",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/types/datastore.rs",
+      "line": 127,
+      "name": "action_type",
+      "signature": "fn action_type(&self) -> u32",
+      "stubType": "default_return",
+      "returnExpr": "1",
       "severity": "low"
     },
     {
@@ -409,7 +427,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 6250,
+      "line": 6463,
       "name": "emotes_enabled",
       "signature": "pub fn emotes_enabled(&self) -> bool",
       "stubType": "default_return",

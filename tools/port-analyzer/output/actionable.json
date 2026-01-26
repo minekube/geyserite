@@ -1,15 +1,104 @@
 {
-  "generated": "2026-01-19T21:20:13.492Z",
+  "generated": "2026-01-22T08:41:00.501Z",
   "stats": {
-    "total": 0,
-    "todos": 0,
-    "skips": 0,
-    "placeholders": 0,
+    "total": 11,
+    "todos": 1,
+    "skips": 1,
+    "placeholders": 2,
     "incomplete": 0,
-    "underscoreArgs": 0,
-    "highSeverity": 0,
-    "mediumSeverity": 0,
-    "lowSeverity": 0
+    "underscoreArgs": 7,
+    "highSeverity": 2,
+    "mediumSeverity": 8,
+    "lowSeverity": 1
   },
-  "items": []
+  "items": [
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/serverbound_data_store.rs",
+      "line": 62,
+      "type": "line",
+      "content": "Unused parameter _version in function serialize - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/serverbound_data_store.rs",
+      "line": 77,
+      "type": "line",
+      "content": "Unused parameter _version in function deserialize - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/clientbound_data_store.rs",
+      "line": 50,
+      "type": "line",
+      "content": "Unused parameter _version in function serialize - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/clientbound_data_store.rs",
+      "line": 62,
+      "type": "line",
+      "content": "Unused parameter _version in function deserialize - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/start_game.rs",
+      "line": 372,
+      "type": "line",
+      "content": "v827+ additions (NOTE: removed in v898, see serialization)",
+      "category": "todo",
+      "severity": "low"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/start_game.rs",
+      "line": 786,
+      "type": "line",
+      "content": "Player property data (NBT) - skip for now as we don't have full NBT support",
+      "category": "skip",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/graphics_parameter_override.rs",
+      "line": 133,
+      "type": "line",
+      "content": "Unused parameter _version in function serialize - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/graphics_parameter_override.rs",
+      "line": 156,
+      "type": "line",
+      "content": "Unused parameter _version in function deserialize - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/handler.rs",
+      "line": 361,
+      "type": "line",
+      "content": "For now, we don't support split screen so reject these",
+      "category": "placeholder",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/handler.rs",
+      "line": 995,
+      "type": "line",
+      "content": "For now, we'll trigger StartGame after first config packet",
+      "category": "placeholder",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/session.rs",
+      "line": 2705,
+      "type": "line",
+      "content": "Unused parameter _force_update in function send_empty_chunk - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    }
+  ]
 }

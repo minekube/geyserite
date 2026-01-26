@@ -78,6 +78,12 @@ async fn main() -> Result<()> {
         config
     };
 
+    // Log auth_type for debugging
+    info!("Auth type loaded: {:?}, requires Xbox auth: {}",
+        config.remote.auth_type,
+        config.remote.auth_type.requires_xbox_auth()
+    );
+
     // Apply CLI overrides
     if let Some(port) = args.bedrock_port {
         config.bedrock.address.set_port(port);

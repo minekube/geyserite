@@ -244,25 +244,21 @@ impl GeyseriteProcess {
 
         // Create config for Geyserite
         let config_path = capture_dir.join("config.yml");
-        let config_content = format!(r#"
-bedrock:
-  address: "0.0.0.0"
-  port: {}
+        let config_content = format!(r#"bedrock:
+  address: 0.0.0.0:{}
   motd1: "Test Geyserite"
   motd2: "Packet Capture"
+  server_name: "Geyserite Test"
 
 remote:
-  address: "127.0.0.1"
+  address: 127.0.0.1
   port: {}
-
-auth-type: "offline"
+  auth-type: offline
 
 advanced:
-  packet-capture:
-    enabled: true
-    output-directory: "{}"
-    mode: "summary"
-"#, bedrock_port, java_server_port, capture_dir.display());
+  bedrock:
+    validate-bedrock-login: false
+"#, bedrock_port, java_server_port);
         std::fs::write(&config_path, config_content)?;
 
         info!("Starting Geyserite on port {} with capture...", bedrock_port);
@@ -271,24 +267,65 @@ advanced:
             .arg("run")
             .arg("-p")
             .arg("geyserite-standalone")
-            .arg("--features")
-            .arg("packet-capture")
             .arg("--")
             .arg("--config")
             .arg(&config_path)
             .current_dir(&root)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
+            .env("RUST_LOG", "debug,rak_rs=warn")
+            .stdout(Stdio::inherit()) // Show Geyserite output for debugging
+            .stderr(Stdio::inherit())
             .spawn()
             .map_err(|e| HarnessError::ProcessStart(format!("Failed to start Geyserite: {}", e)))?;
-
-        // Wait for Geyserite to start
-        sleep(Duration::from_secs(15)).await;
 
         Ok(Self {
             process,
             port: bedrock_port,
             capture_dir,
+        })
+    }
+
+    /// Wait for Geyserite to be ready (responds to RakNet ping)
+    pub async fn wait_for_ready(&self, timeout: Duration) -> HarnessResult<()> {
+        let addr: std::net::SocketAddr = format!("127.0.0.1:{}", self.port)
+            .parse()
+            .map_err(|e| HarnessError::ConfigError(format!("Invalid address: {}", e)))?;
+
+        let start = std::time::Instant::now();
+
+        while start.elapsed() < timeout {
+            // Try a UDP socket to see if port is reachable
+            if let Ok(sock) = tokio::net::UdpSocket::bind("0.0.0.0:0").await {
+                // Send a RakNet ping packet (UnconnectedPing = 0x01)
+                let mut ping = Vec::with_capacity(33);
+                ping.push(0x01); // UnconnectedPing
+                ping.extend_from_slice(&0i64.to_be_bytes()); // time
+                ping.extend_from_slice(&[0x00, 0xff, 0xff, 0x00, 0xfe, 0xfe, 0xfe, 0xfe, 0xfd, 0xfd, 0xfd, 0xfd, 0x12, 0x34, 0x56, 0x78]); // magic
+                ping.extend_from_slice(&12345u64.to_be_bytes()); // client_guid
+
+                if sock.send_to(&ping, addr).await.is_ok() {
+                    // Wait briefly for response
+                    let mut buf = [0u8; 1024];
+                    match tokio::time::timeout(
+                        Duration::from_millis(500),
+                        sock.recv_from(&mut buf)
+                    ).await {
+                        Ok(Ok((len, _))) if len > 0 && buf[0] == 0x1c => {
+                            // Got UnconnectedPong (0x1c) - server is ready!
+                            info!("Geyserite is ready (responded to ping after {:?})", start.elapsed());
+                            return Ok(());
+                        }
+                        _ => {
+                            // No response yet, keep waiting
+                        }
+                    }
+                }
+            }
+
+            sleep(Duration::from_millis(500)).await;
+        }
+
+        Err(HarnessError::Timeout {
+            operation: format!("Geyserite startup (waited {:?})", timeout),
         })
     }
 
@@ -321,12 +358,17 @@ advanced:
         files.first().map(|e| e.path())
     }
 
-    /// Stop the process
-    pub fn stop(&mut self) -> HarnessResult<()> {
+    /// Stop the process (sync)
+    pub fn stop_sync(&mut self) -> HarnessResult<()> {
         info!("Stopping Geyserite...");
         self.process.kill()
             .map_err(|e| HarnessError::ProcessStop(format!("Failed to stop Geyserite: {}", e)))?;
         Ok(())
+    }
+
+    /// Stop the process (async)
+    pub async fn stop(&mut self) -> HarnessResult<()> {
+        self.stop_sync()
     }
 }
 

@@ -540,6 +540,37 @@ pub mod sound_events {
     pub const IMITATE_WARDEN: u32 = 374;
     pub const STOP_RECORD: u32 = 375;
     pub const BRUSH_COMPLETED: u32 = 376;
+
+    // v898 additions
+    // Note: The following IDs are based on v898 TypeMap.
+    // Sound event IDs can vary between protocol versions due to TypeMap changes.
+    /// @since v898
+    pub const LUNGE_1: u32 = 566;
+    /// @since v898
+    pub const LUNGE_2: u32 = 567;
+    /// @since v898
+    pub const LUNGE_3: u32 = 568;
+    /// @since v898
+    pub const ATTACK_CRITICAL: u32 = 569;
+    /// @since v898
+    pub const SPEAR_ATTACK_HIT: u32 = 570;
+    /// @since v898
+    pub const SPEAR_ATTACK_MISS: u32 = 571;
+    /// @since v898
+    pub const WOODEN_SPEAR_ATTACK_HIT: u32 = 572;
+    /// @since v898
+    pub const WOODEN_SPEAR_ATTACK_MISS: u32 = 573;
+    /// @since v898
+    pub const SPEAR_USE: u32 = 574;
+    /// @since v898
+    pub const WOODEN_SPEAR_USE: u32 = 575;
+    /// @since v898
+    pub const IMITATE_PARCHED: u32 = 576;
+    /// @since v898
+    pub const IMITATE_CAMEL_HUSK: u32 = 577;
+    /// Undefined/unknown sound event
+    /// @since v898 (at position 578 in v898 TypeMap)
+    pub const UNDEFINED: u32 = 578;
 }
 
 #[cfg(test)]

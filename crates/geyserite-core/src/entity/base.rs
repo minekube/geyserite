@@ -295,11 +295,27 @@ impl std::fmt::Debug for EntityBase {
 
 impl EntityBase {
     /// Create a new entity base with the given Geyser ID
+    ///
+    /// Ported from: Entity.initializeMetadata() in Java Geyser
+    /// Sets default flags that most entities have, marking them dirty for sending to client.
     pub fn new(geyser_id: u64) -> Self {
         // Initialize with default flags that most entities have
+        // Based on Java Entity.initializeMetadata():
+        // - HAS_GRAVITY = true (49)
+        // - HAS_COLLISION = true (48)
+        // - CAN_SHOW_NAME = true (14)
+        // - CAN_CLIMB = true (19)
+        // - SILENT = true (17) - set via setClientSideSilent
+        // Note: Flags 0-63 go in flags, flags 64+ go in flags_extended
         let default_flags = (1u64 << EntityFlag::HasCollision as u64)
             | (1u64 << EntityFlag::HasGravity as u64)
-            | (1u64 << EntityFlag::CanClimb as u64);
+            | (1u64 << EntityFlag::CanShowName as u64)
+            | (1u64 << EntityFlag::CanClimb as u64)
+            | (1u64 << EntityFlag::Silent as u64);
+
+        // Extended flags (64+):
+        // - HIDDEN_WHEN_INVISIBLE = true (89, so bit 25 in extended)
+        let default_flags_extended = 1u64 << (EntityFlag::HiddenWhenInvisible as u64 - 64);
 
         Self {
             entity_id: AtomicI32::new(0),
@@ -315,8 +331,9 @@ impl EntityBase {
             nametag: RwLock::new(String::new()),
             silent: AtomicBool::new(false),
             flags: RwLock::new(default_flags),
-            flags_extended: RwLock::new(0),
-            flags_dirty: AtomicBool::new(false),
+            flags_extended: RwLock::new(default_flags_extended),
+            // Mark flags as dirty since we just set initial values
+            flags_dirty: AtomicBool::new(true),
             scale: RwLock::new(1.0),
             bounding_box_width: RwLock::new(0.6), // Default player width
             bounding_box_height: RwLock::new(1.8), // Default player height
@@ -783,8 +800,11 @@ impl EntityBase {
         let mut data = EntityDataMap::new();
 
         // FLAGS (id=0) - entity flags (stored as u128 in EntityDataMap)
+        // Combine regular flags (bits 0-63) with extended flags (bits 64+)
         let flags = *self.flags.read();
-        data.flags = flags as u128;
+        let flags_extended = *self.flags_extended.read();
+        // Combine: lower 64 bits from flags, upper 64 bits from extended flags
+        data.flags = (flags as u128) | ((flags_extended as u128) << 64);
 
         // NAME (id=4) - entity display name
         let nametag = self.nametag.read().clone();

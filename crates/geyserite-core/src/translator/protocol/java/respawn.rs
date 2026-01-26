@@ -31,15 +31,40 @@ impl PacketTranslator<ClientboundRespawnPacket> for JavaRespawnTranslator {
         let keep_metadata = (packet.data_kept & 0x01) != 0;
         let keep_attributes = (packet.data_kept & 0x02) != 0;
 
+        // Check if this is a dimension change
+        let current_dimension = session.dimension().unwrap_or_default();
+        let is_dimension_change = current_dimension != packet.dimension_name;
+
         tracing::debug!(
-            "Respawn packet: dimension={}, game_mode={}, is_debug={}, is_flat={}, keep_metadata={}, keep_attributes={}",
+            "Respawn packet: dimension={}, game_mode={}, is_debug={}, is_flat={}, keep_metadata={}, keep_attributes={}, is_dimension_change={}",
             packet.dimension_name,
             packet.game_mode,
             packet.is_debug,
             packet.is_flat,
             keep_metadata,
-            keep_attributes
+            keep_attributes,
+            is_dimension_change
         );
+
+        // During initial login, the Java server sends a Respawn packet to finalize state.
+        // If the player is already spawned AND there's no dimension change, this is just
+        // a state sync packet - don't reset the spawn state or it will break the client.
+        // Ported fix: Check if this is the initial Respawn after StartGame
+        if !is_dimension_change && session.is_spawned() {
+            tracing::debug!("Skipping respawn processing - player already spawned in same dimension");
+
+            // Still update game mode if changed
+            let bedrock_game_mode = GameType::from_id(packet.game_mode as i32);
+            if session.game_mode() != packet.game_mode as u32 {
+                session.set_game_mode(packet.game_mode as u32);
+                let set_game_type = SetPlayerGameTypePacket::new(bedrock_game_mode.id());
+                session.send_packet(&set_game_type);
+            }
+
+            // Send player loaded acknowledgement
+            send_player_loaded(session);
+            return;
+        }
 
         // Reset player state if not keeping metadata
         if !keep_metadata {
@@ -59,6 +84,7 @@ impl PacketTranslator<ClientboundRespawnPacket> for JavaRespawnTranslator {
         }
 
         // Mark player as not spawned until we receive new position
+        // Only do this for actual respawns (death) or dimension changes
         session.set_spawned(false);
 
         // Close any open inventory
@@ -91,11 +117,8 @@ impl PacketTranslator<ClientboundRespawnPacket> for JavaRespawnTranslator {
         );
         session.send_packet(&stop_thunder);
 
-        // Check if this is a dimension change
-        let current_dimension = session.dimension().unwrap_or_default();
-        let is_dimension_change = current_dimension != packet.dimension_name;
-
         if is_dimension_change {
+            let current_dimension = session.dimension().unwrap_or_default();
             tracing::info!(
                 "Dimension change from '{}' to '{}'",
                 current_dimension,
@@ -180,8 +203,9 @@ fn send_change_dimension(session: &GeyserSession, bedrock_dimension: i32) {
 
     // Send dimension change acknowledgement
     // Required by Bedrock 1.19.50+ before chunks are sent
+    // Use geyser_id() (Bedrock runtime entity ID), not entity_id() (Java entity ID)
     let ack_packet = PlayerActionPacket::new(
-        session.player_entity().base().entity_id() as u64,
+        session.player_entity().geyser_id(),
         PlayerActionType::DimensionChangeSuccess,
     );
     session.send_packet(&ack_packet);

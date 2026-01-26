@@ -22,6 +22,7 @@ mod biome_definition_list;
 mod block_entity_data;
 mod block_event;
 mod boss_event;
+mod camera_aim_assist_presets;
 mod client_to_server_handshake;
 mod camera_instruction;
 mod camera_presets;
@@ -30,8 +31,11 @@ mod change_dimension;
 mod chunk_radius_updated;
 mod client_cheat_ability;
 mod clientbound_close_form;
+mod clientbound_control_scheme_set;
+mod clientbound_data_store;
 mod clientbound_debug_renderer;
 mod clientbound_map_item_data;
+mod command_output;
 mod command_request;
 mod container_close;
 mod container_open;
@@ -40,6 +44,7 @@ mod container_registry_cleanup;
 mod crafting_data;
 mod creative_content;
 mod death_info;
+mod debug_drawer;
 mod dimension_data;
 mod disconnect;
 mod emote;
@@ -48,6 +53,8 @@ mod entity_event;
 mod event;
 mod filter_text;
 mod game_rules_changed;
+mod graphics_parameter_override;
+mod interact;
 mod inventory_content;
 mod inventory_slot;
 mod inventory_transaction;
@@ -108,6 +115,7 @@ mod server_player_post_move_position;
 mod server_settings_request;
 mod server_settings_response;
 mod server_to_client_handshake;
+mod serverbound_data_store;
 mod serverbound_pack_setting_change;
 mod set_commands_enabled;
 mod set_default_game_type;
@@ -170,6 +178,11 @@ pub use biome_definition_list::BiomeDefinitionListPacket;
 pub use block_entity_data::BlockEntityDataPacket;
 pub use block_event::BlockEventPacket;
 pub use boss_event::{BossEventAction, BossEventPacket};
+pub use camera_aim_assist_presets::{
+    CameraAimAssistCategories, CameraAimAssistCategory, CameraAimAssistItemSettings,
+    CameraAimAssistOperation, CameraAimAssistPresetDefinition, CameraAimAssistPresetsPacket,
+    CameraAimAssistPriority,
+};
 pub use camera_instruction::{
     CameraAttachToEntityInstruction, CameraEase, CameraEaseData, CameraFadeColor,
     CameraFadeInstruction, CameraFadeTimeData, CameraFovInstruction, CameraInstructionPacket,
@@ -185,8 +198,11 @@ pub use client_cheat_ability::ClientCheatAbilityPacket;
 pub use client_to_server_handshake::ClientToServerHandshakePacket;
 pub use chunk_radius_updated::ChunkRadiusUpdatedPacket;
 pub use clientbound_close_form::ClientboundCloseFormPacket;
+pub use clientbound_control_scheme_set::ClientboundControlSchemeSetPacket;
+pub use clientbound_data_store::ClientboundDataStorePacket;
 pub use clientbound_debug_renderer::{ClientboundDebugRendererPacket, ClientboundDebugRendererType};
 pub use clientbound_map_item_data::{ClientboundMapItemDataPacket, MapDecoration, MapTrackedObject, MapTrackedObjectType, MapOrigin};
+pub use command_output::{CommandOutputMessage, CommandOutputPacket, CommandOutputType};
 pub use command_request::{CommandOriginData, CommandOriginType, CommandRequestPacket};
 pub use container_close::ContainerClosePacket;
 pub use container_open::{ContainerOpenPacket, ContainerType};
@@ -200,6 +216,7 @@ pub use creative_content::{
     CreativeContentPacket, CreativeItemCategory, CreativeItemData, CreativeItemGroup,
 };
 pub use death_info::DeathInfoPacket;
+pub use debug_drawer::{Color, DebugDrawerPacket, DebugShape, DebugShapeData, DebugShapeType};
 pub use dimension_data::{DimensionDataPacket, DimensionDefinition};
 pub use disconnect::{DisconnectFailReason, DisconnectPacket};
 pub use emote::{EmoteFlag, EmotePacket};
@@ -208,6 +225,8 @@ pub use entity_event::{EntityEventPacket, EntityEventType};
 pub use event::{EventData, EventDataType, EventPacket};
 pub use filter_text::FilterTextPacket;
 pub use game_rules_changed::{GameRuleData, GameRuleValue, GameRulesChangedPacket};
+pub use graphics_parameter_override::{GraphicsOverrideParameterType, GraphicsParameterOverridePacket};
+pub use interact::{InteractAction, InteractPacket};
 pub use inventory_content::{ContainerSlotType, FullContainerName, InventoryContentPacket, ItemData};
 pub use inventory_slot::InventorySlotPacket;
 pub use inventory_transaction::{
@@ -230,7 +249,7 @@ pub use level_event_generic::LevelEventGenericPacket;
 pub use level_sound_event::{LevelSoundEventPacket, sound_events};
 pub use level_sound_event1::LevelSoundEvent1Packet;
 pub use level_sound_event2::LevelSoundEvent2Packet;
-pub use login::LoginPacket;
+pub use login::{AuthPayload, AuthType, LoginPacket};
 pub use mob_armor_equipment::MobArmorEquipmentPacket;
 pub use mob_effect::{MobEffectEvent, MobEffectPacket, effects};
 pub use mob_equipment::MobEquipmentPacket;
@@ -287,6 +306,7 @@ pub use server_player_post_move_position::ServerPlayerPostMovePositionPacket;
 pub use server_settings_request::ServerSettingsRequestPacket;
 pub use server_settings_response::ServerSettingsResponsePacket;
 pub use server_to_client_handshake::ServerToClientHandshakePacket;
+pub use serverbound_data_store::ServerboundDataStorePacket;
 pub use serverbound_pack_setting_change::{PackSettingValue, ServerboundPackSettingChangePacket};
 pub use set_commands_enabled::SetCommandsEnabledPacket;
 pub use set_default_game_type::SetDefaultGameTypePacket;
@@ -474,6 +494,14 @@ pub enum BedrockPacketType {
 
     // Map packets
     ClientboundMapItemData = 67,
+
+    // Data store packets (v897+)
+    ClientboundDataStore = 330,
+    ServerboundDataStore = 332,
+
+    // v800+ packets
+    PlayerLocation = 321,
+    ClientboundControlSchemeSet = 327,
 
     // Unknown/Other
     Unknown = 0xFFFF,

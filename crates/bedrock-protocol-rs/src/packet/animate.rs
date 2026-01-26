@@ -7,7 +7,7 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/AnimatePacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/AnimatePacket.java
 
-use bytes::{Bytes, BytesMut};
+use bytes::{BufMut, Bytes, BytesMut};
 use std::any::Any;
 
 use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
@@ -120,9 +120,10 @@ impl SwingSource {
 /// Used to trigger entity animations like arm swings.
 ///
 /// ## Version History
-/// - v291: Base format (action, runtime_entity_id, [rowing_time if row action])
-/// - v859: Added data field after runtime_entity_id
-/// - v898: Added swing_source field (optional string, written if not None)
+/// - v291: Base format (action as VarInt, runtime_entity_id, [rowing_time if row action])
+/// - v859: Added data field after runtime_entity_id, rowing_time still conditional
+/// - v898: Major format change - action as byte (u8), removed rowing_time conditional,
+///         added optional swing_source field (written as string if not None)
 ///
 /// Ported from: org/cloudburstmc/protocol/bedrock/packet/AnimatePacket.java
 #[derive(Debug, Clone, Default)]
@@ -166,29 +167,35 @@ impl VersionedPacket for AnimatePacket {
     }
 
     fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
-        // Action as VarInt
-        buf.write_var_int(self.action.to_id());
-
-        // Runtime entity ID as unsigned VarLong
-        buf.write_unsigned_var_long(self.runtime_entity_id);
-
-        // v859+: data field added after runtime_entity_id
-        if version >= 859 {
-            buf.write_float_le(self.data);
-        }
-
-        // Conditional: rowing_time only for row actions
-        if self.action.requires_rowing_time() {
-            buf.write_float_le(self.rowing_time);
-        }
-
-        // v898+: swing_source field (optional - written as string if not None)
-        // Note: v897 in CloudburstMC maps to v898 serializer
+        // v898+: action as single byte, different format
         if version >= 898 {
+            // Action as byte (u8)
+            buf.put_u8(self.action.to_id() as u8);
+            // Runtime entity ID as unsigned VarLong
+            buf.write_unsigned_var_long(self.runtime_entity_id);
+            // Data field (always present in v859+)
+            buf.write_float_le(self.data);
+            // swing_source field (optional - written as string if not None)
             let has_swing_source = self.swing_source != SwingSource::None;
             buf.write_bool(has_swing_source);
             if has_swing_source {
                 buf.write_string(self.swing_source.name());
+            }
+            // Note: rowing_time is NOT written in v898+ (removed)
+        } else {
+            // v291-v859: action as VarInt
+            buf.write_var_int(self.action.to_id());
+            // Runtime entity ID as unsigned VarLong
+            buf.write_unsigned_var_long(self.runtime_entity_id);
+
+            // v859+: data field added after runtime_entity_id
+            if version >= 859 {
+                buf.write_float_le(self.data);
+            }
+
+            // Conditional: rowing_time only for row actions (v291-v859 only)
+            if self.action.requires_rowing_time() {
+                buf.write_float_le(self.rowing_time);
             }
         }
 
@@ -196,46 +203,63 @@ impl VersionedPacket for AnimatePacket {
     }
 
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
-        let action_id = buf.read_var_int()?;
-        let action = AnimateAction::from_id(action_id)
-            .ok_or(ProtocolError::InvalidEnumValue(action_id))?;
+        // v898+: action as single byte, different format
+        if version >= 898 {
+            // Action as byte (u8)
+            let action_id = buf.read_u8()? as i32;
+            let action = AnimateAction::from_id(action_id)
+                .ok_or(ProtocolError::InvalidEnumValue(action_id))?;
 
-        let runtime_entity_id = buf.read_unsigned_var_long()?;
+            let runtime_entity_id = buf.read_unsigned_var_long()?;
+            let data = buf.read_float_le()?;
 
-        // v859+: data field
-        let data = if version >= 859 {
-            buf.read_float_le()?
-        } else {
-            0.0
-        };
-
-        // Conditional: rowing_time only for row actions
-        let rowing_time = if action.requires_rowing_time() {
-            buf.read_float_le()?
-        } else {
-            0.0
-        };
-
-        // v898+: swing_source field (optional - read as string if present)
-        let swing_source = if version >= 898 {
+            // swing_source field (optional - read as string if present)
             let has_swing_source = buf.read_bool()?;
-            if has_swing_source {
+            let swing_source = if has_swing_source {
                 let name = buf.read_string()?;
                 SwingSource::from_name(&name).unwrap_or(SwingSource::None)
             } else {
                 SwingSource::None
-            }
-        } else {
-            SwingSource::None
-        };
+            };
 
-        Ok(Self {
-            action,
-            runtime_entity_id,
-            rowing_time,
-            data,
-            swing_source,
-        })
+            // Note: rowing_time is NOT read in v898+ (removed)
+            Ok(Self {
+                action,
+                runtime_entity_id,
+                rowing_time: 0.0,
+                data,
+                swing_source,
+            })
+        } else {
+            // v291-v859: action as VarInt
+            let action_id = buf.read_var_int()?;
+            let action = AnimateAction::from_id(action_id)
+                .ok_or(ProtocolError::InvalidEnumValue(action_id))?;
+
+            let runtime_entity_id = buf.read_unsigned_var_long()?;
+
+            // v859+: data field
+            let data = if version >= 859 {
+                buf.read_float_le()?
+            } else {
+                0.0
+            };
+
+            // Conditional: rowing_time only for row actions (v291-v859 only)
+            let rowing_time = if action.requires_rowing_time() {
+                buf.read_float_le()?
+            } else {
+                0.0
+            };
+
+            Ok(Self {
+                action,
+                runtime_entity_id,
+                rowing_time,
+                data,
+                swing_source: SwingSource::None,
+            })
+        }
     }
 }
 
@@ -375,5 +399,55 @@ mod tests {
 
         assert_eq!(decoded.action, AnimateAction::SwingArm);
         assert_eq!(decoded.swing_source, SwingSource::None);
+    }
+
+    #[test]
+    fn test_v898_uses_byte_for_action() {
+        // v898 uses a single byte for action, not VarInt
+        let original = AnimatePacket::swing_arm(1);
+        original.data; // data is 0.0
+
+        let mut buf_v898 = BytesMut::new();
+        original.serialize(&mut buf_v898, 898).unwrap();
+
+        let mut buf_v859 = BytesMut::new();
+        original.serialize(&mut buf_v859, 859).unwrap();
+
+        // v898 first byte should be the action directly (1 = SwingArm)
+        assert_eq!(buf_v898[0], 1);
+
+        // v859 uses VarInt for action (also 1, but format is different for larger values)
+        // For action=1, VarInt is also 1 byte, so check the structure:
+        // v898: action(1) + varlong(1) + float(4) + bool(1) = at least 7 bytes
+        // v859: varint(1) + varlong(1) + float(4) = at least 6 bytes (but may have rowing_time)
+        // The key difference is that v898 has the optional swing_source bool at the end
+        assert!(buf_v898.len() >= 7); // action + varlong + float + bool
+    }
+
+    #[test]
+    fn test_v898_no_rowing_time() {
+        // v898 does NOT write rowing_time even for row actions
+        let mut original = AnimatePacket::default();
+        original.action = AnimateAction::RowRight;
+        original.runtime_entity_id = 1;
+        original.rowing_time = 99.0; // This should be ignored in v898
+
+        let mut buf_v898 = BytesMut::new();
+        original.serialize(&mut buf_v898, 898).unwrap();
+
+        let mut buf_v859 = BytesMut::new();
+        original.serialize(&mut buf_v859, 859).unwrap();
+
+        // v859 writes rowing_time (4 bytes) for row actions
+        // v898 does NOT write rowing_time, but has swing_source bool (1 byte)
+        // v859: varint(action) + varlong + float(data) + float(rowing_time)
+        // v898: byte(action) + varlong + float(data) + bool(swing_source)
+        // So v898 should be smaller (1 byte action vs varint, no 4-byte rowing_time, just 1 byte bool)
+
+        // Roundtrip v898 - rowing_time should be 0 (not serialized/deserialized)
+        let mut read_buf = buf_v898.freeze();
+        let decoded = AnimatePacket::deserialize(&mut read_buf, 898).unwrap();
+        assert_eq!(decoded.action, AnimateAction::RowRight);
+        assert!((decoded.rowing_time - 0.0).abs() < f32::EPSILON); // NOT 99.0
     }
 }

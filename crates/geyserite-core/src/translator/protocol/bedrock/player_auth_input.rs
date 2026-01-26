@@ -147,7 +147,32 @@ impl PacketTranslator<ServerboundPlayerAuthInputPacket> for BedrockPlayerAuthInp
     fn translate(&self, session: &GeyserSession, packet: ServerboundPlayerAuthInputPacket) {
         // Check if player is spawned
         if !session.is_spawned() {
-            tracing::trace!("Ignoring auth input - player not spawned yet");
+            // Client is loading - send position echo to prevent timeout
+            // Bedrock client sends PlayerAuthInput every tick during loading expecting acknowledgment.
+            // If we silently ignore these, the client may timeout waiting for a response.
+            // Send a MovePlayerPacket echo with the player's current position to keep the client alive.
+            // Ported from investigation: client expects server to acknowledge input packets during loading.
+            use bedrock_protocol_rs::packet::{MovePlayerPacket, MoveMode, TeleportationCause};
+            use bedrock_protocol_rs::types::Vector3f;
+
+            let player = session.player_entity();
+            let pos = player.position();
+            let base = player.base();
+
+            let echo = MovePlayerPacket {
+                runtime_entity_id: player.geyser_id(),
+                position: Vector3f::new(pos.x, pos.y, pos.z),
+                rotation: Vector3f::new(base.pitch(), base.yaw(), base.yaw()),
+                mode: MoveMode::Normal,
+                on_ground: true,
+                riding_runtime_entity_id: 0,
+                teleportation_cause: TeleportationCause::Unknown,
+                entity_type: 0,
+                tick: packet.tick,
+            };
+            session.send_packet(&echo);
+
+            tracing::info!("Echoing position during loading - player not spawned yet (tick={})", packet.tick);
             return;
         }
 

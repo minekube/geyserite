@@ -46,9 +46,6 @@ impl PacketTranslator<ClientboundLoginPacket> for JavaLoginTranslator {
         };
         session.set_game_mode(game_mode);
 
-        // Set server render distance
-        session.set_server_render_distance(packet.view_distance);
-
         // Store dimension info
         session.set_dimension(packet.spawn_info.world_name.clone());
 
@@ -63,7 +60,18 @@ impl PacketTranslator<ClientboundLoginPacket> for JavaLoginTranslator {
             session.set_bedrock_dimension(new_bedrock_dimension);
 
             // Call connect() which will send StartGamePacket and other init packets
+            // IMPORTANT: connect() must be called BEFORE set_server_render_distance()
+            // because ChunkRadiusUpdated must come AFTER StartGame
             session.connect();
+
+            // Now it's safe to send queued packets that had to wait until after StartGame
+            // This sends packets like CraftingDataPacket that were queued during configuration
+            session.send_post_start_game_packets();
+
+            // Send initial entity metadata to client
+            // Ported from: JavaLoginTranslator.java line 112 - entity.updateBedrockMetadata()
+            // This sends SetEntityDataPacket with the player's flags and metadata
+            session.player_entity().update_bedrock_metadata(session);
         } else {
             // Player is already spawned - this is a server switch
             tracing::debug!("Server switch - player already spawned");
@@ -128,6 +136,10 @@ impl PacketTranslator<ClientboundLoginPacket> for JavaLoginTranslator {
 
         // Set reduced debug info
         session.set_reduced_debug_info(packet.reduced_debug_info);
+
+        // Set server render distance AFTER connect() has sent StartGame
+        // This sends ChunkRadiusUpdatedPacket which must come after StartGame
+        session.set_server_render_distance(packet.view_distance);
 
         // Send Java client settings now that we know the server render distance
         session.send_java_client_settings();

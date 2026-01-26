@@ -39,7 +39,7 @@ src/
 ├── packet.rs               # RawPacket, VarInt utilities
 ├── registry.rs             # MinecraftPacket trait, PacketRegistry
 ├── protocol_codec.rs       # ProtocolCodec with state-based registries
-├── minecraft_codec.rs      # MINECRAFT_CODEC for v774 (1.21.4)
+├── minecraft_codec.rs      # MINECRAFT_CODEC for v774 (1.21.11)
 ├── codec.rs                # Low-level framing, compression, encryption
 ├── state.rs                # ProtocolState enum
 ├── client.rs               # JavaClient for TCP connections
@@ -169,9 +169,13 @@ Where Data Length = 0 means uncompressed, > 0 means original size before compres
 ## Current Status
 
 ### Implemented
-- **Protocol version:** 774 (Minecraft 1.21.4)
+- **Protocol version:** 774 (Minecraft 1.21.11)
 - **Clientbound packets:** ~69 of ~140
 - **Core systems:** Registry, codec, framing, compression stubs
+
+### Testing Requirements
+- **Java server:** Must run Minecraft 1.21.11 (Paper/Spigot) to match protocol 774
+- The protocol version must match what Java Geyser supports - do NOT downgrade for compatibility with older servers
 
 ### TODO
 - [ ] Serverbound packets

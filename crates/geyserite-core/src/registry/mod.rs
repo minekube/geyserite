@@ -35,7 +35,7 @@ mod sound;
 pub mod r#type;
 mod types;
 
-pub use biome::BiomeIdentifiers;
+pub use biome::{BiomeIdentifiers, BiomeDefinitions};
 pub use block::{BlockRegistries, DEFAULT_BEDROCK_PROTOCOL};
 pub use populator::BlockRegistryPopulator;
 pub use effect::EffectRegistries;

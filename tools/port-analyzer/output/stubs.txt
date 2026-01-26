@@ -1,27 +1,30 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-19T21:20:13.498Z
+Generated: 2026-01-22T08:41:00.506Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     45
+Total stub functions:     47
   - Empty bodies:         0
-  - Default returns:      45
+  - Default returns:      47
   - panic!/todo!:         0
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:                0
-  🟡 Medium:              13
-  🟢 Low:                 32
+  🟡 Medium:              14
+  🟢 Low:                 33
 
 ================================================================================
-🟡 MEDIUM SEVERITY (13 stubs)
+🟡 MEDIUM SEVERITY (14 stubs)
 ================================================================================
+
+📁 crates/bedrock-protocol-rs/src/types/datastore.rs
+   L 104 fn action_type() → RETURNS 0
 
 📁 crates/geyserite-core/src/entity/vehicle/nautilus_vehicle_component.rs
    L  43 fn is_pushed_by_fluid() → RETURNS false
@@ -55,8 +58,11 @@ BY SEVERITY:
    L 181 fn is_bundle_item() → RETURNS false
 
 ================================================================================
-🟢 LOW SEVERITY (32 stubs)
+🟢 LOW SEVERITY (33 stubs)
 ================================================================================
+
+📁 crates/bedrock-protocol-rs/src/types/datastore.rs
+   L 127 fn action_type() → RETURNS 1
 
 📁 crates/geyserite-core/src/command/defaults/options.rs
    L  50 fn bedrock_only() → RETURNS true
@@ -120,7 +126,7 @@ BY SEVERITY:
    L 165 fn is_url_codec() → RETURNS true
 
 📁 crates/geyserite-core/src/session/session.rs
-   L6250 fn emotes_enabled() → RETURNS true
+   L6463 fn emotes_enabled() → RETURNS true
 
 📁 crates/geyserite-core/src/translator/inventory/base.rs
    L 141 fn prepare_inventory() → RETURNS true

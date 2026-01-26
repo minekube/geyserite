@@ -49,11 +49,30 @@ impl BitStorage {
     }
 
     /// Create bit storage with existing data
+    ///
+    /// Returns None if bits_per_entry is invalid (not in 1..=32 range).
+    /// This can happen when parsing corrupt chunk data.
+    pub fn try_with_data(bits_per_entry: u8, size: usize, data: Option<Vec<i64>>) -> Option<Self> {
+        if !(1..=32).contains(&bits_per_entry) {
+            tracing::warn!(
+                "Invalid bitsPerEntry {} (must be 1-32), returning None",
+                bits_per_entry
+            );
+            return None;
+        }
+        Some(Self::with_data_unchecked(bits_per_entry, size, data))
+    }
+
+    /// Create bit storage with existing data (panics if bits_per_entry invalid)
     pub fn with_data(bits_per_entry: u8, size: usize, data: Option<Vec<i64>>) -> Self {
-        assert!(
-            (1..=32).contains(&bits_per_entry),
-            "bitsPerEntry must be between 1 and 32"
-        );
+        if !(1..=32).contains(&bits_per_entry) {
+            panic!("bitsPerEntry must be between 1 and 32, got {}", bits_per_entry);
+        }
+        Self::with_data_unchecked(bits_per_entry, size, data)
+    }
+
+    /// Internal: Create bit storage without checking bits_per_entry
+    fn with_data_unchecked(bits_per_entry: u8, size: usize, data: Option<Vec<i64>>) -> Self {
 
         let max_value = (1i64 << bits_per_entry) - 1;
         let values_per_long = 64 / bits_per_entry as usize;

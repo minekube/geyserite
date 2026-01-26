@@ -4,8 +4,8 @@
 
 set -e
 
-PAPER_VERSION="1.21.4"
-PAPER_BUILD="88"  # Latest stable build
+PAPER_VERSION="1.21.11"
+PAPER_BUILD="69"  # Latest stable build for protocol 774
 PAPER_JAR="paper-${PAPER_VERSION}-${PAPER_BUILD}.jar"
 PAPER_URL="https://api.papermc.io/v2/projects/paper/versions/${PAPER_VERSION}/builds/${PAPER_BUILD}/downloads/${PAPER_JAR}"
 

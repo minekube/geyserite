@@ -143,7 +143,10 @@ impl VersionedPacket for ShowStoreOfferPacket {
     }
 }
 
-/// Write a UUID string as 16 bytes (little-endian)
+/// Write a UUID string as 16 bytes (little-endian longs)
+///
+/// Matches Java: helper.writeUuid() which writes mostSignificantBits first,
+/// then leastSignificantBits, both as little-endian longs.
 fn write_uuid_from_string(buf: &mut BytesMut, uuid_str: &str) -> Result<(), ProtocolError> {
     // Parse UUID string and write as little-endian bytes
     // UUID format: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
@@ -155,33 +158,40 @@ fn write_uuid_from_string(buf: &mut BytesMut, uuid_str: &str) -> Result<(), Prot
         return Ok(());
     }
 
-    // Parse as two u64 values
-    let high = u64::from_str_radix(&uuid_str[0..16], 16).unwrap_or(0);
-    let low = u64::from_str_radix(&uuid_str[16..32], 16).unwrap_or(0);
+    // Parse as two u64 values (most significant bits first in string)
+    let most_significant = u64::from_str_radix(&uuid_str[0..16], 16).unwrap_or(0);
+    let least_significant = u64::from_str_radix(&uuid_str[16..32], 16).unwrap_or(0);
 
-    // Write as little-endian (Bedrock protocol style)
-    buf.put_u64_le(low);
-    buf.put_u64_le(high);
+    // Write as little-endian (matches Java: writeLongLE(most), writeLongLE(least))
+    buf.put_u64_le(most_significant);
+    buf.put_u64_le(least_significant);
     Ok(())
 }
 
 /// Read 16 bytes as a UUID string
+///
+/// Matches Java: helper.readUuid() which reads mostSignificantBits first,
+/// then leastSignificantBits, both as little-endian longs.
+/// Returns as new UUID(most, least)
 fn read_uuid_to_string(buf: &mut Bytes) -> Result<String, ProtocolError> {
     if buf.remaining() < 16 {
         return Err(ProtocolError::BufferUnderflow);
     }
 
-    let low = buf.get_u64_le();
-    let high = buf.get_u64_le();
+    // Read in same order as Java: mostSignificantBits first, then leastSignificantBits
+    let most_significant = buf.get_u64_le();
+    let least_significant = buf.get_u64_le();
 
-    // Format as UUID string
+    // Format as UUID string (standard format: 8-4-4-4-12)
+    // most_significant contains: time_low (32) | time_mid (16) | version+time_hi (16)
+    // least_significant contains: variant+clock_seq (16) | node (48)
     Ok(format!(
         "{:08x}-{:04x}-{:04x}-{:04x}-{:012x}",
-        (high >> 32) as u32,
-        ((high >> 16) & 0xFFFF) as u16,
-        (high & 0xFFFF) as u16,
-        ((low >> 48) & 0xFFFF) as u16,
-        low & 0xFFFFFFFFFFFF
+        (most_significant >> 32) as u32,
+        ((most_significant >> 16) & 0xFFFF) as u16,
+        (most_significant & 0xFFFF) as u16,
+        ((least_significant >> 48) & 0xFFFF) as u16,
+        least_significant & 0xFFFFFFFFFFFF
     ))
 }
 

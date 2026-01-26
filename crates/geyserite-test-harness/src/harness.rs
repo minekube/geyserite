@@ -98,8 +98,8 @@ impl TestHarness {
         };
         let mut mock_java = MockJavaServer::start(java_config).await?;
 
-        // Load responses from capture (S→P packets)
-        mock_java.load_responses_from_capture(&self.reference);
+        // Load packet sequence from capture (S→P responses and P→S expected requests)
+        mock_java.load_from_capture(&self.reference);
 
         self.mock_java = Some(mock_java);
 

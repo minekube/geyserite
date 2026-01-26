@@ -63,12 +63,14 @@ impl Default for BedrockListener {
 
 /// Configuration for the remote Java server
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct RemoteServer {
     /// Address of the Java server
     pub address: String,
     /// Port of the Java server
     pub port: u16,
-    /// Authentication type
+    /// Authentication type (online, offline, or floodgate)
+    #[serde(rename = "auth-type")]
     pub auth_type: AuthType,
     /// Whether to forward the hostname that the Bedrock client used to connect to the Java server.
     /// Designed for forced hosts on proxies.

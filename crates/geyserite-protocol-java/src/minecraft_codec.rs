@@ -189,10 +189,10 @@ fn game_state_registry() -> MinecraftPacketRegistryBuilder {
         .register_clientbound::<ClientboundBlockEntityDataPacket>()
         // ID 7: BlockEvent
         .register_clientbound::<ClientboundBlockEventPacket>()
-        // ID 8: BossEvent
-        .register_clientbound::<ClientboundBossEventPacket>()
-        // ID 9: BlockUpdate
+        // ID 8: BlockUpdate
         .register_clientbound::<ClientboundBlockUpdatePacket>()
+        // ID 9: BossEvent
+        .register_clientbound::<ClientboundBossEventPacket>()
         // ID 10: ChangeDifficulty
         .register_clientbound::<ClientboundChangeDifficultyPacket>()
         // ID 11: ChunkBatchFinished

@@ -60,6 +60,7 @@ impl JavaConfigHandler {
 
         // Dispatch based on packet ID
         if Some(id) == registry.get_clientbound_id::<ClientboundFinishConfigurationPacket>() {
+            debug!("Handling FinishConfiguration packet");
             self.handle_finish_configuration(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundSelectKnownPacksPacket>() {
             self.handle_select_known_packs(&mut data);

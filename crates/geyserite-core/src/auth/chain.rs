@@ -126,6 +126,30 @@ pub fn parse_login_chain(connection_request: &str) -> Result<AuthChainData, Auth
     })
 }
 
+/// Parse authentication data from certificate chain and client JWT
+///
+/// This is the new API for v818+ LoginPacket which separates the chain from client JWT.
+/// For older versions, use [parse_login_chain] with the concatenated format.
+///
+/// # Arguments
+/// * `chain` - The certificate chain (list of JWT strings)
+/// * `client_data_jwt` - The client data JWT
+pub fn parse_auth_chain(chain: Vec<String>, client_data_jwt: String) -> Result<AuthChainData, AuthError> {
+    if chain.is_empty() {
+        return Err(AuthError::EmptyChain);
+    }
+
+    // Parse identity from chain
+    let (identity, xbox_authed) = parse_identity_chain(&chain)?;
+
+    Ok(AuthChainData {
+        identity,
+        xbox_authed,
+        chain,
+        client_data_jwt,
+    })
+}
+
 /// Split the connection request into chain JSON and client data JWT
 fn split_connection_request(data: &str) -> Result<(String, String), AuthError> {
     // The format is typically: 4-byte length + chain JSON + 4-byte length + client JWT

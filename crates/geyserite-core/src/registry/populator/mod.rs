@@ -17,6 +17,6 @@ pub use block::{BlockRegistryPopulator, Stage};
 pub use custom_block_registry_populator::CustomBlockRegistryPopulator;
 pub use custom_skull::CustomSkullRegistryPopulator;
 pub use data_component_registry_populator::DataComponentRegistryPopulator;
-pub use item::{populate_item_mappings, ItemMappingsBuilder};
+pub use item::{populate_item_mappings, get_bedrock_item_definitions, BedrockItemState, ItemMappingsBuilder};
 pub use packet_registry_populator::populate;
 pub use tag_registry_populator::TagRegistryPopulator;

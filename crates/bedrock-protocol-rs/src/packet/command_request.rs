@@ -3,10 +3,17 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/CommandRequestPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/CommandRequestPacket.java
 //!
+//! Serializers:
+//! - v291: org/cloudburstmc/protocol/bedrock/codec/v291/serializer/CommandRequestSerializer_v291.java
+//! - v567: org/cloudburstmc/protocol/bedrock/codec/v567/serializer/CommandRequestSerializer_v567.java
+//! - v898: org/cloudburstmc/protocol/bedrock/codec/v898/serializer/CommandRequestSerializer_v898.java
+//!
 //! Packet ID: 77
 //! Added in v291
 //!
-//! Sent by the client to execute a command. The version field was added in v567.
+//! Sent by the client to execute a command.
+//! - v567: Added version field as VarInt
+//! - v898: Changed version field to a string (hardcoded "latest")
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use uuid::Uuid;
@@ -114,7 +121,7 @@ impl CommandOriginData {
         }
     }
 
-    fn serialize(&self, buf: &mut BytesMut) {
+    pub fn serialize(&self, buf: &mut BytesMut) {
         buf.write_unsigned_var_int(self.origin as u32);
         // Write UUID as two LE longs
         let bytes = self.uuid.as_bytes();
@@ -128,7 +135,7 @@ impl CommandOriginData {
         }
     }
 
-    fn deserialize(buf: &mut Bytes) -> Result<Self, ProtocolError> {
+    pub fn deserialize(buf: &mut Bytes) -> Result<Self, ProtocolError> {
         let origin = CommandOriginType::from_id(buf.read_unsigned_var_int()?);
 
         // Read UUID as two LE longs
@@ -202,8 +209,12 @@ impl VersionedPacket for CommandRequestPacket {
         self.command_origin_data.serialize(buf);
         buf.put_u8(if self.internal { 1 } else { 0 });
 
-        // Version field added in v567
-        if version >= 567 {
+        // Version field added in v567, changed to string in v898
+        if version >= 898 {
+            // v898+: Write "latest" string (hardcoded per Java impl)
+            buf.write_string("latest");
+        } else if version >= 567 {
+            // v567-v897: Write version as VarInt
             buf.write_var_int(self.version);
         }
 
@@ -219,8 +230,13 @@ impl VersionedPacket for CommandRequestPacket {
         }
         let internal = buf.get_u8() != 0;
 
-        // Version field added in v567
-        let cmd_version = if version >= 567 {
+        // Version field added in v567, changed to string in v898
+        let cmd_version = if version >= 898 {
+            // v898+: Read and discard string, hardcode version to 48 (per Java impl)
+            let _version_string = buf.read_string()?;
+            48
+        } else if version >= 567 {
+            // v567-v897: Read version as VarInt
             buf.read_var_int()?
         } else {
             0
@@ -301,5 +317,30 @@ mod tests {
 
         assert_eq!(decoded.command_origin_data.origin, CommandOriginType::DevConsole);
         assert_eq!(decoded.command_origin_data.player_id, 12345);
+    }
+
+    #[test]
+    fn test_command_request_v898() {
+        let uuid = Uuid::new_v4();
+        let original = CommandRequestPacket {
+            command: "/tp @s 0 64 0".to_string(),
+            command_origin_data: CommandOriginData::player(uuid, "request-456"),
+            internal: false,
+            version: 99, // This value should be ignored in v898+
+        };
+
+        let mut buf = BytesMut::new();
+        original.serialize(&mut buf, 898).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = CommandRequestPacket::deserialize(&mut read_buf, 898).unwrap();
+
+        assert_eq!(decoded.command, "/tp @s 0 64 0");
+        assert_eq!(decoded.command_origin_data.origin, CommandOriginType::Player);
+        assert_eq!(decoded.command_origin_data.uuid, uuid);
+        assert_eq!(decoded.command_origin_data.request_id, "request-456");
+        assert!(!decoded.internal);
+        // v898 hardcodes version to 48 regardless of input
+        assert_eq!(decoded.version, 48);
     }
 }

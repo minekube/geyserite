@@ -53,6 +53,9 @@ pub struct PacketCodec {
     pub compression_threshold: usize,
     /// Compression level (0-9, higher = better compression but slower)
     pub compression_level: u32,
+    /// Whether compression header prefix is used
+    /// Before NetworkSettings negotiation, packets are sent without prefix
+    pub prefixed: bool,
 }
 
 impl Default for PacketCodec {
@@ -61,6 +64,7 @@ impl Default for PacketCodec {
             compression: CompressionAlgorithm::Zlib,
             compression_threshold: 256,
             compression_level: 7,
+            prefixed: true,
         }
     }
 }
@@ -71,13 +75,23 @@ impl PacketCodec {
         Self::default()
     }
 
-    /// Create a codec with no compression (for login before compression is negotiated)
+    /// Create a codec with no compression and no prefix (for initial login handshake)
+    /// Before NetworkSettings is negotiated, packets are sent without compression header
     pub fn uncompressed() -> Self {
         Self {
             compression: CompressionAlgorithm::None,
             compression_threshold: 0,
             compression_level: 0,
+            prefixed: false, // No prefix before NetworkSettings negotiation
         }
+    }
+
+    /// Enable compression with prefix (call after NetworkSettings negotiation)
+    pub fn enable_compression(&mut self, algorithm: CompressionAlgorithm, threshold: usize, level: u32) {
+        self.compression = algorithm;
+        self.compression_threshold = threshold;
+        self.compression_level = level;
+        self.prefixed = true; // Enable prefix after negotiation
     }
 
     /// Encode a batch of packets into a single network frame
@@ -90,6 +104,11 @@ impl PacketCodec {
         for packet in packets {
             batch.write_unsigned_var_int(packet.len() as u32);
             batch.put_slice(packet);
+        }
+
+        // If not prefixed (initial handshake), return raw batch without header
+        if !self.prefixed {
+            return Ok(batch.freeze());
         }
 
         // Determine if we should compress
@@ -124,7 +143,7 @@ impl PacketCodec {
                 CompressionAlgorithm::None => unreachable!(),
             }
         } else {
-            // No compression
+            // No compression but prefixed mode - include header
             let mut result = BytesMut::with_capacity(1 + batch.len());
             result.put_u8(CompressionAlgorithm::None.header_byte());
             result.put_slice(&batch);
@@ -140,30 +159,35 @@ impl PacketCodec {
             return Ok(vec![]);
         }
 
-        // Read compression header
-        let compression_byte = data.get_u8();
-        let compression = CompressionAlgorithm::from_header_byte(compression_byte)
-            .ok_or_else(|| {
-                std::io::Error::new(
-                    std::io::ErrorKind::InvalidData,
-                    format!("Unknown compression type: 0x{compression_byte:02X}"),
-                )
-            })?;
+        // If not prefixed (initial handshake), data is raw without compression header
+        let batch_data = if !self.prefixed {
+            data
+        } else {
+            // Read compression header
+            let compression_byte = data.get_u8();
+            let compression = CompressionAlgorithm::from_header_byte(compression_byte)
+                .ok_or_else(|| {
+                    std::io::Error::new(
+                        std::io::ErrorKind::InvalidData,
+                        format!("Unknown compression type: 0x{compression_byte:02X}"),
+                    )
+                })?;
 
-        // Decompress if needed
-        let batch_data = match compression {
-            CompressionAlgorithm::None => data,
-            CompressionAlgorithm::Zlib => {
-                let mut decoder = DeflateDecoder::new(data.as_ref());
-                let mut decompressed = Vec::new();
-                decoder.read_to_end(&mut decompressed)?;
-                Bytes::from(decompressed)
-            }
-            CompressionAlgorithm::Snappy => {
-                let decompressed = snap::raw::Decoder::new()
-                    .decompress_vec(data.as_ref())
-                    .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-                Bytes::from(decompressed)
+            // Decompress if needed
+            match compression {
+                CompressionAlgorithm::None => data,
+                CompressionAlgorithm::Zlib => {
+                    let mut decoder = DeflateDecoder::new(data.as_ref());
+                    let mut decompressed = Vec::new();
+                    decoder.read_to_end(&mut decompressed)?;
+                    Bytes::from(decompressed)
+                }
+                CompressionAlgorithm::Snappy => {
+                    let decompressed = snap::raw::Decoder::new()
+                        .decompress_vec(data.as_ref())
+                        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+                    Bytes::from(decompressed)
+                }
             }
         };
 
@@ -222,6 +246,7 @@ mod tests {
             compression: CompressionAlgorithm::Zlib,
             compression_threshold: 0, // Always compress
             compression_level: 6,
+            prefixed: true,
         };
 
         // Create a larger packet to test compression
@@ -241,6 +266,7 @@ mod tests {
             compression: CompressionAlgorithm::Snappy,
             compression_threshold: 0, // Always compress
             compression_level: 0, // Not used for Snappy
+            prefixed: true,
         };
 
         // Create a larger packet to test compression
@@ -264,6 +290,7 @@ mod tests {
             compression: CompressionAlgorithm::Snappy,
             compression_threshold: 0,
             compression_level: 0,
+            prefixed: true,
         };
 
         let packets = vec![

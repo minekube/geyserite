@@ -182,6 +182,7 @@ fn convert_to_protocol_entry(entry: &crate::skin::manager::PlayerListEntry) -> P
         teacher: entry.is_teacher,
         host: false,
         sub_client: false,
+        color: 0,
         trusted_skin: entry.trusted_skin,
     }
 }

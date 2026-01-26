@@ -133,6 +133,9 @@ impl SessionPlayerEntity {
     /// Create a new session player entity
     ///
     /// The geyser_id is typically 1 for the session player
+    ///
+    /// Ported from: SessionPlayerEntity.initializeMetadata() in Java Geyser
+    /// Sets PUSH_TOWARDS_CLOSEST_SPACE flag in addition to base entity flags.
     pub fn new(geyser_id: u64) -> Self {
         let mut attributes = HashMap::new();
         // Initialize default attributes
@@ -141,8 +144,24 @@ impl SessionPlayerEntity {
         attributes.insert(AttributeType::Saturation, AttributeData::default_for(AttributeType::Saturation));
         attributes.insert(AttributeType::MovementSpeed, AttributeData::default_for(AttributeType::MovementSpeed));
 
+        let base = EntityBase::new(geyser_id);
+
+        // Session player is always valid from creation
+        // Ported from: SessionPlayerEntity constructor line 137: valid = true
+        base.set_valid(true);
+
+        // Set session player specific flags
+        // Ported from: SessionPlayerEntity.initializeMetadata() line 145
+        // This allows player to be slowly pushed towards the closest space when stuck
+        // inside a block instead of instantly moved out.
+        base.set_flag(crate::entity::EntityFlag::PushTowardsClosestSpace, true);
+
+        // Session player should hear their own sounds (don't set SILENT)
+        // Ported from: SessionPlayerEntity.setClientSideSilent() which does nothing
+        base.set_flag(crate::entity::EntityFlag::Silent, false);
+
         Self {
-            base: EntityBase::new(geyser_id),
+            base,
             attributes: RwLock::new(attributes),
             last_death_position: RwLock::new(None),
             experience_level: AtomicI32::new(0),
