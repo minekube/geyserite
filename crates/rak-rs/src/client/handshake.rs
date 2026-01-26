@@ -141,6 +141,17 @@ macro_rules! update_state {
         }
         return;
     }};
+    ($done: expr, $shared_state: expr, $state: expr, $send_q: expr) => {{
+        let mut state = $shared_state.lock().unwrap();
+        state.status = $state;
+        state.send_seq = $send_q.get_send_seq();
+        state.reliable_seq = $send_q.get_reliable_seq();
+        state.done = true;
+        if let Some(waker) = state.waker.take() {
+            waker.wake();
+        }
+        return;
+    }};
     ($shared_state: expr, $state: expr) => {{
         let mut state = $shared_state.lock().unwrap();
         state.status = $state;
@@ -182,10 +193,22 @@ impl std::fmt::Display for HandshakeStatus {
     }
 }
 
+/// The result of a successful handshake, including sequence numbers
+/// needed to continue the connection
+#[derive(Debug, Clone, Copy)]
+pub struct HandshakeResult {
+    pub status: HandshakeStatus,
+    pub send_seq: u32,
+    pub reliable_seq: u32,
+}
+
 pub(crate) struct HandshakeState {
     status: HandshakeStatus,
     done: bool,
     waker: Option<Waker>,
+    /// Final sequence numbers from the handshake
+    send_seq: u32,
+    reliable_seq: u32,
 }
 
 pub struct ClientHandshake {
@@ -205,6 +228,8 @@ impl ClientHandshake {
             done: false,
             status: HandshakeStatus::Created,
             waker: None,
+            send_seq: 0,
+            reliable_seq: 0,
         }));
 
         let shared_state = state.clone();
@@ -410,7 +435,8 @@ impl ClientHandshake {
                                                 update_state!(
                                                     true,
                                                     shared_state,
-                                                    HandshakeStatus::Completed
+                                                    HandshakeStatus::Completed,
+                                                    send_q
                                                 );
                                             }
                                         }
@@ -466,14 +492,18 @@ impl ClientHandshake {
 }
 
 impl Future for ClientHandshake {
-    type Output = HandshakeStatus;
+    type Output = HandshakeResult;
 
     fn poll(self: std::pin::Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
         // see if we can finish
         let mut state = self.status.lock().unwrap();
 
         if state.done {
-            return Poll::Ready(state.status);
+            return Poll::Ready(HandshakeResult {
+                status: state.status,
+                send_seq: state.send_seq,
+                reliable_seq: state.reliable_seq,
+            });
         } else {
             state.waker = Some(cx.waker().clone());
             return Poll::Pending;

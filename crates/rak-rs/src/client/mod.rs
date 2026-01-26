@@ -103,7 +103,7 @@ use crate::protocol::packet::offline::UnconnectedPong;
 
 pub const DEFAULT_MTU: u16 = 1400;
 
-use self::handshake::{ClientHandshake, HandshakeStatus};
+use self::handshake::{ClientHandshake, HandshakeResult, HandshakeStatus};
 
 /// This is the client implementation of RakNet.
 /// This struct includes a few designated methods for sending and receiving packets.
@@ -308,15 +308,6 @@ impl Client {
         }
 
         let socket = Arc::new(sock);
-        let send_queue = Arc::new(RwLock::new(SendQueue::new(
-            self.mtu,
-            12000,
-            5,
-            socket.clone(),
-            address,
-        )));
-
-        self.send_queue = Some(send_queue.clone());
         let (net_send, net_recv) = bounded::<Vec<u8>>(10);
 
         let closer = self.close_notifier.clone();
@@ -326,7 +317,7 @@ impl Client {
         self.update_state(ConnectionState::Unidentified).await;
         rakrs_debug!(true, "[CLIENT] Starting connection handshake");
         // before we even start the connection, we need to complete the handshake
-        let handshake = ClientHandshake::new(
+        let handshake_result = ClientHandshake::new(
             socket.clone(),
             self.id as i64,
             self.version,
@@ -336,14 +327,33 @@ impl Client {
         )
         .await;
 
-        if handshake != HandshakeStatus::Completed {
-            rakrs_debug!("Failed to complete handshake: {:?}", handshake);
+        if handshake_result.status != HandshakeStatus::Completed {
+            rakrs_debug!("Failed to complete handshake: {:?}", handshake_result.status);
             self.update_state(ConnectionState::Offline).await;
-            return Err(ClientError::HandshakeError(handshake));
+            return Err(ClientError::HandshakeError(handshake_result.status));
         }
         self.update_state(ConnectionState::Identified).await;
 
-        rakrs_debug!(true, "[CLIENT] Handshake completed!");
+        rakrs_debug!(
+            true,
+            "[CLIENT] Handshake completed! send_seq={}, reliable_seq={}",
+            handshake_result.send_seq,
+            handshake_result.reliable_seq
+        );
+
+        // Create the send queue with sequence numbers from the handshake
+        // This ensures we don't reuse sequence numbers that were used during handshake
+        let send_queue = Arc::new(RwLock::new(SendQueue::with_sequences(
+            self.mtu,
+            12000,
+            5,
+            socket.clone(),
+            address,
+            handshake_result.send_seq,
+            handshake_result.reliable_seq,
+        )));
+
+        self.send_queue = Some(send_queue.clone());
 
         let socket_task = task::spawn(async move {
             let mut buf: [u8; 2048] = [0; 2048];

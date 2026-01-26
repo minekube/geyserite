@@ -22,6 +22,11 @@ where
             sequence: T::default(),
         }
     }
+
+    /// Create a generator with a specific starting value
+    pub fn with_value(value: T) -> Self {
+        Self { sequence: value }
+    }
 }
 
 macro_rules! impl_gen {

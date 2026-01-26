@@ -112,6 +112,32 @@ impl SendQueue {
         }
     }
 
+    /// Create a new SendQueue with specific initial sequence numbers.
+    /// Used to continue from handshake sequence numbers.
+    pub fn with_sequences(
+        mtu_size: u16,
+        _timeout: u16,
+        _max_tries: u16,
+        socket: Arc<UdpSocket>,
+        address: SocketAddr,
+        initial_send_seq: u32,
+        initial_reliable_seq: u32,
+    ) -> Self {
+        Self {
+            mtu_size,
+            _timeout,
+            _max_tries,
+            send_seq: SafeGenerator::with_value(initial_send_seq),
+            reliable_seq: SafeGenerator::with_value(initial_reliable_seq),
+            ack: RecoveryQueue::new(),
+            fragment_queue: FragmentQueue::new(),
+            order_channels: HashMap::new(),
+            ready: Vec::new(),
+            socket,
+            address,
+        }
+    }
+
     /// Send a packet based on its reliability.
     /// Note, reliability will be set to `Reliability::ReliableOrd` if
     /// the buffer is larger than max MTU.
@@ -311,6 +337,16 @@ impl SendQueue {
         } else {
             return Err(SendQueueError::ParseError);
         }
+    }
+
+    /// Get the current send sequence number
+    pub fn get_send_seq(&self) -> u32 {
+        self.send_seq.get()
+    }
+
+    /// Get the current reliable sequence number
+    pub fn get_reliable_seq(&self) -> u32 {
+        self.reliable_seq.get()
     }
 
     pub async fn update(&mut self) {
