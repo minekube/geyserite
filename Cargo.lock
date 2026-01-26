@@ -1504,6 +1504,7 @@ dependencies = [
  "rak-rs",
  "serde",
  "serde_json",
+ "snap",
  "thiserror 1.0.69",
  "tokio",
  "tracing",

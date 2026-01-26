@@ -183,9 +183,6 @@ impl SendQueue {
         if packet.len() > (self.mtu_size + RAKNET_HEADER_FRAME_OVERHEAD) as usize {
             // we need to split this packet!
             // pass the buffer to the fragment queue.
-            let mut pk = FramePacket::new();
-            pk.sequence = self.send_seq.next();
-            pk.reliability = reliability;
 
             rakrs_debug!("Write is now splitting, too large: {:?}", reliability);
 
@@ -213,16 +210,38 @@ impl SendQueue {
                 *ord_index = ord_index.wrapping_add(1);
                 *ord_seq = ord_seq.wrapping_add(1);
 
-                // Add this frame packet to the recovery queue.
-                if let Ok(p) = pk.write_to_bytes() {
-                    rakrs_debug!("Write is sending stream: {:?}", reliability);
+                // Send each fragment frame as a separate FramePacket
+                // Each frame fits within MTU, so we send them individually
+                let frames_to_send: Vec<Frame> = frames.clone();
 
-                    self.send_stream(p.as_slice()).await;
-                    self.ack.insert_id(pk.sequence, pk);
-                    return Ok(());
-                } else {
-                    return Err(SendQueueError::SendError);
+                rakrs_debug!(
+                    "Sending {} fragment frames for fragment id {}",
+                    frames_to_send.len(),
+                    frag_id
+                );
+
+                for frame in frames_to_send {
+                    let mut pk = FramePacket::new();
+                    pk.sequence = self.send_seq.next();
+                    pk.reliability = reliability;
+                    pk.frames.push(frame);
+
+                    if let Ok(p) = pk.write_to_bytes() {
+                        self.send_stream(p.as_slice()).await;
+
+                        // Track for ACK/retransmission if reliable
+                        if pk.reliability.is_reliable() {
+                            self.ack.insert_id(pk.sequence, pk);
+                        }
+                    } else {
+                        return Err(SendQueueError::SendError);
+                    }
                 }
+
+                // Clean up the fragment queue entry since we've sent all frames
+                self.fragment_queue.remove(&frag_id);
+
+                return Ok(());
             } else {
                 // we couldn't send this frame!
                 return Err(SendQueueError::FragmentError(fragmented.unwrap_err()));

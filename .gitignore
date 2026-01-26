@@ -55,3 +55,5 @@ upstream/PrismarineJS/
 # Java agent tool (separate project)
 tools/java-packet-agent/node_modules/
 tools/packet-diff/node_modules/
+upstream/java-instrumentation/.gradle/
+upstream/java-instrumentation/build/
