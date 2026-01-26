@@ -27,9 +27,9 @@ public class BedrockPacketInterceptor {
             // Get session ID from BedrockServerSession
             String sessionId = getSessionId(bedrockSession);
 
-            // Get packet info
+            // Get packet info from codec
             String packetName = packet.getClass().getSimpleName();
-            int packetId = getPacketId(packet);
+            int packetId = getPacketId(bedrockSession, packet);
 
             // Try to serialize packet to bytes
             byte[] rawBytes = serializePacket(bedrockSession, packet);
@@ -79,20 +79,41 @@ public class BedrockPacketInterceptor {
         return "bedrock_session_unknown";
     }
 
-    private static int getPacketId(Object packet) {
+    /**
+     * Get packet ID from the BedrockCodec via BedrockServerSession.
+     * Uses codec.getPacketDefinition(packetClass).getId() - the same method
+     * the codec itself uses for serialization.
+     */
+    @SuppressWarnings("unchecked")
+    private static int getPacketId(Object bedrockSession, Object packet) {
         try {
-            // CloudburstMC Protocol packets have getPacketId()
-            Method method = packet.getClass().getMethod("getPacketId");
-            return (int) method.invoke(packet);
-        } catch (Exception e) {
-            try {
-                // Try PACKET_ID field
-                var field = packet.getClass().getField("PACKET_ID");
-                return (int) field.get(null);
-            } catch (Exception e2) {
-                return packet.getClass().getSimpleName().hashCode() & 0xFFFF;
+            // Get codec from session: bedrockSession.getCodec()
+            Object codec = callMethod(bedrockSession, "getCodec");
+            if (codec != null) {
+                // Get packet definition: codec.getPacketDefinition(packet.getClass())
+                Class<?> packetClass = packet.getClass();
+                Method getPacketDefinition = null;
+                for (Method m : codec.getClass().getMethods()) {
+                    if (m.getName().equals("getPacketDefinition") && m.getParameterCount() == 1
+                            && m.getParameterTypes()[0] == Class.class) {
+                        getPacketDefinition = m;
+                        break;
+                    }
+                }
+                if (getPacketDefinition != null) {
+                    Object definition = getPacketDefinition.invoke(codec, packetClass);
+                    if (definition != null) {
+                        // Get ID from definition: definition.getId()
+                        Method getId = definition.getClass().getMethod("getId");
+                        return (int) getId.invoke(definition);
+                    }
+                }
             }
+        } catch (Exception e) {
+            // Fall through to fallback
         }
+        // Fallback: use class name hash (should rarely happen)
+        return packet.getClass().getSimpleName().hashCode() & 0xFFFF;
     }
 
     /**
