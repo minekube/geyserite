@@ -346,8 +346,8 @@ impl ClientHandshake {
                             for raw_pk in raw_packets {
                                 let mut pk = ByteReader::from(&raw_pk[..]);
 
-                                if let Ok(pk) = OnlinePacket::read(&mut pk) {
-                                    match pk {
+                                match OnlinePacket::read(&mut pk) {
+                                    Ok(pk) => match pk {
                                         OnlinePacket::ConnectedPing(pk) => {
                                             rakrs_debug!(
                                                 true,
@@ -414,12 +414,21 @@ impl ClientHandshake {
                                                 );
                                             }
                                         }
-                                        _ => {
+                                        other => {
                                             rakrs_debug!(
                                                 true,
-                                                "[CLIENT] Received unknown packet from server!"
+                                                "[CLIENT] Received unknown packet from server: {:?}",
+                                                other
                                             );
                                         }
+                                    },
+                                    Err(e) => {
+                                        rakrs_debug!(
+                                            true,
+                                            "[CLIENT] Failed to parse OnlinePacket: {:?}, raw bytes: {:?}",
+                                            e,
+                                            &raw_pk[..std::cmp::min(32, raw_pk.len())]
+                                        );
                                     }
                                 }
                             }

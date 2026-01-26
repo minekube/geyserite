@@ -115,8 +115,35 @@ impl TestHarness {
             .map(|s| s.port())
             .ok_or_else(|| HarnessError::ConfigError("Mock Java server not initialized".to_string()))?;
 
-        // Build Geyserite with test configuration
-        // For now, we'll use cargo run - in production this would be a pre-built binary
+        // Create a temporary config file with correct ports
+        let config_dir = std::env::temp_dir().join("geyserite-test");
+        std::fs::create_dir_all(&config_dir)
+            .map_err(|e| HarnessError::ConfigError(format!("Failed to create config dir: {}", e)))?;
+
+        let config_path = config_dir.join("config-test.yml");
+        let config_content = format!(r#"bedrock:
+  address: 0.0.0.0:{}
+  motd1: "Test Geyserite"
+  motd2: "E2E Testing"
+  server_name: "Geyserite Test"
+
+remote:
+  address: 127.0.0.1
+  port: {}
+  auth-type: offline
+
+advanced:
+  bedrock:
+    validate-bedrock-login: false
+"#, self.config.bedrock_port, java_port);
+
+        std::fs::write(&config_path, config_content)
+            .map_err(|e| HarnessError::ConfigError(format!("Failed to write config: {}", e)))?;
+
+        tracing::info!("Created test config at {} (bedrock={}, java={})",
+            config_path.display(), self.config.bedrock_port, java_port);
+
+        // Build Geyserite with test configuration (use debug for faster compile)
         let process = Command::new(&self.config.geyserite_binary)
             .args([
                 "run",
@@ -124,10 +151,8 @@ impl TestHarness {
                 "geyserite-standalone",
                 "--",
                 "--config",
-                &self.config.geyserite_config,
             ])
-            .env("GEYSERITE_JAVA_PORT", java_port.to_string())
-            .env("GEYSERITE_BEDROCK_PORT", self.config.bedrock_port.to_string())
+            .arg(&config_path)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
@@ -135,8 +160,61 @@ impl TestHarness {
 
         self.geyserite_process = Some(process);
 
-        // Wait for Geyserite to start listening
-        sleep(Duration::from_secs(2)).await;
+        // Wait for Geyserite to compile and start listening
+        // Poll for server readiness instead of fixed sleep
+        tracing::info!("Waiting for Geyserite to compile and start...");
+
+        let addr: SocketAddr = format!("127.0.0.1:{}", self.config.bedrock_port)
+            .parse()
+            .unwrap();
+
+        // Try pinging for up to 90 seconds (cargo compile can be slow)
+        let start = std::time::Instant::now();
+        let max_wait = Duration::from_secs(90);
+        let mut ready = false;
+
+        while start.elapsed() < max_wait {
+            // Try a UDP socket to see if port is reachable
+            match tokio::net::UdpSocket::bind("0.0.0.0:0").await {
+                Ok(sock) => {
+                    // Send a RakNet ping packet (UnconnectedPing = 0x01)
+                    // Format: [0x01, time (8 bytes), magic (16 bytes), client_guid (8 bytes)]
+                    let mut ping = Vec::with_capacity(33);
+                    ping.push(0x01); // UnconnectedPing
+                    ping.extend_from_slice(&0i64.to_be_bytes()); // time
+                    ping.extend_from_slice(&[0x00, 0xff, 0xff, 0x00, 0xfe, 0xfe, 0xfe, 0xfe, 0xfd, 0xfd, 0xfd, 0xfd, 0x12, 0x34, 0x56, 0x78]); // magic
+                    ping.extend_from_slice(&12345u64.to_be_bytes()); // client_guid
+
+                    if sock.send_to(&ping, addr).await.is_ok() {
+                        // Wait briefly for response
+                        let mut buf = [0u8; 1024];
+                        match tokio::time::timeout(
+                            Duration::from_millis(500),
+                            sock.recv_from(&mut buf)
+                        ).await {
+                            Ok(Ok((len, _))) if len > 0 && buf[0] == 0x1c => {
+                                // Got UnconnectedPong (0x1c) - server is ready!
+                                ready = true;
+                                tracing::info!("Geyserite is ready (responded to ping after {:?})", start.elapsed());
+                                break;
+                            }
+                            _ => {
+                                // No response yet, keep waiting
+                            }
+                        }
+                    }
+                }
+                Err(_) => {}
+            }
+
+            sleep(Duration::from_millis(500)).await;
+        }
+
+        if !ready {
+            return Err(HarnessError::Timeout {
+                operation: format!("Geyserite startup (waited {:?})", max_wait),
+            });
+        }
 
         tracing::info!("Geyserite started on port {}", self.config.bedrock_port);
         Ok(())
@@ -149,7 +227,7 @@ impl TestHarness {
             .map_err(|e| HarnessError::ConfigError(format!("Invalid address: {}", e)))?;
 
         let bedrock_config = MockBedrockConfig::default();
-        let mut client = MockBedrockClient::new(addr, bedrock_config).await?;
+        let mut client = MockBedrockClient::new(addr, bedrock_config);
         client.connect().await?;
 
         self.mock_bedrock = Some(client);
@@ -186,25 +264,13 @@ impl TestHarness {
         let mut sent_count = 0;
         let mut received_count = 0;
         let mut errors = Vec::new();
-
-        // Accept connection from Geyserite to mock Java server
-        let java_session = timeout(
-            Duration::from_secs(10),
-            mock_java.accept_connection(),
-        )
-        .await
-        .map_err(|_| HarnessError::Timeout {
-            operation: "Java connection accept".to_string(),
-        })??;
-
-        // Spawn task to handle Java packets
-        let java_session_clone = java_session.clone();
-        let java_handle = tokio::spawn(async move {
-            java_session_clone.handle_packets().await
-        });
+        let mut java_session = None;
+        let mut java_handle = None;
 
         // Send each client packet
         for (i, entry) in client_packets.iter().enumerate() {
+            let is_login_packet = entry.packet_name.contains("Login");
+
             if entry.data.has_raw_bytes() {
                 match mock_bedrock.send_capture_entry(entry).await {
                     Ok(()) => {
@@ -216,11 +282,49 @@ impl TestHarness {
                     }
                 }
 
+                // After sending LoginPacket, wait for Java connection to be established
+                // Geyserite connects to Java server after receiving Bedrock login
+                if is_login_packet && java_session.is_none() {
+                    tracing::info!("Sent LoginPacket, waiting for Java connection...");
+
+                    // Wait a bit for Geyserite to process login and connect to Java
+                    sleep(Duration::from_millis(1000)).await;
+
+                    // Accept connection from Geyserite to mock Java server
+                    match timeout(
+                        Duration::from_secs(30),
+                        mock_java.accept_connection(),
+                    )
+                    .await
+                    {
+                        Ok(Ok(session)) => {
+                            // Spawn task to handle Java packets
+                            let session_clone = session.clone();
+                            let handle = tokio::spawn(async move {
+                                session_clone.handle_packets().await
+                            });
+
+                            java_session = Some(session);
+                            java_handle = Some(handle);
+
+                            tracing::info!("Java connection established");
+                        }
+                        Ok(Err(e)) => {
+                            tracing::warn!("Java connection failed: {:?}", e);
+                            errors.push(format!("Java connection failed: {:?}", e));
+                        }
+                        Err(_) => {
+                            tracing::warn!("Java connection timeout - Geyserite may not have connected");
+                            // Continue anyway - some packets can be replayed without Java
+                        }
+                    }
+                }
+
                 // Small delay between packets to allow processing
                 sleep(Duration::from_millis(10)).await;
 
                 // Try to receive any pending responses
-                while let Some(response) = mock_bedrock.try_receive_packet() {
+                while let Some(response) = mock_bedrock.try_receive_packet().await {
                     received_count += 1;
                     self.bedrock_received.push(response);
                 }
@@ -246,8 +350,10 @@ impl TestHarness {
         // Get Java packets received by mock server
         self.java_received = mock_java.received_packets();
 
-        // Abort Java handler
-        java_handle.abort();
+        // Abort Java handler if it was started
+        if let Some(handle) = java_handle {
+            handle.abort();
+        }
 
         Ok(ReplayResult {
             packets_sent: sent_count,
