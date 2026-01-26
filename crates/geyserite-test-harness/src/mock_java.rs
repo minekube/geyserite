@@ -375,8 +375,31 @@ impl MockJavaSession {
             };
 
             if let Some(packet) = packet {
-                self.send_raw(&packet.data).await?;
-                tracing::debug!("Sent proactive packet: {} (id={})", packet.name, packet.packet_id);
+                // Check if compression is enabled
+                let threshold = self.compression_threshold.load(Ordering::Relaxed);
+
+                // Transform packet data for compression if needed
+                let data_to_send = if threshold >= 0 {
+                    reframe_for_compression(&packet.data)?
+                } else {
+                    packet.data.clone()
+                };
+
+                self.send_raw(&data_to_send).await?;
+                tracing::debug!("Sent proactive packet: {} (id={}) compression={}",
+                    packet.name, packet.packet_id, threshold >= 0);
+
+                // If this was LoginCompression packet, enable compression for subsequent packets
+                if packet.packet_id == LOGIN_COMPRESSION_PACKET_ID {
+                    if let Some(extracted_threshold) = extract_compression_threshold(&packet.data) {
+                        tracing::info!(
+                            "Enabling compression with threshold {} for mock Java server (proactive)",
+                            extracted_threshold
+                        );
+                        self.compression_threshold.store(extracted_threshold, Ordering::Relaxed);
+                    }
+                }
+
                 sent += 1;
             } else {
                 break;
