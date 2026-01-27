@@ -11,7 +11,7 @@
 
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, Ordering};
 
 use bytes::BytesMut;
 use geyserite_protocol_java::{JavaClient, JavaClientSender, JavaProtocolError, ProtocolState};
@@ -63,11 +63,14 @@ fn u8_to_state(val: u8) -> ProtocolState {
 /// and writes them to the TCP stream.
 ///
 /// This runs independently of the recv loop, avoiding lock contention.
+/// The compression_threshold is shared with the JavaClient so that when
+/// enable_compression() is called, this task sees the updated value.
 async fn run_send_task(
     mut rx: mpsc::UnboundedReceiver<RawPacket>,
     writer: Arc<Mutex<WriteHalf<TcpStream>>>,
     mut codec: PacketCodec,
     connected: Arc<AtomicBool>,
+    compression_threshold: Arc<AtomicI32>,
 ) {
     tracing::debug!("[SEND TASK] Started");
 
@@ -75,6 +78,13 @@ async fn run_send_task(
         if !connected.load(Ordering::Acquire) {
             tracing::debug!("[SEND TASK] Connection closed, stopping");
             break;
+        }
+
+        // Check if compression setting changed and update codec
+        let threshold = compression_threshold.load(Ordering::Acquire);
+        if threshold != codec.compression_threshold() {
+            tracing::info!("[SEND TASK] Compression threshold changed to {}", threshold);
+            codec.enable_compression(threshold);
         }
 
         // Encode the packet
@@ -176,11 +186,15 @@ impl DownstreamSession {
         let write_half = client.take_write_half();
         let send_codec = client.take_send_codec();
 
+        // Get the shared compression threshold for the send task
+        let compression_threshold = client.compression_threshold();
+
         // Spawn the send task if we have the components
         if let (Some(rx), Some(writer)) = (send_rx, write_half) {
             let connected_clone = connected.clone();
+            let threshold_clone = compression_threshold.clone();
             tokio::spawn(async move {
-                run_send_task(rx, writer, send_codec, connected_clone).await;
+                run_send_task(rx, writer, send_codec, connected_clone, threshold_clone).await;
             });
         }
 
@@ -221,11 +235,15 @@ impl DownstreamSession {
         let write_half = client.take_write_half();
         let send_codec = client.take_send_codec();
 
+        // Get the shared compression threshold for the send task
+        let compression_threshold = client.compression_threshold();
+
         // Spawn the send task if we have the components
         if let (Some(rx), Some(writer)) = (send_rx, write_half) {
             let connected_clone = connected.clone();
+            let threshold_clone = compression_threshold.clone();
             tokio::spawn(async move {
-                run_send_task(rx, writer, send_codec, connected_clone).await;
+                run_send_task(rx, writer, send_codec, connected_clone, threshold_clone).await;
             });
         }
 
