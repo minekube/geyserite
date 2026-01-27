@@ -57,6 +57,11 @@ impl PacketCodec {
         self.compression_threshold = threshold;
     }
 
+    /// Get the current compression threshold
+    pub fn compression_threshold(&self) -> i32 {
+        self.compression_threshold
+    }
+
     /// Check if compression is enabled
     pub fn is_compression_enabled(&self) -> bool {
         self.compression_threshold >= 0

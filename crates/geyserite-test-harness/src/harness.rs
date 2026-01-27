@@ -368,18 +368,31 @@ advanced:
 
                 // Check if this is the COMPLETED status (0x04) which triggers Java connection
                 let is_completed_status = if is_resource_pack_response {
-                    if let Some(data) = entry.data.as_raw_bytes() {
-                        // First byte after packet ID is the status
-                        data.first() == Some(&0x04)
+                    // Try raw bytes first, then payload bytes
+                    let data_bytes = entry.data.as_raw_bytes()
+                        .map(|b| b.to_vec())
+                        .or_else(|| entry.get_payload_bytes());
+
+                    if let Some(data) = data_bytes {
+                        let status = data.first().copied();
+                        eprintln!(
+                            "[HARNESS] ResourcePackClientResponse: status={:?}, data={:02x?}",
+                            status, &data[..data.len().min(10)]
+                        );
+                        status == Some(0x04)
                     } else {
+                        eprintln!("[HARNESS] ResourcePackClientResponse: no data available");
                         false
                     }
                 } else {
                     false
                 };
 
+                eprintln!("[HARNESS] is_completed_status={}, java_session.is_none()={}",
+                    is_completed_status, java_session.is_none());
+
                 if is_completed_status && java_session.is_none() {
-                    tracing::info!("Sent ResourcePackClientResponse COMPLETED, waiting for Java connection...");
+                    eprintln!("[HARNESS] Sent ResourcePackClientResponse COMPLETED, waiting for Java connection...");
 
                     // Wait a bit for Geyserite to process and connect to Java
                     sleep(Duration::from_millis(500)).await;
@@ -392,16 +405,20 @@ advanced:
                     .await
                     {
                         Ok(Ok(session)) => {
+                            eprintln!("[HARNESS] Java connection accepted from Geyserite");
+
                             // Spawn task to handle Java packets
                             let session_clone = session.clone();
                             let handle = tokio::spawn(async move {
-                                session_clone.handle_packets().await
+                                let result = session_clone.handle_packets().await;
+                                eprintln!("[HARNESS] Java handler finished: {:?}", result);
+                                result
                             });
 
                             java_session = Some(session);
                             java_handle = Some(handle);
 
-                            tracing::info!("Java connection established");
+                            eprintln!("[HARNESS] Java connection established, handler spawned");
                         }
                         Ok(Err(e)) => {
                             tracing::warn!("Java connection failed: {:?}", e);
@@ -441,22 +458,40 @@ advanced:
         // 1. Process ResourcePackClientResponse
         // 2. Connect to Java server and complete login/configuration
         // 3. Send packets to Bedrock client
-        // This can take 15+ seconds, so we use a generous timeout
-        eprintln!("[HARNESS] All C→P packets sent, collecting P→C responses for up to 60 seconds...");
+        // Wait for Java handler to finish or timeout, collecting packets throughout
+        eprintln!("[HARNESS] All C→P packets sent, waiting for Java handler and collecting responses...");
 
         let collection_start = std::time::Instant::now();
-        let collection_timeout = Duration::from_secs(60);
-        let mut idle_count = 0;
+        let collection_timeout = Duration::from_secs(180); // 3 minutes max
+        let mut java_handler_done = false;
 
         while collection_start.elapsed() < collection_timeout {
-            // Try to receive a packet with a 1 second timeout
-            match timeout(Duration::from_millis(1000), mock_bedrock.receive_packet()).await {
+            // Check if Java handler is done (non-blocking)
+            if let Some(ref mut handle) = java_handle {
+                if !java_handler_done {
+                    match tokio::time::timeout(Duration::from_millis(1), &mut *handle).await {
+                        Ok(result) => {
+                            eprintln!("[HARNESS] Java handler completed: {:?}", result);
+                            java_handler_done = true;
+                        }
+                        Err(_) => {
+                            // Still running, continue collecting
+                        }
+                    }
+                }
+            } else {
+                java_handler_done = true;
+            }
+
+            // Try to receive a packet with a short timeout
+            match timeout(Duration::from_millis(100), mock_bedrock.receive_packet()).await {
                 Ok(Ok(pkt)) => {
                     received_count += 1;
                     let pkt_name = pkt.packet_name.clone();
                     self.bedrock_received.push(pkt);
-                    idle_count = 0; // Reset idle counter on successful receive
-                    eprintln!("[HARNESS] Collected response {}: {}", received_count, pkt_name);
+                    if received_count % 100 == 0 || received_count <= 10 {
+                        eprintln!("[HARNESS] Collected response {}: {}", received_count, pkt_name);
+                    }
                 }
                 Ok(Err(e)) => {
                     // Connection error
@@ -464,16 +499,39 @@ advanced:
                     break;
                 }
                 Err(_) => {
-                    // Timeout - no packet available
-                    idle_count += 1;
-                    eprintln!("[HARNESS] Timeout #{}, waiting for more packets...", idle_count);
-                    // After 15 consecutive idle periods (15s), stop collecting
-                    // This gives Geyserite time to connect to Java server and process
-                    if idle_count >= 15 {
-                        eprintln!("[HARNESS] No more packets after {} idle periods, stopping collection", idle_count);
+                    // Timeout - no packet available right now
+                    // Only stop if Java handler is done AND we've had significant idle time
+                    if java_handler_done {
+                        // Extra wait after Java handler finishes to catch remaining packets
+                        let mut extra_idle = 0;
+                        loop {
+                            match timeout(Duration::from_millis(500), mock_bedrock.receive_packet()).await {
+                                Ok(Ok(pkt)) => {
+                                    received_count += 1;
+                                    self.bedrock_received.push(pkt);
+                                    extra_idle = 0; // Reset on receive
+                                }
+                                Ok(Err(_)) => break,
+                                Err(_) => {
+                                    extra_idle += 1;
+                                    if extra_idle >= 10 { // 5 seconds of idle after Java done
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        eprintln!("[HARNESS] Java handler done, collected remaining packets");
                         break;
                     }
                 }
+            }
+
+            // Log progress periodically
+            let elapsed = collection_start.elapsed().as_secs();
+            if elapsed > 0 && elapsed % 10 == 0 {
+                let queued = mock_java.pending_response_count();
+                eprintln!("[HARNESS] Progress: {} received, {} Java packets remaining, {:?} elapsed",
+                    received_count, queued, collection_start.elapsed());
             }
         }
 
@@ -482,9 +540,12 @@ advanced:
         // Get Java packets received by mock server
         self.java_received = mock_java.received_packets();
 
-        // Abort Java handler if it was started
+        // Handle Java handler if it's still running after timeout
         if let Some(handle) = java_handle {
-            handle.abort();
+            if !java_handler_done {
+                eprintln!("[HARNESS] Java handler timed out after {:?}, aborting...", collection_timeout);
+                handle.abort();
+            }
         }
 
         Ok(ReplayResult {
@@ -529,26 +590,28 @@ advanced:
         if let Some(ref mut process) = self.geyserite_process {
             let _ = process.kill();
 
-            // Try to read stdout/stderr for debugging
+            // Try to read stdout/stderr for debugging - get LAST 100 lines
             if let Some(stdout) = process.stdout.take() {
-                let output = std::io::BufRead::lines(std::io::BufReader::new(stdout))
+                let all_lines: Vec<_> = std::io::BufRead::lines(std::io::BufReader::new(stdout))
                     .filter_map(|l| l.ok())
-                    .take(100)
-                    .collect::<Vec<_>>();
+                    .collect();
+                let skip = all_lines.len().saturating_sub(100);
+                let output: Vec<_> = all_lines.into_iter().skip(skip).collect();
                 if !output.is_empty() {
-                    eprintln!("\n=== Geyserite stdout (last 100 lines) ===");
+                    eprintln!("\n=== Geyserite stdout (last {} lines of total) ===", output.len());
                     for line in &output {
                         eprintln!("{}", line);
                     }
                 }
             }
             if let Some(stderr) = process.stderr.take() {
-                let output = std::io::BufRead::lines(std::io::BufReader::new(stderr))
+                let all_lines: Vec<_> = std::io::BufRead::lines(std::io::BufReader::new(stderr))
                     .filter_map(|l| l.ok())
-                    .take(100)
-                    .collect::<Vec<_>>();
+                    .collect();
+                let skip = all_lines.len().saturating_sub(100);
+                let output: Vec<_> = all_lines.into_iter().skip(skip).collect();
                 if !output.is_empty() {
-                    eprintln!("\n=== Geyserite stderr (last 100 lines) ===");
+                    eprintln!("\n=== Geyserite stderr (last {} lines of total) ===", output.len());
                     for line in &output {
                         eprintln!("{}", line);
                     }

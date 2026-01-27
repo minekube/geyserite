@@ -294,6 +294,24 @@ impl DownstreamSession {
         }
     }
 
+    /// Take the recv components for direct ownership by the recv loop.
+    ///
+    /// This allows the recv loop to receive packets without needing
+    /// to lock the JavaClient, eliminating contention with state changes.
+    ///
+    /// Returns (read_half, recv_codec, read_buffer, connected_flag, compression_threshold).
+    pub async fn take_recv_components(&self) -> Option<(
+        tokio::io::ReadHalf<tokio::net::TcpStream>,
+        geyserite_protocol_java::PacketCodec,
+        bytes::BytesMut,
+        Arc<AtomicBool>,
+        Arc<std::sync::atomic::AtomicI32>,
+    )> {
+        let mut client = self.client.lock().await;
+        let (read_half, codec, buffer, compression_threshold) = client.take_recv_components()?;
+        Some((read_half, codec, buffer, self.connected.clone(), compression_threshold))
+    }
+
     /// Check if connected (sync version - no lock needed)
     pub fn is_closed_sync(&self) -> bool {
         !self.connected.load(Ordering::Acquire)

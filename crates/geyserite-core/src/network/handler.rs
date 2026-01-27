@@ -1080,11 +1080,13 @@ impl PacketHandler {
     /// - LOGIN: JavaLoginHandler - handles login compression, success, etc.
     /// - CONFIGURATION: JavaConfigHandler - handles registry data, known packs, etc.
     /// - GAME: JavaPacketHandler - handles gameplay packets
+    ///
+    /// Uses standalone recv to avoid lock contention with state changes.
     async fn handle_java_packets(session: Arc<GeyserSession>) -> Result<(), anyhow::Error> {
         use crate::network::java_handler::JavaPacketHandler;
         use crate::network::java_config_handler::JavaConfigHandler;
         use crate::network::java_login_handler::JavaLoginHandler;
-        use geyserite_protocol_java::ProtocolState;
+        use geyserite_protocol_java::{ProtocolState, recv_raw_standalone};
 
         // Create handlers for each protocol state
         let login_handler = JavaLoginHandler::new(session.clone());
@@ -1094,7 +1096,29 @@ impl PacketHandler {
         // Track if we should send StartGame to Bedrock client after config phase
         let mut config_complete = false;
 
-        // Initialize prev_state with actual current state to avoid false transition logs
+        // Take recv components for lock-free recv loop
+        // Clone the downstream session to avoid holding lock across await
+        let downstream_clone = {
+            let ds_guard = session.downstream().read();
+            ds_guard.as_ref().cloned()
+        };
+
+        let (mut read_half, mut recv_codec, mut read_buffer, connected, compression_threshold) = {
+            if let Some(downstream) = downstream_clone {
+                match downstream.take_recv_components().await {
+                    Some(components) => components,
+                    None => {
+                        eprintln!("[JAVA HANDLER] Failed to take recv components");
+                        return Err(anyhow::anyhow!("Failed to take recv components"));
+                    }
+                }
+            } else {
+                eprintln!("[JAVA HANDLER] No downstream session");
+                return Err(anyhow::anyhow!("No downstream session"));
+            }
+        };
+
+        // Initialize prev_state with actual current state
         let mut prev_state = {
             let ds_guard = session.downstream().read();
             ds_guard.as_ref()
@@ -1102,46 +1126,23 @@ impl PacketHandler {
                 .unwrap_or(ProtocolState::Handshake)
         };
 
-        eprintln!("[JAVA HANDLER] Started Java packet handler loop, initial state: {:?}", prev_state);
+        eprintln!("[JAVA HANDLER] Started Java packet handler loop (lock-free recv), initial state: {:?}", prev_state);
 
         // Process packets until the connection closes
         let mut packet_count = 0u32;
-        let mut loop_count = 0u32;
         loop {
-            loop_count += 1;
-
-            // Debug logging for loop iteration after packet 50
-            if packet_count >= 50 {
-                eprintln!("[JAVA RECV LOOP] Loop {} start, packet_count={}", loop_count, packet_count);
-            }
-
-            // Check if downstream exists and get it for receiving
-            let downstream_exists = session.downstream().read().is_some();
-            if packet_count >= 50 {
-                eprintln!("[JAVA RECV LOOP] Loop {}, downstream_exists={}", loop_count, downstream_exists);
-            }
-            if !downstream_exists {
-                eprintln!("[JAVA RECV LOOP] Downstream session cleared after {} packets at loop {}", packet_count, loop_count);
-                info!("[JAVA RECV LOOP] Downstream session cleared after {} packets", packet_count);
+            // Check if connected (lock-free)
+            if !connected.load(std::sync::atomic::Ordering::Acquire) {
+                eprintln!("[JAVA RECV LOOP] Connection closed after {} packets", packet_count);
                 break;
             }
 
-            // Get the downstream session state and client for receiving
-            let (state, client_arc) = {
-                let downstream_guard = session.downstream().read();
-                if let Some(downstream) = downstream_guard.as_ref() {
-                    // Check if connection is closed (sync check)
-                    if downstream.is_closed_sync() {
-                        info!("[JAVA RECV LOOP] Connection closed (sync check) after {} packets", packet_count);
-                        break;
-                    }
-                    // Get current state and client
-                    let state = downstream.state_sync();
-                    let client = downstream.client();
-                    (state, client)
-                } else {
-                    break;
-                }
+            // Get current state (lock-free)
+            let state = {
+                let ds_guard = session.downstream().read();
+                ds_guard.as_ref()
+                    .map(|ds| ds.state_sync())
+                    .unwrap_or(prev_state)
             };
 
             // Log state transitions
@@ -1150,61 +1151,31 @@ impl PacketHandler {
                 prev_state = state;
             }
 
-            // Receive packet outside the lock
-            let packet_result = {
-                if packet_count >= 50 {
-                    eprintln!("[JAVA RECV LOOP] Loop {}, acquiring client lock...", loop_count);
-                }
-                let mut client = client_arc.lock().await;
-                if packet_count >= 50 {
-                    eprintln!("[JAVA RECV LOOP] Loop {}, got lock, is_connected={}", loop_count, client.is_connected());
-                }
-                if !client.is_connected() {
-                    eprintln!("[JAVA RECV LOOP] Client disconnected (is_connected=false) after {} packets at loop {}", packet_count, loop_count);
-                    Err(geyserite_protocol_java::JavaProtocolError::ConnectionClosed)
-                } else {
-                    // Use timeout to allow periodic closed checks
-                    if packet_count >= 50 {
-                        eprintln!("[JAVA RECV LOOP] Loop {}, calling recv_raw()...", loop_count);
-                    }
-                    match tokio::time::timeout(
-                        std::time::Duration::from_millis(100),
-                        client.recv_raw()
-                    ).await {
-                        Ok(result) => {
-                            if packet_count >= 50 {
-                                eprintln!("[JAVA RECV LOOP] Loop {}, recv_raw returned: {:?}", loop_count, result.as_ref().map(|o| o.as_ref().map(|p| p.id)));
-                            }
-                            result
-                        }
-                        Err(_) => {
-                            if packet_count >= 50 {
-                                eprintln!("[JAVA RECV LOOP] Loop {}, recv_raw timeout (100ms)", loop_count);
-                            }
-                            Ok(None) // Timeout - continue loop
-                        }
-                    }
-                }
-            };
+            // Receive packet using standalone function (no lock needed!)
+            let packet_result = recv_raw_standalone(
+                &mut read_half,
+                &mut recv_codec,
+                &mut read_buffer,
+                &connected,
+                &compression_threshold,
+            ).await;
 
-            if packet_count >= 50 {
-                eprintln!("[JAVA RECV LOOP] Loop {}, packet_result: {:?}", loop_count, packet_result.as_ref().map(|o| o.as_ref().map(|p| p.id)));
-            }
             match packet_result {
                 Ok(Some(packet)) => {
                     packet_count += 1;
                     // Log Java packet reception
                     let java_name = java_packet_ids::packet_name(state, packet.id);
-                    info!(
-                        "[JAVA <- SERVER #{:04}] Packet ID={} (0x{:02X}) Name={} State={:?} DataLen={}",
-                        packet_count, packet.id, packet.id, java_name, state, packet.data.len()
-                    );
+                    if packet_count <= 100 || packet_count % 100 == 0 {
+                        info!(
+                            "[JAVA <- SERVER #{:04}] Packet ID={} (0x{:02X}) Name={} State={:?} DataLen={}",
+                            packet_count, packet.id, packet.id, java_name, state, packet.data.len()
+                        );
+                    }
 
                     // Dispatch based on protocol state
                     match state {
                         ProtocolState::Login => {
                             // Handle login packets
-                            eprintln!("[HANDLER] Dispatching to login_handler: packet_id={}", packet.id);
                             let login_complete = login_handler.handle_packet(packet.id, packet.data.clone()).await;
                             if login_complete {
                                 info!("[JAVA] Login phase complete, transitioning to CONFIGURATION state");
@@ -1212,15 +1183,11 @@ impl PacketHandler {
                         }
                         ProtocolState::Configuration => {
                             // Handle configuration packets
-                            eprintln!("[HANDLER] Dispatching to config_handler: packet_id={}", packet.id);
                             config_handler.handle_packet(packet.id, packet.data.clone());
 
                             // Note: We do NOT call session.connect() here!
                             // The connect() is called from JavaLoginTranslator when the
                             // Java Login (JoinGame) packet arrives in Game state.
-                            // Calling connect() here during Configuration phase would cause
-                            // a duplicate call when the Login packet arrives, triggering
-                            // unwanted ChangeDimension packets that break client initialization.
                             if !config_complete && session.is_logged_in() {
                                 config_complete = true;
                                 info!("[JAVA] Configuration complete, waiting for Login packet in Game state");
@@ -1228,29 +1195,21 @@ impl PacketHandler {
                         }
                         ProtocolState::Game => {
                             // Handle game packets
-                            eprintln!("[HANDLER] Dispatching to game_handler: packet_id={}", packet.id);
+                            if packet_count <= 100 || packet_count % 100 == 0 {
+                                eprintln!("[HANDLER] Dispatching to game_handler: packet_id={}", packet.id);
+                            }
                             game_handler.handle_packet(&packet);
-                            eprintln!("[HANDLER] game_handler returned for packet_id={}", packet.id);
                         }
                         _ => {
                             debug!("[JAVA] Received packet in unexpected state: {:?}", state);
                         }
                     }
 
-                    // Yield to allow spawned send tasks (like SelectKnownPacks response) to run
+                    // Yield to allow other tasks to run
                     tokio::task::yield_now().await;
-                    if packet_count >= 50 {
-                        eprintln!("[JAVA RECV LOOP] After yield, starting loop {} (processed {} packets)", loop_count + 1, packet_count);
-                    }
                 }
                 Ok(None) => {
-                    // No packet available or timeout, continue loop
-                    // Log every 10 loops after packet 50 to see what's happening
-                    if packet_count > 50 && loop_count % 10 == 0 {
-                        eprintln!("[JAVA RECV LOOP] Timeout/no-packet at loop {}, packet count: {}, state: {:?}", loop_count, packet_count, state);
-                    } else if loop_count % 100 == 0 {
-                        eprintln!("[JAVA RECV LOOP] Timeout/no-packet at loop {}, packet count: {}", loop_count, packet_count);
-                    }
+                    // No packet available, continue loop
                     continue;
                 }
                 Err(e) => {
@@ -1262,7 +1221,7 @@ impl PacketHandler {
 
         // Clean up
         session.clear_downstream();
-        info!("[JAVA] Java packet handler stopped");
+        info!("[JAVA] Java packet handler stopped after {} packets", packet_count);
 
         Ok(())
     }
