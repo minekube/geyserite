@@ -2,6 +2,10 @@
 //!
 //! Ported from: org/geysermc/geyser/session/UpstreamSession.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/UpstreamSession.java
+//!
+//! Uses a channel-based send path to avoid lock contention and ensure
+//! reliable packet delivery. Packets are queued to a channel and sent
+//! by a dedicated background task, similar to DownstreamSession.
 
 use std::collections::VecDeque;
 use std::net::SocketAddr;
@@ -10,7 +14,71 @@ use std::sync::Arc;
 
 use bedrock_protocol_rs::network::Connection;
 use bedrock_protocol_rs::packet::{DisconnectPacket, DisconnectFailReason, VersionedPacket};
-use tracing::error;
+use bytes::Bytes;
+use tokio::sync::mpsc;
+use tracing::{error, info};
+
+/// Sender handle for queueing Bedrock packets
+///
+/// This is cloneable and can be used from sync contexts to queue packets
+/// for sending by the background task.
+#[derive(Clone)]
+pub struct UpstreamSender {
+    send_tx: mpsc::UnboundedSender<Bytes>,
+}
+
+impl UpstreamSender {
+    /// Queue raw packet bytes for sending
+    ///
+    /// This is non-blocking - packets are queued and sent asynchronously
+    /// by the background send task.
+    pub fn send(&self, data: Bytes) -> Result<(), ()> {
+        self.send_tx.send(data).map_err(|_| ())
+    }
+}
+
+/// Background task that processes outgoing packets from the send channel
+/// and sends them via the Bedrock connection.
+///
+/// This runs independently of the recv loop, avoiding lock contention.
+async fn run_upstream_send_task(
+    mut rx: mpsc::UnboundedReceiver<Bytes>,
+    conn: Arc<Connection>,
+    closed: Arc<AtomicBool>,
+) {
+    tracing::info!("[UPSTREAM SEND] Task started");
+    let mut packet_count = 0u64;
+
+    while let Some(data) = rx.recv().await {
+        packet_count += 1;
+
+        if closed.load(Ordering::Acquire) {
+            tracing::info!("[UPSTREAM SEND] Connection marked closed, stopping after {} packets", packet_count);
+            break;
+        }
+
+        if conn.is_closed() {
+            tracing::info!("[UPSTREAM SEND] Connection is closed, stopping after {} packets", packet_count);
+            closed.store(true, Ordering::Release);
+            break;
+        }
+
+        // Send via the connection
+        let data_len = data.len();
+        if let Err(e) = conn.send_raw(data).await {
+            tracing::error!("[UPSTREAM SEND] Failed to send packet #{} ({} bytes): {:?}", packet_count, data_len, e);
+            closed.store(true, Ordering::Release);
+            break;
+        }
+
+        // Log progress periodically
+        if packet_count <= 5 || packet_count % 100 == 0 {
+            tracing::info!("[UPSTREAM SEND] Sent packet #{} ({} bytes)", packet_count, data_len);
+        }
+    }
+
+    tracing::info!("[UPSTREAM SEND] Task stopped after {} packets", packet_count);
+}
 
 /// Wrapper around the Bedrock server session (upstream = client → proxy direction)
 ///
@@ -28,6 +96,9 @@ pub struct UpstreamSession {
     /// No outer Mutex - Connection handles concurrency internally via separate send/recv paths
     connection: Arc<Connection>,
 
+    /// Sender handle for queueing packets (non-blocking, channel-based)
+    sender: UpstreamSender,
+
     /// The client's socket address (stored separately to avoid locking for reads)
     address: SocketAddr,
 
@@ -43,21 +114,56 @@ pub struct UpstreamSession {
 
     /// Whether the connection has been closed (atomic for sync access)
     /// This mirrors the Connection's closed state for sync access without locking
-    closed: AtomicBool,
+    closed: Arc<AtomicBool>,
 }
 
 impl UpstreamSession {
     /// Create a new UpstreamSession wrapping a connection
+    ///
+    /// Spawns a background task to process outgoing packets from the send channel.
     pub fn new(connection: Connection, protocol_version: i32) -> Self {
         let address = connection.address();
+        tracing::info!("[UPSTREAM SESSION] Creating new session for {} (protocol {})", address, protocol_version);
+        let conn = Arc::new(connection);
+        let closed = Arc::new(AtomicBool::new(false));
+
+        // Create the send channel
+        let (send_tx, send_rx) = mpsc::unbounded_channel();
+        let sender = UpstreamSender { send_tx };
+
+        // Spawn the background send task
+        let conn_clone = conn.clone();
+        let closed_clone = closed.clone();
+        tokio::spawn(async move {
+            run_upstream_send_task(send_rx, conn_clone, closed_clone).await;
+        });
+
         Self {
-            connection: Arc::new(connection),
+            connection: conn,
+            sender,
             address,
             initialized: false,
             post_start_game_packets: Some(VecDeque::new()),
             protocol_version,
-            closed: AtomicBool::new(false),
+            closed,
         }
+    }
+
+    /// Get a clone of the sender handle for queueing packets
+    ///
+    /// The sender can be used from sync contexts to queue packets
+    /// for sending by the background task.
+    pub fn sender(&self) -> UpstreamSender {
+        self.sender.clone()
+    }
+
+    /// Queue raw packet bytes for sending
+    ///
+    /// This is non-blocking - packets are queued and sent asynchronously
+    /// by the background send task, avoiding lock contention with recv.
+    pub fn queue_send(&self, data: Bytes) -> Result<(), ()> {
+        tracing::debug!("[UPSTREAM] Queueing {} bytes for send", data.len());
+        self.sender.send(data)
     }
 
     /// Send a typed packet to the Bedrock client
@@ -156,6 +262,11 @@ impl UpstreamSession {
     /// Based on UpstreamSession.isClosed() in Java
     pub fn is_closed(&self) -> bool {
         self.closed.load(Ordering::Acquire)
+    }
+
+    /// Get the closed flag Arc for sharing with background tasks
+    pub fn closed_flag(&self) -> Arc<AtomicBool> {
+        self.closed.clone()
     }
 
     /// Check if connection is closed (async version)

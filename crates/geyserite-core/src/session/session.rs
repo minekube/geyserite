@@ -5399,7 +5399,8 @@ impl GeyserSession {
     /// Send a packet to the Bedrock client
     ///
     /// This method uses the new packet types from bedrock-protocol-rs crate.
-    /// Spawns an async task to send the packet.
+    /// Packets are queued to a channel and sent asynchronously by a dedicated
+    /// background task, ensuring reliable delivery and proper ordering.
     pub fn send_packet<P: bedrock_protocol_rs::packet::VersionedPacket>(&self, packet: &P) {
         use bedrock_protocol_rs::types::VarIntWrite;
         use bytes::BytesMut;
@@ -5419,8 +5420,7 @@ impl GeyserSession {
 
         let data_len = buf.len();
         let packet_name = crate::network::handler::packet_ids::packet_name(packet_id);
-        // Log ALL P→C packets at INFO level temporarily for spawn debugging
-        tracing::info!(
+        tracing::debug!(
             "[P→C] ID={} (0x{:02X}) Name={} Size={}",
             packet_id, packet_id, packet_name, data_len
         );
@@ -5447,24 +5447,12 @@ impl GeyserSession {
                 }
             }
         }
-        let upstream = self.upstream.read();
-        let conn = upstream.connection();
-        let packet_id_for_log = packet_id;
 
-        // NOTE: No outer lock needed - Connection handles concurrency internally
-        // The recv path uses a separate channel that doesn't block the send path
-        tokio::spawn(async move {
-            tracing::info!("[SPAWN] Task for packet {} starting...", packet_id_for_log);
-            if conn.is_closed() {
-                tracing::warn!("[SPAWN] Connection closed, dropping packet {}", packet_id_for_log);
-                return;
-            }
-            tracing::info!("[SPAWN] Calling send_raw for packet {}", packet_id_for_log);
-            if let Err(e) = conn.send_raw(data).await {
-                tracing::error!("Failed to send packet: {}", e);
-            }
-            tracing::info!("[SPAWN] send_raw completed for packet {}", packet_id_for_log);
-        });
+        // Queue to channel instead of spawning - background task handles async send
+        let upstream = self.upstream.read();
+        if let Err(_) = upstream.queue_send(data) {
+            tracing::warn!("[P→C] Failed to queue packet {} - send channel closed", packet_id);
+        }
     }
 
     /// Send a packet immediately to the Bedrock client (alias for send_packet)
