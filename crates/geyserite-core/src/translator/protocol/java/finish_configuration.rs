@@ -57,7 +57,7 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
                         let mut client_guard = client.lock().await;
                         if client_guard.is_connected() {
                             // Send the ack and transition to Game state
-                            if let Err(e) = client_guard.send_raw(&raw).await {
+                            if let Err(e) = client_guard.send_raw(&raw) {
                                 tracing::error!("Failed to send FinishConfiguration ack: {}", e);
                             } else {
                                 // Transition to Game state on the client

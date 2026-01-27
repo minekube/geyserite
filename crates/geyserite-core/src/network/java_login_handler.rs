@@ -127,9 +127,10 @@ impl JavaLoginHandler {
     ///
     /// Returns true to indicate login is complete.
     async fn handle_login_finished(&self, data: &mut Bytes) -> bool {
+        eprintln!("[LOGIN] handle_login_finished called with {} bytes", data.len());
         match ClientboundLoginFinishedPacket::deserialize(data) {
             Ok(pkt) => {
-                info!("Login successful! Player: {} (UUID: {})", pkt.username, pkt.profile_id);
+                eprintln!("[LOGIN] Login successful! Player: {} (UUID: {})", pkt.username, pkt.profile_id);
 
                 // Store the Java profile info in session
                 // These will be used to identify the player on the Java server
@@ -164,7 +165,7 @@ impl JavaLoginHandler {
                 };
 
                 if let Some(ds) = downstream_clone {
-                    if let Err(e) = ds.send_packet(&raw).await {
+                    if let Err(e) = ds.send_packet(&raw) {
                         warn!("Failed to send LoginAcknowledged: {:?}", e);
                         return false;
                     }
@@ -189,8 +190,9 @@ impl JavaLoginHandler {
     async fn handle_login_compression(&self, data: &mut Bytes) {
         match ClientboundLoginCompressionPacket::deserialize(data) {
             Ok(pkt) => {
+                eprintln!("[LOGIN] Decoded LoginCompression: threshold={}", pkt.threshold);
                 if pkt.threshold >= 0 {
-                    info!("Enabling compression with threshold: {}", pkt.threshold);
+                    eprintln!("[LOGIN] Enabling compression with threshold: {}", pkt.threshold);
 
                     // Get client Arc outside lock to avoid holding lock across await
                     let client_arc = {
@@ -199,9 +201,16 @@ impl JavaLoginHandler {
                     };
 
                     if let Some(client) = client_arc {
+                        eprintln!("[LOGIN] Got client arc, acquiring lock...");
                         let mut client_lock = client.lock().await;
+                        eprintln!("[LOGIN] Got client lock, calling enable_compression");
                         client_lock.enable_compression(pkt.threshold);
+                        eprintln!("[LOGIN] Compression enabled!");
+                    } else {
+                        eprintln!("[LOGIN] ERROR: No client arc available!");
                     }
+                } else {
+                    eprintln!("[LOGIN] Threshold < 0, compression disabled");
                 }
             }
             Err(e) => warn!("Failed to decode LoginCompression packet: {}", e),

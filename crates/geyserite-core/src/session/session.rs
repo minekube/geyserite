@@ -31,6 +31,271 @@ use crate::util::statistics::StatisticCategory;
 /// Counter for generating unique Geyser session IDs
 static GEYSER_ID_COUNTER: AtomicU64 = AtomicU64::new(1);
 
+/// Reference to an entity - either the session player or a cached entity
+///
+/// This enum is returned by `GeyserSession::get_entity_by_java_id()` to handle
+/// the session player specially. The session player is not stored in the entity
+/// cache, so we need to check for it separately.
+///
+/// Ported from: EntityCache.getEntityByJavaId() special handling
+/// Reference: upstream/GeyserMC/Geyser/.../EntityCache.java lines 131-136
+pub enum EntityRef<'a> {
+    /// Reference to the session player entity (the local player)
+    SessionPlayer(&'a SessionPlayerEntity),
+    /// Reference to a cached entity (other players, mobs, etc.)
+    Cached(std::sync::Arc<dyn crate::entity::Entity>),
+}
+
+impl<'a> EntityRef<'a> {
+    /// Get the entity's Geyser runtime ID
+    pub fn geyser_id(&self) -> u64 {
+        match self {
+            EntityRef::SessionPlayer(p) => p.geyser_id(),
+            EntityRef::Cached(e) => e.geyser_id(),
+        }
+    }
+
+    /// Get the entity's Java entity ID
+    pub fn entity_id(&self) -> i32 {
+        match self {
+            EntityRef::SessionPlayer(p) => p.entity_id(),
+            EntityRef::Cached(e) => e.entity_id(),
+        }
+    }
+
+    /// Get the entity's base data
+    pub fn base(&self) -> &crate::entity::EntityBase {
+        match self {
+            EntityRef::SessionPlayer(p) => p.base(),
+            EntityRef::Cached(e) => e.base(),
+        }
+    }
+
+    /// Get the entity's position
+    pub fn position(&self) -> crate::entity::Vec3f {
+        match self {
+            EntityRef::SessionPlayer(p) => p.position(),
+            EntityRef::Cached(e) => e.position(),
+        }
+    }
+
+    /// Get the entity's yaw rotation
+    pub fn yaw(&self) -> f32 {
+        match self {
+            EntityRef::SessionPlayer(p) => p.base().yaw(),
+            EntityRef::Cached(e) => e.yaw(),
+        }
+    }
+
+    /// Get the entity's pitch rotation
+    pub fn pitch(&self) -> f32 {
+        match self {
+            EntityRef::SessionPlayer(p) => p.base().pitch(),
+            EntityRef::Cached(e) => e.pitch(),
+        }
+    }
+
+    /// Get the entity's head yaw rotation
+    pub fn head_yaw(&self) -> f32 {
+        match self {
+            EntityRef::SessionPlayer(p) => p.base().head_yaw(),
+            EntityRef::Cached(e) => e.head_yaw(),
+        }
+    }
+
+    /// Get the entity's motion/velocity
+    pub fn motion(&self) -> crate::entity::Vec3f {
+        match self {
+            EntityRef::SessionPlayer(p) => p.base().motion(),
+            EntityRef::Cached(e) => e.motion(),
+        }
+    }
+
+    /// Set the entity's motion/velocity
+    pub fn set_motion(&self, motion: crate::entity::Vec3f) {
+        match self {
+            EntityRef::SessionPlayer(p) => p.base().set_motion(motion),
+            EntityRef::Cached(e) => e.set_motion(motion),
+        }
+    }
+
+    /// Check if this is the session player
+    pub fn is_session_player(&self) -> bool {
+        matches!(self, EntityRef::SessionPlayer(_))
+    }
+
+    /// Get as session player if this is the session player
+    pub fn as_session_player(&self) -> Option<&'a SessionPlayerEntity> {
+        match self {
+            EntityRef::SessionPlayer(p) => Some(p),
+            EntityRef::Cached(_) => None,
+        }
+    }
+
+    /// Get as cached entity Arc if this is a cached entity
+    pub fn as_cached(&self) -> Option<&std::sync::Arc<dyn crate::entity::Entity>> {
+        match self {
+            EntityRef::SessionPlayer(_) => None,
+            EntityRef::Cached(e) => Some(e),
+        }
+    }
+
+    /// Get the Java entity type (if known)
+    pub fn java_entity_type(&self) -> Option<crate::entity::JavaEntityType> {
+        match self {
+            // Session player is always a player
+            EntityRef::SessionPlayer(_) => Some(crate::entity::JavaEntityType::Player),
+            EntityRef::Cached(e) => e.java_entity_type(),
+        }
+    }
+
+    /// Get the Bedrock entity type identifier
+    pub fn bedrock_entity_type(&self) -> &str {
+        match self {
+            EntityRef::SessionPlayer(_) => "minecraft:player",
+            EntityRef::Cached(e) => e.bedrock_entity_type(),
+        }
+    }
+
+    /// Check if on ground
+    pub fn is_on_ground(&self) -> bool {
+        match self {
+            EntityRef::SessionPlayer(p) => p.base().is_on_ground(),
+            EntityRef::Cached(e) => e.is_on_ground(),
+        }
+    }
+
+    /// Check if this is a living entity
+    pub fn is_living_entity(&self) -> bool {
+        match self {
+            EntityRef::SessionPlayer(_) => true, // Player is always a living entity
+            EntityRef::Cached(e) => e.is_living_entity(),
+        }
+    }
+
+    /// Set equipment slot on the entity
+    pub fn set_equipment_slot(&self, slot: crate::entity::EquipmentSlot, item: crate::inventory::GeyserItemStack) -> bool {
+        match self {
+            EntityRef::SessionPlayer(_) => {
+                // Session player equipment is handled through inventory system
+                tracing::trace!("set_equipment_slot called on session player - use inventory instead");
+                false
+            }
+            EntityRef::Cached(e) => e.set_equipment_slot(slot, item),
+        }
+    }
+
+    /// Update armor equipment (send to Bedrock client)
+    pub fn update_armor(&self, session: &GeyserSession) {
+        match self {
+            EntityRef::SessionPlayer(_) => {
+                // Session player armor is handled through inventory system
+            }
+            EntityRef::Cached(e) => e.update_armor(session),
+        }
+    }
+
+    /// Update main hand equipment (send to Bedrock client)
+    pub fn update_main_hand(&self, session: &GeyserSession) {
+        match self {
+            EntityRef::SessionPlayer(_) => {
+                // Session player equipment is handled through inventory system
+            }
+            EntityRef::Cached(e) => e.update_main_hand(session),
+        }
+    }
+
+    /// Update off hand equipment (send to Bedrock client)
+    pub fn update_off_hand(&self, session: &GeyserSession) {
+        match self {
+            EntityRef::SessionPlayer(_) => {
+                // Session player equipment is handled through inventory system
+            }
+            EntityRef::Cached(e) => e.update_off_hand(session),
+        }
+    }
+
+    /// Set max health on the entity
+    pub fn set_max_health(&self, max_health: f32) {
+        match self {
+            EntityRef::SessionPlayer(p) => p.set_max_health(max_health),
+            EntityRef::Cached(e) => e.set_max_health(max_health),
+        }
+    }
+
+    /// Get current health
+    pub fn health(&self) -> f32 {
+        match self {
+            EntityRef::SessionPlayer(p) => p.health(),
+            EntityRef::Cached(e) => e.health(),
+        }
+    }
+
+    /// Teleport entity to a new position
+    pub fn teleport(&self, session: &GeyserSession, position: vek::Vec3<f32>, yaw: f32, pitch: f32, on_ground: bool) {
+        match self {
+            EntityRef::SessionPlayer(p) => {
+                // Update session player position and rotation
+                p.base().set_position(crate::entity::Vec3f::new(position.x, position.y, position.z));
+                p.base().set_rotation(yaw, pitch, yaw);
+                p.base().set_on_ground(on_ground);
+                // Send move packet for session player is handled elsewhere
+            }
+            EntityRef::Cached(e) => e.teleport(session, position, yaw, pitch, on_ground),
+        }
+    }
+
+    /// Update rotation (for rotation-only updates)
+    pub fn update_rotation(&self, yaw: f32, pitch: f32, on_ground: bool) {
+        match self {
+            EntityRef::SessionPlayer(p) => {
+                p.base().set_rotation(yaw, pitch, yaw);
+                p.base().set_on_ground(on_ground);
+            }
+            EntityRef::Cached(e) => e.update_rotation(yaw, pitch, on_ground),
+        }
+    }
+
+    /// Update position and rotation
+    pub fn update_position_and_rotation(&self, dx: f64, dy: f64, dz: f64, yaw: f32, pitch: f32, on_ground: bool) -> crate::entity::Vec3f {
+        match self {
+            EntityRef::SessionPlayer(p) => {
+                let base = p.base();
+                let current = base.position();
+                let new_pos = crate::entity::Vec3f::new(
+                    current.x + dx as f32,
+                    current.y + dy as f32,
+                    current.z + dz as f32,
+                );
+                base.set_position(new_pos);
+                base.set_rotation(yaw, pitch, yaw);
+                base.set_on_ground(on_ground);
+                new_pos
+            }
+            EntityRef::Cached(e) => e.update_position_and_rotation(dx, dy, dz, yaw, pitch, on_ground),
+        }
+    }
+
+    /// Update position with deltas (for relative movement packets)
+    pub fn update_position(&self, dx: f64, dy: f64, dz: f64, on_ground: bool) -> crate::entity::Vec3f {
+        match self {
+            EntityRef::SessionPlayer(p) => {
+                let base = p.base();
+                let current = base.position();
+                let new_pos = crate::entity::Vec3f::new(
+                    current.x + dx as f32,
+                    current.y + dy as f32,
+                    current.z + dz as f32,
+                );
+                base.set_position(new_pos);
+                base.set_on_ground(on_ground);
+                new_pos
+            }
+            EntityRef::Cached(e) => e.update_position(dx, dy, dz, on_ground),
+        }
+    }
+}
+
 /// Reference to an inventory (either player or container)
 ///
 /// This enum is used to return references from get_inventory() since we need
@@ -939,7 +1204,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     ServerboundAcceptCodeOfConductPacket::INSTANCE.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundAcceptCodeOfConductPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send code of conduct acceptance: {}", e);
                     }
                 }
@@ -1435,7 +1700,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundPaddleBoatPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send paddle boat: {}", e);
                     }
                 }
@@ -1475,7 +1740,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundPlayerInputPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send player input: {}", e);
                     }
                 }
@@ -2016,7 +2281,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundContainerClickPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::warn!("Failed to send container left-click: {}", e);
                     }
                 }
@@ -2040,7 +2305,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundContainerClickPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::warn!("Failed to send container right-click: {}", e);
                     }
                 }
@@ -2064,7 +2329,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundContainerClickPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::warn!("Failed to send container drop-one: {}", e);
                     }
                 }
@@ -2088,7 +2353,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundContainerClickPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::warn!("Failed to send container drop-stack: {}", e);
                     }
                 }
@@ -2122,7 +2387,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundContainerClickPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::warn!("Failed to send container swap-to-hotbar: {}", e);
                     }
                 }
@@ -2148,7 +2413,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundSelectBundleItemPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::warn!("Failed to send bundle select: {}", e);
                     }
                 }
@@ -2245,7 +2510,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundContainerClickPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::warn!("Failed to send container shift-click: {}", e);
                     }
                 }
@@ -2287,7 +2552,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundSetBeaconPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send beacon payment: {}", e);
                     }
                 }
@@ -3002,7 +3267,7 @@ impl GeyserSession {
                     );
 
                     let raw = RawPacket::new(packet_id, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send client settings: {}", e);
                     } else {
                         tracing::debug!("Sent Java client settings (render distance: {})", view_distance);
@@ -3034,7 +3299,7 @@ impl GeyserSession {
                     packet.encode(&mut buf);
                     // Use configuration packet ID since this is sent during config phase
                     let raw = RawPacket::new(ServerboundCustomPayloadPacket::CONFIG_PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send brand packet: {}", e);
                     } else {
                         tracing::debug!("Sent brand packet to Java server");
@@ -3068,7 +3333,7 @@ impl GeyserSession {
                     packet.encode(&mut buf);
                     // Use play phase packet ID since this is during gameplay
                     let raw = RawPacket::new(ServerboundCustomPayloadPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send plugin message to channel '{}': {}", channel, e);
                     } else {
                         tracing::debug!("Sent plugin message to channel '{}' ({} bytes)", channel, data.len());
@@ -3088,6 +3353,44 @@ impl GeyserSession {
     /// Get access to the entity cache
     pub fn entity_cache(&self) -> &RwLock<EntityCache> {
         &self.entity_cache
+    }
+
+    /// Get entity by Java ID, including the session player
+    ///
+    /// This is the preferred method for translators to look up entities by Java ID,
+    /// as it correctly handles the session player which is not stored in the entity cache.
+    ///
+    /// Ported from: EntityCache.getEntityByJavaId() special handling
+    /// Reference: upstream/GeyserMC/Geyser/.../EntityCache.java lines 131-136
+    ///
+    /// ```java
+    /// public Entity getEntityByJavaId(int javaId) {
+    ///     if (javaId == session.getPlayerEntity().getEntityId()) {
+    ///         return session.getPlayerEntity();
+    ///     }
+    ///     return entities.get(entityIdTranslations.get(javaId));
+    /// }
+    /// ```
+    ///
+    /// Returns an `EntityRef` enum that can be either the session player or a cached entity.
+    pub fn get_entity_by_java_id(&self, java_id: i32) -> Option<EntityRef<'_>> {
+        // Check for session player first (matches Java Geyser behavior)
+        if java_id == self.player_entity.entity_id() {
+            return Some(EntityRef::SessionPlayer(&self.player_entity));
+        }
+
+        // Fall back to entity cache
+        self.entity_cache
+            .read()
+            .get_entity_by_java_id(java_id)
+            .map(EntityRef::Cached)
+    }
+
+    /// Check if an entity with the given Java ID is the session player
+    ///
+    /// This is a fast check that avoids borrowing.
+    pub fn is_session_player(&self, java_id: i32) -> bool {
+        java_id == self.player_entity.entity_id()
     }
 
     /// Get access to the entity effect cache
@@ -3601,7 +3904,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundPlayerCommandPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send leave bed: {}", e);
                     } else {
                         tracing::debug!("Sent leave bed packet");
@@ -4010,7 +4313,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundRecipeBookChangeSettingsPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send recipe book settings: {}", e);
                     } else {
                         tracing::debug!(
@@ -4104,7 +4407,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundCustomClickActionPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::warn!("Failed to send custom click action: {}", e);
                     } else {
                         tracing::debug!("Sent custom click action: {}", id);
@@ -4135,7 +4438,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundClientCommandPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send respawn request: {}", e);
                     }
                 }
@@ -4172,7 +4475,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundSwingPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send arm swing: {}", e);
                     }
                 }
@@ -4200,7 +4503,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundCookieResponsePacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send cookie response for '{}': {}", key, e);
                     }
                 }
@@ -4228,7 +4531,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundAcceptTeleportationPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send teleport confirmation: {}", e);
                     }
                 }
@@ -4263,7 +4566,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     accept_packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundAcceptTeleportationPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send AcceptTeleportation: {}", e);
                         return;
                     }
@@ -4274,7 +4577,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     pos_packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundMovePlayerPosRotPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send MovePlayerPosRot: {}", e);
                         return;
                     }
@@ -4308,7 +4611,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundChunkBatchReceivedPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send chunk batch received: {}", e);
                     }
                 }
@@ -4338,7 +4641,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundPlayerLoadedPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send player loaded: {}", e);
                     }
                 }
@@ -4368,7 +4671,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundPlayerCommandPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send player command: {}", e);
                     }
                 }
@@ -4424,7 +4727,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundPlayerAbilitiesPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send player abilities: {}", e);
                     }
                 }
@@ -4450,7 +4753,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundSwingPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send swing: {}", e);
                     }
                 }
@@ -4487,7 +4790,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundPlayerActionPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send player action: {}", e);
                     }
                 }
@@ -4533,7 +4836,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundInteractPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send entity interact: {}", e);
                     }
                 }
@@ -4570,7 +4873,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundUseItemPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send use item: {}", e);
                     }
                 }
@@ -4604,7 +4907,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundPlayerActionPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send release item: {}", e);
                     }
                 }
@@ -4652,7 +4955,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundUseItemOnPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send use item on: {}", e);
                     }
                 }
@@ -4680,7 +4983,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundPickItemFromBlockPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send pick item from block: {}", e);
                     }
                 }
@@ -4708,7 +5011,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundPickItemFromEntityPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send pick item from entity: {}", e);
                     }
                 }
@@ -4736,7 +5039,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundSetCarriedItemPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send set carried item: {}", e);
                     }
                 }
@@ -4764,7 +5067,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundContainerClosePacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send container close: {}", e);
                     }
                 }
@@ -4793,7 +5096,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundSelectTradePacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send select trade: {}", e);
                     }
                 }
@@ -4852,7 +5155,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundEditBookPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send edit book: {}", e);
                     }
                 }
@@ -4885,7 +5188,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundRenameItemPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send rename item: {}", e);
                     }
                 }
@@ -4913,7 +5216,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundContainerButtonClickPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send container button click: {}", e);
                     }
                 }
@@ -4941,7 +5244,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundChangeGameModePacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send change game mode: {}", e);
                     }
                 }
@@ -4969,7 +5272,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundMovePlayerPosRotPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send position rotation: {}", e);
                     }
                 }
@@ -4997,7 +5300,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundMovePlayerPosPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send position: {}", e);
                     }
                 }
@@ -5025,7 +5328,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundMovePlayerRotPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send rotation: {}", e);
                     }
                 }
@@ -5054,7 +5357,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundMoveVehiclePacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send vehicle move: {}", e);
                     }
                 }
@@ -5083,7 +5386,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundClientTickEndPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send client tick end: {}", e);
                     }
                 }
@@ -5903,7 +6206,7 @@ impl GeyserSession {
                         ServerboundResourcePackResponsePacket::PACKET_ID,
                         buf.freeze(),
                     );
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send resource pack response: {}", e);
                     } else {
                         tracing::debug!(
@@ -5949,7 +6252,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundSetCommandBlockPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send set command block: {}", e);
                     }
                 }
@@ -5977,7 +6280,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundSetCommandMinecartPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send set command minecart: {}", e);
                     }
                 }
@@ -6006,7 +6309,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundContainerSlotStateChangedPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send container slot state changed: {}", e);
                     }
                 }
@@ -6035,7 +6338,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundSignUpdatePacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send sign update: {}", e);
                     }
                 }
@@ -6077,7 +6380,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundSetJigsawBlockPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send set jigsaw block: {}", e);
                     }
                 }
@@ -6132,7 +6435,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundSetStructureBlockPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send set structure block: {}", e);
                     }
                 }
@@ -6176,7 +6479,7 @@ impl GeyserSession {
                     };
 
                     let raw = RawPacket::new(packet_id, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send keep alive response: {}", e);
                     } else {
                         tracing::trace!("Sent keep alive response to Java server: id={}, state={:?}, packet_id={}", id, current_state, packet_id);
@@ -6223,7 +6526,7 @@ impl GeyserSession {
                     };
 
                     let raw = RawPacket::new(packet_id, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send pong response: {}", e);
                     } else {
                         tracing::trace!("Sent pong response to Java server: id={}, state={:?}, packet_id={}", id, current_state, packet_id);
@@ -6257,7 +6560,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundCustomQueryAnswerPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send custom query answer: {}", e);
                     } else {
                         tracing::debug!("Sent custom query answer to Java server: message_id={}", message_id);
@@ -6279,9 +6582,11 @@ impl GeyserSession {
         &self,
         packs: Vec<crate::translator::protocol::java::select_known_packs::KnownPack>,
     ) {
+        tracing::info!("[SELECT KNOWN PACKS] Starting send with {} packs", packs.len());
         let downstream = self.downstream.read();
         if let Some(ref ds) = *downstream {
             let client = ds.client();
+            tracing::info!("[SELECT KNOWN PACKS] Got downstream, spawning send task");
             tokio::spawn(async move {
                 use geyserite_protocol_java::packets::serverbound::{
                     KnownPackEntry, ServerboundSelectKnownPacksPacket,
@@ -6289,7 +6594,9 @@ impl GeyserSession {
                 use geyserite_protocol_java::packet::RawPacket;
                 use bytes::BytesMut;
 
+                tracing::debug!("[SELECT KNOWN PACKS] Task started, acquiring client lock");
                 let mut client_guard = client.lock().await;
+                tracing::debug!("[SELECT KNOWN PACKS] Got client lock, connected={}", client_guard.is_connected());
                 if client_guard.is_connected() {
                     // Convert our KnownPack to the protocol KnownPackEntry
                     let entries: Vec<KnownPackEntry> = packs
@@ -6301,16 +6608,20 @@ impl GeyserSession {
                         })
                         .collect();
 
+                    let num_entries = entries.len();
                     let packet = ServerboundSelectKnownPacksPacket::new(entries);
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw =
                         RawPacket::new(ServerboundSelectKnownPacksPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    tracing::debug!("[SELECT KNOWN PACKS] Sending packet with {} entries", num_entries);
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send select known packs: {}", e);
                     } else {
-                        tracing::debug!("Sent select known packs to Java server");
+                        tracing::info!("[SELECT KNOWN PACKS] Successfully sent to Java server");
                     }
+                } else {
+                    tracing::warn!("[SELECT KNOWN PACKS] Client not connected, skipping send");
                 }
             });
         } else {
@@ -6918,7 +7229,7 @@ impl GeyserSession {
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundClientCommandPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw).await {
+                    if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send statistics request: {}", e);
                     }
                 }

@@ -1012,7 +1012,7 @@ impl PacketHandler {
         };
 
         if let Some(ds) = downstream_clone {
-            ds.send_packet(&handshake_raw).await
+            ds.send_packet(&handshake_raw)
                 .map_err(|e| anyhow::anyhow!("Failed to send handshake: {:?}", e))?;
             // Transition to Login state
             ds.set_state(ProtocolState::Login).await;
@@ -1051,7 +1051,7 @@ impl PacketHandler {
         };
 
         if let Some(ds) = downstream_clone {
-            ds.send_packet(&login_raw).await
+            ds.send_packet(&login_raw)
                 .map_err(|e| anyhow::anyhow!("Failed to send login hello: {:?}", e))?;
         }
 
@@ -1102,14 +1102,27 @@ impl PacketHandler {
                 .unwrap_or(ProtocolState::Handshake)
         };
 
-        debug!("[JAVA] Started Java packet handler loop, initial state: {:?}", prev_state);
+        eprintln!("[JAVA HANDLER] Started Java packet handler loop, initial state: {:?}", prev_state);
 
         // Process packets until the connection closes
+        let mut packet_count = 0u32;
+        let mut loop_count = 0u32;
         loop {
+            loop_count += 1;
+
+            // Debug logging for loop iteration after packet 50
+            if packet_count >= 50 {
+                eprintln!("[JAVA RECV LOOP] Loop {} start, packet_count={}", loop_count, packet_count);
+            }
+
             // Check if downstream exists and get it for receiving
             let downstream_exists = session.downstream().read().is_some();
+            if packet_count >= 50 {
+                eprintln!("[JAVA RECV LOOP] Loop {}, downstream_exists={}", loop_count, downstream_exists);
+            }
             if !downstream_exists {
-                debug!("[JAVA] Downstream session closed");
+                eprintln!("[JAVA RECV LOOP] Downstream session cleared after {} packets at loop {}", packet_count, loop_count);
+                info!("[JAVA RECV LOOP] Downstream session cleared after {} packets", packet_count);
                 break;
             }
 
@@ -1119,7 +1132,7 @@ impl PacketHandler {
                 if let Some(downstream) = downstream_guard.as_ref() {
                     // Check if connection is closed (sync check)
                     if downstream.is_closed_sync() {
-                        debug!("[JAVA] Java server connection closed");
+                        info!("[JAVA RECV LOOP] Connection closed (sync check) after {} packets", packet_count);
                         break;
                     }
                     // Get current state and client
@@ -1139,34 +1152,59 @@ impl PacketHandler {
 
             // Receive packet outside the lock
             let packet_result = {
+                if packet_count >= 50 {
+                    eprintln!("[JAVA RECV LOOP] Loop {}, acquiring client lock...", loop_count);
+                }
                 let mut client = client_arc.lock().await;
+                if packet_count >= 50 {
+                    eprintln!("[JAVA RECV LOOP] Loop {}, got lock, is_connected={}", loop_count, client.is_connected());
+                }
                 if !client.is_connected() {
+                    eprintln!("[JAVA RECV LOOP] Client disconnected (is_connected=false) after {} packets at loop {}", packet_count, loop_count);
                     Err(geyserite_protocol_java::JavaProtocolError::ConnectionClosed)
                 } else {
                     // Use timeout to allow periodic closed checks
+                    if packet_count >= 50 {
+                        eprintln!("[JAVA RECV LOOP] Loop {}, calling recv_raw()...", loop_count);
+                    }
                     match tokio::time::timeout(
                         std::time::Duration::from_millis(100),
                         client.recv_raw()
                     ).await {
-                        Ok(result) => result,
-                        Err(_) => Ok(None), // Timeout
+                        Ok(result) => {
+                            if packet_count >= 50 {
+                                eprintln!("[JAVA RECV LOOP] Loop {}, recv_raw returned: {:?}", loop_count, result.as_ref().map(|o| o.as_ref().map(|p| p.id)));
+                            }
+                            result
+                        }
+                        Err(_) => {
+                            if packet_count >= 50 {
+                                eprintln!("[JAVA RECV LOOP] Loop {}, recv_raw timeout (100ms)", loop_count);
+                            }
+                            Ok(None) // Timeout - continue loop
+                        }
                     }
                 }
             };
 
+            if packet_count >= 50 {
+                eprintln!("[JAVA RECV LOOP] Loop {}, packet_result: {:?}", loop_count, packet_result.as_ref().map(|o| o.as_ref().map(|p| p.id)));
+            }
             match packet_result {
                 Ok(Some(packet)) => {
+                    packet_count += 1;
                     // Log Java packet reception
                     let java_name = java_packet_ids::packet_name(state, packet.id);
-                    debug!(
-                        "[JAVA <- SERVER] Packet ID={} (0x{:02X}) Name={} State={:?} DataLen={}",
-                        packet.id, packet.id, java_name, state, packet.data.len()
+                    info!(
+                        "[JAVA <- SERVER #{:04}] Packet ID={} (0x{:02X}) Name={} State={:?} DataLen={}",
+                        packet_count, packet.id, packet.id, java_name, state, packet.data.len()
                     );
 
                     // Dispatch based on protocol state
                     match state {
                         ProtocolState::Login => {
                             // Handle login packets
+                            eprintln!("[HANDLER] Dispatching to login_handler: packet_id={}", packet.id);
                             let login_complete = login_handler.handle_packet(packet.id, packet.data.clone()).await;
                             if login_complete {
                                 info!("[JAVA] Login phase complete, transitioning to CONFIGURATION state");
@@ -1174,6 +1212,7 @@ impl PacketHandler {
                         }
                         ProtocolState::Configuration => {
                             // Handle configuration packets
+                            eprintln!("[HANDLER] Dispatching to config_handler: packet_id={}", packet.id);
                             config_handler.handle_packet(packet.id, packet.data.clone());
 
                             // Note: We do NOT call session.connect() here!
@@ -1189,19 +1228,33 @@ impl PacketHandler {
                         }
                         ProtocolState::Game => {
                             // Handle game packets
+                            eprintln!("[HANDLER] Dispatching to game_handler: packet_id={}", packet.id);
                             game_handler.handle_packet(&packet);
+                            eprintln!("[HANDLER] game_handler returned for packet_id={}", packet.id);
                         }
                         _ => {
                             debug!("[JAVA] Received packet in unexpected state: {:?}", state);
                         }
                     }
+
+                    // Yield to allow spawned send tasks (like SelectKnownPacks response) to run
+                    tokio::task::yield_now().await;
+                    if packet_count >= 50 {
+                        eprintln!("[JAVA RECV LOOP] After yield, starting loop {} (processed {} packets)", loop_count + 1, packet_count);
+                    }
                 }
                 Ok(None) => {
                     // No packet available or timeout, continue loop
+                    // Log every 10 loops after packet 50 to see what's happening
+                    if packet_count > 50 && loop_count % 10 == 0 {
+                        eprintln!("[JAVA RECV LOOP] Timeout/no-packet at loop {}, packet count: {}, state: {:?}", loop_count, packet_count, state);
+                    } else if loop_count % 100 == 0 {
+                        eprintln!("[JAVA RECV LOOP] Timeout/no-packet at loop {}, packet count: {}", loop_count, packet_count);
+                    }
                     continue;
                 }
                 Err(e) => {
-                    warn!("[JAVA] Error receiving Java packet: {:?}", e);
+                    eprintln!("[JAVA RECV LOOP] Error after {} packets: {:?}", packet_count, e);
                     break;
                 }
             }

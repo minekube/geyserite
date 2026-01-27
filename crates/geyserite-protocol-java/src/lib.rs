@@ -27,7 +27,7 @@ pub mod protocol_codec;
 pub mod registry;
 pub mod state;
 
-pub use client::JavaClient;
+pub use client::{JavaClient, JavaClientSender};
 pub use data::Effect;
 pub use error::JavaProtocolError;
 pub use minecraft_codec::MINECRAFT_CODEC;
