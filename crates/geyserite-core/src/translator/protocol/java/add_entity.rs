@@ -29,8 +29,8 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
         let definition = match ENTITY_DEFINITIONS.get_by_id(packet.entity_type) {
             Some(def) => def,
             None => {
-                tracing::debug!(
-                    "Could not find an entity definition for type {}",
+                tracing::info!(
+                    "[ENTITY] Could not find entity definition for type id={}",
                     packet.entity_type
                 );
                 return;
@@ -40,7 +40,7 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
         let entity_type = match JavaEntityType::from_id(packet.entity_type) {
             Some(t) => t,
             None => {
-                tracing::debug!("Unknown Java entity type: {}", packet.entity_type);
+                tracing::info!("[ENTITY] Unknown Java entity type id={}", packet.entity_type);
                 return;
             }
         };
@@ -170,8 +170,8 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
         };
 
         session.send_packet(&bedrock_packet);
-        tracing::trace!(
-            "Spawned entity {} type {} (geyser: {})",
+        tracing::info!(
+            "[ENTITY] Spawned entity java_id={} type={} (geyser_id={})",
             packet.entity_id,
             definition.identifier,
             geyser_id
@@ -413,10 +413,8 @@ impl JavaAddEntityTranslator {
             }
         };
 
-        // Look up owner entity - must be a player
-        let owner = session.entity_cache().read().get_entity_by_java_id(owner_id);
-
-        let owner_geyser_id = match owner {
+        // Look up owner entity - must be a player (includes session player check)
+        let owner_geyser_id = match session.get_entity_by_java_id(owner_id) {
             Some(entity) => entity.geyser_id(),
             None => {
                 tracing::debug!(

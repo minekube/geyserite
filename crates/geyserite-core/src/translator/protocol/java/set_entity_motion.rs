@@ -19,8 +19,8 @@ pub struct JavaSetEntityMotionTranslator;
 
 impl PacketTranslator<ClientboundSetEntityMotionPacket> for JavaSetEntityMotionTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundSetEntityMotionPacket) {
-        // Look up entity in cache
-        let entity = match session.entity_cache().read().get_entity_by_java_id(packet.entity_id) {
+        // Use session method to find entity (includes session player check)
+        let entity = match session.get_entity_by_java_id(packet.entity_id) {
             Some(e) => e,
             None => {
                 tracing::trace!("SetEntityMotion for unknown entity {}", packet.entity_id);

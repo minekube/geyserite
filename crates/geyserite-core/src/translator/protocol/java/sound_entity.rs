@@ -18,17 +18,15 @@ pub struct JavaSoundEntityTranslator;
 
 impl PacketTranslator<ClientboundSoundEntityPacket> for JavaSoundEntityTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundSoundEntityPacket) {
-        // Get the entity to find its position
-        let position = {
-            let cache = session.entity_cache().read();
-            match cache.get_entity_by_java_id(packet.entity_id) {
-                Some(entity) => entity.base().position().to_vek(),
-                None => {
-                    tracing::trace!("SoundEntity for unknown entity {}", packet.entity_id);
-                    return;
-                }
+        // Get the entity to find its position (includes session player check)
+        let entity = match session.get_entity_by_java_id(packet.entity_id) {
+            Some(e) => e,
+            None => {
+                tracing::trace!("SoundEntity for unknown entity {}", packet.entity_id);
+                return;
             }
         };
+        let position = entity.position().to_vek();
 
         // Use the sound utility to play the sound at the entity's position
         play_sound(

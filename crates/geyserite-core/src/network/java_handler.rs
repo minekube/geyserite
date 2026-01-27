@@ -427,8 +427,12 @@ impl JavaPacketHandler {
     // === Packet handlers ===
 
     fn handle_add_entity(&self, data: &mut Bytes) {
+        tracing::info!("[JAVA HANDLER] handle_add_entity called with {} bytes", data.len());
         match ClientboundAddEntityPacket::deserialize(data) {
-            Ok(pkt) => JavaAddEntityTranslator.translate(&self.session, pkt),
+            Ok(pkt) => {
+                tracing::info!("[JAVA HANDLER] AddEntity deserialized: entity_id={}, type={}", pkt.entity_id, pkt.entity_type);
+                JavaAddEntityTranslator.translate(&self.session, pkt);
+            }
             Err(e) => warn!("Failed to decode AddEntity packet: {}", e),
         }
     }

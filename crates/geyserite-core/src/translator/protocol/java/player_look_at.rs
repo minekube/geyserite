@@ -64,7 +64,8 @@ impl PacketTranslator<ClientboundPlayerLookAtPacket> for JavaPlayerLookAtTransla
 fn target_position(session: &GeyserSession, packet: &ClientboundPlayerLookAtPacket) -> (f64, f64, f64) {
     if let Some(entity_origin) = packet.target_entity_origin {
         if let Some(entity_id) = packet.target_entity_id {
-            if let Some(target) = session.entity_cache().read().get_entity_by_java_id(entity_id) {
+            // Use session method to find entity (includes session player check)
+            if let Some(target) = session.get_entity_by_java_id(entity_id) {
                 let pos = target.position();
                 return match entity_origin {
                     RotationOrigin::Feet => (pos.x as f64, pos.y as f64, pos.z as f64),

@@ -17,8 +17,8 @@ pub struct JavaMoveEntityRotTranslator;
 
 impl PacketTranslator<ClientboundMoveEntityRotPacket> for JavaMoveEntityRotTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundMoveEntityRotPacket) {
-        // Look up entity in cache
-        let entity = match session.entity_cache().read().get_entity_by_java_id(packet.entity_id) {
+        // Use session method to find entity (includes session player check)
+        let entity = match session.get_entity_by_java_id(packet.entity_id) {
             Some(e) => e,
             None => {
                 tracing::trace!("MoveEntityRot for unknown entity {}", packet.entity_id);

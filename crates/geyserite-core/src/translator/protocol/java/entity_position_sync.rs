@@ -17,13 +17,8 @@ pub struct JavaEntityPositionSyncTranslator;
 
 impl PacketTranslator<ClientboundEntityPositionSyncPacket> for JavaEntityPositionSyncTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundEntityPositionSyncPacket) {
-        // Get the entity
-        let entity = {
-            let cache = session.entity_cache().read();
-            cache.get_entity_by_java_id(packet.id)
-        };
-
-        let entity = match entity {
+        // Use session method to find entity (includes session player check)
+        let entity = match session.get_entity_by_java_id(packet.id) {
             Some(e) => e,
             None => {
                 tracing::trace!("EntityPositionSync for unknown entity {}", packet.id);

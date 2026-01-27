@@ -18,9 +18,8 @@ pub struct JavaTeleportEntityTranslator;
 
 impl PacketTranslator<ClientboundTeleportEntityPacket> for JavaTeleportEntityTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundTeleportEntityPacket) {
-        // Get the entity from cache
-        let entity_cache = session.entity_cache().read();
-        let entity = match entity_cache.get_entity_by_java_id(packet.id) {
+        // Use session method to find entity (includes session player check)
+        let entity = match session.get_entity_by_java_id(packet.id) {
             Some(e) => e,
             None => {
                 tracing::debug!(

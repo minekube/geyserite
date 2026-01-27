@@ -140,9 +140,40 @@ pub struct JavaSetEntityDataTranslator;
 
 impl PacketTranslator<ClientboundSetEntityDataPacket> for JavaSetEntityDataTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundSetEntityDataPacket) {
-        // Get the entity from the cache
-        let entity_cache = session.entity_cache().read();
-        let entity = match entity_cache.get_entity_by_java_id(packet.entity_id) {
+        // Check if this is the session player first
+        if session.is_session_player(packet.entity_id) {
+            // Handle session player metadata
+            let player = session.player_entity();
+            let entity_type = crate::entity::JavaEntityType::Player;
+
+            for entry in &packet.metadata {
+                let metadata = EntityMetadata::from_protocol(entry);
+                translate_metadata_for_player(session, player, entity_type, &metadata);
+            }
+
+            // Send updated metadata to Bedrock client
+            use bedrock_protocol_rs::packet::{SetEntityDataPacket, EntityProperties};
+            let metadata = player.base().build_dirty_entity_data();
+            if !metadata.entries.is_empty() || metadata.flags != 0 {
+                let packet = SetEntityDataPacket {
+                    runtime_entity_id: player.geyser_id(),
+                    metadata,
+                    tick: 0,
+                    properties: EntityProperties::default(),
+                };
+                session.send_packet(&packet);
+            }
+
+            tracing::debug!(
+                "Processed {} metadata entries for session player (entity {})",
+                packet.metadata.len(),
+                packet.entity_id
+            );
+            return;
+        }
+
+        // Get the entity from cache
+        let entity = match session.entity_cache().read().get_entity_by_java_id(packet.entity_id) {
             Some(e) => e,
             None => {
                 tracing::debug!(
@@ -419,6 +450,106 @@ fn translate_metadata_common(
         }
         _ => {}
     }
+}
+
+/// Translate metadata for the session player entity
+///
+/// Similar to translate_metadata but works with SessionPlayerEntity directly.
+fn translate_metadata_for_player(
+    session: &GeyserSession,
+    player: &crate::entity::SessionPlayerEntity,
+    entity_type: crate::entity::JavaEntityType,
+    metadata: &EntityMetadata,
+) {
+    use crate::entity::EntityFlag;
+
+    // Handle session-dependent metadata for player
+    handle_session_dependent_metadata_for_player(session, player, entity_type, metadata);
+
+    // Common metadata (all entities) - same as translate_metadata_common
+    match metadata.id {
+        0 => {
+            if let MetadataType::Byte(flags) = &metadata.metadata_type {
+                player.base().set_from_java_flags(*flags);
+            }
+        }
+        1 => {
+            if let MetadataType::Int(air) = metadata.metadata_type {
+                player.base().set_air_supply(air as i16);
+            }
+        }
+        2 => {
+            match &metadata.metadata_type {
+                MetadataType::OptionalTextComponent(Some(ref name)) => {
+                    player.base().set_nametag(name.clone());
+                    player.base().set_flag(EntityFlag::CanShowName, true);
+                }
+                MetadataType::OptionalTextComponent(None) => {
+                    player.base().set_nametag(String::new());
+                    player.base().set_flag(EntityFlag::CanShowName, false);
+                }
+                _ => {}
+            }
+        }
+        3 => {
+            if let MetadataType::Boolean(visible) = metadata.metadata_type {
+                player.base().set_flag(EntityFlag::AlwaysShowName, visible);
+            }
+        }
+        4 => {
+            if let MetadataType::Boolean(silent) = metadata.metadata_type {
+                player.base().set_silent(silent);
+                player.base().set_flag(EntityFlag::Silent, silent);
+            }
+        }
+        5 => {
+            if let MetadataType::Boolean(no_gravity) = metadata.metadata_type {
+                player.base().set_flag(EntityFlag::HasGravity, !no_gravity);
+            }
+        }
+        6 => {
+            if let MetadataType::Pose(pose) = metadata.metadata_type {
+                // Reset pose-related flags first
+                player.base().set_flag(EntityFlag::Sleeping, false);
+                player.base().set_flag(EntityFlag::Swimming, false);
+                player.base().set_flag(EntityFlag::Sneaking, false);
+                player.base().set_flag(EntityFlag::Gliding, false);
+
+                match pose {
+                    0 => {}
+                    1 => player.base().set_flag(EntityFlag::Gliding, true),
+                    2 => player.base().set_flag(EntityFlag::Sleeping, true),
+                    3 => player.base().set_flag(EntityFlag::Swimming, true),
+                    5 => player.base().set_flag(EntityFlag::Sneaking, true),
+                    _ => {}
+                }
+            }
+        }
+        7 => {
+            if let MetadataType::Int(ticks) = metadata.metadata_type {
+                let strength = (ticks as f32 / 140.0).clamp(0.0, 1.0);
+                player.base().set_freezing_effect_strength(strength);
+            }
+        }
+        _ => {
+            // Player-specific metadata could be handled here
+            tracing::trace!(
+                "Session player metadata ID {} not handled",
+                metadata.id
+            );
+        }
+    }
+}
+
+/// Handle session-dependent metadata for session player
+fn handle_session_dependent_metadata_for_player(
+    _session: &GeyserSession,
+    _player: &crate::entity::SessionPlayerEntity,
+    _entity_type: crate::entity::JavaEntityType,
+    _metadata: &EntityMetadata,
+) {
+    // Player-specific session-dependent metadata could be handled here
+    // Currently the player entity type doesn't have special sound effects like Enderman
 }
 
 /// Handle metadata that requires session access for side effects

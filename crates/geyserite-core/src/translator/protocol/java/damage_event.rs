@@ -20,8 +20,8 @@ pub struct JavaDamageEventTranslator;
 
 impl PacketTranslator<ClientboundDamageEventPacket> for JavaDamageEventTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundDamageEventPacket) {
-        let entity_cache = session.entity_cache().read();
-        let entity = match entity_cache.get_entity_by_java_id(packet.entity_id) {
+        // Use session method to find entity (includes session player check)
+        let entity = match session.get_entity_by_java_id(packet.entity_id) {
             Some(e) => e,
             None => {
                 tracing::trace!("Received damage event for unknown entity {}", packet.entity_id);
@@ -30,7 +30,6 @@ impl PacketTranslator<ClientboundDamageEventPacket> for JavaDamageEventTranslato
         };
 
         let geyser_id = entity.geyser_id();
-        drop(entity_cache);
 
         // Note: Java Geyser also just sends a generic HURT event here.
         // The comment "We can probably actually map damage types" exists in Java

@@ -18,13 +18,8 @@ pub struct JavaTakeItemEntityTranslator;
 
 impl PacketTranslator<ClientboundTakeItemEntityPacket> for JavaTakeItemEntityTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundTakeItemEntityPacket) {
-        // Get the collected entity
-        let collected_entity = {
-            let cache = session.entity_cache().read();
-            cache.get_entity_by_java_id(packet.collected_entity_id)
-        };
-
-        let collected = match collected_entity {
+        // Get the collected entity (includes session player check)
+        let collected = match session.get_entity_by_java_id(packet.collected_entity_id) {
             Some(e) => e,
             None => {
                 tracing::trace!(
@@ -35,13 +30,8 @@ impl PacketTranslator<ClientboundTakeItemEntityPacket> for JavaTakeItemEntityTra
             }
         };
 
-        // Get the collector entity
-        let collector_entity = {
-            let cache = session.entity_cache().read();
-            cache.get_entity_by_java_id(packet.collector_entity_id)
-        };
-
-        let collector = match collector_entity {
+        // Get the collector entity (includes session player check)
+        let collector = match session.get_entity_by_java_id(packet.collector_entity_id) {
             Some(e) => e,
             None => {
                 tracing::trace!(

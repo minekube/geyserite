@@ -111,8 +111,8 @@ pub struct JavaEntityEventTranslator;
 
 impl PacketTranslator<ClientboundEntityEventPacket> for JavaEntityEventTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundEntityEventPacket) {
-        let entity_cache = session.entity_cache().read();
-        let entity = match entity_cache.get_entity_by_java_id(packet.entity_id) {
+        // Use session method to find entity (includes session player check)
+        let entity = match session.get_entity_by_java_id(packet.entity_id) {
             Some(e) => e,
             None => {
                 tracing::trace!("Received entity event for unknown entity {}", packet.entity_id);
@@ -121,7 +121,6 @@ impl PacketTranslator<ClientboundEntityEventPacket> for JavaEntityEventTranslato
         };
 
         let geyser_id = entity.geyser_id();
-        drop(entity_cache);
 
         let java_event = match JavaEntityEvent::from_id(packet.event_id) {
             Some(e) => e,

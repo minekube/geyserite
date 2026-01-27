@@ -245,13 +245,8 @@ pub struct JavaUpdateAttributesTranslator;
 
 impl PacketTranslator<ClientboundUpdateAttributesPacket> for JavaUpdateAttributesTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundUpdateAttributesPacket) {
-        // Get the entity
-        let entity = {
-            let cache = session.entity_cache().read();
-            cache.get_entity_by_java_id(packet.entity_id)
-        };
-
-        let entity = match entity {
+        // Use session method to find entity (includes session player check)
+        let entity = match session.get_entity_by_java_id(packet.entity_id) {
             Some(e) => e,
             None => {
                 tracing::trace!(

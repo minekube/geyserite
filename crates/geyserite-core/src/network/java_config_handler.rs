@@ -53,16 +53,23 @@ impl JavaConfigHandler {
 
     /// Handle an incoming Configuration state packet
     pub fn handle_packet(&self, id: i32, mut data: Bytes) {
+        tracing::debug!("[CONFIG HANDLER] Received packet id={} (0x{:02X}) datalen={}", id, id, data.len());
+
         let Some(registry) = MINECRAFT_CODEC.get_registry(ProtocolState::Configuration) else {
             warn!("No Configuration state registry found");
             return;
         };
 
+        // Log the expected ID for FinishConfiguration
+        let finish_config_id = registry.get_clientbound_id::<ClientboundFinishConfigurationPacket>();
+        tracing::info!("[CONFIG HANDLER] FinishConfiguration expected at id={:?}, received id={}", finish_config_id, id);
+
         // Dispatch based on packet ID
         if Some(id) == registry.get_clientbound_id::<ClientboundFinishConfigurationPacket>() {
-            debug!("Handling FinishConfiguration packet");
+            tracing::info!("[CONFIG] Handling FinishConfiguration packet (id={})", id);
             self.handle_finish_configuration(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundSelectKnownPacksPacket>() {
+            tracing::debug!("[CONFIG] Handling SelectKnownPacks packet (id={})", id);
             self.handle_select_known_packs(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundRegistryDataPacket>() {
             self.handle_registry_data(&mut data);
@@ -95,7 +102,7 @@ impl JavaConfigHandler {
         } else if Some(id) == registry.get_clientbound_id::<ClientboundPingPacket>() {
             self.handle_ping(&mut data);
         } else {
-            debug!("Unhandled Configuration packet ID: 0x{:02X}", id);
+            tracing::info!("[CONFIG] Unhandled Configuration packet ID: 0x{:02X}", id);
         }
     }
 

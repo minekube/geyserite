@@ -19,25 +19,23 @@ pub struct JavaSetPassengersTranslator;
 
 impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundSetPassengersPacket) {
-        // Get vehicle info from cache
-        let (vehicle_geyser_id, vehicle_entity_type, previous_passengers) = {
-            let entity_cache = session.entity_cache().read();
-            let vehicle = match entity_cache.get_entity_by_java_id(packet.entity_id) {
-                Some(e) => e,
-                None => {
-                    tracing::debug!(
-                        "SetPassengers for unknown vehicle entity {}",
-                        packet.entity_id
-                    );
-                    return;
-                }
-            };
-            (
-                vehicle.geyser_id(),
-                vehicle.bedrock_entity_type().to_string(),
-                vehicle.base().passengers(),
-            )
+        // Get vehicle info (includes session player check)
+        let vehicle = match session.get_entity_by_java_id(packet.entity_id) {
+            Some(e) => e,
+            None => {
+                tracing::debug!(
+                    "SetPassengers for unknown vehicle entity {}",
+                    packet.entity_id
+                );
+                return;
+            }
         };
+        let vehicle_geyser_id = vehicle.geyser_id();
+        let vehicle_entity_type = match &vehicle {
+            crate::session::EntityRef::SessionPlayer(_) => "minecraft:player".to_string(),
+            crate::session::EntityRef::Cached(e) => e.bedrock_entity_type().to_string(),
+        };
+        let previous_passengers = vehicle.base().passengers();
 
         // Determine if this is a client-predicted vehicle type
         let is_client_predicted_type = vehicle_entity_type.contains("boat")
@@ -53,54 +51,51 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
         // Build list of new passengers (Geyser IDs)
         let mut new_passengers: Vec<u64> = Vec::new();
 
-        // Process new passengers
-        {
-            let entity_cache = session.entity_cache().read();
-            for (i, &passenger_id) in packet.passenger_ids.iter().enumerate() {
-                let passenger = match entity_cache.get_entity_by_java_id(passenger_id) {
-                    Some(p) => p,
-                    None => {
-                        // Passenger not in cache - may be outside tracking range
-                        // Another SetPassengers will be sent when they're spawned
-                        tracing::trace!(
-                            "Passenger {} not in cache for vehicle {}",
-                            passenger_id,
-                            packet.entity_id
-                        );
-                        continue;
-                    }
-                };
-
-                let passenger_geyser_id = passenger.geyser_id();
-                new_passengers.push(passenger_geyser_id);
-
-                // Check if this is the player
-                let is_player = passenger_geyser_id == player_geyser_id;
-
-                // First passenger is the rider (controls the vehicle)
-                let link_type = if i == 0 {
-                    EntityLinkType::Rider
-                } else {
-                    EntityLinkType::Passenger
-                };
-
-                // Send entity link packet to Bedrock
-                send_entity_link(session, vehicle_geyser_id, passenger_geyser_id, link_type);
-
-                // Update passenger's vehicle reference
-                passenger.base().set_vehicle(Some(vehicle_geyser_id));
-
-                if is_player {
-                    tracing::debug!(
-                        "Player mounted vehicle {} (entity {})",
-                        vehicle_geyser_id,
+        // Process new passengers (includes session player check)
+        for (i, &passenger_id) in packet.passenger_ids.iter().enumerate() {
+            let passenger = match session.get_entity_by_java_id(passenger_id) {
+                Some(p) => p,
+                None => {
+                    // Passenger not in cache - may be outside tracking range
+                    // Another SetPassengers will be sent when they're spawned
+                    tracing::trace!(
+                        "Passenger {} not in cache for vehicle {}",
+                        passenger_id,
                         packet.entity_id
                     );
-                    // Set player vehicle reference
-                    session.player_entity().set_vehicle(Some(vehicle_geyser_id));
-                    session.set_in_client_predicted_vehicle(is_client_predicted_type);
-                    session.entity_cache().read().set_player_vehicle(Some(vehicle_geyser_id));
+                    continue;
                 }
+            };
+
+            let passenger_geyser_id = passenger.geyser_id();
+            new_passengers.push(passenger_geyser_id);
+
+            // Check if this is the player
+            let is_player = passenger_geyser_id == player_geyser_id;
+
+            // First passenger is the rider (controls the vehicle)
+            let link_type = if i == 0 {
+                EntityLinkType::Rider
+            } else {
+                EntityLinkType::Passenger
+            };
+
+            // Send entity link packet to Bedrock
+            send_entity_link(session, vehicle_geyser_id, passenger_geyser_id, link_type);
+
+            // Update passenger's vehicle reference
+            passenger.base().set_vehicle(Some(vehicle_geyser_id));
+
+            if is_player {
+                tracing::debug!(
+                    "Player mounted vehicle {} (entity {})",
+                    vehicle_geyser_id,
+                    packet.entity_id
+                );
+                // Set player vehicle reference
+                session.player_entity().set_vehicle(Some(vehicle_geyser_id));
+                session.set_in_client_predicted_vehicle(is_client_predicted_type);
+                session.entity_cache().read().set_player_vehicle(Some(vehicle_geyser_id));
             }
         }
 

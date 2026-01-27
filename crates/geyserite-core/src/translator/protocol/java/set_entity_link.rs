@@ -20,8 +20,8 @@ pub struct JavaSetEntityLinkTranslator;
 
 impl PacketTranslator<ClientboundSetEntityLinkPacket> for JavaSetEntityLinkTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundSetEntityLinkPacket) {
-        // Get the entity being leashed
-        let holder = match session.entity_cache().read().get_entity_by_java_id(packet.entity_id) {
+        // Get the entity being leashed (includes session player check)
+        let holder = match session.get_entity_by_java_id(packet.entity_id) {
             Some(entity) => entity,
             None => {
                 tracing::debug!(
@@ -62,8 +62,8 @@ impl PacketTranslator<ClientboundSetEntityLinkPacket> for JavaSetEntityLinkTrans
                 holder_geyser_id
             );
         } else {
-            // Attach leash
-            let attached_to = match session.entity_cache().read().get_entity_by_java_id(packet.attached_to_id) {
+            // Attach leash (includes session player check)
+            let attached_to = match session.get_entity_by_java_id(packet.attached_to_id) {
                 Some(entity) => entity,
                 None => {
                     tracing::debug!(

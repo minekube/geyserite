@@ -15,8 +15,8 @@ pub struct JavaRotateHeadTranslator;
 
 impl PacketTranslator<ClientboundRotateHeadPacket> for JavaRotateHeadTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundRotateHeadPacket) {
-        let entity_cache = session.entity_cache().read();
-        let entity = match entity_cache.get_entity_by_java_id(packet.entity_id) {
+        // Use session method to find entity (includes session player check)
+        let entity = match session.get_entity_by_java_id(packet.entity_id) {
             Some(e) => e,
             None => return,
         };
