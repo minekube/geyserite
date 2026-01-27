@@ -376,17 +376,11 @@ impl SendQueue {
             self.send_frame(frame).await;
         }
 
-        // Flush ACK
-        // check to see if we need to resend any packets.
-        // TODO actually implement this
-        let resend_queue = self.ack.flush().unwrap();
-        // let mut resend_queue = Vec::<FramePacket>::new();
-
-        // for (seq, packet) in self.ack.get_all() {
-        //     if packet.resend_time < Instant::now() {
-        //         resend_queue.push(packet.clone());
-        //     }
-        // }
+        // Retransmit packets that haven't been ACKed within the timeout
+        // Only retransmit packets older than 500ms to give ACKs time to arrive
+        // This prevents excessive retransmissions when ACKs are in flight
+        const RETRANSMIT_TIMEOUT_MS: u64 = 500;
+        let resend_queue = self.ack.flush_old(RETRANSMIT_TIMEOUT_MS);
 
         for packet in resend_queue.iter() {
             if let Ok(buf) = packet.write_to_bytes() {

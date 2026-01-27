@@ -867,6 +867,20 @@ impl Client {
 
                                     let buffers = recv_q.flush();
 
+                                    // IMMEDIATE ACK: Send ACKs right away to prevent retransmissions
+                                    // This is critical for reliable packet delivery - waiting for the
+                                    // 50ms tick causes excessive retransmissions and recv queue overflow
+                                    let ack_records = recv_q.ack_flush();
+                                    drop(recv_q); // Release lock before sending
+
+                                    if !ack_records.is_empty() {
+                                        let ack = Ack::from_records(ack_records, false);
+                                        if let Ok(ack_bytes) = ack.write_to_bytes() {
+                                            let mut send_q = send_queue.write().await;
+                                            send_q.send_stream(ack_bytes.as_slice()).await;
+                                        }
+                                    }
+
                                     'buf_loop: for pk_buf_raw in buffers {
                                         let mut pk_buf = ByteReader::from(&pk_buf_raw[..]);
                                         if let Ok(rak_packet) = RakPacket::read(&mut pk_buf) {

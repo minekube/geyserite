@@ -446,6 +446,21 @@ impl Connection {
 
                                     let buffers = rq.flush();
 
+                                    // IMMEDIATE ACK: Send ACKs right away to prevent retransmissions
+                                    // This is critical for reliable packet delivery - waiting for the
+                                    // 50ms tick causes excessive retransmissions and recv queue overflow
+                                    let ack_records = rq.ack_flush();
+                                    drop(rq); // Release lock before sending
+
+                                    if !ack_records.is_empty() {
+                                        let ack = Ack::from_records(ack_records, false);
+                                        if let Ok(ack_bytes) = ack.write_to_bytes() {
+                                            let mut sq = send_q.write().await;
+                                            sq.send_stream(ack_bytes.as_slice()).await;
+                                            drop(sq);
+                                        }
+                                    }
+
                                     for buffer in buffers {
                                         let res = Connection::process_packet(
                                             &buffer, &address, &sender, &send_q, &state,
@@ -468,8 +483,7 @@ impl Connection {
                                             );
                                         };
                                     }
-
-                                    drop(rq);
+                                    // Note: rq was already dropped after ack_flush() above
                                 } else {
                                     rakrs_debug!(
                                         true,
