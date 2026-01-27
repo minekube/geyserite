@@ -46,38 +46,18 @@ async fn run_upstream_send_task(
     conn: Arc<Connection>,
     closed: Arc<AtomicBool>,
 ) {
-    tracing::info!("[UPSTREAM SEND] Task started");
-    let mut packet_count = 0u64;
-
     while let Some(data) = rx.recv().await {
-        packet_count += 1;
-
-        if closed.load(Ordering::Acquire) {
-            tracing::info!("[UPSTREAM SEND] Connection marked closed, stopping after {} packets", packet_count);
-            break;
-        }
-
-        if conn.is_closed() {
-            tracing::info!("[UPSTREAM SEND] Connection is closed, stopping after {} packets", packet_count);
+        if closed.load(Ordering::Acquire) || conn.is_closed() {
             closed.store(true, Ordering::Release);
             break;
         }
 
-        // Send via the connection
-        let data_len = data.len();
         if let Err(e) = conn.send_raw(data).await {
-            tracing::error!("[UPSTREAM SEND] Failed to send packet #{} ({} bytes): {:?}", packet_count, data_len, e);
+            tracing::error!("[UPSTREAM SEND] Failed: {:?}", e);
             closed.store(true, Ordering::Release);
             break;
-        }
-
-        // Log progress periodically
-        if packet_count <= 5 || packet_count % 100 == 0 {
-            tracing::info!("[UPSTREAM SEND] Sent packet #{} ({} bytes)", packet_count, data_len);
         }
     }
-
-    tracing::info!("[UPSTREAM SEND] Task stopped after {} packets", packet_count);
 }
 
 /// Wrapper around the Bedrock server session (upstream = client → proxy direction)
@@ -123,7 +103,6 @@ impl UpstreamSession {
     /// Spawns a background task to process outgoing packets from the send channel.
     pub fn new(connection: Connection, protocol_version: i32) -> Self {
         let address = connection.address();
-        tracing::info!("[UPSTREAM SESSION] Creating new session for {} (protocol {})", address, protocol_version);
         let conn = Arc::new(connection);
         let closed = Arc::new(AtomicBool::new(false));
 
@@ -162,7 +141,6 @@ impl UpstreamSession {
     /// This is non-blocking - packets are queued and sent asynchronously
     /// by the background send task, avoiding lock contention with recv.
     pub fn queue_send(&self, data: Bytes) -> Result<(), ()> {
-        tracing::debug!("[UPSTREAM] Queueing {} bytes for send", data.len());
         self.sender.send(data)
     }
 
