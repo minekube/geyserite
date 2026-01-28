@@ -23,7 +23,7 @@ impl PacketTranslator<ClientboundContainerSetContentPacket> for JavaContainerSet
             return;
         }
 
-        let holder = inventory_holder.unwrap();
+        let mut holder = inventory_holder.unwrap();
 
         // Update each item slot
         let inventory_size = holder.size();

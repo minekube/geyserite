@@ -301,8 +301,8 @@ impl<'a> EntityRef<'a> {
 /// This enum is used to return references from get_inventory() since we need
 /// to differentiate between the player inventory and open container inventory.
 pub enum InventoryHolderRef<'a> {
-    /// Reference to the player inventory
-    Player(parking_lot::RwLockReadGuard<'a, PlayerInventory>),
+    /// Reference to the player inventory (write guard for mutation)
+    Player(parking_lot::RwLockWriteGuard<'a, PlayerInventory>),
     /// Reference to the open container inventory
     Container(parking_lot::RwLockReadGuard<'a, Option<InventoryHolder>>),
 }
@@ -319,12 +319,10 @@ impl<'a> InventoryHolderRef<'a> {
     }
 
     /// Set an item in the inventory
-    pub fn set_item(&self, slot: usize, item: crate::inventory::GeyserItemStack) {
+    pub fn set_item(&mut self, slot: usize, item: crate::inventory::GeyserItemStack) {
         match self {
-            InventoryHolderRef::Player(_inv) => {
-                // Note: Player inventory via read guard - this won't work
-                // We need a different approach for setting items
-                tracing::warn!("Cannot set item on player inventory via read guard");
+            InventoryHolderRef::Player(inv) => {
+                inv.set_item(slot, item);
             }
             InventoryHolderRef::Container(guard) => {
                 if let Some(holder) = guard.as_ref() {
@@ -2010,7 +2008,7 @@ impl GeyserSession {
     pub fn get_inventory(&self, container_id: i32) -> Option<InventoryHolderRef<'_>> {
         if container_id == 0 {
             // Player inventory
-            Some(InventoryHolderRef::Player(self.player_inventory.read()))
+            Some(InventoryHolderRef::Player(self.player_inventory.write()))
         } else {
             // Check open inventory
             let open = self.open_inventory.read();

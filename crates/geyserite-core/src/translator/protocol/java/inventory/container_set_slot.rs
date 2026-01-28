@@ -23,7 +23,7 @@ impl PacketTranslator<ClientboundContainerSetSlotPacket> for JavaContainerSetSlo
             return;
         }
 
-        let holder = inventory_holder.unwrap();
+        let mut holder = inventory_holder.unwrap();
 
         // Validate slot bounds
         let slot = packet.slot as usize;
