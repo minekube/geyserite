@@ -155,13 +155,6 @@ impl MockBedrockClient {
             packet.extend_from_slice(&batch_raw);
         }
 
-        eprintln!(
-            "send_packet: sending {} bytes (compressed={}, wrapped): {:02x?}",
-            packet.len(),
-            self.compression_enabled,
-            &packet[..packet.len().min(32)]
-        );
-
         // Send with immediate delivery on channel 0 (default game channel)
         // Use ReliableOrdered to ensure delivery
         use rak_rs::protocol::reliability::Reliability;
@@ -170,13 +163,11 @@ impl MockBedrockClient {
             .await
         {
             Ok(()) => {
-                eprintln!("send_packet: send_immediate succeeded!");
                 // Flush acknowledgements to ensure packet is delivered
                 self.client.flush_ack().await;
                 Ok(())
             }
             Err(e) => {
-                eprintln!("send_packet: send_immediate FAILED: {:?}", e);
                 Err(HarnessError::ConnectionFailed(format!("Failed to send packet: {:?}", e)))
             }
         }
@@ -369,6 +360,7 @@ impl MockBedrockClient {
                 }
 
                 let first_byte = recv_data[0];
+
                 if first_byte <= 0x1F || (first_byte >= 0x80 && first_byte <= 0x8F) || first_byte == 0xA0 || first_byte == 0xC0 {
                     return None;
                 }
@@ -390,7 +382,7 @@ impl MockBedrockClient {
                         }
                         Some(self.make_entry(packet_id, packet_data))
                     }
-                    Err(_) => None,
+                    Err(_e) => None,
                 }
             }
             _ => None,
@@ -481,14 +473,18 @@ fn parse_game_packet_batch(data: &[u8]) -> HarnessResult<Vec<(u32, Vec<u8>)>> {
             // Zlib compressed
             match decompress_zlib(&data[1..]) {
                 Ok(d) => d,
-                Err(_) => data.to_vec(), // Fallback to raw
+                Err(e) => {
+                    return Err(HarnessError::ConnectionFailed(format!("Zlib decompression failed: {}", e)));
+                }
             }
         }
         0x01 => {
             // Snappy compressed
             match snap::raw::Decoder::new().decompress_vec(&data[1..]) {
                 Ok(d) => d,
-                Err(_) => data.to_vec(),
+                Err(e) => {
+                    return Err(HarnessError::ConnectionFailed(format!("Snappy decompression failed: {}", e)));
+                }
             }
         }
         0xFF => data[1..].to_vec(), // Uncompressed with header
@@ -513,7 +509,9 @@ fn parse_game_packet_batch(data: &[u8]) -> HarnessResult<Vec<(u32, Vec<u8>)>> {
         }
 
         let packet_data = &batch_data[offset..packet_end];
-        let (packet_id, id_consumed) = read_varint(packet_data);
+        let (packet_id_raw, id_consumed) = read_varint(packet_data);
+        // Bedrock encodes packet header as: pid | (sender_subclient << 10) | (target_subclient << 12)
+        let packet_id = packet_id_raw & 0x3FF; // Lower 10 bits = actual packet ID
         let payload = packet_data[id_consumed..].to_vec();
         packets.push((packet_id, payload));
 

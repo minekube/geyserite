@@ -5422,7 +5422,6 @@ impl GeyserSession {
             "[P→C] ID={} (0x{:02X}) Name={} Size={}",
             packet_id, packet_id, packet_name, data_len
         );
-
         let data = buf.freeze();
 
         // Capture packet if recording enabled
