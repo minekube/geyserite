@@ -20,10 +20,18 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 fn golden_file_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    let base = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("tests")
         .join("golden_files")
-        .join("java_geyser_full_session.jsonl")
+        .join("java_geyser_full_session.jsonl");
+
+    // Prefer .gz version if it exists (smaller, committed to repo)
+    let gz_path = base.with_extension("jsonl.gz");
+    if gz_path.exists() {
+        gz_path
+    } else {
+        base
+    }
 }
 
 /// Normalize packet name for comparison (remove "Packet" suffix)

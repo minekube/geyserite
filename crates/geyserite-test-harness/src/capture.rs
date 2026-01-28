@@ -2,10 +2,11 @@
 //!
 //! Loads JSONL packet captures into Rust structs for replay testing.
 
-use base64::Engine as _;
 use crate::error::{HarnessError, HarnessResult};
+use flate2::read::GzDecoder;
 use geyserite_debug::{Direction, Protocol};
 use serde::{Deserialize, Serialize};
+use std::io::{BufRead, BufReader as StdBufReader};
 use std::path::Path;
 use tokio::fs::File;
 use tokio::io::{AsyncBufReadExt, BufReader};
@@ -186,9 +187,80 @@ pub struct Capture {
 }
 
 impl Capture {
-    /// Load a capture from a JSONL file
+    /// Load a capture from a JSONL file (supports .gz compressed files)
+    ///
+    /// If the path ends with `.gz`, it will be decompressed automatically.
+    /// If the path doesn't exist but a `.gz` version does, that will be used.
     pub async fn load<P: AsRef<Path>>(path: P) -> HarnessResult<Self> {
         let path = path.as_ref();
+
+        // Check if we should use a gzipped version
+        let gz_path = path.with_extension("jsonl.gz");
+        let (actual_path, is_gzipped) = if path.extension().map_or(false, |e| e == "gz") {
+            // Explicit .gz path
+            (path.to_path_buf(), true)
+        } else if !path.exists() && gz_path.exists() {
+            // .jsonl doesn't exist but .jsonl.gz does
+            (gz_path, true)
+        } else if path.exists() {
+            // Use the original path
+            (path.to_path_buf(), false)
+        } else if gz_path.exists() {
+            // Prefer .gz if both don't exist (will error on .jsonl)
+            (gz_path, true)
+        } else {
+            (path.to_path_buf(), false)
+        };
+
+        if is_gzipped {
+            // Use synchronous I/O with gzip decompression
+            Self::load_gzipped(&actual_path)
+        } else {
+            // Use async I/O for uncompressed files
+            Self::load_uncompressed(&actual_path).await
+        }
+    }
+
+    /// Load a gzipped JSONL file (synchronous for simplicity)
+    fn load_gzipped(path: &Path) -> HarnessResult<Self> {
+        let file = std::fs::File::open(path).map_err(|e| {
+            HarnessError::CaptureLoad(format!("Failed to open {}: {}", path.display(), e))
+        })?;
+
+        let decoder = GzDecoder::new(file);
+        let reader = StdBufReader::new(decoder);
+        let mut entries = Vec::new();
+
+        for (line_num, line_result) in reader.lines().enumerate() {
+            let line = line_result.map_err(|e| {
+                HarnessError::CaptureLoad(format!("Failed to read line {}: {}", line_num + 1, e))
+            })?;
+
+            if line.trim().is_empty() {
+                continue;
+            }
+
+            let entry: CaptureEntry = serde_json::from_str(&line).map_err(|e| {
+                HarnessError::CaptureParseError {
+                    line: line_num + 1,
+                    message: e.to_string(),
+                }
+            })?;
+            entries.push(entry);
+        }
+
+        if entries.is_empty() {
+            return Err(HarnessError::EmptyCapture);
+        }
+
+        Ok(Self {
+            source_path: Some(path.to_string_lossy().to_string()),
+            entries,
+        })
+    }
+
+    /// Load an uncompressed JSONL file (async)
+    async fn load_uncompressed(path: &Path) -> HarnessResult<Self> {
         let file = File::open(path).await.map_err(|e| {
             HarnessError::CaptureLoad(format!("Failed to open {}: {}", path.display(), e))
         })?;
