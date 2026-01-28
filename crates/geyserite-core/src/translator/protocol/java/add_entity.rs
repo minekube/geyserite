@@ -88,7 +88,7 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
         let geyser_id = session.entity_cache().read().next_entity_id();
 
         // Create cached entity
-        let entity = Arc::new(CachedEntityWithType::new(
+        let entity = Arc::new(CachedEntityWithType::with_living(
             packet.entity_id,
             geyser_id,
             packet.uuid,
@@ -98,6 +98,7 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
             packet.yaw,
             packet.pitch,
             packet.head_yaw,
+            entity_type.is_living(),
         ));
 
         // Handle HangingEntity direction (Painting - item frames handled separately)
@@ -184,6 +185,8 @@ pub struct CachedEntityWithType {
     base: EntityBase,
     /// The Bedrock entity type identifier (e.g. "minecraft:zombie")
     entity_type: &'static str,
+    /// Whether this is a living entity (mob, animal, player, etc.)
+    is_living: bool,
     /// For hanging entities (item frames, paintings): direction they face
     hanging_direction: parking_lot::RwLock<Option<Direction>>,
     /// For falling blocks: block state ID
@@ -202,6 +205,21 @@ impl CachedEntityWithType {
         pitch: f32,
         head_yaw: f32,
     ) -> Self {
+        Self::with_living(java_id, geyser_id, uuid, entity_type, position, motion, yaw, pitch, head_yaw, false)
+    }
+
+    pub fn with_living(
+        java_id: i32,
+        geyser_id: u64,
+        uuid: uuid::Uuid,
+        entity_type: &'static str,
+        position: Vec3f,
+        motion: Vec3f,
+        yaw: f32,
+        pitch: f32,
+        head_yaw: f32,
+        is_living: bool,
+    ) -> Self {
         let base = EntityBase::with_position(geyser_id, position);
         base.set_entity_id(java_id);
         base.set_uuid(uuid);
@@ -211,6 +229,7 @@ impl CachedEntityWithType {
         Self {
             base,
             entity_type,
+            is_living,
             hanging_direction: parking_lot::RwLock::new(None),
             block_state: parking_lot::RwLock::new(None),
         }
@@ -248,6 +267,10 @@ impl Entity for CachedEntityWithType {
 
     fn bedrock_entity_type(&self) -> &'static str {
         self.entity_type
+    }
+
+    fn is_living_entity(&self) -> bool {
+        self.is_living
     }
 }
 
@@ -430,7 +453,7 @@ impl JavaAddEntityTranslator {
         let geyser_id = session.entity_cache().read().next_entity_id();
 
         // Create cached entity
-        let entity = Arc::new(CachedEntityWithType::new(
+        let entity = Arc::new(CachedEntityWithType::with_living(
             packet.entity_id,
             geyser_id,
             packet.uuid,
@@ -440,6 +463,7 @@ impl JavaAddEntityTranslator {
             packet.yaw,
             packet.pitch,
             packet.head_yaw,
+            false, // Fishing bobbers are not living entities
         ));
 
         // Cache the entity

@@ -190,6 +190,61 @@ impl JavaEntityType {
     pub fn is_item(&self) -> bool {
         matches!(self, JavaEntityType::Item)
     }
+
+    /// Check if this entity type is a living entity (extends LivingEntity in Java).
+    ///
+    /// Non-living entities are: projectiles, items, vehicles, area effect clouds,
+    /// experience orbs, TNT, falling blocks, etc.
+    pub fn is_living(&self) -> bool {
+        !matches!(
+            self,
+            JavaEntityType::Item
+                | JavaEntityType::ExperienceOrb
+                | JavaEntityType::AreaEffectCloud
+                | JavaEntityType::Arrow
+                | JavaEntityType::SpectralArrow
+                | JavaEntityType::Trident
+                | JavaEntityType::SmallFireball
+                | JavaEntityType::Fireball
+                | JavaEntityType::DragonFireball
+                | JavaEntityType::WitherSkull
+                | JavaEntityType::ShulkerBullet
+                | JavaEntityType::LlamaSpit
+                | JavaEntityType::Snowball
+                | JavaEntityType::Egg
+                | JavaEntityType::EnderPearl
+                | JavaEntityType::EyeOfEnder
+                | JavaEntityType::Potion
+                | JavaEntityType::FireworkRocket
+                | JavaEntityType::FishingBobber
+                | JavaEntityType::Tnt
+                | JavaEntityType::FallingBlock
+                | JavaEntityType::Boat
+                | JavaEntityType::ChestBoat
+                | JavaEntityType::Minecart
+                | JavaEntityType::ChestMinecart
+                | JavaEntityType::CommandBlockMinecart
+                | JavaEntityType::FurnaceMinecart
+                | JavaEntityType::HopperMinecart
+                | JavaEntityType::SpawnerMinecart
+                | JavaEntityType::TntMinecart
+                | JavaEntityType::Painting
+                | JavaEntityType::ItemFrame
+                | JavaEntityType::GlowItemFrame
+                | JavaEntityType::LeashKnot
+                | JavaEntityType::EndCrystal
+                | JavaEntityType::EvokerFangs
+                | JavaEntityType::LightningBolt
+                | JavaEntityType::WindCharge
+                | JavaEntityType::BreezeWindCharge
+                | JavaEntityType::OminousItemSpawner
+                | JavaEntityType::Interaction
+                | JavaEntityType::TextDisplay
+                | JavaEntityType::BlockDisplay
+                | JavaEntityType::ItemDisplay
+                | JavaEntityType::Marker
+        )
+    }
 }
 
 /// Entity definition - maps Java entity to Bedrock properties
