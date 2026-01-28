@@ -497,7 +497,7 @@ impl Listener {
                                     if !sessions.contains_key(&origin) {
                                         rakrs_debug!(true, "Creating new session for {}", origin);
                                         let meta = ConnMeta::new(0);
-                                        let (net_send, net_recv) = bounded::<Vec<u8>>(10);
+                                        let (net_send, net_recv) = bounded::<Vec<u8>>(1000);
                                         let connection =
                                             Connection::new(origin, &socket, net_recv, client_close_send.clone(), pk.mtu_size).await;
                                         rakrs_debug!(true, "Created Session for {}", origin);
@@ -752,5 +752,5 @@ pub(crate) fn current_epoch() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
-        .as_secs() as u64
+        .as_millis() as u64
 }

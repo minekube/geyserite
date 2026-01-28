@@ -214,7 +214,7 @@ impl Connection {
         notifier: Arc<Sender<SocketAddr>>,
         mtu: u16,
     ) -> Self {
-        let (net_sender, net_receiver) = bounded::<Vec<u8>>(100);
+        let (net_sender, net_receiver) = bounded::<Vec<u8>>(1000);
         // let (evt_sender, evt_receiver) = mpsc::channel::<(ServerEvent, oneshot::Sender<ServerEventResponse>)>(10);
         let c = Self {
             address,
@@ -275,7 +275,7 @@ impl Connection {
                             break;
                         }
 
-                        if recv + 15 <= current_epoch() {
+                        if recv + 15000 <= current_epoch() {
                             *cstate = ConnectionState::Disconnected;
                             rakrs_debug!(
                                 true,
@@ -287,7 +287,7 @@ impl Connection {
                             break;
                         }
 
-                        if recv + 10 <= current_epoch() && cstate.is_reliable() {
+                        if recv + 10000 <= current_epoch() && cstate.is_reliable() {
                             *cstate = ConnectionState::TimingOut;
                             rakrs_debug!(
                                 true,
@@ -309,7 +309,7 @@ impl Connection {
                             {};
                             last_ping = 0;
                         } else {
-                            last_ping += 50;
+                            last_ping += 10;
                         }
 
                         sendq.update().await;
@@ -338,7 +338,7 @@ impl Connection {
                         rakrs_debug!(true, "[{}] [task: tick] Connection has been closed due to closer!", to_address_token(address));
                         break;
                     }
-                    _ = sleep(Duration::from_millis(50)).fuse() => {
+                    _ = sleep(Duration::from_millis(10)).fuse() => {
                        tick_body!();
                     }
                 }
@@ -349,7 +349,7 @@ impl Connection {
                         rakrs_debug!(true, "[{}] [task: tick] Connection has been closed due to closer!", to_address_token(address));
                         break;
                     }
-                    _ = sleep(Duration::from_millis(50)) => {
+                    _ = sleep(Duration::from_millis(10)) => {
                        tick_body!();
                     }
                 }

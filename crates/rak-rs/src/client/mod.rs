@@ -308,7 +308,7 @@ impl Client {
         }
 
         let socket = Arc::new(sock);
-        let (net_send, net_recv) = bounded::<Vec<u8>>(10);
+        let (net_send, net_recv) = bounded::<Vec<u8>>(1000);
 
         let closer = self.close_notifier.clone();
 
@@ -1100,7 +1100,7 @@ impl Client {
                             {}
                             last_ping = 0;
                         } else {
-                            last_ping += 50;
+                            last_ping += 10;
                         }
 
                         send_q.update().await;
@@ -1125,7 +1125,7 @@ impl Client {
 
                 #[cfg(feature = "async_std")]
                 select! {
-                    _ = sleep(Duration::from_millis(50)).fuse() => {
+                    _ = sleep(Duration::from_millis(10)).fuse() => {
                         tick_body!();
                     },
                     killed = closer.wait().fuse() => {
@@ -1138,7 +1138,7 @@ impl Client {
 
                 #[cfg(feature = "async_tokio")]
                 select! {
-                    _ = sleep(Duration::from_millis(50)) => {
+                    _ = sleep(Duration::from_millis(10)) => {
                         tick_body!();
                     },
                     killed = closer.wait() => {

@@ -15,8 +15,8 @@ pub struct ReliableWindow {
 impl ReliableWindow {
     pub fn new() -> Self {
         Self {
-            window: (0, 2048),
-            size: 2048,
+            window: (0, 8192),
+            size: 8192,
             queue: HashMap::new(),
         }
     }

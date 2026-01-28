@@ -341,7 +341,7 @@ impl ClientHandshake {
                 let len: usize;
                 let rec = socket.recv_from(&mut buf).await;
 
-                if (send_time + 2) <= current_epoch() as i64 {
+                if (send_time + 2000) <= current_epoch() as i64 {
                     send_time = current_epoch() as i64;
 
                     rakrs_debug!(
