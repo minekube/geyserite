@@ -292,6 +292,30 @@ impl Client {
             }
         };
 
+        // Increase UDP socket buffer sizes for high-throughput scenarios
+        #[cfg(feature = "async_tokio")]
+        {
+            use std::os::fd::AsRawFd;
+            let fd = sock.as_raw_fd();
+            let buf_size: libc::c_int = 4 * 1024 * 1024; // 4MB
+            unsafe {
+                libc::setsockopt(
+                    fd,
+                    libc::SOL_SOCKET,
+                    libc::SO_RCVBUF,
+                    &buf_size as *const _ as *const libc::c_void,
+                    std::mem::size_of::<libc::c_int>() as libc::socklen_t,
+                );
+                libc::setsockopt(
+                    fd,
+                    libc::SOL_SOCKET,
+                    libc::SO_SNDBUF,
+                    &buf_size as *const _ as *const libc::c_void,
+                    std::mem::size_of::<libc::c_int>() as libc::socklen_t,
+                );
+            }
+        }
+
         rakrs_debug!(
             true,
             "[CLIENT] Attempting to connect to address: {}",

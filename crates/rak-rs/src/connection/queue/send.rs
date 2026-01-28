@@ -290,14 +290,15 @@ impl SendQueue {
         pk.sequence = self.send_seq.next();
         pk.reliability = frame.reliability;
 
-        if pk.reliability.is_reliable() {
+        // Set reliable_index if not already assigned (e.g. from insert() for ReliableOrd).
+        // Avoids double-incrementing the reliable sequence counter.
+        if pk.reliability.is_reliable() && frame.reliable_index.is_none() {
             frame.reliable_index = Some(self.reliable_seq.next());
         }
 
         pk.frames.push(frame);
 
         if pk.reliability.is_reliable() {
-            // this seems redundant, but we need to insert the packet into the ACK queue
             self.ack.insert_id(self.reliable_seq.get(), pk.clone());
         }
 
