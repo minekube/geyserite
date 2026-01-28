@@ -68,6 +68,8 @@ impl RecvQueue {
         }
 
         self.ack.insert((packet.sequence, current_epoch()));
+        // Remove from nack set if this was a retransmitted packet
+        self.nack.remove(&packet.sequence);
 
         crate::rakrs_debug!(
             true,
@@ -102,7 +104,7 @@ impl RecvQueue {
     }
 
     pub fn nack_queue(&mut self) -> Vec<u32> {
-        self.nack.iter().map(|x| *x).collect::<Vec<u32>>()
+        self.nack.drain().collect::<Vec<u32>>()
     }
 
     fn handle_frame(&mut self, frame: &Frame) {

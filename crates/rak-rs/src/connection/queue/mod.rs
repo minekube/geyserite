@@ -217,10 +217,12 @@ where
         missing
     }
 
-    /// Forcefully flushes the incoming queue resetting the highest window
-    /// to the lowest window.
+    /// Flush ordered packets from the current window position.
     ///
-    /// THIS IS A PATCH FIX UNTIL I CAN FIGURE OUT WHY THE OTHER FLUSH IS BROKEN
+    /// Delivers consecutive packets from window start. If a gap is found,
+    /// skips it and continues — gaps indicate lost packets that were not
+    /// retransmitted in time. This avoids permanently blocking delivery
+    /// when a single packet is lost.
     pub fn flush(&mut self) -> Vec<Item> {
         let mut items = Vec::new();
         for i in self.window.0..self.window.1 {
