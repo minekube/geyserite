@@ -995,6 +995,44 @@ impl EntityDefinitions {
             EntityDefinition::new_square(JavaEntityType::HappyGhast, "minecraft:happy_ghast", 4.0, 0.0),
         );
 
+        // Giant (Java-only mob, mapped to zombie in Bedrock)
+        definitions.insert(
+            JavaEntityType::Giant,
+            EntityDefinition::new(JavaEntityType::Giant, "minecraft:zombie", 1.6, 1.8, 0.0),
+        );
+
+        // Display entities (mapped to armor_stand in Bedrock)
+        definitions.insert(
+            JavaEntityType::TextDisplay,
+            EntityDefinition::new(JavaEntityType::TextDisplay, "minecraft:armor_stand", 0.0, 0.0, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::BlockDisplay,
+            EntityDefinition::new(JavaEntityType::BlockDisplay, "minecraft:armor_stand", 0.0, 0.0, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::ItemDisplay,
+            EntityDefinition::new(JavaEntityType::ItemDisplay, "minecraft:armor_stand", 0.0, 0.0, 0.0),
+        );
+
+        // Interaction entity (mapped to armor_stand in Bedrock)
+        definitions.insert(
+            JavaEntityType::Interaction,
+            EntityDefinition::new_square(JavaEntityType::Interaction, "minecraft:armor_stand", 1.0, 0.0),
+        );
+
+        // Marker (invisible, no Bedrock equivalent)
+        definitions.insert(
+            JavaEntityType::Marker,
+            EntityDefinition::new(JavaEntityType::Marker, "minecraft:armor_stand", 0.0, 0.0, 0.0),
+        );
+
+        // Ominous Item Spawner
+        definitions.insert(
+            JavaEntityType::OminousItemSpawner,
+            EntityDefinition::new_square(JavaEntityType::OminousItemSpawner, "minecraft:armor_stand", 0.25, 0.0),
+        );
+
         Self { definitions }
     }
 
