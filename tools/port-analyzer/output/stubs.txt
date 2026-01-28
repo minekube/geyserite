@@ -1,30 +1,163 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-01-22T08:41:00.506Z
+Generated: 2026-01-19T17:55:01.110Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     47
-  - Empty bodies:         0
-  - Default returns:      47
-  - panic!/todo!:         0
+Total stub functions:     383
+  - Empty bodies:         13
+  - Default returns:      351
+  - panic!/todo!:         19
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:                0
-  🟡 Medium:              14
-  🟢 Low:                 33
+  🔴 High:                42
+  🟡 Medium:              51
+  🟢 Low:                 290
 
 ================================================================================
-🟡 MEDIUM SEVERITY (14 stubs)
+🔴 HIGH SEVERITY (42 stubs)
 ================================================================================
 
-📁 crates/bedrock-protocol-rs/src/types/datastore.rs
-   L 104 fn action_type() → RETURNS 0
+📁 crates/bedrock/addon/src/behavior/mod.rs
+   L 172 fn export() → PANIC/TODO
+   L 179 fn merge() → PANIC/TODO
+
+📁 crates/bedrock/addon/src/resource/mod.rs
+   L  44 fn export() → PANIC/TODO
+   L  51 fn merge() → PANIC/TODO
+
+📁 crates/bedrock/server/src/server/mod.rs
+   L  30 fn accept() → PANIC/TODO
+
+📁 crates/geyserite-api/src/block/custom/custom_block_data.rs
+   L 185 fn components() → RETURNS None
+
+📁 crates/geyserite-api/src/pack/pack_codec.rs
+   L  34 fn as_path_codec() → RETURNS None
+
+📁 crates/geyserite-core/src/geyser_impl.rs
+   L 223 fn player_uuid() → RETURNS None
+   L 233 fn connection() → RETURNS None
+
+📁 crates/geyserite-core/src/geyser_logger.rs
+   L 114 fn player_uuid() → RETURNS None
+   L 194 fn player_uuid() → RETURNS None
+
+📁 crates/geyserite-core/src/item/potion_item.rs
+   L 150 fn get_potion_contents() → RETURNS None
+   L 168 fn get_custom_item() → RETURNS None
+
+📁 crates/geyserite-core/src/item/tooltip_options.rs
+   L  16 fn tooltip_display() → RETURNS None
+
+📁 crates/geyserite-core/src/level/block/chest_block.rs
+   L  93 fn get_chest_type() → RETURNS None
+
+📁 crates/geyserite-core/src/level/block/geyser_java_block_state.rs
+   L  60 fn pick_item() → RETURNS None
+
+📁 crates/geyserite-core/src/level/world_manager.rs
+   L 137 fn get_biome_identifiers() → RETURNS None
+
+📁 crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs
+   L 128 fn channel() → PANIC/TODO
+   L 132 fn fire_channel_read() → EMPTY
+   L 134 fn alloc() → PANIC/TODO
+   L 138 fn write_and_flush() → EMPTY
+   L 145 fn config() → PANIC/TODO
+   L 215 fn set_reader_index() → EMPTY
+   L 229 fn write_byte() → EMPTY
+   L 231 fn write_bytes() → EMPTY
+   L 233 fn write_long() → EMPTY
+
+📁 crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs
+   L  50 fn channel() → PANIC/TODO
+   L  63 fn config() → PANIC/TODO
+
+📁 crates/geyserite-core/src/network/netty/local_session.rs
+   L 137 fn shutdown_gracefully() → EMPTY
+   L 173 fn set_option() → EMPTY
+   L 186 fn downcast_mut() → RETURNS None
+   L 220 fn update_allocator() → EMPTY
+   L 236 fn initialize_haproxy_support() → EMPTY
+
+📁 crates/geyserite-core/src/registry/loader/registry_loaders.rs
+   L  58 fn load() → RETURNS None
+
+📁 crates/geyserite-core/src/registry/loader/sound_translator_registry_loader.rs
+   L  28 fn load() → RETURNS Vec::new()
+
+📁 crates/geyserite-core/src/session/session.rs
+   L6432 fn xuid() → RETURNS None
+
+📁 crates/geyserite-core/src/text/legacy_hover.rs
+   L  81 fn serialize_show_item() → RETURNS String::new()
+   L  86 fn serialize_show_entity() → RETURNS String::new()
+
+📁 crates/geyserite-protocol-java/src/packets/login.rs
+   L 112 fn encode() → EMPTY
+
+📁 crates/geyserite-protocol-java/src/packets/serverbound.rs
+   L2845 fn encode() → EMPTY
+   L3675 fn encode() → EMPTY
+
+📁 crates/geyserite-standalone/src/geyser_standalone_logger.rs
+   L 148 fn connection() → RETURNS None
+
+================================================================================
+🟡 MEDIUM SEVERITY (51 stubs)
+================================================================================
+
+📁 crates/geyserite-core/src/command/geyser_command.rs
+   L  41 fn is_player_only() → RETURNS false
+   L  46 fn is_bedrock_only() → RETURNS false
+
+📁 crates/geyserite-core/src/command/source.rs
+   L 113 fn is_console() → RETURNS false
+
+📁 crates/geyserite-core/src/entity/ambient.rs
+   L  58 fn can_be_leashed() → RETURNS false
+   L 128 fn can_be_leashed() → RETURNS false
+
+📁 crates/geyserite-core/src/entity/aquatic_animals.rs
+   L 263 fn can_be_leashed() → RETURNS false
+
+📁 crates/geyserite-core/src/entity/base.rs
+   L1027 fn use_arm_swing_attack() → RETURNS false
+   L1038 fn set_equipment_slot() → RETURNS false
+   L1069 fn is_living_entity() → RETURNS false
+   L1076 fn health() → RETURNS 0.0
+   L1083 fn max_health() → RETURNS 0.0
+   L1100 fn is_tickable() → RETURNS false
+
+📁 crates/geyserite-core/src/entity/ender_dragon.rs
+   L 158 fn can_be_leashed() → RETURNS false
+
+📁 crates/geyserite-core/src/entity/horse_entities.rs
+   L 372 fn can_climb() → RETURNS false
+
+📁 crates/geyserite-core/src/entity/mob.rs
+   L 112 fn is_enemy() → RETURNS false
+
+📁 crates/geyserite-core/src/entity/r#type/player/avatar_entity.rs
+   L  90 fn should_lerp() → RETURNS false
+
+📁 crates/geyserite-core/src/entity/shulker.rs
+   L 176 fn should_lerp() → RETURNS false
+
+📁 crates/geyserite-core/src/entity/skull.rs
+   L 179 fn is_listed() → RETURNS false
+
+📁 crates/geyserite-core/src/entity/type/living/ambient_entity.rs
+   L  53 fn can_be_leashed() → RETURNS false
+
+📁 crates/geyserite-core/src/entity/type/player/mannequin_entity.rs
+   L  73 fn is_listed() → RETURNS false
 
 📁 crates/geyserite-core/src/entity/vehicle/nautilus_vehicle_component.rs
    L  43 fn is_pushed_by_fluid() → RETURNS false
@@ -32,44 +165,494 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/entity/vehicle/vehicle_component.rs
    L 378 fn can_float_while_ridden() → RETURNS false
 
+📁 crates/geyserite-core/src/entity/villager.rs
+   L 342 fn can_be_leashed() → RETURNS false
+
+📁 crates/geyserite-core/src/entity/warden.rs
+   L 191 fn can_be_leashed() → RETURNS false
+
+📁 crates/geyserite-core/src/entity/water.rs
+   L  75 fn can_be_leashed() → RETURNS false
+   L 145 fn can_be_leashed() → RETURNS false
+   L 303 fn can_be_leashed() → RETURNS false
+   L 373 fn can_be_leashed() → RETURNS false
+
+📁 crates/geyserite-core/src/erosion/geyserbound_handshake_packet_handler.rs
+   L  52 fn is_active() → RETURNS false
+
+📁 crates/geyserite-core/src/geyser_impl.rs
+   L 201 fn is_debug() → RETURNS false
+
+📁 crates/geyserite-core/src/inventory/player_inventory.rs
+   L 190 fn should_confirm_container_close() → RETURNS false
+   L 195 fn java_id() → RETURNS 0
+
+📁 crates/geyserite-core/src/inventory/recipe.rs
+   L 147 fn is_shaped() → RETURNS false
+
 📁 crates/geyserite-core/src/item/potion_item.rs
-   L 171 fn potion_id() → RETURNS 0
-   L 225 fn damage() → RETURNS 0
+   L 159 fn potion_id() → RETURNS 0
+   L 196 fn damage() → RETURNS 0
 
 📁 crates/geyserite-core/src/item/tooltip_options.rs
-   L  52 fn show_in_tooltip() → RETURNS false
+   L  45 fn show_in_tooltip() → RETURNS false
 
 📁 crates/geyserite-core/src/item/types.rs
    L  82 fn ignore_damage() → RETURNS false
    L 255 fn ignore_damage() → RETURNS false
 
 📁 crates/geyserite-core/src/level/block/geyser_java_block_state.rs
-   L  69 fn has_block_entity() → RETURNS false
+   L  68 fn has_block_entity() → RETURNS false
+
+📁 crates/geyserite-core/src/level/chunk/bitarray/singleton.rs
+   L  23 fn get() → RETURNS 0
 
 📁 crates/geyserite-core/src/level/geyser_world_manager.rs
    L  81 fn has_own_chunk_cache() → RETURNS false
 
 📁 crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs
-   L 180 fn get_option_u64() → RETURNS 0
-   L 251 fn readable_bytes() → RETURNS 0
-   L 255 fn reader_index() → RETURNS 0
+   L 158 fn get_option_u64() → RETURNS 0
+   L 207 fn readable_bytes() → RETURNS 0
+   L 211 fn reader_index() → RETURNS 0
+
+📁 crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs
+   L  72 fn get_option() → RETURNS 0
 
 📁 crates/geyserite-core/src/registry/registries.rs
    L 181 fn is_bundle_item() → RETURNS false
 
+📁 crates/geyserite-core/src/translator/inventory/base.rs
+   L  42 fn grid_size() → RETURNS -1
+   L  47 fn requires_opening_delay() → RETURNS false
+   L 109 fn should_reject_item_place() → RETURNS false
+
+📁 crates/geyserite-core/src/translator/inventory/lectern.rs
+   L 105 fn requires_opening_delay() → RETURNS false
+
+📁 crates/geyserite-core/src/translator/protocol/bedrock/command_request.rs
+   L 124 fn is_console() → RETURNS false
+
 ================================================================================
-🟢 LOW SEVERITY (33 stubs)
+🟢 LOW SEVERITY (290 stubs)
 ================================================================================
 
-📁 crates/bedrock-protocol-rs/src/types/datastore.rs
-   L 127 fn action_type() → RETURNS 1
+📁 crates/bedrock-protocol-rs/src/packet/add_entity.rs
+   L 221 fn as_any() → RETURNS self
+   L 225 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/add_item_entity.rs
+   L  74 fn as_any() → RETURNS self
+   L  78 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/add_player.rs
+   L 186 fn as_any() → RETURNS self
+   L 190 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/agent_animation.rs
+   L  37 fn as_any() → RETURNS self
+   L  41 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/animate.rs
+   L 154 fn as_any() → RETURNS self
+   L 158 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/animate_entity.rs
+   L  60 fn as_any() → RETURNS self
+   L  64 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/available_commands.rs
+   L 169 fn as_any() → RETURNS self
+   L 173 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/available_entity_identifiers.rs
+   L  53 fn as_any() → RETURNS self
+   L  57 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/biome_definition_list.rs
+   L  87 fn as_any() → RETURNS self
+   L  91 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/block_entity_data.rs
+   L  59 fn as_any() → RETURNS self
+   L  63 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/block_event.rs
+   L  53 fn as_any() → RETURNS self
+   L  57 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/boss_event.rs
+   L 163 fn as_any() → RETURNS self
+   L 167 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/camera_instruction.rs
+   L 272 fn as_any() → RETURNS self
+   L 276 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/camera_presets.rs
+   L 171 fn as_any() → RETURNS self
+   L 175 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/change_dimension.rs
+   L  95 fn as_any() → RETURNS self
+   L  99 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/client_cheat_ability.rs
+   L  80 fn as_any() → RETURNS self
+   L  84 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/clientbound_close_form.rs
+   L  32 fn as_any() → RETURNS self
+   L  36 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/clientbound_debug_renderer.rs
+   L  80 fn as_any() → RETURNS self
+   L  84 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/clientbound_map_item_data.rs
+   L 138 fn as_any() → RETURNS self
+   L 142 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/container_close.rs
+   L  83 fn as_any() → RETURNS self
+   L  87 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/container_open.rs
+   L 183 fn as_any() → RETURNS self
+   L 187 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/container_registry_cleanup.rs
+   L  55 fn as_any() → RETURNS self
+   L  59 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/crafting_data.rs
+   L 310 fn as_any() → RETURNS self
+   L 314 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/creative_content.rs
+   L 232 fn as_any() → RETURNS self
+   L 236 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/dimension_data.rs
+   L  85 fn as_any() → RETURNS self
+   L  89 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/disconnect.rs
+   L 241 fn as_any() → RETURNS self
+   L 245 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/emote.rs
+   L 119 fn as_any() → RETURNS self
+   L 123 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/emote_list.rs
+   L  60 fn as_any() → RETURNS self
+   L  64 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/event.rs
+   L 272 fn as_any() → RETURNS self
+   L 276 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/filter_text.rs
+   L  38 fn as_any() → RETURNS self
+   L  42 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/game_rules_changed.rs
+   L 129 fn as_any() → RETURNS self
+   L 133 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/inventory_content.rs
+   L 459 fn as_any() → RETURNS self
+   L 463 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/inventory_slot.rs
+   L  92 fn as_any() → RETURNS self
+   L  96 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/inventory_transaction.rs
+   L 595 fn as_any() → RETURNS self
+   L 599 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/item_component.rs
+   L 120 fn as_any() → RETURNS self
+   L 124 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/item_stack_request.rs
+   L 786 fn as_any() → RETURNS self
+   L 790 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/item_stack_response.rs
+   L 180 fn as_any() → RETURNS self
+   L 184 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/lectern_update.rs
+   L  67 fn as_any() → RETURNS self
+   L  71 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/level_chunk.rs
+   L  89 fn as_any() → RETURNS self
+   L  93 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/level_event.rs
+   L  40 fn as_any() → RETURNS self
+   L  44 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/level_event_generic.rs
+   L  63 fn as_any() → RETURNS self
+   L  67 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/level_sound_event.rs
+   L  61 fn as_any() → RETURNS self
+   L  65 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/level_sound_event1.rs
+   L  72 fn as_any() → RETURNS self
+   L  76 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/level_sound_event2.rs
+   L  79 fn as_any() → RETURNS self
+   L  83 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/login.rs
+   L  69 fn as_any() → RETURNS self
+   L  73 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/mob_armor_equipment.rs
+   L  93 fn as_any() → RETURNS self
+   L  97 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/mob_equipment.rs
+   L  79 fn as_any() → RETURNS self
+   L  83 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/modal_form_response.rs
+   L  69 fn as_any() → RETURNS self
+   L  73 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/network_chunk_publisher_update.rs
+   L  72 fn as_any() → RETURNS self
+   L  76 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/network_settings.rs
+   L  86 fn as_any() → RETURNS self
+   L  90 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/packet_violation_warning.rs
+   L  78 fn as_any() → RETURNS self
+   L  82 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/photo_info_request.rs
+   L  32 fn as_any() → RETURNS self
+   L  36 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/play_sound.rs
+   L  43 fn as_any() → RETURNS self
+   L  47 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/player_action.rs
+   L 157 fn as_any() → RETURNS self
+   L 161 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/player_armor_damage.rs
+   L  98 fn as_any() → RETURNS self
+   L 102 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/player_auth_input.rs
+   L 692 fn as_any() → RETURNS self
+   L 696 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/player_enchant_options.rs
+   L 193 fn as_any() → RETURNS self
+   L 197 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/player_fog.rs
+   L  58 fn as_any() → RETURNS self
+   L  62 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/player_hotbar.rs
+   L  85 fn as_any() → RETURNS self
+   L  89 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/player_list.rs
+   L 185 fn as_any() → RETURNS self
+   L 189 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/player_location.rs
+   L  93 fn as_any() → RETURNS self
+   L  97 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/player_skin.rs
+   L 631 fn as_any() → RETURNS self
+   L 635 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/refresh_entitlements.rs
+   L  30 fn as_any() → RETURNS self
+   L  34 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/remove_objective.rs
+   L  42 fn as_any() → RETURNS self
+   L  46 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/resource_pack_client_response.rs
+   L  61 fn as_any() → RETURNS self
+   L  65 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/resource_pack_data_info.rs
+   L  92 fn as_any() → RETURNS self
+   L  96 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/resource_pack_stack.rs
+   L  94 fn as_any() → RETURNS self
+   L  98 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/resource_packs_info.rs
+   L 112 fn as_any() → RETURNS self
+   L 116 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/respawn.rs
+   L 109 fn as_any() → RETURNS self
+   L 113 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/script_custom_event.rs
+   L  40 fn as_any() → RETURNS self
+   L  44 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/server_player_post_move_position.rs
+   L  35 fn as_any() → RETURNS self
+   L  39 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/serverbound_pack_setting_change.rs
+   L 100 fn as_any() → RETURNS self
+   L 104 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/set_default_game_type.rs
+   L  39 fn as_any() → RETURNS self
+   L  43 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/set_difficulty.rs
+   L  79 fn as_any() → RETURNS self
+   L  83 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/set_entity_data.rs
+   L  75 fn as_any() → RETURNS self
+   L  79 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/set_player_game_type.rs
+   L  39 fn as_any() → RETURNS self
+   L  43 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/set_player_inventory_options.rs
+   L 127 fn as_any() → RETURNS self
+   L 131 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/set_score.rs
+   L 161 fn as_any() → RETURNS self
+   L 165 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/set_spawn_position.rs
+   L  95 fn as_any() → RETURNS self
+   L  99 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/show_credits.rs
+   L  82 fn as_any() → RETURNS self
+   L  86 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/spawn_experience_orb.rs
+   L  49 fn as_any() → RETURNS self
+   L  53 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/start_game.rs
+   L 365 fn as_any() → RETURNS self
+   L 369 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/structure_template_data_response.rs
+   L  78 fn as_any() → RETURNS self
+   L  82 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/sub_chunk.rs
+   L 162 fn as_any() → RETURNS self
+   L 166 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/sub_chunk_request.rs
+   L  58 fn as_any() → RETURNS self
+   L  62 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/take_item_entity.rs
+   L  44 fn as_any() → RETURNS self
+   L  48 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/toast_request.rs
+   L  44 fn as_any() → RETURNS self
+   L  48 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/toggle_crafter_slot_request.rs
+   L  41 fn as_any() → RETURNS self
+   L  45 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/trim_data.rs
+   L 113 fn as_any() → RETURNS self
+   L 117 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/unknown.rs
+   L  76 fn as_any() → RETURNS self
+   L  80 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/unlocked_recipes.rs
+   L  65 fn as_any() → RETURNS self
+   L  69 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/update_block.rs
+   L 156 fn as_any() → RETURNS self
+   L 160 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/update_client_input_locks.rs
+   L  39 fn as_any() → RETURNS self
+   L  43 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/update_soft_enum.rs
+   L 216 fn as_any() → RETURNS self
+   L 220 fn as_any_mut() → RETURNS self
+
+📁 crates/bedrock-protocol-rs/src/packet/update_trade.rs
+   L 125 fn as_any() → RETURNS self
+   L 129 fn as_any_mut() → RETURNS self
+
+📁 crates/geyserite-core/src/command/defaults/advanced_tooltips.rs
+   L  42 fn is_player_only() → RETURNS true
+   L  46 fn is_bedrock_only() → RETURNS true
+
+📁 crates/geyserite-core/src/command/defaults/advancements.rs
+   L  41 fn is_player_only() → RETURNS true
+   L  45 fn is_bedrock_only() → RETURNS true
+
+📁 crates/geyserite-core/src/command/defaults/offhand.rs
+   L  41 fn is_player_only() → RETURNS true
+   L  45 fn is_bedrock_only() → RETURNS true
 
 📁 crates/geyserite-core/src/command/defaults/options.rs
    L  50 fn bedrock_only() → RETURNS true
    L  55 fn player_only() → RETURNS true
+   L  82 fn is_player_only() → RETURNS true
+   L  86 fn is_bedrock_only() → RETURNS true
+
+📁 crates/geyserite-core/src/command/defaults/ping.rs
+   L  42 fn is_player_only() → RETURNS true
+   L  46 fn is_bedrock_only() → RETURNS true
+
+📁 crates/geyserite-core/src/command/defaults/quick_actions.rs
+   L  49 fn is_bedrock_only() → RETURNS true
+   L  53 fn is_player_only() → RETURNS true
+
+📁 crates/geyserite-core/src/command/defaults/settings.rs
+   L  42 fn is_player_only() → RETURNS true
+   L  46 fn is_bedrock_only() → RETURNS true
+
+📁 crates/geyserite-core/src/command/defaults/statistics.rs
+   L  41 fn is_player_only() → RETURNS true
+   L  45 fn is_bedrock_only() → RETURNS true
 
 📁 crates/geyserite-core/src/command/source.rs
    L  71 fn has_permission() → RETURNS true
+   L  76 fn is_console() → RETURNS true
 
 📁 crates/geyserite-core/src/config/mod.rs
    L 107 fn default_true() → RETURNS true
@@ -77,8 +660,65 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/configuration/geyser_plugin_config.rs
    L  43 fn forward_hostname() → RETURNS true
 
+📁 crates/geyserite-core/src/entity/animal.rs
+   L 236 fn can_be_leashed() → RETURNS true
+   L 251 fn is_living_entity() → RETURNS true
+
+📁 crates/geyserite-core/src/entity/base.rs
+   L1184 fn should_lerp() → RETURNS true
+
+📁 crates/geyserite-core/src/entity/item.rs
+   L 381 fn is_tickable() → RETURNS true
+
+📁 crates/geyserite-core/src/entity/living.rs
+   L 454 fn should_lerp() → RETURNS true
+   L 511 fn is_living_entity() → RETURNS true
+   L 555 fn is_tickable() → RETURNS true
+
+📁 crates/geyserite-core/src/entity/minecart_entities.rs
+   L 276 fn is_tickable() → RETURNS true
+   L 411 fn is_tickable() → RETURNS true
+   L 480 fn is_tickable() → RETURNS true
+   L 523 fn is_tickable() → RETURNS true
+   L 566 fn is_tickable() → RETURNS true
+   L 609 fn is_tickable() → RETURNS true
+   L 652 fn is_tickable() → RETURNS true
+
 📁 crates/geyserite-core/src/entity/misc_animals.rs
    L 372 fn can_walk_on_lava() → RETURNS true
+
+📁 crates/geyserite-core/src/entity/mob.rs
+   L 242 fn is_living_entity() → RETURNS true
+
+📁 crates/geyserite-core/src/entity/piglin.rs
+   L 118 fn use_arm_swing_attack() → RETURNS true
+
+📁 crates/geyserite-core/src/entity/player.rs
+   L 490 fn is_living_entity() → RETURNS true
+   L 748 fn is_living_entity() → RETURNS true
+
+📁 crates/geyserite-core/src/entity/properties/batch.rs
+   L  22 fn as_any() → RETURNS self
+
+📁 crates/geyserite-core/src/entity/r#type/leashable.rs
+   L  15 fn can_be_leashed() → RETURNS true
+
+📁 crates/geyserite-core/src/entity/raid.rs
+   L 365 fn use_arm_swing_attack() → RETURNS true
+   L 520 fn use_arm_swing_attack() → RETURNS true
+
+📁 crates/geyserite-core/src/entity/skeleton.rs
+   L  79 fn use_arm_swing_attack() → RETURNS true
+
+📁 crates/geyserite-core/src/entity/special_animals.rs
+   L 292 fn can_be_leashed() → RETURNS true
+
+📁 crates/geyserite-core/src/entity/tameable.rs
+   L 186 fn can_be_leashed() → RETURNS true
+
+📁 crates/geyserite-core/src/entity/throwable.rs
+   L 366 fn is_tickable() → RETURNS true
+   L 552 fn is_tickable() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/vehicle/boat_vehicle_component.rs
    L 628 fn can_float_while_ridden() → RETURNS true
@@ -89,18 +729,41 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/entity/vehicle/horse_vehicle_component.rs
    L 202 fn can_float_while_ridden() → RETURNS true
 
+📁 crates/geyserite-core/src/entity/water.rs
+   L 519 fn can_be_leashed() → RETURNS true
+
+📁 crates/geyserite-core/src/entity/zoglin.rs
+   L  91 fn can_be_leashed() → RETURNS true
+   L 101 fn use_arm_swing_attack() → RETURNS true
+   L 120 fn can_be_leashed() → RETURNS true
+
+📁 crates/geyserite-core/src/entity/zombie.rs
+   L 105 fn use_arm_swing_attack() → RETURNS true
+
 📁 crates/geyserite-core/src/geyser_impl.rs
+   L 215 fn is_console() → RETURNS true
    L 227 fn has_permission() → RETURNS true
 
 📁 crates/geyserite-core/src/geyser_logger.rs
    L 106 fn has_permission() → RETURNS true
+   L 110 fn is_console() → RETURNS true
+   L 190 fn is_console() → RETURNS true
    L 198 fn has_permission() → RETURNS true
+
+📁 crates/geyserite-core/src/inventory/inventory.rs
+   L 320 fn should_confirm_container_close() → RETURNS true
+
+📁 crates/geyserite-core/src/inventory/recipe.rs
+   L 116 fn is_shaped() → RETURNS true
+
+📁 crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs
+   L 222 fn custom_item_options() → RETURNS self
 
 📁 crates/geyserite-core/src/item/potion_item.rs
    L 108 fn ignore_damage() → RETURNS true
-   L 241 fn definition() → RETURNS self
-   L 245 fn damage() → RETURNS self
-   L 249 fn count() → RETURNS self
+   L 209 fn definition() → RETURNS self
+   L 213 fn damage() → RETURNS self
+   L 217 fn count() → RETURNS self
 
 📁 crates/geyserite-core/src/item/r#type/firework_star_item.rs
    L  89 fn ignore_damage() → RETURNS true
@@ -112,34 +775,53 @@ BY SEVERITY:
    L  73 fn ignore_damage() → RETURNS true
 
 📁 crates/geyserite-core/src/item/tooltip_options.rs
-   L  43 fn show_in_tooltip() → RETURNS true
+   L  36 fn show_in_tooltip() → RETURNS true
 
 📁 crates/geyserite-core/src/item/types.rs
    L 197 fn ignore_damage() → RETURNS true
    L 238 fn ignore_damage() → RETURNS true
    L 308 fn ignore_damage() → RETURNS true
 
+📁 crates/geyserite-core/src/level/block/geyser_java_block_state.rs
+   L 144 fn pick_item() → RETURNS self
+
 📁 crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs
-   L 271 fn equals() → RETURNS true
+   L 225 fn equals() → RETURNS true
 
 📁 crates/geyserite-core/src/pack/url/geyser_url_pack_codec.rs
    L 165 fn is_url_codec() → RETURNS true
 
 📁 crates/geyserite-core/src/session/session.rs
-   L6463 fn emotes_enabled() → RETURNS true
+   L6240 fn emotes_enabled() → RETURNS true
 
 📁 crates/geyserite-core/src/translator/inventory/base.rs
-   L 141 fn prepare_inventory() → RETURNS true
-   L 617 fn prepare_inventory() → RETURNS true
+   L 138 fn prepare_inventory() → RETURNS true
+   L 599 fn prepare_inventory() → RETURNS true
 
 📁 crates/geyserite-core/src/translator/inventory/mount.rs
-   L 163 fn prepare_inventory() → RETURNS true
+   L  42 fn prepare_inventory() → RETURNS true
+   L 161 fn prepare_inventory() → RETURNS true
+
+📁 crates/geyserite-core/src/translator/level/block/entity/annotation.rs
+   L 170 fn requires_block_state() → RETURNS true
 
 📁 crates/geyserite-protocol-java/src/data/chunk/palette.rs
    L  73 fn size() → RETURNS 1
+
+📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
+   L7886 fn serialize() → PANIC/TODO
+   L7997 fn serialize() → PANIC/TODO
+   L8150 fn serialize() → PANIC/TODO
+   L8271 fn serialize() → PANIC/TODO
+   L8330 fn serialize() → PANIC/TODO
+   L8460 fn serialize() → PANIC/TODO
+   L8612 fn serialize() → PANIC/TODO
+   L8693 fn serialize() → PANIC/TODO
+   L8834 fn serialize() → PANIC/TODO
 
 📁 crates/geyserite-protocol-java/src/registry.rs
    L  30 fn should_run_on_game_thread() → RETURNS true
 
 📁 crates/geyserite-standalone/src/geyser_standalone_logger.rs
+   L 132 fn is_console() → RETURNS true
    L 141 fn has_permission() → RETURNS true

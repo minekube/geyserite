@@ -1,5 +1,5 @@
 {
-  "generated": "2026-01-22T08:41:00.504Z",
+  "generated": "2026-01-19T17:55:01.105Z",
   "stats": {
     "totalFiles": 634,
     "ported": 634,
@@ -494,7 +494,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/ClientListener.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": true
+          "ported": false
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/MinecraftConstants.java",
@@ -20346,19 +20346,19 @@
           "javaPath": "org/cloudburstmc/protocol/bedrock/data/auth/AuthPayload.java",
           "upstream": "CloudburstMC/Protocol",
           "rustCrate": "bedrock-protocol-rs",
-          "ported": true
+          "ported": false
         },
         {
           "javaPath": "org/cloudburstmc/protocol/bedrock/data/auth/CertificateChainPayload.java",
           "upstream": "CloudburstMC/Protocol",
           "rustCrate": "bedrock-protocol-rs",
-          "ported": true
+          "ported": false
         },
         {
           "javaPath": "org/cloudburstmc/protocol/bedrock/data/auth/TokenPayload.java",
           "upstream": "CloudburstMC/Protocol",
           "rustCrate": "bedrock-protocol-rs",
-          "ported": true
+          "ported": false
         },
         {
           "javaPath": "org/cloudburstmc/protocol/bedrock/packet/LoginPacket.java",

@@ -390,6 +390,9 @@ where
     where
         V: Visitor<'de>,
     {
+        // Byte slice deserialization requires zero-copy access to the underlying buffer,
+        // which is not possible with the current cursor-based approach that requires
+        // heap allocation. Use deserialize_byte_buf instead for owned byte vectors.
         Err(NbtError::Unsupported(
             "Deserializing byte slices is not supported",
         ))
