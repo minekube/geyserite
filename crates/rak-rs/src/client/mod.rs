@@ -207,7 +207,7 @@ impl Client {
     ///
     /// [Client::connect()]: crate::client::Client::connect
     pub fn new(version: u8, mtu: u16) -> Self {
-        let (internal_send, internal_recv) = bounded::<Vec<u8>>(10);
+        let (internal_send, internal_recv) = bounded::<Vec<u8>>(1000);
         Self {
             state: Arc::new(Mutex::new(ConnectionState::Offline)),
             send_queue: None,
