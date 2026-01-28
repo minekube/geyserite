@@ -13,6 +13,7 @@ use crate::protocol::reliability::Reliability;
 use crate::protocol::RAKNET_HEADER_FRAME_OVERHEAD;
 use crate::rakrs_debug;
 use crate::server::current_epoch;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 #[derive(Debug, Clone)]
 pub enum NetQueueError<E> {
@@ -164,6 +165,8 @@ pub struct OrderedQueue<Item: Clone + std::fmt::Debug> {
     pub queue: BTreeMap<u32, Item>,
     /// The window for this queue.
     pub window: (u32, u32),
+    /// Timestamp when we first blocked on a gap (0 = not blocked)
+    gap_blocked_since: u64,
 }
 
 impl<Item> OrderedQueue<Item>
@@ -174,6 +177,7 @@ where
         Self {
             queue: BTreeMap::new(),
             window: (0, 0),
+            gap_blocked_since: 0,
         }
     }
 
@@ -189,6 +193,13 @@ where
 
         if self.queue.contains_key(&index) {
             return false;
+        }
+
+        // Auto-advance window.0 to first received index if queue is empty
+        // This handles the case where ordered indices don't start at 0
+        // (e.g., after handshake reset)
+        if self.queue.is_empty() && self.window.0 == 0 && self.window.1 == 0 && index > 0 {
+            self.window.0 = index;
         }
 
         if index >= self.window.1 {
@@ -219,18 +230,44 @@ where
 
     /// Flush ordered packets from the current window position.
     ///
-    /// Delivers consecutive packets from window start. If a gap is found,
-    /// skips it and continues — gaps indicate lost packets that were not
-    /// retransmitted in time. This avoids permanently blocking delivery
-    /// when a single packet is lost.
+    /// Delivers consecutive packets in order. When a gap is encountered,
+    /// waits up to GAP_TIMEOUT_MS for the missing packet to arrive via
+    /// retransmission. If the timeout expires, skips the gap and continues.
+    /// This balances ordering guarantees with progress under packet loss.
     pub fn flush(&mut self) -> Vec<Item> {
+        const GAP_TIMEOUT_MS: u64 = 15; // Wait 15ms for missing packets before skipping
+
         let mut items = Vec::new();
-        for i in self.window.0..self.window.1 {
-            if let Some(item) = self.queue.remove(&i) {
-                items.push(item);
+
+        // First, deliver consecutive packets from window.0
+        while let Some(item) = self.queue.remove(&self.window.0) {
+            items.push(item);
+            self.window.0 = self.window.0.wrapping_add(1);
+            self.gap_blocked_since = 0; // Reset gap timer on progress
+        }
+
+        // If we have queued items beyond a gap, check timeout
+        if !self.queue.is_empty() && self.window.0 < self.window.1 {
+            let now = current_epoch();
+            if self.gap_blocked_since == 0 {
+                // Start tracking the gap
+                self.gap_blocked_since = now;
+            } else if now.saturating_sub(self.gap_blocked_since) >= GAP_TIMEOUT_MS {
+                // Gap has timed out — skip to the first available item
+                if let Some(&first_key) = self.queue.keys().next() {
+                    // Skip missing indices
+                    self.window.0 = first_key;
+                    self.gap_blocked_since = 0;
+
+                    // Deliver consecutive from the new position
+                    while let Some(item) = self.queue.remove(&self.window.0) {
+                        items.push(item);
+                        self.window.0 = self.window.0.wrapping_add(1);
+                    }
+                }
             }
         }
-        self.window.0 = self.window.1;
+
         items
     }
 
@@ -357,7 +394,7 @@ impl FragmentQueue {
     /// This will split a given frame into a bunch of smaller frames within the specified
     /// restriction.
     pub fn split_insert(&mut self, buffer: &[u8], mtu: u16) -> Result<u16, FragmentQueueError> {
-        self.fragment_id += self.fragment_id.wrapping_add(1);
+        self.fragment_id = self.fragment_id.wrapping_add(1);
 
         let id = self.fragment_id;
 

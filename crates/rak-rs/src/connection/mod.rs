@@ -214,7 +214,7 @@ impl Connection {
         notifier: Arc<Sender<SocketAddr>>,
         mtu: u16,
     ) -> Self {
-        let (net_sender, net_receiver) = bounded::<Vec<u8>>(1000);
+        let (net_sender, net_receiver) = bounded::<Vec<u8>>(100000);
         // let (evt_sender, evt_receiver) = mpsc::channel::<(ServerEvent, oneshot::Sender<ServerEventResponse>)>(10);
         let c = Self {
             address,
@@ -296,8 +296,17 @@ impl Connection {
                             );
                         }
 
+                        // Collect ACK/NACK data from recv queue first, then release lock
+                        // to minimize contention with the net_recv task
+                        let (ack_records, nack_records) = {
+                            let mut recv_q = recv_queue.lock().await;
+                            let acks = recv_q.ack_flush();
+                            let nacks = recv_q.nack_queue();
+                            (acks, nacks)
+                        };
+                        // recv_queue lock is now released
+
                         let mut sendq = send_queue.write().await;
-                        let mut recv_q = recv_queue.lock().await;
 
                         if last_ping >= 3000 {
                             let ping = ConnectedPing {
@@ -314,16 +323,15 @@ impl Connection {
 
                         sendq.update().await;
 
-                        // Flush the queue of acks and nacks, and respond to them
-                        let ack = Ack::from_records(recv_q.ack_flush(), false);
+                        // Send ACKs and NACKs
+                        let ack = Ack::from_records(ack_records, false);
                         if ack.records.len() > 0 {
                             if let Ok(p) = ack.write_to_bytes() {
                                 sendq.send_stream(p.as_slice()).await;
                             }
                         }
 
-                        // flush nacks from recv queue
-                        let nack = Ack::from_records(recv_q.nack_queue(), true);
+                        let nack = Ack::from_records(nack_records, true);
                         if nack.records.len() > 0 {
                             if let Ok(p) = nack.write_to_bytes() {
                                 sendq.send_stream(p.as_slice()).await;
@@ -445,21 +453,7 @@ impl Connection {
                                     };
 
                                     let buffers = rq.flush();
-
-                                    // IMMEDIATE ACK: Send ACKs right away to prevent retransmissions
-                                    // This is critical for reliable packet delivery - waiting for the
-                                    // 50ms tick causes excessive retransmissions and recv queue overflow
-                                    let ack_records = rq.ack_flush();
-                                    drop(rq); // Release lock before sending
-
-                                    if !ack_records.is_empty() {
-                                        let ack = Ack::from_records(ack_records, false);
-                                        if let Ok(ack_bytes) = ack.write_to_bytes() {
-                                            let mut sq = send_q.write().await;
-                                            sq.send_stream(ack_bytes.as_slice()).await;
-                                            drop(sq);
-                                        }
-                                    }
+                                    drop(rq); // Release lock quickly - ACKs sent by tick task
 
                                     for buffer in buffers {
                                         let res = Connection::process_packet(

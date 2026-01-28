@@ -62,11 +62,32 @@ impl Writer for RakPacket {
 
 impl Reader<RakPacket> for RakPacket {
     fn read(buf: &mut binary_util::ByteReader) -> Result<RakPacket, std::io::Error> {
-        if let Ok(packet) = OfflinePacket::read(buf) {
-            return Ok(RakPacket::Offline(packet));
+        // Peek at the first byte to determine packet type without advancing the cursor.
+        // This avoids a bug where OfflinePacket::read advances the cursor on failure,
+        // causing OnlinePacket::read to misparse game data (e.g., 0xFE 0x00 compressed
+        // batches getting parsed as ConnectedPing).
+        let first_byte = buf.peek_ahead(0).map_err(|_| {
+            std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "Empty packet")
+        })?;
+
+        // Check if this could be an offline packet
+        match first_byte {
+            0x01 | 0x1c | 0x05 | 0x06 | 0x07 | 0x08 | 0x19 => {
+                if let Ok(packet) = OfflinePacket::read(buf) {
+                    return Ok(RakPacket::Offline(packet));
+                }
+            }
+            _ => {}
         }
-        if let Ok(packet) = OnlinePacket::read(buf) {
-            return Ok(RakPacket::Online(packet));
+
+        // Check if this could be an online packet
+        match first_byte {
+            0x00 | 0x03 | 0x04 | 0x09 | 0x10 | 0x13 | 0x15 => {
+                if let Ok(packet) = OnlinePacket::read(buf) {
+                    return Ok(RakPacket::Online(packet));
+                }
+            }
+            _ => {}
         }
 
         Err(std::io::Error::new(

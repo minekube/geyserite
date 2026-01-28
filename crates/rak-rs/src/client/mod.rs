@@ -207,7 +207,7 @@ impl Client {
     ///
     /// [Client::connect()]: crate::client::Client::connect
     pub fn new(version: u8, mtu: u16) -> Self {
-        let (internal_send, internal_recv) = bounded::<Vec<u8>>(1000);
+        let (internal_send, internal_recv) = bounded::<Vec<u8>>(100000);
         Self {
             state: Arc::new(Mutex::new(ConnectionState::Offline)),
             send_queue: None,
@@ -332,7 +332,7 @@ impl Client {
         }
 
         let socket = Arc::new(sock);
-        let (net_send, net_recv) = bounded::<Vec<u8>>(1000);
+        let (net_send, net_recv) = bounded::<Vec<u8>>(100000);
 
         let closer = self.close_notifier.clone();
 
@@ -890,20 +890,7 @@ impl Client {
                                     }
 
                                     let buffers = recv_q.flush();
-
-                                    // IMMEDIATE ACK: Send ACKs right away to prevent retransmissions
-                                    // This is critical for reliable packet delivery - waiting for the
-                                    // 50ms tick causes excessive retransmissions and recv queue overflow
-                                    let ack_records = recv_q.ack_flush();
-                                    drop(recv_q); // Release lock before sending
-
-                                    if !ack_records.is_empty() {
-                                        let ack = Ack::from_records(ack_records, false);
-                                        if let Ok(ack_bytes) = ack.write_to_bytes() {
-                                            let mut send_q = send_queue.write().await;
-                                            send_q.send_stream(ack_bytes.as_slice()).await;
-                                        }
-                                    }
+                                    drop(recv_q); // Release lock quickly - ACKs sent by tick task
 
                                     'buf_loop: for pk_buf_raw in buffers {
                                         let mut pk_buf = ByteReader::from(&pk_buf_raw[..]);
@@ -1096,8 +1083,17 @@ impl Client {
                             break;
                         }
 
+                        // Collect ACK/NACK data from recv queue first, then release lock
+                        // to minimize contention with the recv task
+                        let (ack_records, nack_records) = {
+                            let mut recv_q = recv_queue.lock().await;
+                            let acks = recv_q.ack_flush();
+                            let nacks = recv_q.nack_queue();
+                            (acks, nacks)
+                        };
+                        // recv_queue lock is now released
+
                         let mut send_q = send_queue.write().await;
-                        let mut recv_q = recv_queue.lock().await;
 
                         if (recv + (timeout_time / 2)) <= current_epoch() && state.is_reliable() {
                             *state = ConnectionState::TimingOut;
@@ -1129,16 +1125,15 @@ impl Client {
 
                         send_q.update().await;
 
-                        // Flush the queue of acks and nacks, and respond to them
-                        let ack = Ack::from_records(recv_q.ack_flush(), false);
+                        // Send ACKs and NACKs
+                        let ack = Ack::from_records(ack_records, false);
                         if ack.records.len() > 0 {
                             if let Ok(p) = ack.write_to_bytes() {
                                 send_q.send_stream(p.as_slice()).await;
                             }
                         }
 
-                        // flush nacks from recv queue
-                        let nack = Ack::from_records(recv_q.nack_queue(), true);
+                        let nack = Ack::from_records(nack_records, true);
                         if nack.records.len() > 0 {
                             if let Ok(p) = nack.write_to_bytes() {
                                 send_q.send_stream(p.as_slice()).await;

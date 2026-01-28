@@ -521,7 +521,7 @@ impl Listener {
                                     if !sessions.contains_key(&origin) {
                                         rakrs_debug!(true, "Creating new session for {}", origin);
                                         let meta = ConnMeta::new(0);
-                                        let (net_send, net_recv) = bounded::<Vec<u8>>(1000);
+                                        let (net_send, net_recv) = bounded::<Vec<u8>>(100000);
                                         let connection =
                                             Connection::new(origin, &socket, net_recv, client_close_send.clone(), pk.mtu_size).await;
                                         rakrs_debug!(true, "Created Session for {}", origin);

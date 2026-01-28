@@ -23,13 +23,31 @@ impl ReliableWindow {
 
     pub fn insert(&mut self, index: u32) -> bool {
         // We already got this packet
-        if index < self.window.0 || index > self.window.1 || self.queue.contains_key(&index) {
+        if self.queue.contains_key(&index) {
             return false;
+        }
+
+        // If index is below the window, it's already been processed
+        if index < self.window.0 {
+            return false;
+        }
+
+        // If index is beyond the window, force-advance past lost packets
+        // to make room. This prevents a single lost packet from permanently
+        // blocking the entire window.
+        if index >= self.window.1 {
+            let new_start = index.saturating_sub(self.size - 1);
+            if new_start > self.window.0 {
+                // Remove entries that fall outside the new window
+                self.queue.retain(|k, _| *k >= new_start);
+                self.window.0 = new_start;
+                self.window.1 = new_start.wrapping_add(self.size);
+            }
         }
 
         self.queue.insert(index, current_epoch());
 
-        // we need to update the window to check if the is within it.
+        // Advance window past consecutive received packets from window.0
         if index == self.window.0 {
             self.adjust();
         }

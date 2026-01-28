@@ -220,11 +220,11 @@ impl SendQueue {
                     frag_id
                 );
 
-                for frame in frames_to_send {
+                for (fi, frame) in frames_to_send.iter().enumerate() {
                     let mut pk = FramePacket::new();
                     pk.sequence = self.send_seq.next();
                     pk.reliability = reliability;
-                    pk.frames.push(frame);
+                    pk.frames.push(frame.clone());
 
                     if let Ok(p) = pk.write_to_bytes() {
                         self.send_stream(p.as_slice()).await;

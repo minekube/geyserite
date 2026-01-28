@@ -125,12 +125,6 @@ impl RecvQueue {
             if let Ok(data) = res {
                 // reconstructed frame packet!
                 self.ready.push(data);
-            } else {
-                rakrs_debug!(
-                    true,
-                    "Still Missing some fragments! {:?}",
-                    frame.fragment_meta.as_ref().unwrap()
-                );
             }
             return;
         }
@@ -151,13 +145,15 @@ impl RecvQueue {
             }
             Reliability::ReliableOrd => {
                 let channel = frame.order_channel.unwrap();
+                let order_idx = frame.order_index.unwrap();
                 let queue = self
                     .order_channels
                     .entry(channel)
                     .or_insert(OrderedQueue::new());
 
-                if queue.insert(frame.order_index.unwrap(), frame.body.clone()) {
-                    for pk in queue.flush() {
+                if queue.insert(order_idx, frame.body.clone()) {
+                    let flushed = queue.flush();
+                    for pk in flushed {
                         self.ready.push(pk);
                     }
                 }
