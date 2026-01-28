@@ -158,14 +158,173 @@ pub enum JavaEntityType {
 }
 
 impl JavaEntityType {
-    /// Try to create from an integer ID
+    /// Try to create from a Java protocol entity type ID (MCProtocolLib ordinal).
+    ///
+    /// The protocol IDs use alphabetical ordering with boat variants etc.,
+    /// which differs from our internal enum ordering. This maps protocol IDs
+    /// to our JavaEntityType variants.
     pub fn from_id(id: i32) -> Option<Self> {
-        // This is a simplified version - in production we'd use a HashMap
-        if id >= 0 && id <= 133 {
-            // Safety: we've checked the bounds
-            Some(unsafe { std::mem::transmute(id) })
-        } else {
-            None
+        // Map from MCProtocolLib EntityType ordinal → JavaEntityType
+        // See geyserite-protocol-java/src/data/entity_type.rs for the protocol enum
+        match id {
+            0 => Some(Self::Boat),           // AcaciaBoat
+            1 => Some(Self::ChestBoat),      // AcaciaChestBoat
+            2 => Some(Self::Allay),
+            3 => Some(Self::AreaEffectCloud),
+            4 => Some(Self::Armadillo),
+            5 => Some(Self::ArmorStand),
+            6 => Some(Self::Arrow),
+            7 => Some(Self::Axolotl),
+            8 => Some(Self::ChestBoat),      // BambooChestRaft
+            9 => Some(Self::Boat),           // BambooRaft
+            10 => Some(Self::Bat),
+            11 => Some(Self::Bee),
+            12 => Some(Self::Boat),          // BirchBoat
+            13 => Some(Self::ChestBoat),     // BirchChestBoat
+            14 => Some(Self::Blaze),
+            15 => Some(Self::BlockDisplay),
+            16 => Some(Self::Bogged),
+            17 => Some(Self::Breeze),
+            18 => Some(Self::BreezeWindCharge),
+            19 => Some(Self::Camel),
+            20 => None,                      // CamelHusk (new, no mapping yet)
+            21 => Some(Self::Cat),
+            22 => Some(Self::CaveSpider),
+            23 => Some(Self::Boat),          // CherryBoat
+            24 => Some(Self::ChestBoat),     // CherryChestBoat
+            25 => Some(Self::ChestMinecart),
+            26 => Some(Self::Chicken),
+            27 => Some(Self::Cod),
+            28 => None,                      // CopperGolem (not in Bedrock)
+            29 => Some(Self::CommandBlockMinecart),
+            30 => Some(Self::Cow),
+            31 => Some(Self::Creaking),
+            32 => Some(Self::Creeper),
+            33 => Some(Self::Boat),          // DarkOakBoat
+            34 => Some(Self::ChestBoat),     // DarkOakChestBoat
+            35 => Some(Self::Dolphin),
+            36 => Some(Self::Donkey),
+            37 => Some(Self::DragonFireball),
+            38 => Some(Self::Drowned),
+            39 => Some(Self::Egg),
+            40 => Some(Self::ElderGuardian),
+            41 => Some(Self::Enderman),
+            42 => Some(Self::Endermite),
+            43 => Some(Self::EnderDragon),
+            44 => Some(Self::EnderPearl),
+            45 => Some(Self::EndCrystal),
+            46 => Some(Self::Evoker),
+            47 => Some(Self::EvokerFangs),
+            48 => Some(Self::ExperienceBottle),
+            49 => Some(Self::ExperienceOrb),
+            50 => Some(Self::EyeOfEnder),
+            51 => Some(Self::FallingBlock),
+            52 => Some(Self::Fireball),
+            53 => Some(Self::FireworkRocket),
+            54 => Some(Self::Fox),
+            55 => Some(Self::Frog),
+            56 => Some(Self::FurnaceMinecart),
+            57 => Some(Self::Ghast),
+            58 => Some(Self::HappyGhast),
+            59 => Some(Self::Giant),
+            60 => Some(Self::GlowItemFrame),
+            61 => Some(Self::GlowSquid),
+            62 => Some(Self::Goat),
+            63 => Some(Self::Guardian),
+            64 => Some(Self::Hoglin),
+            65 => Some(Self::HopperMinecart),
+            66 => Some(Self::Horse),
+            67 => Some(Self::Husk),
+            68 => Some(Self::Illusioner),
+            69 => Some(Self::Interaction),
+            70 => Some(Self::IronGolem),
+            71 => Some(Self::Item),
+            72 => Some(Self::ItemDisplay),
+            73 => Some(Self::ItemFrame),
+            74 => Some(Self::Boat),          // JungleBoat
+            75 => Some(Self::ChestBoat),     // JungleChestBoat
+            76 => Some(Self::LeashKnot),
+            77 => Some(Self::LightningBolt),
+            78 => Some(Self::Llama),
+            79 => Some(Self::LlamaSpit),
+            80 => Some(Self::MagmaCube),
+            81 => Some(Self::Boat),          // MangroveBoat
+            82 => Some(Self::ChestBoat),     // MangroveChestBoat
+            83 => None,                      // Mannequin (not in Bedrock yet)
+            84 => Some(Self::Marker),
+            85 => Some(Self::Minecart),
+            86 => Some(Self::Mooshroom),
+            87 => Some(Self::Mule),
+            88 => None,                      // Nautilus (not in Bedrock yet)
+            89 => Some(Self::Boat),          // OakBoat
+            90 => Some(Self::ChestBoat),     // OakChestBoat
+            91 => Some(Self::Ocelot),
+            92 => Some(Self::OminousItemSpawner),
+            93 => Some(Self::Painting),
+            94 => Some(Self::Boat),          // PaleOakBoat
+            95 => Some(Self::ChestBoat),     // PaleOakChestBoat
+            96 => Some(Self::Panda),
+            97 => None,                      // Parched (not in Bedrock yet)
+            98 => Some(Self::Parrot),
+            99 => Some(Self::Phantom),
+            100 => Some(Self::Pig),
+            101 => Some(Self::Piglin),
+            102 => Some(Self::PiglinBrute),
+            103 => Some(Self::Pillager),
+            104 => Some(Self::PolarBear),
+            105 => Some(Self::Potion),       // SplashPotion
+            106 => Some(Self::LingeringPotion),
+            107 => Some(Self::Pufferfish),
+            108 => Some(Self::Rabbit),
+            109 => Some(Self::Ravager),
+            110 => Some(Self::Salmon),
+            111 => Some(Self::Sheep),
+            112 => Some(Self::Shulker),
+            113 => Some(Self::ShulkerBullet),
+            114 => Some(Self::Silverfish),
+            115 => Some(Self::Skeleton),
+            116 => Some(Self::SkeletonHorse),
+            117 => Some(Self::Slime),
+            118 => Some(Self::SmallFireball),
+            119 => Some(Self::Sniffer),
+            120 => Some(Self::Snowball),
+            121 => Some(Self::SnowGolem),
+            122 => Some(Self::SpawnerMinecart),
+            123 => Some(Self::SpectralArrow),
+            124 => Some(Self::Spider),
+            125 => Some(Self::Boat),         // SpruceBoat
+            126 => Some(Self::ChestBoat),    // SpruceChestBoat
+            127 => Some(Self::Squid),
+            128 => Some(Self::Stray),
+            129 => Some(Self::Strider),
+            130 => Some(Self::Tadpole),
+            131 => Some(Self::TextDisplay),
+            132 => Some(Self::Tnt),
+            133 => Some(Self::TntMinecart),
+            134 => Some(Self::TraderLlama),
+            135 => Some(Self::Trident),
+            136 => Some(Self::TropicalFish),
+            137 => Some(Self::Turtle),
+            138 => Some(Self::Vex),
+            139 => Some(Self::Villager),
+            140 => Some(Self::Vindicator),
+            141 => Some(Self::WanderingTrader),
+            142 => Some(Self::Warden),
+            143 => Some(Self::WindCharge),
+            144 => Some(Self::Witch),
+            145 => Some(Self::Wither),
+            146 => Some(Self::WitherSkeleton),
+            147 => Some(Self::WitherSkull),
+            148 => Some(Self::Wolf),
+            149 => Some(Self::Zoglin),
+            150 => Some(Self::Zombie),
+            151 => Some(Self::ZombieHorse),
+            152 => None,                     // ZombieNautilus (not in Bedrock yet)
+            153 => Some(Self::ZombieVillager),
+            154 => Some(Self::ZombifiedPiglin),
+            155 => Some(Self::Player),
+            156 => Some(Self::FishingBobber),
+            _ => None,
         }
     }
 
