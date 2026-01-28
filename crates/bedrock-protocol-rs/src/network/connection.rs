@@ -151,36 +151,33 @@ impl Connection {
 
     /// Send raw packet bytes (already serialized)
     pub async fn send_raw(&self, data: Bytes) -> Result<(), ConnectionError> {
+        self.send_raw_batch(&[data]).await
+    }
+
+    /// Send a batch of raw game packets as a single RakNet frame.
+    ///
+    /// Bedrock protocol batches multiple game packets into a single 0xFE frame
+    /// for efficiency. Each `data` item is a serialized game packet (varint packet ID + payload).
+    pub async fn send_raw_batch(&self, packets: &[Bytes]) -> Result<(), ConnectionError> {
         if self.is_closed() {
-            info!("[CONN] send_raw called but connection is closed");
             return Err(ConnectionError::Closed);
         }
 
-        // Encode with compression
+        // Encode all packets into a single compressed batch
         let codec = self.codec.lock().await;
         let encoded = codec
-            .encode_batch(&[data])
+            .encode_batch(packets)
             .map_err(|e| ConnectionError::CompressionError(e.to_string()))?;
         drop(codec);
 
-        // Send via RakNet
+        // Wrap with 0xFE game packet header
         let mut frame = BytesMut::with_capacity(1 + encoded.len());
         frame.extend_from_slice(&[0xFE]);
         frame.extend_from_slice(&encoded);
 
-        info!("[CONN] send_raw: sending {} bytes via RakNet", frame.len());
-
         let conn = self.inner.lock().await;
-        match conn.send(&frame, true).await {
-            Ok(()) => {
-                info!("[CONN] send_raw: successfully queued packet");
-                Ok(())
-            }
-            Err(e) => {
-                warn!("[CONN] send_raw: RakNet send failed: {:?}", e);
-                Err(ConnectionError::RakNet(format!("{e:?}")))
-            }
-        }
+        conn.send(&frame, true).await
+            .map_err(|e| ConnectionError::RakNet(format!("{e:?}")))
     }
 
     /// Receive raw packet bytes

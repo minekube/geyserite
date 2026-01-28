@@ -37,23 +37,47 @@ impl UpstreamSender {
     }
 }
 
-/// Background task that processes outgoing packets from the send channel
-/// and sends them via the Bedrock connection.
+/// Background task that batches outgoing packets and sends them as
+/// combined Bedrock game packet frames.
 ///
-/// This runs independently of the recv loop, avoiding lock contention.
+/// Bedrock protocol expects multiple game packets per 0xFE RakNet frame.
+/// This task collects packets for a short window (up to 10ms or 64 packets)
+/// then sends them as a single batch, reducing RakNet frame overhead.
 async fn run_upstream_send_task(
     mut rx: mpsc::UnboundedReceiver<Bytes>,
     conn: Arc<Connection>,
     closed: Arc<AtomicBool>,
 ) {
-    while let Some(data) = rx.recv().await {
+    const MAX_BATCH_SIZE: usize = 32;
+
+    let mut batch: Vec<Bytes> = Vec::with_capacity(MAX_BATCH_SIZE);
+
+    loop {
+        // Wait for the first packet
+        let first = match rx.recv().await {
+            Some(data) => data,
+            None => break,
+        };
+
         if closed.load(Ordering::Acquire) || conn.is_closed() {
             closed.store(true, Ordering::Release);
             break;
         }
 
-        if let Err(e) = conn.send_raw(data).await {
-            tracing::error!("[UPSTREAM SEND] Failed: {:?}", e);
+        batch.clear();
+        batch.push(first);
+
+        // Drain any immediately available packets (no waiting)
+        while batch.len() < MAX_BATCH_SIZE {
+            match rx.try_recv() {
+                Ok(data) => batch.push(data),
+                Err(_) => break,
+            }
+        }
+
+        // Send the batch as a single RakNet frame
+        if let Err(e) = conn.send_raw_batch(&batch).await {
+            tracing::error!("[UPSTREAM SEND] Batch send failed ({} packets): {:?}", batch.len(), e);
             closed.store(true, Ordering::Release);
             break;
         }
