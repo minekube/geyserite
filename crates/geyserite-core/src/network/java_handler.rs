@@ -748,10 +748,10 @@ impl JavaPacketHandler {
     }
 
     fn handle_level_chunk_with_light(&self, data: &mut Bytes) {
-        tracing::info!("[CHUNK HANDLER] handle_level_chunk_with_light called");
+        tracing::debug!("[CHUNK HANDLER] handle_level_chunk_with_light called");
         match ClientboundLevelChunkWithLightPacket::deserialize(data) {
             Ok(pkt) => {
-                tracing::info!("[CHUNK HANDLER] Received chunk packet for ({}, {}) with {} bytes of chunk data",
+                tracing::debug!("[CHUNK HANDLER] Received chunk packet for ({}, {}) with {} bytes of chunk data",
                     pkt.x, pkt.z, pkt.chunk_data.len());
                 use crate::level::bedrock_dimension::BedrockDimension;
                 use crate::registry::BlockRegistries;

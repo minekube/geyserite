@@ -153,8 +153,8 @@ advanced:
                 "--config",
             ])
             .arg(&config_path)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
+            .stdout(Stdio::inherit())
+            .stderr(Stdio::inherit())
             .spawn()
             .map_err(|e| HarnessError::MockServerError(format!("Failed to start Geyserite: {}", e)))?;
 

@@ -82,7 +82,7 @@ impl JavaLevelChunkWithLightTranslator {
         let section_count_diff = y_offset - (dimension.min_y >> 4);
         let max_bedrock_section_y = (dimension.height >> 4) - 1;
 
-        tracing::info!(
+        tracing::debug!(
             "[CHUNK DEBUG] Chunk ({}, {}): chunk_height={}, chunk_min_y={}, y_offset={}, section_count_diff={}, max_bedrock_section_y={}",
             chunk_x, chunk_z, chunk_height, chunk_min_y, y_offset, section_count_diff, max_bedrock_section_y
         );
@@ -119,7 +119,7 @@ impl JavaLevelChunkWithLightTranslator {
             // Skip sections outside Bedrock's bounds
             if bedrock_section_y < 0 || bedrock_section_y > max_bedrock_section_y {
                 // Still store the block palette for block entity lookups
-                tracing::info!(
+                tracing::trace!(
                     "[CHUNK DEBUG] Section {} at ({}, {}) skipped: out of bounds (bedrock_y={}, max={})",
                     section_y, chunk_x, chunk_z, bedrock_section_y, max_bedrock_section_y
                 );
@@ -129,14 +129,14 @@ impl JavaLevelChunkWithLightTranslator {
 
             // Handle empty sections
             if block_data.is_empty() {
-                tracing::info!(
+                tracing::trace!(
                     "[CHUNK DEBUG] Section {} at ({}, {}) skipped: empty block data",
                     section_y, chunk_x, chunk_z
                 );
                 continue;
             }
 
-            tracing::info!(
+            tracing::trace!(
                 "[CHUNK DEBUG] Section {} at ({}, {}) converting (has_storage={})",
                 section_y, chunk_x, chunk_z, block_data.storage().is_some()
             );
@@ -162,8 +162,8 @@ impl JavaLevelChunkWithLightTranslator {
         }
 
         let non_empty_count = sections.iter().filter(|s| s.is_some()).count();
-        tracing::info!(
-            "[CHUNK DEBUG] Chunk ({}, {}) final: total_sections={}, section_count={}, non_empty={}",
+        tracing::debug!(
+            "[CHUNK] Chunk ({}, {}) final: total_sections={}, section_count={}, non_empty={}",
             chunk_x, chunk_z, sections.len(), section_count, non_empty_count
         );
 
@@ -288,7 +288,7 @@ impl JavaLevelChunkWithLightTranslator {
         cursor.read_exact(&mut block_count_buf).ok()?;
         let block_count = i16::from_be_bytes(block_count_buf);
 
-        tracing::info!(
+        tracing::trace!(
             "[SECTION READ] pos={}, block_count={}",
             pos_before, block_count
         );
@@ -318,7 +318,7 @@ impl JavaLevelChunkWithLightTranslator {
         let max_entries = palette_type.max_entries();
         let global_bits = palette_type.global_bits();
 
-        tracing::info!(
+        tracing::trace!(
             "[PALETTE READ] {}: bits_per_entry={}, max_entries={}, global_bits={}",
             label, bits_per_entry, max_entries, global_bits
         );
@@ -362,7 +362,7 @@ impl JavaLevelChunkWithLightTranslator {
             palette_entries.push(Self::read_varint(cursor)?);
         }
 
-        tracing::info!(
+        tracing::trace!(
             "[PALETTE READ] {}: LOCAL palette_size={}, first_entries={:?}",
             label, palette_size, &palette_entries[..palette_entries.len().min(5)]
         );
@@ -376,7 +376,7 @@ impl JavaLevelChunkWithLightTranslator {
             data[i] = i64::from_be_bytes(long_buf);
         }
 
-        tracing::info!(
+        tracing::trace!(
             "[PALETTE READ] {}: data_size={} longs",
             label, data_size
         );
