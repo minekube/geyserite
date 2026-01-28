@@ -247,11 +247,11 @@ impl MockJavaServer {
             HarnessError::MockServerError(format!("Failed to accept connection: {}", e))
         })?;
 
-        tracing::info!("Mock Java server accepted connection from {}", addr);
+        // Disable Nagle's algorithm for low-latency packet delivery
+        stream.set_nodelay(true).ok();
 
-        let local_addr = stream.local_addr().ok();
-        let peer_addr = stream.peer_addr().ok();
-        eprintln!("[MOCK JAVA] Accepted connection: local={:?}, peer={:?}", local_addr, peer_addr);
+        tracing::info!("Mock Java server accepted connection from {}", addr);
+        eprintln!("[MOCK JAVA] Accepted connection from {}", addr);
 
         let session = MockJavaSession::new(
             stream,
@@ -424,48 +424,18 @@ impl MockJavaSession {
             let packet = self.response_queue.lock().pop_front();
 
             if let Some(packet) = packet {
-                // Check if compression is enabled
                 let threshold = self.compression_threshold.load(Ordering::Relaxed);
 
-                // Transform packet data for compression if needed
                 let data_to_send = if threshold >= 0 {
-                    // Compression is enabled - wrap in compression format
-                    // The framed data is [length][packet_id][payload]
-                    // We need to convert to [packet_length][data_length][packet_id][payload]
-                    // For simplicity, we use data_length = 0 (uncompressed) for all packets
-                    match reframe_for_compression(&packet.data) {
-                        Ok(data) => data,
-                        Err(e) => {
-                            eprintln!("[MOCK JAVA] Failed to reframe packet {} (id={}): {:?}",
-                                packet.name, packet.packet_id, e);
-                            return Err(e);
-                        }
-                    }
+                    reframe_for_compression(&packet.data)?
                 } else {
-                    // No compression - send as-is
                     packet.data.clone()
                 };
 
-                eprintln!("[MOCK JAVA] Sending packet {} (id={}) size={} compression={}",
-                    packet.name, packet.packet_id, data_to_send.len(), threshold >= 0);
-
-                if let Err(e) = self.send_raw(&data_to_send).await {
-                    eprintln!("[MOCK JAVA] Failed to send packet {} (id={}): {:?}",
-                        packet.name, packet.packet_id, e);
-                    return Err(e);
-                }
-
-                tracing::debug!(
-                    "Sent response packet: {} (id={}) compression={}",
-                    packet.name,
-                    packet.packet_id,
-                    threshold >= 0
-                );
+                self.send_raw(&data_to_send).await?;
 
                 // If this was LoginCompression packet, enable compression for subsequent packets
                 if packet.packet_id == LOGIN_COMPRESSION_PACKET_ID {
-                    // Extract threshold from packet data
-                    // The framed format is [length][packet_id][threshold_varint]
                     if let Some(extracted_threshold) = extract_compression_threshold(&packet.data) {
                         tracing::info!(
                             "Enabling compression with threshold {} for mock Java server",
@@ -604,51 +574,33 @@ impl MockJavaSession {
         Ok(value)
     }
 
-    /// Send raw packet data (already framed)
+    /// Send raw packet data (already framed) without flushing.
+    /// Call `flush()` after sending a batch of packets.
     pub async fn send_raw(&self, data: &[u8]) -> HarnessResult<()> {
-        use tokio::io::AsyncWriteExt;
-
         let mut stream = self.stream.lock().await;
+        self.send_raw_inner(&mut *stream, data).await
+    }
 
-        // Track how many bytes we actually write
-        let bytes_to_write = data.len();
-        static TOTAL_BYTES_WRITTEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-
-        let start = std::time::Instant::now();
-        let write_result = timeout(self.write_timeout, stream.write_all(data))
+    /// Internal send without acquiring lock (caller holds lock)
+    async fn send_raw_inner(&self, stream: &mut TcpStream, data: &[u8]) -> HarnessResult<()> {
+        timeout(self.write_timeout, stream.write_all(data))
             .await
             .map_err(|_| HarnessError::Timeout {
                 operation: "send_packet".to_string(),
             })?
-            .map_err(|e| HarnessError::MockServerError(format!("Failed to write: {}", e)));
-        let write_time = start.elapsed();
+            .map_err(|e| HarnessError::MockServerError(format!("Failed to write: {}", e)))?;
+        Ok(())
+    }
 
-        if write_time > std::time::Duration::from_millis(100) {
-            eprintln!("[MOCK JAVA SEND] SLOW write: {} bytes took {:?}", bytes_to_write, write_time);
-        }
-
-        if let Err(ref e) = write_result {
-            eprintln!("[MOCK JAVA SEND] Write failed for {} bytes: {:?}", bytes_to_write, e);
-        }
-        write_result?;
-
-        let total = TOTAL_BYTES_WRITTEN.fetch_add(bytes_to_write, std::sync::atomic::Ordering::Relaxed) + bytes_to_write;
-        if total % 50000 < bytes_to_write || total < 1000 {
-            eprintln!("[MOCK JAVA SEND] Written {} bytes (total: {} bytes)", bytes_to_write, total);
-        }
-
-        let flush_result = timeout(self.write_timeout, stream.flush())
+    /// Flush the TCP stream
+    pub async fn flush(&self) -> HarnessResult<()> {
+        let mut stream = self.stream.lock().await;
+        timeout(self.write_timeout, stream.flush())
             .await
             .map_err(|_| HarnessError::Timeout {
                 operation: "flush".to_string(),
             })?
-            .map_err(|e| HarnessError::MockServerError(format!("Failed to flush: {}", e)));
-
-        if let Err(ref e) = flush_result {
-            eprintln!("[MOCK JAVA SEND] Flush failed: {:?}", e);
-        }
-        flush_result?;
-
+            .map_err(|e| HarnessError::MockServerError(format!("Failed to flush: {}", e)))?;
         Ok(())
     }
 
@@ -669,17 +621,14 @@ impl MockJavaSession {
 
         let mut total_sent = 0;
         let mut iteration = 0;
+        let batch_size = 100; // Large batches for throughput
 
         // Send packets in batches, reading incoming packets between batches
         while self.running.load(Ordering::Relaxed) {
             iteration += 1;
-            if iteration > 55 {
-                eprintln!("[MOCK JAVA] Starting iteration {} (running={})", iteration, self.running.load(Ordering::Relaxed));
-            }
 
-            // Send a batch of packets (up to 10 at a time)
-            let remaining_before = self.response_queue.lock().len();
-            let sent = match self.send_next_responses(10).await {
+            // Send a batch of packets
+            let sent = match self.send_next_responses(batch_size).await {
                 Ok(sent) => sent,
                 Err(e) => {
                     eprintln!("[MOCK JAVA] Error sending responses at iteration {}: {:?}", iteration, e);
@@ -688,29 +637,21 @@ impl MockJavaSession {
             };
 
             if sent > 0 {
+                // Flush after the batch
+                self.flush().await?;
                 total_sent += sent;
-                // Log every 50 packets to avoid spam
-                if total_sent % 50 == 0 || total_sent <= 20 {
-                    eprintln!("[MOCK JAVA] Sent {} packets (total: {}/{}, remaining: {})",
-                        sent, total_sent, total_queued, remaining_before - sent);
+                if total_sent % 500 == 0 || total_sent <= 20 {
+                    eprintln!("[MOCK JAVA] Sent {} packets (total: {}/{})",
+                        sent, total_sent, total_queued);
                 }
-                // Small delay between batches to allow processing
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            } else {
-                // No packets sent - check why
-                let remaining = self.response_queue.lock().len();
-                if remaining > 0 && iteration % 10 == 0 {
-                    eprintln!("[MOCK JAVA] No packets sent at iteration {}, {} remaining in queue", iteration, remaining);
-                }
+                // Brief yield to allow Geyserite to process
+                tokio::time::sleep(Duration::from_millis(1)).await;
             }
 
             // Try to read any incoming packets (non-blocking)
-            if iteration % 10 == 0 {
-                eprintln!("[MOCK JAVA] Iteration {} - trying to read from Geyserite (running={})", iteration, self.running.load(Ordering::Relaxed));
-            }
-            match timeout(Duration::from_millis(50), self.read_packet()).await {
+            match timeout(Duration::from_millis(10), self.read_packet()).await {
                 Ok(Ok(entry)) => {
-                    eprintln!(
+                    tracing::debug!(
                         "[MOCK JAVA] Received packet from Geyserite: {} (id={})",
                         entry.packet_name,
                         entry.packet_id
@@ -720,25 +661,19 @@ impl MockJavaSession {
                     eprintln!("[MOCK JAVA] Java connection closed: {}", msg);
                     break;
                 }
-                Ok(Err(e)) => {
-                    eprintln!("[MOCK JAVA] Error reading Java packet: {}", e);
-                }
-                Err(_) => {
-                    // Timeout is expected - we're just checking for packets
-                }
+                Ok(Err(_)) => {}
+                Err(_) => {}
             }
 
             // If we've sent all packets and there's nothing left, we're done
             if sent == 0 && self.response_queue.lock().is_empty() {
-                eprintln!("[MOCK JAVA] All packets sent, waiting for final packets from client...");
-                // Wait a bit for any final packets from client
+                eprintln!("[MOCK JAVA] All {} packets sent, waiting for final packets from client...", total_sent);
                 tokio::time::sleep(Duration::from_millis(500)).await;
 
-                // Check for more incoming
                 while let Ok(Ok(entry)) =
                     timeout(Duration::from_millis(100), self.read_packet()).await
                 {
-                    eprintln!(
+                    tracing::debug!(
                         "[MOCK JAVA] Received late Java packet: {} (id={})",
                         entry.packet_name,
                         entry.packet_id

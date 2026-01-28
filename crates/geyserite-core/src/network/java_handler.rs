@@ -161,8 +161,7 @@ impl JavaPacketHandler {
         let id = packet.id;
         let mut data = packet.data.clone();
 
-        // Log ALL incoming packets with their IDs and sizes
-        tracing::info!("[JAVA RECV] PacketID={} (0x{:02X}) DataLen={}", id, id, data.len());
+        tracing::trace!("[JAVA RECV] PacketID={id} (0x{id:02X}) DataLen={}", data.len());
 
         // Capture packet if recording enabled
         #[cfg(feature = "packet-capture")]
@@ -184,18 +183,6 @@ impl JavaPacketHandler {
                 return;
             }
         };
-
-        // Debug: Check specific packet ID matching for chunk batches
-        // Log ALL IDs in the chunk batch range (10-50) to catch any mismatches
-        if id >= 10 && id <= 50 {
-            let batch_finished_id = registry.get_clientbound_id::<ClientboundChunkBatchFinishedPacket>();
-            let batch_start_id = registry.get_clientbound_id::<ClientboundChunkBatchStartPacket>();
-            let chunk_id = registry.get_clientbound_id::<ClientboundLevelChunkWithLightPacket>();
-            tracing::warn!(
-                "[CHUNK BATCH DEBUG] Packet ID={} (0x{:02X}) received, data_len={}. Registry: ChunkBatchFinished={:?}, ChunkBatchStart={:?}, LevelChunk={:?}",
-                id, id, data.len(), batch_finished_id, batch_start_id, chunk_id
-            );
-        }
 
         // Dispatch based on packet ID
         // We compare against registered packet IDs from the codec
