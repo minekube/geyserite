@@ -299,7 +299,7 @@ impl SendQueue {
         pk.frames.push(frame);
 
         if pk.reliability.is_reliable() {
-            self.ack.insert_id(self.reliable_seq.get(), pk.clone());
+            self.ack.insert_id(pk.sequence, pk.clone());
         }
 
         if let Ok(buf) = pk.write_to_bytes() {
