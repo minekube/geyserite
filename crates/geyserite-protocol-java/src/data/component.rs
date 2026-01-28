@@ -791,7 +791,15 @@ fn skip_sound(buf: &mut Bytes) -> Result<(), ComponentReadError> {
 }
 
 /// Skip an optional item stack (recursive structure)
-fn skip_optional_item_stack(buf: &mut Bytes) -> Result<(), ComponentReadError> {
+///
+/// New format since 1.20.5+:
+/// - count (VarInt): if <= 0, no item (empty slot)
+/// - item_id (VarInt): item type ID
+/// - data_components (DataComponentPatch): item components
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/codec/MinecraftTypes.java
+/// See: readOptionalItemStack method
+pub fn skip_optional_item_stack(buf: &mut Bytes) -> Result<(), ComponentReadError> {
     let count = read_varint(buf)?;
     if count <= 0 {
         return Ok(());
@@ -839,8 +847,10 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
 
         // VarInt types
         // Note: 93, 94, 97 are excluded as they have special Holder handling
+        // IDs 79-103 are animal variant types (wolf, parrot, fish, mooshroom,
+        // rabbit, pig, cow, frog, horse, llama, axolotl, cat variants, sheep/shulker colors)
         1 | 2 | 3 | 12 | 19 | 31 | 44 | 46 | 61 | 71 |
-        79..=92 | 95 | 96 | 98..=101 | 102 | 103 => {
+        79..=92 | 95 | 96 | 98..=103 => {
             let _ = read_varint(buf)?;
             Ok(())
         }

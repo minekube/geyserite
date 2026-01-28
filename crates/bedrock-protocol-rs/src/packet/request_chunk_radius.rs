@@ -6,7 +6,8 @@
 //! Packet ID: 69
 
 use bytes::{Bytes, BytesMut};
-use crate::packet::VersionedPacket;
+use std::any::Any;
+use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Packet ID: 69
@@ -38,6 +39,20 @@ impl RequestChunkRadiusPacket {
     /// Create a new RequestChunkRadiusPacket with max_radius (v582+)
     pub fn with_max_radius(radius: i32, max_radius: u8) -> Self {
         Self { radius, max_radius }
+    }
+}
+
+impl BedrockPacket for RequestChunkRadiusPacket {
+    fn packet_type(&self) -> BedrockPacketType {
+        BedrockPacketType::RequestChunkRadius
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
+    fn as_any_mut(&mut self) -> &mut dyn Any {
+        self
     }
 }
 

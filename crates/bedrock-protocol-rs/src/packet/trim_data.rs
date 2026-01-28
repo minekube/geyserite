@@ -167,7 +167,8 @@ mod tests {
 
     #[test]
     fn test_packet_id() {
-        assert_eq!(TrimDataPacket::packet_id(), 210);
+        // Packet ID 302 from CloudburstMC/Protocol v582
+        assert_eq!(TrimDataPacket::packet_id(), 302);
     }
 
     #[test]

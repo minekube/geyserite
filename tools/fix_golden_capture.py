@@ -224,7 +224,7 @@ JAVA_GAME_CLIENTBOUND_IDS = {
     "ClientboundPlayerRotationPacket": 71,
     "ClientboundRecipeBookAddPacket": 72,
     "ClientboundRecipeBookRemovePacket": 73,
-    # skip 74
+    "ClientboundRecipeBookSettingsPacket": 74,
     "ClientboundRemoveEntitiesPacket": 75,
     "ClientboundRemoveMobEffectPacket": 76,
     "ClientboundResetScorePacket": 77,
@@ -234,7 +234,7 @@ JAVA_GAME_CLIENTBOUND_IDS = {
     "ClientboundRotateHeadPacket": 81,
     "ClientboundSectionBlocksUpdatePacket": 82,
     "ClientboundSelectAdvancementsTabPacket": 83,
-    # skip 84
+    "ClientboundServerDataPacket": 84,
     "ClientboundSetActionBarTextPacket": 85,
     "ClientboundSetBorderCenterPacket": 86,
     "ClientboundSetBorderLerpSizePacket": 87,

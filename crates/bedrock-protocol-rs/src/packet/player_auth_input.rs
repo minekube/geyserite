@@ -657,30 +657,74 @@ impl PlayerAuthInputPacket {
         // Currently we have ~65 flags, so we need 2 var longs
         let flag_value = self.flags_to_u64();
 
-        // Write as two u32s packed into VarInts
-        buf.write_unsigned_var_long(flag_value);
-        // Second part for flags 64+
-        let high_flags: u64 = if self.has_flag(PlayerAuthInputData::SneakCurrentRaw) {
-            1
+        // Write as big varint (7 bits per byte, continue bit in high bit)
+        // PlayerAuthInputData has 65 flags (0-64), so we need up to 10 bytes
+        let high_flags: u128 = if self.has_flag(PlayerAuthInputData::SneakCurrentRaw) {
+            1u128 << 64
         } else {
             0
         };
-        buf.write_unsigned_var_long(high_flags);
+        let combined_flags = (flag_value as u128) | high_flags;
+        Self::write_big_var_int(buf, combined_flags);
+    }
+
+    /// Write a big varint (arbitrary precision, up to 128 bits)
+    fn write_big_var_int(buf: &mut BytesMut, mut value: u128) {
+        loop {
+            let mut byte = (value & 0x7F) as u8;
+            value >>= 7;
+            if value != 0 {
+                byte |= 0x80;
+            }
+            buf.put_u8(byte);
+            if value == 0 {
+                break;
+            }
+        }
     }
 
     /// Read large var int flags (v766+)
+    /// Uses BigVarInt format: 7 bits per byte, high bit indicates more bytes
     fn read_large_var_int_flags(buf: &mut Bytes) -> Result<HashSet<PlayerAuthInputData>, ProtocolError> {
-        let low_flags = buf.read_unsigned_var_long()?;
-        let high_flags = buf.read_unsigned_var_long()?;
+        let flags_value = Self::read_big_var_int(buf, 65)?; // 65 enum values (0-64)
 
-        let mut flags = Self::flags_from_u64(low_flags);
-
-        // Handle flags 64+
-        if (high_flags & 1) != 0 {
-            flags.insert(PlayerAuthInputData::SneakCurrentRaw);
-        }
-
+        let mut flags = Self::flags_from_u128(flags_value);
         Ok(flags)
+    }
+
+    /// Read a big varint (arbitrary precision, up to max_bits bits)
+    fn read_big_var_int(buf: &mut Bytes, max_bits: usize) -> Result<u128, ProtocolError> {
+        let mut value: u128 = 0;
+        let mut shift = 0;
+
+        loop {
+            if shift >= max_bits {
+                return Err(ProtocolError::VarIntTooLarge);
+            }
+            if buf.remaining() < 1 {
+                return Err(ProtocolError::BufferUnderflow);
+            }
+
+            let byte = buf.get_u8();
+            value |= ((byte & 0x7F) as u128) << shift;
+
+            if (byte & 0x80) == 0 {
+                return Ok(value);
+            }
+            shift += 7;
+        }
+    }
+
+    /// Convert u128 flags to HashSet
+    fn flags_from_u128(value: u128) -> HashSet<PlayerAuthInputData> {
+        let mut flags = HashSet::new();
+        for flag in PlayerAuthInputData::all_variants() {
+            let bit = flag.bit_index();
+            if bit < 128 && (value & (1u128 << bit)) != 0 {
+                flags.insert(*flag);
+            }
+        }
+        flags
     }
 }
 

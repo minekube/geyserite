@@ -552,6 +552,8 @@ mod tests {
             session_state: "Test".to_string(),
             size_bytes: 0,
             data: CaptureData::Summary { size: 0 },
+            framed_base64: None,
+            payload_base64: None,
         }
     }
 

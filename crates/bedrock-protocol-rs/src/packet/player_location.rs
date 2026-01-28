@@ -7,7 +7,7 @@
 //!
 //! Serializers: v800
 //!
-//! Packet ID: 321
+//! Packet ID: 326
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use std::any::Any;
@@ -43,7 +43,7 @@ impl PlayerLocationType {
     }
 }
 
-/// Packet ID: 321
+/// Packet ID: 326
 ///
 /// Sends player location information to another player.
 /// Used for sharing coordinates between players.
@@ -64,7 +64,7 @@ pub struct PlayerLocationPacket {
 
 impl PlayerLocationPacket {
     /// Packet ID constant
-    pub const PACKET_ID: u32 = 321;
+    pub const PACKET_ID: u32 = 326;
 
     /// Create a new coordinates location packet
     pub fn coordinates(target_entity_id: i64, position: Vector3f) -> Self {
@@ -191,7 +191,7 @@ mod tests {
 
     #[test]
     fn test_packet_id() {
-        assert_eq!(PlayerLocationPacket::PACKET_ID, 321);
-        assert_eq!(PlayerLocationPacket::packet_id(), 321);
+        assert_eq!(PlayerLocationPacket::PACKET_ID, 326);
+        assert_eq!(PlayerLocationPacket::packet_id(), 326);
     }
 }

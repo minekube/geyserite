@@ -32,6 +32,8 @@ pub use component::{
     PotionContents,
     // Component reading functions
     ComponentReadError, skip_component_value, skip_data_component_patch,
+    // Item stack skipping
+    skip_optional_item_stack,
     // NBT skipping functions
     skip_nbt, skip_nbt_payload,
 };

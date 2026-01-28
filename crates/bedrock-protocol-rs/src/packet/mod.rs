@@ -500,7 +500,7 @@ pub enum BedrockPacketType {
     ServerboundDataStore = 332,
 
     // v800+ packets
-    PlayerLocation = 321,
+    PlayerLocation = 326,
     ClientboundControlSchemeSet = 327,
 
     // Unknown/Other
