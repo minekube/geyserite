@@ -194,6 +194,10 @@ pub struct BlockMappings {
     pub bedrock_water_id: i32,
     /// Total number of Bedrock blocks
     pub bedrock_block_count: usize,
+    /// Pre-serialized block palette in LE network NBT format.
+    /// Written directly into StartGamePacket as a TAG (list of compounds).
+    /// This is the `blockPalette` field from CloudburstMC's StartGamePacket.
+    pub block_palette_nbt: Vec<u8>,
 }
 
 impl BlockMappings {

@@ -2872,6 +2872,9 @@ impl GeyserSession {
             server_authoritative_block_breaking: true,
             current_tick: -1,  // Match Java Geyser
             enchantment_seed: 0,
+            block_palette_nbt: self.block_mappings()
+                .map(|m| m.block_palette_nbt.clone())
+                .unwrap_or_default(),
             block_properties: Vec::new(),
             multiplayer_correlation_id: String::new(),
             inventories_server_authoritative: true,

@@ -48,10 +48,13 @@ struct Args {
 async fn main() -> Result<()> {
     let args = Args::parse();
 
-    // Setup logging
+    // Setup logging - respect RUST_LOG env var, fall back to --debug flag or INFO
     let log_level = if args.debug { Level::DEBUG } else { Level::INFO };
     let subscriber = FmtSubscriber::builder()
-        .with_max_level(log_level)
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(log_level.as_str()))
+        )
         .with_target(false)
         .with_thread_ids(false)
         .with_file(false)

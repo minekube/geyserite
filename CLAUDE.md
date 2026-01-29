@@ -260,7 +260,7 @@ jq '[.allDependencies[].unportedExternalDeps[]] | group_by(.javaPath) | map({fil
 | ----------------- | ---------------------------------------------------------- |
 | Check compilation | `cargo check --workspace` (fast, no binary)                |
 | Build             | `cargo build --workspace` (slow, creates binary)           |
-| Run               | `cargo run -p geyserite-standalone -- --config config.yml` |
+| Run               | `RUST_LOG=debug cargo run -p geyserite-standalone -- --config config-rust.yml` |
 | Test              | `cargo test --workspace` (when actually running tests)     |
 | E2E Tests         | See `e2e/CLAUDE.md`                                        |
 | Check port status | `cd tools/port-analyzer && bun run extract`                |

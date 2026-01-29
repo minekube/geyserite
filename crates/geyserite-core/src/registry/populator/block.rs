@@ -406,6 +406,9 @@ impl BlockRegistryPopulator {
             BlockRegistries::java_identifier_to_id().set_data(java_id_to_identifier);
             BlockRegistries::java_blocks().set_data(blocks_map.clone());
 
+            // Serialize block palette to LE network NBT for StartGamePacket
+            let block_palette_nbt = Self::serialize_block_palette_to_le_nbt(&palette_nbt);
+
             // Create BlockMappings
             let block_mappings = BlockMappings {
                 java_to_bedrock,
@@ -414,6 +417,7 @@ impl BlockRegistryPopulator {
                 bedrock_block_count: bedrock_blocks.len(),
                 blocks: blocks_map,
                 bedrock_to_java,
+                block_palette_nbt,
             };
 
             BlockRegistries::blocks().register(protocol_version, block_mappings);
@@ -542,6 +546,197 @@ impl BlockRegistryPopulator {
             .map_err(|e| format!("Failed to parse NBT from {}: {:?}", full_path.display(), e))?;
 
         Ok(value)
+    }
+
+    /// Convert a valence_nbt Compound (the block_palette root) into LE network NBT bytes
+    /// for the StartGamePacket's blockPalette field.
+    ///
+    /// CloudburstMC v388+ writes `helper.writeTag(buffer, packet.getBlockPalette())`
+    /// where blockPalette is NbtList<NbtMap>. writeTag writes:
+    /// - Tag type byte (9 = List)
+    /// - Name: LE u16 length (0) + empty string
+    /// - List element type (10 = Compound)
+    /// - Element count (i32 LE)
+    /// - Each compound entry
+    ///
+    /// The palette root compound has key "blocks" → List of Compounds.
+    fn serialize_block_palette_to_le_nbt(palette: &vnbt::Compound) -> Vec<u8> {
+        let blocks = match palette.get("blocks") {
+            Some(vnbt::Value::List(vnbt::List::Compound(list))) => list,
+            _ => {
+                tracing::error!("Block palette missing 'blocks' compound list");
+                return Vec::new();
+            }
+        };
+
+        let mut buf = Vec::with_capacity(512 * 1024); // ~500KB typical
+
+        // Write root tag header: TAG_List (9), empty name
+        buf.push(9); // TAG_List
+        buf.extend_from_slice(&0u16.to_le_bytes()); // Empty name
+
+        // List header: element type (10 = Compound), count (i32 LE)
+        buf.push(10); // TAG_Compound elements
+        buf.extend_from_slice(&(blocks.len() as i32).to_le_bytes());
+
+        // Write each block entry compound
+        for block in blocks {
+            Self::write_le_compound(&mut buf, block);
+            buf.push(0); // End tag for this compound
+        }
+
+        tracing::info!("Serialized block palette: {} entries, {} bytes", blocks.len(), buf.len());
+        buf
+    }
+
+    /// Write a valence_nbt Compound's contents (without the outer tag header) in LE format.
+    fn write_le_compound(buf: &mut Vec<u8>, compound: &vnbt::Compound) {
+        for (key, value) in compound.iter() {
+            let tag_type = Self::vnbt_tag_type(value);
+            buf.push(tag_type);
+            // Write name
+            let name_bytes = key.as_bytes();
+            buf.extend_from_slice(&(name_bytes.len() as u16).to_le_bytes());
+            buf.extend_from_slice(name_bytes);
+            // Write value
+            Self::write_le_value(buf, value);
+        }
+    }
+
+    /// Write a valence_nbt Value in LE format (value only, no tag type or name).
+    fn write_le_value(buf: &mut Vec<u8>, value: &vnbt::Value) {
+        match value {
+            vnbt::Value::Byte(v) => buf.push(*v as u8),
+            vnbt::Value::Short(v) => buf.extend_from_slice(&v.to_le_bytes()),
+            vnbt::Value::Int(v) => buf.extend_from_slice(&v.to_le_bytes()),
+            vnbt::Value::Long(v) => buf.extend_from_slice(&v.to_le_bytes()),
+            vnbt::Value::Float(v) => buf.extend_from_slice(&v.to_le_bytes()),
+            vnbt::Value::Double(v) => buf.extend_from_slice(&v.to_le_bytes()),
+            vnbt::Value::ByteArray(arr) => {
+                buf.extend_from_slice(&(arr.len() as i32).to_le_bytes());
+                // valence_nbt ByteArray is Vec<i8>, reinterpret as u8
+                for b in arr { buf.push(*b as u8); }
+            }
+            vnbt::Value::String(s) => {
+                let bytes = s.as_bytes();
+                buf.extend_from_slice(&(bytes.len() as u16).to_le_bytes());
+                buf.extend_from_slice(bytes);
+            }
+            vnbt::Value::List(list) => {
+                match list {
+                    vnbt::List::End => {
+                        buf.push(0); // TAG_End
+                        buf.extend_from_slice(&0i32.to_le_bytes());
+                    }
+                    vnbt::List::Byte(items) => {
+                        buf.push(1);
+                        buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
+                        for v in items { buf.push(*v as u8); }
+                    }
+                    vnbt::List::Short(items) => {
+                        buf.push(2);
+                        buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
+                        for v in items { buf.extend_from_slice(&v.to_le_bytes()); }
+                    }
+                    vnbt::List::Int(items) => {
+                        buf.push(3);
+                        buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
+                        for v in items { buf.extend_from_slice(&v.to_le_bytes()); }
+                    }
+                    vnbt::List::Long(items) => {
+                        buf.push(4);
+                        buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
+                        for v in items { buf.extend_from_slice(&v.to_le_bytes()); }
+                    }
+                    vnbt::List::Float(items) => {
+                        buf.push(5);
+                        buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
+                        for v in items { buf.extend_from_slice(&v.to_le_bytes()); }
+                    }
+                    vnbt::List::Double(items) => {
+                        buf.push(6);
+                        buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
+                        for v in items { buf.extend_from_slice(&v.to_le_bytes()); }
+                    }
+                    vnbt::List::String(items) => {
+                        buf.push(8);
+                        buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
+                        for s in items {
+                            let bytes = s.as_bytes();
+                            buf.extend_from_slice(&(bytes.len() as u16).to_le_bytes());
+                            buf.extend_from_slice(bytes);
+                        }
+                    }
+                    vnbt::List::Compound(items) => {
+                        buf.push(10);
+                        buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
+                        for c in items {
+                            Self::write_le_compound(buf, c);
+                            buf.push(0); // End tag
+                        }
+                    }
+                    vnbt::List::ByteArray(items) => {
+                        buf.push(7);
+                        buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
+                        for arr in items {
+                            buf.extend_from_slice(&(arr.len() as i32).to_le_bytes());
+                            for b in arr { buf.push(*b as u8); }
+                        }
+                    }
+                    vnbt::List::IntArray(items) => {
+                        buf.push(11);
+                        buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
+                        for arr in items {
+                            buf.extend_from_slice(&(arr.len() as i32).to_le_bytes());
+                            for v in arr { buf.extend_from_slice(&v.to_le_bytes()); }
+                        }
+                    }
+                    vnbt::List::LongArray(items) => {
+                        buf.push(12);
+                        buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
+                        for arr in items {
+                            buf.extend_from_slice(&(arr.len() as i32).to_le_bytes());
+                            for v in arr { buf.extend_from_slice(&v.to_le_bytes()); }
+                        }
+                    }
+                    vnbt::List::List(_) => {
+                        // Nested lists - rare, skip for block palette
+                        buf.push(9);
+                        buf.extend_from_slice(&0i32.to_le_bytes());
+                    }
+                }
+            }
+            vnbt::Value::Compound(c) => {
+                Self::write_le_compound(buf, c);
+                buf.push(0); // End tag
+            }
+            vnbt::Value::IntArray(arr) => {
+                buf.extend_from_slice(&(arr.len() as i32).to_le_bytes());
+                for v in arr { buf.extend_from_slice(&v.to_le_bytes()); }
+            }
+            vnbt::Value::LongArray(arr) => {
+                buf.extend_from_slice(&(arr.len() as i32).to_le_bytes());
+                for v in arr { buf.extend_from_slice(&v.to_le_bytes()); }
+            }
+        }
+    }
+
+    /// Get NBT tag type ID for a valence_nbt Value
+    fn vnbt_tag_type(value: &vnbt::Value) -> u8 {
+        match value {
+            vnbt::Value::Byte(_) => 1,
+            vnbt::Value::Short(_) => 2,
+            vnbt::Value::Int(_) => 3,
+            vnbt::Value::Long(_) => 4,
+            vnbt::Value::Float(_) => 5,
+            vnbt::Value::Double(_) => 6,
+            vnbt::Value::ByteArray(_) => 7,
+            vnbt::Value::String(_) => 8,
+            vnbt::Value::List(_) => 9,
+            vnbt::Value::Compound(_) => 10,
+            vnbt::Value::IntArray(_) => 11,
+            vnbt::Value::LongArray(_) => 12,
+        }
     }
 }
 

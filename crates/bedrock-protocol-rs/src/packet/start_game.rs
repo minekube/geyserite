@@ -557,14 +557,31 @@ impl VersionedPacket for StartGamePacket {
         buf.put_i64_le(self.current_tick);
         buf.write_var_int(self.enchantment_seed);
 
-        // Block palette (simplified - just write empty)
-        buf.write_unsigned_var_int(0); // Empty block palette
+        // Block palette - write pre-serialized LE network NBT bytes
+        // v388+ format: helper.writeTag(buffer, blockPalette) writes TAG_List as root tag
+        if self.block_palette_nbt.is_empty() {
+            // Write empty TAG_List: type=9, empty name, element_type=10, count=0
+            buf.put_u8(9); // TAG_List
+            buf.put_u16_le(0); // Empty name
+            buf.put_u8(10); // TAG_Compound elements
+            buf.put_i32_le(0); // 0 elements
+        } else {
+            buf.extend_from_slice(&self.block_palette_nbt);
+        }
 
-        // Block properties
+        // Block properties (custom blocks - empty for vanilla)
         buf.write_unsigned_var_int(self.block_properties.len() as u32);
         for prop in &self.block_properties {
             buf.write_string(&prop.name);
-            // NBT would go here
+            // Write NBT data for block property definitions
+            if prop.nbt.is_empty() {
+                // Empty compound tag
+                buf.put_u8(10); // TAG_Compound
+                buf.put_u16_le(0); // Empty name
+                buf.put_u8(0); // End tag
+            } else {
+                buf.extend_from_slice(&prop.nbt);
+            }
         }
 
         // Item definitions (deprecated v776)
