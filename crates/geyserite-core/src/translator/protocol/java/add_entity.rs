@@ -191,6 +191,8 @@ pub struct CachedEntityWithType {
     hanging_direction: parking_lot::RwLock<Option<Direction>>,
     /// For falling blocks: block state ID
     block_state: parking_lot::RwLock<Option<i32>>,
+    /// Equipment slots for living entities
+    equipment: parking_lot::RwLock<std::collections::HashMap<crate::entity::EquipmentSlot, crate::inventory::GeyserItemStack>>,
 }
 
 impl CachedEntityWithType {
@@ -232,6 +234,7 @@ impl CachedEntityWithType {
             is_living,
             hanging_direction: parking_lot::RwLock::new(None),
             block_state: parking_lot::RwLock::new(None),
+            equipment: parking_lot::RwLock::new(std::collections::HashMap::new()),
         }
     }
 
@@ -271,6 +274,56 @@ impl Entity for CachedEntityWithType {
 
     fn is_living_entity(&self) -> bool {
         self.is_living
+    }
+
+    fn set_equipment_slot(
+        &self,
+        slot: crate::entity::EquipmentSlot,
+        item: crate::inventory::GeyserItemStack,
+    ) -> bool {
+        if !self.is_living {
+            return false;
+        }
+        self.equipment.write().insert(slot, item);
+        true
+    }
+
+    fn update_main_hand(&self, session: &GeyserSession) {
+        if !self.is_living {
+            return;
+        }
+        let item = self.equipment.read()
+            .get(&crate::entity::EquipmentSlot::MainHand)
+            .cloned()
+            .unwrap_or(crate::inventory::GeyserItemStack::EMPTY);
+        use crate::entity::living::item_to_item_data_with_session;
+        use bedrock_protocol_rs::packet::MobEquipmentPacket;
+        let packet = MobEquipmentPacket::new(self.base.geyser_id(), item_to_item_data_with_session(session, &item))
+            .with_inventory_slot(0)
+            .with_hotbar_slot(0)
+            .with_container_id(0);
+        session.send_packet(&packet);
+    }
+
+    fn update_off_hand(&self, session: &GeyserSession) {
+        if !self.is_living {
+            return;
+        }
+        let item = self.equipment.read()
+            .get(&crate::entity::EquipmentSlot::OffHand)
+            .cloned()
+            .unwrap_or(crate::inventory::GeyserItemStack::EMPTY);
+        use crate::entity::living::item_to_item_data_with_session;
+        use bedrock_protocol_rs::packet::MobEquipmentPacket;
+        let packet = MobEquipmentPacket::new(self.base.geyser_id(), item_to_item_data_with_session(session, &item))
+            .with_inventory_slot(0)
+            .with_hotbar_slot(0)
+            .with_container_id(119);
+        session.send_packet(&packet);
+    }
+
+    fn update_armor(&self, _session: &GeyserSession) {
+        // TODO: MobArmorEquipmentPacket not yet implemented in bedrock-protocol-rs
     }
 }
 
