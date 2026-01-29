@@ -569,8 +569,67 @@ impl Entity for CachedEntityWithType {
         teleported: bool,
         session: &GeyserSession,
     ) {
-        // Send MoveEntityAbsolutePacket then update state
-        // TODO: Implement lerp system for nearby living entities
+        use bedrock_protocol_rs::packet::{MoveEntityDeltaFlag, MoveEntityDeltaPacket};
+
+        // Lerp path for living entities with small movements near player
+        // Java: LivingEntity.moveAbsolute - lerps if pos distance < 64 blocks AND player distance < 64 blocks
+        if self.is_living {
+            let current_pos = self.base.position();
+            let player_pos = session.player_entity().position();
+            let pos_dx = position.x - current_pos.x;
+            let pos_dy = position.y - current_pos.y;
+            let pos_dz = position.z - current_pos.z;
+            let pos_dist_sq = pos_dx * pos_dx + pos_dy * pos_dy + pos_dz * pos_dz;
+            let pdx = position.x - player_pos.x;
+            let pdy = position.y - player_pos.y;
+            let pdz = position.z - player_pos.z;
+            let player_dist_sq = pdx * pdx + pdy * pdy + pdz * pdz;
+
+            if pos_dist_sq < 4096.0 && player_dist_sq < 4096.0 {
+                self.base.set_yaw(yaw);
+                self.base.set_pitch(pitch);
+                self.base.set_head_yaw(head_yaw);
+                self.base.set_on_ground(on_ground);
+
+                let target = position;
+                // Immediately produce 3 interpolated packets
+                let mut pos = current_pos;
+                for steps_remaining in (1..=3).rev() {
+                    let t = 1.0 / steps_remaining as f32;
+                    let lerp_x = pos.x + (target.x - pos.x) * t;
+                    let lerp_y = pos.y + (target.y - pos.y) * t;
+                    let lerp_z = pos.z + (target.z - pos.z) * t;
+
+                    let mut flags: u16 = 0;
+                    if lerp_x != pos.x { flags |= MoveEntityDeltaFlag::HasX.bit(); }
+                    if lerp_y != pos.y { flags |= MoveEntityDeltaFlag::HasY.bit(); }
+                    if lerp_z != pos.z { flags |= MoveEntityDeltaFlag::HasZ.bit(); }
+                    // moveAbsolute always marks all rotations dirty
+                    flags |= MoveEntityDeltaFlag::HasYaw.bit();
+                    flags |= MoveEntityDeltaFlag::HasHeadYaw.bit();
+                    flags |= MoveEntityDeltaFlag::HasPitch.bit();
+                    if on_ground { flags |= MoveEntityDeltaFlag::OnGround.bit(); }
+                    flags |= MoveEntityDeltaFlag::Teleporting.bit();
+
+                    let packet = MoveEntityDeltaPacket {
+                        runtime_entity_id: self.base.geyser_id(),
+                        flags,
+                        delta_x: 0, delta_y: 0, delta_z: 0,
+                        x: lerp_x, y: lerp_y, z: lerp_z,
+                        pitch: self.base.pitch(),
+                        yaw: self.base.yaw(),
+                        head_yaw: self.base.head_yaw(),
+                    };
+                    session.send_packet(&packet);
+                    pos = Vec3f::new(lerp_x, lerp_y, lerp_z);
+                }
+
+                self.base.set_position(pos);
+                return;
+            }
+        }
+
+        // Direct path: non-living entities or far movement
         use bedrock_protocol_rs::packet::MoveEntityAbsolutePacket;
         use bedrock_protocol_rs::types::Vector3f;
 
