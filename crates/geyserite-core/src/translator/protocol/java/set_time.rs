@@ -6,7 +6,7 @@
 //! Handles time updates from the Java server by sending a SetTimePacket
 //! to the Bedrock client.
 
-use bedrock_protocol_rs::packet::SetTimePacket;
+use bedrock_protocol_rs::packet::{SetTimePacket, GameRulesChangedPacket, GameRuleData, GameRuleValue};
 use geyserite_protocol_java::packets::clientbound::ClientboundSetTimePacket;
 
 use crate::session::GeyserSession;
@@ -42,9 +42,18 @@ impl PacketTranslator<ClientboundSetTimePacket> for JavaSetTimeTranslator {
 
         // Update daylight cycle gamerule if changed
         // Negative time values indicate the daylight cycle is disabled
+        // Ported from: JavaSetTimeTranslator.java - session.setDaylightCycle(packet.isTickDayTime())
         let daylight_cycle_enabled = time >= 0;
         if session.world_cache().is_daylight_cycle() != daylight_cycle_enabled {
             session.world_cache().set_daylight_cycle(daylight_cycle_enabled);
+            let gamerule_packet = GameRulesChangedPacket {
+                game_rules: vec![GameRuleData {
+                    name: "dodaylightcycle".to_string(),
+                    editable: false,
+                    value: GameRuleValue::Bool(daylight_cycle_enabled),
+                }],
+            };
+            session.send_packet(&gamerule_packet);
             tracing::debug!("Daylight cycle changed to: {}", daylight_cycle_enabled);
         }
     }

@@ -1604,8 +1604,11 @@ impl GeyserSession {
     }
 
     /// Set reduced debug info setting
+    /// Ported from: GeyserSession.setReducedDebugInfo() which also calls
+    /// preferencesCache.updateShowCoordinates()
     pub fn set_reduced_debug_info(&self, reduced: bool) {
         self.reduced_debug_info.store(reduced, Ordering::Release);
+        self.update_show_coordinates();
     }
 
     // ==================== Player Movement State ====================
