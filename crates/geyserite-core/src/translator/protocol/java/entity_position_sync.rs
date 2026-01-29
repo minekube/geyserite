@@ -38,10 +38,10 @@ impl PacketTranslator<ClientboundEntityPositionSyncPacket> for JavaEntityPositio
             }
         }
 
-        // Teleport the entity to the new position
-        let position = vek::Vec3::new(packet.x as f32, packet.y as f32, packet.z as f32);
+        // Java: entity.teleport → entity.moveAbsolute (uses lerp for nearby living entities)
+        let position = crate::entity::Vec3f::new(packet.x as f32, packet.y as f32, packet.z as f32);
 
-        entity.teleport(session, position, packet.yaw, packet.pitch, packet.on_ground);
+        entity.move_absolute(position, packet.yaw, packet.pitch, packet.yaw, packet.on_ground, false, session);
     }
 }
 

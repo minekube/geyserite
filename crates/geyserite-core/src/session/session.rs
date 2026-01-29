@@ -225,6 +225,25 @@ impl<'a> EntityRef<'a> {
         }
     }
 
+    /// Move the entity to an absolute position (with lerp for living entities)
+    pub fn move_absolute(
+        &self,
+        position: crate::entity::Vec3f,
+        yaw: f32,
+        pitch: f32,
+        head_yaw: f32,
+        on_ground: bool,
+        teleported: bool,
+        session: &GeyserSession,
+    ) {
+        match self {
+            EntityRef::SessionPlayer(_) => {
+                // Session player movement is handled differently
+            }
+            EntityRef::Cached(e) => e.move_absolute(position, yaw, pitch, head_yaw, on_ground, teleported, session),
+        }
+    }
+
     /// Update off hand equipment (send to Bedrock client)
     pub fn update_off_hand(&self, session: &GeyserSession) {
         match self {

@@ -497,10 +497,26 @@ impl Entity for CachedEntityWithType {
         head_yaw: f32,
         on_ground: bool,
         teleported: bool,
-        _session: &GeyserSession,
+        session: &GeyserSession,
     ) {
-        // TODO: Implement lerp system for living entities (Java's LivingEntity.moveAbsolute)
-        self.base.move_absolute_raw(position, yaw, pitch, head_yaw, on_ground, teleported);
+        // Send MoveEntityAbsolutePacket then update state
+        // TODO: Implement lerp system for nearby living entities
+        use bedrock_protocol_rs::packet::MoveEntityAbsolutePacket;
+        use bedrock_protocol_rs::types::Vector3f;
+
+        let packet = MoveEntityAbsolutePacket {
+            runtime_entity_id: self.base.geyser_id(),
+            position: Vector3f::new(position.x, position.y, position.z),
+            rotation: Vector3f::new(pitch, yaw, head_yaw),
+            on_ground,
+            teleported,
+            force_move: false,
+        };
+        session.send_packet(&packet);
+
+        self.base.set_position(position);
+        self.base.set_rotation(yaw, pitch, head_yaw);
+        self.base.set_on_ground(on_ground);
     }
 }
 
