@@ -6002,7 +6002,7 @@ pub struct ClientboundLevelEventPacket {
 
 impl MinecraftPacket for ClientboundLevelEventPacket {
     fn serialize(&self, buf: &mut BytesMut) {
-        write_varint(buf, self.event_id);
+        buf.put_i32(self.event_id);
         // Position is packed as a long (like BlockPos)
         let packed = ((self.x as i64 & 0x3FFFFFF) << 38)
             | ((self.z as i64 & 0x3FFFFFF) << 12)
@@ -6013,7 +6013,14 @@ impl MinecraftPacket for ClientboundLevelEventPacket {
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        let event_id = read_varint(buf)?;
+        // event_id is a fixed-width int, NOT a varint
+        // Ported from: MCProtocolLib MinecraftTypes.readLevelEvent() uses buf.readInt()
+        if buf.remaining() < 4 {
+            return Err(crate::error::JavaProtocolError::Decoding(
+                "LevelEvent packet too short for event_id".to_string(),
+            ));
+        }
+        let event_id = buf.get_i32();
 
         if buf.remaining() < 8 {
             return Err(crate::error::JavaProtocolError::Decoding(

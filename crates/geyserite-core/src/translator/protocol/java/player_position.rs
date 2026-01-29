@@ -110,6 +110,29 @@ impl PacketTranslator<ClientboundPlayerPositionPacket> for JavaPlayerPositionTra
             };
             session.send_packet(&move_packet);
 
+            // Fixes incorrect rotation upon login
+            // Ported from: entity.updateOwnRotation() in JavaPlayerPositionTranslator.java line 95
+            // Sends a second MovePlayerPacket (Teleport mode) + SetEntityMotionPacket
+            let rotation_packet = MovePlayerPacket {
+                runtime_entity_id: entity.geyser_id(),
+                position: Vector3f::new(x as f32, y as f32 + PLAYER_OFFSET, z as f32),
+                rotation: Vector3f::new(new_pitch, new_yaw, new_yaw),
+                mode: MoveMode::Teleport,
+                on_ground: false,
+                riding_runtime_entity_id: 0,
+                teleportation_cause: TeleportationCause::Behavior,
+                entity_type: 0,
+                tick: 0,
+            };
+            session.send_packet(&rotation_packet);
+
+            // Send motion packet so player doesn't lose velocity
+            let motion_packet = SetEntityMotionPacket::new(
+                entity.geyser_id(),
+                Vector3f::new(0.0, 0.0, 0.0),
+            );
+            session.send_packet(&motion_packet);
+
             session.set_spawned(true);
 
             // Update chunk radius if needed

@@ -20,6 +20,9 @@ pub use geyserite_protocol_java::packets::ClientboundLevelEventPacket;
 /// Level event type from Java (parsed from event_id and data)
 #[derive(Debug, Clone)]
 pub enum LevelEvent {
+    /// Sound bat liftoff (Java event 1025) - sends TAKEOFF sound event
+    /// Ported from: effects.json SOUND_BAT_LIFTOFF → soundEvent TAKEOFF, identifier minecraft:bat
+    SoundBatLiftoff,
     /// Play jukebox song
     SoundPlayJukeboxSong { record_id: i32 },
     /// Stop jukebox song
@@ -103,6 +106,9 @@ impl LevelEvent {
     /// Parse a LevelEvent from event ID and data
     pub fn from_id_and_data(event_id: i32, data: i32) -> Self {
         match event_id {
+            // Sound events handled via effects.json registry (soundEvent type)
+            // These send LevelSoundEventPacket rather than LevelEventPacket
+            1025 => Self::SoundBatLiftoff,
             1010 => Self::SoundPlayJukeboxSong { record_id: data },
             1011 => Self::SoundStopJukeboxSong,
             2001 => Self::ParticlesDestroyBlock { block_state: data },
@@ -163,6 +169,20 @@ impl PacketTranslator<ClientboundLevelEventPacket> for JavaLevelEventTranslator 
         let event = LevelEvent::from_id_and_data(packet.event_id, packet.data);
 
         let (event_id, event_data, adjusted_pos) = match &event {
+            LevelEvent::SoundBatLiftoff => {
+                // Ported from: effects.json SOUND_BAT_LIFTOFF → soundEvent TAKEOFF, identifier minecraft:bat
+                let sound_packet = LevelSoundEventPacket {
+                    sound: sound_events::TAKEOFF,
+                    position: pos,
+                    extra_data: -1,
+                    identifier: "minecraft:bat".to_string(),
+                    baby_sound: false,
+                    relative_volume_disabled: false,
+                    entity_unique_id: 0,
+                };
+                session.send_packet(&sound_packet);
+                return;
+            }
             LevelEvent::ParticlesDestroyBlock { block_state } => {
                 // Map Java block state to Bedrock block ID for break particles
                 let bedrock_id = java_to_bedrock_block(*block_state);
