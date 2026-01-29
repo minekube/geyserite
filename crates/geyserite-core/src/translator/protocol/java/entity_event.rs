@@ -143,22 +143,27 @@ impl PacketTranslator<ClientboundEntityEventPacket> for JavaEntityEventTranslato
             }
             JavaEntityEvent::PlayerOpPermissionLevel0 => {
                 session.set_op_permission_level(0);
+                session.send_adventure_settings();
                 return;
             }
             JavaEntityEvent::PlayerOpPermissionLevel1 => {
                 session.set_op_permission_level(1);
+                session.send_adventure_settings();
                 return;
             }
             JavaEntityEvent::PlayerOpPermissionLevel2 => {
                 session.set_op_permission_level(2);
+                session.send_adventure_settings();
                 return;
             }
             JavaEntityEvent::PlayerOpPermissionLevel3 => {
                 session.set_op_permission_level(3);
+                session.send_adventure_settings();
                 return;
             }
             JavaEntityEvent::PlayerOpPermissionLevel4 => {
                 session.set_op_permission_level(4);
+                session.send_adventure_settings();
                 return;
             }
 

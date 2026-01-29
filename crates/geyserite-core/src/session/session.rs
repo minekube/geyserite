@@ -418,8 +418,26 @@ impl<'a> InventoryHolderRef<'a> {
         match self {
             InventoryHolderRef::Player(inv) => {
                 // Send full player inventory update using the translator's logic
-                use bedrock_protocol_rs::packet::{InventoryContentPacket, ItemData as BedrockItemData};
+                // Ported from: PlayerInventoryTranslator.updateInventory() + updateCraftingGrid()
+                use bedrock_protocol_rs::packet::{InventoryContentPacket, InventorySlotPacket, ItemData as BedrockItemData};
                 use crate::translator::item::ItemTranslator;
+
+                // First: send crafting grid slots as InventorySlotPackets (container=124/UI, slots 28-31)
+                // Java slots 1-4 map to Bedrock UI container slots 28-31
+                for i in 0..4u32 {
+                    let java_slot = (i + 1) as usize; // Java crafting grid: slots 1-4
+                    let item = inv.get_item(java_slot);
+                    let bedrock_item = ItemTranslator::translate_to_bedrock(session, &item);
+                    let slot_packet = InventorySlotPacket {
+                        container_id: 124, // ContainerId::UI
+                        slot: i + 28,      // Bedrock crafting grid offset
+                        item: bedrock_item.to_item_data(),
+                        container_name_data: None,
+                        dynamic_container_size: 0,
+                        storage_item: None,
+                    };
+                    session.send_packet(&slot_packet);
+                }
 
                 // Send the main inventory (hotbar + main inventory)
                 // Player inventory layout in Java: slots 0=output, 1-4=crafting, 5-8=armor, 9-44=main+hotbar, 45=offhand
