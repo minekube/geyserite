@@ -454,14 +454,85 @@ impl Entity for CachedEntityWithType {
         on_ground: bool,
         session: &GeyserSession,
     ) {
-        // Send MoveEntityDeltaPacket directly, then update internal state.
-        // TODO: Implement lerp system for living entities near player (Java's LivingEntity.moveRelative)
-        // Lerp stores targets and sends interpolated packets over 3 ticks via tick().
-        // Disabled for now because the equivalence test replays packets faster than real-time.
+        use bedrock_protocol_rs::packet::{MoveEntityDeltaFlag, MoveEntityDeltaPacket};
+
         let rel_x = delta_x / 4096.0;
         let rel_y = delta_y / 4096.0;
         let rel_z = delta_z / 4096.0;
 
+        let has_movement = rel_x != 0.0 || rel_y != 0.0 || rel_z != 0.0;
+
+        // Lerp path: living entities near the player get 3 interpolated packets
+        // matching Java's LivingEntity.moveRelative → tick() producing 3 MoveEntityDelta
+        if self.is_living && has_movement {
+            let current_pos = self.base.position();
+            let player_pos = session.player_entity().position();
+            let dx = current_pos.x - player_pos.x;
+            let dy = current_pos.y - player_pos.y;
+            let dz = current_pos.z - player_pos.z;
+            let distance_sq = dx * dx + dy * dy + dz * dz;
+
+            if distance_sq < 4096.0 {
+                let dirty_pitch = pitch != self.base.pitch();
+                let dirty_yaw = yaw != self.base.yaw();
+                let dirty_head_yaw = head_yaw != self.base.head_yaw();
+
+                self.base.set_yaw(yaw);
+                self.base.set_pitch(pitch);
+                self.base.set_head_yaw(head_yaw);
+                self.base.set_on_ground(on_ground);
+
+                // Calculate lerp target (accumulate on existing lerp if steps remain)
+                let lerp_steps = *self.lerp_steps.read();
+                let base_pos = if lerp_steps == 0 { current_pos } else { *self.lerp_position.read() };
+                let target = Vec3f::new(
+                    base_pos.x + rel_x as f32,
+                    base_pos.y + rel_y as f32,
+                    base_pos.z + rel_z as f32,
+                );
+                *self.lerp_position.write() = target;
+                *self.lerp_steps.write() = 3;
+
+                // Immediately produce 3 interpolated packets (simulating 3 tick() calls)
+                // Java: time = 1/lerpSteps; pos = lerp(pos, target, time); lerpSteps--
+                let mut pos = current_pos;
+                for steps_remaining in (1..=3).rev() {
+                    let t = 1.0 / steps_remaining as f32;
+                    let lerp_x = pos.x + (target.x - pos.x) * t;
+                    let lerp_y = pos.y + (target.y - pos.y) * t;
+                    let lerp_z = pos.z + (target.z - pos.z) * t;
+
+                    let mut flags: u16 = 0;
+                    if lerp_x != pos.x { flags |= MoveEntityDeltaFlag::HasX.bit(); }
+                    if lerp_y != pos.y { flags |= MoveEntityDeltaFlag::HasY.bit(); }
+                    if lerp_z != pos.z { flags |= MoveEntityDeltaFlag::HasZ.bit(); }
+                    if dirty_yaw { flags |= MoveEntityDeltaFlag::HasYaw.bit(); }
+                    if dirty_head_yaw { flags |= MoveEntityDeltaFlag::HasHeadYaw.bit(); }
+                    if dirty_pitch { flags |= MoveEntityDeltaFlag::HasPitch.bit(); }
+                    if on_ground { flags |= MoveEntityDeltaFlag::OnGround.bit(); }
+                    flags |= MoveEntityDeltaFlag::Teleporting.bit();
+
+                    let packet = MoveEntityDeltaPacket {
+                        runtime_entity_id: self.base.geyser_id(),
+                        flags,
+                        delta_x: 0, delta_y: 0, delta_z: 0,
+                        x: lerp_x, y: lerp_y, z: lerp_z,
+                        pitch: self.base.pitch(),
+                        yaw: self.base.yaw(),
+                        head_yaw: self.base.head_yaw(),
+                    };
+                    session.send_packet(&packet);
+
+                    pos = Vec3f::new(lerp_x, lerp_y, lerp_z);
+                }
+
+                self.base.set_position(pos);
+                *self.lerp_steps.write() = 0;
+                return;
+            }
+        }
+
+        // Direct path: non-living entities, rotation-only, or far from player
         let old_pitch = self.base.pitch();
         let old_yaw = self.base.yaw();
         let old_head_yaw = self.base.head_yaw();
@@ -473,7 +544,6 @@ impl Entity for CachedEntityWithType {
             pos.z + rel_z as f32,
         );
 
-        use bedrock_protocol_rs::packet::{MoveEntityDeltaFlag, MoveEntityDeltaPacket};
         let mut pkt = MoveEntityDeltaPacket::new(self.base.geyser_id());
         if rel_x != 0.0 { pkt.set_flag(MoveEntityDeltaFlag::HasX, true); pkt.x = new_pos.x; }
         if rel_y != 0.0 { pkt.set_flag(MoveEntityDeltaFlag::HasY, true); pkt.y = new_pos.y; }
