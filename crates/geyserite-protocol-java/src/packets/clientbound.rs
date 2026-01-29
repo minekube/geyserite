@@ -19,6 +19,46 @@ use crate::registry::MinecraftPacket;
 // Re-export common types for backward compatibility
 pub use crate::packets::common::{Direction, GameMode};
 
+/// Read a Low-Precision Vector3d (LpVec3) from the buffer.
+///
+/// MCProtocolLib format: compact variable-length encoding for velocity vectors.
+/// - If first byte is 0: zero vector (1 byte total)
+/// - Otherwise: 6 bytes (byte + byte + u32) packed, with optional VarInt scale extension
+///
+/// Ported from: MinecraftTypes.readLpVec3 in MCProtocolLib
+fn read_lp_vec3(buf: &mut Bytes) -> crate::error::Result<(f64, f64, f64)> {
+    if buf.remaining() < 1 {
+        return Err(crate::error::JavaProtocolError::Decoding("LpVec3: not enough data".to_string()));
+    }
+    let first = buf.get_u8() as u64;
+    if first == 0 {
+        return Ok((0.0, 0.0, 0.0));
+    }
+
+    if buf.remaining() < 5 {
+        return Err(crate::error::JavaProtocolError::Decoding("LpVec3: not enough data for packed value".to_string()));
+    }
+    let second = buf.get_u8() as u64;
+    let third = buf.get_u32() as u64;
+    let packed = third << 16 | second << 8 | first;
+    let mut magic_multiplier = first & 3;
+    if (first & 4) == 4 {
+        let extra = read_varint(buf)? as u64;
+        magic_multiplier |= (extra & 0xFFFFFFFF) << 2;
+    }
+
+    let scale = magic_multiplier as f64;
+    let x = unpack_lp_vec3_component(packed >> 3) * scale;
+    let y = unpack_lp_vec3_component(packed >> 18) * scale;
+    let z = unpack_lp_vec3_component(packed >> 33) * scale;
+    Ok((x, y, z))
+}
+
+fn unpack_lp_vec3_component(packed: u64) -> f64 {
+    let v = (packed & 32767).min(32766) as f64;
+    v * 2.0 / 32766.0 - 1.0
+}
+
 // ============================================================================
 // GAME State Clientbound Packets
 // Registration order in MinecraftCodec determines packet IDs
@@ -675,22 +715,14 @@ pub struct ClientboundSetEntityMotionPacket {
 impl MinecraftPacket for ClientboundSetEntityMotionPacket {
     fn serialize(&self, buf: &mut BytesMut) {
         write_varint(buf, self.entity_id);
-        buf.put_i16((self.velocity_x * 8000.0) as i16);
-        buf.put_i16((self.velocity_y * 8000.0) as i16);
-        buf.put_i16((self.velocity_z * 8000.0) as i16);
+        // TODO: implement proper LpVec3 write
+        buf.put_u8(0); // Zero velocity = single zero byte
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let entity_id = read_varint(buf)?;
-        if buf.remaining() < 6 {
-            return Err(crate::error::JavaProtocolError::Decoding(
-                "SetEntityMotion packet too short".to_string(),
-            ));
-        }
-        // Velocity is encoded as short * 8000
-        let velocity_x = buf.get_i16() as f64 / 8000.0;
-        let velocity_y = buf.get_i16() as f64 / 8000.0;
-        let velocity_z = buf.get_i16() as f64 / 8000.0;
+        // LP Vec3 (low precision velocity) - compact variable-length encoding
+        let (velocity_x, velocity_y, velocity_z) = read_lp_vec3(buf)?;
         Ok(Self {
             entity_id,
             velocity_x,
@@ -993,10 +1025,9 @@ impl MinecraftPacket for ClientboundAddEntityPacket {
         buf.put_f64(self.x);
         buf.put_f64(self.y);
         buf.put_f64(self.z);
-        // LP Vec3 (low precision) - shorts divided by 8000
-        buf.put_i16((self.velocity_x * 8000.0) as i16);
-        buf.put_i16((self.velocity_y * 8000.0) as i16);
-        buf.put_i16((self.velocity_z * 8000.0) as i16);
+        // LP Vec3 (low precision velocity) - simplified serialization
+        // TODO: implement proper LpVec3 write (currently writes zero)
+        buf.put_u8(0); // Zero velocity = single zero byte
         buf.put_i8((self.pitch * 256.0 / 360.0) as i8);
         buf.put_i8((self.yaw * 256.0 / 360.0) as i8);
         buf.put_i8((self.head_yaw * 256.0 / 360.0) as i8);
@@ -1024,9 +1055,9 @@ impl MinecraftPacket for ClientboundAddEntityPacket {
 
         let entity_type = read_varint(buf)?;
 
-        if buf.remaining() < 30 {
+        if buf.remaining() < 24 {
             return Err(crate::error::JavaProtocolError::Decoding(
-                "AddEntity packet too short for position/rotation".to_string(),
+                format!("AddEntity packet too short for position: entity_id={}, entity_type={}, remaining={}", entity_id, entity_type, buf.remaining()),
             ));
         }
 
@@ -1034,10 +1065,8 @@ impl MinecraftPacket for ClientboundAddEntityPacket {
         let y = buf.get_f64();
         let z = buf.get_f64();
 
-        // LP Vec3 (low precision velocity) - shorts / 8000
-        let velocity_x = buf.get_i16() as f64 / 8000.0;
-        let velocity_y = buf.get_i16() as f64 / 8000.0;
-        let velocity_z = buf.get_i16() as f64 / 8000.0;
+        // LP Vec3 (low precision velocity) - compact variable-length encoding
+        let (velocity_x, velocity_y, velocity_z) = read_lp_vec3(buf)?;
 
         let pitch = buf.get_i8() as f32 * 360.0 / 256.0;
         let yaw = buf.get_i8() as f32 * 360.0 / 256.0;
@@ -1046,21 +1075,22 @@ impl MinecraftPacket for ClientboundAddEntityPacket {
         let data_value = read_varint(buf)?;
 
         // Parse data based on entity type
-        // Entity type IDs based on Java's EntityType enum
-        const FALLING_BLOCK: i32 = 40;
-        const ITEM_FRAME: i32 = 63;
-        const GLOW_ITEM_FRAME: i32 = 49;
-        const PAINTING: i32 = 76;
-        const WARDEN: i32 = 120;
+        // Entity type IDs from MCProtocolLib EntityType enum (alphabetical ordering)
+        // See: geyserite-protocol-java/src/data/entity_type.rs
+        const FALLING_BLOCK: i32 = 51;
+        const ITEM_FRAME: i32 = 73;
+        const GLOW_ITEM_FRAME: i32 = 60;
+        const PAINTING: i32 = 93;
+        const WARDEN: i32 = 142;
         // Projectile types
-        const ARROW: i32 = 2;
-        const SPECTRAL_ARROW: i32 = 103;
-        const TRIDENT: i32 = 113;
-        const FIREBALL: i32 = 41;
-        const SMALL_FIREBALL: i32 = 98;
-        const DRAGON_FIREBALL: i32 = 26;
-        const WITHER_SKULL: i32 = 125;
-        const FISHING_BOBBER: i32 = 43;
+        const ARROW: i32 = 6;
+        const SPECTRAL_ARROW: i32 = 123;
+        const TRIDENT: i32 = 135;
+        const FIREBALL: i32 = 52;
+        const SMALL_FIREBALL: i32 = 118;
+        const DRAGON_FIREBALL: i32 = 37;
+        const WITHER_SKULL: i32 = 147;
+        const FISHING_BOBBER: i32 = 156;
 
         let data = if entity_type == FALLING_BLOCK {
             ObjectData::FallingBlock {
