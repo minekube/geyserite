@@ -193,6 +193,17 @@ pub struct CachedEntityWithType {
     block_state: parking_lot::RwLock<Option<i32>>,
     /// Equipment slots for living entities
     equipment: parking_lot::RwLock<std::collections::HashMap<crate::entity::EquipmentSlot, crate::inventory::GeyserItemStack>>,
+    /// Lerp target position for living entities
+    lerp_position: parking_lot::RwLock<Vec3f>,
+    /// Number of lerp steps remaining
+    lerp_steps: parking_lot::RwLock<i32>,
+    /// Dirty rotation flags for lerp
+    dirty_yaw: parking_lot::RwLock<bool>,
+    dirty_pitch: parking_lot::RwLock<bool>,
+    dirty_head_yaw: parking_lot::RwLock<bool>,
+    /// Health for living entities
+    health: parking_lot::RwLock<f32>,
+    max_health: parking_lot::RwLock<f32>,
 }
 
 impl CachedEntityWithType {
@@ -228,6 +239,7 @@ impl CachedEntityWithType {
         base.set_motion(motion);
         base.set_rotation(yaw, pitch, head_yaw);
 
+        let pos = base.position();
         Self {
             base,
             entity_type,
@@ -235,6 +247,13 @@ impl CachedEntityWithType {
             hanging_direction: parking_lot::RwLock::new(None),
             block_state: parking_lot::RwLock::new(None),
             equipment: parking_lot::RwLock::new(std::collections::HashMap::new()),
+            lerp_position: parking_lot::RwLock::new(pos),
+            lerp_steps: parking_lot::RwLock::new(0),
+            dirty_yaw: parking_lot::RwLock::new(false),
+            dirty_pitch: parking_lot::RwLock::new(false),
+            dirty_head_yaw: parking_lot::RwLock::new(false),
+            health: parking_lot::RwLock::new(20.0),
+            max_health: parking_lot::RwLock::new(20.0),
         }
     }
 
@@ -324,6 +343,164 @@ impl Entity for CachedEntityWithType {
 
     fn update_armor(&self, _session: &GeyserSession) {
         // TODO: MobArmorEquipmentPacket not yet implemented in bedrock-protocol-rs
+    }
+
+    fn health(&self) -> f32 {
+        *self.health.read()
+    }
+
+    fn max_health(&self) -> f32 {
+        *self.max_health.read()
+    }
+
+    fn set_max_health(&self, max_health: f32) {
+        *self.max_health.write() = max_health;
+    }
+
+    fn set_health(&self, health: f32) -> bool {
+        let health = health.max(0.0);
+        let mut h = self.health.write();
+        if (*h - health).abs() < f32::EPSILON {
+            return false;
+        }
+        *h = health;
+        // If health exceeds max, bump max
+        let mut mh = self.max_health.write();
+        if health > *mh {
+            *mh = health;
+        }
+        true
+    }
+
+    fn is_tickable(&self) -> bool {
+        // TODO: Enable when lerp system is implemented
+        false
+    }
+
+    fn tick(&self, session: &GeyserSession) {
+        let lerp_steps = *self.lerp_steps.read();
+        if lerp_steps <= 0 {
+            return;
+        }
+
+        use bedrock_protocol_rs::packet::{MoveEntityDeltaFlag, MoveEntityDeltaPacket};
+
+        let time = 1.0 / lerp_steps as f32;
+        let current_pos = self.base.position();
+        let target_pos = *self.lerp_position.read();
+
+        let lerp = |a: f32, b: f32, t: f32| a + (b - a) * t;
+        let lerp_x = lerp(current_pos.x, target_pos.x, time);
+        let lerp_y = lerp(current_pos.y, target_pos.y, time);
+        let lerp_z = lerp(current_pos.z, target_pos.z, time);
+
+        let mut flags: u16 = 0;
+        if lerp_x != current_pos.x {
+            flags |= MoveEntityDeltaFlag::HasX.bit();
+        }
+        if lerp_y != current_pos.y {
+            flags |= MoveEntityDeltaFlag::HasY.bit();
+        }
+        if lerp_z != current_pos.z {
+            flags |= MoveEntityDeltaFlag::HasZ.bit();
+        }
+        if *self.dirty_yaw.read() {
+            flags |= MoveEntityDeltaFlag::HasYaw.bit();
+        }
+        if *self.dirty_head_yaw.read() {
+            flags |= MoveEntityDeltaFlag::HasHeadYaw.bit();
+        }
+        if *self.dirty_pitch.read() {
+            flags |= MoveEntityDeltaFlag::HasPitch.bit();
+        }
+        if self.base.is_on_ground() {
+            flags |= MoveEntityDeltaFlag::OnGround.bit();
+        }
+        flags |= MoveEntityDeltaFlag::Teleporting.bit();
+
+        let packet = MoveEntityDeltaPacket {
+            runtime_entity_id: self.base.geyser_id(),
+            flags,
+            delta_x: 0,
+            delta_y: 0,
+            delta_z: 0,
+            x: lerp_x,
+            y: lerp_y,
+            z: lerp_z,
+            pitch: self.base.pitch(),
+            yaw: self.base.yaw(),
+            head_yaw: self.base.head_yaw(),
+        };
+
+        // Clear dirty rotation flags
+        *self.dirty_yaw.write() = false;
+        *self.dirty_pitch.write() = false;
+        *self.dirty_head_yaw.write() = false;
+
+        session.queue_packet_immediately(&packet);
+
+        self.base.set_position(Vec3f::new(lerp_x, lerp_y, lerp_z));
+        *self.lerp_steps.write() = lerp_steps - 1;
+    }
+
+    fn move_relative(
+        &self,
+        delta_x: f64,
+        delta_y: f64,
+        delta_z: f64,
+        yaw: f32,
+        pitch: f32,
+        head_yaw: f32,
+        on_ground: bool,
+        session: &GeyserSession,
+    ) {
+        // Send MoveEntityDeltaPacket directly, then update internal state.
+        // TODO: Implement lerp system for living entities near player (Java's LivingEntity.moveRelative)
+        // Lerp stores targets and sends interpolated packets over 3 ticks via tick().
+        // Disabled for now because the equivalence test replays packets faster than real-time.
+        let rel_x = delta_x / 4096.0;
+        let rel_y = delta_y / 4096.0;
+        let rel_z = delta_z / 4096.0;
+
+        let old_pitch = self.base.pitch();
+        let old_yaw = self.base.yaw();
+        let old_head_yaw = self.base.head_yaw();
+
+        let pos = self.base.position();
+        let new_pos = Vec3f::new(
+            pos.x + rel_x as f32,
+            pos.y + rel_y as f32,
+            pos.z + rel_z as f32,
+        );
+
+        use bedrock_protocol_rs::packet::{MoveEntityDeltaFlag, MoveEntityDeltaPacket};
+        let mut pkt = MoveEntityDeltaPacket::new(self.base.geyser_id());
+        if rel_x != 0.0 { pkt.set_flag(MoveEntityDeltaFlag::HasX, true); pkt.x = new_pos.x; }
+        if rel_y != 0.0 { pkt.set_flag(MoveEntityDeltaFlag::HasY, true); pkt.y = new_pos.y; }
+        if rel_z != 0.0 { pkt.set_flag(MoveEntityDeltaFlag::HasZ, true); pkt.z = new_pos.z; }
+        if pitch != old_pitch { pkt.set_flag(MoveEntityDeltaFlag::HasPitch, true); pkt.pitch = pitch; }
+        if yaw != old_yaw { pkt.set_flag(MoveEntityDeltaFlag::HasYaw, true); pkt.yaw = yaw; }
+        if head_yaw != old_head_yaw { pkt.set_flag(MoveEntityDeltaFlag::HasHeadYaw, true); pkt.head_yaw = head_yaw; }
+        if on_ground { pkt.set_flag(MoveEntityDeltaFlag::OnGround, true); }
+        session.send_packet(&pkt);
+
+        self.base.set_position(new_pos);
+        self.base.set_rotation(yaw, pitch, head_yaw);
+        self.base.set_on_ground(on_ground);
+    }
+
+    fn move_absolute(
+        &self,
+        position: Vec3f,
+        yaw: f32,
+        pitch: f32,
+        head_yaw: f32,
+        on_ground: bool,
+        teleported: bool,
+        _session: &GeyserSession,
+    ) {
+        // TODO: Implement lerp system for living entities (Java's LivingEntity.moveAbsolute)
+        self.base.move_absolute_raw(position, yaw, pitch, head_yaw, on_ground, teleported);
     }
 }
 

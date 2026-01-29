@@ -1119,6 +1119,12 @@ pub trait Entity: Send + Sync {
         // Default: no-op for non-living entities
     }
 
+    /// Set the health of this entity.
+    /// Returns true if health changed (and caller should send UpdateAttributesPacket).
+    fn set_health(&self, _health: f32) -> bool {
+        false
+    }
+
     // ==================== Tickable Entity Support ====================
 
     /// Whether this entity requires per-tick updates

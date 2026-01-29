@@ -187,25 +187,44 @@ impl PacketTranslator<ClientboundSetEntityDataPacket> for JavaSetEntityDataTrans
         // Get the Java entity type for entity-specific metadata translation
         let entity_type = entity.java_entity_type();
 
+        // Track whether health metadata (ID 9) was received
+        let mut has_health_metadata = false;
+
         // Convert protocol entries to internal representation and process each
         for entry in &packet.metadata {
             let metadata = EntityMetadata::from_protocol(entry);
-            // Common metadata includes:
-            // - ID 0: Entity flags (on fire, crouching, sprinting, swimming, invisible, glowing, elytra flying)
-            // - ID 1: Air supply
-            // - ID 2: Custom name
-            // - ID 3: Custom name visible
-            // - ID 4: Silent
-            // - ID 5: No gravity
-            // - ID 6: Pose
-            // - ID 7: Ticks frozen
-            // - ID 8+: Entity-type specific (handled by ENTITY_METADATA_REGISTRY)
+            if metadata.id == 9 {
+                has_health_metadata = true;
+            }
             if let Some(java_type) = entity_type {
                 translate_metadata(session, &entity, java_type, &metadata);
             } else {
-                // Fall back to common metadata only
                 translate_metadata_common(session, &entity, &metadata);
             }
+        }
+
+        // If health metadata was received, always send UpdateAttributesPacket
+        // (Java's LivingEntity.setHealth always sends this)
+        if has_health_metadata && entity.is_living_entity() {
+            use bedrock_protocol_rs::packet::{UpdateAttributesPacket, AttributeData};
+            let health = entity.health();
+            let max_health = entity.max_health().max(1.0);
+            let health_attr = AttributeData {
+                name: "minecraft:health".to_string(),
+                minimum: 0.0,
+                maximum: max_health,
+                value: health.clamp(0.0, max_health),
+                default_minimum: 0.0,
+                default_maximum: 20.0,
+                default_value: 20.0,
+                modifiers: Vec::new(),
+            };
+            let attr_pkt = UpdateAttributesPacket {
+                runtime_entity_id: entity.geyser_id(),
+                attributes: vec![health_attr],
+                tick: 0,
+            };
+            session.send_packet(&attr_pkt);
         }
 
         // After all metadata is processed, send SetEntityDataPacket to the Bedrock client

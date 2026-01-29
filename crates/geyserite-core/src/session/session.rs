@@ -205,6 +205,26 @@ impl<'a> EntityRef<'a> {
         }
     }
 
+    /// Move the entity relative to its current position (with lerp for living entities)
+    pub fn move_relative(
+        &self,
+        delta_x: f64,
+        delta_y: f64,
+        delta_z: f64,
+        yaw: f32,
+        pitch: f32,
+        head_yaw: f32,
+        on_ground: bool,
+        session: &GeyserSession,
+    ) {
+        match self {
+            EntityRef::SessionPlayer(_) => {
+                // Session player movement is handled differently
+            }
+            EntityRef::Cached(e) => e.move_relative(delta_x, delta_y, delta_z, yaw, pitch, head_yaw, on_ground, session),
+        }
+    }
+
     /// Update off hand equipment (send to Bedrock client)
     pub fn update_off_hand(&self, session: &GeyserSession) {
         match self {

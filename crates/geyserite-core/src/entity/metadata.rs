@@ -197,7 +197,8 @@ fn register_living_entity_translators(registry: &EntityMetadataRegistry) {
     for entity_type in living_entities {
         // ID 8: Living entity hand state (for using items)
         registry.register(entity_type, 8, translate_living_hand_state);
-        // ID 9: Health (float) - already handled in base translator
+        // ID 9: Health (float) - stored on entity, UpdateAttributesPacket sent by set_entity_data translator
+        registry.register(entity_type, 9, translate_living_health);
         // ID 10: Potion effect color
         registry.register(entity_type, 10, translate_potion_effect_color);
         // ID 11: Is potion effect ambient
@@ -220,6 +221,16 @@ fn translate_living_hand_state(entity: &dyn Entity, metadata: &MetadataType) {
         // Spin attack (riptide trident) - sets the DAMAGE_NEARBY_MOBS flag
         // which triggers the spin animation on Bedrock
         entity.base().set_flag(EntityFlag::DamageNearbyMobs, is_spin_attack);
+    }
+}
+
+/// Translate living entity health (metadata ID 9)
+///
+/// Stores health on entity. The set_entity_data translator checks if health changed
+/// and sends UpdateAttributesPacket.
+fn translate_living_health(entity: &dyn Entity, metadata: &MetadataType) {
+    if let MetadataType::Float(health) = metadata {
+        entity.set_health(*health);
     }
 }
 

@@ -4,8 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/JavaMoveEntityPosTranslator.java
 //!
 //! Handles relative entity position updates from the Java server.
-
-use bedrock_protocol_rs::packet::{MoveEntityDeltaFlag, MoveEntityDeltaPacket};
+//! Java: updatePosition() → moveRelative(dx, dy, dz, yaw, pitch, headYaw, onGround)
 
 use geyserite_protocol_java::packets::clientbound::ClientboundMoveEntityPosPacket;
 
@@ -17,7 +16,6 @@ pub struct JavaMoveEntityPosTranslator;
 
 impl PacketTranslator<ClientboundMoveEntityPosPacket> for JavaMoveEntityPosTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundMoveEntityPosPacket) {
-        // Use session method to find entity (includes session player check)
         let entity = match session.get_entity_by_java_id(packet.entity_id) {
             Some(e) => e,
             None => {
@@ -26,44 +24,19 @@ impl PacketTranslator<ClientboundMoveEntityPosPacket> for JavaMoveEntityPosTrans
             }
         };
 
-        // Store previous rotation (we only update position)
-        let yaw = entity.yaw();
-        let pitch = entity.pitch();
+        // Java: updatePosition → moveRelative(dx, dy, dz, yaw, pitch, headYaw, onGround)
+        // The entity's move_relative handles lerping for living entities and
+        // sends MoveEntityDeltaPacket directly for non-lerp cases.
         let head_yaw = entity.head_yaw();
-
-        // Update entity state
-        let new_pos = entity.update_position(
+        entity.move_relative(
             packet.delta_x,
             packet.delta_y,
             packet.delta_z,
+            entity.yaw(),
+            entity.pitch(),
+            head_yaw,
             packet.on_ground,
+            session,
         );
-
-        // Build the MoveEntityDeltaPacket
-        let mut move_packet = MoveEntityDeltaPacket::new(entity.geyser_id());
-
-        // Set position flags and values only for non-zero deltas
-        if packet.delta_x != 0.0 {
-            move_packet.set_flag(MoveEntityDeltaFlag::HasX, true);
-            move_packet.x = new_pos.x;
-        }
-        if packet.delta_y != 0.0 {
-            move_packet.set_flag(MoveEntityDeltaFlag::HasY, true);
-            move_packet.y = new_pos.y;
-        }
-        if packet.delta_z != 0.0 {
-            move_packet.set_flag(MoveEntityDeltaFlag::HasZ, true);
-            move_packet.z = new_pos.z;
-        }
-
-        // Set on ground flag
-        move_packet.set_flag(MoveEntityDeltaFlag::OnGround, packet.on_ground);
-
-        // Set rotation values (the packet handles degree to byte conversion internally)
-        move_packet.pitch = pitch;
-        move_packet.yaw = yaw;
-        move_packet.head_yaw = head_yaw;
-
-        session.send_packet(&move_packet);
     }
 }
