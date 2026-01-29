@@ -26,23 +26,18 @@ impl PacketTranslator<ClientboundMoveEntityRotPacket> for JavaMoveEntityRotTrans
             }
         };
 
-        // Get current position (rotation-only update, position unchanged)
-        let pos = entity.position();
+        // Get current rotation for change detection
         let old_yaw = entity.yaw();
         let old_pitch = entity.pitch();
-        let head_yaw = entity.head_yaw();
 
         // Update entity rotation
         entity.update_rotation(packet.yaw, packet.pitch, packet.on_ground);
 
-        // Build packet with flags for changed rotations only
+        // Build packet matching Java's moveRelativeRaw behavior
+        // Java: updateRotation → updatePositionAndRotation(0,0,0,...) → moveRelative → moveRelativeRaw
+        // moveRelativeRaw always sends a packet, setting flags for changed values
         let mut move_packet = MoveEntityDeltaPacket::new(entity.geyser_id());
 
-        // Set on_ground flag
-        move_packet.set_flag(MoveEntityDeltaFlag::OnGround, packet.on_ground);
-
-        // Only set rotation flags if values changed
-        // Note: MoveEntityDeltaPacket stores angles in degrees and converts to bytes during serialization
         if packet.pitch != old_pitch {
             move_packet.set_flag(MoveEntityDeltaFlag::HasPitch, true);
             move_packet.pitch = packet.pitch;
@@ -51,24 +46,14 @@ impl PacketTranslator<ClientboundMoveEntityRotPacket> for JavaMoveEntityRotTrans
             move_packet.set_flag(MoveEntityDeltaFlag::HasYaw, true);
             move_packet.yaw = packet.yaw;
         }
+        // Java also checks headYaw != this.headYaw - head_yaw comes from getHeadYaw()
+        // which is unchanged by this packet, so this flag won't be set here
 
-        // Always include head yaw if we have yaw (for consistency)
-        if packet.yaw != old_yaw {
-            move_packet.set_flag(MoveEntityDeltaFlag::HasHeadYaw, true);
-            move_packet.head_yaw = head_yaw;
+        if packet.on_ground {
+            move_packet.set_flag(MoveEntityDeltaFlag::OnGround, true);
         }
 
-        // Only send if there's something to update
-        if move_packet.flags == 0 {
-            return;
-        }
-
-        // For rotation-only updates, we still need position in v419+ format
-        // but don't set HasX/HasY/HasZ flags - they stay false
-        move_packet.x = pos.x;
-        move_packet.y = pos.y;
-        move_packet.z = pos.z;
-
+        // Java always sends the packet even with no flags set
         session.send_packet(&move_packet);
     }
 }
