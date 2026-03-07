@@ -14,7 +14,7 @@ use bytes::{Bytes, BytesMut};
 
 use crate::packet::inventory_transaction::BlockPosition;
 use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
-use crate::types::nbt::{read_nbt_compound_raw, write_nbt_compound_raw};
+use crate::types::nbt::{read_network_nbt_compound_raw, write_network_nbt_compound_raw};
 use crate::types::ProtocolError;
 
 /// Packet ID: 56
@@ -76,7 +76,7 @@ impl VersionedPacket for BlockEntityDataPacket {
         self.block_position.serialize(buf);
 
         // Write NBT data (empty compound if none)
-        write_nbt_compound_raw(buf, &self.data);
+        write_network_nbt_compound_raw(buf, &self.data);
 
         Ok(())
     }
@@ -87,7 +87,7 @@ impl VersionedPacket for BlockEntityDataPacket {
         let block_position = BlockPosition::deserialize(buf)?;
 
         // Read NBT data, preserving raw bytes
-        let data = read_nbt_compound_raw(buf)?;
+        let data = read_network_nbt_compound_raw(buf)?;
 
         Ok(Self {
             block_position,

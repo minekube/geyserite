@@ -14,7 +14,7 @@
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
 use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
-use crate::types::nbt::{read_nbt_compound_raw, write_nbt_compound_raw};
+use crate::types::nbt::{read_network_nbt_compound_raw, write_network_nbt_compound_raw};
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Item version enum
@@ -143,8 +143,8 @@ impl VersionedPacket for ItemComponentPacket {
                 buf.write_var_int(item.version.ordinal());
             }
 
-            // Write NBT data (empty compound if none)
-            write_nbt_compound_raw(buf, &item.component_data);
+            // Write NBT data in network format (empty compound if none)
+            write_network_nbt_compound_raw(buf, &item.component_data);
         }
 
         Ok(())
@@ -166,8 +166,8 @@ impl VersionedPacket for ItemComponentPacket {
                 (0, true, ItemVersion::Legacy)
             };
 
-            // Read NBT data, preserving raw bytes
-            let component_data = read_nbt_compound_raw(buf)?;
+            // Read NBT data in network format, preserving raw bytes
+            let component_data = read_network_nbt_compound_raw(buf)?;
 
             items.push(ItemDefinition {
                 identifier,
@@ -270,12 +270,12 @@ mod tests {
 
     #[test]
     fn test_nbt_roundtrip() {
-        // Item with actual NBT component data
+        // Item with actual NBT component data in network format (VarInt string lengths)
         let nbt_data = vec![
             10,       // Compound tag
-            0, 0,     // Empty root name
+            0,        // Empty root name (VarInt length = 0)
             3,        // Int tag
-            6, 0,     // Name length = 6
+            6,        // Name length = 6 (VarInt)
             b'd', b'a', b'm', b'a', b'g', b'e', // Name = "damage"
             10, 0, 0, 0, // Value = 10 (LE i32)
             0,        // End tag

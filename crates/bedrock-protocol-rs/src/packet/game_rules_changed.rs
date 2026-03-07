@@ -11,6 +11,8 @@
 
 use bytes::{Bytes, BytesMut};
 
+use bytes::BufMut;
+
 use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
@@ -140,8 +142,13 @@ impl VersionedPacket for GameRulesChangedPacket {
         Self::PACKET_ID
     }
 
-    // Version parameter unused: packet format is consistent across all protocol versions
-    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
+    /// Serialize game rules with version-aware encoding.
+    ///
+    /// Version history (from CloudburstMC/Protocol helper chain):
+    /// - v291: No editable field. Int values as unsigned VarInt.
+    /// - v440: Added editable boolean field.
+    /// - v844: Int values changed to fixed i32 LE (writeIntLE).
+    fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
         // Write array length
         buf.write_unsigned_var_int(self.game_rules.len() as u32);
 
@@ -150,8 +157,10 @@ impl VersionedPacket for GameRulesChangedPacket {
             // Name
             buf.write_string(&rule.name);
 
-            // Editable flag
-            buf.write_bool(rule.editable);
+            // Editable flag (added in v440)
+            if version >= 440 {
+                buf.write_bool(rule.editable);
+            }
 
             // Type ID
             buf.write_unsigned_var_int(rule.value.type_id());
@@ -159,7 +168,14 @@ impl VersionedPacket for GameRulesChangedPacket {
             // Value based on type
             match &rule.value {
                 GameRuleValue::Bool(v) => buf.write_bool(*v),
-                GameRuleValue::Int(v) => buf.write_unsigned_var_int(*v),
+                GameRuleValue::Int(v) => {
+                    if version >= 844 {
+                        // v844+: fixed i32 LE (BedrockCodecHelper_v844.writeGameRule)
+                        buf.put_i32_le(*v as i32);
+                    } else {
+                        buf.write_unsigned_var_int(*v);
+                    }
+                }
                 GameRuleValue::Float(v) => buf.write_float_le(*v),
             }
         }
@@ -167,8 +183,8 @@ impl VersionedPacket for GameRulesChangedPacket {
         Ok(())
     }
 
-    // Version parameter unused: packet format is consistent across all protocol versions
-    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
+    /// Deserialize game rules with version-aware encoding.
+    fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         // Read array length
         let count = buf.read_unsigned_var_int()? as usize;
         let mut game_rules = Vec::with_capacity(count);
@@ -178,8 +194,12 @@ impl VersionedPacket for GameRulesChangedPacket {
             // Name
             let name = buf.read_string()?;
 
-            // Editable flag
-            let editable = buf.read_bool()?;
+            // Editable flag (added in v440)
+            let editable = if version >= 440 {
+                buf.read_bool()?
+            } else {
+                false
+            };
 
             // Type ID
             let type_id = buf.read_unsigned_var_int()?;
@@ -187,7 +207,20 @@ impl VersionedPacket for GameRulesChangedPacket {
             // Value based on type
             let value = match type_id {
                 1 => GameRuleValue::Bool(buf.read_bool()?),
-                2 => GameRuleValue::Int(buf.read_unsigned_var_int()?),
+                2 => {
+                    if version >= 844 {
+                        // v844+: fixed i32 LE (BedrockCodecHelper_v844.readGameRule)
+                        use bytes::Buf;
+                        if buf.remaining() < 4 {
+                            return Err(ProtocolError::DeserializeError(
+                                "Not enough bytes for i32 LE game rule".into(),
+                            ));
+                        }
+                        GameRuleValue::Int(buf.get_i32_le() as u32)
+                    } else {
+                        GameRuleValue::Int(buf.read_unsigned_var_int()?)
+                    }
+                }
                 3 => GameRuleValue::Float(buf.read_float_le()?),
                 _ => return Err(ProtocolError::DeserializeError(
                     format!("Invalid game rule type: {type_id}")
@@ -209,30 +242,35 @@ impl VersionedPacket for GameRulesChangedPacket {
 mod tests {
     use super::*;
 
+    // Test v898 (current protocol) — uses editable field and i32 LE for Int values
+    const V898: i32 = 898;
+    // Test v291 (legacy) — no editable field, unsigned VarInt for Int values
+    const V291: i32 = 291;
+
     #[test]
     fn test_roundtrip_empty() {
         let original = GameRulesChangedPacket::new();
 
         let mut buf = BytesMut::new();
-        original.serialize(&mut buf, 291).unwrap();
+        original.serialize(&mut buf, V898).unwrap();
 
         let mut read_buf = buf.freeze();
-        let decoded = GameRulesChangedPacket::deserialize(&mut read_buf, 291).unwrap();
+        let decoded = GameRulesChangedPacket::deserialize(&mut read_buf, V898).unwrap();
 
         assert!(decoded.game_rules.is_empty());
     }
 
     #[test]
-    fn test_roundtrip_bool_rule() {
+    fn test_roundtrip_bool_rule_v898() {
         let original = GameRulesChangedPacket::with_rules(vec![
             GameRuleData::bool_rule("pvp", true),
         ]);
 
         let mut buf = BytesMut::new();
-        original.serialize(&mut buf, 291).unwrap();
+        original.serialize(&mut buf, V898).unwrap();
 
         let mut read_buf = buf.freeze();
-        let decoded = GameRulesChangedPacket::deserialize(&mut read_buf, 291).unwrap();
+        let decoded = GameRulesChangedPacket::deserialize(&mut read_buf, V898).unwrap();
 
         assert_eq!(decoded.game_rules.len(), 1);
         assert_eq!(decoded.game_rules[0].name, "pvp");
@@ -240,16 +278,33 @@ mod tests {
     }
 
     #[test]
-    fn test_roundtrip_int_rule() {
+    fn test_roundtrip_int_rule_v898() {
         let original = GameRulesChangedPacket::with_rules(vec![
             GameRuleData::int_rule("maxCommandChainLength", 65536),
         ]);
 
         let mut buf = BytesMut::new();
-        original.serialize(&mut buf, 291).unwrap();
+        original.serialize(&mut buf, V898).unwrap();
 
         let mut read_buf = buf.freeze();
-        let decoded = GameRulesChangedPacket::deserialize(&mut read_buf, 291).unwrap();
+        let decoded = GameRulesChangedPacket::deserialize(&mut read_buf, V898).unwrap();
+
+        assert_eq!(decoded.game_rules.len(), 1);
+        assert_eq!(decoded.game_rules[0].name, "maxCommandChainLength");
+        assert_eq!(decoded.game_rules[0].value, GameRuleValue::Int(65536));
+    }
+
+    #[test]
+    fn test_roundtrip_int_rule_v291() {
+        let original = GameRulesChangedPacket::with_rules(vec![
+            GameRuleData::int_rule("maxCommandChainLength", 65536),
+        ]);
+
+        let mut buf = BytesMut::new();
+        original.serialize(&mut buf, V291).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = GameRulesChangedPacket::deserialize(&mut read_buf, V291).unwrap();
 
         assert_eq!(decoded.game_rules.len(), 1);
         assert_eq!(decoded.game_rules[0].name, "maxCommandChainLength");
@@ -263,10 +318,10 @@ mod tests {
         ]);
 
         let mut buf = BytesMut::new();
-        original.serialize(&mut buf, 291).unwrap();
+        original.serialize(&mut buf, V898).unwrap();
 
         let mut read_buf = buf.freeze();
-        let decoded = GameRulesChangedPacket::deserialize(&mut read_buf, 291).unwrap();
+        let decoded = GameRulesChangedPacket::deserialize(&mut read_buf, V898).unwrap();
 
         assert_eq!(decoded.game_rules.len(), 1);
         assert_eq!(decoded.game_rules[0].name, "randomTickSpeed");
@@ -278,7 +333,7 @@ mod tests {
     }
 
     #[test]
-    fn test_roundtrip_multiple_rules() {
+    fn test_roundtrip_multiple_rules_v898() {
         let original = GameRulesChangedPacket::with_rules(vec![
             GameRuleData::bool_rule_editable("doDaylightCycle", true, true),
             GameRuleData::bool_rule("doFireTick", false),
@@ -287,15 +342,35 @@ mod tests {
         ]);
 
         let mut buf = BytesMut::new();
-        original.serialize(&mut buf, 291).unwrap();
+        original.serialize(&mut buf, V898).unwrap();
 
         let mut read_buf = buf.freeze();
-        let decoded = GameRulesChangedPacket::deserialize(&mut read_buf, 291).unwrap();
+        let decoded = GameRulesChangedPacket::deserialize(&mut read_buf, V898).unwrap();
 
         assert_eq!(decoded.game_rules.len(), 4);
         assert_eq!(decoded.game_rules[0].name, "doDaylightCycle");
         assert!(decoded.game_rules[0].editable);
         assert_eq!(decoded.game_rules[1].name, "doFireTick");
         assert!(!decoded.game_rules[1].editable);
+        assert_eq!(decoded.game_rules[2].value, GameRuleValue::Int(100));
+    }
+
+    #[test]
+    fn test_v898_int_uses_i32_le() {
+        // Verify v844+ writes Int as fixed 4-byte LE, not VarInt
+        let original = GameRulesChangedPacket::with_rules(vec![
+            GameRuleData::int_rule("test", 42),
+        ]);
+
+        let mut buf_v898 = BytesMut::new();
+        original.serialize(&mut buf_v898, V898).unwrap();
+
+        let mut buf_v291 = BytesMut::new();
+        original.serialize(&mut buf_v291, V291).unwrap();
+
+        // v898 has editable field (1 byte) + i32 LE (4 bytes) for Int
+        // v291 has no editable field + unsigned VarInt (1 byte for 42) for Int
+        // So they should differ in size
+        assert_ne!(buf_v898.len(), buf_v291.len());
     }
 }

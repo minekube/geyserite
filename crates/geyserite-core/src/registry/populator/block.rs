@@ -552,12 +552,12 @@ impl BlockRegistryPopulator {
     /// for the StartGamePacket's blockPalette field.
     ///
     /// CloudburstMC v388+ writes `helper.writeTag(buffer, packet.getBlockPalette())`
-    /// where blockPalette is NbtList<NbtMap>. writeTag writes:
+    /// where blockPalette is NbtList<NbtMap>. writeTag writes in **network** NBT format:
     /// - Tag type byte (9 = List)
-    /// - Name: LE u16 length (0) + empty string
+    /// - Name: VarInt length (0) + empty string
     /// - List element type (10 = Compound)
     /// - Element count (i32 LE)
-    /// - Each compound entry
+    /// - Each compound entry (string lengths as VarInt)
     ///
     /// The palette root compound has key "blocks" → List of Compounds.
     fn serialize_block_palette_to_le_nbt(palette: &vnbt::Compound) -> Vec<u8> {
@@ -571,9 +571,9 @@ impl BlockRegistryPopulator {
 
         let mut buf = Vec::with_capacity(512 * 1024); // ~500KB typical
 
-        // Write root tag header: TAG_List (9), empty name
+        // Write root tag header: TAG_List (9), empty name (VarInt length = 0)
         buf.push(9); // TAG_List
-        buf.extend_from_slice(&0u16.to_le_bytes()); // Empty name
+        write_unsigned_varint_vec(&mut buf, 0); // Empty name (network NBT: VarInt)
 
         // List header: element type (10 = Compound), count (i32 LE)
         buf.push(10); // TAG_Compound elements
@@ -589,14 +589,15 @@ impl BlockRegistryPopulator {
         buf
     }
 
-    /// Write a valence_nbt Compound's contents (without the outer tag header) in LE format.
+    /// Write a valence_nbt Compound's contents (without the outer tag header) in network NBT format.
+    /// Network NBT uses unsigned VarInt for string lengths instead of u16 LE.
     fn write_le_compound(buf: &mut Vec<u8>, compound: &vnbt::Compound) {
         for (key, value) in compound.iter() {
             let tag_type = Self::vnbt_tag_type(value);
             buf.push(tag_type);
-            // Write name
+            // Write name (network NBT: VarInt length)
             let name_bytes = key.as_bytes();
-            buf.extend_from_slice(&(name_bytes.len() as u16).to_le_bytes());
+            write_unsigned_varint_vec(buf, name_bytes.len() as u32);
             buf.extend_from_slice(name_bytes);
             // Write value
             Self::write_le_value(buf, value);
@@ -619,7 +620,7 @@ impl BlockRegistryPopulator {
             }
             vnbt::Value::String(s) => {
                 let bytes = s.as_bytes();
-                buf.extend_from_slice(&(bytes.len() as u16).to_le_bytes());
+                write_unsigned_varint_vec(buf, bytes.len() as u32);
                 buf.extend_from_slice(bytes);
             }
             vnbt::Value::List(list) => {
@@ -663,7 +664,7 @@ impl BlockRegistryPopulator {
                         buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
                         for s in items {
                             let bytes = s.as_bytes();
-                            buf.extend_from_slice(&(bytes.len() as u16).to_le_bytes());
+                            write_unsigned_varint_vec(buf, bytes.len() as u32);
                             buf.extend_from_slice(bytes);
                         }
                     }
@@ -736,6 +737,22 @@ impl BlockRegistryPopulator {
             vnbt::Value::Compound(_) => 10,
             vnbt::Value::IntArray(_) => 11,
             vnbt::Value::LongArray(_) => 12,
+        }
+    }
+}
+
+/// Write an unsigned VarInt to a Vec<u8>.
+/// Used for network NBT string lengths in block palette serialization.
+fn write_unsigned_varint_vec(buf: &mut Vec<u8>, mut value: u32) {
+    loop {
+        let mut byte = (value & 0x7F) as u8;
+        value >>= 7;
+        if value != 0 {
+            byte |= 0x80;
+        }
+        buf.push(byte);
+        if value == 0 {
+            break;
         }
     }
 }

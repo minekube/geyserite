@@ -87,9 +87,9 @@ pub fn write_nbt_compound_raw(buf: &mut BytesMut, data: &[u8]) {
     }
 }
 
-/// Returns an empty NBT compound tag as bytes.
+/// Returns an empty NBT compound tag as bytes (standard LE format).
 ///
-/// Format: tag type (10) + name length (0) + end tag (0)
+/// Format: tag type (10) + name length (0 as u16 LE) + end tag (0)
 #[inline]
 pub fn empty_compound() -> Vec<u8> {
     vec![
@@ -97,6 +97,189 @@ pub fn empty_compound() -> Vec<u8> {
         0, 0, // Empty name length (little-endian u16)
         0,    // End tag
     ]
+}
+
+/// Write an NBT compound to the buffer in **network** format.
+///
+/// Network NBT uses VarInt for string lengths instead of u16 LE.
+/// This is the format used by `BedrockCodecHelper.writeTag()` in CloudburstMC/Protocol
+/// (via `NbtUtils.createNetworkWriter`).
+///
+/// If the data is empty, writes an empty network compound tag.
+/// Otherwise, writes the raw bytes as-is (caller must ensure network format).
+pub fn write_network_nbt_compound_raw(buf: &mut BytesMut, data: &[u8]) {
+    if data.is_empty() {
+        buf.extend_from_slice(&empty_network_compound());
+    } else {
+        buf.extend_from_slice(data);
+    }
+}
+
+/// Read a complete NBT compound tag in network format from the buffer.
+///
+/// Network NBT uses unsigned VarInt for string lengths instead of u16 LE.
+pub fn read_network_nbt_compound_raw(buf: &mut Bytes) -> Result<Vec<u8>, ProtocolError> {
+    if buf.remaining() < 1 {
+        return Ok(empty_network_compound());
+    }
+
+    let start_len = buf.remaining();
+    let start_slice = buf.clone();
+
+    let tag_type = buf.get_u8();
+
+    if tag_type == 0 {
+        return Ok(vec![0]);
+    }
+
+    if tag_type != 10 {
+        return Ok(vec![tag_type]);
+    }
+
+    // Read name length as unsigned VarInt (network NBT format)
+    let name_len = read_unsigned_varint(buf)? as usize;
+
+    if buf.remaining() < name_len {
+        return Err(ProtocolError::DeserializeError(
+            "Not enough data for network NBT name".into(),
+        ));
+    }
+    buf.advance(name_len);
+
+    // Read compound contents (using network format for strings)
+    skip_network_compound_contents(buf)?;
+
+    let bytes_consumed = start_len - buf.remaining();
+    let raw_bytes = start_slice.slice(0..bytes_consumed).to_vec();
+    Ok(raw_bytes)
+}
+
+/// Returns an empty NBT compound tag in **network** format.
+///
+/// Format: tag type (10) + name length (0 as VarInt) + end tag (0)
+#[inline]
+pub fn empty_network_compound() -> Vec<u8> {
+    vec![
+        10, // Compound tag type
+        0,  // Empty name length (VarInt = single byte 0)
+        0,  // End tag
+    ]
+}
+
+/// Skip compound contents in network NBT format.
+fn skip_network_compound_contents(buf: &mut Bytes) -> Result<(), ProtocolError> {
+    loop {
+        if buf.remaining() < 1 {
+            return Err(ProtocolError::DeserializeError(
+                "Unexpected end of network NBT data".into(),
+            ));
+        }
+
+        let tag_type = buf.get_u8();
+
+        if tag_type == 0 {
+            break;
+        }
+
+        // Skip name (VarInt length in network format)
+        let name_len = read_unsigned_varint(buf)? as usize;
+        if buf.remaining() < name_len {
+            return Err(ProtocolError::DeserializeError(
+                "Not enough data for network NBT tag name".into(),
+            ));
+        }
+        buf.advance(name_len);
+
+        skip_network_tag_value(buf, tag_type)?;
+    }
+    Ok(())
+}
+
+/// Skip a tag value in network NBT format.
+fn skip_network_tag_value(buf: &mut Bytes, tag_type: u8) -> Result<(), ProtocolError> {
+    match tag_type {
+        0 => {}
+        1 => { ensure_remaining(buf, 1)?; buf.advance(1); }
+        2 => { ensure_remaining(buf, 2)?; buf.advance(2); }
+        3 => { ensure_remaining(buf, 4)?; buf.advance(4); }
+        4 => { ensure_remaining(buf, 8)?; buf.advance(8); }
+        5 => { ensure_remaining(buf, 4)?; buf.advance(4); }
+        6 => { ensure_remaining(buf, 8)?; buf.advance(8); }
+        7 => {
+            // Byte array — length is i32 LE in both formats
+            ensure_remaining(buf, 4)?;
+            let len = buf.get_i32_le() as usize;
+            ensure_remaining(buf, len)?;
+            buf.advance(len);
+        }
+        8 => {
+            // String — VarInt length in network format
+            let len = read_unsigned_varint(buf)? as usize;
+            ensure_remaining(buf, len)?;
+            buf.advance(len);
+        }
+        9 => {
+            // List
+            ensure_remaining(buf, 1)?;
+            let list_type = buf.get_u8();
+            ensure_remaining(buf, 4)?;
+            let count = buf.get_i32_le() as usize;
+            for _ in 0..count {
+                skip_network_tag_value(buf, list_type)?;
+            }
+        }
+        10 => { skip_network_compound_contents(buf)?; }
+        11 => {
+            // Int array
+            ensure_remaining(buf, 4)?;
+            let len = buf.get_i32_le() as usize;
+            ensure_remaining(buf, len * 4)?;
+            buf.advance(len * 4);
+        }
+        12 => {
+            // Long array
+            ensure_remaining(buf, 4)?;
+            let len = buf.get_i32_le() as usize;
+            ensure_remaining(buf, len * 8)?;
+            buf.advance(len * 8);
+        }
+        _ => {
+            return Err(ProtocolError::DeserializeError(format!(
+                "Unknown NBT tag type: {tag_type}"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Read an unsigned VarInt from the buffer (for network NBT string lengths).
+fn read_unsigned_varint(buf: &mut Bytes) -> Result<u32, ProtocolError> {
+    let mut value: u32 = 0;
+    let mut shift = 0u32;
+    loop {
+        if buf.remaining() < 1 {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        let byte = buf.get_u8();
+        value |= ((byte & 0x7F) as u32) << shift;
+        if byte & 0x80 == 0 {
+            break;
+        }
+        shift += 7;
+        if shift >= 35 {
+            return Err(ProtocolError::DeserializeError("VarInt too long".into()));
+        }
+    }
+    Ok(value)
+}
+
+#[inline]
+fn ensure_remaining(buf: &Bytes, n: usize) -> Result<(), ProtocolError> {
+    if buf.remaining() < n {
+        Err(ProtocolError::BufferUnderflow)
+    } else {
+        Ok(())
+    }
 }
 
 /// Skip compound tag contents (reads until END tag).

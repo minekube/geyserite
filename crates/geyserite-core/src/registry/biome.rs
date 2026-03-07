@@ -234,13 +234,13 @@ impl BiomeDefinitions {
     ///
     /// Ported from: BiomeDefinitionListSerializer_v844.writeDefinition()
     fn write_definition_v844(buf: &mut BytesMut, def: &JsonBiomeDefinition, strings: &mut IndexSet<String>) {
-        // Write optional ID (null in stripped version)
+        // Write biome ID as i16_le (v827+ format: -1 for null, string index otherwise)
+        // Vanilla biomes from stripped_biome_definitions.json don't have an ID field.
         if let Some(id) = &def.id {
-            buf.put_u8(1); // present
             let id_idx = strings.insert_full(id.clone()).0;
             buf.put_i16_le(id_idx as i16);
         } else {
-            buf.put_u8(0); // not present
+            buf.put_i16_le(-1); // -1 = no ID (vanilla biome)
         }
 
         // v844+ format: temperature, downfall, foliageSnow, depth, scale

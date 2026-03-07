@@ -13,7 +13,7 @@
 use bytes::{Bytes, BytesMut};
 
 use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
-use crate::types::nbt::{read_nbt_compound_raw, write_nbt_compound_raw};
+use crate::types::nbt::{read_network_nbt_compound_raw, write_network_nbt_compound_raw};
 use crate::types::ProtocolError;
 
 /// Packet ID: 119
@@ -67,14 +67,14 @@ impl VersionedPacket for AvailableEntityIdentifiersPacket {
     // Version parameter unused: packet format is consistent across all protocol versions
     fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         // Write NBT data (empty compound if none)
-        write_nbt_compound_raw(buf, &self.identifiers);
+        write_network_nbt_compound_raw(buf, &self.identifiers);
         Ok(())
     }
 
     // Version parameter unused: packet format is consistent across all protocol versions
     fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         // Read NBT data, preserving raw bytes
-        let identifiers = read_nbt_compound_raw(buf)?;
+        let identifiers = read_network_nbt_compound_raw(buf)?;
         Ok(Self { identifiers })
     }
 }

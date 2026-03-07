@@ -18,7 +18,7 @@ import { existsSync, mkdirSync, writeFileSync, readFileSync, unlinkSync } from "
 import { join } from "path";
 
 const PAPER_API = "https://api.papermc.io/v2/projects/paper";
-const DEFAULT_VERSION = "1.21.4";
+const DEFAULT_VERSION = "1.21.11"; // Must match Geyserite's Java protocol (774 = 1.21.11)
 const DEFAULT_PORT = 25565;
 const DEFAULT_DIR = join(import.meta.dirname ?? ".", ".paper-server");
 const PID_FILE = join(DEFAULT_DIR, "paper.pid");

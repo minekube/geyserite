@@ -91,27 +91,29 @@ const timeout = setTimeout(() => {
 
 // --- Packet handler ---
 
-client.on("packet", (packet: { name: string; params?: Record<string, unknown> }) => {
+client.on("packet", (des: any) => {
+  const name: string = des?.data?.name;
+  const params: Record<string, unknown> | undefined = des?.data?.params;
   const record: PacketRecord = {
     ts: elapsed(),
-    name: packet.name,
+    name: name ?? "unknown",
   };
 
   // Extract diagnostic fields for key packets
-  if (packet.name === "play_status" && packet.params) {
-    record.summary = { status: packet.params.status };
+  if (name === "play_status" && params) {
+    record.summary = { status: params.status };
   }
-  if (packet.name === "disconnect" && packet.params) {
+  if (name === "disconnect" && params) {
     record.summary = {
-      message: packet.params.message,
-      reason: packet.params.reason,
+      message: params.message,
+      reason: params.reason,
     };
   }
-  if (packet.name === "start_game" && packet.params) {
+  if (name === "start_game" && params) {
     record.summary = {
-      entity_id: packet.params.runtime_entity_id,
-      gamemode: packet.params.gamemode,
-      world_name: packet.params.world_name,
+      entity_id: params.runtime_entity_id,
+      gamemode: params.gamemode,
+      world_name: params.world_name,
     };
   }
 
@@ -120,7 +122,7 @@ client.on("packet", (packet: { name: string; params?: Record<string, unknown> })
 
   // React to play_status(player_spawn) — this is where a real client
   // would send SetLocalPlayerAsInitialized to complete the join
-  if (packet.name === "play_status" && packet.params?.status === "player_spawn") {
+  if (name === "play_status" && params?.status === "player_spawn") {
     console.error(`[${elapsed()}ms] Sending set_local_player_as_initialized`);
     try {
       client.queue("set_local_player_as_initialized", {

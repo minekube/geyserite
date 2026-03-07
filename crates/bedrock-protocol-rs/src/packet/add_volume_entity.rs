@@ -11,7 +11,7 @@
 use bytes::{Bytes, BytesMut};
 use crate::packet::VersionedPacket;
 use crate::types::Vector3i;
-use crate::types::nbt::{read_nbt_compound_raw, write_nbt_compound_raw};
+use crate::types::nbt::{read_network_nbt_compound_raw, write_network_nbt_compound_raw};
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Packet ID: 166
@@ -97,7 +97,7 @@ impl VersionedPacket for AddVolumeEntityPacket {
         buf.write_unsigned_var_int(self.id);
 
         // Write NBT data
-        write_nbt_compound_raw(buf, &self.data);
+        write_network_nbt_compound_raw(buf, &self.data);
 
         if version >= 486 {
             // v486+: identifier, instanceName before engineVersion
@@ -127,7 +127,7 @@ impl VersionedPacket for AddVolumeEntityPacket {
 
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         let id = buf.read_unsigned_var_int()?;
-        let data = read_nbt_compound_raw(buf)?;
+        let data = read_network_nbt_compound_raw(buf)?;
 
         let (identifier, instance_name, min_bounds, max_bounds, dimension, engine_version) =
             if version >= 486 {
