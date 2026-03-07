@@ -1098,7 +1098,9 @@ impl JavaPacketHandler {
 
     fn handle_container_set_slot(&self, data: &mut Bytes) {
         match ClientboundContainerSetSlotPacket::deserialize(data) {
-            Ok(pkt) => JavaContainerSetSlotTranslator.translate(&self.session, pkt),
+            Ok(pkt) => {
+                JavaContainerSetSlotTranslator.translate(&self.session, pkt);
+            }
             Err(e) => warn!("Failed to decode ContainerSetSlot packet: {}", e),
         }
     }

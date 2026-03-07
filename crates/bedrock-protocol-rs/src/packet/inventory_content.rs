@@ -375,18 +375,193 @@ impl ItemData {
         })
     }
 
-    /// Write item in v407+ format (writeNetItem = netId + writeItem)
-    pub fn serialize_net_item(&self, buf: &mut BytesMut) {
+    /// Write item in v407-v430 format (writeNetItem = netId + writeItem v291)
+    pub fn serialize_net_item_v407(&self, buf: &mut BytesMut) {
         buf.write_var_int(self.net_id);
         self.serialize_v291(buf);
     }
 
-    /// Read item in v407+ format (readNetItem = netId + readItem)
-    pub fn deserialize_net_item(buf: &mut Bytes) -> Result<Self, ProtocolError> {
+    /// Read item in v407-v430 format (readNetItem = netId + readItem v291)
+    pub fn deserialize_net_item_v407(buf: &mut Bytes) -> Result<Self, ProtocolError> {
         let net_id = buf.read_var_int()?;
         let mut item = Self::deserialize_v291(buf)?;
         item.net_id = net_id;
         Ok(item)
+    }
+
+    /// Write item in v431+ format (writeItem/writeNetItem unified)
+    ///
+    /// Ported from: org/cloudburstmc/protocol/bedrock/codec/v431/BedrockCodecHelper_v431.java#writeItem
+    pub fn serialize_v431(&self, buf: &mut BytesMut) {
+        if self.is_air() {
+            buf.put_u8(0);
+            return;
+        }
+
+        buf.write_var_int(self.runtime_id);
+
+        // Count as unsigned short LE
+        buf.put_u16_le(self.count as u16);
+
+        // Damage as unsigned VarInt
+        let damage = if self.damage == -1 { 0 } else { self.damage as u32 };
+        buf.write_unsigned_var_int(damage);
+
+        // hasNetId + netId
+        let has_net_id = self.net_id != 0;
+        buf.put_u8(has_net_id as u8);
+        if has_net_id {
+            buf.write_var_int(self.net_id);
+        }
+
+        // Block runtime ID
+        buf.write_var_int(self.block_runtime_id);
+
+        // User data (length-prefixed)
+        let mut user_data = BytesMut::new();
+
+        // NBT
+        if !self.nbt_data.is_empty() {
+            user_data.put_i16_le(-1);
+            user_data.put_u8(1); // version byte
+            user_data.extend_from_slice(&self.nbt_data);
+        } else {
+            user_data.put_i16_le(0);
+        }
+
+        // Can place (int32 LE count + UTF strings with short LE length prefix)
+        user_data.put_i32_le(self.can_place.len() as i32);
+        for s in &self.can_place {
+            let bytes = s.as_bytes();
+            user_data.put_u16_le(bytes.len() as u16);
+            user_data.extend_from_slice(bytes);
+        }
+
+        // Can break (int32 LE count + UTF strings with short LE length prefix)
+        user_data.put_i32_le(self.can_break.len() as i32);
+        for s in &self.can_break {
+            let bytes = s.as_bytes();
+            user_data.put_u16_le(bytes.len() as u16);
+            user_data.extend_from_slice(bytes);
+        }
+
+        // Blocking ticks (only for shield items - skip for now)
+
+        // Write length-prefixed user data
+        buf.write_unsigned_var_int(user_data.len() as u32);
+        buf.extend_from_slice(&user_data);
+    }
+
+    /// Read item in v431+ format
+    ///
+    /// Ported from: org/cloudburstmc/protocol/bedrock/codec/v431/BedrockCodecHelper_v431.java#readItem
+    pub fn deserialize_v431(buf: &mut Bytes) -> Result<Self, ProtocolError> {
+        let runtime_id = buf.read_var_int()?;
+        if runtime_id == 0 {
+            return Ok(Self::air());
+        }
+
+        if buf.remaining() < 2 {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        let count = buf.get_u16_le() as u8;
+        let damage = buf.read_unsigned_var_int()? as i32;
+
+        let has_net_id = if buf.remaining() > 0 { buf.get_u8() != 0 } else { false };
+        let net_id = if has_net_id { buf.read_var_int()? } else { 0 };
+
+        let block_runtime_id = buf.read_var_int()?;
+
+        // User data (length-prefixed)
+        let user_data_len = buf.read_unsigned_var_int()? as usize;
+        if buf.remaining() < user_data_len {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        let mut user_data = buf.split_to(user_data_len);
+
+        // NBT
+        let nbt_data = if user_data.remaining() >= 2 {
+            let nbt_marker = user_data.get_i16_le();
+            if nbt_marker == -1 {
+                // Has NBT: version byte + tag
+                if user_data.remaining() > 0 {
+                    let _version = user_data.get_u8();
+                }
+                // Read remaining as raw NBT (simplified)
+                let data = user_data.to_vec();
+                user_data.advance(user_data.remaining());
+                data
+            } else if nbt_marker > 0 {
+                let size = nbt_marker as usize;
+                if user_data.remaining() >= size {
+                    let mut data = vec![0u8; size];
+                    user_data.copy_to_slice(&mut data);
+                    data
+                } else {
+                    Vec::new()
+                }
+            } else {
+                Vec::new()
+            }
+        } else {
+            Vec::new()
+        };
+
+        // Can place
+        let can_place = if user_data.remaining() >= 4 {
+            let len = user_data.get_i32_le() as usize;
+            let mut items = Vec::with_capacity(len.min(64));
+            for _ in 0..len {
+                if user_data.remaining() < 2 { break; }
+                let str_len = user_data.get_u16_le() as usize;
+                if user_data.remaining() < str_len { break; }
+                let mut str_bytes = vec![0u8; str_len];
+                user_data.copy_to_slice(&mut str_bytes);
+                items.push(String::from_utf8_lossy(&str_bytes).into_owned());
+            }
+            items
+        } else {
+            Vec::new()
+        };
+
+        // Can break
+        let can_break = if user_data.remaining() >= 4 {
+            let len = user_data.get_i32_le() as usize;
+            let mut items = Vec::with_capacity(len.min(64));
+            for _ in 0..len {
+                if user_data.remaining() < 2 { break; }
+                let str_len = user_data.get_u16_le() as usize;
+                if user_data.remaining() < str_len { break; }
+                let mut str_bytes = vec![0u8; str_len];
+                user_data.copy_to_slice(&mut str_bytes);
+                items.push(String::from_utf8_lossy(&str_bytes).into_owned());
+            }
+            items
+        } else {
+            Vec::new()
+        };
+
+        Ok(Self {
+            runtime_id,
+            damage,
+            count,
+            net_id,
+            nbt_data,
+            can_place,
+            can_break,
+            block_runtime_id,
+            blocking_ticks: 0,
+        })
+    }
+
+    /// Write item in v431+ format (writeNetItem = writeItem in v431+)
+    pub fn serialize_net_item(&self, buf: &mut BytesMut) {
+        self.serialize_v431(buf);
+    }
+
+    /// Read item in v431+ format (readNetItem = readItem in v431+)
+    pub fn deserialize_net_item(buf: &mut Bytes) -> Result<Self, ProtocolError> {
+        Self::deserialize_v431(buf)
     }
 }
 
@@ -477,8 +652,10 @@ impl VersionedPacket for InventoryContentPacket {
         // Contents array
         buf.write_unsigned_var_int(self.contents.len() as u32);
         for item in &self.contents {
-            if version >= 407 {
-                item.serialize_net_item(buf);
+            if version >= 431 {
+                item.serialize_v431(buf);
+            } else if version >= 407 {
+                item.serialize_net_item_v407(buf);
             } else {
                 item.serialize_v291(buf);
             }
@@ -526,8 +703,10 @@ impl VersionedPacket for InventoryContentPacket {
         let count = buf.read_unsigned_var_int()? as usize;
         let mut contents = Vec::with_capacity(count);
         for _ in 0..count {
-            let item = if version >= 407 {
-                ItemData::deserialize_net_item(buf)?
+            let item = if version >= 431 {
+                ItemData::deserialize_v431(buf)?
+            } else if version >= 407 {
+                ItemData::deserialize_net_item_v407(buf)?
             } else {
                 ItemData::deserialize_v291(buf)?
             };

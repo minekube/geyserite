@@ -26,6 +26,7 @@ use bedrock_protocol_rs::packet::{
     PacketViolationWarningPacket, RespawnPacket, ShowCreditsPacket,
     EmoteListPacket, AnimatePacket, PlayerAuthInputPacket, SetTitlePacket, TitleType,
     PositionTrackingDBClientRequestPacket,
+    PlayerActionPacket, InventoryTransactionPacket, MobEquipmentPacket,
     // Traits
     VersionedPacket,
 };
@@ -37,7 +38,10 @@ use crate::translator::protocol::bedrock::{
     BedrockAnimateTranslator,
     BedrockCommandRequestTranslator,
     BedrockEmoteListTranslator,
+    BedrockInventoryTransactionTranslator,
+    BedrockMobEquipmentTranslator,
     BedrockPacketViolationWarningTranslator,
+    BedrockPlayerActionTranslator,
     BedrockPositionTrackingDbClientRequestTranslator,
     BedrockRequestChunkRadiusTranslator,
     BedrockRespawnTranslator,
@@ -52,6 +56,9 @@ pub mod packet_ids {
     pub const CLIENT_TO_SERVER_HANDSHAKE: u32 = 4;
     pub const RESOURCE_PACK_CLIENT_RESPONSE: u32 = 8;
     pub const TEXT: u32 = 9;
+    pub const INVENTORY_TRANSACTION: u32 = 30;
+    pub const MOB_EQUIPMENT: u32 = 31;
+    pub const PLAYER_ACTION: u32 = 36;
     pub const ANIMATE: u32 = 44;
     pub const RESPAWN: u32 = 45;
     pub const REQUEST_CHUNK_RADIUS: u32 = 69;
@@ -928,6 +935,152 @@ impl PacketHandler {
             packet_ids::POSITION_TRACKING_DB_CLIENT_REQUEST => {
                 if let Ok(pkt) = PositionTrackingDBClientRequestPacket::deserialize(&mut data, self.protocol_version) {
                     BedrockPositionTrackingDbClientRequestTranslator.translate(&self.session, pkt);
+                }
+            }
+            packet_ids::PLAYER_ACTION => {
+                if let Ok(pkt) = PlayerActionPacket::deserialize(&mut data, self.protocol_version) {
+                    use crate::translator::protocol::bedrock::player_action::ServerboundPlayerActionPacket;
+                    debug!(
+                        "PlayerAction deserialized: action={:?} pos=({},{},{}) face={}",
+                        pkt.action, pkt.block_position.x, pkt.block_position.y, pkt.block_position.z, pkt.face
+                    );
+                    let serverbound = ServerboundPlayerActionPacket {
+                        runtime_entity_id: pkt.runtime_entity_id,
+                        action: pkt.action,
+                        block_position: pkt.block_position,
+                        result_position: pkt.result_position,
+                        facing: pkt.face,
+                    };
+                    BedrockPlayerActionTranslator.translate(&self.session, serverbound);
+                }
+            }
+            packet_ids::INVENTORY_TRANSACTION => {
+                if let Ok(pkt) = InventoryTransactionPacket::deserialize(&mut data, self.protocol_version) {
+                    use crate::translator::protocol::bedrock::inventory_transaction::*;
+                    use bedrock_protocol_rs::packet::InventoryTransactionType as BrTransType;
+
+                    let transaction_type = match pkt.transaction_type {
+                        BrTransType::Normal => TransactionType::Normal,
+                        BrTransType::InventoryMismatch => TransactionType::Mismatch,
+                        BrTransType::ItemUse => TransactionType::ItemUse,
+                        BrTransType::ItemUseOnEntity => TransactionType::ItemUseOnEntity,
+                        BrTransType::ItemRelease => TransactionType::ItemRelease,
+                    };
+
+                    let actions = pkt.actions.iter().map(|a| TransactionAction {
+                        source_type: a.source.source_type.id(),
+                        window_id: a.source.container_id,
+                        source_flags: a.source.flag.id(),
+                        slot: a.slot,
+                        old_item: Some(TransactionItem {
+                            network_id: a.from_item.runtime_id,
+                            count: a.from_item.count as u32,
+                            aux: a.from_item.damage as u32,
+                            block_runtime_id: a.from_item.block_runtime_id as u32,
+                        }),
+                        new_item: Some(TransactionItem {
+                            network_id: a.to_item.runtime_id,
+                            count: a.to_item.count as u32,
+                            aux: a.to_item.damage as u32,
+                            block_runtime_id: a.to_item.block_runtime_id as u32,
+                        }),
+                    }).collect();
+
+                    let item_use_data = if pkt.transaction_type == BrTransType::ItemUse {
+                        let action = match pkt.action_type {
+                            0 => ItemUseAction::ClickBlock,
+                            1 => ItemUseAction::ClickAir,
+                            2 => ItemUseAction::BreakBlock,
+                            _ => ItemUseAction::ClickBlock,
+                        };
+                        Some(ItemUseData {
+                            action,
+                            block_position: (pkt.block_position.x, pkt.block_position.y as i32, pkt.block_position.z),
+                            block_face: pkt.block_face,
+                            hotbar_slot: pkt.hotbar_slot,
+                            held_item: None,
+                            player_position: (pkt.player_position.x, pkt.player_position.y, pkt.player_position.z),
+                            click_position: (pkt.click_position.x, pkt.click_position.y, pkt.click_position.z),
+                            block_runtime_id: pkt.block_runtime_id,
+                            client_prediction: pkt.client_interact_prediction.id() as i32,
+                        })
+                    } else {
+                        None
+                    };
+
+                    let item_use_on_entity_data = if pkt.transaction_type == BrTransType::ItemUseOnEntity {
+                        let action = match pkt.action_type {
+                            0 => ItemUseOnEntityAction::Interact,
+                            1 => ItemUseOnEntityAction::Attack,
+                            _ => ItemUseOnEntityAction::Interact,
+                        };
+                        Some(ItemUseOnEntityData {
+                            entity_runtime_id: pkt.runtime_entity_id,
+                            action,
+                            hotbar_slot: pkt.hotbar_slot,
+                            held_item: None,
+                            player_position: (pkt.player_position.x, pkt.player_position.y, pkt.player_position.z),
+                            click_position: (pkt.click_position.x, pkt.click_position.y, pkt.click_position.z),
+                        })
+                    } else {
+                        None
+                    };
+
+                    let item_release_data = if pkt.transaction_type == BrTransType::ItemRelease {
+                        let action = match pkt.action_type {
+                            0 => ItemReleaseAction::Release,
+                            1 => ItemReleaseAction::Consume,
+                            _ => ItemReleaseAction::Release,
+                        };
+                        Some(ItemReleaseData {
+                            action,
+                            hotbar_slot: pkt.hotbar_slot,
+                            held_item: None,
+                            head_position: (pkt.head_position.x, pkt.head_position.y, pkt.head_position.z),
+                        })
+                    } else {
+                        None
+                    };
+
+                    let serverbound = ServerboundInventoryTransactionPacket {
+                        legacy_request_id: pkt.legacy_request_id,
+                        transaction_type,
+                        has_network_ids: pkt.using_net_ids,
+                        actions,
+                        item_use_data,
+                        item_use_on_entity_data,
+                        item_release_data,
+                    };
+                    BedrockInventoryTransactionTranslator.translate(&self.session, serverbound);
+                }
+            }
+            packet_ids::MOB_EQUIPMENT => {
+                if let Ok(pkt) = MobEquipmentPacket::deserialize(&mut data, self.protocol_version) {
+                    use crate::translator::protocol::bedrock::mob_equipment::*;
+                    let container_id = match pkt.container_id {
+                        0 => ContainerId::Inventory,
+                        119 => ContainerId::Offhand,
+                        120 => ContainerId::Armor,
+                        _ => ContainerId::Inventory,
+                    };
+                    let item = if pkt.item.runtime_id == 0 {
+                        None
+                    } else {
+                        Some(ItemData {
+                            network_id: pkt.item.runtime_id,
+                            count: pkt.item.count as u32,
+                            aux: pkt.item.damage as u32,
+                            block_runtime_id: pkt.item.block_runtime_id as u32,
+                        })
+                    };
+                    let serverbound = ServerboundMobEquipmentPacket {
+                        runtime_entity_id: pkt.runtime_entity_id,
+                        item,
+                        inventory_slot: pkt.inventory_slot,
+                        hotbar_slot: pkt.hotbar_slot,
+                        container_id,
+                    };
+                    BedrockMobEquipmentTranslator.translate(&self.session, serverbound);
                 }
             }
             _ => {

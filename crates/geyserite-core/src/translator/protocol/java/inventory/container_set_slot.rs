@@ -17,9 +17,19 @@ pub struct JavaContainerSetSlotTranslator;
 
 impl PacketTranslator<ClientboundContainerSetSlotPacket> for JavaContainerSetSlotTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundContainerSetSlotPacket) {
+        tracing::debug!(
+            "ContainerSetSlot: container_id={}, slot={}, state_id={}, item_id={}, count={}",
+            packet.container_id, packet.slot, packet.state_id,
+            packet.item.item_id, packet.item.count
+        );
+
         // Get the inventory holder for this container
         let inventory_holder = session.get_inventory(packet.container_id);
         if inventory_holder.is_none() {
+            tracing::warn!(
+                "[INVENTORY] No inventory for container_id={}, dropping ContainerSetSlot",
+                packet.container_id
+            );
             return;
         }
 

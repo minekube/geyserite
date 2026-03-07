@@ -397,13 +397,6 @@ impl<'a> InventoryHolderRef<'a> {
 
                 let packet = InventorySlotPacket::new(container_id, bedrock_slot, bedrock_item_data);
                 session.send_packet(&packet);
-
-                tracing::trace!(
-                    "Sent player inventory slot update: Java slot {} -> Bedrock container {} slot {}",
-                    slot,
-                    container_id,
-                    bedrock_slot
-                );
             }
             InventoryHolderRef::Container(guard) => {
                 if let Some(holder) = guard.as_ref() {
@@ -1063,7 +1056,12 @@ impl GeyserSession {
             dimension: RwLock::new("minecraft:overworld".to_string()),
             world_name: RwLock::new(String::new()),
             bedrock_dimension: AtomicI32::new(0),
-            item_mappings: crate::translator::item::ItemMappings::new(),
+            item_mappings: crate::registry::ItemRegistries::get_populated_mappings()
+                .cloned()
+                .unwrap_or_else(|| {
+                    tracing::warn!("Item mappings not yet populated, using empty mappings");
+                    crate::translator::item::ItemMappings::new()
+                }),
             sneaking: AtomicBool::new(false),
             sprinting: AtomicBool::new(false),
             steering_left: AtomicBool::new(false),

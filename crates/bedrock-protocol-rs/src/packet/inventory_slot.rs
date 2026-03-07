@@ -142,8 +142,10 @@ impl VersionedPacket for InventorySlotPacket {
         }
 
         // Item (always last)
-        if version >= 407 {
-            self.item.serialize_net_item(buf);
+        if version >= 431 {
+            self.item.serialize_v431(buf);
+        } else if version >= 407 {
+            self.item.serialize_net_item_v407(buf);
         } else {
             self.item.serialize_v291(buf);
         }
@@ -185,8 +187,10 @@ impl VersionedPacket for InventorySlotPacket {
         }
 
         // Item (always last)
-        let item = if version >= 407 {
-            ItemData::deserialize_net_item(buf)?
+        let item = if version >= 431 {
+            ItemData::deserialize_v431(buf)?
+        } else if version >= 407 {
+            ItemData::deserialize_net_item_v407(buf)?
         } else {
             ItemData::deserialize_v291(buf)?
         };
