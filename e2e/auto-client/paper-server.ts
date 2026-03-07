@@ -158,7 +158,10 @@ async function startServer(version: string, port: number, dir: string): Promise<
       if (text.includes("Done (") || output.includes("Done (")) {
         clearTimeout(timeout);
         console.log(`\nPaper server ready on port ${port} (PID: ${proc.pid})`);
-        // Detach - let it run in background
+        // Detach stdio so bun/Node event loop can exit
+        proc.stdout?.destroy();
+        proc.stderr?.destroy();
+        proc.stdin?.destroy();
         proc.unref();
         resolve();
       }
@@ -250,6 +253,7 @@ switch (command) {
     const port = parseInt(getCliArg("port", String(DEFAULT_PORT)), 10);
     const dir = getCliArg("dir", DEFAULT_DIR);
     await startServer(version, port, dir);
+    process.exit(0);
     break;
   }
   case "stop":

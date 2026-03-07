@@ -65,8 +65,10 @@ const client = bedrock.createClient({
   port: PORT,
   username: USERNAME,
   offline: true, // matches auth-type: offline — no Xbox auth
-  skipPing: false,
+  skipPing: true, // Skip ping — jsp-raknet crashes if ping callback is undefined
   raknetBackend: "jsp-raknet",
+  useRaknetWorkers: false, // Avoid worker thread race conditions
+  version: "1.21.130", // Must match Geyserite's supported protocol (898)
 });
 
 clientRef = client;

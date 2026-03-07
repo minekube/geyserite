@@ -168,9 +168,11 @@ if lsof -ti :"$GEYSERITE_PORT" >/dev/null 2>&1; then
   sleep 2
 fi
 
-# Start Geyserite in background
+# Start Geyserite in background (truncate logs from previous run)
 echo "--- Starting Geyserite ---"
-RUST_LOG=info cargo run -p geyserite-standalone --manifest-path "$PROJECT_ROOT/Cargo.toml" \
+> "$SCRIPT_DIR/geyserite-stdout.log"
+> "$SCRIPT_DIR/geyserite-stderr.log"
+RUST_LOG=debug cargo run -p geyserite-standalone --manifest-path "$PROJECT_ROOT/Cargo.toml" \
   -- --config "$PROJECT_ROOT/config-rust.yml" \
   > "$SCRIPT_DIR/geyserite-stdout.log" 2> "$SCRIPT_DIR/geyserite-stderr.log" &
 GEYSERITE_PID=$!
@@ -184,23 +186,28 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Wait for Geyserite to start listening
+# Wait for Geyserite to start listening (UDP port — nc -z only checks TCP)
+# Instead, check stdout log for the "started successfully" message
 echo "Waiting for Geyserite to start on port $GEYSERITE_PORT..."
 WAIT_START=$(date +%s)
-while ! nc -z 127.0.0.1 "$GEYSERITE_PORT" 2>/dev/null; do
+while ! grep -q "started successfully" "$SCRIPT_DIR/geyserite-stdout.log" 2>/dev/null; do
   if ! kill -0 "$GEYSERITE_PID" 2>/dev/null; then
     echo ""
     echo "=== GEYSERITE_CRASHED ==="
     echo "Geyserite process exited before becoming ready."
+    echo "--- stdout (last 50 lines) ---"
+    tail -50 "$SCRIPT_DIR/geyserite-stdout.log"
     echo "--- stderr (last 50 lines) ---"
     tail -50 "$SCRIPT_DIR/geyserite-stderr.log"
     exit 3
   fi
   NOW=$(date +%s)
-  if (( NOW - WAIT_START > 30 )); then
+  if (( NOW - WAIT_START > 60 )); then
     echo ""
     echo "=== GEYSERITE_TIMEOUT ==="
-    echo "Geyserite did not start within 30 seconds."
+    echo "Geyserite did not start within 60 seconds."
+    echo "--- stdout (last 50 lines) ---"
+    tail -50 "$SCRIPT_DIR/geyserite-stdout.log"
     echo "--- stderr (last 50 lines) ---"
     tail -50 "$SCRIPT_DIR/geyserite-stderr.log"
     exit 3
@@ -215,9 +222,11 @@ PACKETS_LOG="$SCRIPT_DIR/packets.log"
 RESULT_FILE="$SCRIPT_DIR/result.json"
 
 cd "$SCRIPT_DIR"
-RESULT=$(bun run connect.ts --host 127.0.0.1 --port "$GEYSERITE_PORT" --timeout "$CONNECT_TIMEOUT" 2>"$PACKETS_LOG" || true)
+RESULT=$(npx tsx connect.ts --host 127.0.0.1 --port "$GEYSERITE_PORT" --timeout "$CONNECT_TIMEOUT" 2>"$PACKETS_LOG" || true)
 cd "$PROJECT_ROOT"
 
+# Extract only the first valid JSON line (client may output extra lines on close)
+RESULT=$(echo "$RESULT" | head -1)
 echo "$RESULT" > "$RESULT_FILE"
 
 # Log this iteration
