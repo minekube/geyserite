@@ -433,25 +433,29 @@ This would eliminate the need for manual client connections during testing.
 cd e2e/auto-client && npm install
 ```
 
-**Prerequisites:** Paper server running on port 25565 with `online-mode=false`.
-
 ### The Loop
 
-Run the convergence script — it starts Geyserite, connects the programmatic client, and prints a structured diagnosis:
+Run the convergence script — it auto-starts Paper (via Docker Compose), starts Geyserite, connects the programmatic client, and prints a structured diagnosis:
 
 ```bash
+# Recommended: auto-manages Paper server via Docker Compose
+bash e2e/auto-client/converge.sh --docker
+
+# Or if Paper is already running on port 25565
 bash e2e/auto-client/converge.sh
 ```
+
+The `--docker` flag uses `e2e/docker-compose.yml` to start Paper automatically. The Paper container persists across runs (only Geyserite restarts each iteration).
 
 **Exit codes:**
 - `0` = SUCCESS (client fully joined)
 - `1` = BUILD_FAIL (fix compilation errors)
 - `2` = NEEDS_FIX (diagnosis printed — fix the identified packet handler)
-- `3` = SETUP_ERROR (Paper not running, missing deps)
+- `3` = SETUP_ERROR (Docker not available, missing deps)
 
 ### Agent Workflow
 
-1. Run `bash e2e/auto-client/converge.sh`
+1. Run `bash e2e/auto-client/converge.sh --docker`
 2. Read the DIAGNOSIS output — it tells you exactly where the connection failed
 3. The diagnosis gives you:
    - `lastPacket`: The last P→C packet the client received before failure

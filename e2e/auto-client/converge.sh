@@ -12,7 +12,12 @@
 #   3 = SETUP_ERROR (missing dependencies, Paper not running, etc.)
 #
 # Usage:
-#   bash e2e/auto-client/converge.sh [--skip-build] [--timeout MS]
+#   bash e2e/auto-client/converge.sh [--skip-build] [--timeout MS] [--docker]
+#
+# Options:
+#   --docker      Start Paper server via Docker Compose (auto-managed)
+#   --skip-build  Skip cargo check
+#   --timeout MS  Client connection timeout in milliseconds (default: 30000)
 #
 # The agent should:
 #   1. Run this script
@@ -24,10 +29,12 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+E2E_DIR="$PROJECT_ROOT/e2e"
 GEYSERITE_PORT=19132
 PAPER_PORT=25565
 CONNECT_TIMEOUT=30000
 SKIP_BUILD=false
+USE_DOCKER=false
 RESULT_LOG="$SCRIPT_DIR/convergence.log"
 
 # Parse args
@@ -35,6 +42,7 @@ while [[ $# -gt 0 ]]; do
   case $1 in
     --skip-build) SKIP_BUILD=true; shift ;;
     --timeout) CONNECT_TIMEOUT="$2"; shift 2 ;;
+    --docker) USE_DOCKER=true; shift ;;
     *) echo "Unknown arg: $1"; exit 3 ;;
   esac
 done
@@ -46,11 +54,71 @@ if [ ! -d "$SCRIPT_DIR/node_modules" ]; then
   cd "$PROJECT_ROOT"
 fi
 
-# Check Paper server is running
-if ! nc -z 127.0.0.1 "$PAPER_PORT" 2>/dev/null; then
-  echo "ERROR: Paper server not running on port $PAPER_PORT"
-  echo "Start it first: cd minecraft-server && java -jar paper*.jar --nogui"
-  exit 3
+# --- Paper server management ---
+
+start_paper_docker() {
+  echo "--- Starting Paper server via Docker Compose ---"
+
+  if ! command -v docker &>/dev/null; then
+    echo "ERROR: docker not found. Install Docker to use --docker mode."
+    exit 3
+  fi
+
+  # Check if already running and healthy
+  if docker compose -f "$E2E_DIR/docker-compose.yml" ps --format json 2>/dev/null | grep -q '"paper"'; then
+    HEALTH=$(docker inspect --format='{{.State.Health.Status}}' geyserite-e2e-paper 2>/dev/null || echo "unknown")
+    if [ "$HEALTH" = "healthy" ]; then
+      echo "Paper server already running and healthy."
+      return 0
+    fi
+  fi
+
+  # Start Paper service
+  docker compose -f "$E2E_DIR/docker-compose.yml" up -d paper
+
+  # Wait for health check to pass
+  echo "Waiting for Paper server to become healthy (this may take up to 2 minutes on first run)..."
+  WAIT_START=$(date +%s)
+  while true; do
+    HEALTH=$(docker inspect --format='{{.State.Health.Status}}' geyserite-e2e-paper 2>/dev/null || echo "unknown")
+    if [ "$HEALTH" = "healthy" ]; then
+      echo "Paper server is healthy."
+      return 0
+    fi
+
+    # Check if container died
+    STATE=$(docker inspect --format='{{.State.Status}}' geyserite-e2e-paper 2>/dev/null || echo "unknown")
+    if [ "$STATE" = "exited" ] || [ "$STATE" = "dead" ]; then
+      echo "ERROR: Paper container exited unexpectedly."
+      echo "--- Container logs (last 30 lines) ---"
+      docker compose -f "$E2E_DIR/docker-compose.yml" logs --tail=30 paper
+      exit 3
+    fi
+
+    NOW=$(date +%s)
+    if (( NOW - WAIT_START > 180 )); then
+      echo "ERROR: Paper server did not become healthy within 3 minutes."
+      echo "--- Container logs (last 30 lines) ---"
+      docker compose -f "$E2E_DIR/docker-compose.yml" logs --tail=30 paper
+      exit 3
+    fi
+
+    sleep 5
+  done
+}
+
+if [ "$USE_DOCKER" = true ]; then
+  start_paper_docker
+else
+  # Check Paper server is already running
+  if ! nc -z 127.0.0.1 "$PAPER_PORT" 2>/dev/null; then
+    echo "ERROR: Paper server not running on port $PAPER_PORT"
+    echo "Options:"
+    echo "  1. Use --docker flag: bash converge.sh --docker"
+    echo "  2. Start manually:    cd e2e && docker compose up -d paper"
+    echo "  3. Start native:      cd e2e && bash scripts/native-paper.sh start"
+    exit 3
+  fi
 fi
 
 # Build check (unless skipped)
@@ -79,7 +147,7 @@ RUST_LOG=info cargo run -p geyserite-standalone --manifest-path "$PROJECT_ROOT/C
   > "$SCRIPT_DIR/geyserite-stdout.log" 2> "$SCRIPT_DIR/geyserite-stderr.log" &
 GEYSERITE_PID=$!
 
-# Cleanup on exit
+# Cleanup on exit (only Geyserite — Docker Paper persists across runs)
 cleanup() {
   if kill -0 "$GEYSERITE_PID" 2>/dev/null; then
     kill "$GEYSERITE_PID" 2>/dev/null || true
