@@ -1,21 +1,17 @@
 /**
- * Extended interactive Bedrock client test — exercises the full player
- * interaction lifecycle through Geyserite.
+ * Server-validated interactive Bedrock client test.
  *
- * Steps tested:
- *   1. Connect and complete handshake
- *   2. Wait for spawn (start_game + play_status player_spawn)
- *   3. Dig a block (start_break → crack_break → stop_break)
- *   4. Send a command to get items (command_request — tests command pipeline)
- *   5. Equip an item / change hotbar slot (mob_equipment — tests inventory)
- *   6. Walk to a new position (move_player)
- *   7. Place a block (inventory_transaction item_use — tests block placement)
- *   8. Cleanly disconnect
+ * Every action step WAITS for the server's confirmation before passing.
+ * No fire-and-forget — if the server doesn't acknowledge an action, it fails.
  *
- * Each step exercises a different Bedrock packet type through the proxy.
- * Steps pass if the packet is sent without error and (where possible) the
- * server responds. Even if the server rejects an action (e.g. not op for
- * /give), the proxy handling the packet without disconnecting is the test.
+ * Flow:
+ *   1. Connect + spawn
+ *   2. Dig a block below the player → WAIT for update_block (block removed)
+ *   3. Pick up dropped item → WAIT for inventory_slot (item received)
+ *   4. Walk to a new position
+ *   5. Place the item → WAIT for update_block (block placed)
+ *   6. Verify inventory updated (item consumed)
+ *   7. Disconnect
  *
  * Usage:
  *   npx tsx interact-test.ts [--host HOST] [--port PORT] [--timeout MS]
@@ -37,7 +33,7 @@ function getArg(name: string, def: string): string {
 
 const HOST = getArg("host", "127.0.0.1");
 const PORT = parseInt(getArg("port", "19132"), 10);
-const TIMEOUT_MS = parseInt(getArg("timeout", "30000"), 10);
+const TIMEOUT_MS = parseInt(getArg("timeout", "45000"), 10);
 const USERNAME = getArg("username", "GeyseriteTest");
 
 // --- Timing / logging ---
@@ -60,10 +56,10 @@ const steps: Step[] = [
   { name: "start_game", status: "pending" },
   { name: "spawn", status: "pending" },
   { name: "dig_block", status: "pending" },
-  { name: "send_command", status: "pending" },
-  { name: "equip_item", status: "pending" },
+  { name: "pickup_item", status: "pending" },
   { name: "walk", status: "pending" },
   { name: "place_block", status: "pending" },
+  { name: "verify_inventory", status: "pending" },
   { name: "disconnect", status: "pending" },
 ];
 
@@ -93,13 +89,63 @@ const packets: string[] = [];
 let playerPos = { x: 0, y: 64, z: 0 };
 let runtimeEntityId: bigint = 0n;
 let cleanedUp = false;
+let gameMode = 0; // 0=survival, 1=creative
 
-// Inventory tracking — stores items received from the server
-const inventory: Map<number, any> = new Map(); // slot → Item
-let gotInventoryUpdate = false;
+// Inventory: window_id → slot → Item
+// Bedrock survival inventory window_id=0, slots 0-8 = hotbar, 9-35 = main
+const inventorySlots: Map<string, any> = new Map(); // "window:slot" → Item
 
-// Block update tracking
-let gotBlockUpdate = false;
+// Event emitter for waiting on specific server responses
+type WaitCallback = (params: any) => boolean; // return true to resolve
+const waiters: Map<string, { resolve: () => void; check: WaitCallback }[]> =
+  new Map();
+
+function waitForPacket(
+  packetName: string,
+  check: WaitCallback,
+  timeoutMs: number
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      // Remove this waiter
+      const list = waiters.get(packetName);
+      if (list) {
+        const idx = list.findIndex((w) => w.resolve === done);
+        if (idx >= 0) list.splice(idx, 1);
+      }
+      resolve(false);
+    }, timeoutMs);
+
+    function done() {
+      clearTimeout(timer);
+      resolve(true);
+    }
+
+    if (!waiters.has(packetName)) waiters.set(packetName, []);
+    waiters.get(packetName)!.push({ resolve: done, check });
+  });
+}
+
+function notifyWaiters(packetName: string, params: any) {
+  const list = waiters.get(packetName);
+  if (!list || list.length === 0) return;
+  // Check each waiter — resolve those whose condition is met
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (list[i].check(params)) {
+      list[i].resolve();
+      list.splice(i, 1);
+    }
+  }
+}
+
+// Track block updates with coordinates
+interface BlockUpdate {
+  x: number;
+  y: number;
+  z: number;
+  block_runtime_id: number;
+}
+const recentBlockUpdates: BlockUpdate[] = [];
 
 function output(result: Record<string, unknown>) {
   console.log(JSON.stringify(result));
@@ -117,12 +163,20 @@ function cleanup(exitCode: number) {
 
 function finish() {
   const allPassed = steps.every((s) => s.status === "pass");
+  const nonEmptySlots = [...inventorySlots.entries()].filter(
+    ([, item]) => item && item.network_id !== 0
+  );
   output({
     status: allPassed ? "ALL_PASS" : "SOME_FAIL",
     elapsedMs: el(),
     steps,
     totalPackets: packets.length,
-    inventorySlots: inventory.size,
+    inventoryItems: nonEmptySlots.map(([key, item]) => ({
+      slot: key,
+      network_id: item.network_id,
+      count: item.count,
+    })),
+    recentBlockUpdates: recentBlockUpdates.slice(-10),
     packets: packets.slice(0, 80),
   });
   cleanup(allPassed ? 0 : 1);
@@ -154,7 +208,7 @@ const timeout = setTimeout(() => {
   finish();
 }, TIMEOUT_MS);
 
-// --- Packet handler (logging + tracking) ---
+// --- Packet handler ---
 
 client.on("packet", (des: any) => {
   const name = des?.data?.name;
@@ -163,69 +217,61 @@ client.on("packet", (des: any) => {
 
   packets.push(name);
 
-  // Log interesting packets
-  const logPackets = [
-    "start_game",
-    "play_status",
-    "disconnect",
-    "set_time",
-    "level_event",
-    "update_block",
-    "move_player",
-    "network_settings",
-    "resource_packs_info",
-    "creative_content",
-    "biome_definition_list",
-    "available_entity_identifiers",
-    "level_chunk",
-    "set_spawn_position",
-    "inventory_slot",
-    "inventory_content",
-    "mob_equipment",
-    "crafting_data",
-    "command_output",
-    "set_player_game_type",
-    "available_commands",
-  ];
-  if (logPackets.includes(name)) {
-    log(`P→C: ${name}`);
+  // Log update_block events from generic packet handler (to debug delivery)
+  if (name === "update_block") {
+    const pos = params?.position;
+    log(`  [packet event] update_block pos=(${pos?.x},${pos?.y},${pos?.z}) rid=${params?.block_runtime_id}`);
+  }
+
+  // Notify any waiters for this packet type
+  notifyWaiters(name, params);
+});
+
+// --- Track block updates (with coordinates) ---
+
+client.on("update_block" as any, (params: any) => {
+  const pos = params?.position;
+  const rid = params?.block_runtime_id;
+  if (pos) {
+    const update: BlockUpdate = {
+      x: pos.x,
+      y: pos.y,
+      z: pos.z,
+      block_runtime_id: rid ?? 0,
+    };
+    recentBlockUpdates.push(update);
+    log(
+      `  update_block (${pos.x},${pos.y},${pos.z}) rid=${rid} layer=${params?.layer}`
+    );
   }
 });
 
 // --- Track inventory updates ---
 
 client.on("inventory_slot" as any, (params: any) => {
+  const windowId = params?.window_id;
   const slot = params?.slot;
   const item = params?.item;
   if (slot !== undefined && item) {
-    inventory.set(slot, item);
-    gotInventoryUpdate = true;
+    const key = `${windowId ?? "?"}:${slot}`;
+    inventorySlots.set(key, item);
     if (item.network_id !== 0) {
-      log(`  inventory slot ${slot}: item network_id=${item.network_id} count=${item.count}`);
+      log(
+        `  inventory_slot ${key}: network_id=${item.network_id} count=${item.count}`
+      );
     }
   }
 });
 
 client.on("inventory_content" as any, (params: any) => {
+  const windowId = params?.window_id;
   const input = params?.input;
   if (Array.isArray(input)) {
     for (let i = 0; i < input.length; i++) {
-      if (input[i]?.network_id !== 0) {
-        inventory.set(i, input[i]);
-        gotInventoryUpdate = true;
-      }
+      const key = `${windowId ?? "?"}:${i}`;
+      inventorySlots.set(key, input[i]);
     }
   }
-});
-
-// --- Track block updates ---
-
-client.on("update_block" as any, () => {
-  gotBlockUpdate = true;
-});
-
-client.on("level_event" as any, () => {
-  gotBlockUpdate = true;
 });
 
 // --- Per-packet event listeners ---
@@ -239,9 +285,10 @@ client.on("start_game" as any, (params: any) => {
     y: params?.player_position?.y ?? 64,
     z: params?.player_position?.z ?? 0,
   };
+  gameMode = params?.player_gamemode ?? 0;
   pass(
     "start_game",
-    `entity=${runtimeEntityId} pos=(${playerPos.x},${playerPos.y},${playerPos.z})`
+    `entity=${runtimeEntityId} pos=(${playerPos.x},${playerPos.y},${playerPos.z}) mode=${gameMode}`
   );
 });
 
@@ -250,39 +297,87 @@ client.on("join", () => {
   log("JOIN event — handshake complete, waiting for spawn...");
 });
 
+// Track server-sent position updates (MovePlayerPacket)
+// The StartGamePacket has a placeholder position (0, 69, 0).
+// The real spawn position arrives later via move_player from JavaPlayerPositionTranslator.
+client.on("move_player" as any, (params: any) => {
+  const pos = params?.position;
+  if (pos) {
+    log(`  move_player from server: (${pos.x},${pos.y},${pos.z}) mode=${params?.mode}`);
+    playerPos = { x: pos.x, y: pos.y, z: pos.z };
+  }
+});
+
 client.on("play_status" as any, (params: any) => {
   log(`play_status: ${params?.status}`);
   if (params?.status === "player_spawn") {
     pass("spawn");
-    // Start the interaction sequence after a short settling delay
-    setTimeout(() => doInteractions(), 1000);
+    setTimeout(() => doInteractions(), 1500);
   }
 });
 
-// --- Interaction sequence ---
+// --- Helper: find a non-empty item in our inventory ---
+
+function findInventoryItem(): { key: string; item: any } | null {
+  for (const [key, item] of inventorySlots.entries()) {
+    if (item && item.network_id !== 0) {
+      return { key, item };
+    }
+  }
+  return null;
+}
+
+// --- Helper: count non-empty inventory slots ---
+
+function countItems(): number {
+  let count = 0;
+  for (const [, item] of inventorySlots.entries()) {
+    if (item && item.network_id !== 0) count++;
+  }
+  return count;
+}
+
+// --- Interaction sequence (server-validated) ---
 
 async function doInteractions() {
-  // ----------------------------------------------------------------
-  // Step: Dig a block (break the block below the player)
-  // Sends: player_action start_break → crack_break (progress) → stop_break
-  // ----------------------------------------------------------------
-  try {
-    const digX = Math.floor(playerPos.x);
-    const digY = Math.floor(playerPos.y) - 1; // block below feet
-    const digZ = Math.floor(playerPos.z);
-    log(`Digging block at (${digX},${digY},${digZ})...`);
+  // Bedrock position Y is at eye level (feet + 1.62 offset added by Geyserite).
+  // To dig the block below the player's feet: subtract offset, then go 1 below.
+  const BEDROCK_EYE_OFFSET = 1.62;
+  const feetY = playerPos.y - BEDROCK_EYE_OFFSET;
+  const digX = Math.floor(playerPos.x);
+  const digY = Math.floor(feetY) - 1; // block below feet
+  const digZ = Math.floor(playerPos.z);
 
-    // Start break
-    client.queue("player_action", {
-      runtime_entity_id: runtimeEntityId,
-      action: "start_break",
-      position: { x: digX, y: digY, z: digZ },
-      result_position: { x: 0, y: 0, z: 0 },
-      face: 1, // top face
-    });
+  // ================================================================
+  // Step: DIG BLOCK
+  // Action: Break the block below the player
+  // Validation: Server sends update_block at (digX, digY, digZ)
+  // ================================================================
+  log(`Digging block at (${digX},${digY},${digZ})...`);
 
-    // Simulate mining progress (crack_break sent periodically while mining)
-    await sleep(200);
+  // Set up waiter BEFORE sending the action
+  const digConfirmed = waitForPacket(
+    "update_block",
+    (params: any) => {
+      const pos = params?.position;
+      return pos?.x === digX && pos?.y === digY && pos?.z === digZ;
+    },
+    8000 // generous timeout — bare hands on grass takes ~0.9s
+  );
+
+  // Send digging sequence
+  client.queue("player_action", {
+    runtime_entity_id: runtimeEntityId,
+    action: "start_break",
+    position: { x: digX, y: digY, z: digZ },
+    result_position: { x: 0, y: 0, z: 0 },
+    face: 1,
+  });
+
+  // Hold the break for long enough (grass ~0.9s, dirt ~0.75s, stone ~7.5s)
+  // Send crack_break to show progress
+  for (let i = 0; i < 5; i++) {
+    await sleep(300);
     client.queue("player_action", {
       runtime_entity_id: runtimeEntityId,
       action: "crack_break",
@@ -290,206 +385,296 @@ async function doInteractions() {
       result_position: { x: 0, y: 0, z: 0 },
       face: 1,
     });
+  }
 
-    await sleep(200);
+  // Finish break
+  client.queue("player_action", {
+    runtime_entity_id: runtimeEntityId,
+    action: "stop_break",
+    position: { x: digX, y: digY, z: digZ },
+    result_position: { x: 0, y: 0, z: 0 },
+    face: 1,
+  });
+  client.queue("player_action", {
+    runtime_entity_id: runtimeEntityId,
+    action: "predict_break",
+    position: { x: digX, y: digY, z: digZ },
+    result_position: { x: 0, y: 0, z: 0 },
+    face: 1,
+  });
 
-    // Stop break (completed digging)
-    client.queue("player_action", {
-      runtime_entity_id: runtimeEntityId,
-      action: "stop_break",
-      position: { x: digX, y: digY, z: digZ },
-      result_position: { x: 0, y: 0, z: 0 },
-      face: 1,
-    });
-
-    // Also send the predict_break action (Bedrock clients send this for client-side prediction)
-    client.queue("player_action", {
-      runtime_entity_id: runtimeEntityId,
-      action: "predict_break",
-      position: { x: digX, y: digY, z: digZ },
-      result_position: { x: 0, y: 0, z: 0 },
-      face: 1,
-    });
-
-    // Wait a bit to see if server sends update_block / level_event
-    await sleep(500);
-    pass(
+  if (await digConfirmed) {
+    // Find the update_block for our coords
+    const update = recentBlockUpdates.find(
+      (u) => u.x === digX && u.y === digY && u.z === digZ
+    );
+    pass("dig_block", `(${digX},${digY},${digZ}) rid=${update?.block_runtime_id}`);
+  } else {
+    fail(
       "dig_block",
-      `(${digX},${digY},${digZ}) server_ack=${gotBlockUpdate}`
+      `no update_block received at (${digX},${digY},${digZ}) within 8s`
     );
-  } catch (err: any) {
-    fail("dig_block", err.message);
+    // Continue — later steps may still work
   }
 
-  // ----------------------------------------------------------------
-  // Step: Send a command (tests command_request packet pipeline)
-  // Sends: command_request with "/give @s cobblestone 1"
-  // This exercises command translation: Bedrock → Geyserite → Java
-  // ----------------------------------------------------------------
-  try {
-    log("Sending command_request: give @s cobblestone 1...");
-    client.queue("command_request", {
-      command: "/give @s cobblestone 1",
-      origin: {
-        type: "player",
-        uuid: "00000000-0000-0000-0000-000000000000",
-        request_id: "",
-        player_entity_id: 0n, // li64
-      },
-      internal: false,
-      version: "", // v898: string type
-    });
+  // ================================================================
+  // Step: PICKUP ITEM
+  // Action: Move to where the block was broken (item drops there)
+  // Validation: inventory_slot with a new non-empty item
+  // ================================================================
+  log("Moving to pickup dropped item...");
 
-    // Wait for inventory update or command output
-    await sleep(1000);
-    pass(
-      "send_command",
-      `inventory_updated=${gotInventoryUpdate} slots=${inventory.size}`
-    );
-  } catch (err: any) {
-    fail("send_command", err.message);
+  const itemsBefore = countItems();
+
+  // Set up waiter BEFORE moving
+  const pickupConfirmed = waitForPacket(
+    "inventory_slot",
+    (params: any) => {
+      const item = params?.item;
+      return item && item.network_id !== 0;
+    },
+    5000
+  );
+
+  // Move to the broken block position (items drop at the block's location)
+  // Player is already near the broken block, but move on top to be in pickup range
+  client.queue("move_player", {
+    runtime_id: Number(runtimeEntityId),
+    position: { x: digX + 0.5, y: playerPos.y, z: digZ + 0.5 },
+    pitch: 90.0, // look down
+    yaw: 0.0,
+    head_yaw: 0.0,
+    mode: "normal",
+    on_ground: true,
+    ridden_runtime_id: 0,
+    tick: 30,
+  });
+
+  if (await pickupConfirmed) {
+    const found = findInventoryItem();
+    if (found) {
+      pass(
+        "pickup_item",
+        `got item network_id=${found.item.network_id} count=${found.item.count} in slot ${found.key}`
+      );
+    } else {
+      pass("pickup_item", "inventory_slot received (item may have been consumed)");
+    }
+  } else {
+    // Check if we got any new items even without the exact event
+    const itemsAfter = countItems();
+    if (itemsAfter > itemsBefore) {
+      pass("pickup_item", `item count ${itemsBefore} → ${itemsAfter}`);
+    } else {
+      fail(
+        "pickup_item",
+        `no new inventory item within 5s (had ${itemsBefore}, now ${itemsAfter})`
+      );
+    }
   }
 
-  // ----------------------------------------------------------------
-  // Step: Equip an item / change hotbar slot (tests mob_equipment)
-  // Uses an item from inventory if available, otherwise selects slot 0
-  // ----------------------------------------------------------------
-  try {
-    log("Changing equipped item (mob_equipment)...");
+  // ================================================================
+  // Step: WALK
+  // Action: Move to a new position 4 blocks away
+  // Validation: Server doesn't reject (no teleport-back / disconnect)
+  // ================================================================
+  log("Walking to placement position...");
 
-    // Find a non-empty inventory slot to use
-    let heldItem: any = { network_id: 0 };
-    let selectedSlot = 0;
-    for (const [slot, item] of inventory.entries()) {
-      if (item && item.network_id !== 0) {
-        heldItem = item;
-        selectedSlot = slot;
-        log(`  Found item in slot ${slot}: network_id=${item.network_id}`);
-        break;
+  const walkTarget = {
+    x: playerPos.x + 4,
+    y: playerPos.y,
+    z: playerPos.z,
+  };
+
+  // Set up waiter to detect server rejecting our position (move_player echo = teleport back)
+  let serverTeleportedBack = false;
+  const moveRejected = waitForPacket(
+    "move_player",
+    (params: any) => {
+      // If server sends move_player, it's correcting our position
+      // Only count it as rejection if the position differs significantly from our target
+      const pos = params?.position;
+      if (!pos) return false;
+      const dx = Math.abs(pos.x - walkTarget.x);
+      const dz = Math.abs(pos.z - walkTarget.z);
+      if (dx > 2 || dz > 2) {
+        serverTeleportedBack = true;
+        return true;
       }
-    }
+      return false;
+    },
+    1500
+  );
 
-    client.queue("mob_equipment", {
-      runtime_entity_id: runtimeEntityId,
-      item: heldItem,
-      slot: selectedSlot,
-      selected_slot: selectedSlot,
-      window_id: "inventory",
-    });
-
-    pass(
-      "equip_item",
-      `slot=${selectedSlot} item_id=${heldItem.network_id}`
-    );
-  } catch (err: any) {
-    fail("equip_item", err.message);
-  }
-
-  await sleep(300);
-
-  // ----------------------------------------------------------------
-  // Step: Walk to a new position (tests move_player)
-  // ----------------------------------------------------------------
-  try {
-    log("Walking to new position...");
-    const newX = playerPos.x + 3;
-    const newZ = playerPos.z + 3;
-
-    // Send several movement updates to simulate walking
-    for (let i = 1; i <= 3; i++) {
-      const stepX = playerPos.x + i;
-      const stepZ = playerPos.z + i;
-      client.queue("move_player", {
-        runtime_id: Number(runtimeEntityId),
-        position: { x: stepX, y: playerPos.y, z: stepZ },
-        pitch: 0.0,
-        yaw: 45.0,
-        head_yaw: 45.0,
-        mode: "normal",
-        on_ground: true,
-        ridden_runtime_id: 0,
-        tick: 20 + i,
-      });
-      await sleep(100);
-    }
-
-    playerPos.x = newX;
-    playerPos.z = newZ;
-    pass("walk", `pos=(${newX},${playerPos.y},${newZ})`);
-  } catch (err: any) {
-    fail("walk", err.message);
-  }
-
-  await sleep(300);
-
-  // ----------------------------------------------------------------
-  // Step: Place a block (tests inventory_transaction with item_use)
-  // Places on the block in front of the player
-  // ----------------------------------------------------------------
-  try {
-    const placeX = Math.floor(playerPos.x) + 1;
-    const placeY = Math.floor(playerPos.y) - 1; // on the ground
-    const placeZ = Math.floor(playerPos.z);
-    log(`Placing block at (${placeX},${placeY},${placeZ})...`);
-
-    // Find held item (first non-empty slot, or empty hand)
-    let heldItem: any = { network_id: 0 };
-    for (const [, item] of inventory.entries()) {
-      if (item && item.network_id !== 0) {
-        heldItem = item;
-        break;
-      }
-    }
-
-    client.queue("inventory_transaction", {
-      transaction: {
-        legacy: {
-          legacy_request_id: 0,
-        },
-        transaction_type: "item_use",
-        actions: [],
-        transaction_data: {
-          action_type: "click_block",
-          trigger_type: "player_input",
-          block_position: { x: placeX, y: placeY, z: placeZ },
-          face: 1, // top face
-          hotbar_slot: 0,
-          held_item: heldItem,
-          player_pos: {
-            x: playerPos.x,
-            y: playerPos.y,
-            z: playerPos.z,
-          },
-          click_pos: { x: 0.5, y: 1.0, z: 0.5 },
-          block_runtime_id: 0,
-          client_prediction: "success",
-        },
+  // Walk step by step
+  for (let i = 1; i <= 4; i++) {
+    client.queue("move_player", {
+      runtime_id: Number(runtimeEntityId),
+      position: {
+        x: playerPos.x + i,
+        y: playerPos.y,
+        z: playerPos.z,
       },
+      pitch: 0.0,
+      yaw: 90.0,
+      head_yaw: 90.0,
+      mode: "normal",
+      on_ground: true,
+      ridden_runtime_id: 0,
+      tick: 40 + i,
     });
-
-    // Wait for server response
-    await sleep(500);
-    pass(
-      "place_block",
-      `(${placeX},${placeY},${placeZ}) held_item=${heldItem.network_id}`
-    );
-  } catch (err: any) {
-    fail("place_block", err.message);
+    await sleep(100);
   }
 
-  await sleep(300);
+  // Wait to see if server rejects
+  await moveRejected; // will timeout after 1.5s if no rejection = good
 
-  // ----------------------------------------------------------------
-  // Step: Disconnect cleanly
-  // ----------------------------------------------------------------
-  try {
-    log("Disconnecting cleanly...");
+  if (serverTeleportedBack) {
+    fail("walk", "server teleported player back (rejected movement)");
+  } else {
+    playerPos.x = walkTarget.x;
+    playerPos.z = walkTarget.z;
+    pass("walk", `pos=(${playerPos.x},${playerPos.y},${playerPos.z})`);
+  }
+
+  // ================================================================
+  // Step: PLACE BLOCK
+  // Action: Place the item we picked up at a position in front of us
+  // Validation: Server sends update_block at placement coords
+  // ================================================================
+  const heldEntry = findInventoryItem();
+
+  if (!heldEntry) {
+    fail("place_block", "no item in inventory to place");
+    fail("verify_inventory", "skipped — no item was placed");
+    log("Disconnecting...");
     pass("disconnect", "clean");
     finish();
-  } catch (err: any) {
-    fail("disconnect", err.message);
-    finish();
+    return;
   }
+
+  const heldItem = heldEntry.item;
+  const placeX = Math.floor(playerPos.x) + 1;
+  const placeY = Math.floor(playerPos.y) - 1; // on ground level
+  const placeZ = Math.floor(playerPos.z);
+  log(
+    `Placing item network_id=${heldItem.network_id} at (${placeX},${placeY},${placeZ})...`
+  );
+
+  // Equip the item first
+  client.queue("mob_equipment", {
+    runtime_entity_id: runtimeEntityId,
+    item: heldItem,
+    slot: 0,
+    selected_slot: 0,
+    window_id: "inventory",
+  });
+
+  await sleep(200);
+
+  // Set up waiter BEFORE sending placement
+  const placeConfirmed = waitForPacket(
+    "update_block",
+    (params: any) => {
+      const pos = params?.position;
+      return pos?.x === placeX && pos?.y === placeY && pos?.z === placeZ;
+    },
+    5000
+  );
+
+  // Send placement transaction
+  client.queue("inventory_transaction", {
+    transaction: {
+      legacy: { legacy_request_id: 0 },
+      transaction_type: "item_use",
+      actions: [],
+      transaction_data: {
+        action_type: "click_block",
+        trigger_type: "player_input",
+        block_position: { x: placeX, y: placeY, z: placeZ },
+        face: 1, // top face — placing on top of the ground block
+        hotbar_slot: 0,
+        held_item: heldItem,
+        player_pos: {
+          x: playerPos.x,
+          y: playerPos.y,
+          z: playerPos.z,
+        },
+        click_pos: { x: 0.5, y: 1.0, z: 0.5 },
+        block_runtime_id: 0,
+        client_prediction: "success",
+      },
+    },
+  });
+
+  if (await placeConfirmed) {
+    const update = recentBlockUpdates.find(
+      (u) => u.x === placeX && u.y === placeY && u.z === placeZ
+    );
+    pass(
+      "place_block",
+      `(${placeX},${placeY},${placeZ}) rid=${update?.block_runtime_id}`
+    );
+  } else {
+    fail(
+      "place_block",
+      `no update_block at (${placeX},${placeY},${placeZ}) within 5s — server rejected placement`
+    );
+  }
+
+  // ================================================================
+  // Step: VERIFY INVENTORY
+  // After placing, the item count should have decreased by 1
+  // If we had 1 item, the slot should now be empty
+  // ================================================================
+  await sleep(500); // let inventory updates arrive
+
+  const afterPlace = findInventoryItem();
+  const hadCount = heldItem.count ?? 1;
+
+  if (hadCount === 1) {
+    // We placed our only item — slot should be empty now
+    // Check the specific slot we used
+    const slotNow = inventorySlots.get(heldEntry.key);
+    if (!slotNow || slotNow.network_id === 0) {
+      pass("verify_inventory", `item consumed — slot ${heldEntry.key} now empty`);
+    } else if (slotNow.count < hadCount) {
+      pass(
+        "verify_inventory",
+        `count decreased: ${hadCount} → ${slotNow.count}`
+      );
+    } else {
+      // Server might have rejected the placement and returned the item
+      fail(
+        "verify_inventory",
+        `item NOT consumed — slot ${heldEntry.key} still has network_id=${slotNow.network_id} count=${slotNow.count}`
+      );
+    }
+  } else {
+    // Multiple items — count should decrease
+    const slotNow = inventorySlots.get(heldEntry.key);
+    if (slotNow && slotNow.count < hadCount) {
+      pass(
+        "verify_inventory",
+        `count decreased: ${hadCount} → ${slotNow.count}`
+      );
+    } else if (!slotNow || slotNow.network_id === 0) {
+      pass("verify_inventory", `item fully consumed`);
+    } else {
+      fail(
+        "verify_inventory",
+        `count NOT decreased — expected <${hadCount}, got ${slotNow?.count}`
+      );
+    }
+  }
+
+  // ================================================================
+  // Step: DISCONNECT
+  // ================================================================
+  await sleep(300);
+  log("Disconnecting cleanly...");
+  pass("disconnect", "clean");
+  finish();
 }
 
 // --- Error handlers ---
