@@ -1,0 +1,18 @@
+{
+  "name": "geyserite-auto-client",
+  "version": "0.1.0",
+  "description": "Programmatic Bedrock client for automated convergence testing",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "connect": "bun run connect.ts",
+    "converge": "bash converge.sh"
+  },
+  "dependencies": {
+    "bedrock-protocol": "^3.52.0",
+    "jsp-raknet": "^2.2.0"
+  },
+  "overrides": {
+    "raknet-native": "npm:jsp-raknet@^2.2.0"
+  }
+}
