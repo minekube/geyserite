@@ -172,15 +172,16 @@ impl VersionedPacket for PlayerActionPacket {
         buf.write_unsigned_var_long(self.runtime_entity_id);
         buf.write_var_int(self.action as i32);
 
-        // Block position as signed varints
+        // Block position: x,z signed VarInt, y unsigned VarInt
+        // Matches CloudburstMC helper.writeBlockPosition()
         buf.write_var_int(self.block_position.x);
-        buf.write_var_int(self.block_position.y);
+        buf.write_unsigned_var_int(self.block_position.y as u32);
         buf.write_var_int(self.block_position.z);
 
         // v527+: result position
         if version >= 527 {
             buf.write_var_int(self.result_position.x);
-            buf.write_var_int(self.result_position.y);
+            buf.write_unsigned_var_int(self.result_position.y as u32);
             buf.write_var_int(self.result_position.z);
         }
 
@@ -195,7 +196,7 @@ impl VersionedPacket for PlayerActionPacket {
 
         let block_position = BlockPos {
             x: buf.read_var_int()?,
-            y: buf.read_var_int()?,
+            y: buf.read_unsigned_var_int()? as i32,
             z: buf.read_var_int()?,
         };
 
@@ -203,7 +204,7 @@ impl VersionedPacket for PlayerActionPacket {
         let result_position = if version >= 527 {
             BlockPos {
                 x: buf.read_var_int()?,
-                y: buf.read_var_int()?,
+                y: buf.read_unsigned_var_int()? as i32,
                 z: buf.read_var_int()?,
             }
         } else {
