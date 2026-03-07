@@ -6,6 +6,9 @@
   "private": true,
   "scripts": {
     "connect": "bun run connect.ts",
+    "paper:start": "bun run paper-server.ts start",
+    "paper:stop": "bun run paper-server.ts stop",
+    "paper:status": "bun run paper-server.ts status",
     "converge": "bash converge.sh"
   },
   "dependencies": {

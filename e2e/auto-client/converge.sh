@@ -12,9 +12,10 @@
 #   3 = SETUP_ERROR (missing dependencies, Paper not running, etc.)
 #
 # Usage:
-#   bash e2e/auto-client/converge.sh [--skip-build] [--timeout MS] [--docker]
+#   bash e2e/auto-client/converge.sh [--skip-build] [--timeout MS] [--docker|--paper]
 #
 # Options:
+#   --paper       Download and start Paper server automatically (no Docker needed)
 #   --docker      Start Paper server via Docker Compose (auto-managed)
 #   --skip-build  Skip cargo check
 #   --timeout MS  Client connection timeout in milliseconds (default: 30000)
@@ -35,6 +36,7 @@ PAPER_PORT=25565
 CONNECT_TIMEOUT=30000
 SKIP_BUILD=false
 USE_DOCKER=false
+USE_PAPER=false
 RESULT_LOG="$SCRIPT_DIR/convergence.log"
 
 # Parse args
@@ -43,6 +45,7 @@ while [[ $# -gt 0 ]]; do
     --skip-build) SKIP_BUILD=true; shift ;;
     --timeout) CONNECT_TIMEOUT="$2"; shift 2 ;;
     --docker) USE_DOCKER=true; shift ;;
+    --paper) USE_PAPER=true; shift ;;
     *) echo "Unknown arg: $1"; exit 3 ;;
   esac
 done
@@ -107,16 +110,41 @@ start_paper_docker() {
   done
 }
 
-if [ "$USE_DOCKER" = true ]; then
+start_paper_native() {
+  echo "--- Starting Paper server (auto-download, no Docker) ---"
+
+  # Check if already running
+  if nc -z 127.0.0.1 "$PAPER_PORT" 2>/dev/null; then
+    echo "Paper server already running on port $PAPER_PORT."
+    return 0
+  fi
+
+  # Use paper-server.ts to download and start Paper
+  cd "$SCRIPT_DIR"
+  bun run paper-server.ts start --port "$PAPER_PORT" 2>&1
+  cd "$PROJECT_ROOT"
+
+  # Verify it's actually listening
+  if ! nc -z 127.0.0.1 "$PAPER_PORT" 2>/dev/null; then
+    echo "ERROR: Paper server failed to start on port $PAPER_PORT"
+    exit 3
+  fi
+
+  echo "Paper server ready on port $PAPER_PORT."
+}
+
+if [ "$USE_PAPER" = true ]; then
+  start_paper_native
+elif [ "$USE_DOCKER" = true ]; then
   start_paper_docker
 else
   # Check Paper server is already running
   if ! nc -z 127.0.0.1 "$PAPER_PORT" 2>/dev/null; then
     echo "ERROR: Paper server not running on port $PAPER_PORT"
     echo "Options:"
-    echo "  1. Use --docker flag: bash converge.sh --docker"
-    echo "  2. Start manually:    cd e2e && docker compose up -d paper"
-    echo "  3. Start native:      cd e2e && bash scripts/native-paper.sh start"
+    echo "  1. Use --paper flag:  bash converge.sh --paper  (auto-download, no Docker)"
+    echo "  2. Use --docker flag: bash converge.sh --docker (Docker Compose)"
+    echo "  3. Start manually:    cd e2e && docker compose up -d paper"
     exit 3
   fi
 fi

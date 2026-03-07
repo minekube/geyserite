@@ -435,27 +435,30 @@ cd e2e/auto-client && npm install
 
 ### The Loop
 
-Run the convergence script — it auto-starts Paper (via Docker Compose), starts Geyserite, connects the programmatic client, and prints a structured diagnosis:
+Run the convergence script — it auto-downloads Paper, starts Geyserite, connects the programmatic client, and prints a structured diagnosis:
 
 ```bash
-# Recommended: auto-manages Paper server via Docker Compose
+# Recommended: auto-downloads and starts Paper (no Docker needed, just Java 21+)
+bash e2e/auto-client/converge.sh --paper
+
+# Alternative: use Docker Compose to manage Paper
 bash e2e/auto-client/converge.sh --docker
 
 # Or if Paper is already running on port 25565
 bash e2e/auto-client/converge.sh
 ```
 
-The `--docker` flag uses `e2e/docker-compose.yml` to start Paper automatically. The Paper container persists across runs (only Geyserite restarts each iteration).
+The `--paper` flag downloads Paper via PaperMC API and runs it natively (requires Java 21+). The Paper server persists across runs in `.paper-server/` — only Geyserite restarts each iteration.
 
 **Exit codes:**
 - `0` = SUCCESS (client fully joined)
 - `1` = BUILD_FAIL (fix compilation errors)
 - `2` = NEEDS_FIX (diagnosis printed — fix the identified packet handler)
-- `3` = SETUP_ERROR (Docker not available, missing deps)
+- `3` = SETUP_ERROR (Java not found, missing deps)
 
 ### Agent Workflow
 
-1. Run `bash e2e/auto-client/converge.sh --docker`
+1. Run `bash e2e/auto-client/converge.sh --paper`
 2. Read the DIAGNOSIS output — it tells you exactly where the connection failed
 3. The diagnosis gives you:
    - `lastPacket`: The last P→C packet the client received before failure
