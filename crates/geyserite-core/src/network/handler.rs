@@ -58,6 +58,7 @@ pub mod packet_ids {
     pub const TEXT: u32 = 9;
     pub const INVENTORY_TRANSACTION: u32 = 30;
     pub const MOB_EQUIPMENT: u32 = 31;
+    pub const MOVE_PLAYER: u32 = 19;
     pub const PLAYER_ACTION: u32 = 36;
     pub const ANIMATE: u32 = 44;
     pub const RESPAWN: u32 = 45;
@@ -819,19 +820,24 @@ impl PacketHandler {
 
         // Player is spawned - normal movement handling
         // Position is (x, y, z), rotation is (pitch, yaw, head_yaw)
+        // Bedrock sends position at eye level; subtract entity offset for feet position.
+        // Java Geyser: BedrockMovePlayerTranslator subtracts definition.offset()
+        let entity_offset = crate::entity::player::PLAYER_OFFSET;
+        let feet_y = packet.position.1 - entity_offset;
+
         let player = self.session.player_entity();
         player.base().set_position(crate::entity::Vec3f {
             x: packet.position.0,
-            y: packet.position.1,
+            y: feet_y,
             z: packet.position.2,
         });
         // rotation is (pitch, yaw, head_yaw)
         player.base().set_rotation(packet.rotation.2, packet.rotation.0, packet.rotation.2);
 
-        // Send position to Java server
+        // Send feet-level position to Java server
         self.session.send_position_rotation(
             packet.position.0 as f64,
-            packet.position.1 as f64,
+            feet_y as f64,
             packet.position.2 as f64,
             packet.rotation.2,  // head_yaw
             packet.rotation.0,  // pitch
@@ -937,6 +943,31 @@ impl PacketHandler {
                     BedrockPositionTrackingDbClientRequestTranslator.translate(&self.session, pkt);
                 }
             }
+            packet_ids::MOVE_PLAYER => {
+                // Legacy MovePlayer packet (ID 19) - sent by PrismarineJS bedrock-protocol.
+                // Real Bedrock clients use PlayerAuthInput (ID 144) instead.
+                // Handle identically: update local entity position and forward to Java server.
+                // Subtract entity offset: Bedrock sends eye-level, Java expects feet-level.
+                if let Ok(pkt) = bedrock_protocol_rs::packet::MovePlayerPacket::deserialize(&mut data, self.protocol_version) {
+                    let entity_offset = crate::entity::player::PLAYER_OFFSET;
+                    let feet_y = pkt.position.y - entity_offset;
+                    let player = self.session.player_entity();
+                    player.base().set_position(crate::entity::Vec3f {
+                        x: pkt.position.x,
+                        y: feet_y,
+                        z: pkt.position.z,
+                    });
+                    player.base().set_rotation(pkt.rotation.y, pkt.rotation.x, pkt.rotation.y);
+                    self.session.send_position_rotation(
+                        pkt.position.x as f64,
+                        feet_y as f64,
+                        pkt.position.z as f64,
+                        pkt.rotation.y,  // yaw
+                        pkt.rotation.x,  // pitch
+                        pkt.on_ground,
+                    );
+                }
+            }
             packet_ids::PLAYER_ACTION => {
                 if let Ok(pkt) = PlayerActionPacket::deserialize(&mut data, self.protocol_version) {
                     use crate::translator::protocol::bedrock::player_action::ServerboundPlayerActionPacket;
@@ -955,9 +986,12 @@ impl PacketHandler {
                 }
             }
             packet_ids::INVENTORY_TRANSACTION => {
-                if let Ok(pkt) = InventoryTransactionPacket::deserialize(&mut data, self.protocol_version) {
+                let raw_bytes = data.clone();
+                match InventoryTransactionPacket::deserialize(&mut data, self.protocol_version) {
+                Ok(pkt) => {
                     use crate::translator::protocol::bedrock::inventory_transaction::*;
                     use bedrock_protocol_rs::packet::InventoryTransactionType as BrTransType;
+
 
                     let transaction_type = match pkt.transaction_type {
                         BrTransType::Normal => TransactionType::Normal,
@@ -1052,6 +1086,16 @@ impl PacketHandler {
                         item_release_data,
                     };
                     BedrockInventoryTransactionTranslator.translate(&self.session, serverbound);
+                }
+                Err(e) => {
+                    warn!(
+                        "Failed to deserialize InventoryTransaction: {:?} (version={}, {} bytes, hex={:02X?})",
+                        e,
+                        self.protocol_version,
+                        raw_bytes.len(),
+                        &raw_bytes[..raw_bytes.len().min(80)]
+                    );
+                }
                 }
             }
             packet_ids::MOB_EQUIPMENT => {

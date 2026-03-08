@@ -383,6 +383,15 @@ impl<'a> InventoryHolderRef<'a> {
                 let bedrock_item = ItemTranslator::translate_to_bedrock(session, &item);
                 let bedrock_item_data = bedrock_item.to_item_data();
 
+                if !item.is_empty() {
+                    tracing::debug!(
+                        "[SLOT UPDATE] java_slot={} java_id={} amount={} -> bedrock_rid={} count={} net_id={} is_air={}",
+                        slot, item.java_id(), item.amount(),
+                        bedrock_item_data.runtime_id, bedrock_item_data.count,
+                        bedrock_item_data.net_id, bedrock_item_data.is_air()
+                    );
+                }
+
                 // Determine container ID and bedrock slot based on Java slot
                 let (container_id, bedrock_slot) = match slot {
                     // Armor slots (Java 5-8 -> Bedrock container 120, slots 0-3)
@@ -4990,6 +4999,7 @@ impl GeyserSession {
         cursor_y: f32,
         cursor_z: f32,
     ) {
+        tracing::info!("[USE_ITEM_ON] at ({}, {}, {}) face={:?} hand={:?}", x, y, z, face, hand);
         let sequence = self.world_cache().next_prediction_sequence();
 
         let downstream = self.downstream.read();
