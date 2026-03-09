@@ -91,6 +91,7 @@ function setupServerDir(dir: string, port: number): void {
       "enable-command-block=false",
       "generate-structures=false",
       "level-type=minecraft\\:flat",
+      "level-seed=geyserite-test",
       "allow-flight=true",
       "",
     ].join("\n")
