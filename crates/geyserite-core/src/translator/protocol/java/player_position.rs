@@ -14,7 +14,7 @@ use bedrock_protocol_rs::packet::{
 use geyserite_protocol_java::packets::clientbound::{ClientboundPlayerPositionPacket, PositionElement};
 
 use crate::entity::{Entity, Vec3f};
-use crate::session::GeyserSession;
+use crate::session::{GeyserSession, TeleportCache};
 use crate::translator::PacketTranslator;
 
 /// Player offset in Bedrock (eyes above feet)
@@ -135,6 +135,19 @@ impl PacketTranslator<ClientboundPlayerPositionPacket> for JavaPlayerPositionTra
 
             session.set_spawned(true);
 
+            // Set TeleportCache to block movements until client reaches spawn position.
+            // Ported from: Java line 100 — "Make sure the player moves away from (0, 32767, 0)
+            // before accepting movement packets"
+            // Uses entity.position() which is now at eye level after update above.
+            let entity_pos_now = entity.position();
+            session.set_unconfirmed_teleport(Some(TeleportCache::new(
+                (entity_pos_now.x, entity_pos_now.y, entity_pos_now.z),
+                (x, y, z),
+                new_pitch,
+                new_yaw,
+                teleport_id,
+            )));
+
             // Update chunk radius if needed
             let server_render_distance = session.server_render_distance();
             if server_render_distance > 32 {
@@ -175,18 +188,31 @@ impl PacketTranslator<ClientboundPlayerPositionPacket> for JavaPlayerPositionTra
         }
 
         // Already spawned - this is a teleport
+        // Ported from: JavaPlayerPositionTranslator.java lines 119-158
         tracing::debug!(
             "Teleport (id={}) to x={:.2}, y={:.2}, z={:.2}",
             teleport_id, x, y, z
         );
 
-        // Move entity to new position
+        // Get last position at feet level for trivial teleport check
+        // Ported from: Java line 121 — entity.getPosition().down(EntityDefinitions.PLAYER.offset())
+        let last_pos_feet = Vec3f::new(
+            current_pos.x,
+            current_pos.y - PLAYER_OFFSET,
+            current_pos.z,
+        );
+        let last_pitch = entity.pitch();
+        let last_yaw = entity.yaw();
+
+        let teleport_dest = Vec3f::new(x as f32, y as f32, z as f32); // feet level
+
+        // Move entity to new position (eye level)
         let entity_pos = Vec3f::new(x as f32, y as f32 + PLAYER_OFFSET, z as f32);
         entity.base().set_position(entity_pos);
         entity.base().set_yaw(new_yaw);
         entity.base().set_pitch(new_pitch);
 
-        // Send MovePlayerPacket for teleport
+        // Send MovePlayerPacket for teleport (eye level)
         let move_packet = MovePlayerPacket {
             runtime_entity_id: entity.geyser_id(),
             position: Vector3f::new(x as f32, y as f32 + PLAYER_OFFSET, z as f32),
@@ -228,6 +254,30 @@ impl PacketTranslator<ClientboundPlayerPositionPacket> for JavaPlayerPositionTra
                 0,
             );
             session.send_packet(&motion_packet);
+        }
+
+        // Trivial teleport optimization — ported from Java lines 152-156
+        // Bedrock ignores teleports that are extremely close to the player's original
+        // position and orientation, so skip the TeleportCache for trivial teleports.
+        // This breaks re-teleport loops: when the server sends the same position again,
+        // the cache is NOT created, so movements continue to flow without blocking.
+        let dist_sq = (last_pos_feet.x - teleport_dest.x).powi(2)
+            + (last_pos_feet.y - teleport_dest.y).powi(2)
+            + (last_pos_feet.z - teleport_dest.z).powi(2);
+        if dist_sq < 0.001 && (new_pitch - last_pitch).abs() < 5.0 && (new_yaw - last_yaw).abs() < 5.0 {
+            tracing::debug!(
+                "[TELEPORT] Trivial teleport id={} — dist²={:.6}, skipping TeleportCache",
+                teleport_id, dist_sq
+            );
+            session.set_unconfirmed_teleport(None);
+        } else {
+            session.set_unconfirmed_teleport(Some(TeleportCache::new(
+                (x as f32, y as f32 + PLAYER_OFFSET, z as f32),
+                (x, y, z),
+                new_pitch,
+                new_yaw,
+                teleport_id,
+            )));
         }
     }
 }

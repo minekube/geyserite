@@ -82,10 +82,16 @@ async fn main() -> Result<()> {
     };
 
     // Log auth_type for debugging
-    info!("Auth type loaded: {:?}, requires Xbox auth: {}",
+    info!("Auth type loaded: {:?}, requires Xbox auth: {}, validate_bedrock_login: {}",
         config.remote.auth_type,
-        config.remote.auth_type.requires_xbox_auth()
+        config.remote.auth_type.requires_xbox_auth(),
+        config.advanced.bedrock.validate_bedrock_login,
     );
+    // Debug: also log what was in the raw YAML
+    let raw_yaml = std::fs::read_to_string(&args.config).unwrap_or_default();
+    if let Some(line) = raw_yaml.lines().find(|l| l.contains("auth-type")) {
+        info!("Raw config auth-type line: '{}'", line.trim());
+    }
 
     // Apply CLI overrides
     if let Some(port) = args.bedrock_port {

@@ -778,8 +778,8 @@ impl JavaAddEntityTranslator {
         }
 
         session.send_packet(&bedrock_packet);
-        tracing::trace!(
-            "Spawned item entity {} (geyser: {}) at ({}, {}, {})",
+        tracing::info!(
+            "[ITEM ENTITY] Sent AddItemEntityPacket java_id={} geyser_id={} at ({:.1}, {:.1}, {:.1})",
             packet.entity_id,
             geyser_id,
             packet.x,

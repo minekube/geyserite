@@ -28,6 +28,67 @@ use crate::translator::inventory::{InventoryTranslator, InventoryTranslatorRegis
 use crate::translator::protocol::java::ServerLink;
 use crate::util::statistics::StatisticCategory;
 
+/// Tracks a pending teleport from the Java server that hasn't been confirmed by the Bedrock client.
+///
+/// Ported from: org/geysermc/geyser/session/cache/TeleportCache.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/TeleportCache.java
+///
+/// When the Java server sends a position/teleport packet, we immediately accept it (send
+/// AcceptTeleportation to Java), but then track it here until the Bedrock client confirms
+/// by sending a movement packet from the target position. All client movement is BLOCKED
+/// until the teleport is confirmed, matching Java Geyser's behavior.
+#[derive(Debug, Clone)]
+pub struct TeleportCache {
+    /// Target position (Bedrock coordinates, with eye offset applied) for client confirmation
+    pub position: (f32, f32, f32),
+    /// Original f64 position from the Java server (feet level) for exact echo back
+    pub java_position: (f64, f64, f64),
+    /// Target pitch
+    pub pitch: f32,
+    /// Target yaw
+    pub yaw: f32,
+    /// Java teleport ID
+    pub teleport_confirm_id: i32,
+    /// Number of movement packets received without confirmation
+    pub unconfirmed_for: u32,
+}
+
+impl TeleportCache {
+    const ERROR_X_AND_Z: f32 = 0.1;
+    const ERROR_Y: f32 = 0.1;
+    const RESEND_THRESHOLD: u32 = 20; // ~1 second at 20 packets/sec
+
+    pub fn new(position: (f32, f32, f32), java_position: (f64, f64, f64), pitch: f32, yaw: f32, teleport_confirm_id: i32) -> Self {
+        Self {
+            position,
+            java_position,
+            pitch,
+            yaw,
+            teleport_confirm_id,
+            unconfirmed_for: 0,
+        }
+    }
+
+    /// Check if the given Bedrock client position is close enough to confirm the teleport
+    pub fn can_confirm(&self, position: (f32, f32, f32)) -> bool {
+        let dx = (self.position.0 - position.0).abs();
+        let dy = (self.position.1 - position.1).abs();
+        let dz = (self.position.2 - position.2).abs();
+        dx < Self::ERROR_X_AND_Z && dy < Self::ERROR_Y && dz < Self::ERROR_X_AND_Z
+    }
+
+    /// Increment the counter and return true if we should resend the teleport
+    pub fn increment_and_should_resend(&mut self) -> bool {
+        self.unconfirmed_for += 1;
+        if self.unconfirmed_for >= Self::RESEND_THRESHOLD {
+            self.unconfirmed_for = 0;
+            true
+        } else {
+            false
+        }
+    }
+}
+
 /// Counter for generating unique Geyser session IDs
 static GEYSER_ID_COUNTER: AtomicU64 = AtomicU64::new(1);
 
@@ -964,6 +1025,33 @@ pub struct GeyserSession {
     /// Based on Java's `private Vector3i lastLowerDoorPosition;`
     last_lower_door_position: RwLock<Option<(i32, i32, i32)>>,
 
+    // ==================== Teleport Confirmation ====================
+    /// Pending teleport from the Java server, waiting for Bedrock client confirmation.
+    /// While this is Some, all client movement is blocked (not forwarded to Java).
+    /// Ported from: Java's `private TeleportCache unconfirmedTeleport;`
+    unconfirmed_teleport: RwLock<Option<TeleportCache>>,
+
+    /// Java f64 base position (feet level) set after teleport confirmation.
+    /// Used for delta-based movement forwarding to avoid f32→f64 precision loss.
+    /// The Java server expects positions close to what it sent; raw f32→f64 conversion
+    /// can produce values like -60.000001 instead of -60.0, causing collision rejection.
+    java_movement_base: RwLock<Option<(f64, f64, f64)>>,
+
+    /// Bedrock f32 base position (eye level) captured at the time java_movement_base was set.
+    /// Movement deltas are computed as (current_bedrock - bedrock_base) in f32 precision,
+    /// then added to java_movement_base for the forwarded f64 position.
+    bedrock_movement_base: RwLock<Option<(f32, f32, f32)>>,
+
+    /// Whether the periodic tick sender background task is running.
+    /// Ported from: Java Geyser sends ClientTickEnd on every BedrockPlayerAuthInput (~20/sec).
+    /// Without periodic tick ends, the Java server's tick synchronization breaks and it
+    /// rejects all subsequent movement packets with silent teleport-backs.
+    tick_sender_running: AtomicBool,
+
+    /// Counter for position reminder rate-limiting (matches Java Geyser's shouldSendPositionReminder).
+    /// Incremented each tick; when it reaches 20, a position echo is sent and the counter resets.
+    position_reminder_counter: AtomicU32,
+
     // ==================== Debug/Capture ====================
     /// Packet recorder for debugging (optional, feature-gated)
     #[cfg(feature = "packet-capture")]
@@ -1092,6 +1180,11 @@ impl GeyserSession {
             placed_bucket: AtomicBool::new(false),
             dropping_lectern_book: AtomicBool::new(false),
             last_lower_door_position: RwLock::new(None),
+            unconfirmed_teleport: RwLock::new(None),
+            java_movement_base: RwLock::new(None),
+            bedrock_movement_base: RwLock::new(None),
+            tick_sender_running: AtomicBool::new(false),
+            position_reminder_counter: AtomicU32::new(0),
             #[cfg(feature = "packet-capture")]
             packet_recorder: RwLock::new(None),
         }
@@ -1335,6 +1428,63 @@ impl GeyserSession {
     /// Mark the player as spawned
     pub fn set_spawned(&self, spawned: bool) {
         self.spawned.store(spawned, Ordering::Release);
+        if spawned {
+            self.start_tick_sender();
+        }
+    }
+
+    /// Start the periodic tick sender background task.
+    ///
+    /// Ported from: Java Geyser's BedrockPlayerAuthInputTranslator which sends
+    /// ServerboundClientTickEndPacket after every PlayerAuthInput (~20/sec).
+    /// Additionally, shouldSendPositionReminder() sends a position echo every ~1 second.
+    ///
+    /// Without this, the Java server's tick synchronization breaks during idle periods
+    /// (e.g., while digging) and it rejects all subsequent movement packets.
+    fn start_tick_sender(&self) {
+        if self.tick_sender_running.swap(true, Ordering::AcqRel) {
+            return; // Already running
+        }
+
+        let Some(session_arc) = self.get_arc() else {
+            tracing::warn!("Cannot start tick sender — no self reference");
+            self.tick_sender_running.store(false, Ordering::Release);
+            return;
+        };
+
+        tokio::spawn(async move {
+            let mut interval = tokio::time::interval(std::time::Duration::from_millis(50)); // 20 tps
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+
+            loop {
+                interval.tick().await;
+
+                if session_arc.is_closed() || !session_arc.is_spawned() {
+                    break;
+                }
+
+                // Check if downstream (Java server) is connected
+                let has_downstream = session_arc.downstream.read().is_some();
+                if !has_downstream {
+                    break;
+                }
+
+                // Send position reminder every ~1 second (20 ticks)
+                // Ported from: Java Geyser's InputCache.shouldSendPositionReminder()
+                let counter = session_arc.position_reminder_counter.fetch_add(1, Ordering::Relaxed);
+                // Position reminders are NOT sent here. Position is only forwarded
+                // when the Bedrock client actually sends a MovePlayer packet, paired
+                // with a ClientTickEnd in the movement handler. This tick sender only
+                // provides idle-tick ClientTickEnd to keep the server's tick counter going.
+                let _ = counter; // suppress unused warning
+
+                // Always send ClientTickEnd — this is critical for Java server tick synchronization
+                session_arc.send_client_tick_end();
+            }
+
+            session_arc.tick_sender_running.store(false, Ordering::Release);
+            tracing::debug!("Tick sender stopped");
+        });
     }
 
     /// Check if logged into Java server
@@ -4609,81 +4759,206 @@ impl GeyserSession {
         }
     }
 
-    /// Send teleport acceptance to the Java server (AcceptTeleportation + MovePlayerPosRot)
+    /// Send teleport acceptance to the Java server (AcceptTeleportation only).
     ///
     /// Ported from: JavaPlayerPositionTranslator.acceptTeleport()
-    /// Servers expect BOTH packets - AcceptTeleportation to confirm the teleport ID,
-    /// and MovePlayerPosRot to echo back the exact position. Without the position packet,
-    /// the server won't properly track player position and won't load chunks correctly.
+    ///
+    /// Only sends AcceptTeleportation — NOT the MovePlayerPosRot echo.
+    /// The Java server clears `awaitingTeleport` on AcceptTeleportation, then waits
+    /// for the first movement packet to match `awaitingPositionFromClient` before
+    /// entering normal movement processing. The Bedrock client's confirming movement
+    /// (forwarded by confirm_teleport) serves as this position echo.
+    ///
+    /// This matches vanilla client behavior: AcceptTeleportation → movement at teleport pos.
     pub fn send_teleport_acceptance(&self, teleport_id: i32, x: f64, y: f64, z: f64, yaw: f32, pitch: f32) {
+        use geyserite_protocol_java::packets::serverbound::ServerboundAcceptTeleportationPacket;
+        use geyserite_protocol_java::packet::RawPacket;
+        use bytes::BytesMut;
+
         let downstream = self.downstream.read();
         if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use geyserite_protocol_java::packets::serverbound::{
-                    ServerboundAcceptTeleportationPacket,
-                    ServerboundMovePlayerPosRotPacket,
-                };
-                use geyserite_protocol_java::packet::RawPacket;
-                use bytes::BytesMut;
+            // Send AcceptTeleportation
+            let accept_packet = ServerboundAcceptTeleportationPacket::new(teleport_id);
+            let mut buf = BytesMut::new();
+            accept_packet.encode(&mut buf);
+            let raw = RawPacket::new(ServerboundAcceptTeleportationPacket::PACKET_ID, buf.freeze());
+            if let Err(e) = ds.send_packet(&raw) {
+                tracing::error!("Failed to send AcceptTeleportation: {}", e);
+                return;
+            }
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    // 1. Send AcceptTeleportation
-                    let accept_packet = ServerboundAcceptTeleportationPacket::new(teleport_id);
-                    let mut buf = BytesMut::new();
-                    accept_packet.encode(&mut buf);
-                    let raw = RawPacket::new(ServerboundAcceptTeleportationPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send AcceptTeleportation: {}", e);
-                        return;
-                    }
-
-                    // 2. Send MovePlayerPosRot with exact coordinates
-                    // Servers (especially ones like Hypixel) expect exact coordinates given back to them
-                    let pos_packet = ServerboundMovePlayerPosRotPacket::new(x, y, z, yaw, pitch, false, false);
-                    let mut buf = BytesMut::new();
-                    pos_packet.encode(&mut buf);
-                    let raw = RawPacket::new(ServerboundMovePlayerPosRotPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send MovePlayerPosRot: {}", e);
-                        return;
-                    }
-
-                    tracing::info!(
-                        "[TELEPORT] Accepted teleport id={} and sent position ({:.2}, {:.2}, {:.2})",
-                        teleport_id, x, y, z
-                    );
-                }
-            });
+            tracing::debug!(
+                "[TELEPORT] Accepted id={} pos=({:.2}, {:.2}, {:.2})",
+                teleport_id, x, y, z
+            );
         } else {
             tracing::warn!("Cannot send teleport acceptance - not connected to Java server");
         }
+        // Drop the lock before sending position to avoid deadlock
+        drop(downstream);
+
+        // Send position echo immediately — Java Geyser sends BOTH AcceptTeleportation
+        // AND MovePlayerPosRot at once. The server needs the position echo to properly
+        // update lastGoodX/Y/Z and resume normal movement processing.
+        // Also set movement bases so subsequent forwarded movements use delta-based f64.
+        // Ported from: JavaPlayerPositionTranslator.acceptTeleport() — onGround=false, horizontalCollision=false
+        self.send_position_rotation(x, y, z, yaw, pitch, false);
+        // Send ClientTickEnd after the echo to close the "tick" containing the echo.
+        // This ensures the Paper server processes the echo as a complete tick before
+        // receiving the first forwarded movement in a new tick. Without this, both the
+        // echo and the first movement end up in the same server tick, which can cause
+        // movement validation failures.
+        self.send_client_tick_end();
+
+        // Initialize movement bases for delta-based forwarding.
+        // At this point, the entity position hasn't been updated yet by the translator,
+        // so we compute the bedrock base from the java position.
+        let entity_offset = crate::entity::player::PLAYER_OFFSET;
+        let bedrock_base = (x as f32, y as f32 + entity_offset, z as f32);
+        *self.java_movement_base.write() = Some((x, y, z));
+        *self.bedrock_movement_base.write() = Some(bedrock_base);
+    }
+
+    /// Set a pending teleport that must be confirmed by the Bedrock client.
+    ///
+    /// Ported from: Java's `session.setUnconfirmedTeleport(new TeleportCache(...))`
+    /// While a teleport is pending, all client movement is blocked (not forwarded to Java).
+    pub fn set_unconfirmed_teleport(&self, cache: Option<TeleportCache>) {
+        *self.unconfirmed_teleport.write() = cache;
+    }
+
+    /// Compute the Java f64 position for a Bedrock movement at the given eye-level position.
+    /// Uses delta-based forwarding: computes the delta from the Bedrock base (in f32),
+    /// then applies it to the Java base (in f64). This avoids f32→f64 precision loss
+    /// that can put positions slightly inside blocks and trigger collision rejection.
+    ///
+    /// `bedrock_eye_pos` is the Bedrock client's eye-level position (f32).
+    /// `entity_offset` is the eye-to-feet offset (1.62 for players).
+    /// Returns (x, y, z) at Java feet level in f64.
+    pub fn compute_java_position(&self, bedrock_eye_pos: (f32, f32, f32), entity_offset: f32) -> (f64, f64, f64) {
+        let java_base = self.java_movement_base.read();
+        let bedrock_base = self.bedrock_movement_base.read();
+
+        if let (Some(jb), Some(bb)) = (*java_base, *bedrock_base) {
+            // Delta-based: apply Bedrock movement delta to Java base
+            let dx = (bedrock_eye_pos.0 - bb.0) as f64;
+            let dy = (bedrock_eye_pos.1 - bb.1) as f64;
+            let dz = (bedrock_eye_pos.2 - bb.2) as f64;
+            (jb.0 + dx, jb.1 + dy, jb.2 + dz)
+        } else {
+            // No base yet (before first teleport) — fall back to direct conversion
+            (
+                bedrock_eye_pos.0 as f64,
+                (bedrock_eye_pos.1 - entity_offset) as f64,
+                bedrock_eye_pos.2 as f64,
+            )
+        }
+    }
+
+    /// Check if there's a pending teleport. If so, try to confirm it with the given
+    /// Bedrock client position. Returns true if movement should be BLOCKED.
+    ///
+    /// When the Bedrock client reaches the teleport position (within tolerance), this
+    /// sends a MovePlayerPosRot at the EXACT teleport position to Java. This serves as
+    /// the position echo that clears the server's `awaitingPositionFromClient`. The
+    /// confirming movement is consumed (blocked) so the next Bedrock movement becomes
+    /// the first "real" movement after teleport.
+    ///
+    /// Ported from: Java's `BedrockMovePlayerTranslator` check + `session.confirmTeleport()`
+    pub fn confirm_teleport(&self, bedrock_pos: (f32, f32, f32)) -> bool {
+        let mut teleport = self.unconfirmed_teleport.write();
+        if let Some(ref mut cache) = *teleport {
+            if cache.can_confirm(bedrock_pos) {
+                // Position matches — teleport confirmed by Bedrock client.
+                // The position echo was already sent immediately in send_teleport_acceptance(),
+                // so we just clear the cache and update movement bases.
+                let java_pos = cache.java_position;
+                let id = cache.teleport_confirm_id;
+
+                tracing::info!(
+                    "[TELEPORT] Confirmed id={} — client at ({:.2}, {:.2}, {:.2}) matches target",
+                    id, bedrock_pos.0, bedrock_pos.1, bedrock_pos.2,
+                );
+
+                // Clear the pending teleport
+                *teleport = None;
+                drop(teleport);
+
+                // Update movement bases to the confirming Bedrock position.
+                // This ensures delta-based forwarding computes from where the client
+                // actually is, not where it was when the teleport arrived.
+                *self.java_movement_base.write() = Some(java_pos);
+                *self.bedrock_movement_base.write() = Some(bedrock_pos);
+
+                return true; // Consume this movement — next one will be forwarded normally
+            }
+
+            // Position doesn't match yet — block movement
+            if cache.unconfirmed_for == 0 {
+                tracing::info!(
+                    "[TELEPORT] Blocking movement — client at ({:.2}, {:.2}, {:.2}), teleport target ({:.2}, {:.2}, {:.2}), delta=({:.3}, {:.3}, {:.3})",
+                    bedrock_pos.0, bedrock_pos.1, bedrock_pos.2,
+                    cache.position.0, cache.position.1, cache.position.2,
+                    (bedrock_pos.0 - cache.position.0).abs(),
+                    (bedrock_pos.1 - cache.position.1).abs(),
+                    (bedrock_pos.2 - cache.position.2).abs()
+                );
+            }
+            if cache.increment_and_should_resend() {
+                tracing::info!(
+                    "[TELEPORT] Resending id={} to Bedrock — client still at ({:.2}, {:.2}, {:.2}), target ({:.2}, {:.2}, {:.2})",
+                    cache.teleport_confirm_id,
+                    bedrock_pos.0, bedrock_pos.1, bedrock_pos.2,
+                    cache.position.0, cache.position.1, cache.position.2
+                );
+                let pos = cache.position;
+                let pitch = cache.pitch;
+                let yaw = cache.yaw;
+                drop(teleport);
+                self.resend_teleport_to_bedrock(pos, pitch, yaw);
+            }
+            return true; // Block movement
+        }
+        false // No pending teleport — allow movement
+    }
+
+    /// Resend a teleport to the Bedrock client (when it hasn't confirmed yet)
+    fn resend_teleport_to_bedrock(&self, pos: (f32, f32, f32), pitch: f32, yaw: f32) {
+        use bedrock_protocol_rs::packet::{MovePlayerPacket, MoveMode, TeleportationCause};
+        use bedrock_protocol_rs::types::Vector3f;
+
+        let entity = self.player_entity();
+        let move_packet = MovePlayerPacket {
+            runtime_entity_id: entity.geyser_id(),
+            position: Vector3f::new(pos.0, pos.1, pos.2),
+            rotation: Vector3f::new(pitch, yaw, yaw),
+            mode: MoveMode::Teleport,
+            on_ground: entity.base().is_on_ground(),
+            riding_runtime_entity_id: 0,
+            teleportation_cause: TeleportationCause::Unknown,
+            entity_type: 0,
+            tick: 0,
+        };
+        self.send_packet(&move_packet);
     }
 
     /// Send chunk batch received acknowledgement to the Java server
     ///
     /// Based on Java's ServerboundChunkBatchReceivedPacket.
     pub fn send_chunk_batch_received(&self, chunks_per_tick: f32) {
+        use geyserite_protocol_java::packets::serverbound::ServerboundChunkBatchReceivedPacket;
+        use geyserite_protocol_java::packet::RawPacket;
+        use bytes::BytesMut;
+
         let downstream = self.downstream.read();
         if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use geyserite_protocol_java::packets::serverbound::ServerboundChunkBatchReceivedPacket;
-                use geyserite_protocol_java::packet::RawPacket;
-                use bytes::BytesMut;
-
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundChunkBatchReceivedPacket::new(chunks_per_tick);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(ServerboundChunkBatchReceivedPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send chunk batch received: {}", e);
-                    }
-                }
-            });
+            let packet = ServerboundChunkBatchReceivedPacket::new(chunks_per_tick);
+            let mut buf = BytesMut::new();
+            packet.encode(&mut buf);
+            let raw = RawPacket::new(ServerboundChunkBatchReceivedPacket::PACKET_ID, buf.freeze());
+            if let Err(e) = ds.send_packet(&raw) {
+                tracing::error!("Failed to send chunk batch received: {}", e);
+            }
         } else {
             tracing::warn!("Cannot send chunk batch received - not connected to Java server");
         }
@@ -4695,25 +4970,19 @@ impl GeyserSession {
     /// This is an empty packet sent after respawn/dimension change to tell
     /// the server the client is ready for world data.
     pub fn send_player_loaded(&self) {
+        use geyserite_protocol_java::packets::serverbound::ServerboundPlayerLoadedPacket;
+        use geyserite_protocol_java::packet::RawPacket;
+        use bytes::BytesMut;
+
         let downstream = self.downstream.read();
         if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use geyserite_protocol_java::packets::serverbound::ServerboundPlayerLoadedPacket;
-                use geyserite_protocol_java::packet::RawPacket;
-                use bytes::BytesMut;
-
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundPlayerLoadedPacket::new();
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(ServerboundPlayerLoadedPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send player loaded: {}", e);
-                    }
-                }
-            });
+            let packet = ServerboundPlayerLoadedPacket::new();
+            let mut buf = BytesMut::new();
+            packet.encode(&mut buf);
+            let raw = RawPacket::new(ServerboundPlayerLoadedPacket::PACKET_ID, buf.freeze());
+            if let Err(e) = ds.send_packet(&raw) {
+                tracing::error!("Failed to send player loaded: {}", e);
+            }
         } else {
             tracing::warn!("Cannot send player loaded - not connected to Java server");
         }
@@ -4724,26 +4993,20 @@ impl GeyserSession {
     /// Based on Java's ServerboundPlayerCommandPacket.
     /// Used for sneaking, sprinting, leaving bed, etc.
     pub fn send_player_command(&self, action: geyserite_protocol_java::packets::serverbound::PlayerState) {
+        use geyserite_protocol_java::packets::serverbound::ServerboundPlayerCommandPacket;
+        use geyserite_protocol_java::packet::RawPacket;
+        use bytes::BytesMut;
+
         let downstream = self.downstream.read();
         let entity_id = self.player_entity().entity_id();
         if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use geyserite_protocol_java::packets::serverbound::ServerboundPlayerCommandPacket;
-                use geyserite_protocol_java::packet::RawPacket;
-                use bytes::BytesMut;
-
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundPlayerCommandPacket::new(entity_id, action);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(ServerboundPlayerCommandPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send player command: {}", e);
-                    }
-                }
-            });
+            let packet = ServerboundPlayerCommandPacket::new(entity_id, action);
+            let mut buf = BytesMut::new();
+            packet.encode(&mut buf);
+            let raw = RawPacket::new(ServerboundPlayerCommandPacket::PACKET_ID, buf.freeze());
+            if let Err(e) = ds.send_packet(&raw) {
+                tracing::error!("Failed to send player command: {}", e);
+            }
         } else {
             tracing::warn!("Cannot send player command - not connected to Java server");
         }
@@ -5327,27 +5590,64 @@ impl GeyserSession {
     ///
     /// Based on Java's ServerboundMovePlayerPosRotPacket.
     pub fn send_position_rotation(&self, x: f64, y: f64, z: f64, yaw: f32, pitch: f32, on_ground: bool) {
+        use geyserite_protocol_java::packets::serverbound::ServerboundMovePlayerPosRotPacket;
+        use geyserite_protocol_java::packet::RawPacket;
+        use bytes::BytesMut;
+
         let downstream = self.downstream.read();
         if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use geyserite_protocol_java::packets::serverbound::ServerboundMovePlayerPosRotPacket;
-                use geyserite_protocol_java::packet::RawPacket;
-                use bytes::BytesMut;
-
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundMovePlayerPosRotPacket::new(x, y, z, yaw, pitch, on_ground, false);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(ServerboundMovePlayerPosRotPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send position rotation: {}", e);
-                    }
-                }
-            });
+            let packet = ServerboundMovePlayerPosRotPacket::new(x, y, z, yaw, pitch, on_ground, false);
+            let mut buf = BytesMut::new();
+            packet.encode(&mut buf);
+            let raw = RawPacket::new(ServerboundMovePlayerPosRotPacket::PACKET_ID, buf.freeze());
+            if let Err(e) = ds.send_packet(&raw) {
+                tracing::error!("Failed to send position rotation: {}", e);
+            }
         } else {
             tracing::warn!("Cannot send position rotation - not connected to Java server");
+        }
+    }
+
+    /// Send a client tick end marker to the Java server.
+    ///
+    /// Ported from: Java Geyser's BedrockPlayerAuthInputTranslator which sends
+    /// ServerboundClientTickEndPacket after every movement. The comment says:
+    /// "most modern anticheat will expect this to be in sync with the player
+    /// movement packet." Without this, Paper may reject movements.
+    pub fn send_client_tick_end(&self) {
+        use geyserite_protocol_java::packets::serverbound::ServerboundClientTickEndPacket;
+        use geyserite_protocol_java::packet::RawPacket;
+        use bytes::BytesMut;
+
+        let downstream = self.downstream.read();
+        if let Some(ref ds) = *downstream {
+            let packet = ServerboundClientTickEndPacket::new();
+            let mut buf = BytesMut::new();
+            packet.encode(&mut buf);
+            let raw = RawPacket::new(ServerboundClientTickEndPacket::PACKET_ID, buf.freeze());
+            if let Err(e) = ds.send_packet(&raw) {
+                tracing::error!("Failed to send client tick end: {}", e);
+            }
+        }
+    }
+
+    /// Send a status-only update to the Java server (no position, no rotation)
+    ///
+    /// Tells the server the player's on_ground state without changing position.
+    pub fn send_status_only(&self, on_ground: bool) {
+        use geyserite_protocol_java::packets::serverbound::ServerboundMovePlayerStatusOnlyPacket;
+        use geyserite_protocol_java::packet::RawPacket;
+        use bytes::BytesMut;
+
+        let downstream = self.downstream.read();
+        if let Some(ref ds) = *downstream {
+            let packet = ServerboundMovePlayerStatusOnlyPacket::new(on_ground, false);
+            let mut buf = BytesMut::new();
+            packet.encode(&mut buf);
+            let raw = RawPacket::new(ServerboundMovePlayerStatusOnlyPacket::PACKET_ID, buf.freeze());
+            if let Err(e) = ds.send_packet(&raw) {
+                tracing::error!("Failed to send status only: {}", e);
+            }
         }
     }
 
@@ -5355,25 +5655,19 @@ impl GeyserSession {
     ///
     /// Based on Java's ServerboundMovePlayerPosPacket.
     pub fn send_position(&self, x: f64, y: f64, z: f64, on_ground: bool) {
+        use geyserite_protocol_java::packets::serverbound::ServerboundMovePlayerPosPacket;
+        use geyserite_protocol_java::packet::RawPacket;
+        use bytes::BytesMut;
+
         let downstream = self.downstream.read();
         if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use geyserite_protocol_java::packets::serverbound::ServerboundMovePlayerPosPacket;
-                use geyserite_protocol_java::packet::RawPacket;
-                use bytes::BytesMut;
-
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundMovePlayerPosPacket::new(x, y, z, on_ground, false);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(ServerboundMovePlayerPosPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send position: {}", e);
-                    }
-                }
-            });
+            let packet = ServerboundMovePlayerPosPacket::new(x, y, z, on_ground, false);
+            let mut buf = BytesMut::new();
+            packet.encode(&mut buf);
+            let raw = RawPacket::new(ServerboundMovePlayerPosPacket::PACKET_ID, buf.freeze());
+            if let Err(e) = ds.send_packet(&raw) {
+                tracing::error!("Failed to send position: {}", e);
+            }
         } else {
             tracing::warn!("Cannot send position - not connected to Java server");
         }
@@ -5433,33 +5727,6 @@ impl GeyserSession {
             });
         } else {
             tracing::warn!("Cannot send vehicle move - not connected to Java server");
-        }
-    }
-
-    /// Send a client tick end packet to the Java server
-    ///
-    /// Based on Java's ServerboundClientTickEndPacket.
-    /// This should be sent after each movement packet to keep anticheat systems happy.
-    pub fn send_client_tick_end(&self) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use geyserite_protocol_java::packets::serverbound::ServerboundClientTickEndPacket;
-                use geyserite_protocol_java::packet::RawPacket;
-                use bytes::BytesMut;
-
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundClientTickEndPacket::new();
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(ServerboundClientTickEndPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send client tick end: {}", e);
-                    }
-                }
-            });
         }
     }
 

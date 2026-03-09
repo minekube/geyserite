@@ -585,9 +585,16 @@ impl PacketHandler {
         );
 
         // Online mode check: require valid Xbox Live authentication
-        // Get auth_type from config to determine if Xbox Live auth is required
+        // Check both auth_type (requires Xbox) AND advanced.bedrock.validate-bedrock-login
         let validate_bedrock_login = Geyser::try_instance()
-            .map(|g| g.config().remote.auth_type.requires_xbox_auth())
+            .map(|g| {
+                let config = g.config();
+                let requires_xbox = config.remote.auth_type.requires_xbox_auth();
+                let validate_cfg = config.advanced.bedrock.validate_bedrock_login;
+                debug!("Login validation: auth_type={:?}, requires_xbox={}, validate_bedrock_login={}",
+                    config.remote.auth_type, requires_xbox, validate_cfg);
+                requires_xbox && validate_cfg
+            })
             .unwrap_or(false);
 
         if validate_bedrock_login {
@@ -818,31 +825,67 @@ impl PacketHandler {
             return PacketResult::Handled;
         }
 
+        // Check for pending teleport confirmation before forwarding movement.
+        // Ported from: Java Geyser's BedrockMovePlayerTranslator — blocks all movement
+        // while unconfirmedTeleport != null, only calling confirmTeleport().
+        let bedrock_pos = (packet.position.0, packet.position.1, packet.position.2);
+        if self.session.confirm_teleport(bedrock_pos) {
+            // Teleport still pending — drop this movement (don't forward to Java)
+            return PacketResult::Handled;
+        }
+
         // Player is spawned - normal movement handling
+        // Ported from: Java Geyser's BedrockMovePlayer.translate()
+        //
         // Position is (x, y, z), rotation is (pitch, yaw, head_yaw)
-        // Bedrock sends position at eye level; subtract entity offset for feet position.
-        // Java Geyser: BedrockMovePlayerTranslator subtracts definition.offset()
+        // Bedrock sends position at eye level. Java Geyser stores entity position
+        // at eye level (setPositionManual(packet.getPosition())) so we do the same.
         let entity_offset = crate::entity::player::PLAYER_OFFSET;
-        let feet_y = packet.position.1 - entity_offset;
 
         let player = self.session.player_entity();
+
+        // Check actualPositionChanged BEFORE updating position (matches Java order).
+        // Java: `boolean actualPositionChanged = entity.getPosition().distanceSquared(packet.getPosition()) > 4e-8;`
+        // Both entity.getPosition() and packet.getPosition() are at eye-level in Java Geyser.
+        let current_pos = player.position();
+        let new_pos = (packet.position.0, packet.position.1, packet.position.2);
+        let dist_sq = (new_pos.0 - current_pos.x).powi(2)
+            + (new_pos.1 - current_pos.y).powi(2)
+            + (new_pos.2 - current_pos.z).powi(2);
+        let actual_position_changed = dist_sq > 4e-8;
+
+        // Update entity position at eye level (matching Java Geyser's setPositionManual)
         player.base().set_position(crate::entity::Vec3f {
-            x: packet.position.0,
-            y: feet_y,
-            z: packet.position.2,
+            x: new_pos.0,
+            y: new_pos.1,
+            z: new_pos.2,
         });
         // rotation is (pitch, yaw, head_yaw)
         player.base().set_rotation(packet.rotation.2, packet.rotation.0, packet.rotation.2);
 
-        // Send feet-level position to Java server
-        self.session.send_position_rotation(
-            packet.position.0 as f64,
-            feet_y as f64,
-            packet.position.2 as f64,
-            packet.rotation.2,  // head_yaw
-            packet.rotation.0,  // pitch
-            true, // on_ground
-        );
+        // Forward to Java server if position actually changed.
+        // Use delta-based forwarding to avoid f32→f64 precision loss.
+        if actual_position_changed {
+            let (feet_x, feet_y, feet_z) = self.session.compute_java_position(
+                new_pos, entity_offset,
+            );
+
+            // Ported from: Java Geyser BedrockMovePlayer — isOnGround from VERTICAL_COLLISION flag
+            let on_ground = packet.input_data.contains(&bedrock_protocol_rs::packet::PlayerAuthInputData::VerticalCollision);
+            tracing::info!(
+                "[MOVEMENT] Forwarding to Java: pos=({:.6}, {:.6}, {:.6}) on_ground={}",
+                feet_x, feet_y, feet_z, on_ground
+            );
+            self.session.send_position_rotation(
+                feet_x,
+                feet_y,
+                feet_z,
+                packet.rotation.2,  // yaw
+                packet.rotation.0,  // pitch
+                on_ground,
+            );
+            self.session.send_client_tick_end();
+        }
 
         PacketResult::Handled
     }
@@ -949,23 +992,58 @@ impl PacketHandler {
                 // Handle identically: update local entity position and forward to Java server.
                 // Subtract entity offset: Bedrock sends eye-level, Java expects feet-level.
                 if let Ok(pkt) = bedrock_protocol_rs::packet::MovePlayerPacket::deserialize(&mut data, self.protocol_version) {
+                    // Check for pending teleport confirmation before forwarding movement.
+                    // Ported from: Java Geyser's BedrockMovePlayerTranslator
+                    let bedrock_pos = (pkt.position.x, pkt.position.y, pkt.position.z);
+                    if self.session.confirm_teleport(bedrock_pos) {
+                        // Teleport still pending — drop this movement
+                        return PacketResult::Handled;
+                    }
+
                     let entity_offset = crate::entity::player::PLAYER_OFFSET;
-                    let feet_y = pkt.position.y - entity_offset;
                     let player = self.session.player_entity();
+
+                    // Check actualPositionChanged BEFORE updating position (matches Java order)
+                    let current_pos = player.position();
+                    let new_pos = (pkt.position.x, pkt.position.y, pkt.position.z);
+                    let dist_sq = (new_pos.0 - current_pos.x).powi(2)
+                        + (new_pos.1 - current_pos.y).powi(2)
+                        + (new_pos.2 - current_pos.z).powi(2);
+                    let actual_position_changed = dist_sq > 4e-8;
+
+                    // Store at eye level (matching Java Geyser's setPositionManual)
                     player.base().set_position(crate::entity::Vec3f {
-                        x: pkt.position.x,
-                        y: feet_y,
-                        z: pkt.position.z,
+                        x: new_pos.0,
+                        y: new_pos.1,
+                        z: new_pos.2,
                     });
                     player.base().set_rotation(pkt.rotation.y, pkt.rotation.x, pkt.rotation.y);
-                    self.session.send_position_rotation(
-                        pkt.position.x as f64,
-                        feet_y as f64,
-                        pkt.position.z as f64,
-                        pkt.rotation.y,  // yaw
-                        pkt.rotation.x,  // pitch
-                        pkt.on_ground,
-                    );
+
+                    // Forward to Java if position changed. Java expects feet-level.
+                    // Use delta-based forwarding to avoid f32→f64 precision loss.
+                    if actual_position_changed {
+                        let (feet_x, feet_y, feet_z) = self.session.compute_java_position(
+                            new_pos, entity_offset,
+                        );
+
+                        tracing::info!(
+                            "[MOVEMENT-MP19] Forwarding to Java: pos=({:.6}, {:.6}, {:.6}) on_ground={}",
+                            feet_x, feet_y, feet_z, pkt.on_ground
+                        );
+                        self.session.send_position_rotation(
+                            feet_x,
+                            feet_y,
+                            feet_z,
+                            pkt.rotation.y,  // yaw
+                            pkt.rotation.x,  // pitch
+                            pkt.on_ground,
+                        );
+                        // Send ClientTickEnd immediately after movement to pair them in the
+                        // same server tick. Java Geyser does this in BedrockPlayerAuthInputTranslator
+                        // where both movement + ClientTickEnd are sent in the same handler call.
+                        // The periodic tick sender also sends ClientTickEnd for idle ticks.
+                        self.session.send_client_tick_end();
+                    }
                 }
             }
             packet_ids::PLAYER_ACTION => {
