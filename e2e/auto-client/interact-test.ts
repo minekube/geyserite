@@ -90,6 +90,7 @@ let playerPos = { x: 0, y: 64, z: 0 };
 let runtimeEntityId: bigint = 0n;
 let cleanedUp = false;
 let gameMode = 0; // 0=survival, 1=creative
+let pendingServerTeleport = false; // Set when server sends a teleport, cleared after ack
 
 // Inventory: window_id → slot → Item
 // Bedrock survival inventory window_id=0, slots 0-8 = hotbar, 9-35 = main
@@ -305,6 +306,10 @@ client.on("move_player" as any, (params: any) => {
   if (pos) {
     log(`  move_player from server: (${pos.x},${pos.y},${pos.z}) mode=${params?.mode}`);
     playerPos = { x: pos.x, y: pos.y, z: pos.z };
+    // If this is a teleport/reset, mark that we need to acknowledge it
+    if (params?.mode === "teleport" || params?.mode === "reset") {
+      pendingServerTeleport = true;
+    }
   }
 });
 
@@ -344,14 +349,17 @@ async function doInteractions() {
   const BEDROCK_EYE_OFFSET = 1.62;
   const feetY = playerPos.y - BEDROCK_EYE_OFFSET;
 
-  // Dig the block to the SIDE of the player at foot level (surface block).
-  // This ensures the dropped item lands on the surface where the player can pick it up.
+  // Dig a block near the player at the surface level.
   // On a flat world, the surface is grass_block which drops dirt (~0.9s with bare hands).
   // We hold the dig for 8s to cover stone (7.5s), and accept that drops may not happen.
   // Note: Math.round avoids floating-point floor() issues (e.g. floor(-60.0001) = -61).
-  const digX = Math.floor(playerPos.x) + 1; // one block to the side
+  //
+  // Randomize X/Z offset so repeated runs on the same world don't re-dig air.
+  const digOffsetX = 1 + Math.floor(Math.random() * 4); // 1-4 blocks offset
+  const digOffsetZ = Math.floor(Math.random() * 5) - 2; // -2 to +2
+  const digX = Math.floor(playerPos.x) + digOffsetX;
   const digY = Math.round(feetY) - 1; // surface block (the block at foot level)
-  const digZ = Math.floor(playerPos.z);
+  const digZ = Math.floor(playerPos.z) + digOffsetZ;
 
   // ================================================================
   // Step: DIG BLOCK
@@ -470,7 +478,7 @@ async function doInteractions() {
   );
 
   // Move to the broken block position (items drop at the block's location).
-  // Send move_player packets continuously until pickup is confirmed or timeout.
+  // Walk step-by-step to avoid server rejecting large position jumps.
   // The server checks player-item distance each tick, and the item may not spawn
   // until the server finishes processing the block break (can lag behind client prediction).
   let pickupDone = false;
@@ -479,10 +487,48 @@ async function doInteractions() {
     return result;
   });
   let moveTick = 30;
+  const targetX = digX + 0.5;
+  const targetZ = digZ + 0.5;
   while (!pickupDone) {
+    // If the server just teleported us, acknowledge by sending from the exact
+    // teleport position FIRST, before taking a walk step. This matches how real
+    // Bedrock clients work — they confirm the teleport position before moving.
+    if (pendingServerTeleport) {
+      pendingServerTeleport = false;
+      client.queue("move_player", {
+        runtime_id: Number(runtimeEntityId),
+        position: { x: playerPos.x, y: playerPos.y, z: playerPos.z },
+        pitch: 90.0,
+        yaw: 0.0,
+        head_yaw: 0.0,
+        mode: "normal",
+        on_ground: true,
+        ridden_runtime_id: 0,
+        tick: moveTick++,
+      });
+      await sleep(50);
+      continue;
+    }
+
+    // Walk step-by-step toward the dig position.
+    // Use ~0.3 blocks per 100ms = ~3 blocks/sec (close to walking speed of 4.3 b/s).
+    const dx = targetX - playerPos.x;
+    const dz = targetZ - playerPos.z;
+    const dist = Math.sqrt(dx * dx + dz * dz);
+    if (dist > 0.3) {
+      const step = Math.min(0.3, dist); // ~3 blocks/sec at 100ms intervals
+      const nx = playerPos.x + (dx / dist) * step;
+      const nz = playerPos.z + (dz / dist) * step;
+      playerPos.x = nx;
+      playerPos.z = nz;
+    } else {
+      // Already at target, just stay
+      playerPos.x = targetX;
+      playerPos.z = targetZ;
+    }
     client.queue("move_player", {
       runtime_id: Number(runtimeEntityId),
-      position: { x: digX + 0.5, y: playerPos.y, z: digZ + 0.5 },
+      position: { x: playerPos.x, y: playerPos.y, z: playerPos.z },
       pitch: 90.0,
       yaw: 0.0,
       head_yaw: 0.0,
@@ -491,7 +537,7 @@ async function doInteractions() {
       ridden_runtime_id: 0,
       tick: moveTick++,
     });
-    await sleep(200);
+    await sleep(100);
   }
 
   if (await pickupPromise) {
@@ -552,12 +598,26 @@ async function doInteractions() {
     1500
   );
 
-  // Walk step by step
-  for (let i = 1; i <= 4; i++) {
+  // Walk step by step (~0.3 blocks per 100ms = ~3 blocks/sec)
+  // Acknowledge any pending teleport first
+  if (pendingServerTeleport) {
+    pendingServerTeleport = false;
+    client.queue("move_player", {
+      runtime_id: Number(runtimeEntityId),
+      position: { x: playerPos.x, y: playerPos.y, z: playerPos.z },
+      pitch: 0.0, yaw: 90.0, head_yaw: 90.0,
+      mode: "normal", on_ground: true, ridden_runtime_id: 0,
+      tick: 40,
+    });
+    await sleep(50);
+  }
+  const walkSteps = Math.ceil(4 / 0.3); // ~14 steps for 4 blocks
+  for (let i = 1; i <= walkSteps; i++) {
+    const progress = Math.min(i * 0.3, 4.0);
     client.queue("move_player", {
       runtime_id: Number(runtimeEntityId),
       position: {
-        x: playerPos.x + i,
+        x: playerPos.x + progress,
         y: playerPos.y,
         z: playerPos.z,
       },
@@ -567,7 +627,7 @@ async function doInteractions() {
       mode: "normal",
       on_ground: true,
       ridden_runtime_id: 0,
-      tick: 40 + i,
+      tick: 41 + i,
     });
     await sleep(100);
   }

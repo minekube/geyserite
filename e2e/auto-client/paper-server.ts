@@ -90,6 +90,8 @@ function setupServerDir(dir: string, port: number): void {
       "pvp=false",
       "enable-command-block=false",
       "generate-structures=false",
+      "level-type=minecraft\\:flat",
+      "allow-flight=true",
       "",
     ].join("\n")
   );
@@ -221,12 +223,42 @@ function stopServer(): void {
   console.log(`Stopping Paper server (PID: ${pid})...`);
   try {
     process.kill(pid, "SIGTERM");
-    // Give it a moment to shut down gracefully
-    console.log("Sent SIGTERM. Server should shut down gracefully.");
+    console.log("Sent SIGTERM. Waiting for graceful shutdown...");
+    // Wait for the process to actually exit (up to 15s)
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      try {
+        process.kill(pid, 0);
+        // Still alive — wait a bit
+        execSync("sleep 0.5", { stdio: "pipe" });
+      } catch {
+        break; // Process gone
+      }
+    }
   } catch (err) {
     console.error(`Failed to stop server: ${err}`);
   }
   try { unlinkSync(PID_FILE); } catch { /* ignore */ }
+}
+
+function resetWorld(dir: string): void {
+  const worldDir = join(dir, "world");
+  const playerDataDir = join(dir, "world", "playerdata");
+
+  // Stop server if running (world files are locked while server runs)
+  if (isRunning()) {
+    console.log("Stopping server before world reset...");
+    stopServer();
+  }
+
+  if (existsSync(worldDir)) {
+    console.log(`Deleting world directory: ${worldDir}`);
+    const { rmSync } = require("fs");
+    rmSync(worldDir, { recursive: true, force: true });
+    console.log("World reset complete. Next server start will generate a fresh world.");
+  } else {
+    console.log("No world directory found — nothing to reset.");
+  }
 }
 
 function showStatus(): void {
@@ -262,7 +294,12 @@ switch (command) {
   case "status":
     showStatus();
     break;
+  case "reset-world": {
+    const dir = getCliArg("dir", DEFAULT_DIR);
+    resetWorld(dir);
+    break;
+  }
   default:
-    console.log("Usage: bun run paper-server.ts {start|stop|status} [--version VERSION] [--port PORT] [--dir DIR]");
+    console.log("Usage: bun run paper-server.ts {start|stop|status|reset-world} [--version VERSION] [--port PORT] [--dir DIR]");
     process.exit(1);
 }

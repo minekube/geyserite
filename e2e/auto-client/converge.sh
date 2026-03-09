@@ -19,6 +19,8 @@
 #   --docker      Start Paper server via Docker Compose (auto-managed)
 #   --skip-build  Skip cargo check
 #   --timeout MS  Client connection timeout in milliseconds (default: 30000)
+#   --reset-world Delete Paper world directory before starting (fresh terrain)
+#   --interact    Run interact-test.ts instead of connect.ts (dig, pickup, walk, place)
 #
 # The agent should:
 #   1. Run this script
@@ -37,6 +39,8 @@ CONNECT_TIMEOUT=30000
 SKIP_BUILD=false
 USE_DOCKER=false
 USE_PAPER=false
+RESET_WORLD=false
+USE_INTERACT=false
 RESULT_LOG="$SCRIPT_DIR/convergence.log"
 
 # Parse args
@@ -46,6 +50,8 @@ while [[ $# -gt 0 ]]; do
     --timeout) CONNECT_TIMEOUT="$2"; shift 2 ;;
     --docker) USE_DOCKER=true; shift ;;
     --paper) USE_PAPER=true; shift ;;
+    --reset-world) RESET_WORLD=true; shift ;;
+    --interact) USE_INTERACT=true; shift ;;
     *) echo "Unknown arg: $1"; exit 3 ;;
   esac
 done
@@ -132,6 +138,14 @@ start_paper_native() {
 
   echo "Paper server ready on port $PAPER_PORT."
 }
+
+# Reset world if requested (must happen before starting Paper)
+if [ "$RESET_WORLD" = true ]; then
+  echo "--- Resetting Paper world ---"
+  cd "$SCRIPT_DIR"
+  bun run paper-server.ts reset-world 2>&1
+  cd "$PROJECT_ROOT"
+fi
 
 if [ "$USE_PAPER" = true ]; then
   start_paper_native
@@ -221,8 +235,14 @@ echo "Geyserite ready. Connecting programmatic client..."
 PACKETS_LOG="$SCRIPT_DIR/packets.log"
 RESULT_FILE="$SCRIPT_DIR/result.json"
 
+if [ "$USE_INTERACT" = true ]; then
+  CLIENT_SCRIPT="interact-test.ts"
+else
+  CLIENT_SCRIPT="connect.ts"
+fi
+
 cd "$SCRIPT_DIR"
-RESULT=$(npx tsx connect.ts --host 127.0.0.1 --port "$GEYSERITE_PORT" --timeout "$CONNECT_TIMEOUT" 2>"$PACKETS_LOG" || true)
+RESULT=$(npx tsx "$CLIENT_SCRIPT" --host 127.0.0.1 --port "$GEYSERITE_PORT" --timeout "$CONNECT_TIMEOUT" 2>"$PACKETS_LOG" || true)
 cd "$PROJECT_ROOT"
 
 # Extract only the first valid JSON line (client may output extra lines on close)
@@ -237,7 +257,7 @@ echo "$RESULT" >> "$RESULT_LOG"
 # Parse result
 STATUS=$(echo "$RESULT" | jq -r '.status // "UNKNOWN"')
 
-if [ "$STATUS" = "SUCCESS" ]; then
+if [ "$STATUS" = "SUCCESS" ] || [ "$STATUS" = "ALL_PASS" ]; then
   echo ""
   echo "========================================="
   echo "  SUCCESS — Client fully joined Geyserite"
