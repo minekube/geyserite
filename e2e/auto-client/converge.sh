@@ -139,10 +139,18 @@ start_paper_native() {
   echo "Paper server ready on port $PAPER_PORT."
 }
 
-# Reset world if requested (must happen before starting Paper)
+# Reset world if requested (must stop Paper first to flush memory)
 if [ "$RESET_WORLD" = true ]; then
   echo "--- Resetting Paper world ---"
+  # Stop Paper if running (either managed or external)
   cd "$SCRIPT_DIR"
+  bun run paper-server.ts stop 2>&1 || true
+  # Also kill any Paper process on the port not managed by PID file
+  if nc -z 127.0.0.1 "$PAPER_PORT" 2>/dev/null; then
+    echo "Killing external Paper process on port $PAPER_PORT..."
+    lsof -ti :"$PAPER_PORT" | xargs kill 2>/dev/null || true
+    sleep 3
+  fi
   bun run paper-server.ts reset-world 2>&1
   cd "$PROJECT_ROOT"
 fi

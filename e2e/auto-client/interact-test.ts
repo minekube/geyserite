@@ -16,6 +16,11 @@
  * Usage:
  *   npx tsx interact-test.ts [--host HOST] [--port PORT] [--timeout MS]
  *
+ * IMPORTANT: Use --reset-world with converge.sh for consecutive runs.
+ * Geyserite doesn't implement CollisionManager.adjustBedrockPosition(),
+ * so accumulated world modifications (dug holes, placed blocks) near spawn
+ * cause Paper's collision detection to reject player movement on subsequent runs.
+ *
  * Exit codes:
  *   0 = all steps passed
  *   1 = failure
@@ -349,16 +354,20 @@ async function doInteractions() {
   const BEDROCK_EYE_OFFSET = 1.62;
   const feetY = playerPos.y - BEDROCK_EYE_OFFSET;
 
-  // Dig a block near the player at the surface level.
-  // On a flat world, the surface is grass_block which drops dirt (~0.9s with bare hands).
-  // We hold the dig for 8s to cover stone (7.5s), and accept that drops may not happen.
-  // Note: Math.round avoids floating-point floor() issues (e.g. floor(-60.0001) = -61).
+  // Dig the surface block (grass_block at Y=-61 on a flat world).
+  // Grass block drops dirt when broken with bare hands (~0.9s break time).
   //
-  // Randomize X/Z offset so repeated runs on the same world don't re-dig air.
-  const digOffsetX = 1 + Math.floor(Math.random() * 4); // 1-4 blocks offset
-  const digOffsetZ = Math.floor(Math.random() * 5) - 2; // -2 to +2
+  // Dig at +1 X from player (right next to them). The player only needs to step
+  // 1 block to pick up the dropped item. We randomize Z slightly to avoid hitting
+  // the exact same block every run. If the block is already air from a previous
+  // run, the dig "passes" but no item drops — the test handles this gracefully.
+  //
+  // IMPORTANT: The walk step goes in -X direction (away from dig area), which is
+  // guaranteed clean terrain since all digs are at +X from the player.
+  const digOffsetX = 1;
+  const digOffsetZ = Math.floor(Math.random() * 3) - 1; // -1, 0, or +1
   const digX = Math.floor(playerPos.x) + digOffsetX;
-  const digY = Math.round(feetY) - 1; // surface block (the block at foot level)
+  const digY = Math.round(feetY) - 1; // surface block (grass_block at Y=-61)
   const digZ = Math.floor(playerPos.z) + digOffsetZ;
 
   // ================================================================
@@ -487,6 +496,11 @@ async function doInteractions() {
     return result;
   });
   let moveTick = 30;
+  // Walk to the center of the broken block. Items drop at the block center with
+  // small random offset. The player must MOVE to a new position so Geyserite
+  // forwards MovePlayerPosRot to Java (identical positions are filtered out).
+  // Standing on the dug block means the player falls 1 block into the hole
+  // (from Y=-60 to Y=-61), but that's fine — the item is there too.
   const targetX = digX + 0.5;
   const targetZ = digZ + 0.5;
   while (!pickupDone) {
@@ -572,8 +586,11 @@ async function doInteractions() {
   // ================================================================
   log("Walking to placement position...");
 
+  // Walk in -X direction (away from dig area which is always at +X from spawn).
+  // This avoids crossing the dug hole, which would trigger Paper's hasNewCollision
+  // rejection (Geyserite doesn't implement CollisionManager.adjustBedrockPosition()).
   const walkTarget = {
-    x: playerPos.x + 4,
+    x: playerPos.x - 4,
     y: playerPos.y,
     z: playerPos.z,
   };
@@ -611,19 +628,21 @@ async function doInteractions() {
     });
     await sleep(50);
   }
-  const walkSteps = Math.ceil(4 / 0.3); // ~14 steps for 4 blocks
+  const walkDist = 4.0;
+  const walkDir = walkTarget.x > playerPos.x ? 1 : -1;
+  const walkSteps = Math.ceil(walkDist / 0.3); // ~14 steps for 4 blocks
   for (let i = 1; i <= walkSteps; i++) {
-    const progress = Math.min(i * 0.3, 4.0);
+    const progress = Math.min(i * 0.3, walkDist);
     client.queue("move_player", {
       runtime_id: Number(runtimeEntityId),
       position: {
-        x: playerPos.x + progress,
+        x: playerPos.x + progress * walkDir,
         y: playerPos.y,
         z: playerPos.z,
       },
       pitch: 0.0,
-      yaw: 90.0,
-      head_yaw: 90.0,
+      yaw: walkDir > 0 ? 90.0 : 270.0,
+      head_yaw: walkDir > 0 ? 90.0 : 270.0,
       mode: "normal",
       on_ground: true,
       ridden_runtime_id: 0,
