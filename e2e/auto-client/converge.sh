@@ -139,7 +139,12 @@ start_paper_native() {
   echo "Paper server ready on port $PAPER_PORT."
 }
 
-# Reset world if requested (must stop Paper first to flush memory)
+# Auto-enable world reset for interact mode (terrain gets modified each run)
+if [ "$USE_INTERACT" = true ] && [ "$RESET_WORLD" = false ]; then
+  RESET_WORLD=true
+fi
+
+# Reset world if needed (must stop Paper first to flush memory)
 if [ "$RESET_WORLD" = true ]; then
   echo "--- Resetting Paper world ---"
   # Stop Paper if running (either managed or external)
