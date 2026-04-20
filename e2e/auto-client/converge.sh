@@ -12,9 +12,10 @@
 #   3 = SETUP_ERROR (missing dependencies, Paper not running, etc.)
 #
 # Usage:
-#   bash e2e/auto-client/converge.sh [--skip-build] [--timeout MS] [--docker|--paper]
+#   bash e2e/auto-client/converge.sh [--skip-build] [--timeout MS] [--docker|--paper|--mock]
 #
 # Options:
+#   --mock        Use mock Java server (npm-only, no Paper/Docker/Java server needed)
 #   --paper       Download and start Paper server automatically (no Docker needed)
 #   --docker      Start Paper server via Docker Compose (auto-managed)
 #   --skip-build  Skip cargo check
@@ -39,8 +40,10 @@ CONNECT_TIMEOUT=30000
 SKIP_BUILD=false
 USE_DOCKER=false
 USE_PAPER=false
+USE_MOCK=false
 RESET_WORLD=false
 USE_INTERACT=false
+MOCK_SERVER_PID=""
 RESULT_LOG="$SCRIPT_DIR/convergence.log"
 
 # Parse args
@@ -50,6 +53,7 @@ while [[ $# -gt 0 ]]; do
     --timeout) CONNECT_TIMEOUT="$2"; shift 2 ;;
     --docker) USE_DOCKER=true; shift ;;
     --paper) USE_PAPER=true; shift ;;
+    --mock) USE_MOCK=true; shift ;;
     --reset-world) RESET_WORLD=true; shift ;;
     --interact) USE_INTERACT=true; shift ;;
     *) echo "Unknown arg: $1"; exit 3 ;;
@@ -116,6 +120,45 @@ start_paper_docker() {
   done
 }
 
+start_mock_java() {
+  echo "--- Starting mock Java server (npm-only, no Paper/Docker needed) ---"
+
+  # Check if already running
+  if nc -z 127.0.0.1 "$PAPER_PORT" 2>/dev/null; then
+    echo "Something already running on port $PAPER_PORT — using it."
+    return 0
+  fi
+
+  # Start mock server in background
+  cd "$SCRIPT_DIR"
+  npx tsx mock-java-server.ts --port "$PAPER_PORT" > "$SCRIPT_DIR/mock-java-stdout.log" 2>&1 &
+  MOCK_SERVER_PID=$!
+  cd "$PROJECT_ROOT"
+
+  # Wait for it to start
+  echo "Waiting for mock Java server to start on port $PAPER_PORT..."
+  local WAIT_START
+  WAIT_START=$(date +%s)
+  while ! nc -z 127.0.0.1 "$PAPER_PORT" 2>/dev/null; do
+    if ! kill -0 "$MOCK_SERVER_PID" 2>/dev/null; then
+      echo "ERROR: Mock Java server exited unexpectedly."
+      echo "--- stdout/stderr ---"
+      tail -30 "$SCRIPT_DIR/mock-java-stdout.log" 2>/dev/null
+      exit 3
+    fi
+    local NOW
+    NOW=$(date +%s)
+    if (( NOW - WAIT_START > 15 )); then
+      echo "ERROR: Mock Java server did not start within 15 seconds."
+      tail -30 "$SCRIPT_DIR/mock-java-stdout.log" 2>/dev/null
+      exit 3
+    fi
+    sleep 1
+  done
+
+  echo "Mock Java server ready on port $PAPER_PORT (PID: $MOCK_SERVER_PID)."
+}
+
 start_paper_native() {
   echo "--- Starting Paper server (auto-download, no Docker) ---"
 
@@ -160,7 +203,9 @@ if [ "$RESET_WORLD" = true ]; then
   cd "$PROJECT_ROOT"
 fi
 
-if [ "$USE_PAPER" = true ]; then
+if [ "$USE_MOCK" = true ]; then
+  start_mock_java
+elif [ "$USE_PAPER" = true ]; then
   start_paper_native
 elif [ "$USE_DOCKER" = true ]; then
   start_paper_docker
@@ -169,9 +214,9 @@ else
   if ! nc -z 127.0.0.1 "$PAPER_PORT" 2>/dev/null; then
     echo "ERROR: Paper server not running on port $PAPER_PORT"
     echo "Options:"
-    echo "  1. Use --paper flag:  bash converge.sh --paper  (auto-download, no Docker)"
-    echo "  2. Use --docker flag: bash converge.sh --docker (Docker Compose)"
-    echo "  3. Start manually:    cd e2e && docker compose up -d paper"
+    echo "  1. Use --mock flag:   bash converge.sh --mock   (npm-only, no Paper/Docker)"
+    echo "  2. Use --paper flag:  bash converge.sh --paper  (auto-download, needs Java 21)"
+    echo "  3. Use --docker flag: bash converge.sh --docker (Docker Compose)"
     exit 3
   fi
 fi
@@ -204,11 +249,15 @@ RUST_LOG=debug cargo run -p geyserite-standalone --manifest-path "$PROJECT_ROOT/
   > "$SCRIPT_DIR/geyserite-stdout.log" 2> "$SCRIPT_DIR/geyserite-stderr.log" &
 GEYSERITE_PID=$!
 
-# Cleanup on exit (only Geyserite — Docker Paper persists across runs)
+# Cleanup on exit (Geyserite + mock server; Docker/Paper persist across runs)
 cleanup() {
   if kill -0 "$GEYSERITE_PID" 2>/dev/null; then
     kill "$GEYSERITE_PID" 2>/dev/null || true
     wait "$GEYSERITE_PID" 2>/dev/null || true
+  fi
+  if [ -n "$MOCK_SERVER_PID" ] && kill -0 "$MOCK_SERVER_PID" 2>/dev/null; then
+    kill "$MOCK_SERVER_PID" 2>/dev/null || true
+    wait "$MOCK_SERVER_PID" 2>/dev/null || true
   fi
 }
 trap cleanup EXIT

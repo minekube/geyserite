@@ -15,8 +15,9 @@
   "dependencies": {
     "bedrock-protocol": "^3.52.0",
     "jsp-raknet": "^2.2.0",
-    "tsx": "^4.21.0",
-    "patch-package": "^8.0.0"
+    "minecraft-protocol": "^1.66.0",
+    "patch-package": "^8.0.0",
+    "tsx": "^4.21.0"
   },
   "overrides": {
     "raknet-native": "npm:jsp-raknet@^2.2.0"

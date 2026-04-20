@@ -49,7 +49,7 @@ function elapsed(): number {
 }
 
 function output(result: Record<string, unknown>): void {
-  console.log(JSON.stringify(result));
+  console.log(JSON.stringify(result, (_k, v) => typeof v === "bigint" ? v.toString() : v));
 }
 
 function packetNames(): string[] {
@@ -111,19 +111,22 @@ client.on("packet", (des: any) => {
   }
   if (name === "start_game" && params) {
     record.summary = {
-      entity_id: params.runtime_entity_id,
+      entity_id: String(params.runtime_entity_id),
       gamemode: params.gamemode,
       world_name: params.world_name,
     };
   }
 
   received.push(record);
-  console.error(`[${record.ts}ms] P→C: ${record.name}${record.summary ? " " + JSON.stringify(record.summary) : ""}`);
+  const summaryStr = record.summary
+    ? " " + JSON.stringify(record.summary, (_k, v) => typeof v === "bigint" ? v.toString() : v)
+    : "";
+  console.error(`[${record.ts}ms] P→C: ${record.name}${summaryStr}`);
 
-  // React to play_status(player_spawn) — this is where a real client
-  // would send SetLocalPlayerAsInitialized to complete the join
+  // React to play_status(player_spawn) — send SetLocalPlayerAsInitialized
+  // and declare full success
   if (name === "play_status" && params?.status === "player_spawn") {
-    console.error(`[${elapsed()}ms] Sending set_local_player_as_initialized`);
+    console.error(`[${elapsed()}ms] Got player_spawn — sending set_local_player_as_initialized`);
     try {
       client.queue("set_local_player_as_initialized", {
         runtime_entity_id: BigInt(0),
@@ -131,20 +134,30 @@ client.on("packet", (des: any) => {
     } catch (err) {
       console.error(`[${elapsed()}ms] Failed to send set_local_player_as_initialized: ${err}`);
     }
+    output({
+      status: "SUCCESS",
+      elapsedMs: elapsed(),
+      totalPackets: received.length,
+      packets: packetNames(),
+      milestone: "player_spawn",
+    });
+    cleanup(0);
+    return;
+  }
+
+  // start_game means the server sent the world data — major milestone
+  if (name === "start_game") {
+    console.error(`[${elapsed()}ms] Got start_game — player is entering the world`);
   }
 });
 
 // --- Join event (bedrock-protocol considers the handshake complete) ---
+// NOTE: The JOIN event fires at play_status(login_success), NOT when the
+// player is fully in the world. We log it but keep waiting for start_game
+// and play_status(player_spawn) which indicate full world entry.
 
 client.on("join", () => {
-  console.error(`[${elapsed()}ms] JOIN event — bedrock-protocol handshake complete`);
-  output({
-    status: "SUCCESS",
-    elapsedMs: elapsed(),
-    totalPackets: received.length,
-    packets: packetNames(),
-  });
-  cleanup(0);
+  console.error(`[${elapsed()}ms] JOIN event — bedrock-protocol handshake complete (continuing to wait for full login)`);
 });
 
 // --- Error / disconnect handlers ---

@@ -263,7 +263,7 @@ jq '[.allDependencies[].unportedExternalDeps[]] | group_by(.javaPath) | map({fil
 | Run               | `RUST_LOG=debug cargo run -p geyserite-standalone -- --config config-rust.yml` |
 | Test              | `cargo test --workspace` (when actually running tests)     |
 | E2E Tests         | See `e2e/CLAUDE.md`                                        |
-| Auto-client       | `bash e2e/auto-client/converge.sh` (automated Bedrock test)|
+| Auto-client       | `bash e2e/auto-client/converge.sh --mock` (automated Bedrock test)|
 | Check port status | `cd tools/port-analyzer && bun run extract`                |
 | View Java source  | `upstream/GeyserMC/Geyser/`                                |
 
@@ -435,10 +435,13 @@ cd e2e/auto-client && npm install
 
 ### The Loop
 
-Run the convergence script — it auto-downloads Paper, starts Geyserite, connects the programmatic client, and prints a structured diagnosis:
+Run the convergence script — it auto-starts a mock/real Java server, starts Geyserite, connects the programmatic client, and prints a structured diagnosis:
 
 ```bash
-# Recommended: auto-downloads and starts Paper (no Docker needed, just Java 21+)
+# Recommended: mock Java server via npm (no Paper, no Docker, no Java server needed)
+bash e2e/auto-client/converge.sh --mock
+
+# Alternative: auto-downloads and starts Paper (needs Java 21+)
 bash e2e/auto-client/converge.sh --paper
 
 # Alternative: use Docker Compose to manage Paper
@@ -447,6 +450,8 @@ bash e2e/auto-client/converge.sh --docker
 # Or if Paper is already running on port 25565
 bash e2e/auto-client/converge.sh
 ```
+
+The `--mock` flag uses PrismarineJS `minecraft-protocol` to create a mock Java Edition server entirely in Node.js. No Paper JAR, no Docker, no Java server needed — just `npm install`. The mock server handles the full Java protocol handshake and sends enough data for the Bedrock client to complete the login sequence.
 
 The `--paper` flag downloads Paper via PaperMC API and runs it natively (requires Java 21+). The Paper server persists across runs in `.paper-server/` — only Geyserite restarts each iteration.
 
@@ -458,7 +463,7 @@ The `--paper` flag downloads Paper via PaperMC API and runs it natively (require
 
 ### Agent Workflow
 
-1. Run `bash e2e/auto-client/converge.sh --paper`
+1. Run `bash e2e/auto-client/converge.sh --mock`
 2. Read the DIAGNOSIS output — it tells you exactly where the connection failed
 3. The diagnosis gives you:
    - `lastPacket`: The last P→C packet the client received before failure
@@ -508,6 +513,8 @@ Key properties:
 |---|---|
 | `e2e/auto-client/connect.ts` | Programmatic Bedrock client |
 | `e2e/auto-client/converge.sh` | Convergence loop script |
+| `e2e/auto-client/mock-java-server.ts` | Mock Java server (npm-only, replaces Paper) |
+| `e2e/auto-client/paper-server.ts` | Paper server manager (download + run) |
 | `e2e/auto-client/packets.log` | Packet log from last run (gitignored) |
 | `e2e/auto-client/result.json` | Structured result from last run (gitignored) |
 | `e2e/auto-client/geyserite-stderr.log` | Geyserite logs from last run (gitignored) |
