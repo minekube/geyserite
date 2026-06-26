@@ -3,6 +3,9 @@
 //! Ported from: org/geysermc/geyser/util/ChunkUtils.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/ChunkUtils.java
 
+use std::collections::HashMap;
+use std::sync::Mutex;
+
 use bytes::BytesMut;
 use once_cell::sync::Lazy;
 
@@ -21,6 +24,11 @@ pub static EMPTY_BIOME_DATA: Lazy<Vec<u8>> = Lazy::new(|| {
     storage.write_to_network(&mut buf);
     buf.to_vec()
 });
+
+/// Cache for empty chunk payloads keyed by sub-chunk count.
+/// Avoids re-building the same payload on every sendEmptyChunk call.
+static EMPTY_CHUNK_PAYLOAD_CACHE: Lazy<Mutex<HashMap<i32, Vec<u8>>>> =
+    Lazy::new(|| Mutex::new(HashMap::with_capacity(3)));
 
 /// Empty chunk section size in bytes
 pub static EMPTY_CHUNK_SECTION_SIZE: Lazy<usize> = Lazy::new(|| {
@@ -100,7 +108,7 @@ pub fn update_chunk_position(session: &GeyserSession, x: i32, y: i32, z: i32) {
 
     // Only send update if chunk position changed
     if last_pos.map_or(true, |pos| pos != new_chunk_pos) {
-        use bedrock_protocol_rs::packet::{NetworkChunkPublisherUpdatePacket, BlockPos};
+        use bedrock_protocol_rs::packet::{BlockPos, NetworkChunkPublisherUpdatePacket};
 
         // Calculate radius in blocks (render distance in chunks * 16 blocks per chunk)
         // Mitigates chunks not loading on 1.17.1 Paper and 1.19.3 Fabric. As of Bedrock 1.19.60.
@@ -116,7 +124,12 @@ pub fn update_chunk_position(session: &GeyserSession, x: i32, y: i32, z: i32) {
         session.send_packet(&packet);
         session.set_last_chunk_position(Some(new_chunk_pos));
 
-        tracing::trace!("Updated chunk position to ({}, {}), radius={}", new_chunk_x, new_chunk_z, radius);
+        tracing::trace!(
+            "Updated chunk position to ({}, {}), radius={}",
+            new_chunk_x,
+            new_chunk_z,
+            radius
+        );
     }
 }
 
@@ -139,23 +152,32 @@ pub fn send_empty_chunk(session: &GeyserSession, chunk_x: i32, chunk_z: i32, for
     };
     let bedrock_sub_chunk_count = dimension_height >> 4;
 
-    // Build empty chunk data:
-    // - First: biome data for first sub-chunk
-    // - Rest: special empty sub-chunk markers (127 << 1 | 1 = 255)
-    // - Border blocks: 0 (edu edition only)
-    let mut data = Vec::with_capacity(EMPTY_BIOME_DATA.len() + bedrock_sub_chunk_count);
+    // Use cached payload to avoid re-building on every call
+    let data = {
+        let mut cache = EMPTY_CHUNK_PAYLOAD_CACHE.lock().unwrap();
+        cache
+            .entry(bedrock_sub_chunk_count)
+            .or_insert_with(|| {
+                let biome_data = &*EMPTY_BIOME_DATA;
+                let total_len = biome_data.len() + bedrock_sub_chunk_count as usize;
+                let mut payload = Vec::with_capacity(total_len);
 
-    // Write biome data for first sub-chunk
-    data.extend_from_slice(&EMPTY_BIOME_DATA);
+                // Write biome data for first sub-chunk
+                payload.extend_from_slice(biome_data);
 
-    // Write empty sub-chunk markers for remaining sub-chunks
-    // The marker 255 (0xFF) = (127 << 1) | 1 indicates an empty sub-chunk
-    for _ in 1..bedrock_sub_chunk_count {
-        data.push(0xFF); // (127 << 1) | 1
-    }
+                // Write empty sub-chunk markers for remaining sub-chunks
+                // The marker 255 (0xFF) = (127 << 1) | 1 carries previous biome forward
+                for _ in 1..bedrock_sub_chunk_count {
+                    payload.push(0xFF);
+                }
 
-    // Write border blocks count (0 for non-edu edition)
-    data.push(0);
+                // Write border blocks count (0 for non-edu edition)
+                payload.push(0);
+
+                payload
+            })
+            .clone()
+    };
 
     let packet = LevelChunkPacket::new(
         chunk_x,
@@ -182,7 +204,13 @@ pub fn send_empty_chunk(session: &GeyserSession, chunk_x: i32, chunk_z: i32, for
 /// This is used when switching dimensions or entering configuration state.
 ///
 /// Based on Java's ChunkUtils.sendEmptyChunks()
-pub fn send_empty_chunks(session: &GeyserSession, position_x: i32, position_z: i32, radius: i32, force_update: bool) {
+pub fn send_empty_chunks(
+    session: &GeyserSession,
+    position_x: i32,
+    position_z: i32,
+    radius: i32,
+    force_update: bool,
+) {
     let chunk_x = position_x >> 4;
     let chunk_z = position_z >> 4;
 

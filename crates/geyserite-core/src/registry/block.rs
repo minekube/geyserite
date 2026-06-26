@@ -12,12 +12,12 @@ use once_cell::sync::Lazy;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use super::{MappedRegistry, VersionedRegistry};
 use super::types::{BedrockBlock, BlockMapping, BlockMappings};
+use super::{MappedRegistry, VersionedRegistry};
 use crate::translator::collision::block_collision::BlockCollision;
 
 /// Default protocol version for block mappings
-pub const DEFAULT_BEDROCK_PROTOCOL: i32 = 898;
+pub const DEFAULT_BEDROCK_PROTOCOL: i32 = 924;
 
 /// Block registries holder
 ///
@@ -101,9 +101,8 @@ impl BlockRegistries {
 
     /// Get the Bedrock block for a Java block state ID
     pub fn get_bedrock_block(java_id: i32, protocol_version: i32) -> Option<BedrockBlock> {
-        Self::get_mappings(protocol_version).map(|mappings| {
-            mappings.get_bedrock_block(java_id).clone()
-        })
+        Self::get_mappings(protocol_version)
+            .map(|mappings| mappings.get_bedrock_block(java_id).clone())
     }
 
     /// Block collision data indexed by Java block state ID

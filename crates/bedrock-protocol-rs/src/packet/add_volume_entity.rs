@@ -8,11 +8,11 @@
 //! Creates a volume entity (a region-based entity used for triggers, etc.).
 //! Added in v440.
 
-use bytes::{Bytes, BytesMut};
 use crate::packet::VersionedPacket;
-use crate::types::Vector3i;
 use crate::types::nbt::{read_network_nbt_compound_raw, write_network_nbt_compound_raw};
+use crate::types::Vector3i;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use bytes::{Bytes, BytesMut};
 
 /// Packet ID: 166
 ///
@@ -30,7 +30,7 @@ pub struct AddVolumeEntityPacket {
     /// Entity ID (unsigned VarInt)
     pub id: u32,
     /// NBT data as raw bytes for efficient roundtrip serialization.
-    /// Stores the complete NBT compound tag in Bedrock Little-Endian format.
+    /// Stores the complete NBT compound tag in Bedrock network format.
     pub data: Vec<u8>,
     /// Engine version string
     /// @since v465
@@ -286,15 +286,15 @@ mod tests {
 
     #[test]
     fn test_nbt_roundtrip() {
-        // Test with actual NBT data
+        // Test with actual NBT data in network format (VarInt string lengths)
         let nbt_data = vec![
-            10,       // Compound tag
-            0, 0,     // Empty root name
-            1,        // Byte tag
-            4, 0,     // Name length = 4
+            10, // Compound tag
+            0,  // Empty root name (VarInt length = 0)
+            1,  // Byte tag
+            4,  // Name length = 4 (VarInt)
             b't', b'e', b's', b't', // Name = "test"
-            42,       // Value = 42
-            0,        // End tag
+            42,   // Value = 42
+            0,    // End tag
         ];
 
         let mut packet = AddVolumeEntityPacket::new(1);

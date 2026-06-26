@@ -39,7 +39,10 @@ pub fn build_and_send_form(session: &GeyserSession) {
 
         // Client can only see its coordinates if reducedDebugInfo is disabled and coordinates are enabled in geyser config.
         if show_coordinates {
-            let prefers = session.preferences_cache().read().prefers_show_coordinates();
+            let prefers = session
+                .preferences_cache()
+                .read()
+                .prefers_show_coordinates();
             elements.push(CustomFormElement::toggle(
                 translate_entry("%createWorldScreen.showCoordinates", &language),
                 prefers,
@@ -85,8 +88,7 @@ pub fn build_and_send_form(session: &GeyserSession) {
 
         // Add gamerule controls
         for gamerule in GameRule::VALUES {
-            let label = format!("gamerule.{}", gamerule.java_id());
-            let translated = MinecraftLocale::get_locale_string(&label, &language);
+            let translated = MinecraftLocale::get_locale_string(gamerule.translation(), &language);
 
             match gamerule.rule_type() {
                 GameRuleType::Boolean => {
@@ -95,11 +97,7 @@ pub fn build_and_send_form(session: &GeyserSession) {
                 }
                 GameRuleType::Integer => {
                     let value = session.world_cache().get_game_rule_int(*gamerule);
-                    elements.push(CustomFormElement::input(
-                        translated,
-                        "",
-                        value.to_string(),
-                    ));
+                    elements.push(CustomFormElement::input(translated, "", value.to_string()));
                 }
             }
         }

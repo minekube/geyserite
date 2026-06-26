@@ -90,7 +90,10 @@ const NETHERITE_UPGRADES: &[(&str, &str)] = &[
     ("minecraft:diamond_axe", "minecraft:netherite_axe"),
     ("minecraft:diamond_hoe", "minecraft:netherite_hoe"),
     ("minecraft:diamond_helmet", "minecraft:netherite_helmet"),
-    ("minecraft:diamond_chestplate", "minecraft:netherite_chestplate"),
+    (
+        "minecraft:diamond_chestplate",
+        "minecraft:netherite_chestplate",
+    ),
     ("minecraft:diamond_leggings", "minecraft:netherite_leggings"),
     ("minecraft:diamond_boots", "minecraft:netherite_boots"),
 ];
@@ -100,13 +103,20 @@ pub struct JavaUpdateRecipesTranslator;
 
 impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundUpdateRecipesPacket) {
-        use bedrock_protocol_rs::packet::{CraftingDataPacket, CraftingDataType, ItemData, RecipeData};
+        use bedrock_protocol_rs::packet::{
+            CraftingDataPacket, CraftingDataType, ItemData, RecipeData,
+        };
 
         tracing::debug!(
             "Received {} stonecutter recipes, {} item sets",
             packet.stonecutter_recipes.len(),
             packet.item_sets.len()
         );
+
+        // TODO: CraftingData uses v291 item format but v685+ clients expect ItemDescriptorWithCount.
+        // Temporarily skip sending recipes to avoid crashing the client.
+        tracing::warn!("Skipping CraftingData (update_recipes) - item descriptor format not yet ported for v685+");
+        return;
 
         let mut net_id = session.last_recipe_net_id() as u32;
         let mut crafting_packet = CraftingDataPacket::new();
@@ -122,7 +132,11 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
         if old_smithing_table {
             tracing::debug!("Using old smithing table workaround");
             // Add smithing transform recipes for diamond -> netherite upgrades
-            add_smithing_transform_recipes(session, &mut crafting_packet.crafting_data, &mut net_id);
+            add_smithing_transform_recipes(
+                session,
+                &mut crafting_packet.crafting_data,
+                &mut net_id,
+            );
         } else {
             // Send TrimDataPacket with trim patterns and materials
             send_trim_data_packet(session);
@@ -146,7 +160,10 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
             match &recipe.input {
                 RecipeInput::HolderSet { values } => {
                     for &item_id in values {
-                        stonecutter_by_input.entry(item_id).or_default().push(recipe);
+                        stonecutter_by_input
+                            .entry(item_id)
+                            .or_default()
+                            .push(recipe);
                     }
                 }
                 RecipeInput::Tag { .. } => {
@@ -161,15 +178,14 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
         for (input_id, recipes) in &stonecutter_by_input {
             for (button_id, recipe) in recipes.iter().enumerate() {
                 let (output_item, output_data) = match &recipe.recipe {
-                    RecipeSlotDisplay::Item { item_id } => {
-                        (ItemData::new(*item_id, 1, 0), Some(ItemStackData::new(*item_id, 1)))
-                    }
-                    RecipeSlotDisplay::ItemStack { item_id, count, .. } => {
-                        (
-                            ItemData::new(*item_id, (*count).min(255) as u8, 0),
-                            Some(ItemStackData::new(*item_id, *count)),
-                        )
-                    }
+                    RecipeSlotDisplay::Item { item_id } => (
+                        ItemData::new(*item_id, 1, 0),
+                        Some(ItemStackData::new(*item_id, 1)),
+                    ),
+                    RecipeSlotDisplay::ItemStack { item_id, count, .. } => (
+                        ItemData::new(*item_id, (*count).min(255) as u8, 0),
+                        Some(ItemStackData::new(*item_id, *count)),
+                    ),
                     _ => continue,
                 };
 
@@ -245,18 +261,23 @@ fn add_smithing_transform_recipes(
         *net_id += 1;
         recipes.push(recipe);
 
-        tracing::trace!("Added smithing transform recipe: {} -> {}", diamond, netherite);
+        tracing::trace!(
+            "Added smithing transform recipe: {} -> {}",
+            diamond,
+            netherite
+        );
     }
 }
 
 /// Send TrimDataPacket with armor trim patterns and materials
 fn send_trim_data_packet(session: &GeyserSession) {
-    use bedrock_protocol_rs::packet::{TrimDataPacket, TrimPattern, TrimMaterial};
+    use bedrock_protocol_rs::packet::{TrimDataPacket, TrimMaterial, TrimPattern};
 
     // Get trim patterns from registry cache
     let registry = session.registry_cache().read();
 
-    let patterns: Vec<TrimPattern> = registry.trim_patterns()
+    let patterns: Vec<TrimPattern> = registry
+        .trim_patterns()
         .values()
         .map(|p| TrimPattern::new(p.template_item.clone(), p.asset_id.clone()))
         .collect();
@@ -278,9 +299,16 @@ fn send_trim_data_packet(session: &GeyserSession) {
         }
     }
 
-    let materials: Vec<TrimMaterial> = registry.trim_materials()
+    let materials: Vec<TrimMaterial> = registry
+        .trim_materials()
         .values()
-        .map(|m| TrimMaterial::new(m.asset_name.clone(), get_material_color(&m.id), m.ingredient.clone()))
+        .map(|m| {
+            TrimMaterial::new(
+                m.asset_name.clone(),
+                get_material_color(&m.id),
+                m.ingredient.clone(),
+            )
+        })
         .collect();
 
     drop(registry); // Release lock before sending packet
@@ -294,7 +322,11 @@ fn send_trim_data_packet(session: &GeyserSession) {
     };
 
     session.send_packet(&trim_packet);
-    tracing::debug!("Sent TrimDataPacket with {} patterns and {} materials", pattern_count, material_count);
+    tracing::debug!(
+        "Sent TrimDataPacket with {} patterns and {} materials",
+        pattern_count,
+        material_count
+    );
 }
 
 impl JavaUpdateRecipesTranslator {

@@ -7,12 +7,14 @@
 //! to fix anticheat issues with Passable checks.
 
 pub mod block_collision;
-pub mod scaffolding_collision;
+pub mod fixes;
 pub mod solid_collision;
 
 pub use block_collision::{
-    BlockCollision, CollisionRemapperConfig, OtherCollision,
-    COLLISION_TOLERANCE, MAX_STEP_UP, PLAYER_COLLISION_SIZE,
+    BlockCollision, CollisionRemapperConfig, OtherCollision, COLLISION_TOLERANCE,
+    PLAYER_COLLISION_SIZE,
 };
-pub use scaffolding_collision::ScaffoldingCollision;
 pub use solid_collision::SolidCollision;
+
+// Re-export ScaffoldingCollision from fixes for convenience
+pub use fixes::ScaffoldingCollision;

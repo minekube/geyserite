@@ -5,9 +5,13 @@
 //!
 //! Stores and manages the world border state for a session.
 //! Updates boundary calculations when border properties change.
+//!
+//! Refactored in cb3e60fa3 to use lerp progress/duration instead of old/new diameter + speed.
+//! Fixed in 264c4f1a4 to call update() when setting static size.
+//! Fixed in c1fb7f789 to properly reset moving world border variables.
 
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use parking_lot::RwLock;
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
 /// Default world border size (practically infinite)
 const DEFAULT_WORLD_BORDER_SIZE: f64 = 5.9999968e7;
@@ -15,6 +19,11 @@ const DEFAULT_WORLD_BORDER_SIZE: f64 = 5.9999968e7;
 /// World border cache
 ///
 /// Stores the current world border state and computes boundaries.
+///
+/// Uses lerp progress tracking for smooth resize animation.
+/// `size` is the current diameter, `from`/`to` are the start/end diameters
+/// during a resize, and `lerp_progress`/`lerp_duration` track animation progress
+/// in ticks.
 ///
 /// Note: worldCoordinateScale was removed in upstream f90c6642e
 /// 25w36a (1.21.9 / 1.21.111) changed world borders to be dimension based
@@ -24,12 +33,16 @@ pub struct WorldBorder {
     center_x: RwLock<f64>,
     /// Center Z coordinate
     center_z: RwLock<f64>,
-    /// Old diameter (before resize)
-    old_diameter: RwLock<f64>,
-    /// New/target diameter
-    new_diameter: RwLock<f64>,
-    /// Time in milliseconds to lerp from old to new diameter
-    speed: RwLock<i64>,
+    /// Progress through the current movement (in ticks)
+    lerp_progress: RwLock<i64>,
+    /// Duration of the current movement (in ticks)
+    lerp_duration: RwLock<i64>,
+    /// Current diameter in blocks
+    size: RwLock<f64>,
+    /// Target diameter
+    to: RwLock<f64>,
+    /// Starting diameter of the current resize
+    from: RwLock<f64>,
     /// Warning delay in seconds before shrinking border hits player
     warning_delay: AtomicI32,
     /// Warning distance in blocks from border edge
@@ -38,10 +51,6 @@ pub struct WorldBorder {
     absolute_max_size: AtomicI32,
     /// Whether the border is currently resizing
     resizing: AtomicBool,
-    /// Current diameter during resize animation
-    current_diameter: RwLock<f64>,
-    /// Time elapsed in resize animation
-    last_updated_time: RwLock<i64>,
 
     // Computed boundaries
     min_x: RwLock<f64>,
@@ -60,15 +69,15 @@ impl WorldBorder {
         let border = Self {
             center_x: RwLock::new(0.0),
             center_z: RwLock::new(0.0),
-            old_diameter: RwLock::new(DEFAULT_WORLD_BORDER_SIZE),
-            new_diameter: RwLock::new(DEFAULT_WORLD_BORDER_SIZE),
-            speed: RwLock::new(0),
+            lerp_progress: RwLock::new(0),
+            lerp_duration: RwLock::new(0),
+            size: RwLock::new(DEFAULT_WORLD_BORDER_SIZE),
+            to: RwLock::new(DEFAULT_WORLD_BORDER_SIZE),
+            from: RwLock::new(DEFAULT_WORLD_BORDER_SIZE),
             warning_delay: AtomicI32::new(15),
             warning_blocks: AtomicI32::new(5),
             absolute_max_size: AtomicI32::new(29999984),
             resizing: AtomicBool::new(false),
-            current_diameter: RwLock::new(DEFAULT_WORLD_BORDER_SIZE),
-            last_updated_time: RwLock::new(0),
             min_x: RwLock::new(0.0),
             min_z: RwLock::new(0.0),
             max_x: RwLock::new(0.0),
@@ -92,38 +101,6 @@ impl WorldBorder {
     /// Get the center coordinates
     pub fn center(&self) -> (f64, f64) {
         (*self.center_x.read(), *self.center_z.read())
-    }
-
-    /// Set the old diameter (before resize)
-    pub fn set_old_diameter(&self, diameter: f64) {
-        *self.old_diameter.write() = diameter;
-        self.update_boundaries();
-    }
-
-    /// Get the old diameter
-    pub fn old_diameter(&self) -> f64 {
-        *self.old_diameter.read()
-    }
-
-    /// Set the new/target diameter
-    pub fn set_new_diameter(&self, diameter: f64) {
-        *self.new_diameter.write() = diameter;
-        self.update_boundaries();
-    }
-
-    /// Get the new diameter
-    pub fn new_diameter(&self) -> f64 {
-        *self.new_diameter.read()
-    }
-
-    /// Set the lerp speed (time in milliseconds)
-    pub fn set_speed(&self, speed: i64) {
-        *self.speed.write() = speed;
-    }
-
-    /// Get the lerp speed
-    pub fn speed(&self) -> i64 {
-        *self.speed.read()
     }
 
     /// Set the warning delay in seconds
@@ -158,14 +135,6 @@ impl WorldBorder {
         self.absolute_max_size.load(Ordering::Acquire)
     }
 
-    /// Set whether the border is resizing
-    pub fn set_resizing(&self, resizing: bool) {
-        self.resizing.store(resizing, Ordering::Release);
-        if !resizing {
-            *self.last_updated_time.write() = 0;
-        }
-    }
-
     /// Check if the border is resizing
     pub fn is_resizing(&self) -> bool {
         self.resizing.load(Ordering::Acquire)
@@ -176,11 +145,12 @@ impl WorldBorder {
     /// Note: coordinate scaling was removed in upstream f90c6642e
     /// 25w36a (1.21.9 / 1.21.111) changed world borders to be dimension based
     pub fn update_boundaries(&self) {
-        let radius = if self.is_resizing() {
-            *self.current_diameter.read() / 2.0
-        } else {
-            *self.new_diameter.read() / 2.0
-        };
+        let radius = *self.size.read() / 2.0;
+
+        if self.is_resizing() {
+            // Color tracking would go here if needed (shrinking=red, growing=green)
+            // Currently we don't send border color to Bedrock
+        }
 
         let absolute_max = self.absolute_max_size.load(Ordering::Acquire) as f64;
         let absolute_min = -absolute_max;
@@ -233,27 +203,79 @@ impl WorldBorder {
         )
     }
 
-    /// Update the resize animation (call every tick when resizing)
+    /// Tick the world border animation
     ///
-    /// Updates the current diameter based on time elapsed.
-    pub fn tick_resize(&self) {
-        let speed = *self.speed.read();
-        let mut last_time = self.last_updated_time.write();
-
-        if *last_time >= speed {
-            // Resize complete
-            self.resizing.store(false, Ordering::Release);
-            *last_time = 0;
-        } else if self.is_resizing() {
-            // Interpolate current diameter
-            let old = *self.old_diameter.read();
-            let new = *self.new_diameter.read();
-            let progress = *last_time as f64 / speed as f64;
-            *self.current_diameter.write() = old + progress * (new - old);
-            *last_time += 50; // Assume 50ms per tick
+    /// Ported from: WorldBorder.tick() (cb3e60fa3, c1fb7f789)
+    /// Increments lerp progress each tick and recalculates size.
+    pub fn tick(&self) {
+        if !self.is_resizing() {
+            return;
         }
-        drop(last_time);
+
+        let mut progress = self.lerp_progress.write();
+        *progress += 1;
+        *self.size.write() = self.calculate_size_inner(*progress);
+
+        let duration = *self.lerp_duration.read();
+        if *progress >= duration {
+            drop(progress);
+            self.stop_resize(*self.to.read());
+        } else {
+            self.resizing.store(true, Ordering::Release);
+        }
         self.update_boundaries();
+    }
+
+    /// Create a static (non-moving) world border
+    ///
+    /// Stops any active resize and sets the border to the given size.
+    /// Ported from: WorldBorder.createStatic() (c1fb7f789)
+    pub fn create_static(&self, size: f64) {
+        self.stop_resize(size);
+        *self.size.write() = size;
+        self.update_boundaries();
+    }
+
+    /// Create a moving (lerping) world border
+    ///
+    /// Starts a resize animation from `from` to `to` over `lerp_duration` ticks.
+    /// Ported from: WorldBorder.createMoving() (c1fb7f789)
+    pub fn create_moving(&self, from: f64, to: f64, lerp_duration: i64) {
+        *self.size.write() = from;
+        *self.from.write() = from;
+        *self.to.write() = to;
+        *self.lerp_duration.write() = lerp_duration;
+        *self.lerp_progress.write() = 0;
+        self.resizing.store(true, Ordering::Release);
+        self.update_boundaries();
+    }
+
+    /// Stop the current resize and reset all lerp variables
+    ///
+    /// Ported from: WorldBorder.stopResize() (c1fb7f789)
+    fn stop_resize(&self, new_size: f64) {
+        self.resizing.store(false, Ordering::Release);
+        *self.lerp_progress.write() = 0;
+        *self.lerp_duration.write() = 0;
+        *self.from.write() = new_size;
+        *self.to.write() = new_size;
+    }
+
+    /// Calculate the current size based on lerp progress
+    ///
+    /// Ported from: WorldBorder.calculateSize() (cb3e60fa3)
+    fn calculate_size_inner(&self, progress: i64) -> f64 {
+        let duration = *self.lerp_duration.read();
+        if duration == 0 {
+            return *self.to.read();
+        }
+        let d0 = (duration - progress) as f64 / duration as f64;
+        let to = *self.to.read();
+        if d0 < 1.0 {
+            to + d0 * (*self.from.read() - to)
+        } else {
+            to
+        }
     }
 
     /// Alias for update_boundaries (matches Java API)

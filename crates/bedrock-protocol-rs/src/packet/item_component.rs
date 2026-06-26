@@ -209,9 +209,8 @@ mod tests {
 
     #[test]
     fn test_roundtrip_v419_with_item() {
-        let packet = ItemComponentPacket::with_items(vec![
-            ItemDefinition::new("minecraft:custom_item"),
-        ]);
+        let packet =
+            ItemComponentPacket::with_items(vec![ItemDefinition::new("minecraft:custom_item")]);
 
         let mut buf = BytesMut::new();
         packet.serialize(&mut buf, 419).unwrap();
@@ -225,15 +224,13 @@ mod tests {
 
     #[test]
     fn test_roundtrip_v776() {
-        let packet = ItemComponentPacket::with_items(vec![
-            ItemDefinition {
-                identifier: "minecraft:super_sword".to_string(),
-                runtime_id: 500,
-                version: ItemVersion::DataDriven,
-                component_based: true,
-                component_data: Vec::new(),
-            },
-        ]);
+        let packet = ItemComponentPacket::with_items(vec![ItemDefinition {
+            identifier: "minecraft:super_sword".to_string(),
+            runtime_id: 500,
+            version: ItemVersion::DataDriven,
+            component_based: true,
+            component_data: Vec::new(),
+        }]);
 
         let mut buf = BytesMut::new();
         packet.serialize(&mut buf, 776).unwrap();
@@ -272,18 +269,19 @@ mod tests {
     fn test_nbt_roundtrip() {
         // Item with actual NBT component data in network format (VarInt string lengths)
         let nbt_data = vec![
-            10,       // Compound tag
-            0,        // Empty root name (VarInt length = 0)
-            3,        // Int tag
-            6,        // Name length = 6 (VarInt)
+            10, // Compound tag
+            0,  // Empty root name (VarInt length = 0)
+            3,  // Int tag
+            6,  // Name length = 6 (VarInt)
             b'd', b'a', b'm', b'a', b'g', b'e', // Name = "damage"
-            10, 0, 0, 0, // Value = 10 (LE i32)
-            0,        // End tag
+            10,   // Value = 10 (VarInt)
+            0,    // End tag
         ];
 
-        let packet = ItemComponentPacket::with_items(vec![
-            ItemDefinition::with_data("minecraft:test_sword", nbt_data.clone()),
-        ]);
+        let packet = ItemComponentPacket::with_items(vec![ItemDefinition::with_data(
+            "minecraft:test_sword",
+            nbt_data.clone(),
+        )]);
 
         let mut buf = BytesMut::new();
         packet.serialize(&mut buf, 419).unwrap();

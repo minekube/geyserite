@@ -19,8 +19,8 @@
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
 use crate::packet::game_rules_changed::{GameRuleData, GameRuleValue};
+use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite, Vector2f, Vector3f, Vector3i};
 
 /// Game type enumeration
@@ -200,7 +200,9 @@ pub struct NetworkPermissions {
 
 impl NetworkPermissions {
     /// Default network permissions with server_auth_sounds disabled.
-    pub const DEFAULT: Self = Self { server_auth_sounds: false };
+    pub const DEFAULT: Self = Self {
+        server_auth_sounds: false,
+    };
 
     pub fn serialize(&self, buf: &mut BytesMut) {
         buf.write_bool(self.server_auth_sounds);
@@ -322,9 +324,9 @@ pub struct StartGamePacket {
     pub edu_shared_uri_resource: EduSharedUriResource, // v465+
     pub force_experimental_gameplay: Option<bool>,
     pub chat_restriction_level: ChatRestrictionLevel, // v545+
-    pub disabling_player_interactions: bool, // v545+
-    pub disabling_personas: bool, // v545+
-    pub disabling_custom_skins: bool, // v545+
+    pub disabling_player_interactions: bool,          // v545+
+    pub disabling_personas: bool,                     // v545+
+    pub disabling_custom_skins: bool,                 // v545+
 
     // Level info
     pub level_id: String,
@@ -347,16 +349,16 @@ pub struct StartGamePacket {
     pub item_definitions_count: u32,
     pub multiplayer_correlation_id: String,
     pub inventories_server_authoritative: bool, // v407+
-    pub server_engine: String, // v440+
+    pub server_engine: String,                  // v440+
     /// Player property NBT data (raw bytes, v527+)
     pub player_property_data: Vec<u8>,
-    pub block_registry_checksum: i64, // v475+
-    pub world_template_id: [u8; 16], // v527+ (UUID as bytes)
+    pub block_registry_checksum: i64,         // v475+
+    pub world_template_id: [u8; 16],          // v527+ (UUID as bytes)
     pub client_side_generation_enabled: bool, // v545+
-    pub emote_chat_muted: bool, // v567+
-    pub block_network_ids_hashed: bool, // v582+
-    pub created_in_editor: bool, // v582+
-    pub exported_from_editor: bool, // v582+
+    pub emote_chat_muted: bool,               // v567+
+    pub block_network_ids_hashed: bool,       // v582+
+    pub created_in_editor: bool,              // v582+
+    pub exported_from_editor: bool,           // v582+
 
     // Game rules
     pub game_rules: Vec<GameRuleData>,
@@ -374,6 +376,21 @@ pub struct StartGamePacket {
 
     // v827+ additions (NOTE: removed in v898, see serialization)
     pub tick_death_systems_enabled: bool,
+
+    // v924+ additions
+    pub has_server_join_information: bool,
+    pub server_telemetry_data: ServerTelemetryData,
+}
+
+/// Server telemetry data sent in StartGame (v924+)
+///
+/// Ported from: org/cloudburstmc/protocol/bedrock/data/ServerTelemetryData.java
+#[derive(Debug, Clone, Default)]
+pub struct ServerTelemetryData {
+    pub server_id: String,
+    pub scenario_id: String,
+    pub world_id: String,
+    pub owner_id: String,
 }
 
 impl StartGamePacket {
@@ -546,15 +563,16 @@ impl VersionedPacket for StartGamePacket {
             buf.write_bool(self.disabling_player_interactions);
         }
 
-        // v685+ additions at end of level settings
-        if version >= 685 {
+        // v685-v923: telemetry strings in level settings
+        // v924+: moved to ServerTelemetryData at end of packet
+        if version >= 685 && version < 924 {
             buf.write_string(&self.server_id);
             buf.write_string(&self.world_id);
             buf.write_string(&self.scenario_id);
         }
 
-        // v818+ additions at end of level settings
-        if version >= 818 {
+        // v818-v923: owner_id in level settings
+        if version >= 818 && version < 924 {
             buf.write_string(&self.owner_id);
         }
 
@@ -588,8 +606,8 @@ impl VersionedPacket for StartGamePacket {
                 if prop.nbt.is_empty() {
                     // Empty compound tag in network NBT format
                     buf.put_u8(10); // TAG_Compound
-                    buf.put_u8(0);  // Empty name (VarInt 0)
-                    buf.put_u8(0);  // End tag
+                    buf.put_u8(0); // Empty name (VarInt 0)
+                    buf.put_u8(0); // End tag
                 } else {
                     buf.extend_from_slice(&prop.nbt);
                 }
@@ -597,8 +615,8 @@ impl VersionedPacket for StartGamePacket {
         } else {
             // v388: Write full block palette as network NBT
             if self.block_palette_nbt.is_empty() {
-                buf.put_u8(9);  // TAG_List
-                buf.put_u8(0);  // Empty name (VarInt 0)
+                buf.put_u8(9); // TAG_List
+                buf.put_u8(0); // Empty name (VarInt 0)
                 buf.put_u8(10); // TAG_Compound elements
                 buf.put_i32_le(0); // 0 elements
             } else {
@@ -650,6 +668,18 @@ impl VersionedPacket for StartGamePacket {
                 buf.write_bool(self.tick_death_systems_enabled);
             }
             self.network_permissions.serialize(buf);
+        }
+
+        // v924+ additions: server join information and telemetry data
+        if version >= 924 {
+            buf.write_bool(self.has_server_join_information);
+            if self.has_server_join_information {
+                buf.write_bool(false); // unknown field
+            }
+            buf.write_string(&self.server_telemetry_data.server_id);
+            buf.write_string(&self.server_telemetry_data.scenario_id);
+            buf.write_string(&self.server_telemetry_data.world_id);
+            buf.write_string(&self.server_telemetry_data.owner_id);
         }
 
         Ok(())
@@ -732,9 +762,17 @@ impl VersionedPacket for StartGamePacket {
                 1 => GameRuleValue::Bool(buf.read_bool()?),
                 2 => GameRuleValue::Int(buf.read_unsigned_var_int()?),
                 3 => GameRuleValue::Float(buf.read_float_le()?),
-                _ => return Err(ProtocolError::DeserializeError(format!("Invalid game rule type: {type_id}"))),
+                _ => {
+                    return Err(ProtocolError::DeserializeError(format!(
+                        "Invalid game rule type: {type_id}"
+                    )))
+                }
             };
-            packet.game_rules.push(GameRuleData { name, editable, value });
+            packet.game_rules.push(GameRuleData {
+                name,
+                editable,
+                value,
+            });
         }
 
         // Experiments
@@ -789,15 +827,16 @@ impl VersionedPacket for StartGamePacket {
             packet.disabling_player_interactions = buf.read_bool()?;
         }
 
-        // v685+ additions at end of level settings
-        if version >= 685 {
+        // v685-v923: telemetry strings in level settings
+        // v924+: moved to ServerTelemetryData at end of packet
+        if version >= 685 && version < 924 {
             packet.server_id = buf.read_string()?;
             packet.world_id = buf.read_string()?;
             packet.scenario_id = buf.read_string()?;
         }
 
-        // v818+ additions at end of level settings
-        if version >= 818 {
+        // v818-v923: owner_id in level settings
+        if version >= 818 && version < 924 {
             packet.owner_id = buf.read_string()?;
         }
 
@@ -808,7 +847,8 @@ impl VersionedPacket for StartGamePacket {
         packet.trial = buf.read_bool()?;
 
         // Movement settings
-        packet.authoritative_movement_mode = AuthoritativeMovementMode::from_id(buf.read_var_int()?);
+        packet.authoritative_movement_mode =
+            AuthoritativeMovementMode::from_id(buf.read_var_int()?);
         packet.rewind_history_size = buf.read_var_int()?;
         packet.server_authoritative_block_breaking = buf.read_bool()?;
 
@@ -885,6 +925,20 @@ impl VersionedPacket for StartGamePacket {
             packet.network_permissions = NetworkPermissions::deserialize(buf)?;
         }
 
+        // v924+ additions: server join information and telemetry data
+        if version >= 924 && buf.remaining() > 0 {
+            packet.has_server_join_information = buf.read_bool()?;
+            if packet.has_server_join_information {
+                let _ = buf.read_bool()?; // unknown field
+            }
+            packet.server_telemetry_data = ServerTelemetryData {
+                server_id: buf.read_string()?,
+                scenario_id: buf.read_string()?,
+                world_id: buf.read_string()?,
+                owner_id: buf.read_string()?,
+            };
+        }
+
         Ok(packet)
     }
 }
@@ -908,12 +962,7 @@ mod tests {
 
     #[test]
     fn test_basic_packet_creation() {
-        let packet = StartGamePacket::new(
-            1,
-            1,
-            Vector3f::new(0.0, 64.0, 0.0),
-            "Test World",
-        );
+        let packet = StartGamePacket::new(1, 1, Vector3f::new(0.0, 64.0, 0.0), "Test World");
 
         assert_eq!(packet.unique_entity_id, 1);
         assert_eq!(packet.runtime_entity_id, 1);

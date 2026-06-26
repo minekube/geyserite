@@ -4,6 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/border/JavaSetBorderLerpSizeTranslator.java
 //!
 //! Animates the world border size change over time.
+//! Updated in 264c4f1a4 and c1fb7f789 to use createMoving/createStatic.
 
 use geyserite_protocol_java::packets::ClientboundSetBorderLerpSizePacket;
 
@@ -16,11 +17,10 @@ impl PacketTranslator<ClientboundSetBorderLerpSizePacket> for JavaSetBorderLerpS
     fn translate(&self, session: &GeyserSession, packet: ClientboundSetBorderLerpSizePacket) {
         let world_border = session.world_border();
 
-        world_border.set_old_diameter(packet.old_size);
-        world_border.set_new_diameter(packet.new_size);
-        world_border.set_speed(packet.lerp_time);
-        world_border.set_resizing(true);
-
-        world_border.update();
+        if packet.lerp_time > 0 && packet.old_size != packet.new_size {
+            world_border.create_moving(packet.old_size, packet.new_size, packet.lerp_time);
+        } else {
+            world_border.create_static(packet.new_size);
+        }
     }
 }

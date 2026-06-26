@@ -568,9 +568,50 @@ pub mod sound_events {
     pub const IMITATE_PARCHED: u32 = 576;
     /// @since v898
     pub const IMITATE_CAMEL_HUSK: u32 = 577;
+    /// @since v924 (replaces UNDEFINED at 578 in v924 TypeMap)
+    pub const SADDLE_IN_WATER: u32 = 578;
+    /// @since v924
+    pub const STONE_SPEAR_ATTACK_HIT: u32 = 579;
+    /// @since v924
+    pub const IRON_SPEAR_ATTACK_HIT: u32 = 580;
+    /// @since v924
+    pub const COPPER_SPEAR_ATTACK_HIT: u32 = 581;
+    /// @since v924
+    pub const GOLDEN_SPEAR_ATTACK_HIT: u32 = 582;
+    /// @since v924
+    pub const DIAMOND_SPEAR_ATTACK_HIT: u32 = 583;
+    /// @since v924
+    pub const NETHERITE_SPEAR_ATTACK_HIT: u32 = 584;
+    /// @since v924
+    pub const STONE_SPEAR_ATTACK_MISS: u32 = 585;
+    /// @since v924
+    pub const IRON_SPEAR_ATTACK_MISS: u32 = 586;
+    /// @since v924
+    pub const COPPER_SPEAR_ATTACK_MISS: u32 = 587;
+    /// @since v924
+    pub const GOLDEN_SPEAR_ATTACK_MISS: u32 = 588;
+    /// @since v924
+    pub const DIAMOND_SPEAR_ATTACK_MISS: u32 = 589;
+    /// @since v924
+    pub const NETHERITE_SPEAR_ATTACK_MISS: u32 = 590;
+    /// @since v924
+    pub const STONE_SPEAR_USE: u32 = 591;
+    /// @since v924
+    pub const IRON_SPEAR_USE: u32 = 592;
+    /// @since v924
+    pub const COPPER_SPEAR_USE: u32 = 593;
+    /// @since v924
+    pub const GOLDEN_SPEAR_USE: u32 = 594;
+    /// @since v924
+    pub const DIAMOND_SPEAR_USE: u32 = 595;
+    /// @since v924
+    pub const NETHERITE_SPEAR_USE: u32 = 596;
     /// Undefined/unknown sound event
-    /// @since v898 (at position 578 in v898 TypeMap)
-    pub const UNDEFINED: u32 = 578;
+    /// @since v898 (578 in v898, 597 in v924+ TypeMap)
+    pub const UNDEFINED: u32 = 597;
+
+    // Legacy UNDEFINED ID for v898 (before v924 shifted it)
+    pub const UNDEFINED_V898: u32 = 578;
 }
 
 #[cfg(test)]

@@ -9,13 +9,11 @@
 //!
 //! Handles player collision with blocks for position correction.
 
-use crate::level::physics::{Axis, BoundingBox};
+use crate::level::physics::{Axis, BoundingBox, Direction};
+use crate::session::GeyserSession;
 
 /// Collision tolerance constant
 pub const COLLISION_TOLERANCE: f64 = 0.00001;
-
-/// Maximum step-up distance in Minecraft (for beds)
-pub const MAX_STEP_UP: f64 = 0.5625;
 
 /// Player collision size (width/depth)
 pub const PLAYER_COLLISION_SIZE: f64 = 0.6;
@@ -27,8 +25,6 @@ pub const PLAYER_COLLISION_SIZE: f64 = 0.6;
 pub struct BlockCollision {
     /// Bounding boxes that make up this collision shape
     bounding_boxes: Vec<BoundingBox>,
-    /// Tolerance for step-up logic (usually 1.0 for beds)
-    push_up_tolerance: f64,
     /// Tolerance for push-away from faces
     push_away_tolerance: f64,
 }
@@ -38,16 +34,6 @@ impl BlockCollision {
     pub fn new(boxes: Vec<BoundingBox>) -> Self {
         Self {
             bounding_boxes: boxes,
-            push_up_tolerance: 1.0,
-            push_away_tolerance: COLLISION_TOLERANCE * 1.1,
-        }
-    }
-
-    /// Create with custom push-up tolerance
-    pub fn with_push_up_tolerance(boxes: Vec<BoundingBox>, tolerance: f64) -> Self {
-        Self {
-            bounding_boxes: boxes,
-            push_up_tolerance: tolerance,
             push_away_tolerance: COLLISION_TOLERANCE * 1.1,
         }
     }
@@ -57,140 +43,139 @@ impl BlockCollision {
         &self.bounding_boxes
     }
 
-    /// Called before position correction.
+    /// Silently move player bounding box/position out of block when needed.
     ///
-    /// This is an extension point meant to be overridden by specific block types
-    /// (e.g., GrassPathCollision) that need custom correction logic before the
-    /// main correction runs.
+    /// Due to floating point errors, or because of block collision differences between
+    /// Java and Bedrock, the player could be slightly clipping into a block. We check
+    /// if the player is intersecting and push them out. This fixes NoCheatPlus's Passable
+    /// check and other anticheat checks.
     ///
-    /// The base implementation is intentionally a no-op - parameters are unused
-    /// in the default case but used in overriding implementations.
-    pub fn before_correct_position(&self, _: i32, _: i32, _: i32, _: &mut BoundingBox) {
-        // Default: no-op - subclasses override for block-specific behavior
-    }
-
-    /// Correct player position based on collision with this block
-    ///
-    /// Returns false if the movement is invalid and should be cancelled.
+    /// Ported from: BlockCollision.correctPosition(GeyserSession, int, int, int, BoundingBox)
     pub fn correct_position(
         &self,
+        session: &GeyserSession,
         x: i32,
         y: i32,
         z: i32,
         player_collision: &mut BoundingBox,
-    ) -> bool {
-        let mut player_min_y = player_collision.middle_y() - (player_collision.size_y() / 2.0);
+    ) {
+        let collision_expansion = COLLISION_TOLERANCE * 2.0;
+        // Make player collision slightly bigger to pick up on blocks that could cause
+        // problems with NoCheatPlus's Passable check.
+        player_collision.expand_xyz(collision_expansion, 0.0, collision_expansion);
 
         for b in &self.bounding_boxes {
-            let box_min_y = (b.middle_y() + y as f64) - (b.size_y() / 2.0);
-            let box_max_y = (b.middle_y() + y as f64) + (b.size_y() / 2.0);
+            if !b.check_intersection_i(x, y, z, player_collision) {
+                continue;
+            }
 
-            // Create an offset box for intersection check
-            let offset_box = BoundingBox::new(
-                b.middle_x() + x as f64,
-                b.middle_y() + y as f64,
-                b.middle_z() + z as f64,
-                b.size_x(),
-                b.size_y(),
-                b.size_z(),
+            // Clone the bounding box and translate it to world position
+            let mut block_collision = *b;
+            block_collision.translate(x as f64, y as f64, z as f64);
+
+            // The ULP should give an upper bound on the floating point error
+            let x_ulp = ((player_collision.middle_x().abs() + player_collision.size_x() / 2.0)
+                .max((x.abs() + 1) as f64) as f32)
+                .abs()
+                * f32::EPSILON;
+            let z_ulp = ((player_collision.middle_z().abs() + player_collision.size_z() / 2.0)
+                .max((z.abs() + 1) as f64) as f32)
+                .abs()
+                * f32::EPSILON;
+            let x_push_away_tolerance = self.push_away_tolerance.max(x_ulp as f64);
+            let z_push_away_tolerance = self.push_away_tolerance.max(z_ulp as f64);
+
+            block_collision.push_out_of_bounding_box(
+                player_collision,
+                Direction::North,
+                z_push_away_tolerance,
+            );
+            block_collision.push_out_of_bounding_box(
+                player_collision,
+                Direction::South,
+                z_push_away_tolerance,
+            );
+            block_collision.push_out_of_bounding_box(
+                player_collision,
+                Direction::East,
+                x_push_away_tolerance,
+            );
+            block_collision.push_out_of_bounding_box(
+                player_collision,
+                Direction::West,
+                x_push_away_tolerance,
+            );
+            block_collision.push_out_of_bounding_box(
+                player_collision,
+                Direction::Up,
+                self.push_away_tolerance,
+            );
+            block_collision.push_out_of_bounding_box(
+                player_collision,
+                Direction::Down,
+                self.push_away_tolerance,
             );
 
-            if offset_box.intersects(player_collision)
-                && (player_min_y + self.push_up_tolerance) >= box_min_y
-            {
-                // Step up if within maximum step height
-                if box_max_y - player_min_y <= MAX_STEP_UP {
-                    player_collision.translate(0.0, box_max_y - player_min_y, 0.0);
-                    player_min_y = player_collision.middle_y() - (player_collision.size_y() / 2.0);
-                }
-            }
-
-            // Temporarily expand collision for passable check
-            let original_size_x = player_collision.size_x();
-            let original_size_z = player_collision.size_z();
-            player_collision.set_size_x(original_size_x + COLLISION_TOLERANCE * 2.0);
-            player_collision.set_size_z(original_size_z + COLLISION_TOLERANCE * 2.0);
-
-            // Push player away from block faces if still intersecting
-            if offset_box.intersects(player_collision) {
-                let rel_x = player_collision.middle_x() - x as f64;
-                let rel_y = player_collision.middle_y() - y as f64;
-                let rel_z = player_collision.middle_z() - z as f64;
-
-                // Calculate tolerances with ULP consideration
-                let x_ulp = ((player_collision.middle_x().abs() + player_collision.size_x() / 2.0)
-                    .max((x.abs() + 1) as f64) as f32)
-                    .abs()
-                    * f32::EPSILON;
-                let z_ulp = ((player_collision.middle_z().abs() + player_collision.size_z() / 2.0)
-                    .max((z.abs() + 1) as f64) as f32)
-                    .abs()
-                    * f32::EPSILON;
-
-                let x_push_tolerance = self.push_away_tolerance.max(x_ulp as f64);
-                let z_push_tolerance = self.push_away_tolerance.max(z_ulp as f64);
-
-                // Push from north face (negative Z)
-                let north_z = b.middle_z() - (b.size_z() / 2.0);
-                let translate_dist = north_z - rel_z - (player_collision.size_z() / 2.0);
-                if translate_dist.abs() < z_push_tolerance {
-                    player_collision.translate(0.0, 0.0, translate_dist);
-                }
-
-                // Push from south face (positive Z)
-                let south_z = b.middle_z() + (b.size_z() / 2.0);
-                let translate_dist = south_z - rel_z + (player_collision.size_z() / 2.0);
-                if translate_dist.abs() < z_push_tolerance {
-                    player_collision.translate(0.0, 0.0, translate_dist);
-                }
-
-                // Push from east face (positive X)
-                let east_x = b.middle_x() + (b.size_x() / 2.0);
-                let translate_dist = east_x - rel_x + (player_collision.size_x() / 2.0);
-                if translate_dist.abs() < x_push_tolerance {
-                    player_collision.translate(translate_dist, 0.0, 0.0);
-                }
-
-                // Push from west face (negative X)
-                let west_x = b.middle_x() - (b.size_x() / 2.0);
-                let translate_dist = west_x - rel_x - (player_collision.size_x() / 2.0);
-                if translate_dist.abs() < x_push_tolerance {
-                    player_collision.translate(translate_dist, 0.0, 0.0);
-                }
-
-                // Push from bottom face
-                let bottom_y = b.middle_y() - (b.size_y() / 2.0);
-                let translate_dist = bottom_y - rel_y - (player_collision.size_y() / 2.0);
-                if translate_dist.abs() < self.push_away_tolerance {
-                    player_collision.translate(0.0, translate_dist, 0.0);
-                }
-            }
-
-            // Restore collision size
-            player_collision.set_size_x(PLAYER_COLLISION_SIZE);
-            player_collision.set_size_z(PLAYER_COLLISION_SIZE);
+            self.correct_position_with_block(
+                session,
+                x,
+                y,
+                z,
+                &block_collision,
+                player_collision,
+                x_push_away_tolerance,
+                z_push_away_tolerance,
+            );
         }
 
-        true
+        // Revert back to the old collision size.
+        player_collision.expand_xyz(-collision_expansion, 0.0, -collision_expansion);
+    }
+
+    /// Extension point for block-specific collision fixes.
+    ///
+    /// Called for each intersecting bounding box after the base push-out logic.
+    /// Subclasses override this to apply block-specific corrections.
+    ///
+    /// `ulp_x` and `ulp_z` are the ULP-based push-away tolerances for the X and Z axes,
+    /// passed through so block-specific fixes can use them for scale-aware push distances.
+    ///
+    /// Ported from: BlockCollision.correctPosition(GeyserSession, int, int, int, BoundingBox, BoundingBox, double, double)
+    pub fn correct_position_with_block(
+        &self,
+        _session: &GeyserSession,
+        _x: i32,
+        _y: i32,
+        _z: i32,
+        _block_collision: &BoundingBox,
+        _player_collision: &mut BoundingBox,
+        _ulp_x: f64,
+        _ulp_z: f64,
+    ) {
+        // Default: no-op - subclasses override for block-specific behavior
     }
 
     /// Check if any bounding box intersects with the player collision
-    pub fn check_intersection(&self, x: f64, y: f64, z: f64, player_collision: &BoundingBox) -> bool {
-        self.bounding_boxes.iter().any(|b| {
-            let offset_box = BoundingBox::new(
-                b.middle_x() + x,
-                b.middle_y() + y,
-                b.middle_z() + z,
-                b.size_x(),
-                b.size_y(),
-                b.size_z(),
-            );
-            offset_box.intersects(player_collision)
-        })
+    pub fn check_intersection(
+        &self,
+        x: f64,
+        y: f64,
+        z: f64,
+        player_collision: &BoundingBox,
+    ) -> bool {
+        self.bounding_boxes
+            .iter()
+            .any(|b| b.check_intersection(x, y, z, player_collision))
     }
 
     /// Check intersection with integer position
-    pub fn check_intersection_i(&self, x: i32, y: i32, z: i32, player_collision: &BoundingBox) -> bool {
+    pub fn check_intersection_i(
+        &self,
+        x: i32,
+        y: i32,
+        z: i32,
+        player_collision: &BoundingBox,
+    ) -> bool {
         self.check_intersection(x as f64, y as f64, z as f64, player_collision)
     }
 
@@ -302,7 +287,7 @@ mod tests {
         let config = CollisionRemapperConfig::new(".*_slab")
             .with_params(true)
             .with_default_boxes(true);
-        
+
         assert_eq!(config.regex, ".*_slab");
         assert!(config.uses_params);
         assert!(config.pass_default_boxes);

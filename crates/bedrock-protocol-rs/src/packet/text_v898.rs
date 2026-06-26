@@ -24,13 +24,18 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/codec/v898/serializer/TextSerializer_v898.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/v898/serializer/TextSerializer_v898.java
 
+use super::text::{TextFormatType, TextPacket, TextType};
+use crate::types::{ProtocolError, ReadExt, VarIntRead, VarIntWrite};
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use crate::types::{ProtocolError, VarIntWrite, VarIntRead, ReadExt};
-use super::text::{TextPacket, TextType, TextFormatType};
 
 /// Format strings for MessageOnly format (6 strings)
 const MESSAGE_ONLY_FORMAT_STRINGS: [&str; 6] = [
-    "raw", "tip", "systemMessage", "textObjectWhisper", "textObjectAnnouncement", "textObject"
+    "raw",
+    "tip",
+    "systemMessage",
+    "textObjectWhisper",
+    "textObjectAnnouncement",
+    "textObject",
 ];
 
 /// Format strings for AuthorAndMessage format (3 strings)
@@ -43,7 +48,7 @@ const MESSAGE_AND_PARAMS_FORMAT_STRINGS: [&str; 3] = ["translate", "popup", "juk
 pub fn serialize(
     buf: &mut BytesMut,
     packet: &TextPacket,
-    _version: i32,
+    version: i32,
 ) -> Result<(), ProtocolError> {
     let text_type = packet.text_type;
     let format_type = TextFormatType::from_text_type(text_type);
@@ -54,44 +59,58 @@ pub fn serialize(
     // 2. format_type
     buf.put_u8(format_type as u8);
 
-    // 3. format_strings (varies by format type)
-    match format_type {
-        TextFormatType::MessageOnly => {
-            for s in MESSAGE_ONLY_FORMAT_STRINGS.iter() {
-                buf.write_string(s);
+    // 3. format_strings (v898-v923 only — v924+ removes these)
+    if version < 924 {
+        match format_type {
+            TextFormatType::MessageOnly => {
+                for s in MESSAGE_ONLY_FORMAT_STRINGS.iter() {
+                    buf.write_string(s);
+                }
             }
-        }
-        TextFormatType::AuthorAndMessage => {
-            for s in AUTHOR_AND_MESSAGE_FORMAT_STRINGS.iter() {
-                buf.write_string(s);
+            TextFormatType::AuthorAndMessage => {
+                for s in AUTHOR_AND_MESSAGE_FORMAT_STRINGS.iter() {
+                    buf.write_string(s);
+                }
             }
-        }
-        TextFormatType::MessageAndParams => {
-            for s in MESSAGE_AND_PARAMS_FORMAT_STRINGS.iter() {
-                buf.write_string(s);
+            TextFormatType::MessageAndParams => {
+                for s in MESSAGE_AND_PARAMS_FORMAT_STRINGS.iter() {
+                    buf.write_string(s);
+                }
             }
         }
     }
 
-    // 4. text_type (after format in v898)
+    // 4. text_type (after format in v898, after format_type in v924)
     buf.put_u8(text_type as u8);
 
     // 5. type-dependent content
     match format_type {
         TextFormatType::MessageOnly => {
             // Just the message (ensure non-empty)
-            let message = if packet.message.is_empty() { " " } else { &packet.message };
+            let message = if packet.message.is_empty() {
+                " "
+            } else {
+                &packet.message
+            };
             buf.write_string(message);
         }
         TextFormatType::AuthorAndMessage => {
             // source_name + message
             buf.write_string(&packet.source_name);
-            let message = if packet.message.is_empty() { " " } else { &packet.message };
+            let message = if packet.message.is_empty() {
+                " "
+            } else {
+                &packet.message
+            };
             buf.write_string(message);
         }
         TextFormatType::MessageAndParams => {
             // message + parameters array
-            let message = if packet.message.is_empty() { " " } else { &packet.message };
+            let message = if packet.message.is_empty() {
+                " "
+            } else {
+                &packet.message
+            };
             buf.write_string(message);
             // Write parameters as array
             buf.write_var_int(packet.parameters.len() as i32);
@@ -107,20 +126,25 @@ pub fn serialize(
     // 7. platform_chat_id
     buf.write_string(&packet.platform_chat_id);
 
-    // 8. filtered_message (optional - write presence bool then string if non-empty)
-    if packet.filtered_message.is_empty() {
-        buf.put_u8(0); // Not present
-    } else {
-        buf.put_u8(1); // Present
+    // 8. filtered_message
+    if version >= 924 {
+        // v924+: always write filtered as a plain string
         buf.write_string(&packet.filtered_message);
+    } else {
+        // v898-v923: optional presence bool then string
+        if packet.filtered_message.is_empty() {
+            buf.put_u8(0); // Not present
+        } else {
+            buf.put_u8(1); // Present
+            buf.write_string(&packet.filtered_message);
+        }
     }
 
     Ok(())
 }
 
 /// Deserialize TextPacket using v898+ format
-// Version parameter unused: this module handles the v898+ format specifically
-pub fn deserialize(buf: &mut Bytes, _: i32) -> Result<TextPacket, ProtocolError> {
+pub fn deserialize(buf: &mut Bytes, version: i32) -> Result<TextPacket, ProtocolError> {
     let mut packet = TextPacket::default();
 
     // 1. needs_translation (moved to front in v898)
@@ -129,15 +153,17 @@ pub fn deserialize(buf: &mut Bytes, _: i32) -> Result<TextPacket, ProtocolError>
     // 2. format_type
     let format_type_byte = buf.get_u8();
 
-    // 3. Skip format strings (we don't need them for deserialization)
-    let skip_count = match format_type_byte {
-        0 => 6, // MessageOnly
-        1 => 3, // AuthorAndMessage
-        2 => 3, // MessageAndParams
-        _ => return Err(ProtocolError::InvalidEnumValue(format_type_byte as i32)),
-    };
-    for _ in 0..skip_count {
-        let _ignored = buf.read_string()?;
+    // 3. Skip format strings (v898-v923 only — v924+ doesn't have them)
+    if version < 924 {
+        let skip_count = match format_type_byte {
+            0 => 6, // MessageOnly
+            1 => 3, // AuthorAndMessage
+            2 => 3, // MessageAndParams
+            _ => return Err(ProtocolError::InvalidEnumValue(format_type_byte as i32)),
+        };
+        for _ in 0..skip_count {
+            let _ignored = buf.read_string()?;
+        }
     }
 
     // 4. text_type
@@ -164,7 +190,7 @@ pub fn deserialize(buf: &mut Bytes, _: i32) -> Result<TextPacket, ProtocolError>
                 packet.parameters.push(buf.read_string()?);
             }
         }
-        _ => unreachable!(), // Already handled above
+        _ => return Err(ProtocolError::InvalidEnumValue(format_type_byte as i32)),
     }
 
     // 6. xuid
@@ -173,10 +199,16 @@ pub fn deserialize(buf: &mut Bytes, _: i32) -> Result<TextPacket, ProtocolError>
     // 7. platform_chat_id
     packet.platform_chat_id = buf.read_string()?;
 
-    // 8. filtered_message (optional)
-    let has_filtered = buf.get_u8() != 0;
-    if has_filtered {
+    // 8. filtered_message
+    if version >= 924 {
+        // v924+: always read as a plain string
         packet.filtered_message = buf.read_string()?;
+    } else {
+        // v898-v923: optional presence bool then string
+        let has_filtered = buf.get_u8() != 0;
+        if has_filtered {
+            packet.filtered_message = buf.read_string()?;
+        }
     }
 
     Ok(packet)

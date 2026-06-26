@@ -147,12 +147,34 @@ pub enum DisconnectFailReason {
     NetherNetDataChannelClosed = 122,
     DiscoveryEnvironmentMismatch = 123,
     HostWithoutKeys = 124,
+    /// @since v924
+    HostSignedOut = 125,
+    /// @since v924
+    ScriptWatchdogException = 126,
+    /// @since v924
+    ScriptMemoryLimitExceeded = 127,
+    /// @since v924
+    StorageLowDuringGameplay = 128,
+    /// @since v924
+    StorageFullDuringGameplay = 129,
+    /// @since v924
+    LevelStorageCorruption = 130,
+    /// @since v924
+    EditionMismatchVanillaToEdu = 131,
+    /// @since v924
+    EditionMismatchEduToVanilla = 132,
+    /// @since v924
+    EditorMismatchEditorToVanilla = 133,
+    /// @since v924
+    EditorMismatchVanillaToEditor = 134,
+    /// @since v924
+    DenyListed = 135,
 }
 
 impl From<i32> for DisconnectFailReason {
     fn from(value: i32) -> Self {
         // For safety, map unknown values to Unknown
-        if (0..=124).contains(&value) {
+        if (0..=135).contains(&value) {
             // Safe transmute since we've verified the range
             unsafe { std::mem::transmute(value) }
         } else {
@@ -203,7 +225,10 @@ impl DisconnectPacket {
     }
 
     /// Create a disconnect packet with reason and message
-    pub fn with_reason_and_message(reason: DisconnectFailReason, message: impl Into<String>) -> Self {
+    pub fn with_reason_and_message(
+        reason: DisconnectFailReason,
+        message: impl Into<String>,
+    ) -> Self {
         Self {
             reason,
             message_skipped: false,

@@ -6,11 +6,13 @@
 //! Handles respawn/dimension change packets from the Java server.
 
 use bedrock_protocol_rs::packet::{
-        GameType, LevelEventPacket, SetPlayerGameTypePacket, level_events, };
-    use bedrock_protocol_rs::types::Vector3f;
+    level_events, GameType, LevelEventPacket, SetPlayerGameTypePacket,
+};
+use bedrock_protocol_rs::types::Vector3f;
 
 use geyserite_protocol_java::packets::clientbound::ClientboundRespawnPacket;
 
+use crate::entity::base::Vec3f;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -51,7 +53,9 @@ impl PacketTranslator<ClientboundRespawnPacket> for JavaRespawnTranslator {
         // a state sync packet - don't reset the spawn state or it will break the client.
         // Ported fix: Check if this is the initial Respawn after StartGame
         if !is_dimension_change && session.is_spawned() {
-            tracing::debug!("Skipping respawn processing - player already spawned in same dimension");
+            tracing::debug!(
+                "Skipping respawn processing - player already spawned in same dimension"
+            );
 
             // Still update game mode if changed
             let bedrock_game_mode = GameType::from_id(packet.game_mode as i32);
@@ -87,6 +91,13 @@ impl PacketTranslator<ClientboundRespawnPacket> for JavaRespawnTranslator {
         // Only do this for actual respawns (death) or dimension changes
         session.set_spawned(false);
 
+        // Reset player velocity on respawn
+        {
+            let player = session.player_entity();
+            player.base().set_motion(Vec3f::zero());
+            player.set_last_tick_end_velocity(Vec3f::zero());
+        }
+
         // Close any open inventory
         session.close_inventory();
 
@@ -103,18 +114,11 @@ impl PacketTranslator<ClientboundRespawnPacket> for JavaRespawnTranslator {
         // Clear weather effects
         // Bedrock handles weather per-dimension differently
         // On dimension change, we should reset weather state
-        let stop_rain = LevelEventPacket::new(
-            level_events::STOP_RAIN,
-            Vector3f::default(),
-            0,
-        );
+        let stop_rain = LevelEventPacket::new(level_events::STOP_RAIN, Vector3f::default(), 0);
         session.send_packet(&stop_rain);
 
-        let stop_thunder = LevelEventPacket::new(
-            level_events::STOP_THUNDER,
-            Vector3f::default(),
-            0,
-        );
+        let stop_thunder =
+            LevelEventPacket::new(level_events::STOP_THUNDER, Vector3f::default(), 0);
         session.send_packet(&stop_thunder);
 
         if is_dimension_change {
@@ -187,7 +191,7 @@ fn send_player_loaded(session: &GeyserSession) {
 /// This tells the client to switch to a new dimension.
 fn send_change_dimension(session: &GeyserSession, bedrock_dimension: i32) {
     use bedrock_protocol_rs::packet::{
-        ChangeDimensionPacket, StopSoundPacket, PlayerActionPacket, PlayerActionType,
+        ChangeDimensionPacket, PlayerActionPacket, PlayerActionType, StopSoundPacket,
     };
 
     // Position during dimension switch - use max Y to avoid collision issues
@@ -213,7 +217,10 @@ fn send_change_dimension(session: &GeyserSession, bedrock_dimension: i32) {
     // Mark player as not spawned until new chunks arrive
     session.set_spawned(false);
 
-    tracing::debug!("Sent ChangeDimensionPacket to Bedrock dimension {}", bedrock_dimension);
+    tracing::debug!(
+        "Sent ChangeDimensionPacket to Bedrock dimension {}",
+        bedrock_dimension
+    );
 }
 
 /// Convert Java dimension name to Bedrock dimension ID
@@ -240,7 +247,7 @@ fn get_temporary_dimension(current: i32, target: i32) -> i32 {
     match (current, target) {
         (0, _) | (_, 0) => 1, // Use Nether as temp
         (1, _) | (_, 1) => 2, // Use End as temp
-        _ => 0, // Use Overworld as temp
+        _ => 0,               // Use Overworld as temp
     }
 }
 

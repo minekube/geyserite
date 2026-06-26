@@ -7,7 +7,7 @@
 //! in the Java world. It has additional state for health, attributes, etc.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
 use parking_lot::RwLock;
 
@@ -127,6 +127,16 @@ pub struct SessionPlayerEntity {
 
     /// The vehicle this player is riding (if any)
     vehicle_geyser_id: RwLock<Option<u64>>,
+
+    /// If the player is colliding on the vertical axis according to the client.
+    ///
+    /// Ported from: SessionPlayerEntity.collidingVertically
+    colliding_vertically: AtomicBool,
+
+    /// The player's velocity at the end of the last tick.
+    ///
+    /// Ported from: SessionPlayerEntity.lastTickEndVelocity
+    last_tick_end_velocity: RwLock<Vec3f>,
 }
 
 impl SessionPlayerEntity {
@@ -139,10 +149,22 @@ impl SessionPlayerEntity {
     pub fn new(geyser_id: u64) -> Self {
         let mut attributes = HashMap::new();
         // Initialize default attributes
-        attributes.insert(AttributeType::Health, AttributeData::default_for(AttributeType::Health));
-        attributes.insert(AttributeType::Hunger, AttributeData::default_for(AttributeType::Hunger));
-        attributes.insert(AttributeType::Saturation, AttributeData::default_for(AttributeType::Saturation));
-        attributes.insert(AttributeType::MovementSpeed, AttributeData::default_for(AttributeType::MovementSpeed));
+        attributes.insert(
+            AttributeType::Health,
+            AttributeData::default_for(AttributeType::Health),
+        );
+        attributes.insert(
+            AttributeType::Hunger,
+            AttributeData::default_for(AttributeType::Hunger),
+        );
+        attributes.insert(
+            AttributeType::Saturation,
+            AttributeData::default_for(AttributeType::Saturation),
+        );
+        attributes.insert(
+            AttributeType::MovementSpeed,
+            AttributeData::default_for(AttributeType::MovementSpeed),
+        );
 
         let base = EntityBase::new(geyser_id);
 
@@ -168,6 +190,8 @@ impl SessionPlayerEntity {
             experience_progress: RwLock::new(0.0),
             total_experience: AtomicI32::new(0),
             vehicle_geyser_id: RwLock::new(None),
+            colliding_vertically: AtomicBool::new(false),
+            last_tick_end_velocity: RwLock::new(Vec3f::zero()),
         }
     }
 
@@ -342,6 +366,51 @@ impl SessionPlayerEntity {
         self.vehicle_geyser_id.read().is_some()
     }
 
+    // Collision tracking
+
+    /// Check if the player is colliding vertically according to the client
+    pub fn is_colliding_vertically(&self) -> bool {
+        self.colliding_vertically.load(Ordering::Acquire)
+    }
+
+    /// Set whether the player is colliding vertically
+    pub fn set_colliding_vertically(&self, colliding: bool) {
+        self.colliding_vertically
+            .store(colliding, Ordering::Release);
+    }
+
+    /// Get the player's velocity Y at the end of the last tick
+    pub fn last_tick_end_velocity_y(&self) -> f64 {
+        self.last_tick_end_velocity.read().y as f64
+    }
+
+    /// Get the player's velocity at the end of the last tick
+    pub fn last_tick_end_velocity(&self) -> Vec3f {
+        *self.last_tick_end_velocity.read()
+    }
+
+    /// Set the player's velocity at the end of the last tick
+    pub fn set_last_tick_end_velocity(&self, velocity: Vec3f) {
+        *self.last_tick_end_velocity.write() = velocity;
+    }
+
+    // Position convenience methods
+
+    /// Get the player's X position
+    pub fn position_x(&self) -> f64 {
+        self.base.position().x as f64
+    }
+
+    /// Get the player's Y position
+    pub fn position_y(&self) -> f64 {
+        self.base.position().y as f64
+    }
+
+    /// Get the player's Z position
+    pub fn position_z(&self) -> f64 {
+        self.base.position().z as f64
+    }
+
     // Attribute management
 
     /// Get all attributes
@@ -358,19 +427,42 @@ impl SessionPlayerEntity {
     pub fn reset_attributes(&self) {
         let mut attrs = self.attributes.write();
         attrs.clear();
-        attrs.insert(AttributeType::Health, AttributeData::default_for(AttributeType::Health));
-        attrs.insert(AttributeType::Hunger, AttributeData::default_for(AttributeType::Hunger));
-        attrs.insert(AttributeType::Saturation, AttributeData::default_for(AttributeType::Saturation));
-        attrs.insert(AttributeType::MovementSpeed, AttributeData::default_for(AttributeType::MovementSpeed));
+        attrs.insert(
+            AttributeType::Health,
+            AttributeData::default_for(AttributeType::Health),
+        );
+        attrs.insert(
+            AttributeType::Hunger,
+            AttributeData::default_for(AttributeType::Hunger),
+        );
+        attrs.insert(
+            AttributeType::Saturation,
+            AttributeData::default_for(AttributeType::Saturation),
+        );
+        attrs.insert(
+            AttributeType::MovementSpeed,
+            AttributeData::default_for(AttributeType::MovementSpeed),
+        );
     }
 
     /// Reset entity metadata
+    ///
+    /// Called on server switching / respawn to clear effects and visual state.
     pub fn reset_metadata(&self) {
+        use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
+
         // Reset base entity fields
         self.base.set_nametag(String::new());
         self.base.set_silent(false);
         // Reset entity flags to defaults
         self.base.reset_flags();
+        // Reset effect display data
+        self.base
+            .set_entity_data(entity_data_id::EFFECT_AMBIENT, EntityDataValue::Byte(0));
+        self.base.set_entity_data(
+            entity_data_id::VISIBLE_MOB_EFFECTS,
+            EntityDataValue::Long(0),
+        );
     }
 
     /// Update own rotation
@@ -399,8 +491,7 @@ impl SessionPlayerEntity {
         // Build dirty metadata
         let metadata = self.base.build_dirty_entity_data();
 
-        let packet = SetEntityDataPacket::new(self.geyser_id())
-            .with_metadata(metadata);
+        let packet = SetEntityDataPacket::new(self.geyser_id()).with_metadata(metadata);
 
         session.send_packet(&packet);
     }
@@ -470,7 +561,8 @@ impl SessionPlayerEntity {
     pub fn set_interact_text(&self, text: &str) {
         use bedrock_protocol_rs::types::EntityDataValue;
         // INTERACT_TEXT is entity data ID 37
-        self.base.set_entity_data(37, EntityDataValue::String(text.to_string()));
+        self.base
+            .set_entity_data(37, EntityDataValue::String(text.to_string()));
     }
 
     /// Update bounding box for Bedrock
@@ -486,14 +578,21 @@ impl SessionPlayerEntity {
 
         // BOUNDING_BOX_WIDTH is id 54, BOUNDING_BOX_HEIGHT is id 55
         let mut metadata = EntityDataMap::default();
-        metadata.entries.insert(54, EntityDataValue::Float(PLAYER_WIDTH));
-        metadata.entries.insert(55, EntityDataValue::Float(PLAYER_HEIGHT));
+        metadata
+            .entries
+            .insert(54, EntityDataValue::Float(PLAYER_WIDTH));
+        metadata
+            .entries
+            .insert(55, EntityDataValue::Float(PLAYER_HEIGHT));
 
-        let packet = SetEntityDataPacket::new(self.geyser_id())
-            .with_metadata(metadata);
+        let packet = SetEntityDataPacket::new(self.geyser_id()).with_metadata(metadata);
 
         session.send_packet(&packet);
-        tracing::trace!("Updated player bounding box: {}x{}", PLAYER_WIDTH, PLAYER_HEIGHT);
+        tracing::trace!(
+            "Updated player bounding box: {}x{}",
+            PLAYER_WIDTH,
+            PLAYER_HEIGHT
+        );
     }
 }
 
@@ -647,7 +746,12 @@ impl PlayerEntity {
         use bedrock_protocol_rs::types::EntityDataMap;
 
         // Check if player is in the entity cache
-        if session.entity_cache().read().get_player_entity(&self.uuid).is_none() {
+        if session
+            .entity_cache()
+            .read()
+            .get_player_entity(&self.uuid)
+            .is_none()
+        {
             return;
         }
 

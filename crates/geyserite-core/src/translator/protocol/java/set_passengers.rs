@@ -8,6 +8,7 @@
 
 use bedrock_protocol_rs::packet::{EntityLinkData, EntityLinkType, SetEntityLinkPacket};
 
+use crate::entity::base::Vec3f;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -85,6 +86,8 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
 
             // Update passenger's vehicle reference
             passenger.base().set_vehicle(Some(vehicle_geyser_id));
+            // Stop simulating entity movement when it becomes a passenger
+            passenger.base().set_motion(Vec3f::zero());
 
             if is_player {
                 tracing::debug!(
@@ -95,7 +98,10 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
                 // Set player vehicle reference
                 session.player_entity().set_vehicle(Some(vehicle_geyser_id));
                 session.set_in_client_predicted_vehicle(is_client_predicted_type);
-                session.entity_cache().read().set_player_vehicle(Some(vehicle_geyser_id));
+                session
+                    .entity_cache()
+                    .read()
+                    .set_player_vehicle(Some(vehicle_geyser_id));
             }
         }
 
@@ -113,7 +119,9 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
                     );
 
                     // Clear the passenger's vehicle reference
-                    if let Some(passenger) = entity_cache.get_entity_by_geyser_id(*old_passenger_geyser_id) {
+                    if let Some(passenger) =
+                        entity_cache.get_entity_by_geyser_id(*old_passenger_geyser_id)
+                    {
                         passenger.base().set_vehicle(None);
                     }
 

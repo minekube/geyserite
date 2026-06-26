@@ -15,40 +15,50 @@ use bytes::Bytes;
 use tracing::{debug, info, warn};
 
 use bedrock_protocol_rs::packet::{
-    // Login packets
-    RequestNetworkSettingsPacket, NetworkSettingsPacket, PacketCompressionAlgorithm,
-    LoginPacket, PlayStatusPacket, PlayStatus,
-    ResourcePacksInfoPacket, ResourcePackClientResponsePacket, ResourcePackResponse,
-    ResourcePackStackPacket,
-    ClientToServerHandshakePacket, SetLocalPlayerAsInitializedPacket,
-    // Game packets
-    TextPacket, CommandRequestPacket, RequestChunkRadiusPacket,
-    PacketViolationWarningPacket, RespawnPacket, ShowCreditsPacket,
-    EmoteListPacket, AnimatePacket, PlayerAuthInputPacket, SetTitlePacket, TitleType,
+    AnimatePacket,
+    ClientToServerHandshakePacket,
+    CommandRequestPacket,
+    EmoteListPacket,
+    InventoryTransactionPacket,
+    LoginPacket,
+    MobEquipmentPacket,
+    NetworkSettingsPacket,
+    PacketCompressionAlgorithm,
+    PacketViolationWarningPacket,
+    PlayStatus,
+    PlayStatusPacket,
+    PlayerActionPacket,
+    PlayerAuthInputPacket,
     PositionTrackingDBClientRequestPacket,
-    PlayerActionPacket, InventoryTransactionPacket, MobEquipmentPacket,
+    RequestChunkRadiusPacket,
+    // Login packets
+    RequestNetworkSettingsPacket,
+    ResourcePackClientResponsePacket,
+    ResourcePackResponse,
+    ResourcePackStackPacket,
+    ResourcePacksInfoPacket,
+    RespawnPacket,
+    SetLocalPlayerAsInitializedPacket,
+    SetTitlePacket,
+    ShowCreditsPacket,
+    // Game packets
+    TextPacket,
+    TitleType,
     // Traits
     VersionedPacket,
 };
 
+use super::protocol::{all_supported_versions, is_supported, DEFAULT_BEDROCK_PROTOCOL};
 use crate::geyser::Geyser;
 use crate::session::GeyserSession;
-use crate::translator::PacketTranslator;
 use crate::translator::protocol::bedrock::{
-    BedrockAnimateTranslator,
-    BedrockCommandRequestTranslator,
-    BedrockEmoteListTranslator,
-    BedrockInventoryTransactionTranslator,
-    BedrockMobEquipmentTranslator,
-    BedrockPacketViolationWarningTranslator,
-    BedrockPlayerActionTranslator,
-    BedrockPositionTrackingDbClientRequestTranslator,
-    BedrockRequestChunkRadiusTranslator,
-    BedrockRespawnTranslator,
-    BedrockShowCreditsTranslator,
-    BedrockTextTranslator,
+    BedrockAnimateTranslator, BedrockCommandRequestTranslator, BedrockEmoteListTranslator,
+    BedrockInventoryTransactionTranslator, BedrockMobEquipmentTranslator,
+    BedrockPacketViolationWarningTranslator, BedrockPlayerActionTranslator,
+    BedrockPositionTrackingDbClientRequestTranslator, BedrockRequestChunkRadiusTranslator,
+    BedrockRespawnTranslator, BedrockShowCreditsTranslator, BedrockTextTranslator,
 };
-use super::protocol::{is_supported, all_supported_versions, DEFAULT_BEDROCK_PROTOCOL};
+use crate::translator::PacketTranslator;
 
 /// Packet IDs for quick matching
 pub mod packet_ids {
@@ -285,7 +295,7 @@ pub mod packet_ids {
             207 => "SetPlayerInventoryOptions",
             208 => "SetHud",
             209 => "AwardAchievement",
-            210 => "TrimData (old)",  // Old wrong ID, should be 302
+            210 => "TrimData (old)", // Old wrong ID, should be 302
             302 => "TrimData",
             321 => "CameraAimAssistInstruction",
             _ => "Unknown",
@@ -356,7 +366,11 @@ impl PacketHandler {
         let packet_name = packet_ids::packet_name(packet_id);
         info!(
             "[BEDROCK <- CLIENT] Packet ID={} (0x{:02X}) Name={} State={:?} DataLen={}",
-            packet_id, packet_id, packet_name, self.state, data.len()
+            packet_id,
+            packet_id,
+            packet_name,
+            self.state,
+            data.len()
         );
 
         // Capture packet if recording enabled
@@ -382,17 +396,18 @@ impl PacketHandler {
                     }
                 }
             }
-            packet_ids::LOGIN => {
-                match LoginPacket::deserialize(&mut data, self.protocol_version) {
-                    Ok(pkt) => self.handle_login(pkt).await,
-                    Err(e) => {
-                        warn!("Failed to deserialize Login: {:?}", e);
-                        PacketResult::Disconnect
-                    }
+            packet_ids::LOGIN => match LoginPacket::deserialize(&mut data, self.protocol_version) {
+                Ok(pkt) => self.handle_login(pkt).await,
+                Err(e) => {
+                    warn!("Failed to deserialize Login: {:?}", e);
+                    PacketResult::Disconnect
                 }
-            }
+            },
             packet_ids::RESOURCE_PACK_CLIENT_RESPONSE => {
-                match ResourcePackClientResponsePacket::deserialize(&mut data, self.protocol_version) {
+                match ResourcePackClientResponsePacket::deserialize(
+                    &mut data,
+                    self.protocol_version,
+                ) {
                     Ok(pkt) => self.handle_resource_pack_response(pkt).await,
                     Err(e) => {
                         warn!("Failed to deserialize ResourcePackClientResponse: {:?}", e);
@@ -419,7 +434,10 @@ impl PacketHandler {
                 }
             }
             packet_ids::SET_LOCAL_PLAYER_AS_INITIALIZED => {
-                match SetLocalPlayerAsInitializedPacket::deserialize(&mut data, self.protocol_version) {
+                match SetLocalPlayerAsInitializedPacket::deserialize(
+                    &mut data,
+                    self.protocol_version,
+                ) {
                     Ok(pkt) => self.handle_player_initialized(pkt).await,
                     Err(e) => {
                         warn!("Failed to deserialize SetLocalPlayerAsInitialized: {:?}", e);
@@ -453,26 +471,48 @@ impl PacketHandler {
     ///
     /// Based on UpstreamPacketHandler.handle(RequestNetworkSettingsPacket)
     /// This is the first packet sent by modern Bedrock clients (1.19.30+)
-    async fn handle_request_network_settings(&mut self, packet: RequestNetworkSettingsPacket) -> PacketResult {
+    async fn handle_request_network_settings(
+        &mut self,
+        packet: RequestNetworkSettingsPacket,
+    ) -> PacketResult {
         let protocol_version = packet.protocol_version;
 
         // Check if protocol version is supported
         if !is_supported(protocol_version) {
             let supported = all_supported_versions();
             if protocol_version > DEFAULT_BEDROCK_PROTOCOL {
-                warn!("Client protocol {} too new, supported: {}", protocol_version, supported);
-                self.session.close("Your Minecraft version is too new. Please use a supported version.").await;
+                warn!(
+                    "Client protocol {} too new, supported: {}",
+                    protocol_version, supported
+                );
+                self.session
+                    .close("Your Minecraft version is too new. Please use a supported version.")
+                    .await;
             } else {
-                warn!("Client protocol {} too old, supported: {}", protocol_version, supported);
-                self.session.close("Your Minecraft version is too old. Please update to a supported version.").await;
+                warn!(
+                    "Client protocol {} too old, supported: {}",
+                    protocol_version, supported
+                );
+                self.session
+                    .close(
+                        "Your Minecraft version is too old. Please update to a supported version.",
+                    )
+                    .await;
             }
             return PacketResult::Disconnect;
         }
 
-        // Store the protocol version
+        // Store the protocol version in handler AND upstream session
         self.protocol_version = protocol_version;
+        {
+            let mut upstream = self.session.upstream().write();
+            upstream.set_protocol_version(protocol_version);
+        }
 
-        debug!("Client requesting network settings for protocol {}", protocol_version);
+        debug!(
+            "Client requesting network settings for protocol {}",
+            protocol_version
+        );
 
         // Send NetworkSettings response
         // Must send immediately and wait before enabling compression
@@ -506,12 +546,17 @@ impl PacketHandler {
 
         // Now enable compression on the connection
         // This must happen AFTER NetworkSettings is sent
-        self.session.enable_upstream_compression(compression_threshold, compression_level).await;
+        self.session
+            .enable_upstream_compression(compression_threshold, compression_level)
+            .await;
 
         self.network_settings_requested = true;
         self.state = LoginState::WaitingForLogin;
 
-        info!("Network settings negotiated for protocol v{}", protocol_version);
+        info!(
+            "Network settings negotiated for protocol v{}",
+            protocol_version
+        );
         PacketResult::Handled
     }
 
@@ -519,13 +564,15 @@ impl PacketHandler {
     ///
     /// Based on UpstreamPacketHandler.handle(LoginPacket)
     async fn handle_login(&mut self, packet: LoginPacket) -> PacketResult {
-        use bedrock_protocol_rs::packet::AuthPayload;
         use crate::auth::{parse_auth_chain, parse_client_data, verify_jwt_chain};
+        use bedrock_protocol_rs::packet::AuthPayload;
 
         // Check that network settings were requested first
         if !self.network_settings_requested {
             warn!("Received login without network settings request");
-            self.session.close("Protocol error: login before network settings").await;
+            self.session
+                .close("Protocol error: login before network settings")
+                .await;
             return PacketResult::Disconnect;
         }
 
@@ -537,7 +584,10 @@ impl PacketHandler {
         }
         self.received_login = true;
 
-        debug!("Login packet received, protocol: {}", packet.protocol_version);
+        debug!(
+            "Login packet received, protocol: {}",
+            packet.protocol_version
+        );
 
         // Extract certificate chain from auth payload
         let chain = match &packet.auth_payload {
@@ -559,7 +609,9 @@ impl PacketHandler {
             Ok(chain) => chain,
             Err(e) => {
                 warn!("Failed to parse login chain: {}", e);
-                self.session.close("Authentication error: invalid login data").await;
+                self.session
+                    .close("Authentication error: invalid login data")
+                    .await;
                 return PacketResult::Disconnect;
             }
         };
@@ -569,7 +621,9 @@ impl PacketHandler {
             Ok(data) => data,
             Err(e) => {
                 warn!("Failed to parse client data: {}", e);
-                self.session.close("Authentication error: invalid client data").await;
+                self.session
+                    .close("Authentication error: invalid client data")
+                    .await;
                 return PacketResult::Disconnect;
             }
         };
@@ -591,8 +645,10 @@ impl PacketHandler {
                 let config = g.config();
                 let requires_xbox = config.remote.auth_type.requires_xbox_auth();
                 let validate_cfg = config.advanced.bedrock.validate_bedrock_login;
-                debug!("Login validation: auth_type={:?}, requires_xbox={}, validate_bedrock_login={}",
-                    config.remote.auth_type, requires_xbox, validate_cfg);
+                debug!(
+                    "Login validation: auth_type={:?}, requires_xbox={}, validate_bedrock_login={}",
+                    config.remote.auth_type, requires_xbox, validate_cfg
+                );
                 requires_xbox && validate_cfg
             })
             .unwrap_or(false);
@@ -615,16 +671,19 @@ impl PacketHandler {
                         "Player {} rejected: Xbox Live authentication required (chain valid but no certificateAuthority)",
                         auth_chain.identity.display_name
                     );
-                    self.session.close("disconnectionScreen.notAuthenticated").await;
+                    self.session
+                        .close("disconnectionScreen.notAuthenticated")
+                        .await;
                     return PacketResult::Disconnect;
                 }
                 Err(e) => {
                     warn!(
                         "Player {} rejected: JWT chain verification failed: {}",
-                        auth_chain.identity.display_name,
-                        e
+                        auth_chain.identity.display_name, e
                     );
-                    self.session.close("disconnectionScreen.notAuthenticated").await;
+                    self.session
+                        .close("disconnectionScreen.notAuthenticated")
+                        .await;
                     return PacketResult::Disconnect;
                 }
             }
@@ -698,7 +757,10 @@ impl PacketHandler {
     ///
     /// Ported from: UpstreamPacketHandler.handle(ResourcePackClientResponsePacket)
     /// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/UpstreamPacketHandler.java
-    async fn handle_resource_pack_response(&mut self, packet: ResourcePackClientResponsePacket) -> PacketResult {
+    async fn handle_resource_pack_response(
+        &mut self,
+        packet: ResourcePackClientResponsePacket,
+    ) -> PacketResult {
         debug!("Resource pack response: {:?}", packet.response);
 
         match packet.response {
@@ -801,7 +863,7 @@ impl PacketHandler {
         // After login but before spawn - send position echo to prevent client timeout
         // The client sends PlayerAuthInput every tick during loading expecting acknowledgment.
         if !self.session.is_spawned() {
-            use bedrock_protocol_rs::packet::{MovePlayerPacket, MoveMode, TeleportationCause};
+            use bedrock_protocol_rs::packet::{MoveMode, MovePlayerPacket, TeleportationCause};
             use bedrock_protocol_rs::types::Vector3f;
 
             let player = self.session.player_entity();
@@ -821,7 +883,10 @@ impl PacketHandler {
             };
             self.session.send_packet(&echo);
 
-            info!("Echoing position during loading - player not spawned yet (tick={})", packet.tick);
+            info!(
+                "Echoing position during loading - player not spawned yet (tick={})",
+                packet.tick
+            );
             return PacketResult::Handled;
         }
 
@@ -861,31 +926,51 @@ impl PacketHandler {
             z: new_pos.2,
         });
         // rotation is (pitch, yaw, head_yaw)
-        player.base().set_rotation(packet.rotation.2, packet.rotation.0, packet.rotation.2);
+        player
+            .base()
+            .set_rotation(packet.rotation.2, packet.rotation.0, packet.rotation.2);
 
         // Forward to Java server if position actually changed.
         // Use delta-based forwarding to avoid f32→f64 precision loss.
         if actual_position_changed {
-            let (feet_x, feet_y, feet_z) = self.session.compute_java_position(
-                new_pos, entity_offset,
-            );
+            let (feet_x, feet_y, feet_z) =
+                self.session.compute_java_position(new_pos, entity_offset);
+
+            // Track vertical collision state on the player entity
+            let vertical_collision = packet
+                .input_data
+                .contains(&bedrock_protocol_rs::packet::PlayerAuthInputData::VerticalCollision);
+            player.set_colliding_vertically(vertical_collision);
 
             // Ported from: Java Geyser BedrockMovePlayer — isOnGround from VERTICAL_COLLISION flag
-            let on_ground = packet.input_data.contains(&bedrock_protocol_rs::packet::PlayerAuthInputData::VerticalCollision);
+            let on_ground = vertical_collision;
             tracing::info!(
                 "[MOVEMENT] Forwarding to Java: pos=({:.6}, {:.6}, {:.6}) on_ground={}",
-                feet_x, feet_y, feet_z, on_ground
+                feet_x,
+                feet_y,
+                feet_z,
+                on_ground
             );
             self.session.send_position_rotation(
                 feet_x,
                 feet_y,
                 feet_z,
-                packet.rotation.2,  // yaw
-                packet.rotation.0,  // pitch
+                packet.rotation.2, // yaw
+                packet.rotation.0, // pitch
                 on_ground,
             );
             self.session.send_client_tick_end();
         }
+
+        // Update velocity tracking after position processing
+        // Ported from: BedrockMovePlayer - moved after position update in f518aa57f
+        let delta_velocity = crate::entity::base::Vec3f {
+            x: packet.delta.0,
+            y: packet.delta.1,
+            z: packet.delta.2,
+        };
+        player.set_last_tick_end_velocity(delta_velocity);
+        player.base().set_motion(delta_velocity);
 
         PacketResult::Handled
     }
@@ -897,7 +982,10 @@ impl PacketHandler {
     /// itself signals that the client has finished initialization and is
     /// ready to play. The packet contains only a runtime entity ID which
     /// is not needed for this handler.
-    async fn handle_player_initialized(&mut self, _: SetLocalPlayerAsInitializedPacket) -> PacketResult {
+    async fn handle_player_initialized(
+        &mut self,
+        _: SetLocalPlayerAsInitializedPacket,
+    ) -> PacketResult {
         if !self.session.is_spawned() {
             info!("Player initialized and ready");
             self.session.set_spawned(true);
@@ -947,17 +1035,22 @@ impl PacketHandler {
                 }
             }
             packet_ids::COMMAND_REQUEST => {
-                if let Ok(pkt) = CommandRequestPacket::deserialize(&mut data, self.protocol_version) {
+                if let Ok(pkt) = CommandRequestPacket::deserialize(&mut data, self.protocol_version)
+                {
                     BedrockCommandRequestTranslator.translate(&self.session, pkt);
                 }
             }
             packet_ids::REQUEST_CHUNK_RADIUS => {
-                if let Ok(pkt) = RequestChunkRadiusPacket::deserialize(&mut data, self.protocol_version) {
+                if let Ok(pkt) =
+                    RequestChunkRadiusPacket::deserialize(&mut data, self.protocol_version)
+                {
                     BedrockRequestChunkRadiusTranslator.translate(&self.session, pkt);
                 }
             }
             packet_ids::PACKET_VIOLATION_WARNING => {
-                if let Ok(pkt) = PacketViolationWarningPacket::deserialize(&mut data, self.protocol_version) {
+                if let Ok(pkt) =
+                    PacketViolationWarningPacket::deserialize(&mut data, self.protocol_version)
+                {
                     BedrockPacketViolationWarningTranslator.translate(&self.session, pkt);
                 }
             }
@@ -982,7 +1075,10 @@ impl PacketHandler {
                 }
             }
             packet_ids::POSITION_TRACKING_DB_CLIENT_REQUEST => {
-                if let Ok(pkt) = PositionTrackingDBClientRequestPacket::deserialize(&mut data, self.protocol_version) {
+                if let Ok(pkt) = PositionTrackingDBClientRequestPacket::deserialize(
+                    &mut data,
+                    self.protocol_version,
+                ) {
                     BedrockPositionTrackingDbClientRequestTranslator.translate(&self.session, pkt);
                 }
             }
@@ -991,7 +1087,10 @@ impl PacketHandler {
                 // Real Bedrock clients use PlayerAuthInput (ID 144) instead.
                 // Handle identically: update local entity position and forward to Java server.
                 // Subtract entity offset: Bedrock sends eye-level, Java expects feet-level.
-                if let Ok(pkt) = bedrock_protocol_rs::packet::MovePlayerPacket::deserialize(&mut data, self.protocol_version) {
+                if let Ok(pkt) = bedrock_protocol_rs::packet::MovePlayerPacket::deserialize(
+                    &mut data,
+                    self.protocol_version,
+                ) {
                     // Check for pending teleport confirmation before forwarding movement.
                     // Ported from: Java Geyser's BedrockMovePlayerTranslator
                     let bedrock_pos = (pkt.position.x, pkt.position.y, pkt.position.z);
@@ -1017,14 +1116,15 @@ impl PacketHandler {
                         y: new_pos.1,
                         z: new_pos.2,
                     });
-                    player.base().set_rotation(pkt.rotation.y, pkt.rotation.x, pkt.rotation.y);
+                    player
+                        .base()
+                        .set_rotation(pkt.rotation.y, pkt.rotation.x, pkt.rotation.y);
 
                     // Forward to Java if position changed. Java expects feet-level.
                     // Use delta-based forwarding to avoid f32→f64 precision loss.
                     if actual_position_changed {
-                        let (feet_x, feet_y, feet_z) = self.session.compute_java_position(
-                            new_pos, entity_offset,
-                        );
+                        let (feet_x, feet_y, feet_z) =
+                            self.session.compute_java_position(new_pos, entity_offset);
 
                         tracing::info!(
                             "[MOVEMENT-MP19] Forwarding to Java: pos=({:.6}, {:.6}, {:.6}) on_ground={}",
@@ -1034,8 +1134,8 @@ impl PacketHandler {
                             feet_x,
                             feet_y,
                             feet_z,
-                            pkt.rotation.y,  // yaw
-                            pkt.rotation.x,  // pitch
+                            pkt.rotation.y, // yaw
+                            pkt.rotation.x, // pitch
                             pkt.on_ground,
                         );
                         // Send ClientTickEnd immediately after movement to pair them in the
@@ -1051,7 +1151,11 @@ impl PacketHandler {
                     use crate::translator::protocol::bedrock::player_action::ServerboundPlayerActionPacket;
                     debug!(
                         "PlayerAction deserialized: action={:?} pos=({},{},{}) face={}",
-                        pkt.action, pkt.block_position.x, pkt.block_position.y, pkt.block_position.z, pkt.face
+                        pkt.action,
+                        pkt.block_position.x,
+                        pkt.block_position.y,
+                        pkt.block_position.z,
+                        pkt.face
                     );
                     let serverbound = ServerboundPlayerActionPacket {
                         runtime_entity_id: pkt.runtime_entity_id,
@@ -1066,114 +1170,143 @@ impl PacketHandler {
             packet_ids::INVENTORY_TRANSACTION => {
                 let raw_bytes = data.clone();
                 match InventoryTransactionPacket::deserialize(&mut data, self.protocol_version) {
-                Ok(pkt) => {
-                    use crate::translator::protocol::bedrock::inventory_transaction::*;
-                    use bedrock_protocol_rs::packet::InventoryTransactionType as BrTransType;
+                    Ok(pkt) => {
+                        use crate::translator::protocol::bedrock::inventory_transaction::*;
+                        use bedrock_protocol_rs::packet::InventoryTransactionType as BrTransType;
 
-
-                    let transaction_type = match pkt.transaction_type {
-                        BrTransType::Normal => TransactionType::Normal,
-                        BrTransType::InventoryMismatch => TransactionType::Mismatch,
-                        BrTransType::ItemUse => TransactionType::ItemUse,
-                        BrTransType::ItemUseOnEntity => TransactionType::ItemUseOnEntity,
-                        BrTransType::ItemRelease => TransactionType::ItemRelease,
-                    };
-
-                    let actions = pkt.actions.iter().map(|a| TransactionAction {
-                        source_type: a.source.source_type.id(),
-                        window_id: a.source.container_id,
-                        source_flags: a.source.flag.id(),
-                        slot: a.slot,
-                        old_item: Some(TransactionItem {
-                            network_id: a.from_item.runtime_id,
-                            count: a.from_item.count as u32,
-                            aux: a.from_item.damage as u32,
-                            block_runtime_id: a.from_item.block_runtime_id as u32,
-                        }),
-                        new_item: Some(TransactionItem {
-                            network_id: a.to_item.runtime_id,
-                            count: a.to_item.count as u32,
-                            aux: a.to_item.damage as u32,
-                            block_runtime_id: a.to_item.block_runtime_id as u32,
-                        }),
-                    }).collect();
-
-                    let item_use_data = if pkt.transaction_type == BrTransType::ItemUse {
-                        let action = match pkt.action_type {
-                            0 => ItemUseAction::ClickBlock,
-                            1 => ItemUseAction::ClickAir,
-                            2 => ItemUseAction::BreakBlock,
-                            _ => ItemUseAction::ClickBlock,
+                        let transaction_type = match pkt.transaction_type {
+                            BrTransType::Normal => TransactionType::Normal,
+                            BrTransType::InventoryMismatch => TransactionType::Mismatch,
+                            BrTransType::ItemUse => TransactionType::ItemUse,
+                            BrTransType::ItemUseOnEntity => TransactionType::ItemUseOnEntity,
+                            BrTransType::ItemRelease => TransactionType::ItemRelease,
                         };
-                        Some(ItemUseData {
-                            action,
-                            block_position: (pkt.block_position.x, pkt.block_position.y as i32, pkt.block_position.z),
-                            block_face: pkt.block_face,
-                            hotbar_slot: pkt.hotbar_slot,
-                            held_item: None,
-                            player_position: (pkt.player_position.x, pkt.player_position.y, pkt.player_position.z),
-                            click_position: (pkt.click_position.x, pkt.click_position.y, pkt.click_position.z),
-                            block_runtime_id: pkt.block_runtime_id,
-                            client_prediction: pkt.client_interact_prediction.id() as i32,
-                        })
-                    } else {
-                        None
-                    };
 
-                    let item_use_on_entity_data = if pkt.transaction_type == BrTransType::ItemUseOnEntity {
-                        let action = match pkt.action_type {
-                            0 => ItemUseOnEntityAction::Interact,
-                            1 => ItemUseOnEntityAction::Attack,
-                            _ => ItemUseOnEntityAction::Interact,
+                        let actions = pkt
+                            .actions
+                            .iter()
+                            .map(|a| TransactionAction {
+                                source_type: a.source.source_type.id(),
+                                window_id: a.source.container_id,
+                                source_flags: a.source.flag.id(),
+                                slot: a.slot,
+                                old_item: Some(TransactionItem {
+                                    network_id: a.from_item.runtime_id,
+                                    count: a.from_item.count as u32,
+                                    aux: a.from_item.damage as u32,
+                                    block_runtime_id: a.from_item.block_runtime_id as u32,
+                                }),
+                                new_item: Some(TransactionItem {
+                                    network_id: a.to_item.runtime_id,
+                                    count: a.to_item.count as u32,
+                                    aux: a.to_item.damage as u32,
+                                    block_runtime_id: a.to_item.block_runtime_id as u32,
+                                }),
+                            })
+                            .collect();
+
+                        let item_use_data = if pkt.transaction_type == BrTransType::ItemUse {
+                            let action = match pkt.action_type {
+                                0 => ItemUseAction::ClickBlock,
+                                1 => ItemUseAction::ClickAir,
+                                2 => ItemUseAction::BreakBlock,
+                                _ => ItemUseAction::ClickBlock,
+                            };
+                            Some(ItemUseData {
+                                action,
+                                block_position: (
+                                    pkt.block_position.x,
+                                    pkt.block_position.y as i32,
+                                    pkt.block_position.z,
+                                ),
+                                block_face: pkt.block_face,
+                                hotbar_slot: pkt.hotbar_slot,
+                                held_item: None,
+                                player_position: (
+                                    pkt.player_position.x,
+                                    pkt.player_position.y,
+                                    pkt.player_position.z,
+                                ),
+                                click_position: (
+                                    pkt.click_position.x,
+                                    pkt.click_position.y,
+                                    pkt.click_position.z,
+                                ),
+                                block_runtime_id: pkt.block_runtime_id,
+                                client_prediction: pkt.client_interact_prediction.id() as i32,
+                            })
+                        } else {
+                            None
                         };
-                        Some(ItemUseOnEntityData {
-                            entity_runtime_id: pkt.runtime_entity_id,
-                            action,
-                            hotbar_slot: pkt.hotbar_slot,
-                            held_item: None,
-                            player_position: (pkt.player_position.x, pkt.player_position.y, pkt.player_position.z),
-                            click_position: (pkt.click_position.x, pkt.click_position.y, pkt.click_position.z),
-                        })
-                    } else {
-                        None
-                    };
 
-                    let item_release_data = if pkt.transaction_type == BrTransType::ItemRelease {
-                        let action = match pkt.action_type {
-                            0 => ItemReleaseAction::Release,
-                            1 => ItemReleaseAction::Consume,
-                            _ => ItemReleaseAction::Release,
+                        let item_use_on_entity_data =
+                            if pkt.transaction_type == BrTransType::ItemUseOnEntity {
+                                let action = match pkt.action_type {
+                                    0 => ItemUseOnEntityAction::Interact,
+                                    1 => ItemUseOnEntityAction::Attack,
+                                    _ => ItemUseOnEntityAction::Interact,
+                                };
+                                Some(ItemUseOnEntityData {
+                                    entity_runtime_id: pkt.runtime_entity_id,
+                                    action,
+                                    hotbar_slot: pkt.hotbar_slot,
+                                    held_item: None,
+                                    player_position: (
+                                        pkt.player_position.x,
+                                        pkt.player_position.y,
+                                        pkt.player_position.z,
+                                    ),
+                                    click_position: (
+                                        pkt.click_position.x,
+                                        pkt.click_position.y,
+                                        pkt.click_position.z,
+                                    ),
+                                })
+                            } else {
+                                None
+                            };
+
+                        let item_release_data = if pkt.transaction_type == BrTransType::ItemRelease
+                        {
+                            let action = match pkt.action_type {
+                                0 => ItemReleaseAction::Release,
+                                1 => ItemReleaseAction::Consume,
+                                _ => ItemReleaseAction::Release,
+                            };
+                            Some(ItemReleaseData {
+                                action,
+                                hotbar_slot: pkt.hotbar_slot,
+                                held_item: None,
+                                head_position: (
+                                    pkt.head_position.x,
+                                    pkt.head_position.y,
+                                    pkt.head_position.z,
+                                ),
+                            })
+                        } else {
+                            None
                         };
-                        Some(ItemReleaseData {
-                            action,
-                            hotbar_slot: pkt.hotbar_slot,
-                            held_item: None,
-                            head_position: (pkt.head_position.x, pkt.head_position.y, pkt.head_position.z),
-                        })
-                    } else {
-                        None
-                    };
 
-                    let serverbound = ServerboundInventoryTransactionPacket {
-                        legacy_request_id: pkt.legacy_request_id,
-                        transaction_type,
-                        has_network_ids: pkt.using_net_ids,
-                        actions,
-                        item_use_data,
-                        item_use_on_entity_data,
-                        item_release_data,
-                    };
-                    BedrockInventoryTransactionTranslator.translate(&self.session, serverbound);
-                }
-                Err(e) => {
-                    warn!(
+                        let serverbound = ServerboundInventoryTransactionPacket {
+                            legacy_request_id: pkt.legacy_request_id,
+                            transaction_type,
+                            has_network_ids: pkt.using_net_ids,
+                            actions,
+                            item_use_data,
+                            item_use_on_entity_data,
+                            item_release_data,
+                        };
+                        BedrockInventoryTransactionTranslator.translate(&self.session, serverbound);
+                    }
+                    Err(e) => {
+                        warn!(
                         "Failed to deserialize InventoryTransaction: {:?} (version={}, {} bytes, hex={:02X?})",
                         e,
                         self.protocol_version,
                         raw_bytes.len(),
                         &raw_bytes[..raw_bytes.len().min(80)]
                     );
-                }
+                    }
                 }
             }
             packet_ids::MOB_EQUIPMENT => {
@@ -1230,13 +1363,13 @@ impl PacketHandler {
     /// Creates a connection to the Java server and starts the packet handling loop.
     /// The session.connect() method is called later when Java login succeeds.
     async fn connect_downstream(&mut self) -> Result<(), anyhow::Error> {
-        use std::net::SocketAddr;
+        use crate::network::DownstreamSession;
         use bytes::BytesMut;
         use geyserite_protocol_java::packet::RawPacket;
         use geyserite_protocol_java::packets::handshake::ClientIntentionPacket;
         use geyserite_protocol_java::packets::login::ServerboundLoginHelloPacket;
         use geyserite_protocol_java::ProtocolState;
-        use crate::network::DownstreamSession;
+        use std::net::SocketAddr;
 
         // Get remote server address from config
         let geyser = Geyser::instance();
@@ -1249,14 +1382,13 @@ impl PacketHandler {
 
         // Connect to Java server
         #[cfg(feature = "packet-capture")]
-        let downstream = DownstreamSession::connect(
-            remote_addr,
-            Arc::downgrade(&self.session),
-        ).await
+        let downstream = DownstreamSession::connect(remote_addr, Arc::downgrade(&self.session))
+            .await
             .map_err(|e| anyhow::anyhow!("Failed to connect: {:?}", e))?;
 
         #[cfg(not(feature = "packet-capture"))]
-        let downstream = DownstreamSession::connect(remote_addr).await
+        let downstream = DownstreamSession::connect(remote_addr)
+            .await
             .map_err(|e| anyhow::anyhow!("Failed to connect: {:?}", e))?;
 
         // Store the downstream session
@@ -1330,7 +1462,10 @@ impl PacketHandler {
                 .map_err(|e| anyhow::anyhow!("Failed to send login hello: {:?}", e))?;
         }
 
-        info!("Sent login request for player {} (UUID: {})", username, uuid);
+        info!(
+            "Sent login request for player {} (UUID: {})",
+            username, uuid
+        );
 
         // Start Java packet handling loop
         let session = self.session.clone();
@@ -1358,10 +1493,10 @@ impl PacketHandler {
     ///
     /// Uses standalone recv to avoid lock contention with state changes.
     async fn handle_java_packets(session: Arc<GeyserSession>) -> Result<(), anyhow::Error> {
-        use crate::network::java_handler::JavaPacketHandler;
         use crate::network::java_config_handler::JavaConfigHandler;
+        use crate::network::java_handler::JavaPacketHandler;
         use crate::network::java_login_handler::JavaLoginHandler;
-        use geyserite_protocol_java::{ProtocolState, recv_raw_standalone};
+        use geyserite_protocol_java::{recv_raw_standalone, ProtocolState};
 
         // Create handlers for each protocol state
         let login_handler = JavaLoginHandler::new(session.clone());
@@ -1396,26 +1531,34 @@ impl PacketHandler {
         // Initialize prev_state with actual current state
         let mut prev_state = {
             let ds_guard = session.downstream().read();
-            ds_guard.as_ref()
+            ds_guard
+                .as_ref()
                 .map(|ds| ds.state_sync())
                 .unwrap_or(ProtocolState::Handshake)
         };
 
-        eprintln!("[JAVA HANDLER] Started Java packet handler loop (lock-free recv), initial state: {:?}", prev_state);
+        eprintln!(
+            "[JAVA HANDLER] Started Java packet handler loop (lock-free recv), initial state: {:?}",
+            prev_state
+        );
 
         // Process packets until the connection closes
         let mut packet_count = 0u32;
         loop {
             // Check if connected (lock-free)
             if !connected.load(std::sync::atomic::Ordering::Acquire) {
-                eprintln!("[JAVA RECV LOOP] Connection closed after {} packets", packet_count);
+                eprintln!(
+                    "[JAVA RECV LOOP] Connection closed after {} packets",
+                    packet_count
+                );
                 break;
             }
 
             // Get current state (lock-free)
             let state = {
                 let ds_guard = session.downstream().read();
-                ds_guard.as_ref()
+                ds_guard
+                    .as_ref()
                     .map(|ds| ds.state_sync())
                     .unwrap_or(prev_state)
             };
@@ -1433,7 +1576,8 @@ impl PacketHandler {
                 &mut read_buffer,
                 &connected,
                 &compression_threshold,
-            ).await;
+            )
+            .await;
 
             match packet_result {
                 Ok(Some(packet)) => {
@@ -1451,7 +1595,9 @@ impl PacketHandler {
                     match state {
                         ProtocolState::Login => {
                             // Handle login packets
-                            let login_complete = login_handler.handle_packet(packet.id, packet.data.clone()).await;
+                            let login_complete = login_handler
+                                .handle_packet(packet.id, packet.data.clone())
+                                .await;
                             if login_complete {
                                 info!("[JAVA] Login phase complete, transitioning to CONFIGURATION state");
                             }
@@ -1471,7 +1617,10 @@ impl PacketHandler {
                         ProtocolState::Game => {
                             // Handle game packets
                             if packet_count <= 100 || packet_count % 100 == 0 {
-                                eprintln!("[HANDLER] Dispatching to game_handler: packet_id={}", packet.id);
+                                eprintln!(
+                                    "[HANDLER] Dispatching to game_handler: packet_id={}",
+                                    packet.id
+                                );
                             }
                             game_handler.handle_packet(&packet);
                         }
@@ -1488,7 +1637,10 @@ impl PacketHandler {
                     continue;
                 }
                 Err(e) => {
-                    eprintln!("[JAVA RECV LOOP] Error after {} packets: {:?}", packet_count, e);
+                    eprintln!(
+                        "[JAVA RECV LOOP] Error after {} packets: {:?}",
+                        packet_count, e
+                    );
                     break;
                 }
             }
@@ -1496,7 +1648,10 @@ impl PacketHandler {
 
         // Clean up
         session.clear_downstream();
-        info!("[JAVA] Java packet handler stopped after {} packets", packet_count);
+        info!(
+            "[JAVA] Java packet handler stopped after {} packets",
+            packet_count
+        );
 
         Ok(())
     }

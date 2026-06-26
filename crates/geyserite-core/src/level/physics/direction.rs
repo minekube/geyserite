@@ -85,6 +85,34 @@ impl Direction {
         matches!(self.axis(), Axis::X | Axis::Z)
     }
 
+    /// Get the clockwise horizontal direction
+    ///
+    /// Ported from: Direction.clockWise()
+    /// Panics if called on a vertical direction.
+    pub fn clockwise(&self) -> Direction {
+        match self {
+            Direction::North => Direction::East,
+            Direction::East => Direction::South,
+            Direction::South => Direction::West,
+            Direction::West => Direction::North,
+            _ => panic!("Unable to get CW facing of {:?}", self),
+        }
+    }
+
+    /// Get the counter-clockwise horizontal direction
+    ///
+    /// Ported from: Direction.counterClockWise()
+    /// Panics if called on a vertical direction.
+    pub fn counter_clockwise(&self) -> Direction {
+        match self {
+            Direction::North => Direction::West,
+            Direction::West => Direction::South,
+            Direction::South => Direction::East,
+            Direction::East => Direction::North,
+            _ => panic!("Unable to get CCW facing of {:?}", self),
+        }
+    }
+
     /// Get direction from an untrusted ID with fallback to DOWN
     pub fn get_untrusted(id: i32) -> Direction {
         if id < 0 || id >= Self::VALUES.len() as i32 {

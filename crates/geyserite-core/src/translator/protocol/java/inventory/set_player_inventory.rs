@@ -41,7 +41,15 @@ pub struct JavaSetPlayerInventoryTranslator;
 
 impl PacketTranslator<ClientboundSetPlayerInventoryPacket> for JavaSetPlayerInventoryTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundSetPlayerInventoryPacket) {
-        let mut slot = packet.slot as usize;
+        let slot_raw = packet.slot;
+
+        // Ugly temp hack https://github.com/GeyserMC/Geyser/issues/6118
+        // The player's "body" / "saddle" slot is not free real estate
+        if slot_raw == 41 || slot_raw == 42 {
+            return;
+        }
+
+        let mut slot = slot_raw as usize;
 
         // As of 1.21.3 - can be replicated in vanilla server survival by picking
         // an item in-world in your inventory not in your hotbar.
@@ -70,11 +78,17 @@ impl PacketTranslator<ClientboundSetPlayerInventoryPacket> for JavaSetPlayerInve
         // Initialize bundle cache if the item is a bundle
         if let Some(ref item) = packet.contents {
             let is_bundle = Registries::instance().is_bundle_item(item.item_id);
-            session.bundle_cache().write().initialize(&mut new_item, is_bundle);
+            session
+                .bundle_cache()
+                .write()
+                .initialize(&mut new_item, is_bundle);
         }
 
         // Set the item in the player inventory
-        session.player_inventory().write().set_item(slot, new_item.clone());
+        session
+            .player_inventory()
+            .write()
+            .set_item(slot, new_item.clone());
 
         // Translate item to Bedrock format and send InventorySlotPacket
         let bedrock_item = ItemTranslator::translate_to_bedrock(session, &new_item);

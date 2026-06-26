@@ -330,7 +330,12 @@ pub fn build_and_send_statistics_menu(session: &GeyserSession) {
             }
         });
 
-        session.send_simple_form_with_handler("Statistics", "Select a category:", &buttons, Some(handler));
+        session.send_simple_form_with_handler(
+            "Statistics",
+            "Select a category:",
+            &buttons,
+            Some(handler),
+        );
     } else {
         // Fallback if session Arc not available
         session.send_simple_form("Statistics", "Select a category:", &buttons);
@@ -345,13 +350,13 @@ pub fn build_and_send_statistics_menu(session: &GeyserSession) {
 pub fn build_and_send_category_stats(session: &GeyserSession, category_index: i32) {
     let category = match category_index {
         0 => Some(StatisticCategory::Custom),
-        1 => Some(StatisticCategory::BreakBlock),    // Blocks mined
-        2 => Some(StatisticCategory::BreakItem),     // Items broken
-        3 => Some(StatisticCategory::CraftItem),     // Items crafted
-        4 => Some(StatisticCategory::UseItem),       // Items used
-        5 => Some(StatisticCategory::PickedUpItem),  // Items picked up
-        6 => Some(StatisticCategory::DropItem),      // Items dropped
-        7 => Some(StatisticCategory::KillEntity),    // Mobs killed
+        1 => Some(StatisticCategory::BreakBlock), // Blocks mined
+        2 => Some(StatisticCategory::BreakItem),  // Items broken
+        3 => Some(StatisticCategory::CraftItem),  // Items crafted
+        4 => Some(StatisticCategory::UseItem),    // Items used
+        5 => Some(StatisticCategory::PickedUpItem), // Items picked up
+        6 => Some(StatisticCategory::DropItem),   // Items dropped
+        7 => Some(StatisticCategory::KillEntity), // Mobs killed
         8 => Some(StatisticCategory::KilledByEntity), // Killed by
         _ => None,
     };
@@ -402,7 +407,10 @@ pub fn build_and_send_category_stats(session: &GeyserSession, category_index: i3
     }
 
     // Send a form with the content and a back button
-    let buttons = vec![FormButton::with_path_image("Back", "textures/gui/newgui/undo")];
+    let buttons = vec![FormButton::with_path_image(
+        "Back",
+        "textures/gui/newgui/undo",
+    )];
 
     // Get an Arc to the session so we can use it in the callback
     if let Some(session_arc) = session.get_arc() {
@@ -425,7 +433,10 @@ pub fn build_and_send_category_stats(session: &GeyserSession, category_index: i3
 /// For custom stats, we look up the CustomStatistic enum.
 /// For item/block stats, we look up from BlockRegistries/ItemRegistries.
 /// For entity stats, we look up from EntityDefinitions.
-fn get_stat_name_and_format(category: StatisticCategory, stat_id: i32) -> (String, StatisticFormat) {
+fn get_stat_name_and_format(
+    category: StatisticCategory,
+    stat_id: i32,
+) -> (String, StatisticFormat) {
     match category {
         StatisticCategory::Custom => {
             // Look up the custom statistic by ID
@@ -439,23 +450,23 @@ fn get_stat_name_and_format(category: StatisticCategory, stat_id: i32) -> (Strin
         StatisticCategory::BreakBlock => {
             // Block mined - look up from BlockRegistries
             // Translation key format: block.minecraft.<block_name>
-            let name = get_block_name(stat_id)
-                .unwrap_or_else(|| format!("block.id.{}", stat_id));
+            let name = get_block_name(stat_id).unwrap_or_else(|| format!("block.id.{}", stat_id));
             (name, StatisticFormat::Integer)
         }
-        StatisticCategory::BreakItem | StatisticCategory::CraftItem | StatisticCategory::UseItem
-        | StatisticCategory::PickedUpItem | StatisticCategory::DropItem => {
+        StatisticCategory::BreakItem
+        | StatisticCategory::CraftItem
+        | StatisticCategory::UseItem
+        | StatisticCategory::PickedUpItem
+        | StatisticCategory::DropItem => {
             // Item stats - look up from ItemRegistries
             // Translation key format: item.minecraft.<item_name>
-            let name = get_item_name(stat_id)
-                .unwrap_or_else(|| format!("item.id.{}", stat_id));
+            let name = get_item_name(stat_id).unwrap_or_else(|| format!("item.id.{}", stat_id));
             (name, StatisticFormat::Integer)
         }
         StatisticCategory::KillEntity | StatisticCategory::KilledByEntity => {
             // Entity stats - look up from EntityDefinitions
             // Translation key format: entity.minecraft.<entity_name>
-            let name = get_entity_name(stat_id)
-                .unwrap_or_else(|| format!("entity.id.{}", stat_id));
+            let name = get_entity_name(stat_id).unwrap_or_else(|| format!("entity.id.{}", stat_id));
             (name, StatisticFormat::Integer)
         }
     }
@@ -554,7 +565,10 @@ mod tests {
 
     #[test]
     fn test_custom_statistic_from_id() {
-        assert_eq!(CustomStatistic::from_id(0), Some(CustomStatistic::LeaveGame));
+        assert_eq!(
+            CustomStatistic::from_id(0),
+            Some(CustomStatistic::LeaveGame)
+        );
         assert_eq!(CustomStatistic::from_id(23), Some(CustomStatistic::Jump));
         assert_eq!(CustomStatistic::from_id(24), Some(CustomStatistic::Drop));
         assert_eq!(CustomStatistic::from_id(-1), None);
@@ -563,17 +577,32 @@ mod tests {
 
     #[test]
     fn test_custom_statistic_translation_key() {
-        assert_eq!(CustomStatistic::Jump.translation_key(), "stat.minecraft.jump");
-        assert_eq!(CustomStatistic::PlayTime.translation_key(), "stat.minecraft.play_time");
-        assert_eq!(CustomStatistic::WalkOneCm.translation_key(), "stat.minecraft.walk_one_cm");
+        assert_eq!(
+            CustomStatistic::Jump.translation_key(),
+            "stat.minecraft.jump"
+        );
+        assert_eq!(
+            CustomStatistic::PlayTime.translation_key(),
+            "stat.minecraft.play_time"
+        );
+        assert_eq!(
+            CustomStatistic::WalkOneCm.translation_key(),
+            "stat.minecraft.walk_one_cm"
+        );
     }
 
     #[test]
     fn test_custom_statistic_format() {
         assert_eq!(CustomStatistic::Jump.format(), StatisticFormat::Integer);
         assert_eq!(CustomStatistic::PlayTime.format(), StatisticFormat::Time);
-        assert_eq!(CustomStatistic::WalkOneCm.format(), StatisticFormat::Distance);
-        assert_eq!(CustomStatistic::DamageDealt.format(), StatisticFormat::Tenths);
+        assert_eq!(
+            CustomStatistic::WalkOneCm.format(),
+            StatisticFormat::Distance
+        );
+        assert_eq!(
+            CustomStatistic::DamageDealt.format(),
+            StatisticFormat::Tenths
+        );
     }
 
     #[test]
@@ -598,9 +627,9 @@ mod tests {
         assert_eq!(name, "item.id.100");
         assert_eq!(format, StatisticFormat::Integer);
 
-        // Entity stat - uses ENTITY_DEFINITIONS which is always populated
-        // ID 23 = Creeper (from JavaEntityType enum)
-        let (name, format) = get_stat_name_and_format(StatisticCategory::KillEntity, 23);
+        // Entity stat - uses ENTITY_DEFINITIONS which is always populated.
+        // Protocol ID 32 = Creeper.
+        let (name, format) = get_stat_name_and_format(StatisticCategory::KillEntity, 32);
         assert_eq!(name, "entity.minecraft.creeper");
         assert_eq!(format, StatisticFormat::Integer);
 
@@ -612,18 +641,26 @@ mod tests {
 
     #[test]
     fn test_get_entity_name() {
-        // Known entity: Zombie (ID 128)
-        assert_eq!(get_entity_name(128), Some("entity.minecraft.zombie".to_string()));
+        // Known entity: Zombie (protocol ID 150)
+        assert_eq!(
+            get_entity_name(150),
+            Some("entity.minecraft.zombie".to_string())
+        );
 
-        // Known entity: Creeper (ID 23)
-        assert_eq!(get_entity_name(23), Some("entity.minecraft.creeper".to_string()));
+        // Known entity: Creeper (protocol ID 32)
+        assert_eq!(
+            get_entity_name(32),
+            Some("entity.minecraft.creeper".to_string())
+        );
 
-        // Known entity: Skeleton (ID 95)
-        assert_eq!(get_entity_name(95), Some("entity.minecraft.skeleton".to_string()));
+        // Known entity: Skeleton (protocol ID 115)
+        assert_eq!(
+            get_entity_name(115),
+            Some("entity.minecraft.skeleton".to_string())
+        );
 
-        // Player entity (ID 84) - not in ENTITY_DEFINITIONS as players are handled specially
-        // Falls back to None
-        assert_eq!(get_entity_name(84), None);
+        // Unsupported protocol entity: ZombieNautilus (not in Bedrock yet)
+        assert_eq!(get_entity_name(152), None);
 
         // Unknown entity
         assert_eq!(get_entity_name(9999), None);

@@ -148,7 +148,10 @@ impl ItemEntity {
         if self.base.position().y < (min_y as f32 - 64.0) {
             // Remove from entity cache and despawn
             let geyser_id = self.base.geyser_id();
-            session.entity_cache().write().remove_entity_by_geyser_id(geyser_id);
+            session
+                .entity_cache()
+                .write()
+                .remove_entity_by_geyser_id(geyser_id);
             self.despawn_entity(session);
 
             tracing::trace!("Item entity {} removed in void", geyser_id);
@@ -322,14 +325,16 @@ impl ItemEntity {
         on_ground: bool,
         teleported: bool,
     ) {
-        self.move_absolute_immediate(session, position, yaw, pitch, head_yaw, on_ground, teleported);
+        self.move_absolute_immediate(
+            session, position, yaw, pitch, head_yaw, on_ground, teleported,
+        );
         *self.last_java_position.write() = self.base.position();
     }
 }
 
 impl Tickable for ItemEntity {
     fn tick(&self, session: &GeyserSession) {
-        if self.removed_in_void(session) || self.is_in_water() {
+        if self.removed_in_void(session) || self.base.vehicle().is_some() || self.is_in_water() {
             return;
         }
 
@@ -360,11 +365,7 @@ impl Tickable for ItemEntity {
         let drag = self.get_drag(session);
 
         // motion = (motion.x * drag, motion.y * 0.98 - gravity, motion.z * drag)
-        let new_motion = Vec3f::new(
-            motion.x * drag,
-            motion.y * 0.98 - gravity,
-            motion.z * drag,
-        );
+        let new_motion = Vec3f::new(motion.x * drag, motion.y * 0.98 - gravity, motion.z * drag);
         self.base.set_motion(new_motion);
     }
 }

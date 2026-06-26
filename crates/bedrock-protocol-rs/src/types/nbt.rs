@@ -8,8 +8,8 @@
 //!
 //! Ported from: org/cloudburstmc/protocol/bedrock/codec/BedrockCodecHelper.java
 
-use bytes::{Buf, Bytes, BytesMut};
 use crate::types::ProtocolError;
+use bytes::{Buf, Bytes, BytesMut};
 
 /// Read a complete NBT compound tag from the buffer, preserving raw bytes.
 ///
@@ -93,9 +93,9 @@ pub fn write_nbt_compound_raw(buf: &mut BytesMut, data: &[u8]) {
 #[inline]
 pub fn empty_compound() -> Vec<u8> {
     vec![
-        10,   // Compound tag type
+        10, // Compound tag type
         0, 0, // Empty name length (little-endian u16)
-        0,    // End tag
+        0, // End tag
     ]
 }
 
@@ -199,16 +199,33 @@ fn skip_network_compound_contents(buf: &mut Bytes) -> Result<(), ProtocolError> 
 fn skip_network_tag_value(buf: &mut Bytes, tag_type: u8) -> Result<(), ProtocolError> {
     match tag_type {
         0 => {}
-        1 => { ensure_remaining(buf, 1)?; buf.advance(1); }
-        2 => { ensure_remaining(buf, 2)?; buf.advance(2); }
-        3 => { ensure_remaining(buf, 4)?; buf.advance(4); }
-        4 => { ensure_remaining(buf, 8)?; buf.advance(8); }
-        5 => { ensure_remaining(buf, 4)?; buf.advance(4); }
-        6 => { ensure_remaining(buf, 8)?; buf.advance(8); }
-        7 => {
-            // Byte array — length is i32 LE in both formats
+        1 => {
+            ensure_remaining(buf, 1)?;
+            buf.advance(1);
+        }
+        2 => {
+            ensure_remaining(buf, 2)?;
+            buf.advance(2);
+        }
+        3 => {
+            // Network NBT encodes Int values as VarInt.
+            read_unsigned_varint(buf)?;
+        }
+        4 => {
+            // Network NBT encodes Long values as VarLong.
+            read_unsigned_varlong(buf)?;
+        }
+        5 => {
             ensure_remaining(buf, 4)?;
-            let len = buf.get_i32_le() as usize;
+            buf.advance(4);
+        }
+        6 => {
+            ensure_remaining(buf, 8)?;
+            buf.advance(8);
+        }
+        7 => {
+            // Byte array length is VarInt in network NBT.
+            let len = read_unsigned_varint(buf)? as usize;
             ensure_remaining(buf, len)?;
             buf.advance(len);
         }
@@ -222,26 +239,27 @@ fn skip_network_tag_value(buf: &mut Bytes, tag_type: u8) -> Result<(), ProtocolE
             // List
             ensure_remaining(buf, 1)?;
             let list_type = buf.get_u8();
-            ensure_remaining(buf, 4)?;
-            let count = buf.get_i32_le() as usize;
+            let count = read_unsigned_varint(buf)? as usize;
             for _ in 0..count {
                 skip_network_tag_value(buf, list_type)?;
             }
         }
-        10 => { skip_network_compound_contents(buf)?; }
+        10 => {
+            skip_network_compound_contents(buf)?;
+        }
         11 => {
-            // Int array
-            ensure_remaining(buf, 4)?;
-            let len = buf.get_i32_le() as usize;
-            ensure_remaining(buf, len * 4)?;
-            buf.advance(len * 4);
+            // Int array length and values are VarInts in network NBT.
+            let len = read_unsigned_varint(buf)? as usize;
+            for _ in 0..len {
+                read_unsigned_varint(buf)?;
+            }
         }
         12 => {
-            // Long array
-            ensure_remaining(buf, 4)?;
-            let len = buf.get_i32_le() as usize;
-            ensure_remaining(buf, len * 8)?;
-            buf.advance(len * 8);
+            // Long array length is VarInt; values are VarLongs in network NBT.
+            let len = read_unsigned_varint(buf)? as usize;
+            for _ in 0..len {
+                read_unsigned_varlong(buf)?;
+            }
         }
         _ => {
             return Err(ProtocolError::DeserializeError(format!(
@@ -268,6 +286,27 @@ fn read_unsigned_varint(buf: &mut Bytes) -> Result<u32, ProtocolError> {
         shift += 7;
         if shift >= 35 {
             return Err(ProtocolError::DeserializeError("VarInt too long".into()));
+        }
+    }
+    Ok(value)
+}
+
+/// Read an unsigned VarLong from the buffer.
+fn read_unsigned_varlong(buf: &mut Bytes) -> Result<u64, ProtocolError> {
+    let mut value: u64 = 0;
+    let mut shift = 0u32;
+    loop {
+        if buf.remaining() < 1 {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        let byte = buf.get_u8();
+        value |= ((byte & 0x7F) as u64) << shift;
+        if byte & 0x80 == 0 {
+            break;
+        }
+        shift += 7;
+        if shift >= 70 {
+            return Err(ProtocolError::DeserializeError("VarLong too long".into()));
         }
     }
     Ok(value)
@@ -456,10 +495,10 @@ mod tests {
     fn test_read_compound_with_byte() {
         // Compound with one byte field named "x" = 42
         let nbt_data = vec![
-            10,   // Compound tag
+            10, // Compound tag
             0, 0, // Empty root name
-            1,    // Byte tag
-            1, 0, // Name length = 1
+            1, // Byte tag
+            1, 0,    // Name length = 1
             b'x', // Name = "x"
             42,   // Value = 42
             0,    // End tag
@@ -474,17 +513,17 @@ mod tests {
     fn test_read_nested_compound() {
         // Compound with nested compound
         let nbt_data = vec![
-            10,       // Compound tag
-            0, 0,     // Empty root name
-            10,       // Nested compound tag
-            5, 0,     // Name length = 5
+            10, // Compound tag
+            0, 0,  // Empty root name
+            10, // Nested compound tag
+            5, 0, // Name length = 5
             b'i', b'n', b'n', b'e', b'r', // Name = "inner"
-            1,        // Byte tag inside nested
-            1, 0,     // Name length = 1
-            b'a',     // Name = "a"
-            1,        // Value = 1
-            0,        // End nested compound
-            0,        // End root compound
+            1,    // Byte tag inside nested
+            1, 0,    // Name length = 1
+            b'a', // Name = "a"
+            1,    // Value = 1
+            0,    // End nested compound
+            0,    // End root compound
         ];
         let mut buf = Bytes::from(nbt_data.clone());
         let read = read_nbt_compound_raw(&mut buf).unwrap();
@@ -510,18 +549,36 @@ mod tests {
     fn test_roundtrip_with_list() {
         // Compound with list of bytes
         let nbt_data = vec![
-            10,       // Compound tag
-            0, 0,     // Empty root name
-            9,        // List tag
-            4, 0,     // Name length = 4
+            10, // Compound tag
+            0, 0, // Empty root name
+            9, // List tag
+            4, 0, // Name length = 4
             b'l', b'i', b's', b't', // Name = "list"
-            1,        // List element type = byte
+            1,    // List element type = byte
             3, 0, 0, 0, // List length = 3 (LE i32)
-            1, 2, 3,  // Three byte values
-            0,        // End compound
+            1, 2, 3, // Three byte values
+            0, // End compound
         ];
         let mut buf = Bytes::from(nbt_data.clone());
         let read = read_nbt_compound_raw(&mut buf).unwrap();
         assert_eq!(read, nbt_data);
+    }
+
+    #[test]
+    fn test_read_network_compound_with_varint_int() {
+        // Network-format NBT: string lengths and Int values are VarInts.
+        let nbt_data = vec![
+            10, // Compound tag
+            0,  // Empty root name (VarInt length = 0)
+            3,  // Int tag
+            6,  // Name length = 6 (VarInt)
+            b'd', b'a', b'm', b'a', b'g', b'e', // Name = "damage"
+            10,   // Value = 10 (VarInt)
+            0,    // End tag
+        ];
+        let mut buf = Bytes::from(nbt_data.clone());
+        let read = read_network_nbt_compound_raw(&mut buf).unwrap();
+        assert_eq!(read, nbt_data);
+        assert_eq!(buf.remaining(), 0);
     }
 }

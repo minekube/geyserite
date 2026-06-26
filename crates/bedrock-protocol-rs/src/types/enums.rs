@@ -617,6 +617,44 @@ pub enum SoundEvent {
     ImitateParched,
     /// @since v898
     ImitateCamelHusk,
+    /// @since v924
+    SaddleInWater,
+    /// @since v924
+    StoneSpearAttackHit,
+    /// @since v924
+    IronSpearAttackHit,
+    /// @since v924
+    CopperSpearAttackHit,
+    /// @since v924
+    GoldenSpearAttackHit,
+    /// @since v924
+    DiamondSpearAttackHit,
+    /// @since v924
+    NetheriteSpearAttackHit,
+    /// @since v924
+    StoneSpearAttackMiss,
+    /// @since v924
+    IronSpearAttackMiss,
+    /// @since v924
+    CopperSpearAttackMiss,
+    /// @since v924
+    GoldenSpearAttackMiss,
+    /// @since v924
+    DiamondSpearAttackMiss,
+    /// @since v924
+    NetheriteSpearAttackMiss,
+    /// @since v924
+    StoneSpearUse,
+    /// @since v924
+    IronSpearUse,
+    /// @since v924
+    CopperSpearUse,
+    /// @since v924
+    GoldenSpearUse,
+    /// @since v924
+    DiamondSpearUse,
+    /// @since v924
+    NetheriteSpearUse,
     Undefined,
 }
 
