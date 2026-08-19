@@ -346,6 +346,8 @@ pub struct ItemUseTransaction {
     pub block_runtime_id: u32,
     /// Client interact prediction (v712+)
     pub client_interact_prediction: PredictedResult,
+    /// Client cooldown state (v944+). See `PlayerAuthInputSerializer_v944`.
+    pub client_cooldown_state: u8,
 }
 
 impl ItemUseTransaction {
@@ -423,6 +425,9 @@ impl ItemUseTransaction {
         buf.put_f32_le(self.click_position.2);
         buf.write_unsigned_var_int(self.block_runtime_id);
         buf.write_unsigned_var_int(self.client_interact_prediction as u32);
+        if version >= 944 {
+            buf.put_u8(self.client_cooldown_state);
+        }
     }
 
     /// Deserialize for v428-v711
@@ -493,6 +498,7 @@ impl ItemUseTransaction {
             click_position,
             block_runtime_id,
             client_interact_prediction: PredictedResult::Failure,
+            client_cooldown_state: 0,
         })
     }
 
@@ -550,6 +556,14 @@ impl ItemUseTransaction {
 
         let block_runtime_id = buf.read_unsigned_var_int()?;
         let client_interact_prediction = PredictedResult::from_u32(buf.read_unsigned_var_int()?);
+        let client_cooldown_state = if version >= 944 {
+            if !buf.has_remaining() {
+                return Err(ProtocolError::BufferUnderflow);
+            }
+            buf.get_u8()
+        } else {
+            0
+        };
 
         Ok(Self {
             legacy_request_id,
@@ -566,6 +580,7 @@ impl ItemUseTransaction {
             click_position,
             block_runtime_id,
             client_interact_prediction,
+            client_cooldown_state,
         })
     }
 }
@@ -1160,6 +1175,52 @@ mod tests {
     fn test_packet_id() {
         assert_eq!(PlayerAuthInputPacket::PACKET_ID, 144);
         assert_eq!(PlayerAuthInputPacket::packet_id(), 144);
+    }
+
+    #[test]
+    fn test_roundtrip_v944_client_cooldown_state() {
+        // v944 (PlayerAuthInputSerializer_v944) appends a single clientCooldownState
+        // byte after the item use transaction's existing v712+ fields.
+        let mut packet = PlayerAuthInputPacket::new();
+        packet.set_flag(PlayerAuthInputData::PerformItemInteraction);
+        packet.item_use_transaction = Some(ItemUseTransaction {
+            action_type: 2,
+            client_cooldown_state: 7,
+            ..Default::default()
+        });
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 944).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = PlayerAuthInputPacket::deserialize(&mut read_buf, 944).unwrap();
+
+        let txn = decoded.item_use_transaction.expect("item_use_transaction");
+        assert_eq!(txn.action_type, 2);
+        assert_eq!(txn.client_cooldown_state, 7);
+    }
+
+    #[test]
+    fn test_roundtrip_pre_v944_no_client_cooldown_state_on_wire() {
+        // Regression guard: v766 (just below the v944 boundary) must not read/write
+        // the extra byte at all - the transaction only has the v712+ fields.
+        let mut packet = PlayerAuthInputPacket::new();
+        packet.set_flag(PlayerAuthInputData::PerformItemInteraction);
+        packet.item_use_transaction = Some(ItemUseTransaction {
+            action_type: 1,
+            client_cooldown_state: 9, // must be ignored on the wire below v944
+            ..Default::default()
+        });
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 766).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = PlayerAuthInputPacket::deserialize(&mut read_buf, 766).unwrap();
+
+        let txn = decoded.item_use_transaction.expect("item_use_transaction");
+        assert_eq!(txn.action_type, 1);
+        assert_eq!(txn.client_cooldown_state, 0, "no cooldown byte on the wire below v944");
     }
 
     #[test]
