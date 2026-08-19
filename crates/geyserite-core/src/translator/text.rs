@@ -220,6 +220,14 @@ fn format_translate_key(key: &str, with: Option<&serde_json::Value>, locale: &st
 }
 
 /// Convert a color name to a Minecraft formatting code
+///
+/// TODO: this only covers the 16 standard `§0`-`§f` colors. Java's `MessageTranslator` also
+/// registers an extended material-themed palette (`§s` Diamond, `§t` Lapis, `§u` Amethyst, and
+/// as of upstream commit 083fc990f483c3ef866c04ad548fc84cd1b562b9 "Add resin color in
+/// MessageTranslator (#6153)", `§v` Resin at RGB(235, 114, 20)) via a Kyori `ComponentFlattener`
+/// `CharacterAndFormat` list. None of that extended palette (`s`-`v`) is ported here yet - it's
+/// a pre-existing gap, not introduced by the resin-color commit specifically. Port the whole
+/// `s`-`v` range together when picking this up, not just the newest entry.
 fn color_to_code(color: &str) -> Option<char> {
     match color.to_lowercase().as_str() {
         "black" => Some('0'),

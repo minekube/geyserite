@@ -156,6 +156,16 @@ impl GeyserRecipe for GeyserShapelessRecipe {
 /// Smithing table recipe (1.20+)
 ///
 /// Ported from: GeyserSmithingRecipe.java
+///
+/// TODO: blocked on `GeyserItemStack::as_ingredient()` (Java's `GeyserItemStack.asIngredient()`,
+/// upstream commit b641d78923d2a02a9daf3598226668659f043127 "Fix dynamic recipe input ingredient
+/// matching (#6165)") not existing yet, and `JavaContainerSetSlotTranslator`'s equivalent
+/// smithing-recipe population logic not being wired up to build `GeyserSmithingRecipe` from live
+/// item stacks. Java's fix: `asIngredient()` takes a stack of size 1 and returns a plain
+/// `ItemSlotDisplay(id)` (no components) when the stack has no data-component patch, instead of
+/// always wrapping in a full `ItemStackSlotDisplay` - this avoids false ingredient mismatches on
+/// Bedrock's recipe-matching logic for otherwise-vanilla items. Port this once the ingredient
+/// population pipeline for smithing/crafting recipes exists.
 #[derive(Debug, Clone)]
 pub struct GeyserSmithingRecipe {
     /// Template slot (smithing template item)
