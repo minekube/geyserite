@@ -31,6 +31,7 @@ mod serializer;
 pub mod v291;
 pub mod v859;
 pub mod v924;
+pub mod v944;
 
 pub use bedrock_codec::{BedrockCodec, BedrockCodecBuilder, PacketDefinition, PacketRecipient};
 pub use helper::BedrockCodecHelper;
@@ -49,4 +50,8 @@ lazy_static! {
     /// Protocol version 924 (Minecraft 1.26.0) - see `v924` module docs for the
     /// known gap between this codec identity and full Bedrock_v924.java parity.
     pub static ref CODEC_V924: BedrockCodec = v924::create_codec(&CODEC_V859);
+
+    /// Protocol version 944 (Minecraft 1.26.10) - see `v944` module docs for the
+    /// known gap between this codec identity and full Bedrock_v944.java parity.
+    pub static ref CODEC_V944: BedrockCodec = v944::create_codec(&CODEC_V924);
 }
