@@ -4,6 +4,17 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/collision/fixes/LanternCollision.java
 //!
 //! Lantern is 0.0625 blocks higher on Java. Hanging lanterns push down, non-hanging push up.
+//!
+//! TODO: upstream commit e7a41c951 ("Fix: Copper lantern collisions") extends Java's
+//! `@CollisionRemapper(regex = "^lantern$|^soul_lantern$")` to
+//! `"^lantern$|^soul_lantern$|^.*copper_lantern$"`. Could not port this: `CollisionRemapperConfig`
+//! (`translator/collision/block_collision.rs`), the Rust equivalent of the `@CollisionRemapper`
+//! annotation, is only ever instantiated in its own unit test (`.*_slab` example) - grepping the
+//! whole crate found no call site that wires any collision fix (this one, scaffolding, chest,
+//! etc.) to a real block-identifier regex/registry. Either the block-name -> collision-fix
+//! dispatch mechanism itself hasn't been ported yet, or it exists under a name/pattern this
+//! search missed - needs someone with fuller context on this port's collision architecture to
+//! resolve before this specific regex extension (or any collision-fix registration) can land.
 
 use crate::level::physics::{BoundingBox, Direction};
 use crate::session::GeyserSession;
