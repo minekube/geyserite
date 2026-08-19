@@ -334,8 +334,53 @@ impl<'a> ClickPlan<'a> {
                 Click::SwapToHotbar8 => self.swap(action.slot, 7),
                 Click::SwapToHotbar9 => self.swap(action.slot, 8),
                 Click::LeftShift => {
-                    // Shift-click handling would go here
-                    // For now, simplified - actual implementation needs to find target slot
+                    // Ported from: upstream commit 3e92818a2b7fac78af0beaa41dd0276d27f9d90d
+                    // ("feat: LEFT_SHIFT implementation and handling within stonecutters
+                    // (#5195) (#6222)").
+                    if !clicked.is_empty() {
+                        let mut remaining = clicked.amount();
+                        // Are we shift-clicking items from the player inventory, or from the
+                        // container?
+                        let source_in_player_inventory = action.slot >= self.translator.size() as i32;
+
+                        if !source_in_player_inventory {
+                            let hotbar_offset = self.inventory.offset_for_hotbar(0) as i32;
+                            let (main_start, main_end, hotbar_offset, hotbar_end) =
+                                left_shift_player_inventory_ranges(hotbar_offset);
+
+                            // Java has this priority for shift clicks:
+                            // 1. existing partial stacks in main inventory, top rows first
+                            // 2. existing partial stacks in hotbar
+                            // 3. empty slots in main inventory
+                            // 4. empty slots in hotbar
+
+                            // Fill partial stacks in main inventory, then opt for hotbar
+                            // afterwards.
+                            remaining =
+                                self.fill_partial_stacks(action.slot, remaining, main_start, main_end);
+                            remaining = self.fill_partial_stacks(
+                                action.slot,
+                                remaining,
+                                hotbar_offset,
+                                hotbar_end,
+                            );
+
+                            // Fill empty slots in main inventory, then opt for hotbar
+                            // afterwards.
+                            remaining =
+                                self.fill_empty_slots(action.slot, remaining, main_start, main_end);
+                            self.fill_empty_slots(action.slot, remaining, hotbar_offset, hotbar_end);
+                        } else {
+                            // The other way around: the source is the player inventory, and
+                            // we're shift-clicking into the target container. This isn't a
+                            // player's inventory, so we do not need the hotbar/main-inventory
+                            // split logic and vice versa.
+                            let container_end = self.translator.size() as i32 - 1;
+                            remaining =
+                                self.fill_partial_stacks(action.slot, remaining, 0, container_end);
+                            self.fill_empty_slots(action.slot, remaining, 0, container_end);
+                        }
+                    }
                 }
                 Click::DropOne => {
                     if !clicked.is_empty() {
@@ -364,6 +409,96 @@ impl<'a> ClickPlan<'a> {
         let dest_item = self.get_item(dest_slot);
         self.set_item(source_slot, dest_item);
         self.set_item(dest_slot, source_item);
+    }
+
+    /// Utility method for LEFT_SHIFT. Java has some specific logic where it will try to fill
+    /// partial stacks first, so this is just a util method to reduce code duplication.
+    ///
+    /// Ported from: `ClickPlan.fillPartialStacks` (upstream commit
+    /// 3e92818a2b7fac78af0beaa41dd0276d27f9d90d).
+    ///
+    /// Returns the remaining item count.
+    fn fill_partial_stacks(
+        &mut self,
+        source_slot: i32,
+        remaining: i32,
+        range_start: i32,
+        range_end: i32,
+    ) -> i32 {
+        // We already return early within the underlying loop, this is a sanity check and/or
+        // readability to avoid confusion.
+        if remaining <= 0 {
+            return 0;
+        }
+
+        let mut remaining = remaining;
+        for i in range_start..=range_end {
+            if remaining <= 0 {
+                break;
+            }
+
+            let source = self.get_item(source_slot);
+            if !self.can_stack(i, &source) {
+                continue;
+            }
+
+            let mut dest = self.get_item(i);
+            let can_add = remaining.min(dest.max_stack_size() - dest.amount());
+            if can_add <= 0 {
+                continue;
+            }
+
+            dest.add(can_add);
+            self.set_item(i, dest);
+
+            let mut source = source;
+            source.sub(can_add);
+            self.set_item(source_slot, source);
+
+            remaining -= can_add;
+        }
+        remaining
+    }
+
+    /// Utility method for LEFT_SHIFT. Java has some specific logic where it will fill empty
+    /// slots AFTER attempting to fill partial slots.
+    ///
+    /// Ported from: `ClickPlan.fillEmptySlots` (upstream commit
+    /// 3e92818a2b7fac78af0beaa41dd0276d27f9d90d).
+    ///
+    /// Returns the remaining item count.
+    fn fill_empty_slots(
+        &mut self,
+        source_slot: i32,
+        remaining: i32,
+        range_start: i32,
+        range_end: i32,
+    ) -> i32 {
+        if remaining <= 0 {
+            return 0;
+        }
+
+        let mut remaining = remaining;
+        for i in range_start..=range_end {
+            if remaining <= 0 {
+                break;
+            }
+            if !self.is_empty(i) {
+                continue;
+            }
+
+            let source = self.get_item(source_slot);
+            let to_move = remaining.min(source.max_stack_size());
+
+            self.set_item(i, source.copy_with_amount(to_move));
+
+            let mut source = source;
+            source.sub(to_move);
+            self.set_item(source_slot, source);
+
+            remaining -= to_move;
+        }
+        remaining
     }
 
     /// Reduce items in the crafting grid after crafting
@@ -450,6 +585,22 @@ impl<'a> ClickPlan<'a> {
         // Creative mode slots are sent via ServerboundSetCreativeModeSlotPacket
         // The session handles this through its creative mode inventory methods.
     }
+}
+
+/// Computes the `(main_start, main_end, hotbar_start, hotbar_end)` slot ranges used by
+/// `Click::LeftShift` when the shift-click source is a container (not the player inventory
+/// itself): main inventory storage is the 27 slots directly before the hotbar, and the hotbar is
+/// the 9 slots starting at `hotbar_offset`.
+///
+/// Ported from: the inline range computation in `ClickPlan.simulateAction`'s `LEFT_SHIFT` case
+/// (upstream commit 3e92818a2b7fac78af0beaa41dd0276d27f9d90d). Pulled out as a pure function so
+/// this arithmetic - the part most at risk of an off-by-one bug - is unit-testable without
+/// constructing a full `GeyserSession`/`ClickPlan`.
+fn left_shift_player_inventory_ranges(hotbar_offset: i32) -> (i32, i32, i32, i32) {
+    let main_start = hotbar_offset - 27;
+    let main_end = hotbar_offset - 1;
+    let hotbar_end = hotbar_offset + 8;
+    (main_start, main_end, hotbar_offset, hotbar_end)
 }
 
 /// A single click action in the plan
@@ -668,4 +819,38 @@ pub fn capacity_for_item_stack(
     // Divide by item weight to get number of items that can fit
     let item_weight = calculate_item_weight(item_stack);
     (inverse / item_weight).to_int().max(0)
+}
+
+#[cfg(test)]
+mod left_shift_tests {
+    use super::left_shift_player_inventory_ranges;
+
+    /// Regression test for upstream commit 3e92818a2b7fac78af0beaa41dd0276d27f9d90d: a standard
+    /// player inventory has 27 main storage slots directly followed by 9 hotbar slots, so with
+    /// `hotbar_offset = 27` (e.g. a container translator with no extra slots before the player
+    /// inventory), main storage must be slots 0-26 and the hotbar 27-35.
+    #[test]
+    fn test_ranges_no_container_offset() {
+        let (main_start, main_end, hotbar_start, hotbar_end) =
+            left_shift_player_inventory_ranges(27);
+        assert_eq!(main_start, 0);
+        assert_eq!(main_end, 26);
+        assert_eq!(main_end - main_start + 1, 27);
+        assert_eq!(hotbar_start, 27);
+        assert_eq!(hotbar_end, 35);
+        assert_eq!(hotbar_end - hotbar_start + 1, 9);
+    }
+
+    /// Same as above, but with a container translator that has slots before the player
+    /// inventory (e.g. a chest's 27 slots pushing the hotbar offset out further) - the 27/9
+    /// split must hold regardless of the base offset.
+    #[test]
+    fn test_ranges_with_container_offset() {
+        let (main_start, main_end, hotbar_start, hotbar_end) =
+            left_shift_player_inventory_ranges(27 + 27);
+        assert_eq!(main_start, 27);
+        assert_eq!(main_end, 53);
+        assert_eq!(hotbar_start, 54);
+        assert_eq!(hotbar_end, 62);
+    }
 }

@@ -7,7 +7,7 @@
 //! Java and Bedrock recipe systems.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
 use parking_lot::RwLock;
 
@@ -298,6 +298,16 @@ pub struct RecipeCache {
 
     /// Counter for generating unique Bedrock recipe network IDs
     next_recipe_net_id: AtomicI32,
+
+    /// Whether `JavaUpdateRecipesTranslator` has run at least once this connection.
+    ///
+    /// Ported from Java's `session.getStonecutterRecipes() != null` null-check
+    /// (`JavaFinishConfigurationTranslator`): Java's `stonecutterRecipes` field starts as
+    /// `null` and is only set once `JavaUpdateRecipesTranslator` runs, so checking `!= null`
+    /// distinguishes "recipes were never received yet" (e.g. auth-screen edge case, see
+    /// upstream TODO) from "recipes were received and are just empty". `stonecutter_recipes`
+    /// being empty doesn't carry that distinction for us, hence this explicit flag.
+    has_received_recipes: AtomicBool,
 }
 
 impl RecipeCache {
@@ -309,6 +319,7 @@ impl RecipeCache {
             stonecutter_recipes: RwLock::new(HashMap::new()),
             smithing_recipes: RwLock::new(Vec::new()),
             next_recipe_net_id: AtomicI32::new(1),
+            has_received_recipes: AtomicBool::new(false),
         }
     }
 
@@ -324,6 +335,18 @@ impl RecipeCache {
             .entry(java_id)
             .or_insert_with(Vec::new)
             .push(bedrock_id);
+    }
+
+    /// Whether a Java recipe ID has already been registered (has at least one Bedrock recipe
+    /// mapped to it).
+    ///
+    /// Ported from: `JavaRecipeBookAddTranslator`'s `javaToBedrockRecipeIds.containsKey(contents.id())`
+    /// dedup check (upstream commit ba8eabb91e4efecbf8055b9570ed86ff71c893e8, "Fix stonecutter
+    /// recipes being registered multiple times (#6150)"). Without this, a `ClientboundRecipeBookAddPacket`
+    /// resent for a recipe we already translated (e.g. after a dimension-change reconfigure)
+    /// would register duplicate Bedrock recipe entries.
+    pub fn has_java_recipe(&self, java_id: i32) -> bool {
+        self.java_to_bedrock_ids.read().contains_key(&java_id)
     }
 
     /// Get Bedrock recipe IDs for a Java recipe ID
@@ -380,6 +403,35 @@ impl RecipeCache {
         self.stonecutter_recipes.write().clear();
         self.smithing_recipes.write().clear();
         self.next_recipe_net_id.store(1, Ordering::Release);
+    }
+
+    /// Mark that `JavaUpdateRecipesTranslator` has run at least once this connection.
+    ///
+    /// Ported from Java's `session.setStonecutterRecipes(stonecutterRecipeMap)`, which
+    /// transitions `getStonecutterRecipes()` from `null` to non-null.
+    pub fn mark_recipes_received(&self) {
+        self.has_received_recipes.store(true, Ordering::Release);
+    }
+
+    /// Whether recipes have ever been received this connection.
+    ///
+    /// Ported from Java's `session.getStonecutterRecipes() != null` check.
+    pub fn has_received_recipes(&self) -> bool {
+        self.has_received_recipes.load(Ordering::Acquire)
+    }
+
+    /// Clear only the crafting/stonecutter/smithing/recipe-id caches, matching
+    /// `JavaFinishConfigurationTranslator`'s reconfigure branch (`getCraftingRecipes().clear();
+    /// getJavaToBedrockRecipeIds().clear(); getSmithingRecipes().clear();
+    /// getStonecutterRecipes().clear();`). Unlike `clear()`, this does not reset
+    /// `has_received_recipes` (Java's field stays non-null, just becomes an empty map) or the
+    /// recipe net ID counter (that is handled separately by the caller, matching Java resetting
+    /// `session.getLastRecipeNetId()` directly rather than through this cache).
+    pub fn clear_registered_recipes(&self) {
+        self.java_to_bedrock_ids.write().clear();
+        self.crafting_recipes.write().clear();
+        self.stonecutter_recipes.write().clear();
+        self.smithing_recipes.write().clear();
     }
 
     /// Get number of crafting recipes
@@ -457,5 +509,40 @@ mod tests {
         cache.add_crafting_recipe(1, RecipeData::Shapeless(recipe));
         assert!(cache.get_crafting_recipe(1).is_some());
         assert!(cache.get_crafting_recipe(2).is_none());
+    }
+
+    /// Regression test for upstream commit ba8eabb91e4efecbf8055b9570ed86ff71c893e8, "Fix
+    /// stonecutter recipes being registered multiple times (#6150)": once a Java recipe ID has
+    /// been registered, `has_java_recipe` must report it so `JavaRecipeBookAddTranslator` can
+    /// skip re-registering it if the server resends `ClientboundRecipeBookAddPacket`.
+    #[test]
+    fn test_has_java_recipe_dedup() {
+        let cache = RecipeCache::new();
+        assert!(!cache.has_java_recipe(42));
+
+        cache.add_java_to_bedrock_mapping(42, "recipe_42_0".to_string());
+        assert!(cache.has_java_recipe(42));
+        assert!(!cache.has_java_recipe(43));
+    }
+
+    /// Regression test for `JavaFinishConfigurationTranslator`'s reconfigure branch (same
+    /// upstream commit): recipes must only be cleared once they've actually been received
+    /// (Java's `getStonecutterRecipes() != null` guard), and `clear_registered_recipes` must not
+    /// disturb `has_received_recipes` itself (Java's field stays non-null, just becomes empty).
+    #[test]
+    fn test_clear_registered_recipes_preserves_received_flag() {
+        let cache = RecipeCache::new();
+        assert!(!cache.has_received_recipes());
+
+        cache.add_java_to_bedrock_mapping(1, "recipe_1_0".to_string());
+        cache.add_stonecutter_recipe(5, GeyserStonecutterData::new(0, None));
+        cache.mark_recipes_received();
+        assert!(cache.has_received_recipes());
+
+        cache.clear_registered_recipes();
+        assert!(!cache.has_java_recipe(1));
+        assert_eq!(cache.stonecutter_recipe_count(), 0);
+        // Still "received" - just empty, matching Java's null-vs-empty-map distinction.
+        assert!(cache.has_received_recipes());
     }
 }

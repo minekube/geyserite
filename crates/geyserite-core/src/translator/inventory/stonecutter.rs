@@ -4,6 +4,25 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/inventory/StonecutterInventoryTranslator.java
 //!
 //! Handles stonecutter inventory with 1 input slot and 1 output slot.
+//!
+//! ## Known gap: Bedrock `ItemStackRequest` handling (`CraftRecipeAction`, quick-move-output)
+//!
+//! Java's `StonecutterInventoryTranslator.translateRequests` handles the Bedrock
+//! `ItemStackRequest` sent when a player selects/crafts a stonecutter recipe (`CraftRecipeAction`
+//! against `session.getStonecutterRecipes()`) and, per upstream commit
+//! bf93cc308a8b3da35c26d895839723e94bed72da / 3e92818a2b7fac78af0beaa41dd0276d27f9d90d ("feat:
+//! LEFT_SHIFT implementation and handling within stonecutters (#5195) (#6222)"), also handles
+//! shift-clicking the crafted result directly into the player's inventory (detecting a
+//! `TransferItemStackRequestAction` from `CREATED_OUTPUT` and building a `ClickPlan` with
+//! `Click.LEFT_SHIFT` to simulate it, matching `data.getNumberOfRequestedCrafts() > 1`).
+//!
+//! None of `translateRequests`/`acceptRequest`/`rejectRequest`/`CraftRecipeAction` exists in
+//! this port yet - `InventoryTranslator` has no `ItemStackRequest`-handling method at all, so
+//! there is no bedrock-side stonecutter crafting pipeline to hook the shift-click case into.
+//! This predates the two commits above; they're not the source of the gap, just where it was
+//! last touched upstream. The `Click::LeftShift` simulation itself (`ClickPlan::fill_partial_stacks`
+//! / `fill_empty_slots`) is ported and generically correct - see `inventory/click/click_plan.rs`
+//! - only the stonecutter-specific request wiring that would call into it is missing.
 
 use crate::inventory::{
     BedrockContainerSlot, ContainerSlotType, ContainerType, Inventory, SlotType,
