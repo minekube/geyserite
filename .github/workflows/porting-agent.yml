@@ -112,12 +112,19 @@ jobs:
         outputs:
             has_commits: ${{ steps.check-commits.outputs.has_commits }}
             commit_count: ${{ steps.check-commits.outputs.commit_count }}
+        env:
+            # lld links noticeably faster than the default bfd linker on Linux;
+            # the agent runs cargo build/test as part of its own workflow here.
+            RUSTFLAGS: "-C link-arg=-fuse-ld=lld"
         steps:
             - name: Checkout
               uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
               with:
                   submodules: recursive
                   fetch-depth: 0
+
+            - name: Install lld
+              run: sudo apt-get update && sudo apt-get install -y lld
 
             - name: Install Rust toolchain
               uses: actions-rust-lang/setup-rust-toolchain@1780873c7b576612439a134613cc4cc74ce5538c # v1.15.2
@@ -199,6 +206,10 @@ jobs:
         timeout-minutes: 30
         outputs:
             validation_passed: ${{ steps.final-check.outputs.passed }}
+        env:
+            # lld links noticeably faster than the default bfd linker on Linux,
+            # which matters here since this job builds+tests the whole workspace.
+            RUSTFLAGS: "-C link-arg=-fuse-ld=lld"
         steps:
             - name: Checkout
               uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
@@ -224,6 +235,9 @@ jobs:
 
                   echo "::notice::Applied agent commits"
                   git log --oneline origin/main..HEAD
+
+            - name: Install lld
+              run: sudo apt-get update && sudo apt-get install -y lld
 
             - name: Install Rust toolchain
               uses: actions-rust-lang/setup-rust-toolchain@1780873c7b576612439a134613cc4cc74ce5538c # v1.15.2
