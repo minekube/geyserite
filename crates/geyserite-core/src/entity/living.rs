@@ -738,7 +738,7 @@ impl Entity for LivingEntity {
 }
 
 /// Send MobArmorEquipmentPacket to Bedrock client with full item translation
-fn send_mob_armor_equipment(
+pub(crate) fn send_mob_armor_equipment(
     session: &GeyserSession,
     runtime_id: u64,
     helmet: &GeyserItemStack,

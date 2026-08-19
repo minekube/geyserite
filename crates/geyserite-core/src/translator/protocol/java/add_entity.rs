@@ -341,8 +341,55 @@ impl Entity for CachedEntityWithType {
         session.send_packet(&packet);
     }
 
-    fn update_armor(&self, _session: &GeyserSession) {
-        // TODO: MobArmorEquipmentPacket not yet implemented in bedrock-protocol-rs
+    fn update_armor(&self, session: &GeyserSession) {
+        if !self.is_living {
+            return;
+        }
+
+        let equipment = self.equipment.read();
+        let mut helmet = equipment
+            .get(&crate::entity::EquipmentSlot::Helmet)
+            .cloned()
+            .unwrap_or(crate::inventory::GeyserItemStack::EMPTY);
+        let mut chestplate = equipment
+            .get(&crate::entity::EquipmentSlot::Chestplate)
+            .cloned()
+            .unwrap_or(crate::inventory::GeyserItemStack::EMPTY);
+        let leggings = equipment
+            .get(&crate::entity::EquipmentSlot::Leggings)
+            .cloned()
+            .unwrap_or(crate::inventory::GeyserItemStack::EMPTY);
+        let boots = equipment
+            .get(&crate::entity::EquipmentSlot::Boots)
+            .cloned()
+            .unwrap_or(crate::inventory::GeyserItemStack::EMPTY);
+        let body = equipment
+            .get(&crate::entity::EquipmentSlot::Body)
+            .cloned()
+            .unwrap_or(crate::inventory::GeyserItemStack::EMPTY);
+        drop(equipment);
+
+        // Matches LivingEntity.updateArmor (Geyser Java): an entity with a banner in the
+        // Java helmet slot renders it in the Bedrock chestplate slot instead.
+        let helmet_is_banner = session.tag_cache().is_banner(helmet.java_id());
+        let chestplate_is_banner = session.tag_cache().is_banner(chestplate.java_id());
+
+        if chestplate.is_empty() && helmet_is_banner {
+            chestplate = helmet;
+            helmet = crate::inventory::GeyserItemStack::EMPTY;
+        } else if chestplate_is_banner {
+            chestplate = crate::inventory::GeyserItemStack::EMPTY;
+        }
+
+        crate::entity::living::send_mob_armor_equipment(
+            session,
+            self.base.geyser_id(),
+            &helmet,
+            &chestplate,
+            &leggings,
+            &boots,
+            &body,
+        );
     }
 
     fn health(&self) -> f32 {
@@ -373,8 +420,10 @@ impl Entity for CachedEntityWithType {
     }
 
     fn is_tickable(&self) -> bool {
-        // TODO: Enable when lerp system is implemented
-        false
+        // Matches LivingEntity::is_tickable (entity/living.rs) - lerp_steps starts at 0
+        // and tick() below already no-ops until a position sync sets it, so it's safe
+        // (and necessary, now that the lerp system exists) to always register for ticks.
+        true
     }
 
     fn tick(&self, session: &GeyserSession) {
