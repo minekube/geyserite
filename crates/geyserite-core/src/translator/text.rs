@@ -338,6 +338,29 @@ pub fn convert_to_plain_text(message: &str) -> String {
     result
 }
 
+/// Convert a message coming *from* a Bedrock client to plain text.
+///
+/// Same stripping behavior as [`convert_to_plain_text`], but gated by the
+/// `gameplay.block-legacy-codes` config option: when that option is disabled,
+/// legacy formatting codes typed by Bedrock players are passed through unchanged
+/// instead of being stripped. Unlike on Java Edition, typing section signs for
+/// legacy color codes is possible on Bedrock Edition.
+///
+/// Ported from: `MessageTranslator.convertIncomingToPlainText(String)` added in
+/// GeyserMC/Geyser@850d4deed. If Geyser hasn't been initialized yet (e.g. in
+/// tests), this matches Java's `instance == null` fallback and strips codes.
+pub fn convert_incoming_to_plain_text(message: &str) -> String {
+    let block_legacy_codes = crate::geyser::Geyser::try_instance()
+        .map(|geyser| geyser.config().gameplay.block_legacy_codes)
+        .unwrap_or(true);
+
+    if block_legacy_codes {
+        convert_to_plain_text(message)
+    } else {
+        message.to_string()
+    }
+}
+
 /// Normalize whitespace in a message
 ///
 /// This matches vanilla client behavior for commands and chat messages:
@@ -571,6 +594,13 @@ impl MessageTranslator {
     pub fn convert_to_plain_text(message: &str) -> String {
         convert_to_plain_text(message)
     }
+
+    /// Convert a message coming from a Bedrock client to plain text.
+    ///
+    /// Delegates to the standalone `convert_incoming_to_plain_text` function.
+    pub fn convert_incoming_to_plain_text(message: &str) -> String {
+        convert_incoming_to_plain_text(message)
+    }
 }
 
 #[cfg(test)]
@@ -585,6 +615,18 @@ mod tests {
         // A lone § at the end should be preserved (no following character to strip)
         assert_eq!(convert_to_plain_text("test§"), "test");
         assert_eq!(convert_to_plain_text(""), "");
+    }
+
+    #[test]
+    fn test_convert_incoming_to_plain_text_defaults_to_stripping() {
+        // With no Geyser instance initialized (the common case for unit tests),
+        // behavior must match Java's `instance == null` fallback: strip legacy codes.
+        // (block-legacy-codes also defaults to `true` when a config is present.)
+        assert_eq!(
+            convert_incoming_to_plain_text("§aHello §bWorld"),
+            "Hello World"
+        );
+        assert_eq!(convert_incoming_to_plain_text("No formatting"), "No formatting");
     }
 
     #[test]

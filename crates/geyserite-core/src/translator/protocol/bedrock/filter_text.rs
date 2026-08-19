@@ -109,7 +109,7 @@ fn check_anvil_rename(
         .unwrap_or_default();
 
     // Convert the new name to plain text (Java doesn't allow formatting in anvil)
-    let plain_new_name = MessageTranslator::convert_to_plain_text(rename);
+    let plain_new_name = MessageTranslator::convert_incoming_to_plain_text(rename);
 
     // Determine what to send to Java and what to return to Bedrock
     let correct_rename = if original_name != plain_new_name {

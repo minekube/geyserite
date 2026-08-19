@@ -10,7 +10,7 @@ use nbtx::{from_net_bytes, Value};
 use std::collections::HashMap;
 
 use crate::session::GeyserSession;
-use crate::translator::text::convert_to_plain_text;
+use crate::translator::text::convert_incoming_to_plain_text;
 use crate::translator::PacketTranslator;
 use crate::util::sign::wrap_sign_text;
 
@@ -144,7 +144,7 @@ fn handle_sign_update(
     };
 
     // Convert any formatting codes to plain text
-    let plain_text = convert_to_plain_text(raw_text);
+    let plain_text = convert_incoming_to_plain_text(raw_text);
 
     // Wrap the text into 4 lines according to Minecraft font widths
     let lines = wrap_sign_text(&plain_text, is_hanging);

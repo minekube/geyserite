@@ -15,7 +15,7 @@ pub use custom_skulls::GeyserCustomSkullConfiguration;
 pub use geyserite_debug::config::CaptureConfig as PacketCaptureConfig;
 
 /// Current config version for migrations
-pub const CONFIG_VERSION: i32 = 4;
+pub const CONFIG_VERSION: i32 = 7;
 
 /// MOTD configuration
 ///
@@ -146,14 +146,18 @@ impl Default for GeyserConfig {
 ///
 /// Ported from: org/geysermc/geyser/util/CooldownUtils.java
 /// Determines how attack cooldown is displayed to Bedrock players.
+///
+/// Config version 7 (GeyserMC/Geyser@850d4deed) renamed `TITLE`/`ACTIONBAR` to
+/// `CROSSHAIR`/`HOTBAR` to match the in-game settings labels; the underlying
+/// display behavior for each variant is unchanged.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum ShowCooldown {
-    /// Show cooldown as title text
+pub enum CooldownType {
+    /// Show cooldown as title text (crosshair indicator)
     #[default]
-    Title,
-    /// Show cooldown in action bar
-    Actionbar,
+    Crosshair,
+    /// Show cooldown in the hotbar (action bar)
+    Hotbar,
     /// Disable cooldown display
     Disabled,
 }
@@ -171,9 +175,14 @@ pub struct GameplayConfig {
     /// Bedrock doesn't natively support the cooldown indicator, so Geyser
     /// emulates it using titles/action bar.
     ///
-    /// Options: "title", "actionbar", "disabled"
-    #[serde(rename = "show-cooldown")]
-    pub show_cooldown: ShowCooldown,
+    /// Options: "crosshair", "hotbar", "disabled"
+    #[serde(rename = "cooldown-type")]
+    pub cooldown_type: CooldownType,
+    /// Whether to remove legacy text formatting codes (section-sign codes) sent by
+    /// Bedrock players. Unlike on Java Edition, typing section signs for legacy
+    /// color codes is possible on Bedrock Edition.
+    #[serde(rename = "block-legacy-codes", default = "default_true")]
+    pub block_legacy_codes: bool,
     /// Enable command suggestions/autocomplete from Java server
     #[serde(rename = "command-suggestions")]
     pub command_suggestions: bool,
@@ -221,7 +230,8 @@ impl Default for GameplayConfig {
     fn default() -> Self {
         Self {
             server_name: "Geyser".to_string(),
-            show_cooldown: ShowCooldown::default(),
+            cooldown_type: CooldownType::default(),
+            block_legacy_codes: true,
             command_suggestions: true,
             show_coordinates: true,
             disable_bedrock_scaffolding: false,

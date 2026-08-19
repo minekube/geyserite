@@ -52,8 +52,8 @@ pub fn build_and_send_form(session: &GeyserSession) {
         if cooldown_shown {
             let current_cooldown = session.preferences_cache().read().cooldown_preference();
             let default_index = match current_cooldown {
-                CooldownType::Title => 0,
-                CooldownType::ActionBar => 1,
+                CooldownType::Crosshair => 0,
+                CooldownType::Hotbar => 1,
                 CooldownType::Disabled => 2,
             };
             elements.push(CustomFormElement::Dropdown {
@@ -219,8 +219,8 @@ pub fn handle_settings_response(session: &GeyserSession, values: &[FormValue]) {
         if cooldown_shown {
             if let Some(FormValue::Number(n)) = values.get(idx) {
                 let cooldown_type = match *n as i32 {
-                    0 => CooldownType::Title,
-                    1 => CooldownType::ActionBar,
+                    0 => CooldownType::Crosshair,
+                    1 => CooldownType::Hotbar,
                     _ => CooldownType::Disabled,
                 };
                 session

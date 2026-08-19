@@ -6,6 +6,15 @@
 //! Manages sending a fake attack cooldown indicator to Bedrock clients,
 //! as Bedrock doesn't natively support attack cooldown display.
 //! Based on ViaRewind's implementation.
+//!
+//! NOTE: GeyserMC/Geyser@850d4deed ("Config V7") rewrote this class to be
+//! tick-driven (`setCooldownHitTime`/`tickCooldown`/`clearCooldown`, called every
+//! game tick) and to render the cooldown via the integrated resource pack's JSON UI
+//! when active, instead of self-scheduling `SetTitlePacket` updates. That refactor
+//! is NOT ported here - this file still implements the pre-850d4deed self-scheduling
+//! title/actionbar approach. Only the config-facing rename (TITLE/ACTIONBAR ->
+//! CROSSHAIR/HOTBAR) from that commit has been applied so the config schema matches
+//! upstream.
 
 use bedrock_protocol_rs::packet::{SetTitlePacket, TitleType};
 
@@ -26,12 +35,12 @@ mod chat_color {
 ///
 /// Based on CooldownUtils.sendCooldown() from Java Geyser.
 pub fn send_cooldown(session: &GeyserSession) {
-    use crate::config::ShowCooldown;
+    use crate::config::CooldownType as ConfigCooldownType;
     use crate::geyser::Geyser;
 
     // Check if cooldown display is disabled in config
     let config = Geyser::instance().config();
-    if config.gameplay.show_cooldown == ShowCooldown::Disabled {
+    if config.gameplay.cooldown_type == ConfigCooldownType::Disabled {
         return;
     }
 
@@ -64,7 +73,7 @@ pub fn send_cooldown(session: &GeyserSession) {
     session.world_cache().mark_title_times_as_incorrect();
 
     // Actionbars don't need an empty title
-    if session_preference == CooldownType::Title {
+    if session_preference == CooldownType::Crosshair {
         // Needs to be sent or no subtitle packet is recognized by the client
         let title_packet = SetTitlePacket {
             title_type: TitleType::Title,
@@ -87,7 +96,7 @@ pub fn send_cooldown(session: &GeyserSession) {
     session.set_last_hit_time(now);
 
     // Send the initial cooldown bar (empty = just started)
-    let title_type = if session_preference == CooldownType::ActionBar {
+    let title_type = if session_preference == CooldownType::Hotbar {
         TitleType::Actionbar
     } else {
         TitleType::Subtitle

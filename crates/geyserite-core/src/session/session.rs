@@ -7611,7 +7611,7 @@ impl GeyserSession {
         };
 
         // Determine title type based on preference
-        let title_type = if cooldown_preference == CooldownType::ActionBar {
+        let title_type = if cooldown_preference == CooldownType::Hotbar {
             TitleType::Actionbar
         } else {
             TitleType::Subtitle

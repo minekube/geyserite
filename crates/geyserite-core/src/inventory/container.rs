@@ -250,7 +250,7 @@ impl AnvilContainer {
             .map(|name| MessageTranslator::convert_to_plain_text(name))
             .unwrap_or_default();
 
-        let plain_new_name = MessageTranslator::convert_to_plain_text(rename);
+        let plain_new_name = MessageTranslator::convert_incoming_to_plain_text(rename);
 
         // Note: The ServerboundRenameItemPacket is sent from the filter_text translator,
         // which calls this method and then sends the packet. This method just processes

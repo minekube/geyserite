@@ -80,7 +80,7 @@ impl PacketTranslator<ServerboundBookEditPacket> for BedrockBookEditTranslator {
         let held_slot = session.held_item_slot();
 
         // Convert Bedrock formatting to plain text (strip formatting codes)
-        let plain_text = convert_to_plain_text(&packet.text);
+        let plain_text = convert_incoming_to_plain_text(&packet.text);
 
         // Convert to cache action type
         let cache_action = match packet.action {
@@ -122,7 +122,7 @@ impl PacketTranslator<ServerboundBookEditPacket> for BedrockBookEditTranslator {
             }
             ServerboundBookEditAction::Sign => {
                 // Validate title length
-                let title = convert_to_plain_text(&packet.title);
+                let title = convert_incoming_to_plain_text(&packet.title);
                 if title.len() > MAXIMUM_TITLE_LENGTH {
                     tracing::warn!(
                         "Book title length {} exceeds maximum {}",
@@ -152,11 +152,22 @@ impl PacketTranslator<ServerboundBookEditPacket> for BedrockBookEditTranslator {
     }
 }
 
-/// Convert Bedrock formatting codes to plain text
+/// Convert Bedrock formatting codes in incoming book text to plain text.
 ///
 /// Strips § formatting codes from text. Java Edition doesn't support
-/// formatting codes in book text, so they need to be removed.
-fn convert_to_plain_text(text: &str) -> String {
+/// formatting codes in book text, so they need to be removed - unless the
+/// `gameplay.block-legacy-codes` config option is disabled, in which case the
+/// text is passed through unchanged (matches
+/// `MessageTranslator.convertIncomingToPlainText` from GeyserMC/Geyser@850d4deed).
+fn convert_incoming_to_plain_text(text: &str) -> String {
+    let block_legacy_codes = crate::geyser::Geyser::try_instance()
+        .map(|geyser| geyser.config().gameplay.block_legacy_codes)
+        .unwrap_or(true);
+
+    if !block_legacy_codes {
+        return text.to_string();
+    }
+
     // Remove § formatting codes (each § followed by a color/format character)
     let mut result = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
@@ -206,10 +217,10 @@ mod tests {
     }
 
     #[test]
-    fn test_convert_to_plain_text() {
-        assert_eq!(convert_to_plain_text("Hello §aWorld"), "Hello World");
-        assert_eq!(convert_to_plain_text("§l§nBold"), "Bold");
-        assert_eq!(convert_to_plain_text("No formatting"), "No formatting");
-        assert_eq!(convert_to_plain_text("§"), "");
+    fn test_convert_incoming_to_plain_text() {
+        assert_eq!(convert_incoming_to_plain_text("Hello §aWorld"), "Hello World");
+        assert_eq!(convert_incoming_to_plain_text("§l§nBold"), "Bold");
+        assert_eq!(convert_incoming_to_plain_text("No formatting"), "No formatting");
+        assert_eq!(convert_incoming_to_plain_text("§"), "");
     }
 }
