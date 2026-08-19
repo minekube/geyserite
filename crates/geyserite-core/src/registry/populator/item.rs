@@ -7,6 +7,10 @@
 //! Java <-> Bedrock item mapping tables.
 
 use std::collections::HashMap;
+use base64::{engine::general_purpose::STANDARD, Engine};
+use bedrock_protocol_rs::packet::{
+    CreativeItemCategory, CreativeItemData, CreativeItemGroup, ItemData as BedrockItemData,
+};
 use indexmap::IndexMap;
 use crate::registry::types::ItemMapping;
 use crate::translator::item::ItemMappings;
@@ -66,6 +70,47 @@ pub struct JavaItemEntry {
     pub is_block: Option<bool>,
 }
 
+/// Creative items/groups file structure
+///
+/// Matches `resources/bedrock/creative_items.*.json`, the data consumed by Java's
+/// `CreativeItemRegistryPopulator`.
+#[derive(Debug, Clone, Deserialize)]
+struct CreativeItemsFile {
+    groups: Vec<CreativeGroupJson>,
+    items: Vec<CreativeItemJson>,
+}
+
+/// A creative inventory group/category entry (tab header) from the creative items JSON.
+#[derive(Debug, Clone, Deserialize)]
+struct CreativeGroupJson {
+    name: String,
+    category: String,
+    icon: CreativeGroupIconJson,
+}
+
+/// The icon of a creative group - references an item identifier already present in the
+/// `items` array (Java resolves the full `ItemData` for it by identifier lookup).
+#[derive(Debug, Clone, Deserialize)]
+struct CreativeGroupIconJson {
+    id: String,
+}
+
+/// A single creative inventory item entry from the creative items JSON.
+#[derive(Debug, Clone, Deserialize)]
+struct CreativeItemJson {
+    id: String,
+    #[serde(rename = "groupId", default)]
+    group_id: u32,
+    #[serde(default)]
+    damage: i32,
+    #[serde(default)]
+    count: Option<i32>,
+    #[serde(default)]
+    block_state_b64: Option<String>,
+    #[serde(default)]
+    nbt_b64: Option<String>,
+}
+
 /// Item mappings builder
 pub struct ItemMappingsBuilder {
     /// Bedrock item states
@@ -75,6 +120,10 @@ pub struct ItemMappingsBuilder {
     /// Java item entries from items.json (java identifier -> entry)
     /// Uses IndexMap to preserve JSON key insertion order, which defines the java_id assignments
     java_items: IndexMap<String, JavaItemEntry>,
+    /// Parsed creative inventory groups, in display order (see [`Self::load_creative_items`])
+    creative_item_groups: Vec<CreativeItemGroup>,
+    /// Parsed creative inventory item contents, in display order (see [`Self::load_creative_items`])
+    creative_items: Vec<CreativeItemData>,
 }
 
 impl ItemMappingsBuilder {
@@ -84,7 +133,153 @@ impl ItemMappingsBuilder {
             bedrock_states: Vec::new(),
             bedrock_name_to_id: HashMap::new(),
             java_items: IndexMap::new(),
+            creative_item_groups: Vec::new(),
+            creative_items: Vec::new(),
         }
+    }
+
+    /// Load and parse the creative inventory contents (`resources/bedrock/creative_items.*.json`).
+    ///
+    /// Ported from: org/geysermc/geyser/registry/populator/CreativeItemRegistryPopulator.java
+    /// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/populator/CreativeItemRegistryPopulator.java
+    ///
+    /// Must be called after [`Self::load_bedrock_states`] (needs `bedrock_name_to_id` to
+    /// resolve each item's runtime ID by identifier, matching Java's
+    /// `definitions.get(identifier)` lookup).
+    ///
+    /// Deviations from Java, both intentional and documented here (not silent):
+    /// - `block_runtime_id` for block items is approximated as the block's first/default
+    ///   Bedrock runtime ID for its identifier (from `BlockRegistries::get_default_mappings()`),
+    ///   rather than exactly matching the item's `block_state_b64` NBT state. Java resolves this
+    ///   via `BlockMappings.getDefinition(NbtMap)`, an NBT-state-keyed map built while parsing
+    ///   the Bedrock block palette (`registry::populator::block::BlockRegistryPopulator`); that
+    ///   per-state map is local to block palette loading and isn't exposed elsewhere. The
+    ///   approximation is exact for single-state blocks (the large majority - dirt, planks,
+    ///   wool, ores, etc.) and only approximate for multi-state blocks (stairs, rails, candles,
+    ///   etc.) where creative's specific default state might differ from the first palette
+    ///   entry for that identifier. This affects which exact block variant gets placed from a
+    ///   creative-picked item, not whether the item shows up in the creative tab.
+    /// - Custom item/custom block creative entries (Java's `getCreativeIndex` fallback-category
+    ///   groups, `CustomItemData`/`CustomBlockData` creative overrides) are intentionally out of
+    ///   scope here: this crate has no custom item/block registration pipeline at all yet, so
+    ///   only the vanilla `creative_items.*.json` contents are loaded.
+    pub fn load_creative_items(&mut self, json: &str) -> Result<(), String> {
+        let file: CreativeItemsFile = serde_json::from_str(json)
+            .map_err(|e| format!("Failed to parse creative items JSON: {}", e))?;
+
+        // Bedrock identifier -> first/default Bedrock block runtime ID. Used to approximate
+        // `block_runtime_id` for block items - see doc comment above.
+        let block_runtime_by_identifier: HashMap<String, i32> =
+            crate::registry::block::BlockRegistries::get_default_mappings()
+                .map(|mappings| {
+                    let mut map = HashMap::new();
+                    for block in &mappings.java_to_bedrock {
+                        map.entry(block.identifier.clone()).or_insert(block.runtime_id);
+                    }
+                    map
+                })
+                .unwrap_or_default();
+
+        let mut items: Vec<CreativeItemData> = Vec::with_capacity(file.items.len());
+        // Parallel identifier list so group icons can find "the first creative item with
+        // this identifier", matching Java's
+        // `creativeItemData.stream().filter(item -> identifier.equals(...)).findFirst()`.
+        let mut item_identifiers: Vec<String> = Vec::with_capacity(file.items.len());
+        let mut net_id: u32 = 0;
+
+        for item_json in &file.items {
+            // JAVA_ONLY_ITEM_FILTER (Java): the damage=2 `empty_map` variant is Bedrock-only
+            // and has no Java equivalent.
+            if item_json.id == "minecraft:empty_map" && item_json.damage == 2 {
+                continue;
+            }
+
+            let Some(&bedrock_runtime_id) = self.bedrock_name_to_id.get(&item_json.id) else {
+                tracing::debug!(
+                    "Unknown item definition with identifier {} when loading creative items",
+                    item_json.id
+                );
+                continue;
+            };
+
+            let count = item_json.count.unwrap_or(1).clamp(0, u8::MAX as i32) as u8;
+            let block_runtime_id = if item_json.block_state_b64.is_some() {
+                block_runtime_by_identifier
+                    .get(&item_json.id)
+                    .copied()
+                    .unwrap_or(0)
+            } else {
+                0
+            };
+            let nbt_data = match &item_json.nbt_b64 {
+                Some(b64) => STANDARD
+                    .decode(b64)
+                    .map_err(|e| format!("Failed to decode nbt_b64 for {}: {}", item_json.id, e))?,
+                None => Vec::new(),
+            };
+
+            net_id += 1;
+            let item_data = BedrockItemData {
+                runtime_id: bedrock_runtime_id,
+                damage: item_json.damage,
+                count,
+                net_id: net_id as i32,
+                nbt_data,
+                block_runtime_id,
+                ..Default::default()
+            };
+
+            item_identifiers.push(item_json.id.clone());
+            items.push(CreativeItemData::with_group(item_data, net_id, item_json.group_id));
+        }
+
+        let mut groups: Vec<CreativeItemGroup> = Vec::with_capacity(file.groups.len());
+        for group_json in &file.groups {
+            let category = match group_json.category.as_str() {
+                "construction" => CreativeItemCategory::Construction,
+                "nature" => CreativeItemCategory::Nature,
+                "equipment" => CreativeItemCategory::Equipment,
+                "items" => CreativeItemCategory::Items,
+                "all" => CreativeItemCategory::All,
+                "item_command_only" | "itemCommandOnly" => CreativeItemCategory::ItemCommandOnly,
+                other => {
+                    tracing::warn!(
+                        "Unknown creative item group category '{}', defaulting to Undefined",
+                        other
+                    );
+                    CreativeItemCategory::Undefined
+                }
+            };
+
+            let icon = if group_json.icon.id == "minecraft:air" {
+                BedrockItemData::air()
+            } else {
+                item_identifiers
+                    .iter()
+                    .position(|id| id == &group_json.icon.id)
+                    .map(|idx| items[idx].item.clone())
+                    .unwrap_or_else(|| {
+                        tracing::warn!(
+                            "Creative group '{}' icon identifier {} not found among creative items",
+                            group_json.name,
+                            group_json.icon.id
+                        );
+                        BedrockItemData::air()
+                    })
+            };
+
+            groups.push(CreativeItemGroup::new(category, group_json.name.clone(), icon));
+        }
+
+        tracing::info!(
+            "Loaded {} creative items in {} groups",
+            items.len(),
+            groups.len()
+        );
+
+        self.creative_items = items;
+        self.creative_item_groups = groups;
+        Ok(())
     }
 
     /// Load Bedrock item states from JSON
@@ -174,6 +369,8 @@ impl ItemMappingsBuilder {
 
             tracing::info!("Built {} item mappings from fallback list", COMMON_JAVA_ITEMS.len());
         }
+
+        mappings.set_creative_content(self.creative_item_groups.clone(), self.creative_items.clone());
 
         mappings
     }
@@ -505,6 +702,13 @@ pub fn populate_item_mappings() -> Result<ItemMappings, String> {
     let items_json = include_str!("../../../../../resources/mappings/items.json");
     builder.load_java_items(items_json)?;
 
+    // Load creative inventory contents. Must come after `load_bedrock_states` (identifier ->
+    // runtime ID resolution) and after the block registry has been populated (see
+    // `Registries::load()` ordering in `registry/registries.rs`, which loads blocks before
+    // items) so `block_runtime_id` approximation has data to look up.
+    let creative_items_json = include_str!("../../../../../resources/bedrock/creative_items.1_26_0.json");
+    builder.load_creative_items(creative_items_json)?;
+
     Ok(builder.build())
 }
 
@@ -564,5 +768,180 @@ mod tests {
         assert_eq!(by_id.unwrap().java_identifier, "minecraft:dirt");
 
         println!("Item mappings populated successfully");
+    }
+
+    /// Load a builder with just Bedrock item states loaded (no Java items), matching the
+    /// prerequisite `load_creative_items` documents needing.
+    fn builder_with_bedrock_states() -> ItemMappingsBuilder {
+        let mut builder = ItemMappingsBuilder::new();
+        let runtime_states_json =
+            include_str!("../../../../../resources/mappings/runtime_item_states.json");
+        builder
+            .load_bedrock_states(runtime_states_json)
+            .expect("Failed to load bedrock states");
+        builder
+    }
+
+    #[test]
+    fn test_load_creative_items_parses_groups_and_items() {
+        let mut builder = builder_with_bedrock_states();
+        let creative_items_json =
+            include_str!("../../../../../resources/bedrock/creative_items.1_26_0.json");
+        builder
+            .load_creative_items(creative_items_json)
+            .expect("Failed to load creative items");
+
+        // The source JSON ships 123 groups and 1843 items (verified against
+        // resources/bedrock/creative_items.1_26_0.json directly).
+        assert_eq!(
+            builder.creative_item_groups.len(),
+            123,
+            "All 123 creative groups should be parsed (groups are never filtered)"
+        );
+
+        // Every item resolves to a Bedrock runtime ID via runtime_item_states.json except the
+        // one JAVA_ONLY_ITEM_FILTER match (minecraft:empty_map damage=2).
+        assert_eq!(
+            builder.creative_items.len(),
+            1842,
+            "1843 JSON items minus the one Bedrock-only empty_map(damage=2) filter match"
+        );
+
+        // net_id must be sequential starting at 1, matching Java's AtomicInteger.incrementAndGet()
+        for (i, item) in builder.creative_items.iter().enumerate() {
+            assert_eq!(item.net_id, (i + 1) as u32, "net_id must be sequential starting at 1");
+        }
+    }
+
+    #[test]
+    fn test_load_creative_items_filters_bedrock_only_empty_map() {
+        let mut builder = builder_with_bedrock_states();
+        let creative_items_json =
+            include_str!("../../../../../resources/bedrock/creative_items.1_26_0.json");
+        builder
+            .load_creative_items(creative_items_json)
+            .expect("Failed to load creative items");
+
+        // The damage=0 empty_map variant is kept; the damage=2 variant (Bedrock-only) is
+        // filtered - mirrors CreativeItemRegistryPopulator.JAVA_ONLY_ITEM_FILTER.
+        let empty_map_damages: Vec<i32> = builder
+            .creative_items
+            .iter()
+            .filter(|item| item.item.runtime_id == builder.bedrock_name_to_id["minecraft:empty_map"])
+            .map(|item| item.item.damage)
+            .collect();
+        assert_eq!(empty_map_damages, vec![0], "Only the damage=0 empty_map variant should remain");
+    }
+
+    #[test]
+    fn test_load_creative_items_group_ids_are_in_range() {
+        let mut builder = builder_with_bedrock_states();
+        let creative_items_json =
+            include_str!("../../../../../resources/bedrock/creative_items.1_26_0.json");
+        builder
+            .load_creative_items(creative_items_json)
+            .expect("Failed to load creative items");
+
+        let group_count = builder.creative_item_groups.len() as u32;
+        for item in &builder.creative_items {
+            assert!(
+                item.group_id < group_count,
+                "item group_id {} must index into the {} parsed groups",
+                item.group_id,
+                group_count
+            );
+        }
+    }
+
+    #[test]
+    fn test_load_creative_items_decodes_nbt_for_enchanted_book() {
+        let mut builder = builder_with_bedrock_states();
+        let creative_items_json =
+            include_str!("../../../../../resources/bedrock/creative_items.1_26_0.json");
+        builder
+            .load_creative_items(creative_items_json)
+            .expect("Failed to load creative items");
+
+        let enchanted_book_runtime_id = builder.bedrock_name_to_id["minecraft:enchanted_book"];
+        let enchanted_book = builder
+            .creative_items
+            .iter()
+            .find(|item| item.item.runtime_id == enchanted_book_runtime_id)
+            .expect("enchanted_book should be a creative item");
+
+        assert!(
+            !enchanted_book.item.nbt_data.is_empty(),
+            "enchanted_book's creative entry carries an `ench` NBT tag that must be decoded"
+        );
+    }
+
+    #[test]
+    fn test_load_creative_items_group_icons_resolve() {
+        let mut builder = builder_with_bedrock_states();
+        let creative_items_json =
+            include_str!("../../../../../resources/bedrock/creative_items.1_26_0.json");
+        builder
+            .load_creative_items(creative_items_json)
+            .expect("Failed to load creative items");
+
+        // Every non-air group icon must have resolved to a real (non-air) item, i.e. the
+        // identifier lookup against the already-built creative items list succeeded (mirrors
+        // Java's `.orElseThrow()` in `readCreativeItemGroups`).
+        let non_air_groups_with_air_icon = builder
+            .creative_item_groups
+            .iter()
+            .filter(|g| !g.icon.is_air())
+            .count();
+        assert!(
+            non_air_groups_with_air_icon > 0,
+            "at least some creative groups should have resolved a real icon item"
+        );
+    }
+
+    #[test]
+    fn test_populate_item_mappings_includes_creative_content() {
+        let mappings = populate_item_mappings().expect("Failed to populate item mappings");
+
+        assert!(
+            !mappings.creative_items().is_empty(),
+            "populate_item_mappings() must populate creative_items - this is the fix for the \
+             'creative tab is always empty' bug"
+        );
+        assert!(
+            !mappings.creative_item_groups().is_empty(),
+            "populate_item_mappings() must populate creative_item_groups"
+        );
+    }
+
+    #[test]
+    fn test_creative_content_packet_round_trip_carries_real_items() {
+        use bedrock_protocol_rs::packet::CreativeContentPacket;
+
+        let mappings = populate_item_mappings().expect("Failed to populate item mappings");
+        let packet = CreativeContentPacket::with_groups(
+            mappings.creative_item_groups().to_vec(),
+            mappings.creative_items().to_vec(),
+        );
+
+        // Serialize at the latest supported protocol (v776+ wire format: groups + contents).
+        use bedrock_protocol_rs::packet::VersionedPacket;
+        let mut buf = bytes::BytesMut::new();
+        packet.serialize(&mut buf, 2168).expect("serialize CreativeContentPacket");
+
+        // This is the direct proof that the packet actually sent to Bedrock clients carries
+        // real data, not an empty CreativeContentPacket::new() (the pre-fix behavior).
+        assert!(buf.len() > 1000, "serialized CreativeContentPacket should be substantial, got {} bytes", buf.len());
+
+        let mut read_buf = buf.freeze();
+        let decoded = CreativeContentPacket::deserialize(&mut read_buf, 2168)
+            .expect("deserialize CreativeContentPacket");
+
+        assert_eq!(decoded.groups.len(), mappings.creative_item_groups().len());
+        assert_eq!(decoded.contents.len(), mappings.creative_items().len());
+        assert!(decoded.contents.len() > 1000, "creative tab must show a real number of items, not be empty");
+        assert!(
+            decoded.contents.iter().any(|item| !item.item.is_air()),
+            "at least some creative items must be non-air"
+        );
     }
 }

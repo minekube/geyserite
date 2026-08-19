@@ -449,6 +449,19 @@ fn get_block_runtime_id_for_item(
 /// Item mappings for a session
 ///
 /// Contains version-specific mappings between Java and Bedrock item IDs
+///
+/// # Two `ItemMappings` types
+///
+/// There is also a `registry::type::item_mappings::ItemMappings` type with builder
+/// methods (`creative_items()` / `creative_item_groups()`) that mirror Java's
+/// `ItemMappings` (which is a `@Builder`-based Lombok value type holding the full set of
+/// registry data for one Bedrock protocol version). That type is currently **not**
+/// constructed or used anywhere in this crate - it's dead scaffolding. This is the type
+/// `GeyserSession::item_mappings()` actually returns and the one populated at startup by
+/// [`crate::registry::populator::item::populate_item_mappings`], so the creative-item
+/// fields below (`creative_items` / `creative_item_groups`) were added directly here
+/// rather than resurrecting the parallel type - one live source of truth beats bridging
+/// two structs that represent the same data.
 #[derive(Debug, Clone)]
 pub struct ItemMappings {
     /// Java ID -> ItemMapping
@@ -457,6 +470,16 @@ pub struct ItemMappings {
     bedrock_to_java: HashMap<i32, i32>,
     /// Java identifier -> Java ID (for fast lookups by name)
     identifier_to_java: HashMap<String, i32>,
+    /// Creative inventory item groups (categories/tabs), in display order.
+    ///
+    /// Ported from: `ItemMappings.getCreativeItemGroups()` (Java), populated from
+    /// `resources/bedrock/creative_items.1_26_0.json`'s `groups` array.
+    creative_item_groups: Vec<bedrock_protocol_rs::packet::CreativeItemGroup>,
+    /// Creative inventory item contents, in display order.
+    ///
+    /// Ported from: `ItemMappings.getCreativeItems()` (Java), populated from
+    /// `resources/bedrock/creative_items.1_26_0.json`'s `items` array.
+    creative_items: Vec<bedrock_protocol_rs::packet::CreativeItemData>,
 }
 
 impl ItemMappings {
@@ -466,7 +489,30 @@ impl ItemMappings {
             java_to_bedrock: HashMap::new(),
             bedrock_to_java: HashMap::new(),
             identifier_to_java: HashMap::new(),
+            creative_item_groups: Vec::new(),
+            creative_items: Vec::new(),
         }
+    }
+
+    /// Get the creative inventory item groups (categories/tabs), in display order.
+    pub fn creative_item_groups(&self) -> &[bedrock_protocol_rs::packet::CreativeItemGroup] {
+        &self.creative_item_groups
+    }
+
+    /// Get the creative inventory item contents, in display order.
+    pub fn creative_items(&self) -> &[bedrock_protocol_rs::packet::CreativeItemData] {
+        &self.creative_items
+    }
+
+    /// Set the creative inventory groups and items. Used by the populator once it has
+    /// parsed `resources/bedrock/creative_items.1_26_0.json`.
+    pub fn set_creative_content(
+        &mut self,
+        groups: Vec<bedrock_protocol_rs::packet::CreativeItemGroup>,
+        items: Vec<bedrock_protocol_rs::packet::CreativeItemData>,
+    ) {
+        self.creative_item_groups = groups;
+        self.creative_items = items;
     }
 
     /// Get the mapping for a Java item ID
