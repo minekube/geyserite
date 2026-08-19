@@ -290,6 +290,31 @@ impl GeyserItemStack {
         self.components.is_some()
     }
 
+    /// A deterministic content hash used to detect whether this item stack changed.
+    ///
+    /// Mirrors the purpose of Java's `ItemStack#hashCode()`, which
+    /// `LecternInventoryTranslator#updateBook` uses to detect whether the book in a
+    /// lectern changed (`!Objects.equals(book.hashCode(), container.getCurrentBookHash())`).
+    /// We don't have a Java-identical hash algorithm to port (it's `Object.hashCode()` over
+    /// a third-party NBT/component library), so this hashes the fields we track instead;
+    /// it only needs to be stable for identical stacks and change when content changes,
+    /// same as Java's usage of it here. Never returns 0 for a non-empty stack so it never
+    /// collides with the "no book received yet" sentinel used by lectern handling.
+    pub fn content_hash(&self) -> i32 {
+        use std::collections::hash_map::DefaultHasher;
+        use std::hash::{Hash, Hasher};
+
+        let mut hasher = DefaultHasher::new();
+        self.java_id.hash(&mut hasher);
+        self.amount.hash(&mut hasher);
+        // ItemComponents doesn't derive Hash (some nested types are float-bearing / enum
+        // wrappers around external data), so hash its stable Debug representation instead.
+        format!("{:?}", self.components).hash(&mut hasher);
+
+        let hash = hasher.finish() as i32;
+        if hash == 0 { 1 } else { hash }
+    }
+
     /// Get the equippable slot if this item has an equippable component
     pub fn equippable_slot(&self) -> Option<crate::entity::EquipmentSlot> {
         self.components.as_ref().and_then(|c| c.equippable_slot)

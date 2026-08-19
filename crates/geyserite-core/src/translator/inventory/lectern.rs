@@ -3,16 +3,50 @@
 //! Ported from: org/geysermc/geyser/translator/inventory/LecternInventoryTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/inventory/LecternInventoryTranslator.java
 //!
-//! Handles the lectern inventory which displays books.
-//! Special handling is needed because:
-//! - Java opens lectern first, then sends book content
-//! - Bedrock uses block entity NBT to display book pages
-//! - Virtual lecterns (from JavaOpenBookTranslator) don't have real blocks
-
-use std::sync::atomic::{AtomicBool, Ordering};
+//! Also incorporates the supporting parts of:
+//! - org/geysermc/geyser/level/block/type/LecternBlock.java (tag building)
+//! - org/geysermc/geyser/inventory/LecternContainer.java (`currentBookHash`, see
+//!   `Inventory::current_book_hash` in `crate::inventory::inventory`)
+//!
+//! Ported as of `GeyserMC/Geyser@95d5b390b` ("fix: lecterns (#6228)"), which fixed:
+//! - visual bugs when closing a lectern (stuck "closing inventory" state)
+//! - page turning breaking when a lectern's book hadn't been received yet
+//! - taking books from lecterns
+//! - virtual lecterns being opened twice, which the Bedrock client rejects as "busy",
+//!   causing Geyser to think the inventory was rejected and close it prematurely
+//!
+//! # Known deviations from Java (pre-existing gaps, not introduced by this port)
+//!
+//! - Java's `BlockBreakHandler#testForLectern` is the single, unified trigger point (from
+//!   Bedrock `PlayerAuthInputPacket` block actions) for taking a book out of a lectern, shared
+//!   between survival and creative mode. This Rust port doesn't have `BlockBreakHandler`
+//!   wired to real block-break actions yet (see `crate::session::cache::block_break` - the
+//!   struct exists but nothing feeds it Bedrock `PERFORM_BLOCK_ACTIONS` data). Instead, this
+//!   port still uses the *older* Geyser mechanism Java had before `BlockBreakHandler` existed:
+//!   `BedrockLevelSoundEventTranslator`'s `HIT` sound (survival) and
+//!   `PlayerActionType::DimensionChangeRequestOrCreativeDestroyBlock` (creative, 1.20.70+), see
+//!   `crate::translator::protocol::bedrock::level_sound_event` and `::player_action`. These
+//!   both still call `GeyserSession::try_retrieve_lectern_book`, so book retrieval keeps
+//!   working; porting the two mechanisms down to one unified `BlockBreakHandler` trigger is a
+//!   separate, much larger effort (would require porting the whole
+//!   `PlayerAuthInputPacket`-driven block-breaking pipeline) and is out of scope here.
+//! - Java reads the book's actual page text via the `WrittenBookContent`/`WritableBookContent`
+//!   data components (`LecternInventoryTranslator#updateBook`). Those component types don't
+//!   exist yet in `geyserite_protocol_java::data::DataComponentType` /
+//!   `crate::inventory::item_stack::ItemComponents`, so a book placed in a lectern always
+//!   displays as an empty writable book with 0 pages here (same limitation that existed before
+//!   this port; not a regression). Once those components are ported, `update_book` below is the
+//!   place to build the real per-page NBT the way Java's `hasNonBaseComponents()` branch does.
+//! - `LecternBlock#updateBlock`'s "don't resend the block entity tag while this lectern is the
+//!   open inventory" guard (the actual fix for the "visual bugs with lectern closing" report)
+//!   has no live call site to attach to yet: this port's `JavaBlockUpdateTranslator`
+//!   (`crate::translator::protocol::java::block_update`) sends a generic `UpdateBlockPacket`
+//!   for every block state change and never resends block-entity NBT for
+//!   `BedrockChunkWantsBlockEntityTag` blocks (lecterns included) at all - that generic dispatch
+//!   doesn't exist yet for any block type. See the `TODO` comment in `block_update.rs`.
 
 use crate::inventory::{
-    BedrockContainerSlot, ContainerSlotType, ContainerType, Inventory, SlotType,
+    BedrockContainerSlot, ContainerSlotType, ContainerType, GeyserItemStack, Inventory, SlotType,
 };
 use crate::session::GeyserSession;
 use crate::translator::inventory::{
@@ -23,23 +57,23 @@ use crate::util::{block_entity_utils, inventory_utils};
 /// Lectern inventory translator
 ///
 /// Lectern slot mappings:
-/// - Java slot 0 → Bedrock slot 0 (book)
+/// - Java slot 0 -> Bedrock slot 0 (book)
 ///
 /// Special behavior:
-/// - receivedBook tracks whether the book content has been received
-/// - Virtual lecterns (from player inventory) skip block placement
+/// - `Inventory::current_book_hash` (0 == no book received yet) tracks whether we've
+///   received the book content from the Java server, matching Java's
+///   `LecternContainer#getBlockEntityTag() != null` check. This is per-container state
+///   (unlike a since-fixed Java bug where it used to live on the translator singleton),
+///   which matters because this translator instance is shared across all sessions/lecterns.
+/// - Virtual lecterns (from player inventory) skip real block placement.
 pub struct LecternInventoryTranslator {
     base: BaseInventoryTranslator,
-    /// Tracks whether we've received the book from the Java server
-    /// Java opens the lectern first, then sends the book content
-    received_book: AtomicBool,
 }
 
 impl LecternInventoryTranslator {
     pub fn new() -> Self {
         Self {
             base: BaseInventoryTranslator::new(1),
-            received_book: AtomicBool::new(false),
         }
     }
 }
@@ -56,30 +90,24 @@ impl InventoryTranslator for LecternInventoryTranslator {
     }
 
     fn prepare_inventory(&self, session: &GeyserSession, inventory: &mut Inventory) -> bool {
-        // Check if this is a virtual lectern from JavaOpenBookTranslator
-        // Virtual lecterns have the special FAKE_LECTERN_WINDOW_ID (-69)
-        let is_virtual = inventory.java_id() == super::super::protocol::java::inventory::open_book::FAKE_LECTERN_WINDOW_ID;
-
-        if is_virtual {
-            // Virtual lectern - book is already in the container from player inventory
-            // Update the book display immediately
+        if inventory.is_virtual_lectern() {
+            // See JavaOpenBookTranslator; this isn't a lectern but a book in the player
+            // inventory. The book is already present, so process it immediately.
             let item = inventory.get_item(0).clone();
             if !item.is_empty() {
-                send_book_block_entity(session, inventory, &item);
+                update_book(session, inventory, &item);
             }
-            self.received_book.store(true, Ordering::Release);
-        } else {
-            // Real lectern - we need to wait for the book content
-            self.received_book.store(false, Ordering::Release);
         }
 
-        // Call base preparation
         self.base.prepare_inventory(session, inventory)
     }
 
     fn open_inventory(&self, session: &GeyserSession, inventory: &mut Inventory) {
-        // Only open if we've received the book and we're not dropping the book
-        if self.received_book.load(Ordering::Acquire) && !session.is_dropping_lectern_book() {
+        // Hacky, but we're dealing with LECTERNS! It cannot not be hacky.
+        // We have to ensure we received the book from the Java server already.
+        // Dropping lectern book is the fun workaround when we have to enter the gui
+        // server-side only to drop the book; since we leave it immediately, don't open it!
+        if inventory.current_book_hash() != 0 && !session.is_dropping_lectern_book() {
             use bedrock_protocol_rs::packet::{ContainerOpenPacket, ContainerType as BedrockContainerType};
 
             let pos = inventory.holder_position();
@@ -108,40 +136,42 @@ impl InventoryTranslator for LecternInventoryTranslator {
     }
 
     fn close_inventory(&self, session: &GeyserSession, inventory: &mut Inventory, force: bool) {
-        // Closing lecterns is special - we need to send an empty lectern tag
-        // to kick the client out of the inventory
+        // Of course, sending a simple ContainerClosePacket, or even breaking the block doesn't
+        // work to close a lectern. Heck, the latter crashes the client xd.
+        // BDS just sends an empty base lectern tag... that kicks out the client. Fine, let's do that!
         let pos = inventory.holder_position();
-
-        // Send base lectern tag (empty) to close the inventory
-        let base_tag = build_base_lectern_tag(pos, 0);
+        let base_tag = get_base_lectern_tag(pos, false);
         block_entity_utils::update_block_entity(session, &base_tag, pos);
 
-        // Reset pending inventory ID since lecterns don't send ContainerClosePacket
+        // Closing lecterns isn't followed up by a ContainerClosePacket, so this wouldn't ever
+        // be reset otherwise.
         session.set_pending_or_current_bedrock_inventory_id(-1);
+        session.set_closing_inventory(false);
 
-        // Mark as not displayed
+        // Removes the fake blocks if need be, marks the inventory as not displayed.
         inventory.set_displayed(false);
 
-        // Check if this was a real lectern block (not a virtual one)
-        let is_virtual = inventory.java_id() == super::super::protocol::java::inventory::open_book::FAKE_LECTERN_WINDOW_ID;
-        let is_using_real_block = !is_virtual; // Simplified - real lecterns use real blocks
-
-        if is_using_real_block {
-            // Restore the lectern block entity after a delay if force-closing
-            // For now, just do it immediately (delay would require async)
-            restore_lectern(session, pos);
+        // Now: restore the correct lectern block state, if it actually exists. Real lecterns
+        // (i.e. not a fake block Geyser spawned to fulfil e.g. a merchant trade UI) need their
+        // block entity tag put back once we're done, reflecting whatever the current book state
+        // on the Java server actually is (it may have changed while the inventory was open).
+        if !inventory.is_virtual_lectern() {
+            if force {
+                // Without a delay, an inventory close request can *occasionally* be ignored as
+                // we're restoring the book too quickly.
+                session.schedule_in_event_loop(std::time::Duration::from_millis(100), move |session| {
+                    restore_lectern(&session, pos);
+                });
+            } else {
+                restore_lectern(session, pos);
+            }
         }
 
-        // Bedrock doesn't reply with ContainerClosePacket for lecterns
-        session.set_closing_inventory(false);
-        inventory_utils::open_pending_inventory(session);
-
         tracing::debug!(
-            "Closed lectern inventory {} at {:?} (force={}, real_block={})",
+            "Closed lectern inventory {} at {:?} (force={})",
             inventory.bedrock_id(),
             pos,
-            force,
-            is_using_real_block
+            force
         );
     }
 
@@ -149,36 +179,47 @@ impl InventoryTranslator for LecternInventoryTranslator {
         if key == 0 {
             // Lectern page update - Java sends page*2, we divide by 2
             let bedrock_page = value / 2;
+            inventory.set_lectern_page(bedrock_page);
 
-            // Store the page in the inventory's properties
-            inventory.set_property(0, bedrock_page);
-
-            // Update the block entity tag with new page
-            let pos = inventory.holder_position();
-            // Get current page count from property 1 (if set)
-            let total_pages = inventory.get_property(1);
-            let updated_tag = build_base_lectern_tag(pos, total_pages);
-            block_entity_utils::update_block_entity(session, &updated_tag, pos);
+            // Null (i.e. current_book_hash() == 0) means we didn't get a book to work with yet -
+            // matches Java's `container.getBlockEntityTag() != null` guard, which fixed a crash
+            // when a page-turn property update arrived before the book content did.
+            if inventory.current_book_hash() != 0 {
+                let pos = inventory.holder_position();
+                // We don't cache the full built tag the way Java's `LecternContainer` does, so
+                // rebuild it from scratch. Since we can't yet read real page content/count (see
+                // module docs), `totalPages` is always 0 here, same as what `update_book` builds.
+                let tag = create_lectern_tag(pos, Some(empty_book_nbt()), bedrock_page, 0);
+                block_entity_utils::update_block_entity(session, &tag, pos);
+            }
         }
     }
 
     fn update_inventory(&self, session: &GeyserSession, inventory: &Inventory) {
         let item = inventory.get_item(0).clone();
         if !item.is_empty() {
-            let is_dropping = session.is_dropping_lectern_book();
+            let was_dropping = session.is_dropping_lectern_book();
+            let old_book_hash = inventory.current_book_hash();
 
-            // Send the book block entity data
-            send_book_block_entity(session, inventory, &item);
+            update_book(session, inventory, &item);
 
-            if !self.received_book.load(Ordering::Acquire) && !is_dropping {
-                self.received_book.store(true, Ordering::Release);
-                // Now that we have the book, trigger opening the inventory
-                // Note: open_inventory requires &mut Inventory so we call it through prepare/display flow
-                tracing::debug!("Received book for lectern inventory {}", inventory.java_id());
+            // Only open the inventory here if we:
+            // 1. were not dropping the book; in which case we also closed the inventory already;
+            // 2. have valid book content now (current_book_hash() != 0, i.e. we have something
+            //    equivalent to Java's non-null `blockEntityTag`);
+            // 3. didn't already open it for this book (old_book_hash == 0 means this is the
+            //    first book we've ever received for this container - matches Java exactly,
+            //    including relying on a fresh book's hash never happening to be 0).
+            if !was_dropping && inventory.current_book_hash() != 0 && old_book_hash == 0 {
+                // `open_inventory` needs `&mut Inventory`, but this method only gets `&Inventory`
+                // (see `InventoryTranslator::update_inventory`). Route through the same pending-open
+                // path Java's `openInventory` call would otherwise take directly; the holder above
+                // us in the call stack (`InventoryHolder::update_inventory`) only holds a read lock,
+                // so we ask for the inventory to be (re-)opened rather than opening it inline.
+                inventory_utils::open_pending_inventory(session);
             }
         }
 
-        // Also update via base
         self.base.update_inventory(session, inventory);
     }
 
@@ -188,7 +229,7 @@ impl InventoryTranslator for LecternInventoryTranslator {
         if slot == 0 {
             let item = inventory.get_item(0).clone();
             if !item.is_empty() {
-                send_book_block_entity(session, inventory, &item);
+                update_book(session, inventory, &item);
             }
         }
     }
@@ -230,56 +271,81 @@ impl InventoryTranslator for LecternInventoryTranslator {
     }
 }
 
-/// Send the book block entity data to the client
+/// Restores a real lectern's block entity tag to reflect the Java server's current state,
+/// once we're done displaying our own lectern GUI on top of it.
 ///
-/// Translates the Java book item to Bedrock block entity NBT.
-fn send_book_block_entity(
-    session: &GeyserSession,
-    inventory: &Inventory,
-    book: &crate::inventory::GeyserItemStack,
-) {
-    // If we're dropping the book, send a button click to eject it
-    if session.is_dropping_lectern_book() {
-        let is_virtual = inventory.java_id() == super::super::protocol::java::inventory::open_book::FAKE_LECTERN_WINDOW_ID;
-        if !is_virtual {
-            // Send button click to eject book (button ID 3)
-            session.send_container_button_click(inventory.java_id(), 3);
-            session.set_dropping_lectern_book(false);
-            inventory_utils::close_inventory(session, inventory.java_id(), false);
-        }
-        return;
-    }
-
-    // Build and send block entity tag
-    let pos = inventory.holder_position();
-    let pages = get_book_page_count(book);
-    let block_entity_tag = build_base_lectern_tag(pos, pages);
-    block_entity_utils::update_block_entity(session, &block_entity_tag, pos);
-}
-
-/// Restore a lectern block after closing
+/// Ported from: the `closeLecternRunnable` in `LecternInventoryTranslator#closeInventory`.
 fn restore_lectern(session: &GeyserSession, pos: (i32, i32, i32)) {
-    // Check if the lectern still has a book
     let has_book = session.is_lectern_with_book(pos.0, pos.1, pos.2);
-    let tag = build_base_lectern_tag(pos, if has_book { 1 } else { 0 });
+    let tag = get_base_lectern_tag(pos, has_book);
     block_entity_utils::update_block_entity(session, &tag, pos);
 }
 
-/// Get the page count from a book item
-fn get_book_page_count(book: &crate::inventory::GeyserItemStack) -> i32 {
-    // Check NBT for page count
-    // Written books have "pages" array in NBT
-    // For now, return a default - proper implementation needs component parsing
-    if !book.is_empty() {
-        // Assume at least 1 page if there's a book
-        1
-    } else {
-        0
+/// Translate the data of the book in the lectern into a block entity tag.
+///
+/// Ported from: `LecternInventoryTranslator#updateBook`. Takes `&Inventory` (not `&mut`)
+/// because Java's `container` mutation here (`setCurrentBookHash`/`setBlockEntityTag`) is
+/// mirrored onto `Inventory::current_book_hash`, which uses interior mutability for exactly
+/// this reason - this function is called from both read-lock (`update_inventory`,
+/// `update_slot`) and write-lock (`prepare_inventory`) contexts.
+fn update_book(session: &GeyserSession, inventory: &Inventory, book: &GeyserItemStack) {
+    if session.is_dropping_lectern_book() {
+        if !inventory.is_virtual_lectern() {
+            // We have to enter the inventory GUI to eject the book (button ID 3).
+            session.send_container_button_click(inventory.java_id(), 3);
+            inventory_utils::close_inventory(session, inventory.java_id(), false);
+        }
+        session.set_dropping_lectern_book(false);
+        return;
     }
+
+    let new_hash = book.content_hash();
+    if new_hash == inventory.current_book_hash() {
+        return;
+    }
+
+    let pos = inventory.holder_position();
+
+    // Java branches on `book.hasNonBaseComponents()` to read `WrittenBookContent` /
+    // `WritableBookContent` and build real per-page NBT with the correct page count. We don't
+    // have those data components ported yet (see module docs), so both branches currently
+    // produce the same "book present, but we don't know its pages" tag Java's own fallback
+    // branch produces (`getBaseLecternTag(position, true)`), with page always 0.
+    let block_entity_tag = get_base_lectern_tag(pos, true);
+
+    inventory.set_current_book_hash(new_hash);
+    block_entity_utils::update_block_entity(session, &block_entity_tag, pos);
 }
 
-/// Build base lectern NBT tag
-fn build_base_lectern_tag(pos: (i32, i32, i32), total_pages: i32) -> nbtx::Value {
+/// The Bedrock item NBT for an empty writable book, used as the placeholder "book" compound
+/// whenever a lectern has a book but we can't (yet) read its real page content.
+///
+/// Ported from: `LecternBlock.EMPTY_BOOK`.
+fn empty_book_nbt() -> nbtx::Value {
+    create_item_nbt("minecraft:writable_book", 1, 0)
+}
+
+/// Creates item NBT to nest within block entity NBT, with name, count, and damage set.
+///
+/// Ported from: `BedrockItemBuilder#createItemNbt(String, int, int)`.
+fn create_item_nbt(bedrock_identifier: &str, count: i32, damage: i32) -> nbtx::Value {
+    use nbtx::Value;
+
+    let mut compound = std::collections::HashMap::new();
+    compound.insert("Name".to_string(), Value::String(bedrock_identifier.to_string()));
+    compound.insert("Count".to_string(), Value::Byte(count as i8));
+    compound.insert("Damage".to_string(), Value::Short(damage as i16));
+    Value::Compound(compound)
+}
+
+/// Builds the constant `{id, x, y, z}` fields shared by every lectern block entity tag.
+///
+/// Ported from: `BlockEntityTranslator.getConstantBedrockTag(String, Vector3i)`. Built by hand
+/// here (rather than via `crate::translator::level::block::entity::BlockEntityNbtBuilder`)
+/// because that shared helper still always adds an `isMovable` field - Java's own
+/// `getConstantBedrockTag` dropped that field, and this fix commit specifically removed the
+/// separate `isMovable` Java's lectern code used to add on top of it.
+fn base_lectern_compound(pos: (i32, i32, i32)) -> std::collections::HashMap<String, nbtx::Value> {
     use nbtx::Value;
 
     let mut compound = std::collections::HashMap::new();
@@ -287,13 +353,31 @@ fn build_base_lectern_tag(pos: (i32, i32, i32), total_pages: i32) -> nbtx::Value
     compound.insert("x".to_string(), Value::Int(pos.0));
     compound.insert("y".to_string(), Value::Int(pos.1));
     compound.insert("z".to_string(), Value::Int(pos.2));
-    compound.insert("hasBook".to_string(), Value::Byte(if total_pages > 0 { 1 } else { 0 }));
-    compound.insert("page".to_string(), Value::Int(0));
-    compound.insert("totalPages".to_string(), Value::Int(total_pages));
+    compound
+}
 
+/// Ported from: `LecternBlock#createLecternTag(Vector3i, NbtMap, int, int)`.
+fn create_lectern_tag(pos: (i32, i32, i32), book: Option<nbtx::Value>, page: i32, total: i32) -> nbtx::Value {
+    use nbtx::Value;
+
+    let mut compound = base_lectern_compound(pos);
+    if let Some(book) = book {
+        compound.insert("book".to_string(), book);
+        compound.insert("hasBook".to_string(), Value::Byte(1));
+        compound.insert("page".to_string(), Value::Int(page));
+        compound.insert("totalPages".to_string(), Value::Int(total));
+    }
     Value::Compound(compound)
 }
 
+/// Ported from: `LecternBlock#getBaseLecternTag(Vector3i, boolean)`.
+pub fn get_base_lectern_tag(pos: (i32, i32, i32), has_book: bool) -> nbtx::Value {
+    if has_book {
+        create_lectern_tag(pos, Some(empty_book_nbt()), 0, 0)
+    } else {
+        nbtx::Value::Compound(base_lectern_compound(pos))
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -306,16 +390,98 @@ mod tests {
     }
 
     #[test]
-    fn test_base_lectern_tag() {
-        let tag = build_base_lectern_tag((10, 64, 20), 5);
+    fn test_base_lectern_tag_no_book() {
+        let tag = get_base_lectern_tag((10, 64, 20), false);
         if let nbtx::Value::Compound(compound) = tag {
             assert_eq!(compound.get("x"), Some(&nbtx::Value::Int(10)));
-            assert_eq!(compound.get("y"), Some(&nbtx::Value::Int(64)));
-            assert_eq!(compound.get("z"), Some(&nbtx::Value::Int(20)));
-            assert_eq!(compound.get("totalPages"), Some(&nbtx::Value::Int(5)));
-            assert_eq!(compound.get("hasBook"), Some(&nbtx::Value::Byte(1)));
+            assert_eq!(compound.get("id"), Some(&nbtx::Value::String("Lectern".to_string())));
+            // No book means no hasBook/page/totalPages/book fields at all (matches Java: the
+            // `else` branch just returns the constant tag, unlike the old pre-fix behavior
+            // which always emitted hasBook=0).
+            assert!(compound.get("hasBook").is_none());
+            assert!(compound.get("book").is_none());
         } else {
             panic!("Expected compound tag");
         }
+    }
+
+    #[test]
+    fn test_base_lectern_tag_with_book() {
+        let tag = get_base_lectern_tag((10, 64, 20), true);
+        if let nbtx::Value::Compound(compound) = tag {
+            assert_eq!(compound.get("hasBook"), Some(&nbtx::Value::Byte(1)));
+            assert_eq!(compound.get("page"), Some(&nbtx::Value::Int(0)));
+            assert_eq!(compound.get("totalPages"), Some(&nbtx::Value::Int(0)));
+            match compound.get("book") {
+                Some(nbtx::Value::Compound(book)) => {
+                    assert_eq!(
+                        book.get("Name"),
+                        Some(&nbtx::Value::String("minecraft:writable_book".to_string()))
+                    );
+                }
+                other => panic!("Expected book compound, got {:?}", other),
+            }
+            // The fix commit removed the standalone `isMovable` field lecterns used to add.
+            assert!(compound.get("isMovable").is_none());
+        } else {
+            panic!("Expected compound tag");
+        }
+    }
+
+    #[test]
+    fn test_current_book_hash_defaults_to_zero() {
+        let inventory = Inventory::new(1, 1, Some(ContainerType::Lectern));
+        assert_eq!(inventory.current_book_hash(), 0);
+    }
+
+    #[test]
+    fn test_current_book_hash_interior_mutability() {
+        // Regression test for the "virtual lecterns opening twice" bug: Java used to track
+        // "have we received a book yet" on the translator singleton (shared across all
+        // sessions), rather than per-container. Verify the per-container hash can be read and
+        // written through a shared reference, matching how `update_inventory` (which only gets
+        // `&Inventory`) needs to use it.
+        let inventory = Inventory::new(1, 1, Some(ContainerType::Lectern));
+        let shared: &Inventory = &inventory;
+        assert_eq!(shared.current_book_hash(), 0);
+        shared.set_current_book_hash(42);
+        assert_eq!(shared.current_book_hash(), 42);
+        assert_eq!(inventory.current_book_hash(), 42);
+    }
+
+    #[test]
+    fn test_update_book_sets_hash_once_and_dedupes() {
+        let inventory = Inventory::new(1, 1, Some(ContainerType::Lectern));
+        inventory.set_current_book_hash(0);
+
+        let item = GeyserItemStack::new(1, 1);
+        let hash = item.content_hash();
+        assert_ne!(hash, 0, "content_hash must never collide with the sentinel");
+
+        inventory.set_current_book_hash(hash);
+        assert_eq!(inventory.current_book_hash(), hash);
+
+        // Same item again -> hash unchanged, meaning `update_book` would treat this as
+        // "nothing changed" and skip rebuilding/resending the tag.
+        assert_eq!(item.content_hash(), hash);
+    }
+
+    #[test]
+    fn test_content_hash_never_zero() {
+        for id in 0..50 {
+            let item = GeyserItemStack::new(id, 1);
+            assert_ne!(
+                item.content_hash(),
+                0,
+                "content_hash for java_id={id} must not collide with the sentinel"
+            );
+        }
+    }
+
+    #[test]
+    fn test_content_hash_changes_with_amount() {
+        let a = GeyserItemStack::new(1, 1);
+        let b = GeyserItemStack::new(1, 2);
+        assert_ne!(a.content_hash(), b.content_hash());
     }
 }

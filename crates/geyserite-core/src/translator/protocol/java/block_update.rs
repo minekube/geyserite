@@ -83,6 +83,18 @@ impl PacketTranslator<ClientboundBlockUpdatePacket> for JavaBlockUpdateTranslato
 /// 3. Sends the waterlogged layer update if applicable
 ///
 /// Based on Java Geyser's WorldCache.updateServerCorrectBlockState() -> ChunkUtils.updateBlock()
+///
+/// TODO: Blocked on a generic `BedrockChunkWantsBlockEntityTag` dispatch not existing yet for
+/// any block type in this port (Java's per-block `Block#updateBlock` overrides, see
+/// `upstream/GeyserMC/Geyser/core/src/main/java/org/geysermc/geyser/level/block/type/Block.java`
+/// and its subclasses). Blocks that are block entities on Bedrock but not on Java (lecterns,
+/// some others) need their Bedrock block-entity NBT resent whenever their Java block state
+/// changes - this function currently only sends the generic `UpdateBlockPacket`. When that
+/// dispatch is added, `Lectern` must skip resending its tag while
+/// `session.open_inventory()` holds a `Lectern`-typed container at this same position (see
+/// `LecternBlock#updateBlock` in Java, ported partially in
+/// `crate::translator::inventory::lectern`) - that's the actual fix for the "visual bugs with
+/// lectern closing" issue from GeyserMC/Geyser@95d5b390b.
 pub fn update_block(session: &GeyserSession, pos: &BlockPosition, java_block_state: i32) {
     // Update the chunk cache with the new block state
     {

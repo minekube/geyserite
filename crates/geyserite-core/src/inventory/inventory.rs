@@ -4,6 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/Inventory.java
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicI32, Ordering};
 
 use super::item_stack::GeyserItemStack;
 
@@ -145,6 +146,17 @@ pub struct Inventory {
     is_virtual_lectern: bool,
     /// Whether using a real block (vs a fake block spawned by Geyser)
     using_real_block: bool,
+    /// Hash of the book item currently displayed in a lectern, 0 if none received yet.
+    ///
+    /// Based on Java's `LecternContainer#currentBookHash`. Used to detect book content
+    /// changes and to know whether we've ever received book content for this lectern
+    /// (Java instead checks `blockEntityTag != null`; we don't cache the built tag, so
+    /// the hash doubles as that signal, matching Java's own `oldBookHash == 0` check in
+    /// `LecternInventoryTranslator#updateInventory`).
+    ///
+    /// This is an `AtomicI32` (rather than a plain field mutated via `&mut self`) because
+    /// `InventoryTranslator::update_inventory` only receives `&Inventory`.
+    current_book_hash: AtomicI32,
 }
 
 impl Inventory {
@@ -190,6 +202,7 @@ impl Inventory {
             lectern_page: 0,
             is_virtual_lectern: false,
             using_real_block: false,
+            current_book_hash: AtomicI32::new(0),
         }
     }
 
@@ -386,6 +399,23 @@ impl Inventory {
     /// Set whether using a real block
     pub fn set_using_real_block(&mut self, using: bool) {
         self.using_real_block = using;
+    }
+
+    /// Get the hash of the book item last processed for this lectern.
+    ///
+    /// 0 means no book has been received/processed yet.
+    /// Based on Java's `LecternContainer#getCurrentBookHash()`.
+    pub fn current_book_hash(&self) -> i32 {
+        self.current_book_hash.load(Ordering::Acquire)
+    }
+
+    /// Set the hash of the book item currently processed for this lectern.
+    ///
+    /// Based on Java's `LecternContainer#setCurrentBookHash(int)`. Takes `&self`
+    /// (interior mutability) since `InventoryTranslator::update_inventory` only
+    /// receives a shared reference to the inventory.
+    pub fn set_current_book_hash(&self, hash: i32) {
+        self.current_book_hash.store(hash, Ordering::Release);
     }
 }
 
