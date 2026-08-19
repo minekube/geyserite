@@ -88,7 +88,7 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
         let geyser_id = session.entity_cache().read().next_entity_id();
 
         // Create cached entity
-        let entity = Arc::new(CachedEntityWithType::with_living(
+        let entity = Arc::new(CachedEntityWithType::with_offset(
             packet.entity_id,
             geyser_id,
             packet.uuid,
@@ -99,6 +99,7 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
             packet.pitch,
             packet.head_yaw,
             entity_type.is_living(),
+            definition.offset,
         ));
 
         // Handle HangingEntity direction (Painting - item frames handled separately)
@@ -192,6 +193,14 @@ pub struct CachedEntityWithType {
     entity_type: &'static str,
     /// Whether this is a living entity (mob, animal, player, etc.)
     is_living: bool,
+    /// Vertical (Y) offset applied when translating the stored Java-space
+    /// position to the Bedrock position sent in packets. `self.base`
+    /// always stores the raw Java-space position (matches Java's
+    /// `Entity.position`/`bedrockPosition()` split from upstream
+    /// GeyserMC/Geyser@cc7ae040f); this offset is added only when building
+    /// outgoing packets. Comes from `EntityDefinition.offset` (e.g. 0.125
+    /// for dropped items, 0.49 for TNT) - see `EntityDefinitions.java`.
+    offset: f32,
     /// For hanging entities (item frames, paintings): direction they face
     hanging_direction: parking_lot::RwLock<Option<Direction>>,
     /// For falling blocks: block state ID
@@ -238,6 +247,27 @@ impl CachedEntityWithType {
         head_yaw: f32,
         is_living: bool,
     ) -> Self {
+        Self::with_offset(java_id, geyser_id, uuid, entity_type, position, motion, yaw, pitch, head_yaw, is_living, 0.0)
+    }
+
+    /// Same as [`Self::with_living`] but with an explicit Bedrock-space Y offset
+    /// (`EntityDefinition.offset`), for entity types like dropped items (0.125)
+    /// or TNT (0.49) whose Bedrock render position differs from their Java
+    /// position. See the `offset` field docs.
+    #[allow(clippy::too_many_arguments)]
+    pub fn with_offset(
+        java_id: i32,
+        geyser_id: u64,
+        uuid: uuid::Uuid,
+        entity_type: &'static str,
+        position: Vec3f,
+        motion: Vec3f,
+        yaw: f32,
+        pitch: f32,
+        head_yaw: f32,
+        is_living: bool,
+        offset: f32,
+    ) -> Self {
         let base = EntityBase::with_position(geyser_id, position);
         base.set_entity_id(java_id);
         base.set_uuid(uuid);
@@ -249,6 +279,7 @@ impl CachedEntityWithType {
             base,
             entity_type,
             is_living,
+            offset,
             hanging_direction: parking_lot::RwLock::new(None),
             block_state: parking_lot::RwLock::new(None),
             equipment: parking_lot::RwLock::new(std::collections::HashMap::new()),
@@ -260,6 +291,11 @@ impl CachedEntityWithType {
             health: parking_lot::RwLock::new(20.0),
             max_health: parking_lot::RwLock::new(20.0),
         }
+    }
+
+    /// The Bedrock-space Y offset applied on top of the stored Java-space position.
+    pub fn offset(&self) -> f32 {
+        self.offset
     }
 
     pub fn entity_type_name(&self) -> &'static str {
@@ -570,7 +606,7 @@ impl Entity for CachedEntityWithType {
                         runtime_entity_id: self.base.geyser_id(),
                         flags,
                         delta_x: 0, delta_y: 0, delta_z: 0,
-                        x: lerp_x, y: lerp_y, z: lerp_z,
+                        x: lerp_x, y: lerp_y + self.offset, z: lerp_z,
                         pitch: self.base.pitch(),
                         yaw: self.base.yaw(),
                         head_yaw: self.base.head_yaw(),
@@ -598,9 +634,13 @@ impl Entity for CachedEntityWithType {
             pos.z + rel_z as f32,
         );
 
+        // Bedrock-space position: add the entity definition's Y offset (e.g. 0.125 for
+        // dropped items, 0.49 for TNT) on top of the stored Java-space position. Matches
+        // Java's `Entity.bedrockPosition()` (GeyserMC/Geyser@cc7ae040f) - `self.base`
+        // always stores the raw Java-space position, offset applied at packet-build time.
         let mut pkt = MoveEntityDeltaPacket::new(self.base.geyser_id());
         if rel_x != 0.0 { pkt.set_flag(MoveEntityDeltaFlag::HasX, true); pkt.x = new_pos.x; }
-        if rel_y != 0.0 { pkt.set_flag(MoveEntityDeltaFlag::HasY, true); pkt.y = new_pos.y; }
+        if rel_y != 0.0 { pkt.set_flag(MoveEntityDeltaFlag::HasY, true); pkt.y = new_pos.y + self.offset; }
         if rel_z != 0.0 { pkt.set_flag(MoveEntityDeltaFlag::HasZ, true); pkt.z = new_pos.z; }
         if pitch != old_pitch { pkt.set_flag(MoveEntityDeltaFlag::HasPitch, true); pkt.pitch = pitch; }
         if yaw != old_yaw { pkt.set_flag(MoveEntityDeltaFlag::HasYaw, true); pkt.yaw = yaw; }
@@ -669,7 +709,7 @@ impl Entity for CachedEntityWithType {
                         runtime_entity_id: self.base.geyser_id(),
                         flags,
                         delta_x: 0, delta_y: 0, delta_z: 0,
-                        x: lerp_x, y: lerp_y, z: lerp_z,
+                        x: lerp_x, y: lerp_y + self.offset, z: lerp_z,
                         pitch: self.base.pitch(),
                         yaw: self.base.yaw(),
                         head_yaw: self.base.head_yaw(),
@@ -683,13 +723,15 @@ impl Entity for CachedEntityWithType {
             }
         }
 
-        // Direct path: non-living entities or far movement
+        // Direct path: non-living entities or far movement. Bedrock-space position adds
+        // the entity definition's Y offset on top of the stored Java-space position -
+        // matches Java's `Entity.bedrockPosition()` (GeyserMC/Geyser@cc7ae040f).
         use bedrock_protocol_rs::packet::MoveEntityAbsolutePacket;
         use bedrock_protocol_rs::types::Vector3f;
 
         let packet = MoveEntityAbsolutePacket {
             runtime_entity_id: self.base.geyser_id(),
-            position: Vector3f::new(position.x, position.y, position.z),
+            position: Vector3f::new(position.x, position.y + self.offset, position.z),
             rotation: Vector3f::new(pitch, yaw, head_yaw),
             on_ground,
             teleported,
@@ -792,11 +834,20 @@ impl JavaAddEntityTranslator {
         // Send air item now - it will be updated when metadata arrives.
         let item_data = ItemData::air();
 
+        // Bedrock renders dropped items above their Java position (0.125 by default -
+        // see EntityDefinitions.ITEM in Java). Matches Java's
+        // `itemPacket.setPosition(position.add(0d, this.definition.offset(), 0d))`
+        // (ItemEntity.java, both before and after GeyserMC/Geyser@cc7ae040f).
+        let offset = ENTITY_DEFINITIONS
+            .get(JavaEntityType::Item)
+            .map(|def| def.offset)
+            .unwrap_or(0.0);
+
         let bedrock_packet = AddItemEntityPacket {
             unique_entity_id: geyser_id as i64,
             runtime_entity_id: geyser_id,
             item_in_hand: item_data,
-            position: (packet.x as f32, packet.y as f32, packet.z as f32),
+            position: (packet.x as f32, packet.y as f32 + offset, packet.z as f32),
             motion: (
                 packet.velocity_x as f32,
                 packet.velocity_y as f32,
@@ -806,7 +857,9 @@ impl JavaAddEntityTranslator {
             from_fishing: false,
         };
 
-        // Cache the entity so we can update it when metadata arrives
+        // Cache the entity so we can update it when metadata arrives. The cached position
+        // stays Java-space (no offset baked in) - `offset` is applied at packet-build time
+        // for this spawn packet and for subsequent moves (see `CachedEntityWithType::offset`).
         let position = Vec3f::new(packet.x as f32, packet.y as f32, packet.z as f32);
         let motion = Vec3f::new(
             packet.velocity_x as f32,
@@ -814,7 +867,7 @@ impl JavaAddEntityTranslator {
             packet.velocity_z as f32,
         );
 
-        let entity = Arc::new(CachedEntityWithType::new(
+        let entity = Arc::new(CachedEntityWithType::with_offset(
             packet.entity_id,
             geyser_id,
             packet.uuid,
@@ -824,6 +877,8 @@ impl JavaAddEntityTranslator {
             packet.yaw,
             packet.pitch,
             packet.head_yaw,
+            false,
+            offset,
         ));
 
         {
@@ -882,7 +937,7 @@ impl JavaAddEntityTranslator {
         let geyser_id = session.entity_cache().read().next_entity_id();
 
         // Create cached entity
-        let entity = Arc::new(CachedEntityWithType::with_living(
+        let entity = Arc::new(CachedEntityWithType::with_offset(
             packet.entity_id,
             geyser_id,
             packet.uuid,
@@ -893,6 +948,7 @@ impl JavaAddEntityTranslator {
             packet.pitch,
             packet.head_yaw,
             false, // Fishing bobbers are not living entities
+            definition.offset,
         ));
 
         // Cache the entity
@@ -1000,5 +1056,88 @@ impl JavaAddEntityTranslator {
             block_pos,
             direction
         );
+    }
+}
+
+#[cfg(test)]
+mod offset_tests {
+    //! Covers the Bedrock-space Y offset on `CachedEntityWithType`, added to fix dropped
+    //! items spawning 0.125 blocks too low (missing `EntityDefinitions.ITEM.offset()`,
+    //! which Java's `ItemEntity.spawnEntity()` has always applied - see
+    //! `upstream/GeyserMC/Geyser/core/.../entity/type/ItemEntity.java`). The stored
+    //! `EntityBase` position always stays Java-space; the offset is applied only when
+    //! building outgoing Bedrock packets - matching the `Entity.position()` /
+    //! `Entity.bedrockPosition()` split introduced in GeyserMC/Geyser@cc7ae040f.
+
+    use super::*;
+    use crate::entity::JavaEntityType;
+
+    #[test]
+    fn item_definition_has_nonzero_offset() {
+        // Guards the assumption `spawn_item` relies on: if this ever regresses to 0.0,
+        // dropped items would silently lose their spawn-height fix again.
+        let def = ENTITY_DEFINITIONS
+            .get(JavaEntityType::Item)
+            .expect("item entity definition must exist");
+        assert!((def.offset - 0.125).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn with_offset_stores_offset_and_keeps_java_space_position() {
+        let java_pos = Vec3f::new(1.0, 64.0, -3.0);
+        let entity = CachedEntityWithType::with_offset(
+            42,
+            100,
+            uuid::Uuid::nil(),
+            "minecraft:item",
+            java_pos,
+            Vec3f::zero(),
+            0.0,
+            0.0,
+            0.0,
+            false,
+            0.125,
+        );
+
+        assert_eq!(entity.offset(), 0.125);
+        // The stored position must remain the raw Java-space position (no offset baked
+        // in) - offset is applied only at packet-build time in move_relative/move_absolute.
+        let stored = entity.base().position();
+        assert_eq!(stored.x, java_pos.x);
+        assert_eq!(stored.y, java_pos.y);
+        assert_eq!(stored.z, java_pos.z);
+    }
+
+    #[test]
+    fn with_living_defaults_offset_to_zero() {
+        let entity = CachedEntityWithType::with_living(
+            1,
+            2,
+            uuid::Uuid::nil(),
+            "minecraft:zombie",
+            Vec3f::new(0.0, 0.0, 0.0),
+            Vec3f::zero(),
+            0.0,
+            0.0,
+            0.0,
+            true,
+        );
+        assert_eq!(entity.offset(), 0.0);
+    }
+
+    #[test]
+    fn new_defaults_offset_to_zero() {
+        let entity = CachedEntityWithType::new(
+            1,
+            2,
+            uuid::Uuid::nil(),
+            "minecraft:egg",
+            Vec3f::new(0.0, 0.0, 0.0),
+            Vec3f::zero(),
+            0.0,
+            0.0,
+            0.0,
+        );
+        assert_eq!(entity.offset(), 0.0);
     }
 }
