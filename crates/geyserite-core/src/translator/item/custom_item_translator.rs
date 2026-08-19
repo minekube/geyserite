@@ -2,6 +2,22 @@
 //!
 //! Ported from: org/geysermc/geyser/translator/item/CustomItemTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/item/CustomItemTranslator.java
+//!
+//! KNOWN GAP: This only implements the legacy (v1) `CustomModelData`-threshold matching
+//! scheme. Current upstream (post commit-range including 946235f0b, 76dc374da, ac5aa5465,
+//! 0aa7f22b3) has moved to a v2 scheme: custom items are looked up by the Java
+//! `DataComponentTypes.ITEM_MODEL` key against a `Key -> GeyserCustomMappingData` multimap
+//! (`ItemMapping.customItemDefinitions`), then filtered through a list of `MinecraftPredicate`s
+//! (AND/OR `PredicateStrategy`) rather than the flat `CustomItemOptions` struct used here.
+//! The v1/v2 interop fix in 946235f0b (`ItemMapping.containsV1Mappings`, falling back to the
+//! vanilla `ITEM_MODEL` lookup when v1 mappings are loaded) and the double-vs-int predicate
+//! fix in 76dc374da both sit on top of that v2 scheme and the `ProviderRegistryLoader`
+//! range-dispatch-predicate extension API, neither of which exist in this port yet
+//! (`registry/loader/provider_registry_loader.rs`'s custom-item predicate builders are all
+//! stubs). Porting any of these commits individually would require building the v2
+//! predicate/multimap infrastructure first - out of scope for a small file-diff batch.
+//! Not currently reachable from any wired-up extension/config path, so left undone rather
+//! than force-ported.
 
 use geyserite_api::util::TriState;
 use geyserite_protocol_java::data::component::{DataComponentType, DataComponents};

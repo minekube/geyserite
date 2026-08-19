@@ -154,7 +154,10 @@ impl ItemBuilder {
 /// first. See upstream commit 811db3076 ("Trim Material and Pattern ID Null Check (#6157)") for
 /// the null/custom-holder-safety fix this would also need to carry over once the base feature
 /// exists (Java added `isId()` checks before calling `.id()`, since custom data-pack trim
-/// holders aren't backed by a vanilla registry id).
+/// holders aren't backed by a vanilla registry id). Also carry over 57f9beccc ("Fix: Allow
+/// custom trim patterns and materials (#6218)"): Java used to discard non-vanilla trim
+/// material/pattern entirely; it now instead strips the namespace prefix (e.g.
+/// "civilization:frost_trim" -> "frost_trim") and always emits the Trim NBT compound.
 #[derive(Debug, Clone)]
 pub struct ArmorItem {
     /// Base item data
