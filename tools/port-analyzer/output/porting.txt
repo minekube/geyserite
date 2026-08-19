@@ -1,14 +1,14 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-01-19T17:55:01.101Z
+Generated: 2026-08-19T15:07:50.186Z
 
 SUMMARY:
 ----------------------------------------
-Files missing headers:    1
+Files missing headers:    0
 Unimplemented macros:     22
-  - unimplemented!():     19
-  - todo!():              3
+  - unimplemented!():     18
+  - todo!():              4
   - panic!("not impl"):   0
 
 Translator Progress:
@@ -22,57 +22,50 @@ Java File Coverage (files with "Ported from:" references):
   - No Rust port found:   0
 
 ================================================================================
-📋 FILES MISSING "Ported from:" HEADERS (1)
-================================================================================
-
-Per CLAUDE.md, every ported file should have a header like:
-  //! Ported from: org/geysermc/geyser/path/to/File.java
-
-  ❌ crates/geyserite-core/src/extension/event/extension_event_subscriber.rs
-
-================================================================================
 🚧 UNIMPLEMENTED MACROS (22)
 ================================================================================
 
 Code-level markers indicating incomplete implementation:
 
 📁 crates/bedrock/addon/src/behavior/mod.rs
-   L 176 unimplemented (no message)
-   L 183 unimplemented (no message)
+   L 176 unimplemented Legacy crate - export not needed, Geyser only imports packs
+   L 183 unimplemented Legacy crate - merge not needed for Geyser usage
 
 📁 crates/bedrock/addon/src/resource/mod.rs
-   L  48 unimplemented (no message)
-   L  55 unimplemented (no message)
+   L  48 unimplemented Legacy crate - export not needed, Geyser only imports packs
+   L  55 unimplemented Legacy crate - merge not needed for Geyser usage
 
 📁 crates/bedrock/server/src/login/mod.rs
-   L  17 todo          (no message)
+   L  17 todo          Legacy crate - login handled by geyserite-core session system
 
 📁 crates/bedrock/server/src/server/mod.rs
-   L  31 todo          (no message)
+   L  31 todo          Legacy crate - accept handled by geyserite-standalone
 
 📁 crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs
-   L  16 unimplemented (no message)
-   L 129 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
-   L 135 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
+   L 139 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
    L 146 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
+   L 162 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
 
 📁 crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs
-   L  51 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
-   L  64 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
+   L  70 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
+   L  86 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
 
 📁 crates/geyserite-core/src/registry/loader/potion_mix_registry_loader.rs
    L  29 todo          Blocked on Registries::items().entries() - need version-specific ItemMappings iteration
 
 📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
-   L7888 unimplemented MerchantOffers serialize not needed for client
-   L7998 unimplemented ShowDialogGame serialize not needed for client
-   L8151 unimplemented RegistryData serialize not needed for client
-   L8272 unimplemented ServerLinks serialize not needed for client
-   L8331 unimplemented ShowDialogConfiguration serialize not needed for client
-   L8461 unimplemented RecipeBookAdd serialize not needed for client
-   L8613 unimplemented RecipeBookRemove serialize not needed for client
-   L8694 unimplemented UpdateAdvancements serialize not needed for client
-   L8835 unimplemented UpdateRecipes serialize not needed for client
+   L7993 unimplemented MerchantOffers serialize not needed for client
+   L8104 unimplemented ShowDialogGame serialize not needed for client
+   L8258 unimplemented RegistryData serialize not needed for client
+   L8387 unimplemented ServerLinks serialize not needed for client
+   L8446 unimplemented ShowDialogConfiguration serialize not needed for client
+   L8603 unimplemented RecipeBookAdd serialize not needed for client
+   L8808 unimplemented RecipeBookRemove serialize not needed for client
+   L8887 unimplemented UpdateAdvancements serialize not needed for client
+   L9027 unimplemented UpdateRecipes serialize not needed for client
+
+📁 crates/rak-rs/src/protocol/ack.rs
+   L  23 todo          (no message)
 
 ================================================================================
 📊 TRANSLATOR PORTING STATUS
@@ -748,7 +741,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   ResourcePackLoader.java → crates/geyserite-core/src/registry/loader/resource_pack_loader.rs
   ResourcePackManifest.java → crates/geyserite-core/src/pack/manifest.rs
   ResourcePackOption.java → crates/geyserite-api/src/pack/option.rs
-  ScaffoldingCollision.java → crates/geyserite-core/src/translator/collision/scaffolding_collision.rs
+  ScaffoldingCollision.java → crates/geyserite-core/src/translator/collision/fixes/scaffolding_collision.rs
   Scoreboard.java → crates/geyserite-core/src/session/cache/scoreboard.rs
   ScoreboardUpdater.java → crates/geyserite-core/src/scoreboard/scoreboard_updater.rs
   ScoreReference.java → crates/geyserite-core/src/scoreboard/score_reference.rs

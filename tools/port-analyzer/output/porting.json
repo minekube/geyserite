@@ -1,10 +1,10 @@
 {
-  "generated": "2026-01-19T17:55:01.103Z",
+  "generated": "2026-08-19T15:07:50.187Z",
   "stats": {
-    "missingHeaders": 1,
+    "missingHeaders": 0,
     "macroCallsTotal": 22,
-    "unimplementedMacros": 19,
-    "todoMacros": 3,
+    "unimplementedMacros": 18,
+    "todoMacros": 4,
     "panicMacros": 0,
     "javaTranslators": 151,
     "portedTranslators": 151,
@@ -13,64 +13,65 @@
     "javaFilesPorted": 634,
     "javaFilesMissing": 0
   },
-  "missingHeaders": [
-    {
-      "file": "crates/geyserite-core/src/extension/event/extension_event_subscriber.rs",
-      "reason": "Missing 'Ported from:' header - cannot trace back to Java source"
-    }
-  ],
+  "missingHeaders": [],
   "macroCalls": [
     {
+      "file": "crates/rak-rs/src/protocol/ack.rs",
+      "line": 23,
+      "macro": "todo",
+      "message": "(no message)"
+    },
+    {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 7888,
+      "line": 7993,
       "macro": "unimplemented",
       "message": "MerchantOffers serialize not needed for client"
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 7998,
+      "line": 8104,
       "macro": "unimplemented",
       "message": "ShowDialogGame serialize not needed for client"
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8151,
+      "line": 8258,
       "macro": "unimplemented",
       "message": "RegistryData serialize not needed for client"
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8272,
+      "line": 8387,
       "macro": "unimplemented",
       "message": "ServerLinks serialize not needed for client"
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8331,
+      "line": 8446,
       "macro": "unimplemented",
       "message": "ShowDialogConfiguration serialize not needed for client"
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8461,
+      "line": 8603,
       "macro": "unimplemented",
       "message": "RecipeBookAdd serialize not needed for client"
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8613,
+      "line": 8808,
       "macro": "unimplemented",
       "message": "RecipeBookRemove serialize not needed for client"
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8694,
+      "line": 8887,
       "macro": "unimplemented",
       "message": "UpdateAdvancements serialize not needed for client"
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8835,
+      "line": 9027,
       "macro": "unimplemented",
       "message": "UpdateRecipes serialize not needed for client"
     },
@@ -78,71 +79,65 @@
       "file": "crates/bedrock/server/src/server/mod.rs",
       "line": 31,
       "macro": "todo",
-      "message": "(no message)"
+      "message": "Legacy crate - accept handled by geyserite-standalone"
     },
     {
       "file": "crates/bedrock/server/src/login/mod.rs",
       "line": 17,
       "macro": "todo",
-      "message": "(no message)"
+      "message": "Legacy crate - login handled by geyserite-core session system"
     },
     {
       "file": "crates/bedrock/addon/src/behavior/mod.rs",
       "line": 176,
       "macro": "unimplemented",
-      "message": "(no message)"
+      "message": "Legacy crate - export not needed, Geyser only imports packs"
     },
     {
       "file": "crates/bedrock/addon/src/behavior/mod.rs",
       "line": 183,
       "macro": "unimplemented",
-      "message": "(no message)"
+      "message": "Legacy crate - merge not needed for Geyser usage"
     },
     {
       "file": "crates/bedrock/addon/src/resource/mod.rs",
       "line": 48,
       "macro": "unimplemented",
-      "message": "(no message)"
+      "message": "Legacy crate - export not needed, Geyser only imports packs"
     },
     {
       "file": "crates/bedrock/addon/src/resource/mod.rs",
       "line": 55,
       "macro": "unimplemented",
-      "message": "(no message)"
+      "message": "Legacy crate - merge not needed for Geyser usage"
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
-      "line": 51,
+      "line": 70,
       "macro": "unimplemented",
       "message": "Netty-style channel handling is replaced by rak-rs in Rust"
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs",
-      "line": 64,
+      "line": 86,
       "macro": "unimplemented",
       "message": "Netty-style channel handling is replaced by rak-rs in Rust"
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 16,
-      "macro": "unimplemented",
-      "message": "(no message)"
-    },
-    {
-      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 129,
-      "macro": "unimplemented",
-      "message": "Netty-style channel handling is replaced by rak-rs in Rust"
-    },
-    {
-      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
-      "line": 135,
+      "line": 139,
       "macro": "unimplemented",
       "message": "Netty-style channel handling is replaced by rak-rs in Rust"
     },
     {
       "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
       "line": 146,
+      "macro": "unimplemented",
+      "message": "Netty-style channel handling is replaced by rak-rs in Rust"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs",
+      "line": 162,
       "macro": "unimplemented",
       "message": "Netty-style channel handling is replaced by rak-rs in Rust"
     },
@@ -4773,7 +4768,7 @@
       "javaFile": "ScaffoldingCollision",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/collision/ScaffoldingCollision.java",
       "rustFile": "scaffolding_collision",
-      "rustPath": "crates/geyserite-core/src/translator/collision/scaffolding_collision.rs",
+      "rustPath": "crates/geyserite-core/src/translator/collision/fixes/scaffolding_collision.rs",
       "ported": true
     },
     {
