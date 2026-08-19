@@ -263,6 +263,7 @@ jq '[.allDependencies[].unportedExternalDeps[]] | group_by(.javaPath) | map({fil
 | Run               | `RUST_LOG=debug cargo run -p geyserite-standalone -- --config config-rust.yml` |
 | Test              | `cargo test --workspace` (when actually running tests)     |
 | E2E Tests         | See `e2e/CLAUDE.md`                                        |
+| Auto-client       | `bash e2e/auto-client/converge.sh --mock` (automated Bedrock test)|
 | Check port status | `cd tools/port-analyzer && bun run extract`                |
 | View Java source  | `upstream/GeyserMC/Geyser/`                                |
 
@@ -421,6 +422,102 @@ Tests compare by packet ID, not packet name.
 - Test harness creates in-memory connections
 
 This would eliminate the need for manual client connections during testing.
+
+## Automated Convergence Loop (No Human Needed)
+
+**Primary method for fixing Bedrock client join issues.** Uses a programmatic Bedrock client (PrismarineJS `bedrock-protocol`) instead of a real iOS/Android device.
+
+### Setup (one-time)
+
+```bash
+cd e2e/auto-client && npm install
+```
+
+### The Loop
+
+Run the convergence script — it auto-starts a mock/real Java server, starts Geyserite, connects the programmatic client, and prints a structured diagnosis:
+
+```bash
+# Recommended: mock Java server via npm (no Paper, no Docker, no Java server needed)
+bash e2e/auto-client/converge.sh --mock
+
+# Alternative: auto-downloads and starts Paper (needs Java 21+)
+bash e2e/auto-client/converge.sh --paper
+
+# Alternative: use Docker Compose to manage Paper
+bash e2e/auto-client/converge.sh --docker
+
+# Or if Paper is already running on port 25565
+bash e2e/auto-client/converge.sh
+```
+
+The `--mock` flag uses PrismarineJS `minecraft-protocol` to create a mock Java Edition server entirely in Node.js. No Paper JAR, no Docker, no Java server needed — just `npm install`. The mock server handles the full Java protocol handshake and sends enough data for the Bedrock client to complete the login sequence.
+
+The `--paper` flag downloads Paper via PaperMC API and runs it natively (requires Java 21+). The Paper server persists across runs in `.paper-server/` — only Geyserite restarts each iteration.
+
+**Exit codes:**
+- `0` = SUCCESS (client fully joined)
+- `1` = BUILD_FAIL (fix compilation errors)
+- `2` = NEEDS_FIX (diagnosis printed — fix the identified packet handler)
+- `3` = SETUP_ERROR (Java not found, missing deps)
+
+### Agent Workflow
+
+1. Run `bash e2e/auto-client/converge.sh --mock`
+2. Read the DIAGNOSIS output — it tells you exactly where the connection failed
+3. The diagnosis gives you:
+   - `lastPacket`: The last P→C packet the client received before failure
+   - `error`: The specific error message (malformed packet, missing field, etc.)
+   - `problem`: What's likely wrong
+   - `fixLocation`: Where to look in the codebase
+4. Find the next expected packet after `lastPacket` in Java Geyser's login flow
+5. Fix that packet's translator/handler in Geyserite
+6. `cargo check --workspace` to verify compilation
+7. Run `converge.sh` again — the client should get ONE PACKET FURTHER
+8. Repeat until exit code 0
+
+### Mapping Diagnosis to Fix
+
+| Last Packet | Likely Problem | Where to Fix |
+|---|---|---|
+| (none) | RakNet/connection level failure | `bedrock-protocol-rs/` connection handling |
+| `network_settings` | Encryption handshake broken | `LoginEncryptionUtils` port, session crypto |
+| `server_to_client_handshake` | Client can't complete handshake | JWT/encryption key generation |
+| `resource_packs_info` | Resource pack response handling | `ResourcePackPacketHandler` |
+| `resource_pack_stack` | Missing StartGame | `JavaLoginTranslator` / `StartGame` construction |
+| `start_game` | Missing post-StartGame packets | `BiomeDefinitionList`, `CreativeContent`, `AvailableEntityIdentifiers` |
+| `creative_content` | Missing PlayStatus(PlayerSpawn) | Session state machine not advancing |
+| `play_status` (login_success) | Stuck before resource packs | Resource pack negotiation |
+| `play_status` (player_spawn) | SUCCESS — client should init | This means it's working |
+
+**Critical: each iteration should advance by at least one packet.** If two consecutive runs show the same `lastPacket`, re-read the Java source for the packet AFTER `lastPacket`.
+
+### Reference: Java Geyser Login Sequence
+
+- `upstream/GeyserMC/Geyser/core/src/main/java/org/geysermc/geyser/session/UpstreamPacketHandler.java`
+- `upstream/GeyserMC/Geyser/core/src/main/java/org/geysermc/geyser/util/LoginEncryptionUtils.java`
+
+### Why This Converges
+
+The Bedrock login sequence is linear — ~15-20 packets in a fixed order. Each iteration, the programmatic client reports exactly which packet it got stuck on. Fix that one packet, and the next iteration gets one step further. After 15-20 successful fixes, the client joins.
+
+Key properties:
+- **No human needed** — no iOS device, no manual connection
+- **Specific errors** — which packet, what's wrong with it
+- **Monotonic progress** — packet count increases each iteration
+- **Trustworthy client** — `bedrock-protocol` is battle-tested (powers Prismarine bots)
+
+### Files
+
+| File | Purpose |
+|---|---|
+| `e2e/auto-client/connect.ts` | Programmatic Bedrock client |
+| `e2e/auto-client/converge.sh` | Convergence loop script |
+| `e2e/auto-client/mock-java-server.ts` | Mock Java server (npm-only, replaces Paper) |
+| `e2e/auto-client/paper-server.ts` | Paper server manager (download + run) |
+| `e2e/auto-client/packets.log` | Packet log from last run (gitignored) |
+| `e2e/auto-client/result.json` | Structured result from last run (gitignored) |
+| `e2e/auto-client/geyserite-stderr.log` | Geyserite logs from last run (gitignored) |
 
 ## Current Debug Status
 

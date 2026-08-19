@@ -1,0 +1,25 @@
+{
+  "name": "geyserite-auto-client",
+  "version": "0.1.0",
+  "description": "Programmatic Bedrock client for automated convergence testing",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "postinstall": "patch-package",
+    "connect": "bun run connect.ts",
+    "paper:start": "bun run paper-server.ts start",
+    "paper:stop": "bun run paper-server.ts stop",
+    "paper:status": "bun run paper-server.ts status",
+    "converge": "bash converge.sh"
+  },
+  "dependencies": {
+    "bedrock-protocol": "^3.52.0",
+    "jsp-raknet": "^2.2.0",
+    "minecraft-protocol": "^1.66.0",
+    "patch-package": "^8.0.0",
+    "tsx": "^4.21.0"
+  },
+  "overrides": {
+    "raknet-native": "npm:jsp-raknet@^2.2.0"
+  }
+}

@@ -33,7 +33,7 @@ impl ItemTranslator {
         // Look up the item mapping
         let mapping = session.item_mappings().get_mapping(item.java_id());
         if mapping.is_none() {
-            tracing::debug!("ItemMapping returned air for java_id: {}", item.java_id());
+            tracing::warn!("No item mapping for java_id={}", item.java_id());
             return BedrockItemData::AIR;
         }
         let mapping = mapping.unwrap();
@@ -43,6 +43,7 @@ impl ItemTranslator {
             runtime_id: mapping.bedrock_runtime_id,
             count: item.amount() as u16,
             damage: 0,
+            net_id: item.net_id(),
             nbt: None,
             block_runtime_id: 0,
             can_place: Vec::new(),
@@ -132,6 +133,8 @@ pub struct BedrockItemData {
     pub count: u16,
     /// Item damage/meta value
     pub damage: i16,
+    /// Network ID for item stack tracking
+    pub net_id: i32,
     /// NBT data (serialized)
     pub nbt: Option<Vec<u8>>,
     /// Block runtime ID for block items
@@ -148,6 +151,7 @@ impl BedrockItemData {
         runtime_id: 0,
         count: 0,
         damage: 0,
+        net_id: 0,
         nbt: None,
         block_runtime_id: 0,
         can_place: Vec::new(),
@@ -170,6 +174,7 @@ impl BedrockItemData {
             self.count as u8,
             self.damage as i32,
         );
+        item.net_id = self.net_id;
         item.block_runtime_id = self.block_runtime_id;
         if let Some(ref nbt) = self.nbt {
             item.nbt_data = nbt.clone();
@@ -479,6 +484,11 @@ impl ItemMappings {
     /// Get the Java ID for a Bedrock runtime ID
     pub fn get_java_id(&self, bedrock_runtime_id: i32) -> Option<i32> {
         self.bedrock_to_java.get(&bedrock_runtime_id).copied()
+    }
+
+    /// Number of item mappings
+    pub fn len(&self) -> usize {
+        self.java_to_bedrock.len()
     }
 
     /// Add a mapping

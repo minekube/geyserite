@@ -81,9 +81,7 @@ impl ThrowableEntity {
                 JavaEntityType::LingeringPotion | JavaEntityType::Potion => 0.05,
                 JavaEntityType::ExperienceBottle => 0.07,
                 JavaEntityType::Fireball | JavaEntityType::ShulkerBullet => 0.0,
-                JavaEntityType::Snowball
-                | JavaEntityType::Egg
-                | JavaEntityType::EnderPearl => 0.03,
+                JavaEntityType::Snowball | JavaEntityType::Egg | JavaEntityType::EnderPearl => 0.03,
                 JavaEntityType::LlamaSpit => 0.06,
                 _ => 0.0,
             }
@@ -149,7 +147,10 @@ impl ThrowableEntity {
         if self.base.position().y < (min_y as f32 - 64.0) {
             // Remove from entity cache and despawn
             let geyser_id = self.base.geyser_id();
-            session.entity_cache().write().remove_entity_by_geyser_id(geyser_id);
+            session
+                .entity_cache()
+                .write()
+                .remove_entity_by_geyser_id(geyser_id);
             self.despawn_entity(session);
 
             tracing::trace!("Throwable entity {} removed in void", geyser_id);
@@ -269,7 +270,9 @@ impl ThrowableEntity {
         on_ground: bool,
         teleported: bool,
     ) {
-        self.move_absolute_immediate(session, position, yaw, pitch, head_yaw, on_ground, teleported);
+        self.move_absolute_immediate(
+            session, position, yaw, pitch, head_yaw, on_ground, teleported,
+        );
         *self.last_java_position.write() = self.base.position();
     }
 
@@ -284,11 +287,8 @@ impl ThrowableEntity {
             // Spawn teleport particles
             const PARTICLE_TELEPORT: i32 = 2006; // LevelEvent.PARTICLE_TELEPORT
             let pos = self.base.position();
-            let particle_packet = LevelEventPacket::new(
-                PARTICLE_TELEPORT,
-                Vector3f::new(pos.x, pos.y, pos.z),
-                0,
-            );
+            let particle_packet =
+                LevelEventPacket::new(PARTICLE_TELEPORT, Vector3f::new(pos.x, pos.y, pos.z), 0);
             session.send_packet(&particle_packet);
         }
 
@@ -306,7 +306,7 @@ impl Tickable for ThrowableEntity {
     ///
     /// Called each game tick to simulate client-side physics.
     fn tick(&self, session: &GeyserSession) {
-        if self.removed_in_void(session) {
+        if self.removed_in_void(session) || self.base.vehicle().is_some() {
             return;
         }
 
@@ -330,11 +330,7 @@ impl Tickable for ThrowableEntity {
         let gravity = self.get_gravity();
 
         // motion = motion * drag - (0, gravity, 0)
-        let new_motion = Vec3f::new(
-            motion.x * drag,
-            motion.y * drag - gravity,
-            motion.z * drag,
-        );
+        let new_motion = Vec3f::new(motion.x * drag, motion.y * drag - gravity, motion.z * drag);
         self.base.set_motion(new_motion);
     }
 }
@@ -396,19 +392,24 @@ pub struct FishingHookEntity {
 impl FishingHookEntity {
     /// Create a new fishing hook entity
     pub fn new(geyser_id: u64, owner_bedrock_id: u64) -> Self {
+        use bedrock_protocol_rs::types::EntityDataValue;
         use std::sync::atomic::AtomicBool;
         use std::sync::atomic::AtomicU64;
-        use bedrock_protocol_rs::types::EntityDataValue;
 
         let throwable = ThrowableEntity::new(geyser_id, JavaEntityType::FishingBobber);
 
         // Set owner entity data
         const ENTITY_DATA_OWNER_EID: u32 = 53; // EntityDataTypes.OWNER_EID
-        throwable.base.set_entity_data(ENTITY_DATA_OWNER_EID, EntityDataValue::Long(owner_bedrock_id as i64));
+        throwable.base.set_entity_data(
+            ENTITY_DATA_OWNER_EID,
+            EntityDataValue::Long(owner_bedrock_id as i64),
+        );
 
         // Set large bounding box to silence Bedrock splash sound (handled manually)
         const ENTITY_DATA_HEIGHT: u32 = 55;
-        throwable.base.set_entity_data(ENTITY_DATA_HEIGHT, EntityDataValue::Float(128.0));
+        throwable
+            .base
+            .set_entity_data(ENTITY_DATA_HEIGHT, EntityDataValue::Float(128.0));
 
         Self {
             throwable,
@@ -434,7 +435,8 @@ impl FishingHookEntity {
 
     /// Get the hooked entity's bedrock entity ID
     pub fn bedrock_target_id(&self) -> u64 {
-        self.bedrock_target_id.load(std::sync::atomic::Ordering::Relaxed)
+        self.bedrock_target_id
+            .load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// Check if something is hooked
@@ -451,7 +453,11 @@ impl FishingHookEntity {
     ///
     /// Based on Java's setHookedEntity(IntEntityMetadata).
     /// The entity ID in Java metadata is 1-indexed, so we subtract 1.
-    pub fn set_hooked_entity(&self, hooked_java_entity_id: Option<i32>, target_bedrock_id: Option<u64>) {
+    pub fn set_hooked_entity(
+        &self,
+        hooked_java_entity_id: Option<i32>,
+        target_bedrock_id: Option<u64>,
+    ) {
         use bedrock_protocol_rs::types::EntityDataValue;
         use std::sync::atomic::Ordering;
 
@@ -459,7 +465,10 @@ impl FishingHookEntity {
 
         if let (Some(_java_id), Some(bedrock_id)) = (hooked_java_entity_id, target_bedrock_id) {
             self.bedrock_target_id.store(bedrock_id, Ordering::Relaxed);
-            self.throwable.base.set_entity_data(ENTITY_DATA_TARGET_EID, EntityDataValue::Long(bedrock_id as i64));
+            self.throwable.base.set_entity_data(
+                ENTITY_DATA_TARGET_EID,
+                EntityDataValue::Long(bedrock_id as i64),
+            );
             self.hooked.store(true, Ordering::Relaxed);
         } else {
             self.hooked.store(false, Ordering::Relaxed);
@@ -468,7 +477,8 @@ impl FishingHookEntity {
 
     /// Set the in-water state
     pub fn set_in_water(&self, in_water: bool) {
-        self.in_water.store(in_water, std::sync::atomic::Ordering::Relaxed);
+        self.in_water
+            .store(in_water, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// Get gravity for fishing hook
@@ -499,7 +509,7 @@ impl Tickable for FishingHookEntity {
     fn tick(&self, session: &GeyserSession) {
         use std::sync::atomic::Ordering;
 
-        if self.throwable.removed_in_void(session) {
+        if self.throwable.removed_in_void(session) || self.throwable.base.vehicle().is_some() {
             return;
         }
 

@@ -14,7 +14,7 @@ use bytes::{Bytes, BytesMut};
 
 use crate::packet::inventory_transaction::BlockPosition;
 use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
-use crate::types::nbt::{read_nbt_compound_raw, write_nbt_compound_raw};
+use crate::types::nbt::{read_network_nbt_compound_raw, write_network_nbt_compound_raw};
 use crate::types::ProtocolError;
 
 /// Packet ID: 56
@@ -29,7 +29,7 @@ pub struct BlockEntityDataPacket {
 
     /// NBT data as raw bytes for efficient roundtrip serialization.
     /// Stores the complete NBT compound tag with block entity data in
-    /// Bedrock Little-Endian format.
+    /// Bedrock network format.
     pub data: Vec<u8>,
 }
 
@@ -76,7 +76,7 @@ impl VersionedPacket for BlockEntityDataPacket {
         self.block_position.serialize(buf);
 
         // Write NBT data (empty compound if none)
-        write_nbt_compound_raw(buf, &self.data);
+        write_network_nbt_compound_raw(buf, &self.data);
 
         Ok(())
     }
@@ -87,7 +87,7 @@ impl VersionedPacket for BlockEntityDataPacket {
         let block_position = BlockPosition::deserialize(buf)?;
 
         // Read NBT data, preserving raw bytes
-        let data = read_nbt_compound_raw(buf)?;
+        let data = read_network_nbt_compound_raw(buf)?;
 
         Ok(Self {
             block_position,
@@ -135,16 +135,16 @@ mod tests {
 
     #[test]
     fn test_roundtrip_with_nbt_data() {
-        // Create NBT compound with sign text
+        // Create network NBT compound with sign text
         let nbt_data = vec![
-            10,       // Compound tag type
-            0, 0,     // Empty name (LE short)
-            8,        // String tag
-            4, 0,     // Name length = 4
+            10, // Compound tag type
+            0,  // Empty name (VarInt length = 0)
+            8,  // String tag
+            4,  // Name length = 4 (VarInt)
             b'T', b'e', b'x', b't', // Name = "Text"
-            12, 0,    // String length = 12
+            12,   // String length = 12 (VarInt)
             b'H', b'e', b'l', b'l', b'o', b' ', b'W', b'o', b'r', b'l', b'd', b'!',
-            0,        // End tag
+            0, // End tag
         ];
 
         let packet = BlockEntityDataPacket {

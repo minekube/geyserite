@@ -88,6 +88,12 @@ impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTrans
             return;
         }
 
+        // TODO: CraftingData uses v291 item format but v685+ clients expect ItemDescriptorWithCount.
+        // Temporarily skip sending recipes to avoid crashing the client.
+        // This means crafting won't work, but the client can join.
+        tracing::warn!("Skipping CraftingData (recipe_book_add) - item descriptor format not yet ported for v685+");
+        return;
+
         let mut net_id = session.last_recipe_net_id() as u32;
         let mut crafting_packet = CraftingDataPacket::new();
         let mut unlocked_recipe_ids: Vec<String> = Vec::new();
@@ -125,8 +131,12 @@ impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTrans
                     };
 
                     // Create GeyserShapedRecipe for cache
-                    let geyser_recipe =
-                        GeyserShapedRecipe::new(*width, *height, slot_ingredients.clone(), output.clone());
+                    let geyser_recipe = GeyserShapedRecipe::new(
+                        *width,
+                        *height,
+                        slot_ingredients.clone(),
+                        output.clone(),
+                    );
 
                     // Create Bedrock recipe
                     let recipe_id = format!("{}_{}", entry.id, 0);
@@ -154,7 +164,8 @@ impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTrans
                         })
                         .collect();
 
-                    bedrock_recipe.outputs = vec![ItemData::new(*result, (*result_count).min(255) as u8, 0)];
+                    bedrock_recipe.outputs =
+                        vec![ItemData::new(*result, (*result_count).min(255) as u8, 0)];
 
                     crafting_packet.crafting_data.push(bedrock_recipe);
                     unlocked_recipe_ids.push(recipe_id.clone());
@@ -221,7 +232,8 @@ impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTrans
                         })
                         .collect();
 
-                    bedrock_recipe.outputs = vec![ItemData::new(*result, (*result_count).min(255) as u8, 0)];
+                    bedrock_recipe.outputs =
+                        vec![ItemData::new(*result, (*result_count).min(255) as u8, 0)];
 
                     crafting_packet.crafting_data.push(bedrock_recipe);
                     unlocked_recipe_ids.push(recipe_id.clone());
@@ -251,7 +263,9 @@ impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTrans
                     } else if template.len() == 1 {
                         SlotDisplay::Item(template[0])
                     } else {
-                        SlotDisplay::Composite(template.iter().map(|&id| SlotDisplay::Item(id)).collect())
+                        SlotDisplay::Composite(
+                            template.iter().map(|&id| SlotDisplay::Item(id)).collect(),
+                        )
                     };
 
                     let base_slot = if base.is_empty() {
@@ -259,7 +273,9 @@ impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTrans
                     } else if base.len() == 1 {
                         SlotDisplay::Item(base[0])
                     } else {
-                        SlotDisplay::Composite(base.iter().map(|&id| SlotDisplay::Item(id)).collect())
+                        SlotDisplay::Composite(
+                            base.iter().map(|&id| SlotDisplay::Item(id)).collect(),
+                        )
                     };
 
                     let addition_slot = if addition.is_empty() {
@@ -267,7 +283,9 @@ impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTrans
                     } else if addition.len() == 1 {
                         SlotDisplay::Item(addition[0])
                     } else {
-                        SlotDisplay::Composite(addition.iter().map(|&id| SlotDisplay::Item(id)).collect())
+                        SlotDisplay::Composite(
+                            addition.iter().map(|&id| SlotDisplay::Item(id)).collect(),
+                        )
                     };
 
                     let output_slot = SlotDisplay::Item(*result);

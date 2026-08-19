@@ -8,11 +8,11 @@
 //! Creates a volume entity (a region-based entity used for triggers, etc.).
 //! Added in v440.
 
-use bytes::{Bytes, BytesMut};
 use crate::packet::VersionedPacket;
+use crate::types::nbt::{read_network_nbt_compound_raw, write_network_nbt_compound_raw};
 use crate::types::Vector3i;
-use crate::types::nbt::{read_nbt_compound_raw, write_nbt_compound_raw};
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use bytes::{Bytes, BytesMut};
 
 /// Packet ID: 166
 ///
@@ -30,7 +30,7 @@ pub struct AddVolumeEntityPacket {
     /// Entity ID (unsigned VarInt)
     pub id: u32,
     /// NBT data as raw bytes for efficient roundtrip serialization.
-    /// Stores the complete NBT compound tag in Bedrock Little-Endian format.
+    /// Stores the complete NBT compound tag in Bedrock network format.
     pub data: Vec<u8>,
     /// Engine version string
     /// @since v465
@@ -97,7 +97,7 @@ impl VersionedPacket for AddVolumeEntityPacket {
         buf.write_unsigned_var_int(self.id);
 
         // Write NBT data
-        write_nbt_compound_raw(buf, &self.data);
+        write_network_nbt_compound_raw(buf, &self.data);
 
         if version >= 486 {
             // v486+: identifier, instanceName before engineVersion
@@ -105,12 +105,13 @@ impl VersionedPacket for AddVolumeEntityPacket {
             buf.write_string(&self.instance_name);
 
             if version >= 503 {
-                // v503+: Add bounds and dimension
+                // v503+: Add bounds and dimension using writeBlockPosition()
+                // Block position: x,z signed VarInt, y unsigned VarInt
                 buf.write_var_int(self.min_bounds.x);
-                buf.write_var_int(self.min_bounds.y);
+                buf.write_unsigned_var_int(self.min_bounds.y as u32);
                 buf.write_var_int(self.min_bounds.z);
                 buf.write_var_int(self.max_bounds.x);
-                buf.write_var_int(self.max_bounds.y);
+                buf.write_unsigned_var_int(self.max_bounds.y as u32);
                 buf.write_var_int(self.max_bounds.z);
                 buf.write_var_int(self.dimension);
             }
@@ -127,7 +128,7 @@ impl VersionedPacket for AddVolumeEntityPacket {
 
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         let id = buf.read_unsigned_var_int()?;
-        let data = read_nbt_compound_raw(buf)?;
+        let data = read_network_nbt_compound_raw(buf)?;
 
         let (identifier, instance_name, min_bounds, max_bounds, dimension, engine_version) =
             if version >= 486 {
@@ -135,11 +136,13 @@ impl VersionedPacket for AddVolumeEntityPacket {
                 let instance_name = buf.read_string()?;
 
                 let (min_bounds, max_bounds, dimension) = if version >= 503 {
+                    // Block position: x,z signed VarInt, y unsigned VarInt
+                    // Matches CloudburstMC helper.readBlockPosition()
                     let min_x = buf.read_var_int()?;
-                    let min_y = buf.read_var_int()?;
+                    let min_y = buf.read_unsigned_var_int()? as i32;
                     let min_z = buf.read_var_int()?;
                     let max_x = buf.read_var_int()?;
-                    let max_y = buf.read_var_int()?;
+                    let max_y = buf.read_unsigned_var_int()? as i32;
                     let max_z = buf.read_var_int()?;
                     let dimension = buf.read_var_int()?;
                     (
@@ -283,15 +286,15 @@ mod tests {
 
     #[test]
     fn test_nbt_roundtrip() {
-        // Test with actual NBT data
+        // Test with actual NBT data in network format (VarInt string lengths)
         let nbt_data = vec![
-            10,       // Compound tag
-            0, 0,     // Empty root name
-            1,        // Byte tag
-            4, 0,     // Name length = 4
+            10, // Compound tag
+            0,  // Empty root name (VarInt length = 0)
+            1,  // Byte tag
+            4,  // Name length = 4 (VarInt)
             b't', b'e', b's', b't', // Name = "test"
-            42,       // Value = 42
-            0,        // End tag
+            42,   // Value = 42
+            0,    // End tag
         ];
 
         let mut packet = AddVolumeEntityPacket::new(1);

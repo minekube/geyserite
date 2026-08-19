@@ -7,6 +7,7 @@
 //! Java <-> Bedrock item mapping tables.
 
 use std::collections::HashMap;
+use indexmap::IndexMap;
 use crate::registry::types::ItemMapping;
 use crate::translator::item::ItemMappings;
 use serde::Deserialize;
@@ -72,7 +73,8 @@ pub struct ItemMappingsBuilder {
     /// Bedrock name to runtime ID
     bedrock_name_to_id: HashMap<String, i32>,
     /// Java item entries from items.json (java identifier -> entry)
-    java_items: HashMap<String, JavaItemEntry>,
+    /// Uses IndexMap to preserve JSON key insertion order, which defines the java_id assignments
+    java_items: IndexMap<String, JavaItemEntry>,
 }
 
 impl ItemMappingsBuilder {
@@ -81,7 +83,7 @@ impl ItemMappingsBuilder {
         Self {
             bedrock_states: Vec::new(),
             bedrock_name_to_id: HashMap::new(),
-            java_items: HashMap::new(),
+            java_items: IndexMap::new(),
         }
     }
 
@@ -103,7 +105,7 @@ impl ItemMappingsBuilder {
     ///
     /// The items.json file maps Java item identifiers to their Bedrock equivalents.
     pub fn load_java_items(&mut self, json: &str) -> Result<(), String> {
-        let items: HashMap<String, JavaItemEntry> = serde_json::from_str(json)
+        let items: IndexMap<String, JavaItemEntry> = serde_json::from_str(json)
             .map_err(|e| format!("Failed to parse items.json: {}", e))?;
 
         self.java_items = items;
@@ -533,6 +535,19 @@ mod tests {
         if let Some(sword) = sword {
             println!("Diamond sword: java_id={}, bedrock_id={}", sword.java_id, sword.bedrock_runtime_id);
         }
+
+        // Verify dirt is at java_id=28 (critical: this must match the Java protocol's ID assignment)
+        let dirt = mappings.get_by_identifier("minecraft:dirt");
+        assert!(dirt.is_some(), "Dirt should be in item mappings");
+        let dirt = dirt.unwrap();
+        assert_eq!(dirt.java_id, 28, "Dirt must be java_id=28 to match Java protocol");
+        assert!(dirt.bedrock_runtime_id > 0, "Dirt must have a valid bedrock_runtime_id");
+        println!("Dirt: java_id={}, bedrock_id={}", dirt.java_id, dirt.bedrock_runtime_id);
+
+        // Verify lookup by java_id works
+        let by_id = mappings.get_mapping(28);
+        assert!(by_id.is_some(), "get_mapping(28) should return dirt");
+        assert_eq!(by_id.unwrap().java_identifier, "minecraft:dirt");
 
         println!("Item mappings populated successfully");
     }

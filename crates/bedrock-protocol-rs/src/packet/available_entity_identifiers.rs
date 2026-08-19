@@ -13,7 +13,7 @@
 use bytes::{Bytes, BytesMut};
 
 use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
-use crate::types::nbt::{read_nbt_compound_raw, write_nbt_compound_raw};
+use crate::types::nbt::{read_network_nbt_compound_raw, write_network_nbt_compound_raw};
 use crate::types::ProtocolError;
 
 /// Packet ID: 119
@@ -26,7 +26,7 @@ use crate::types::ProtocolError;
 pub struct AvailableEntityIdentifiersPacket {
     /// NBT data as raw bytes for efficient roundtrip serialization.
     /// Stores the complete NBT compound tag with entity definitions in Bedrock
-    /// Little-Endian format.
+    /// network format.
     pub identifiers: Vec<u8>,
 }
 
@@ -67,14 +67,14 @@ impl VersionedPacket for AvailableEntityIdentifiersPacket {
     // Version parameter unused: packet format is consistent across all protocol versions
     fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         // Write NBT data (empty compound if none)
-        write_nbt_compound_raw(buf, &self.identifiers);
+        write_network_nbt_compound_raw(buf, &self.identifiers);
         Ok(())
     }
 
     // Version parameter unused: packet format is consistent across all protocol versions
     fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         // Read NBT data, preserving raw bytes
-        let identifiers = read_nbt_compound_raw(buf)?;
+        let identifiers = read_network_nbt_compound_raw(buf)?;
         Ok(Self { identifiers })
     }
 }
@@ -99,11 +99,11 @@ mod tests {
 
     #[test]
     fn test_roundtrip_with_data() {
-        // Create a simple empty NBT compound
+        // Create a simple empty network NBT compound
         let nbt_data = vec![
-            10,   // Compound tag type
-            0, 0, // Empty name (LE short)
-            0,    // End tag (empty compound)
+            10, // Compound tag type
+            0,  // Empty name (VarInt length = 0)
+            0,  // End tag (empty compound)
         ];
 
         let packet = AvailableEntityIdentifiersPacket::with_data(nbt_data.clone());
@@ -120,20 +120,20 @@ mod tests {
 
     #[test]
     fn test_roundtrip_with_entity_list() {
-        // NBT with list of entity identifiers
+        // Network NBT with list of entity identifiers
         let nbt_data = vec![
-            10,       // Compound tag type
-            0, 0,     // Empty root name
-            9,        // List tag
-            8, 0,     // Name length = 8
+            10, // Compound tag type
+            0,  // Empty root name (VarInt length = 0)
+            9,  // List tag
+            8,  // Name length = 8 (VarInt)
             b'e', b'n', b't', b'i', b't', b'i', b'e', b's', // Name = "entities"
-            8,        // List element type = string
-            2, 0, 0, 0, // List length = 2 (LE i32)
-            3, 0,     // String 1 length = 3
+            8,    // List element type = string
+            2,    // List length = 2 (VarInt)
+            3,    // String 1 length = 3 (VarInt)
             b'p', b'i', b'g', // "pig"
-            3, 0,     // String 2 length = 3
+            3,    // String 2 length = 3 (VarInt)
             b'c', b'o', b'w', // "cow"
-            0,        // End tag
+            0,    // End tag
         ];
 
         let packet = AvailableEntityIdentifiersPacket::with_data(nbt_data.clone());

@@ -67,14 +67,13 @@ struct FormData {
 
 /// Cache for managing forms and their response handlers
 ///
-/// Based on Java's FormCache class
+/// Based on Java's FormCache class.
+/// Updated in 15a7df7ea to remove sent_form_ids tracking and simplify has_form_open().
 pub struct FormCache {
     /// Counter for generating form IDs
     form_id_counter: AtomicU32,
     /// Map of form ID -> form data
     forms: RwLock<HashMap<u32, FormData>>,
-    /// List of sent form IDs
-    sent_form_ids: RwLock<Vec<u32>>,
 }
 
 impl FormCache {
@@ -83,7 +82,6 @@ impl FormCache {
         Self {
             form_id_counter: AtomicU32::new(1), // Start at 1
             forms: RwLock::new(HashMap::new()),
-            sent_form_ids: RwLock::new(Vec::new()),
         }
     }
 
@@ -102,7 +100,11 @@ impl FormCache {
         handler: Option<FormResponseHandler>,
     ) -> u32 {
         let form_id = self.form_id_counter.fetch_add(1, Ordering::AcqRel);
-        let form_data = FormData { form_type, json_data, handler };
+        let form_data = FormData {
+            form_type,
+            json_data,
+            handler,
+        };
         self.forms.write().insert(form_id, form_data);
         form_id
     }
@@ -115,13 +117,18 @@ impl FormCache {
     }
 
     /// Mark a form as sent
-    pub fn mark_sent(&self, form_id: u32) {
-        self.sent_form_ids.write().push(form_id);
+    ///
+    /// Note: sent_form_ids tracking was removed in 15a7df7ea.
+    /// This method is kept for API compatibility but is now a no-op.
+    pub fn mark_sent(&self, _form_id: u32) {
+        // No-op: sent_form_ids tracking removed in 15a7df7ea
     }
 
     /// Check if there's a form open
+    ///
+    /// Simplified in 15a7df7ea to just check if forms map is non-empty.
     pub fn has_form_open(&self) -> bool {
-        !self.forms.read().is_empty() && !self.sent_form_ids.read().is_empty()
+        !self.forms.read().is_empty()
     }
 
     /// Get all forms that should be resent
@@ -132,25 +139,19 @@ impl FormCache {
         let forms = self.forms.read();
         forms
             .iter()
-            .filter_map(|(&id, data)| {
-                data.json_data.as_ref().map(|json| (id, json.clone()))
-            })
+            .filter_map(|(&id, data)| data.json_data.as_ref().map(|json| (id, json.clone())))
             .collect()
     }
 
-    /// Get forms that are pending but not yet sent
+    /// Get all forms in the cache
     ///
-    /// Returns a list of (form_id, json_data) for forms that haven't been sent yet.
-    /// Used by close_forms to send unsent forms before closing.
-    pub fn get_unsent_forms(&self) -> Vec<(u32, String)> {
+    /// Returns a list of (form_id, json_data) for all forms that have stored JSON data.
+    /// Updated in 15a7df7ea — sent_form_ids tracking was removed.
+    pub fn get_all_forms(&self) -> Vec<(u32, String)> {
         let forms = self.forms.read();
-        let sent = self.sent_form_ids.read();
         forms
             .iter()
-            .filter(|(&id, _)| !sent.contains(&id))
-            .filter_map(|(&id, data)| {
-                data.json_data.as_ref().map(|json| (id, json.clone()))
-            })
+            .filter_map(|(&id, data)| data.json_data.as_ref().map(|json| (id, json.clone())))
             .collect()
     }
 
@@ -160,7 +161,6 @@ impl FormCache {
     pub fn handle_response(&self, form_id: u32, response_data: Option<&str>) -> bool {
         // Remove the form from the cache
         let form_data = self.forms.write().remove(&form_id);
-        self.sent_form_ids.write().retain(|&id| id != form_id);
 
         let form_data = match form_data {
             Some(data) => data,
@@ -237,10 +237,28 @@ impl FormCache {
         }
     }
 
+    /// Close all forms by draining them and calling handlers with empty response
+    ///
+    /// Ported from: FormCache.closeForms() updated in 15a7df7ea.
+    /// Copies forms, clears the map, then calls each handler with cancelled response.
+    pub fn close_all_forms(&self) {
+        // Copy and clear atomically to avoid race conditions
+        let forms: HashMap<u32, FormData> = {
+            let mut lock = self.forms.write();
+            std::mem::take(&mut *lock)
+        };
+
+        // Call each handler with cancelled response
+        for (_id, form_data) in forms {
+            if let Some(handler) = form_data.handler {
+                handler(FormResponse::Cancelled);
+            }
+        }
+    }
+
     /// Clear all forms (e.g., on disconnect)
     pub fn clear(&self) {
         self.forms.write().clear();
-        self.sent_form_ids.write().clear();
     }
 
     /// Get the number of pending forms

@@ -30,6 +30,10 @@ pub struct CollisionManager {
     touching_scaffolding: bool,
     /// Whether player is on top of scaffolding
     on_scaffolding: bool,
+    /// Scale factor for the player's bounding box (from attribute)
+    ///
+    /// Ported from: CollisionManager.scale
+    scale: f32,
 }
 
 impl CollisionManager {
@@ -39,6 +43,7 @@ impl CollisionManager {
             player_bounding_box: BoundingBox::new(0.0, 0.9, 0.0, 0.6, 1.8, 0.6),
             touching_scaffolding: false,
             on_scaffolding: false,
+            scale: 1.0,
         }
     }
 
@@ -55,7 +60,8 @@ impl CollisionManager {
     /// Update the player bounding box position
     pub fn update_position(&mut self, x: f64, y: f64, z: f64) {
         self.player_bounding_box.set_middle_x(x);
-        self.player_bounding_box.set_middle_y(y + self.player_bounding_box.size_y() / 2.0);
+        self.player_bounding_box
+            .set_middle_y(y + self.player_bounding_box.size_y() / 2.0);
         self.player_bounding_box.set_middle_z(z);
     }
 
@@ -89,6 +95,16 @@ impl CollisionManager {
     /// Set whether player is on scaffolding
     pub fn set_on_scaffolding(&mut self, on: bool) {
         self.on_scaffolding = on;
+    }
+
+    /// Get the scale factor
+    pub fn scale(&self) -> f32 {
+        self.scale
+    }
+
+    /// Set the scale factor (from player's scale attribute)
+    pub fn set_scale(&mut self, scale: f32) {
+        self.scale = scale;
     }
 
     /// Correct movement to avoid collisions with a list of bounding boxes
@@ -226,10 +242,7 @@ mod tests {
         let block = BoundingBox::for_block(0, 0, 0);
 
         // Try to move into the block
-        let corrected = cm.correct_movement(
-            (0.0, -1.0, 0.0),
-            &[block],
-        );
+        let corrected = cm.correct_movement((0.0, -1.0, 0.0), &[block]);
 
         // Should stop before hitting block
         assert!(corrected.1 >= -1.0);

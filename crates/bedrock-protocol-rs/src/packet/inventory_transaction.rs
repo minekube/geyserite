@@ -441,6 +441,13 @@ impl InventoryTransactionPacket {
 
     fn serialize_item_use(&self, buf: &mut BytesMut, version: i32) {
         buf.write_unsigned_var_int(self.action_type);
+
+        // v712+: trigger_type comes right after action_type, before block_position
+        // Ported from: BedrockCodecHelper_v712.java writeItemUse()
+        if version >= 712 {
+            buf.write_unsigned_var_int(self.trigger_type.id());
+        }
+
         self.block_position.serialize(buf);
         buf.write_var_int(self.block_face);
         buf.write_var_int(self.hotbar_slot);
@@ -459,17 +466,24 @@ impl InventoryTransactionPacket {
         buf.write_float_le(self.click_position.y);
         buf.write_float_le(self.click_position.z);
 
-        buf.write_unsigned_var_int(self.block_runtime_id);
-
-        // v712+: Trigger type and prediction
+        // v712+: block_runtime_id and prediction at end
         if version >= 712 {
-            buf.write_unsigned_var_int(self.trigger_type.id());
+            buf.write_unsigned_var_int(self.block_runtime_id);
             buf.write_unsigned_var_int(self.client_interact_prediction.id() as u32);
         }
     }
 
     fn deserialize_item_use(buf: &mut Bytes, version: i32) -> Result<(u32, BlockPosition, i32, i32, ItemData, Vector3f, Vector3f, u32, TriggerType, PredictedResult), ProtocolError> {
         let action_type = buf.read_unsigned_var_int()?;
+
+        // v712+: trigger_type comes right after action_type, before block_position.
+        // Ported from: BedrockCodecHelper_v712.java readItemUse()
+        let trigger_type = if version >= 712 {
+            TriggerType::from_id(buf.read_unsigned_var_int()?)
+        } else {
+            TriggerType::default()
+        };
+
         let block_position = BlockPosition::deserialize(buf)?;
         let block_face = buf.read_var_int()?;
         let hotbar_slot = buf.read_var_int()?;
@@ -492,15 +506,17 @@ impl InventoryTransactionPacket {
             z: buf.read_float_le()?,
         };
 
-        let block_runtime_id = buf.read_unsigned_var_int()?;
-
-        let (trigger_type, prediction) = if version >= 712 {
-            (
-                TriggerType::from_id(buf.read_unsigned_var_int()?),
-                PredictedResult::from_id(buf.read_unsigned_var_int()? as u8),
-            )
+        // v712+: block_runtime_id and predicted_result come at the end
+        let block_runtime_id = if version >= 712 {
+            buf.read_unsigned_var_int()?
         } else {
-            (TriggerType::default(), PredictedResult::default())
+            0
+        };
+
+        let prediction = if version >= 712 {
+            PredictedResult::from_id(buf.read_unsigned_var_int()? as u8)
+        } else {
+            PredictedResult::default()
         };
 
         Ok((action_type, block_position, block_face, hotbar_slot, item_in_hand, player_position, click_position, block_runtime_id, trigger_type, prediction))
@@ -624,9 +640,10 @@ impl VersionedPacket for InventoryTransactionPacket {
         buf.write_unsigned_var_int(self.transaction_type.id());
 
         // Actions array
-        // v407+: Check if using network IDs
-        let has_network_ids = version >= 407 && self.using_net_ids;
-        if version >= 407 {
+        // v407-v430: has_network_ids boolean + optional networkStackId per action
+        // v431+: removed has_network_ids boolean entirely (CloudburstMC BedrockCodecHelper_v431)
+        let has_network_ids = version >= 407 && version < 431 && self.using_net_ids;
+        if version >= 407 && version < 431 {
             buf.write_bool(has_network_ids);
         }
 
@@ -675,7 +692,9 @@ impl VersionedPacket for InventoryTransactionPacket {
             .ok_or_else(|| ProtocolError::DeserializeError(format!("Invalid transaction type: {type_id}")))?;
 
         // Actions array
-        let has_network_ids = if version >= 407 {
+        // v407-v430: has_network_ids boolean + optional networkStackId per action
+        // v431+: removed has_network_ids boolean entirely (CloudburstMC BedrockCodecHelper_v431)
+        let has_network_ids = if version >= 407 && version < 431 {
             buf.read_bool()?
         } else {
             false
@@ -785,7 +804,7 @@ mod tests {
         packet.item_in_hand = ItemData::new(1, 1, 0);
         packet.player_position = Vector3f::new(10.5, 65.0, -20.5);
         packet.click_position = Vector3f::new(0.5, 1.0, 0.5);
-        packet.block_runtime_id = 12345;
+        // Note: block_runtime_id is v712+ only, not serialized for v291
 
         let mut buf = BytesMut::new();
         packet.serialize(&mut buf, 291).unwrap();
@@ -799,7 +818,37 @@ mod tests {
         assert_eq!(decoded.block_position.y, 64);
         assert_eq!(decoded.block_position.z, -20);
         assert_eq!(decoded.block_face, 1);
+    }
+
+    #[test]
+    fn test_roundtrip_item_use_v712() {
+        let mut packet = InventoryTransactionPacket::new(InventoryTransactionType::ItemUse);
+        packet.action_type = 0; // Click block
+        packet.trigger_type = TriggerType::PlayerInput;
+        packet.block_position = BlockPosition::new(10, 64, -20);
+        packet.block_face = 1;
+        packet.hotbar_slot = 0;
+        packet.item_in_hand = ItemData::new(1, 1, 0);
+        packet.player_position = Vector3f::new(10.5, 65.0, -20.5);
+        packet.click_position = Vector3f::new(0.5, 1.0, 0.5);
+        packet.block_runtime_id = 12345;
+        packet.client_interact_prediction = PredictedResult::Success;
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 712).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = InventoryTransactionPacket::deserialize(&mut read_buf, 712).unwrap();
+
+        assert_eq!(decoded.transaction_type, InventoryTransactionType::ItemUse);
+        assert_eq!(decoded.action_type, 0);
+        assert_eq!(decoded.trigger_type, TriggerType::PlayerInput);
+        assert_eq!(decoded.block_position.x, 10);
+        assert_eq!(decoded.block_position.y, 64);
+        assert_eq!(decoded.block_position.z, -20);
+        assert_eq!(decoded.block_face, 1);
         assert_eq!(decoded.block_runtime_id, 12345);
+        assert_eq!(decoded.client_interact_prediction, PredictedResult::Success);
     }
 
     #[test]
@@ -862,27 +911,4 @@ mod tests {
         assert!((decoded.head_position.y - 65.62).abs() < 0.01);
     }
 
-    #[test]
-    fn test_roundtrip_item_use_v712() {
-        let mut packet = InventoryTransactionPacket::new(InventoryTransactionType::ItemUse);
-        packet.action_type = 0;
-        packet.block_position = BlockPosition::new(0, 64, 0);
-        packet.block_face = 0;
-        packet.hotbar_slot = 0;
-        packet.item_in_hand = ItemData::new(1, 1, 0);
-        packet.player_position = Vector3f::default();
-        packet.click_position = Vector3f::default();
-        packet.block_runtime_id = 100;
-        packet.trigger_type = TriggerType::PlayerInput;
-        packet.client_interact_prediction = PredictedResult::Success;
-
-        let mut buf = BytesMut::new();
-        packet.serialize(&mut buf, 712).unwrap();
-
-        let mut read_buf = buf.freeze();
-        let decoded = InventoryTransactionPacket::deserialize(&mut read_buf, 712).unwrap();
-
-        assert_eq!(decoded.trigger_type, TriggerType::PlayerInput);
-        assert_eq!(decoded.client_interact_prediction, PredictedResult::Success);
-    }
 }

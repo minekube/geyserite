@@ -15,31 +15,89 @@ pub struct BedrockProtocol {
 /// All supported Bedrock protocol versions
 /// Based on bedrock-rs available versions: v662, v671, v685, v686, v712, v729, v748, v766, v776, v786
 pub static SUPPORTED_PROTOCOLS: &[BedrockProtocol] = &[
-    BedrockProtocol { protocol: 662, minecraft_version: "1.20.70" },
-    BedrockProtocol { protocol: 671, minecraft_version: "1.20.80" },
-    BedrockProtocol { protocol: 685, minecraft_version: "1.21.0" },
-    BedrockProtocol { protocol: 686, minecraft_version: "1.21.2" },
-    BedrockProtocol { protocol: 712, minecraft_version: "1.21.20" },
-    BedrockProtocol { protocol: 729, minecraft_version: "1.21.30" },
-    BedrockProtocol { protocol: 748, minecraft_version: "1.21.40" },
-    BedrockProtocol { protocol: 766, minecraft_version: "1.21.44" },
-    BedrockProtocol { protocol: 776, minecraft_version: "1.21.50" },
-    BedrockProtocol { protocol: 786, minecraft_version: "1.21.60" },
-    BedrockProtocol { protocol: 800, minecraft_version: "1.21.80" },
-    BedrockProtocol { protocol: 818, minecraft_version: "1.21.90" },
-    BedrockProtocol { protocol: 819, minecraft_version: "1.21.93" },
-    BedrockProtocol { protocol: 827, minecraft_version: "1.21.100" },
-    BedrockProtocol { protocol: 844, minecraft_version: "1.21.111" },
-    BedrockProtocol { protocol: 859, minecraft_version: "1.21.120" },
-    BedrockProtocol { protocol: 860, minecraft_version: "1.21.124" },
-    BedrockProtocol { protocol: 898, minecraft_version: "1.21.130" },
+    BedrockProtocol {
+        protocol: 662,
+        minecraft_version: "1.20.70",
+    },
+    BedrockProtocol {
+        protocol: 671,
+        minecraft_version: "1.20.80",
+    },
+    BedrockProtocol {
+        protocol: 685,
+        minecraft_version: "1.21.0",
+    },
+    BedrockProtocol {
+        protocol: 686,
+        minecraft_version: "1.21.2",
+    },
+    BedrockProtocol {
+        protocol: 712,
+        minecraft_version: "1.21.20",
+    },
+    BedrockProtocol {
+        protocol: 729,
+        minecraft_version: "1.21.30",
+    },
+    BedrockProtocol {
+        protocol: 748,
+        minecraft_version: "1.21.40",
+    },
+    BedrockProtocol {
+        protocol: 766,
+        minecraft_version: "1.21.44",
+    },
+    BedrockProtocol {
+        protocol: 776,
+        minecraft_version: "1.21.50",
+    },
+    BedrockProtocol {
+        protocol: 786,
+        minecraft_version: "1.21.60",
+    },
+    BedrockProtocol {
+        protocol: 800,
+        minecraft_version: "1.21.80",
+    },
+    BedrockProtocol {
+        protocol: 818,
+        minecraft_version: "1.21.90",
+    },
+    BedrockProtocol {
+        protocol: 819,
+        minecraft_version: "1.21.93",
+    },
+    BedrockProtocol {
+        protocol: 827,
+        minecraft_version: "1.21.100",
+    },
+    BedrockProtocol {
+        protocol: 844,
+        minecraft_version: "1.21.111",
+    },
+    BedrockProtocol {
+        protocol: 859,
+        minecraft_version: "1.21.120",
+    },
+    BedrockProtocol {
+        protocol: 860,
+        minecraft_version: "1.21.124",
+    },
+    BedrockProtocol {
+        protocol: 898,
+        minecraft_version: "1.21.130",
+    },
+    BedrockProtocol {
+        protocol: 924,
+        minecraft_version: "26.0",
+    },
 ];
 
 /// Default (latest) protocol version
-pub const DEFAULT_BEDROCK_PROTOCOL: i32 = 898;
+pub const DEFAULT_BEDROCK_PROTOCOL: i32 = 924;
 
 /// Default (latest) Minecraft version string
-pub const DEFAULT_BEDROCK_VERSION: &str = "1.21.130";
+pub const DEFAULT_BEDROCK_VERSION: &str = "26.0";
 
 /// Minimum supported protocol version
 pub const MIN_BEDROCK_PROTOCOL: i32 = 662;

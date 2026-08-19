@@ -33,8 +33,9 @@ macro_rules! impl_gen {
     ($n: ty) => {
         impl SafeGenerator<$n> {
             pub fn next(&mut self) -> $n {
+                let current = self.sequence;
                 self.sequence = self.sequence.wrapping_add(1);
-                return self.sequence;
+                return current;
             }
 
             pub fn get(&self) -> $n {

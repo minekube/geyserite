@@ -186,7 +186,12 @@ impl JavaPacketHandler {
 
         // Dispatch based on packet ID
         // We compare against registered packet IDs from the codec
-        if Some(id) == registry.get_clientbound_id::<ClientboundAddEntityPacket>() {
+        //
+        // ID 0 = Delimiter (Bundle marker) - empty packet, just ignore it
+        if id == 0 {
+            // Bundle delimiter - no payload, no action needed
+            return;
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundAddEntityPacket>() {
             self.handle_add_entity(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundAnimatePacket>() {
             self.handle_animate(&mut data);
@@ -407,7 +412,7 @@ impl JavaPacketHandler {
             self.handle_show_dialog_game(&mut data);
         } else {
             // Unknown or unhandled packet
-            tracing::info!("[JAVA HANDLER] Unhandled Java packet ID: 0x{:02X} ({})", id, id);
+            tracing::debug!("[JAVA HANDLER] Unhandled Java packet ID: 0x{:02X} ({})", id, id);
         }
     }
 
@@ -568,7 +573,18 @@ impl JavaPacketHandler {
 
     fn handle_player_position(&self, data: &mut Bytes) {
         match ClientboundPlayerPositionPacket::deserialize(data) {
-            Ok(pkt) => JavaPlayerPositionTranslator.translate(&self.session, pkt),
+            Ok(pkt) => {
+                let entity = self.session.player_entity();
+                let cur = entity.position();
+                tracing::info!(
+                    "[JAVA-POSITION] id={} raw=({:.2}, {:.2}, {:.2}) flags=0x{:X} entity_eye=({:.2}, {:.2}, {:.2}) delta=({:.6}, {:.6}, {:.6})",
+                    pkt.id, pkt.position.x, pkt.position.y, pkt.position.z,
+                    pkt.relatives.flags,
+                    cur.x, cur.y, cur.z,
+                    pkt.delta_movement.x, pkt.delta_movement.y, pkt.delta_movement.z
+                );
+                JavaPlayerPositionTranslator.translate(&self.session, pkt);
+            },
             Err(e) => warn!("Failed to decode PlayerPosition packet: {}", e),
         }
     }
@@ -1098,7 +1114,9 @@ impl JavaPacketHandler {
 
     fn handle_container_set_slot(&self, data: &mut Bytes) {
         match ClientboundContainerSetSlotPacket::deserialize(data) {
-            Ok(pkt) => JavaContainerSetSlotTranslator.translate(&self.session, pkt),
+            Ok(pkt) => {
+                JavaContainerSetSlotTranslator.translate(&self.session, pkt);
+            }
             Err(e) => warn!("Failed to decode ContainerSetSlot packet: {}", e),
         }
     }

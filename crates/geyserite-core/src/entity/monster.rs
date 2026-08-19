@@ -172,7 +172,11 @@ impl CreeperEntity {
     /// Ignored if the creeper was ignited by flint and steel.
     pub fn set_swelling(&self, swelling: i32) {
         if !*self.ignited_by_flint_and_steel.read() {
-            self.monster.creature.mob.base().set_flag(EntityFlag::Ignited, swelling == 1);
+            self.monster
+                .creature
+                .mob
+                .base()
+                .set_flag(EntityFlag::Ignited, swelling == 1);
         }
     }
 
@@ -181,12 +185,20 @@ impl CreeperEntity {
     /// Based on Java's setIgnited(BooleanEntityMetadata).
     pub fn set_ignited(&self, ignited: bool) {
         *self.ignited_by_flint_and_steel.write() = ignited;
-        self.monster.creature.mob.base().set_flag(EntityFlag::Ignited, ignited);
+        self.monster
+            .creature
+            .mob
+            .base()
+            .set_flag(EntityFlag::Ignited, ignited);
     }
 
     /// Check if the creeper is ignited
     pub fn is_ignited(&self) -> bool {
-        self.monster.creature.mob.base().get_flag(EntityFlag::Ignited)
+        self.monster
+            .creature
+            .mob
+            .base()
+            .get_flag(EntityFlag::Ignited)
     }
 
     /// Check if this is an enemy (always true for creeper)
@@ -231,16 +243,31 @@ pub struct SpiderEntity {
 impl SpiderEntity {
     /// Create a new spider entity
     pub fn new(geyser_id: u64) -> Self {
-        Self {
+        let entity = Self {
             monster: MonsterEntity::new(geyser_id, "minecraft:spider"),
-        }
+        };
+        entity.initialize_metadata();
+        entity
     }
 
     /// Create with position
     pub fn with_position(geyser_id: u64, position: Vec3f) -> Self {
-        Self {
+        let entity = Self {
             monster: MonsterEntity::with_position(geyser_id, "minecraft:spider", position),
-        }
+        };
+        entity.initialize_metadata();
+        entity
+    }
+
+    /// Initialize metadata defaults
+    ///
+    /// Allow red eyes to show when invisible
+    fn initialize_metadata(&self) {
+        self.monster
+            .creature
+            .mob
+            .base()
+            .set_flag(EntityFlag::RenderWhenInvisible, true);
     }
 
     /// Set spider flags from Java metadata
@@ -249,12 +276,20 @@ impl SpiderEntity {
     /// Bit 0: Wall climbing
     pub fn set_spider_flags(&self, flags: u8) {
         let climbing = (flags & 0x01) == 0x01;
-        self.monster.creature.mob.base().set_flag(EntityFlag::WallClimbing, climbing);
+        self.monster
+            .creature
+            .mob
+            .base()
+            .set_flag(EntityFlag::WallClimbing, climbing);
     }
 
     /// Check if the spider is climbing a wall
     pub fn is_climbing(&self) -> bool {
-        self.monster.creature.mob.base().get_flag(EntityFlag::WallClimbing)
+        self.monster
+            .creature
+            .mob
+            .base()
+            .get_flag(EntityFlag::WallClimbing)
     }
 
     /// Build the entity data map for Bedrock SetEntityDataPacket
@@ -313,12 +348,20 @@ impl BlazeEntity {
     /// Bit 0: On fire (charging attack)
     pub fn set_blaze_flags(&self, flags: u8) {
         let on_fire = (flags & 0x01) == 0x01;
-        self.monster.creature.mob.base().set_flag(EntityFlag::OnFire, on_fire);
+        self.monster
+            .creature
+            .mob
+            .base()
+            .set_flag(EntityFlag::OnFire, on_fire);
     }
 
     /// Check if the blaze is on fire (attacking)
     pub fn is_on_fire(&self) -> bool {
-        self.monster.creature.mob.base().get_flag(EntityFlag::OnFire)
+        self.monster
+            .creature
+            .mob
+            .base()
+            .get_flag(EntityFlag::OnFire)
     }
 
     /// Build the entity data map for Bedrock SetEntityDataPacket

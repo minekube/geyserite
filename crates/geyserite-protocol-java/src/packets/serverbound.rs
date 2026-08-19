@@ -93,7 +93,7 @@ pub struct ServerboundChatPacket {
 }
 
 impl ServerboundChatPacket {
-    pub const PACKET_ID: i32 = 0x06; // 1.21.4
+    pub const PACKET_ID: i32 = 0x08; // ID 8 in game state registry
 
     pub fn new(message: String) -> Self {
         Self {
@@ -143,7 +143,7 @@ pub struct ServerboundChatCommandPacket {
 }
 
 impl ServerboundChatCommandPacket {
-    pub const PACKET_ID: i32 = 0x08; // Protocol 774 (1.21.11)
+    pub const PACKET_ID: i32 = 0x06; // ID 6 in game state registry
 
     pub fn new(command: String) -> Self {
         Self {
@@ -635,7 +635,7 @@ pub struct ServerboundPlayerCommandPacket {
 }
 
 impl ServerboundPlayerCommandPacket {
-    pub const PACKET_ID: i32 = 0x25; // 1.21.4
+    pub const PACKET_ID: i32 = 0x29; // ID 41 in game state registry
 
     pub fn new(entity_id: i32, action: PlayerState) -> Self {
         Self {
@@ -900,7 +900,7 @@ pub struct ServerboundUseItemOnPacket {
 }
 
 impl ServerboundUseItemOnPacket {
-    pub const PACKET_ID: i32 = 0x38; // 1.21.4
+    pub const PACKET_ID: i32 = 0x3F; // ID 63 in game state registry
 
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -968,7 +968,7 @@ pub struct ServerboundUseItemPacket {
 }
 
 impl ServerboundUseItemPacket {
-    pub const PACKET_ID: i32 = 0x39; // 1.21.4
+    pub const PACKET_ID: i32 = 0x40; // ID 64 in game state registry
 
     pub fn new(hand: Hand, sequence: i32, yaw: f32, pitch: f32) -> Self {
         Self {
@@ -1007,7 +1007,7 @@ pub struct ServerboundPickItemFromBlockPacket {
 }
 
 impl ServerboundPickItemFromBlockPacket {
-    pub const PACKET_ID: i32 = 0x22; // 1.21.4
+    pub const PACKET_ID: i32 = 0x23; // ID 35 in game state registry
 
     pub fn new(x: i32, y: i32, z: i32, include_data: bool) -> Self {
         Self {
@@ -1044,7 +1044,7 @@ pub struct ServerboundPickItemFromEntityPacket {
 }
 
 impl ServerboundPickItemFromEntityPacket {
-    pub const PACKET_ID: i32 = 0x23; // 1.21.4
+    pub const PACKET_ID: i32 = 0x24; // ID 36 in game state registry
 
     pub fn new(entity_id: i32, include_data: bool) -> Self {
         Self {
@@ -1098,7 +1098,7 @@ pub struct ServerboundContainerClosePacket {
 }
 
 impl ServerboundContainerClosePacket {
-    pub const PACKET_ID: i32 = 0x0F; // 1.21.4
+    pub const PACKET_ID: i32 = 0x12; // ID 18 in game state registry
 
     pub fn new(container_id: i32) -> Self {
         Self { container_id }
@@ -1128,7 +1128,7 @@ pub struct ServerboundContainerSlotStateChangedPacket {
 }
 
 impl ServerboundContainerSlotStateChangedPacket {
-    pub const PACKET_ID: i32 = 0x10; // 1.21.4
+    pub const PACKET_ID: i32 = 0x13; // ID 19 in game state registry
 
     pub fn new(slot_id: i32, container_id: i32, new_state: bool) -> Self {
         Self {
@@ -1163,7 +1163,7 @@ pub struct ServerboundEditBookPacket {
 }
 
 impl ServerboundEditBookPacket {
-    pub const PACKET_ID: i32 = 0x14; // 1.21.4
+    pub const PACKET_ID: i32 = 0x17; // ID 23 in game state registry
 
     pub fn new(slot: i32, pages: Vec<String>, title: Option<String>) -> Self {
         Self { slot, pages, title }
@@ -1214,7 +1214,7 @@ pub struct ServerboundContainerButtonClickPacket {
 }
 
 impl ServerboundContainerButtonClickPacket {
-    pub const PACKET_ID: i32 = 0x0D; // 1.21.4
+    pub const PACKET_ID: i32 = 0x10; // ID 16 in game state registry
 
     pub fn new(container_id: i32, button_id: i32) -> Self {
         Self {
@@ -1243,7 +1243,7 @@ pub struct ServerboundChangeGameModePacket {
 }
 
 impl ServerboundChangeGameModePacket {
-    pub const PACKET_ID: i32 = 0x01; // 1.21.4
+    pub const PACKET_ID: i32 = 0x04; // ID 4 in game state registry
 
     pub fn new(mode: GameMode) -> Self {
         Self { mode }
@@ -1295,7 +1295,7 @@ pub struct ServerboundSetCommandBlockPacket {
 }
 
 impl ServerboundSetCommandBlockPacket {
-    pub const PACKET_ID: i32 = 0x32; // 1.21.4
+    pub const PACKET_ID: i32 = 0x35; // ID 53 in game state registry
 
     const FLAG_TRACK_OUTPUT: u8 = 0x01;
     const FLAG_CONDITIONAL: u8 = 0x02;
@@ -1455,7 +1455,7 @@ pub struct ServerboundSignUpdatePacket {
 }
 
 impl ServerboundSignUpdatePacket {
-    pub const PACKET_ID: i32 = 0x38; // 1.21.4
+    pub const PACKET_ID: i32 = 0x3B; // ID 59 in game state registry
 
     pub fn new(x: i32, y: i32, z: i32, is_front_text: bool, lines: [String; 4]) -> Self {
         Self {
@@ -1513,7 +1513,7 @@ pub struct ServerboundSetJigsawBlockPacket {
 }
 
 impl ServerboundSetJigsawBlockPacket {
-    pub const PACKET_ID: i32 = 0x35; // 1.21.4
+    pub const PACKET_ID: i32 = 0x38; // ID 56 in game state registry
 
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -1770,7 +1770,7 @@ pub struct ServerboundSelectTradePacket {
 }
 
 impl ServerboundSelectTradePacket {
-    pub const PACKET_ID: i32 = 0x2D; // 1.21.4
+    pub const PACKET_ID: i32 = 0x32; // ID 50 in game state registry
 
     pub fn new(slot: i32) -> Self {
         Self { slot }
@@ -1979,7 +1979,7 @@ impl HashedStack {
 }
 
 impl ServerboundContainerClickPacket {
-    pub const PACKET_ID: i32 = 0x0E; // 1.21.4
+    pub const PACKET_ID: i32 = 0x11; // ID 17 in game state registry
 
     /// Click outside slot for dropping cursor
     pub const CLICK_OUTSIDE_SLOT: i16 = -999;
@@ -2285,7 +2285,7 @@ pub struct ServerboundRecipeBookChangeSettingsPacket {
 }
 
 impl ServerboundRecipeBookChangeSettingsPacket {
-    pub const PACKET_ID: i32 = 0x2B; // 1.21.4
+    pub const PACKET_ID: i32 = 0x2D; // ID 45 in game state registry
 
     pub fn new(book_type: CraftingBookStateType, book_open: bool, filter_active: bool) -> Self {
         Self {
@@ -2370,8 +2370,8 @@ pub struct ServerboundPlayerInputPacket {
 }
 
 impl ServerboundPlayerInputPacket {
-    // Packet ID 0x3C in 1.21.4 (position 60 in serverbound GAME state)
-    pub const PACKET_ID: i32 = 0x3C;
+    // ID 42 in game state registry
+    pub const PACKET_ID: i32 = 0x2A;
 
     // Flag constants
     const FLAG_FORWARD: u8 = 0x01;
@@ -2623,7 +2623,7 @@ pub struct ServerboundRenameItemPacket {
 }
 
 impl ServerboundRenameItemPacket {
-    pub const PACKET_ID: i32 = 0x2E; // 1.21.4
+    pub const PACKET_ID: i32 = 0x2F; // ID 47 in game state registry
 
     pub fn new(name: impl Into<String>) -> Self {
         Self { name: name.into() }

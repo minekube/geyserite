@@ -369,8 +369,10 @@ impl ItemUseTransaction {
         }
 
         buf.write_unsigned_var_int(self.action_type);
+        // Block position: x,z signed VarInt, y unsigned VarInt
+        // Matches CloudburstMC helper.writeBlockPosition()
         buf.write_var_int(self.block_position.0);
-        buf.write_var_int(self.block_position.1);
+        buf.write_unsigned_var_int(self.block_position.1 as u32);
         buf.write_var_int(self.block_position.2);
         buf.write_var_int(self.block_face);
         buf.write_var_int(self.hotbar_slot);
@@ -405,8 +407,10 @@ impl ItemUseTransaction {
 
         buf.write_unsigned_var_int(self.action_type);
         buf.write_unsigned_var_int(self.trigger_type as u32);
+        // Block position: x,z signed VarInt, y unsigned VarInt
+        // Matches CloudburstMC helper.writeBlockPosition()
         buf.write_var_int(self.block_position.0);
-        buf.write_var_int(self.block_position.1);
+        buf.write_unsigned_var_int(self.block_position.1 as u32);
         buf.write_var_int(self.block_position.2);
         buf.write_var_int(self.block_face);
         buf.write_var_int(self.hotbar_slot);
@@ -457,8 +461,10 @@ impl ItemUseTransaction {
         }
 
         let action_type = buf.read_unsigned_var_int()?;
+        // Block position: x,z signed VarInt, y unsigned VarInt
+        // Matches CloudburstMC helper.readBlockPosition()
         let block_x = buf.read_var_int()?;
-        let block_y = buf.read_var_int()?;
+        let block_y = buf.read_unsigned_var_int()? as i32;
         let block_z = buf.read_var_int()?;
         let block_face = buf.read_var_int()?;
         let hotbar_slot = buf.read_var_int()?;
@@ -527,8 +533,10 @@ impl ItemUseTransaction {
 
         let action_type = buf.read_unsigned_var_int()?;
         let trigger_type = ItemUseTriggerType::from_u32(buf.read_unsigned_var_int()?);
+        // Block position: x,z signed VarInt, y unsigned VarInt
+        // Matches CloudburstMC helper.readBlockPosition()
         let block_x = buf.read_var_int()?;
-        let block_y = buf.read_var_int()?;
+        let block_y = buf.read_unsigned_var_int()? as i32;
         let block_z = buf.read_var_int()?;
         let block_face = buf.read_var_int()?;
         let hotbar_slot = buf.read_var_int()?;

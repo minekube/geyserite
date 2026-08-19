@@ -157,7 +157,8 @@ impl BlockRegistryPopulator {
             for (java_identifier, item_data) in items_map {
                 if let serde_json::Value::Object(data) = item_data {
                     // Check for firstBlockRuntimeId (indicates this item has a block form)
-                    if let Some(first_id) = data.get("firstBlockRuntimeId").and_then(|v| v.as_i64()) {
+                    if let Some(first_id) = data.get("firstBlockRuntimeId").and_then(|v| v.as_i64())
+                    {
                         let first_id = first_id as i32;
                         let last_id = data
                             .get("lastBlockRuntimeId")
@@ -194,9 +195,9 @@ impl BlockRegistryPopulator {
         };
 
         // Protocol version to palette file mapping
-        let palette_versions = vec![
-            ("1_21_110", DEFAULT_BEDROCK_PROTOCOL),
-        ];
+        // v924 (26.0) reuses the same block palette as v860 (1_21_110)
+        let palette_versions = vec![("1_21_110", DEFAULT_BEDROCK_PROTOCOL)];
+        // Note: Both 898 and 924 use the "1_21_110" palette (no block changes in 26.0)
 
         for (version_str, protocol_version) in palette_versions {
             let palette_path = format!("resources/bedrock/block_palette.{}.nbt", version_str);
@@ -247,7 +248,9 @@ impl BlockRegistryPopulator {
                 state_to_runtime_id.insert((name.clone(), states_str), runtime_id as i32);
 
                 // Track first occurrence of each block name (for fallback)
-                name_to_first_runtime_id.entry(name.clone()).or_insert(runtime_id as i32);
+                name_to_first_runtime_id
+                    .entry(name.clone())
+                    .or_insert(runtime_id as i32);
 
                 bedrock_blocks.push(BedrockBlock {
                     runtime_id: runtime_id as i32,
@@ -281,9 +284,8 @@ impl BlockRegistryPopulator {
             for (java_runtime_id, nbt_entry) in blocks_nbt_data.iter().enumerate() {
                 // Get bedrock_identifier override from NBT, or fall back to Java identifier from items.json
                 // Blocks without an explicit bedrock_identifier use the same identifier as Java
-                let bedrock_identifier = nbt_entry
-                    .get("bedrock_identifier")
-                    .and_then(|v| match v {
+                let bedrock_identifier =
+                    nbt_entry.get("bedrock_identifier").and_then(|v| match v {
                         vnbt::Value::String(s) => Some(format!("minecraft:{}", s)),
                         _ => None,
                     });
@@ -298,9 +300,7 @@ impl BlockRegistryPopulator {
                     .unwrap_or_default();
 
                 // Get the Java block identifier from items.json if no bedrock_identifier override
-                let java_id_map = JAVA_ID_TO_IDENTIFIER
-                    .get()
-                    .map(|m| m.read());
+                let java_id_map = JAVA_ID_TO_IDENTIFIER.get().map(|m| m.read());
 
                 let effective_identifier = bedrock_identifier.clone().or_else(|| {
                     // No bedrock_identifier override - use Java identifier from items.json
@@ -347,7 +347,9 @@ impl BlockRegistryPopulator {
                     .unwrap_or(false);
 
                 // Create block mapping - use effective_identifier (from NBT override or items.json)
-                let identifier = effective_identifier.clone().unwrap_or_else(|| bedrock_block.identifier.clone());
+                let identifier = effective_identifier
+                    .clone()
+                    .unwrap_or_else(|| bedrock_block.identifier.clone());
                 let mapping = BlockMapping {
                     java_id: java_runtime_id as i32,
                     bedrock_runtime_id,
@@ -396,10 +398,14 @@ impl BlockRegistryPopulator {
                 }
 
                 // Build reverse mapping (first Java ID wins)
-                bedrock_to_java.entry(bedrock_runtime_id).or_insert(java_runtime_id as i32);
+                bedrock_to_java
+                    .entry(bedrock_runtime_id)
+                    .or_insert(java_runtime_id as i32);
 
                 // Track identifier to Java ID
-                java_id_to_identifier.entry(identifier).or_insert(java_runtime_id as i32);
+                java_id_to_identifier
+                    .entry(identifier)
+                    .or_insert(java_runtime_id as i32);
             }
 
             // Update registries
@@ -448,12 +454,15 @@ impl BlockRegistryPopulator {
         // Decompress GZIP
         let mut decoder = GzDecoder::new(file);
         let mut decompressed = Vec::new();
-        decoder.read_to_end(&mut decompressed)
+        decoder
+            .read_to_end(&mut decompressed)
             .map_err(|e| format!("Failed to decompress {}: {}", full_path.display(), e))?;
 
         // Parse NBT using valence_nbt (Java format = big endian)
-        let (compound, _name): (vnbt::Compound, _) = vnbt::from_binary(&mut decompressed.as_slice())
-            .map_err(|e| format!("Failed to parse NBT from {}: {:?}", full_path.display(), e))?;
+        let (compound, _name): (vnbt::Compound, _) =
+            vnbt::from_binary(&mut decompressed.as_slice()).map_err(|e| {
+                format!("Failed to parse NBT from {}: {:?}", full_path.display(), e)
+            })?;
 
         Ok(compound)
     }
@@ -496,8 +505,8 @@ impl BlockRegistryPopulator {
         // Get the path relative to the crate root
         let manifest_dir = env!("CARGO_MANIFEST_DIR");
         let full_path = std::path::Path::new(manifest_dir)
-            .parent()  // geyserite-core/
-            .and_then(|p| p.parent())  // crates/
+            .parent() // geyserite-core/
+            .and_then(|p| p.parent()) // crates/
             .map(|p| p.join(path))
             .ok_or_else(|| "Failed to construct path".to_string())?;
 
@@ -508,7 +517,8 @@ impl BlockRegistryPopulator {
         // Decompress GZIP
         let mut decoder = GzDecoder::new(file);
         let mut decompressed = Vec::new();
-        decoder.read_to_end(&mut decompressed)
+        decoder
+            .read_to_end(&mut decompressed)
             .map_err(|e| format!("Failed to decompress {}: {}", full_path.display(), e))?;
 
         // Parse NBT (big endian for Java-format NBT files)
@@ -538,7 +548,8 @@ impl BlockRegistryPopulator {
         // Decompress GZIP
         let mut decoder = GzDecoder::new(file);
         let mut decompressed = Vec::new();
-        decoder.read_to_end(&mut decompressed)
+        decoder
+            .read_to_end(&mut decompressed)
             .map_err(|e| format!("Failed to decompress {}: {}", full_path.display(), e))?;
 
         // Parse NBT (little endian for Bedrock)
@@ -552,12 +563,12 @@ impl BlockRegistryPopulator {
     /// for the StartGamePacket's blockPalette field.
     ///
     /// CloudburstMC v388+ writes `helper.writeTag(buffer, packet.getBlockPalette())`
-    /// where blockPalette is NbtList<NbtMap>. writeTag writes:
+    /// where blockPalette is NbtList<NbtMap>. writeTag writes in **network** NBT format:
     /// - Tag type byte (9 = List)
-    /// - Name: LE u16 length (0) + empty string
+    /// - Name: VarInt length (0) + empty string
     /// - List element type (10 = Compound)
     /// - Element count (i32 LE)
-    /// - Each compound entry
+    /// - Each compound entry (string lengths as VarInt)
     ///
     /// The palette root compound has key "blocks" → List of Compounds.
     fn serialize_block_palette_to_le_nbt(palette: &vnbt::Compound) -> Vec<u8> {
@@ -571,9 +582,9 @@ impl BlockRegistryPopulator {
 
         let mut buf = Vec::with_capacity(512 * 1024); // ~500KB typical
 
-        // Write root tag header: TAG_List (9), empty name
+        // Write root tag header: TAG_List (9), empty name (VarInt length = 0)
         buf.push(9); // TAG_List
-        buf.extend_from_slice(&0u16.to_le_bytes()); // Empty name
+        write_unsigned_varint_vec(&mut buf, 0); // Empty name (network NBT: VarInt)
 
         // List header: element type (10 = Compound), count (i32 LE)
         buf.push(10); // TAG_Compound elements
@@ -585,18 +596,23 @@ impl BlockRegistryPopulator {
             buf.push(0); // End tag for this compound
         }
 
-        tracing::info!("Serialized block palette: {} entries, {} bytes", blocks.len(), buf.len());
+        tracing::info!(
+            "Serialized block palette: {} entries, {} bytes",
+            blocks.len(),
+            buf.len()
+        );
         buf
     }
 
-    /// Write a valence_nbt Compound's contents (without the outer tag header) in LE format.
+    /// Write a valence_nbt Compound's contents (without the outer tag header) in network NBT format.
+    /// Network NBT uses unsigned VarInt for string lengths instead of u16 LE.
     fn write_le_compound(buf: &mut Vec<u8>, compound: &vnbt::Compound) {
         for (key, value) in compound.iter() {
             let tag_type = Self::vnbt_tag_type(value);
             buf.push(tag_type);
-            // Write name
+            // Write name (network NBT: VarInt length)
             let name_bytes = key.as_bytes();
-            buf.extend_from_slice(&(name_bytes.len() as u16).to_le_bytes());
+            write_unsigned_varint_vec(buf, name_bytes.len() as u32);
             buf.extend_from_slice(name_bytes);
             // Write value
             Self::write_le_value(buf, value);
@@ -615,11 +631,13 @@ impl BlockRegistryPopulator {
             vnbt::Value::ByteArray(arr) => {
                 buf.extend_from_slice(&(arr.len() as i32).to_le_bytes());
                 // valence_nbt ByteArray is Vec<i8>, reinterpret as u8
-                for b in arr { buf.push(*b as u8); }
+                for b in arr {
+                    buf.push(*b as u8);
+                }
             }
             vnbt::Value::String(s) => {
                 let bytes = s.as_bytes();
-                buf.extend_from_slice(&(bytes.len() as u16).to_le_bytes());
+                write_unsigned_varint_vec(buf, bytes.len() as u32);
                 buf.extend_from_slice(bytes);
             }
             vnbt::Value::List(list) => {
@@ -631,39 +649,51 @@ impl BlockRegistryPopulator {
                     vnbt::List::Byte(items) => {
                         buf.push(1);
                         buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
-                        for v in items { buf.push(*v as u8); }
+                        for v in items {
+                            buf.push(*v as u8);
+                        }
                     }
                     vnbt::List::Short(items) => {
                         buf.push(2);
                         buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
-                        for v in items { buf.extend_from_slice(&v.to_le_bytes()); }
+                        for v in items {
+                            buf.extend_from_slice(&v.to_le_bytes());
+                        }
                     }
                     vnbt::List::Int(items) => {
                         buf.push(3);
                         buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
-                        for v in items { buf.extend_from_slice(&v.to_le_bytes()); }
+                        for v in items {
+                            buf.extend_from_slice(&v.to_le_bytes());
+                        }
                     }
                     vnbt::List::Long(items) => {
                         buf.push(4);
                         buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
-                        for v in items { buf.extend_from_slice(&v.to_le_bytes()); }
+                        for v in items {
+                            buf.extend_from_slice(&v.to_le_bytes());
+                        }
                     }
                     vnbt::List::Float(items) => {
                         buf.push(5);
                         buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
-                        for v in items { buf.extend_from_slice(&v.to_le_bytes()); }
+                        for v in items {
+                            buf.extend_from_slice(&v.to_le_bytes());
+                        }
                     }
                     vnbt::List::Double(items) => {
                         buf.push(6);
                         buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
-                        for v in items { buf.extend_from_slice(&v.to_le_bytes()); }
+                        for v in items {
+                            buf.extend_from_slice(&v.to_le_bytes());
+                        }
                     }
                     vnbt::List::String(items) => {
                         buf.push(8);
                         buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
                         for s in items {
                             let bytes = s.as_bytes();
-                            buf.extend_from_slice(&(bytes.len() as u16).to_le_bytes());
+                            write_unsigned_varint_vec(buf, bytes.len() as u32);
                             buf.extend_from_slice(bytes);
                         }
                     }
@@ -680,7 +710,9 @@ impl BlockRegistryPopulator {
                         buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
                         for arr in items {
                             buf.extend_from_slice(&(arr.len() as i32).to_le_bytes());
-                            for b in arr { buf.push(*b as u8); }
+                            for b in arr {
+                                buf.push(*b as u8);
+                            }
                         }
                     }
                     vnbt::List::IntArray(items) => {
@@ -688,7 +720,9 @@ impl BlockRegistryPopulator {
                         buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
                         for arr in items {
                             buf.extend_from_slice(&(arr.len() as i32).to_le_bytes());
-                            for v in arr { buf.extend_from_slice(&v.to_le_bytes()); }
+                            for v in arr {
+                                buf.extend_from_slice(&v.to_le_bytes());
+                            }
                         }
                     }
                     vnbt::List::LongArray(items) => {
@@ -696,7 +730,9 @@ impl BlockRegistryPopulator {
                         buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
                         for arr in items {
                             buf.extend_from_slice(&(arr.len() as i32).to_le_bytes());
-                            for v in arr { buf.extend_from_slice(&v.to_le_bytes()); }
+                            for v in arr {
+                                buf.extend_from_slice(&v.to_le_bytes());
+                            }
                         }
                     }
                     vnbt::List::List(_) => {
@@ -712,11 +748,15 @@ impl BlockRegistryPopulator {
             }
             vnbt::Value::IntArray(arr) => {
                 buf.extend_from_slice(&(arr.len() as i32).to_le_bytes());
-                for v in arr { buf.extend_from_slice(&v.to_le_bytes()); }
+                for v in arr {
+                    buf.extend_from_slice(&v.to_le_bytes());
+                }
             }
             vnbt::Value::LongArray(arr) => {
                 buf.extend_from_slice(&(arr.len() as i32).to_le_bytes());
-                for v in arr { buf.extend_from_slice(&v.to_le_bytes()); }
+                for v in arr {
+                    buf.extend_from_slice(&v.to_le_bytes());
+                }
             }
         }
     }
@@ -736,6 +776,22 @@ impl BlockRegistryPopulator {
             vnbt::Value::Compound(_) => 10,
             vnbt::Value::IntArray(_) => 11,
             vnbt::Value::LongArray(_) => 12,
+        }
+    }
+}
+
+/// Write an unsigned VarInt to a Vec<u8>.
+/// Used for network NBT string lengths in block palette serialization.
+fn write_unsigned_varint_vec(buf: &mut Vec<u8>, mut value: u32) {
+    loop {
+        let mut byte = (value & 0x7F) as u8;
+        value >>= 7;
+        if value != 0 {
+            byte |= 0x80;
+        }
+        buf.push(byte);
+        if value == 0 {
+            break;
         }
     }
 }
@@ -767,7 +823,8 @@ mod tests {
 
     #[test]
     fn test_load_block_palette() {
-        let result = BlockRegistryPopulator::load_gzip_nbt("resources/bedrock/block_palette.1_21_110.nbt");
+        let result =
+            BlockRegistryPopulator::load_gzip_nbt("resources/bedrock/block_palette.1_21_110.nbt");
         if result.is_ok() {
             let nbt = result.unwrap();
             assert!(matches!(nbt, Value::Compound(_)));
@@ -777,7 +834,10 @@ mod tests {
                 assert!(root.contains_key("blocks"));
                 if let Some(Value::List(list)) = root.get("blocks") {
                     println!("Found {} Bedrock block states", list.len());
-                    assert!(list.len() > 1000, "Expected at least 1000 Bedrock block states");
+                    assert!(
+                        list.len() > 1000,
+                        "Expected at least 1000 Bedrock block states"
+                    );
                 }
             }
         } else {
@@ -796,7 +856,10 @@ mod tests {
 
         // Check Bedrock blocks were loaded
         if let Some(mappings) = BlockRegistries::get_default_mappings() {
-            println!("Loaded {} Bedrock block states", mappings.bedrock_block_count);
+            println!(
+                "Loaded {} Bedrock block states",
+                mappings.bedrock_block_count
+            );
             println!("Air runtime ID: {}", mappings.bedrock_air.runtime_id);
             println!("Water runtime ID: {}", mappings.bedrock_water_id);
 
@@ -812,9 +875,14 @@ mod tests {
         let result = BlockRegistryPopulator::load_gzip_nbt_valence("resources/mappings/blocks.nbt");
         match result {
             Ok(compound) => {
-                println!("Valence NBT root keys: {:?}", compound.keys().collect::<Vec<_>>());
+                println!(
+                    "Valence NBT root keys: {:?}",
+                    compound.keys().collect::<Vec<_>>()
+                );
 
-                if let Some(vnbt::Value::List(vnbt::List::Compound(list))) = compound.get("bedrock_mappings") {
+                if let Some(vnbt::Value::List(vnbt::List::Compound(list))) =
+                    compound.get("bedrock_mappings")
+                {
                     println!("Total entries: {}", list.len());
 
                     // Count empty vs non-empty
@@ -835,7 +903,10 @@ mod tests {
                         }
                     }
 
-                    println!("Empty: {}, With bedrock_identifier: {}, With state: {}", empty, with_identifier, with_state);
+                    println!(
+                        "Empty: {}, With bedrock_identifier: {}, With state: {}",
+                        empty, with_identifier, with_state
+                    );
 
                     // Print first 10 non-empty entries
                     let mut printed = 0;
@@ -859,7 +930,8 @@ mod tests {
     #[test]
     fn test_inspect_nbt_structure() {
         // Print the first few entries to understand the NBT structure
-        let blocks_nbt = BlockRegistryPopulator::load_gzip_nbt("resources/mappings/blocks.nbt").unwrap();
+        let blocks_nbt =
+            BlockRegistryPopulator::load_gzip_nbt("resources/mappings/blocks.nbt").unwrap();
 
         if let Value::Compound(root) = &blocks_nbt {
             println!("Root keys: {:?}", root.keys().collect::<Vec<_>>());
@@ -885,7 +957,10 @@ mod tests {
                     }
                 }
 
-                println!("Empty compounds: {}, Non-empty: {}", empty_count, non_empty_count);
+                println!(
+                    "Empty compounds: {}, Non-empty: {}",
+                    empty_count, non_empty_count
+                );
 
                 if let Some(idx) = first_non_empty_idx {
                     println!("\nFirst non-empty entry at index {}:", idx);
@@ -913,10 +988,15 @@ mod tests {
         }
 
         // Also check Bedrock palette structure
-        let palette_nbt = BlockRegistryPopulator::load_gzip_nbt("resources/bedrock/block_palette.1_21_110.nbt").unwrap();
+        let palette_nbt =
+            BlockRegistryPopulator::load_gzip_nbt("resources/bedrock/block_palette.1_21_110.nbt")
+                .unwrap();
 
         if let Value::Compound(root) = &palette_nbt {
-            println!("\n\nBedrock palette root keys: {:?}", root.keys().collect::<Vec<_>>());
+            println!(
+                "\n\nBedrock palette root keys: {:?}",
+                root.keys().collect::<Vec<_>>()
+            );
 
             if let Some(Value::List(list)) = root.get("blocks") {
                 // Print first 5 entries

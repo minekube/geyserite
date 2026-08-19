@@ -9,9 +9,13 @@
 //! - Version-specific item data
 
 use once_cell::sync::Lazy;
+use std::sync::OnceLock;
 
 use super::{ListRegistry, MappedRegistry, VersionedRegistry};
 use super::types::{ItemMapping, ItemMappings};
+
+/// Global item mappings populated during initialization
+static ITEM_MAPPINGS: OnceLock<crate::translator::item::ItemMappings> = OnceLock::new();
 
 /// Item registries holder
 ///
@@ -69,14 +73,19 @@ impl ItemRegistries {
         use super::populator::item::populate_item_mappings;
 
         match populate_item_mappings() {
-            Ok(_mappings) => {
-                // ItemMappings from populator is stored in session, not registry
-                // The registry types are populated separately
-                tracing::info!("Item registries loaded successfully");
+            Ok(mappings) => {
+                let count = mappings.len();
+                let _ = ITEM_MAPPINGS.set(mappings);
+                tracing::info!("Item registries loaded successfully ({} items)", count);
             }
             Err(e) => {
                 tracing::error!("Failed to load item registries: {}", e);
             }
         }
+    }
+
+    /// Get the globally populated item mappings
+    pub fn get_populated_mappings() -> Option<&'static crate::translator::item::ItemMappings> {
+        ITEM_MAPPINGS.get()
     }
 }

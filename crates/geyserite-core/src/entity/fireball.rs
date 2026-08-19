@@ -127,7 +127,7 @@ impl FireballEntity {
 
     /// Move to position, advancing by future_ticks before sending to Bedrock
     pub fn move_absolute_immediate(&self, position: Vec3f, session: &GeyserSession) {
-        use bedrock_protocol_rs::packet::{MoveEntityAbsolutePacket};
+        use bedrock_protocol_rs::packet::MoveEntityAbsolutePacket;
         use bedrock_protocol_rs::types::Vector3f as BedrockVec3f;
 
         // Save current motion state
@@ -163,8 +163,8 @@ impl FireballEntity {
 
 impl Tickable for FireballEntity {
     fn tick(&self, session: &GeyserSession) {
-        // Check if removed in void
-        if self.base.position().y < -64.0 {
+        // Check if removed in void or riding a vehicle
+        if self.base.position().y < -64.0 || self.base.vehicle().is_some() {
             return;
         }
 

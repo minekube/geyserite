@@ -284,6 +284,23 @@ impl DownstreamSession {
             return Err(JavaProtocolError::ConnectionClosed);
         }
 
+        // Wire-level logging for movement-related packets
+        if packet.id == 0x00 || packet.id == 0x1E || packet.id == 0x1D || packet.id == 0x0C {
+            let name = match packet.id {
+                0x00 => "AcceptTeleportation",
+                0x0C => "ClientTickEnd",
+                0x1D => "MovePlayerPos",
+                0x1E => "MovePlayerPosRot",
+                _ => "Unknown",
+            };
+            tracing::info!(
+                "[WIRE→JAVA] {} (id={:#x}) data=[{}] len={}",
+                name, packet.id,
+                packet.data.iter().take(40).map(|b| format!("{:02x}", b)).collect::<Vec<_>>().join(" "),
+                packet.data.len()
+            );
+        }
+
         // Send through the channel (non-blocking)
         self.sender.send(packet.clone())
     }

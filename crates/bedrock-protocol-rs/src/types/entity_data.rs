@@ -346,6 +346,8 @@ pub mod entity_data_id {
     pub const EFFECT_COLOR: u32 = 8;
     /// Effect ambient (Byte - boolean)
     pub const EFFECT_AMBIENT: u32 = 9;
+    /// Visible mob effects (Long) - v685+, replaces EFFECT_COLOR for effect display
+    pub const VISIBLE_MOB_EFFECTS: u32 = 131;
     /// Hurt ticks (Int)
     pub const HURT_TICKS: u32 = 11;
     /// Carry block state (Int) - for enderman
@@ -595,7 +597,8 @@ mod tests {
         let mut map = EntityDataMap::new();
         map.set_flag(EntityFlag::OnFire, true);
         map.set_flag(EntityFlag::Sneaking, true);
-        map.entries.insert(4, EntityDataValue::String("TestEntity".to_string())); // NAME
+        map.entries
+            .insert(4, EntityDataValue::String("TestEntity".to_string())); // NAME
         map.entries.insert(38, EntityDataValue::Float(1.5)); // SCALE
 
         let mut buf = BytesMut::new();

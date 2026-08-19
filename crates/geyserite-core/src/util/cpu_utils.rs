@@ -33,7 +33,7 @@ pub fn try_get_processor_name() -> String {
 /// Get Linux processor name from /proc/cpuinfo
 #[cfg(target_os = "linux")]
 fn get_linux_processor_name() -> Result<String, Box<dyn std::error::Error>> {
-    let contents = fs::read_to_string("/proc/cpuinfo")?;
+    let contents = std::fs::read_to_string("/proc/cpuinfo")?;
 
     for line in contents.lines() {
         // Split on whitespace : whitespace pattern

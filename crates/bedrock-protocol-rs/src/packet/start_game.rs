@@ -19,8 +19,8 @@
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
 use crate::packet::game_rules_changed::{GameRuleData, GameRuleValue};
+use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite, Vector2f, Vector3f, Vector3i};
 
 /// Game type enumeration
@@ -200,7 +200,9 @@ pub struct NetworkPermissions {
 
 impl NetworkPermissions {
     /// Default network permissions with server_auth_sounds disabled.
-    pub const DEFAULT: Self = Self { server_auth_sounds: false };
+    pub const DEFAULT: Self = Self {
+        server_auth_sounds: false,
+    };
 
     pub fn serialize(&self, buf: &mut BytesMut) {
         buf.write_bool(self.server_auth_sounds);
@@ -322,9 +324,9 @@ pub struct StartGamePacket {
     pub edu_shared_uri_resource: EduSharedUriResource, // v465+
     pub force_experimental_gameplay: Option<bool>,
     pub chat_restriction_level: ChatRestrictionLevel, // v545+
-    pub disabling_player_interactions: bool, // v545+
-    pub disabling_personas: bool, // v545+
-    pub disabling_custom_skins: bool, // v545+
+    pub disabling_player_interactions: bool,          // v545+
+    pub disabling_personas: bool,                     // v545+
+    pub disabling_custom_skins: bool,                 // v545+
 
     // Level info
     pub level_id: String,
@@ -347,16 +349,16 @@ pub struct StartGamePacket {
     pub item_definitions_count: u32,
     pub multiplayer_correlation_id: String,
     pub inventories_server_authoritative: bool, // v407+
-    pub server_engine: String, // v440+
+    pub server_engine: String,                  // v440+
     /// Player property NBT data (raw bytes, v527+)
     pub player_property_data: Vec<u8>,
-    pub block_registry_checksum: i64, // v475+
-    pub world_template_id: [u8; 16], // v527+ (UUID as bytes)
+    pub block_registry_checksum: i64,         // v475+
+    pub world_template_id: [u8; 16],          // v527+ (UUID as bytes)
     pub client_side_generation_enabled: bool, // v545+
-    pub emote_chat_muted: bool, // v567+
-    pub block_network_ids_hashed: bool, // v582+
-    pub created_in_editor: bool, // v582+
-    pub exported_from_editor: bool, // v582+
+    pub emote_chat_muted: bool,               // v567+
+    pub block_network_ids_hashed: bool,       // v582+
+    pub created_in_editor: bool,              // v582+
+    pub exported_from_editor: bool,           // v582+
 
     // Game rules
     pub game_rules: Vec<GameRuleData>,
@@ -374,6 +376,21 @@ pub struct StartGamePacket {
 
     // v827+ additions (NOTE: removed in v898, see serialization)
     pub tick_death_systems_enabled: bool,
+
+    // v924+ additions
+    pub has_server_join_information: bool,
+    pub server_telemetry_data: ServerTelemetryData,
+}
+
+/// Server telemetry data sent in StartGame (v924+)
+///
+/// Ported from: org/cloudburstmc/protocol/bedrock/data/ServerTelemetryData.java
+#[derive(Debug, Clone, Default)]
+pub struct ServerTelemetryData {
+    pub server_id: String,
+    pub scenario_id: String,
+    pub world_id: String,
+    pub owner_id: String,
 }
 
 impl StartGamePacket {
@@ -440,8 +457,8 @@ impl VersionedPacket for StartGamePacket {
         buf.write_var_int(self.generator_id);
         buf.write_var_int(self.level_game_type.id());
 
-        if version >= 776 {
-            // Hardcore mode flag (always false, not currently implemented in Geyser)
+        if version >= 671 {
+            // Hardcore mode flag (added in v671, not currently implemented in Geyser)
             buf.write_bool(false);
         }
 
@@ -449,9 +466,12 @@ impl VersionedPacket for StartGamePacket {
         self.default_spawn.serialize_var(buf);
         buf.write_bool(self.achievements_disabled);
 
-        if version >= 534 {
-            // Editor world type (0 = not an editor world, not implemented)
+        if version >= 671 {
+            // v671+: Editor world type as VarInt (0 = not editor, 1 = project, 2 = test_level)
             buf.write_var_int(0);
+        } else if version >= 534 {
+            // v534-670: Editor world type as boolean
+            buf.write_bool(false);
         }
 
         if version >= 582 {
@@ -473,7 +493,9 @@ impl VersionedPacket for StartGamePacket {
         buf.write_bool(self.commands_enabled);
         buf.write_bool(self.texture_packs_required);
 
-        // Game rules
+        // Game rules (writeGameRuleInStartGame for v671+/v844+)
+        // v844+: Int values use zigzag VarInt (VarInts.writeInt)
+        // v440-v843: Int values use unsigned VarInt (VarInts.writeUnsignedInt)
         buf.write_unsigned_var_int(self.game_rules.len() as u32);
         for rule in &self.game_rules {
             buf.write_string(&rule.name);
@@ -481,13 +503,20 @@ impl VersionedPacket for StartGamePacket {
             buf.write_unsigned_var_int(rule.value.type_id());
             match &rule.value {
                 GameRuleValue::Bool(v) => buf.write_bool(*v),
-                GameRuleValue::Int(v) => buf.write_unsigned_var_int(*v),
+                GameRuleValue::Int(v) => {
+                    if version >= 844 {
+                        buf.write_var_int(*v as i32);
+                    } else {
+                        buf.write_unsigned_var_int(*v);
+                    }
+                }
                 GameRuleValue::Float(v) => buf.write_float_le(*v),
             }
         }
 
-        // Experiments
-        buf.write_unsigned_var_int(self.experiments.len() as u32);
+        // Experiments - count is i32 LE (not VarInt)
+        // See BedrockCodecHelper_v419.writeExperiments(): buffer.writeIntLE(experiments.size())
+        buf.put_i32_le(self.experiments.len() as i32);
         for exp in &self.experiments {
             exp.serialize(buf);
         }
@@ -505,9 +534,12 @@ impl VersionedPacket for StartGamePacket {
         buf.write_bool(self.world_template_option_locked);
         buf.write_bool(self.only_spawning_v1_villagers);
 
-        if version >= 589 {
+        if version >= 544 {
             buf.write_bool(self.disabling_personas);
             buf.write_bool(self.disabling_custom_skins);
+        }
+        if version >= 567 {
+            buf.write_bool(self.emote_chat_muted);
         }
 
         buf.write_string(&self.vanilla_version);
@@ -526,20 +558,21 @@ impl VersionedPacket for StartGamePacket {
             }
         }
 
-        if version >= 545 {
+        if version >= 544 {
             buf.write_u8(self.chat_restriction_level.id());
             buf.write_bool(self.disabling_player_interactions);
         }
 
-        // v685+ additions at end of level settings
-        if version >= 685 {
+        // v685-v923: telemetry strings in level settings
+        // v924+: moved to ServerTelemetryData at end of packet
+        if version >= 685 && version < 924 {
             buf.write_string(&self.server_id);
             buf.write_string(&self.world_id);
             buf.write_string(&self.scenario_id);
         }
 
-        // v818+ additions at end of level settings
-        if version >= 818 {
+        // v818-v923: owner_id in level settings
+        if version >= 818 && version < 924 {
             buf.write_string(&self.owner_id);
         }
 
@@ -549,42 +582,49 @@ impl VersionedPacket for StartGamePacket {
         buf.write_string(&self.premium_world_template_id);
         buf.write_bool(self.trial);
 
-        // Movement settings
-        buf.write_var_int(self.authoritative_movement_mode.id());
+        // Movement settings (writeSyncedPlayerMovementSettings)
+        // v428-v817: authoritativeMovementMode + rewindHistorySize + serverAuthoritativeBlockBreaking
+        // v818+: rewindHistorySize + serverAuthoritativeBlockBreaking (authoritativeMovementMode removed)
+        if version < 818 {
+            buf.write_var_int(self.authoritative_movement_mode.id());
+        }
         buf.write_var_int(self.rewind_history_size);
         buf.write_bool(self.server_authoritative_block_breaking);
 
         buf.put_i64_le(self.current_tick);
         buf.write_var_int(self.enchantment_seed);
 
-        // Block palette - write pre-serialized LE network NBT bytes
-        // v388+ format: helper.writeTag(buffer, blockPalette) writes TAG_List as root tag
-        if self.block_palette_nbt.is_empty() {
-            // Write empty TAG_List: type=9, empty name, element_type=10, count=0
-            buf.put_u8(9); // TAG_List
-            buf.put_u16_le(0); // Empty name
-            buf.put_u8(10); // TAG_Compound elements
-            buf.put_i32_le(0); // 0 elements
+        // Block palette handling is version-dependent:
+        // v388: writes full block palette via helper.writeTag()
+        // v419+: block palette REMOVED, replaced with block_properties array
+        if version >= 419 {
+            // v419+: Block properties only (custom blocks - empty for vanilla)
+            buf.write_unsigned_var_int(self.block_properties.len() as u32);
+            for prop in &self.block_properties {
+                buf.write_string(&prop.name);
+                // Write NBT data for block property definitions (network format)
+                if prop.nbt.is_empty() {
+                    // Empty compound tag in network NBT format
+                    buf.put_u8(10); // TAG_Compound
+                    buf.put_u8(0); // Empty name (VarInt 0)
+                    buf.put_u8(0); // End tag
+                } else {
+                    buf.extend_from_slice(&prop.nbt);
+                }
+            }
         } else {
-            buf.extend_from_slice(&self.block_palette_nbt);
-        }
-
-        // Block properties (custom blocks - empty for vanilla)
-        buf.write_unsigned_var_int(self.block_properties.len() as u32);
-        for prop in &self.block_properties {
-            buf.write_string(&prop.name);
-            // Write NBT data for block property definitions
-            if prop.nbt.is_empty() {
-                // Empty compound tag
-                buf.put_u8(10); // TAG_Compound
-                buf.put_u16_le(0); // Empty name
-                buf.put_u8(0); // End tag
+            // v388: Write full block palette as network NBT
+            if self.block_palette_nbt.is_empty() {
+                buf.put_u8(9); // TAG_List
+                buf.put_u8(0); // Empty name (VarInt 0)
+                buf.put_u8(10); // TAG_Compound elements
+                buf.put_i32_le(0); // 0 elements
             } else {
-                buf.extend_from_slice(&prop.nbt);
+                buf.extend_from_slice(&self.block_palette_nbt);
             }
         }
 
-        // Item definitions (deprecated v776)
+        // Item definitions (deprecated v776, removed entirely)
         if version < 776 {
             buf.write_unsigned_var_int(0); // Empty item definitions
         }
@@ -601,21 +641,17 @@ impl VersionedPacket for StartGamePacket {
 
         if version >= 527 {
             // Player property data (empty NBT compound in network format)
-            // Network NBT format: tag_type (1 byte) + name_length (LE u16) + name + data
-            // For empty compound: 0x0a (compound) + 0x00 0x00 (empty name) + 0x00 (end tag)
+            // Network NBT: tag_type (1 byte) + name_length (VarInt) + name + data
+            // For empty compound: 0x0a (compound) + 0x00 (VarInt 0 = empty name) + 0x00 (end tag)
             buf.put_u8(0x0a); // Compound tag type
-            buf.put_u16_le(0); // Empty name length (little-endian)
+            buf.put_u8(0x00); // Empty name length (VarInt 0)
             buf.put_u8(0x00); // End tag
             buf.put_i64_le(self.block_registry_checksum);
             buf.extend_from_slice(&self.world_template_id); // UUID bytes
         }
 
-        if version >= 545 {
+        if version >= 544 {
             buf.write_bool(self.client_side_generation_enabled);
-        }
-
-        if version >= 567 {
-            buf.write_bool(self.emote_chat_muted);
         }
 
         if version >= 582 {
@@ -632,6 +668,18 @@ impl VersionedPacket for StartGamePacket {
                 buf.write_bool(self.tick_death_systems_enabled);
             }
             self.network_permissions.serialize(buf);
+        }
+
+        // v924+ additions: server join information and telemetry data
+        if version >= 924 {
+            buf.write_bool(self.has_server_join_information);
+            if self.has_server_join_information {
+                buf.write_bool(false); // unknown field
+            }
+            buf.write_string(&self.server_telemetry_data.server_id);
+            buf.write_string(&self.server_telemetry_data.scenario_id);
+            buf.write_string(&self.server_telemetry_data.world_id);
+            buf.write_string(&self.server_telemetry_data.owner_id);
         }
 
         Ok(())
@@ -714,9 +762,17 @@ impl VersionedPacket for StartGamePacket {
                 1 => GameRuleValue::Bool(buf.read_bool()?),
                 2 => GameRuleValue::Int(buf.read_unsigned_var_int()?),
                 3 => GameRuleValue::Float(buf.read_float_le()?),
-                _ => return Err(ProtocolError::DeserializeError(format!("Invalid game rule type: {type_id}"))),
+                _ => {
+                    return Err(ProtocolError::DeserializeError(format!(
+                        "Invalid game rule type: {type_id}"
+                    )))
+                }
             };
-            packet.game_rules.push(GameRuleData { name, editable, value });
+            packet.game_rules.push(GameRuleData {
+                name,
+                editable,
+                value,
+            });
         }
 
         // Experiments
@@ -771,15 +827,16 @@ impl VersionedPacket for StartGamePacket {
             packet.disabling_player_interactions = buf.read_bool()?;
         }
 
-        // v685+ additions at end of level settings
-        if version >= 685 {
+        // v685-v923: telemetry strings in level settings
+        // v924+: moved to ServerTelemetryData at end of packet
+        if version >= 685 && version < 924 {
             packet.server_id = buf.read_string()?;
             packet.world_id = buf.read_string()?;
             packet.scenario_id = buf.read_string()?;
         }
 
-        // v818+ additions at end of level settings
-        if version >= 818 {
+        // v818-v923: owner_id in level settings
+        if version >= 818 && version < 924 {
             packet.owner_id = buf.read_string()?;
         }
 
@@ -790,7 +847,8 @@ impl VersionedPacket for StartGamePacket {
         packet.trial = buf.read_bool()?;
 
         // Movement settings
-        packet.authoritative_movement_mode = AuthoritativeMovementMode::from_id(buf.read_var_int()?);
+        packet.authoritative_movement_mode =
+            AuthoritativeMovementMode::from_id(buf.read_var_int()?);
         packet.rewind_history_size = buf.read_var_int()?;
         packet.server_authoritative_block_breaking = buf.read_bool()?;
 
@@ -867,6 +925,20 @@ impl VersionedPacket for StartGamePacket {
             packet.network_permissions = NetworkPermissions::deserialize(buf)?;
         }
 
+        // v924+ additions: server join information and telemetry data
+        if version >= 924 && buf.remaining() > 0 {
+            packet.has_server_join_information = buf.read_bool()?;
+            if packet.has_server_join_information {
+                let _ = buf.read_bool()?; // unknown field
+            }
+            packet.server_telemetry_data = ServerTelemetryData {
+                server_id: buf.read_string()?,
+                scenario_id: buf.read_string()?,
+                world_id: buf.read_string()?,
+                owner_id: buf.read_string()?,
+            };
+        }
+
         Ok(packet)
     }
 }
@@ -890,12 +962,7 @@ mod tests {
 
     #[test]
     fn test_basic_packet_creation() {
-        let packet = StartGamePacket::new(
-            1,
-            1,
-            Vector3f::new(0.0, 64.0, 0.0),
-            "Test World",
-        );
+        let packet = StartGamePacket::new(1, 1, Vector3f::new(0.0, 64.0, 0.0), "Test World");
 
         assert_eq!(packet.unique_entity_id, 1);
         assert_eq!(packet.runtime_entity_id, 1);

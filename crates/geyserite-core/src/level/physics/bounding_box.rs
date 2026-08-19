@@ -26,7 +26,14 @@ pub struct BoundingBox {
 
 impl BoundingBox {
     /// Create a new bounding box
-    pub fn new(middle_x: f64, middle_y: f64, middle_z: f64, size_x: f64, size_y: f64, size_z: f64) -> Self {
+    pub fn new(
+        middle_x: f64,
+        middle_y: f64,
+        middle_z: f64,
+        size_x: f64,
+        size_y: f64,
+        size_z: f64,
+    ) -> Self {
         Self {
             middle_x,
             middle_y,
@@ -39,8 +46,12 @@ impl BoundingBox {
 
     /// Create a bounding box from min/max corners
     pub fn from_min_max(
-        min_x: f64, min_y: f64, min_z: f64,
-        max_x: f64, max_y: f64, max_z: f64,
+        min_x: f64,
+        min_y: f64,
+        min_z: f64,
+        max_x: f64,
+        max_y: f64,
+        max_z: f64,
     ) -> Self {
         Self {
             middle_x: (min_x + max_x) / 2.0,
@@ -71,24 +82,52 @@ impl BoundingBox {
 
     /// Get the bottom center point
     pub fn bottom_center(&self) -> (f64, f64, f64) {
-        (self.middle_x, self.middle_y - self.size_y / 2.0, self.middle_z)
+        (
+            self.middle_x,
+            self.middle_y - self.size_y / 2.0,
+            self.middle_z,
+        )
     }
 
     // Getters
-    pub fn middle_x(&self) -> f64 { self.middle_x }
-    pub fn middle_y(&self) -> f64 { self.middle_y }
-    pub fn middle_z(&self) -> f64 { self.middle_z }
-    pub fn size_x(&self) -> f64 { self.size_x }
-    pub fn size_y(&self) -> f64 { self.size_y }
-    pub fn size_z(&self) -> f64 { self.size_z }
+    pub fn middle_x(&self) -> f64 {
+        self.middle_x
+    }
+    pub fn middle_y(&self) -> f64 {
+        self.middle_y
+    }
+    pub fn middle_z(&self) -> f64 {
+        self.middle_z
+    }
+    pub fn size_x(&self) -> f64 {
+        self.size_x
+    }
+    pub fn size_y(&self) -> f64 {
+        self.size_y
+    }
+    pub fn size_z(&self) -> f64 {
+        self.size_z
+    }
 
     // Min/max getters
-    pub fn min_x(&self) -> f64 { self.middle_x - self.size_x / 2.0 }
-    pub fn max_x(&self) -> f64 { self.middle_x + self.size_x / 2.0 }
-    pub fn min_y(&self) -> f64 { self.middle_y - self.size_y / 2.0 }
-    pub fn max_y(&self) -> f64 { self.middle_y + self.size_y / 2.0 }
-    pub fn min_z(&self) -> f64 { self.middle_z - self.size_z / 2.0 }
-    pub fn max_z(&self) -> f64 { self.middle_z + self.size_z / 2.0 }
+    pub fn min_x(&self) -> f64 {
+        self.middle_x - self.size_x / 2.0
+    }
+    pub fn max_x(&self) -> f64 {
+        self.middle_x + self.size_x / 2.0
+    }
+    pub fn min_y(&self) -> f64 {
+        self.middle_y - self.size_y / 2.0
+    }
+    pub fn max_y(&self) -> f64 {
+        self.middle_y + self.size_y / 2.0
+    }
+    pub fn min_z(&self) -> f64 {
+        self.middle_z - self.size_z / 2.0
+    }
+    pub fn max_z(&self) -> f64 {
+        self.middle_z + self.size_z / 2.0
+    }
 
     /// Get the minimum value on the given axis
     pub fn get_min(&self, axis: Axis) -> f64 {
@@ -123,39 +162,127 @@ impl BoundingBox {
     }
 
     // Setters
-    pub fn set_middle_x(&mut self, x: f64) { self.middle_x = x; }
-    pub fn set_middle_y(&mut self, y: f64) { self.middle_y = y; }
-    pub fn set_middle_z(&mut self, z: f64) { self.middle_z = z; }
-    pub fn set_size_x(&mut self, x: f64) { self.size_x = x; }
-    pub fn set_size_y(&mut self, y: f64) { self.size_y = y; }
-    pub fn set_size_z(&mut self, z: f64) { self.size_z = z; }
+    pub fn set_middle_x(&mut self, x: f64) {
+        self.middle_x = x;
+    }
+    pub fn set_middle_y(&mut self, y: f64) {
+        self.middle_y = y;
+    }
+    pub fn set_middle_z(&mut self, z: f64) {
+        self.middle_z = z;
+    }
+    pub fn set_size_x(&mut self, x: f64) {
+        self.size_x = x;
+    }
+    pub fn set_size_y(&mut self, y: f64) {
+        self.size_y = y;
+    }
+    pub fn set_size_z(&mut self, z: f64) {
+        self.size_z = z;
+    }
 
     /// Check if this bounding box intersects another
     pub fn intersects(&self, other: &BoundingBox) -> bool {
-        self.min_x() < other.max_x() && self.max_x() > other.min_x() &&
-        self.min_y() < other.max_y() && self.max_y() > other.min_y() &&
-        self.min_z() < other.max_z() && self.max_z() > other.min_z()
+        self.min_x() < other.max_x()
+            && self.max_x() > other.min_x()
+            && self.min_y() < other.max_y()
+            && self.max_y() > other.min_y()
+            && self.min_z() < other.max_z()
+            && self.max_z() > other.min_z()
     }
 
     /// Check if a point is inside this bounding box
     pub fn contains(&self, x: f64, y: f64, z: f64) -> bool {
-        x >= self.min_x() && x <= self.max_x() &&
-        y >= self.min_y() && y <= self.max_y() &&
-        z >= self.min_z() && z <= self.max_z()
+        x >= self.min_x()
+            && x <= self.max_x()
+            && y >= self.min_y()
+            && y <= self.max_y()
+            && z >= self.min_z()
+            && z <= self.max_z()
+    }
+
+    /// Scale the bounding box dimensions by the given factors
+    ///
+    /// Ported from: BoundingBox.scale(double, double, double)
+    pub fn scale(&mut self, x: f64, y: f64, z: f64) {
+        self.size_x *= x;
+        self.size_y *= y;
+        self.size_z *= z;
+    }
+
+    /// Expand the bounding box by the given amounts on each axis
+    pub fn expand_xyz(&mut self, x: f64, y: f64, z: f64) {
+        self.size_x += x;
+        self.size_y += y;
+        self.size_z += z;
     }
 
     /// Expand the bounding box by the given amount on all sides
     pub fn expand(&mut self, amount: f64) {
-        self.size_x += amount * 2.0;
-        self.size_y += amount * 2.0;
-        self.size_z += amount * 2.0;
+        self.expand_xyz(amount, amount, amount);
+    }
+
+    /// Push the given player bounding box out of this bounding box in the given direction.
+    ///
+    /// Calculates the distance between the block face and the player box edge in the given
+    /// direction, and translates the player box if the distance is within the tolerance.
+    ///
+    /// Ported from: BoundingBox.pushOutOfBoundingBox()
+    pub fn push_out_of_bounding_box(
+        &self,
+        player_box: &mut BoundingBox,
+        direction: super::Direction,
+        max_push_tolerance: f64,
+    ) {
+        use super::Direction;
+        let distance = match direction {
+            Direction::North => self.min_z() - player_box.max_z(),
+            Direction::South => self.max_z() - player_box.min_z(),
+            Direction::East => self.max_x() - player_box.min_x(),
+            Direction::West => self.min_x() - player_box.max_x(),
+            Direction::Up => self.max_y() - player_box.min_y(),
+            Direction::Down => self.min_y() - player_box.max_y(),
+        };
+        if distance.abs() < max_push_tolerance {
+            match direction {
+                Direction::North | Direction::South => player_box.translate(0.0, 0.0, distance),
+                Direction::East | Direction::West => player_box.translate(distance, 0.0, 0.0),
+                Direction::Up | Direction::Down => player_box.translate(0.0, distance, 0.0),
+            }
+        }
+    }
+
+    /// Check if this bounding box (offset by the given position) intersects with another
+    ///
+    /// Ported from: BoundingBox.checkIntersection(double, double, double, BoundingBox)
+    pub fn check_intersection(
+        &self,
+        offset_x: f64,
+        offset_y: f64,
+        offset_z: f64,
+        other: &BoundingBox,
+    ) -> bool {
+        ((self.middle_x + offset_x) - other.middle_x).abs() * 2.0 < (self.size_x + other.size_x)
+            && ((self.middle_y + offset_y) - other.middle_y).abs() * 2.0
+                < (self.size_y + other.size_y)
+            && ((self.middle_z + offset_z) - other.middle_z).abs() * 2.0
+                < (self.size_z + other.size_z)
+    }
+
+    /// Check if this bounding box (offset by integer position) intersects with another
+    pub fn check_intersection_i(&self, x: i32, y: i32, z: i32, other: &BoundingBox) -> bool {
+        self.check_intersection(x as f64, y as f64, z as f64, other)
     }
 
     /// Get a bounding box for a block at the given position
     pub fn for_block(x: i32, y: i32, z: i32) -> Self {
         Self::from_min_max(
-            x as f64, y as f64, z as f64,
-            (x + 1) as f64, (y + 1) as f64, (z + 1) as f64,
+            x as f64,
+            y as f64,
+            z as f64,
+            (x + 1) as f64,
+            (y + 1) as f64,
+            (z + 1) as f64,
         )
     }
 
