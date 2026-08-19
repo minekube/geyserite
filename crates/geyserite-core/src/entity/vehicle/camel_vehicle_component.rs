@@ -170,7 +170,7 @@ impl CamelVehicleComponent {
         }
     }
 
-    /// Returns true to allow camels to float on water
+    /// Matches Java: `CamelVehicleComponent.canFloatWhileRidden()` returns true.
     ///
     /// Added in upstream c1974f029 to fix client vehicles floating on water
     pub fn can_float_while_ridden(&self) -> bool {

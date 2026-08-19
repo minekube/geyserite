@@ -1119,8 +1119,16 @@ pub trait Entity: Send + Sync {
         // Default: no-op for non-living entities
     }
 
-    /// Set the health of this entity.
-    /// Returns true if health changed (and caller should send UpdateAttributesPacket).
+    /// Set the health of this entity. Returns true if the stored value actually
+    /// changed. Matches Java's `LivingEntity.setHealth()` semantics for types that
+    /// track health (see the `LivingEntity`, `MobEntity`, `SessionPlayerEntity`,
+    /// and `PlayerEntity` overrides); the default here (false, no-op) is correct
+    /// for entity types that don't track health at all.
+    ///
+    /// Note: `JavaSetEntityDataTranslator` currently sends `UpdateAttributesPacket`
+    /// unconditionally whenever health metadata arrives for a living entity
+    /// (matching Java's own unconditional-send behavior), not gated on this return
+    /// value - so a caller intentionally discarding the bool is not a bug.
     fn set_health(&self, _health: f32) -> bool {
         false
     }

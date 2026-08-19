@@ -79,6 +79,7 @@ impl Item {
     /// Whether this item should ignore damage values during translation
     ///
     /// Override in subclasses for items like arrows where damage is used for data.
+    /// Matches Java: `Item.ignoreDamage()` default returns false.
     pub fn ignore_damage(&self) -> bool {
         false
     }
@@ -193,7 +194,8 @@ impl ArrowItem {
         }
     }
 
-    /// Arrow items ignore damage values (used for potion data)
+    /// Matches Java: `ArrowItem.ignoreDamage()` returns true - arrow items ignore
+    /// damage values (used for potion data instead).
     pub fn ignore_damage(&self) -> bool {
         true
     }
@@ -234,7 +236,8 @@ impl TippedArrowItem {
         }
     }
 
-    /// Tipped arrow items ignore damage values
+    /// Matches Java: `TippedArrowItem extends ArrowItem` with no override, so it
+    /// inherits `ignoreDamage() == true`.
     pub fn ignore_damage(&self) -> bool {
         true
     }
@@ -251,7 +254,8 @@ pub trait ItemType: Send + Sync {
     /// Set the Java ID
     fn set_java_id(&self, id: i32);
 
-    /// Whether to ignore damage during translation
+    /// Whether to ignore damage during translation.
+    /// Matches Java: `Item.ignoreDamage()` default returns false.
     fn ignore_damage(&self) -> bool {
         false
     }
@@ -305,6 +309,7 @@ impl ItemType for ArrowItem {
         self.base.set_java_id(id);
     }
 
+    /// Matches Java: `ArrowItem.ignoreDamage()` returns true.
     fn ignore_damage(&self) -> bool {
         true
     }

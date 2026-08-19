@@ -103,6 +103,8 @@ impl<T: GeyserLogger + ?Sized> CommandSource for Box<T> {
         self.as_ref().info(message);
     }
 
+    /// Matches Java: `GeyserLogger.hasPermission()` default always returns true -
+    /// the console/logger command source has all permissions.
     fn has_permission(&self, _permission: &str) -> bool {
         true
     }
@@ -195,6 +197,8 @@ impl CommandSource for ConsoleLogger {
         None
     }
 
+    /// Matches Java: `GeyserLogger.hasPermission()` default always returns true -
+    /// the console/logger command source has all permissions.
     fn has_permission(&self, _permission: &str) -> bool {
         true
     }

@@ -104,7 +104,8 @@ impl PotionItem {
 
     /// Returns whether to ignore damage value
     ///
-    /// Potions use damage for potion type, not durability
+    /// Potions use damage for potion type, not durability.
+    /// Matches Java: `PotionItem.ignoreDamage()` returns true.
     pub fn ignore_damage(&self) -> bool {
         true
     }

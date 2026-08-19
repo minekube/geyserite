@@ -368,7 +368,7 @@ impl StriderEntity {
         }
     }
 
-    /// Striders can walk on lava
+    /// Matches Java: `StriderEntity.canWalkOnLava()` returns true.
     pub fn can_walk_on_lava(&self) -> bool {
         true
     }

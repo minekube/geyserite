@@ -138,6 +138,9 @@ impl InventoryTranslator for BaseInventoryTranslator {
         self.size
     }
 
+    /// Matches Java: simple containers that don't need a fake block/entity spawned
+    /// (no `BaseInventoryTranslator.java` subclass overrides this away from the
+    /// common pattern of returning true - no preparation needed, proceed).
     fn prepare_inventory(&self, _session: &GeyserSession, _inventory: &mut Inventory) -> bool {
         true
     }
@@ -614,6 +617,8 @@ impl InventoryTranslator for PlayerInventoryTranslatorImpl {
         4 // 2x2 crafting grid
     }
 
+    /// Matches Java: `PlayerInventoryTranslator.prepareInventory()` returns true
+    /// unconditionally - the player's own inventory needs no fake block/entity setup.
     fn prepare_inventory(&self, _session: &GeyserSession, _inventory: &mut Inventory) -> bool {
         true
     }

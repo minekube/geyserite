@@ -76,6 +76,17 @@ pub trait VehicleComponentBase {
     /// past a certain depth, allowing it to float on water/lava.
     ///
     /// Default: false (matches Java VehicleComponent.canFloatWhileRidden())
+    ///
+    /// TODO: Blocked on the fluid-movement tick loop not being ported yet.
+    /// Java gates an extra buoyancy motion boost on this flag in
+    /// `VehicleComponent.fluidMovement()` (upstream `VehicleComponent.java:439`:
+    /// `if (canFloatWhileRidden() && height > ...) vehicle.setMotion(...add(0, 0.04f, 0))`).
+    /// This trait method and its per-type overrides are ported and correct, but
+    /// nothing currently calls `can_float_while_ridden()` from a tick loop - the
+    /// client-side vehicle water-movement simulation itself
+    /// (`VehicleComponent.tickVehicle()`/`fluidMovement()`/`travel()`) hasn't been
+    /// ported. `get_fluid_gravity()` in `vehicle_component.rs` is a related
+    /// already-ported helper that's similarly unused until that tick loop exists.
     fn can_float_while_ridden(&self) -> bool {
         false
     }

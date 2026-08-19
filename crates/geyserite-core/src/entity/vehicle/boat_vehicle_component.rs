@@ -625,8 +625,12 @@ impl VehicleComponentBase for BoatVehicleComponent {
         self.base.movement_speed()
     }
 
+    /// Matches Java: `BoatVehicleComponent` does NOT override `canFloatWhileRidden()`,
+    /// so it inherits the base `VehicleComponent` default of false. Boats have their
+    /// own dedicated water-buoyancy handling; this flag only gates an extra upward
+    /// motion assist for land vehicles (horses/camels) ridden into water.
     fn can_float_while_ridden(&self) -> bool {
-        true
+        false
     }
 
     fn get_eye_height(&self) -> f32 {

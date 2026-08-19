@@ -85,7 +85,8 @@ impl FireworkStarItem {
         }
     }
 
-    /// Firework stars ignore damage for comparison purposes
+    /// Firework stars ignore damage for comparison purposes.
+    /// Matches Java: `FireworkStarItem.ignoreDamage()` returns true.
     pub fn ignore_damage(&self) -> bool {
         true
     }

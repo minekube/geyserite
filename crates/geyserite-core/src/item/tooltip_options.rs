@@ -40,6 +40,7 @@ pub trait TooltipOptions {
 pub struct AllShown;
 
 impl TooltipOptions for AllShown {
+    /// Matches Java: `TooltipOptions.ALL_SHOWN = component -> true`.
     fn show_in_tooltip(&self, _component: &DataComponentType) -> bool {
         true
     }
@@ -49,6 +50,7 @@ impl TooltipOptions for AllShown {
 pub struct AllHidden;
 
 impl TooltipOptions for AllHidden {
+    /// Matches Java: `TooltipOptions.ALL_HIDDEN = component -> false`.
     fn show_in_tooltip(&self, _: &DataComponentType) -> bool {
         false
     }

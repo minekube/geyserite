@@ -174,8 +174,8 @@ impl MobEntity {
     }
 
     /// Set current health
-    pub fn set_health(&self, health: f32) {
-        self.living.set_health(health);
+    pub fn set_health(&self, health: f32) -> bool {
+        self.living.set_health(health)
     }
 
     /// Get max health
@@ -253,6 +253,10 @@ impl Entity for MobEntity {
 
     fn set_max_health(&self, max_health: f32) {
         MobEntity::set_max_health(self, max_health);
+    }
+
+    fn set_health(&self, health: f32) -> bool {
+        MobEntity::set_health(self, health)
     }
 
     fn set_equipment_slot(&self, slot: EquipmentSlot, item: GeyserItemStack) -> bool {
