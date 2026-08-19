@@ -164,6 +164,14 @@ client.on("packet", (des: any) => {
       sub_chunk_count: params?.sub_chunk_count,
     };
   }
+  if (name === "creative_content" && params) {
+    const groups = (params.groups as unknown[]) ?? [];
+    const items = (params.items as unknown[]) ?? [];
+    record.summary = {
+      group_count: groups.length,
+      item_count: items.length,
+    };
+  }
 
   received.push(record);
 
