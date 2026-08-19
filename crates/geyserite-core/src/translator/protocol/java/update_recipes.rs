@@ -228,6 +228,10 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
             stonecutter_recipes_stored
         );
         session.set_last_recipe_net_id(net_id);
+        // Ported from: `session.setStonecutterRecipes(stonecutterRecipeMap)`, which transitions
+        // Java's `getStonecutterRecipes()` from null to non-null - used by
+        // `JavaFinishConfigurationTranslator` to know whether recipes have ever been received.
+        session.recipe_cache().mark_recipes_received();
     }
 }
 

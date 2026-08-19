@@ -109,6 +109,16 @@ impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTrans
         let mut unlocked_recipes: Vec<String> = Vec::new();
 
         for entry in &packet.entries {
+            // Ported from: JavaRecipeBookAddTranslator (upstream commit
+            // ba8eabb91e4efecbf8055b9570ed86ff71c893e8, "Fix stonecutter recipes being
+            // registered multiple times (#6150)"). ClientboundRecipeBookAddPacket can be
+            // resent for recipes we already translated (e.g. after a dimension-change
+            // reconfigure cycle); skip re-registering them to avoid duplicate Bedrock recipe
+            // entries (most visibly duplicate stonecutter/crafting recipes in the recipe book).
+            if session.recipe_cache().has_java_recipe(entry.id) {
+                continue;
+            }
+
             match &entry.display {
                 RecipeDisplay::CraftingShaped {
                     width,

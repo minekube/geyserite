@@ -388,8 +388,31 @@ impl Default for ItemMappingsBuilder {
 }
 
 /// Get stack size for an item
+///
+/// This is only used as a fallback when `items.json` has no explicit `stackSize` entry, so it's
+/// a coarse heuristic, not an authoritative per-item table.
+///
+/// Note: `ItemMapping.stack_size` (which this feeds) is currently unread elsewhere in this
+/// codebase - Bedrock-visible stacking behavior goes through `GeyserItemStack::max_stack_size`
+/// instead, which reads the `minecraft:max_stack_size` Java data component directly (see
+/// `inventory/item_stack.rs`). This function is kept accurate anyway since it's still real,
+/// user-visible Java-side item metadata.
 fn get_stack_size(identifier: &str) -> i32 {
     match identifier {
+        // Explicit exact overrides (checked before the substring-based heuristics below, since
+        // e.g. "minecraft:armor_stand" would otherwise false-positive-match the "armor" substring
+        // arm and get an incorrect stack size of 1).
+        //
+        // Ported from: upstream commit bf93cc308a8b3da35c26d895839723e94bed72da ("Change cakes,
+        // armor stand stack size to match JE, make fireworks rocket boosting server controlled.
+        // (#5673)"): cake and armor_stand's Java Edition stack sizes (1 and 16) differ from
+        // Bedrock's built-in defaults - see the module-level TODO in
+        // `item/type/firework_rocket_item.rs` for the still-unported Bedrock-side (data-driven
+        // item definition) half of that commit, which is what actually changes what the Bedrock
+        // client displays/enforces.
+        "minecraft:cake" => 1,
+        "minecraft:armor_stand" => 16,
+
         // Unstackable items
         s if s.contains("sword") || s.contains("axe") || s.contains("pickaxe")
             || s.contains("shovel") || s.contains("hoe") => 1,
@@ -405,7 +428,8 @@ fn get_stack_size(identifier: &str) -> i32 {
         "minecraft:snowball" | "minecraft:ender_pearl" => 16,
         "minecraft:bucket" | "minecraft:water_bucket" | "minecraft:lava_bucket" => 1,
 
-        // Default stack size
+        // Default stack size (also correct for minecraft:firework_rocket, which JE already
+        // stacks to 64 - only its Bedrock-side data-driven registration is unported, see above)
         _ => 64,
     }
 }
@@ -722,6 +746,21 @@ mod tests {
         assert_eq!(get_stack_size("minecraft:stone"), 64);
         assert_eq!(get_stack_size("minecraft:egg"), 16);
         assert_eq!(get_stack_size("minecraft:bucket"), 1);
+    }
+
+    /// Regression test for upstream commit bf93cc308a8b3da35c26d895839723e94bed72da: cake and
+    /// armor_stand's Java Edition stack sizes are 1 and 16. Before the explicit override,
+    /// "minecraft:armor_stand" false-positive-matched the `contains("armor")` unstackable-item
+    /// heuristic and incorrectly returned 1 instead of 16.
+    #[test]
+    fn test_stack_size_overrides_from_bf93cc308() {
+        assert_eq!(get_stack_size("minecraft:cake"), 1);
+        assert_eq!(get_stack_size("minecraft:armor_stand"), 16);
+        assert_eq!(get_stack_size("minecraft:firework_rocket"), 64);
+        // Actual armor pieces must remain unstackable - only the exact "armor_stand" id is
+        // special-cased above.
+        assert_eq!(get_stack_size("minecraft:diamond_chestplate"), 1);
+        assert_eq!(get_stack_size("minecraft:iron_helmet"), 1);
     }
 
     #[test]

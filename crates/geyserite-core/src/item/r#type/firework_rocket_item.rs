@@ -2,6 +2,35 @@
 //!
 //! Ported from: org/geysermc/geyser/item/type/FireworkRocketItem.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/item/type/FireworkRocketItem.java
+//!
+//! ## Known gap vs. upstream commit bf93cc308a8b3da35c26d895839723e94bed72da
+//!
+//! ("Change cakes, armor stand stack size to match JE, make fireworks rocket boosting server
+//! controlled. (#5673)"): that commit makes `minecraft:firework_rocket` a Bedrock data-driven
+//! item (via `ItemRegistryPopulator.fromItemDefinitionToDataDriven`, giving it `max_stack_size:
+//! 64` explicitly and an `item.fireworks.name` display name) so Geyser can control firework
+//! elytra boosting server-side instead of relying on Bedrock's built-in client-predicted boost
+//! for the vanilla item. Because the item becomes data-driven, Bedrock no longer renders the
+//! `Fireworks`/`Explosions` NBT natively, so the commit also adds lore-line generation
+//! (`item.fireworks.flight`, `item.fireworksCharge.*` translation strings, driven by
+//! `FireworkColor`'s new `name` field for color-name lookups) so the flight duration/explosion
+//! details remain visible as tooltip text.
+//!
+//! None of that is ported here: `registry/populator/item.rs` has no mechanism yet to register a
+//! Bedrock item as data-driven with custom `item_properties`/`minecraft:icon`/
+//! `minecraft:display_name` NBT components (the infrastructure Java's
+//! `fromItemDefinitionToDataDriven` provides), and there is no server-side elytra-boost
+//! simulation to replace Bedrock's client-predicted one. Only the independent
+//! `translate_nbt_to_java` flight-duration/empty-explosions bug fix from that same commit is
+//! ported below - it's correct and useful regardless of whether the item is made data-driven.
+//!
+//! Follow-up commit bfbdedd23b3c12afde1bdfaedc531499d30f2d5f ("Fix: play swing animation when
+//! using fireworks (#6234)") adds a `swing: bool` parameter to that same
+//! `fromItemDefinitionToDataDriven` helper, which for `firework_rocket` (and only that item)
+//! adds `minecraft:throwable` (`do_swing_animation: true`) and `minecraft:projectile`
+//! (`projectile_entity: "minecraft:snowball"`) components - without them, since the item is data
+//! driven, Bedrock no longer plays the arm-swing animation when using a firework rocket. Also
+//! unported for the same reason; fold this in alongside the data-driven registration work above.
 
 use crate::item::r#type::{BedrockRequiresTagItem, Item};
 use crate::item::TooltipOptions;
@@ -81,6 +110,15 @@ impl FireworkRocketItem {
 
         if let Some(fireworks_tag) = bedrock_tag.get_compound("Fireworks") {
             if !fireworks_tag.is_empty() {
+                // Ported from: upstream commit bf93cc308a8b3da35c26d895839723e94bed72da
+                // ("Change cakes, armor stand stack size to match JE, make fireworks rocket
+                // boosting server controlled. (#5673)"). Previously flight duration was
+                // hardcoded to 1 instead of reading the actual "Flight" NBT byte that
+                // `translate_components_to_bedrock` writes, and the `Fireworks` component was
+                // dropped entirely (not just left with an empty explosion list) whenever
+                // `Explosions` was empty.
+                let flight_duration = fireworks_tag.get_byte("Flight").unwrap_or(1);
+
                 if let Some(explosions) = fireworks_tag.get_list("Explosions", bedrockrs_nbt::NbtType::Compound) {
                     if !explosions.is_empty() {
                         let mut java_explosions = Vec::new();
@@ -91,7 +129,12 @@ impl FireworkRocketItem {
                         }
                         components.put(
                             DataComponentTypes::Fireworks,
-                            Fireworks::new(1, java_explosions),
+                            Fireworks::new(flight_duration as i32, java_explosions),
+                        );
+                    } else {
+                        components.put(
+                            DataComponentTypes::Fireworks,
+                            Fireworks::new(flight_duration as i32, Vec::new()),
                         );
                     }
                 }
