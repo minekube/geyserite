@@ -43,8 +43,16 @@ impl PacketTranslator<ClientboundSetPlayerInventoryPacket> for JavaSetPlayerInve
     fn translate(&self, session: &GeyserSession, packet: ClientboundSetPlayerInventoryPacket) {
         let slot_raw = packet.slot;
 
-        // Ugly temp hack https://github.com/GeyserMC/Geyser/issues/6118
-        // The player's "body" / "saddle" slot is not free real estate
+        // Java slots 41/42 (body/saddle equipment, added alongside this packet in 1.21.3+) have
+        // no equivalent slot in Bedrock's player inventory container: Bedrock represents that
+        // equipment via entity equipment packets (see JavaAddEntityTranslator::update_armor),
+        // not container slot 0. Passing them through unmapped would also actively corrupt state:
+        // this translator only remaps Java's hotbar range (0-8) below and otherwise reuses the
+        // raw Java slot index directly, and 41/42 land inside `PlayerInventory`'s Bedrock-layout
+        // HOTBAR range (36-44, see inventory/player_inventory.rs) - so without this guard, a
+        // body/saddle update would silently overwrite a real hotbar item. The pinned upstream
+        // Java translator (GeyserMC/Geyser@4c9ca8ab) has no equivalent guard - GeyserMC/Geyser#6118
+        // tracks this as still unresolved upstream, not something already fixed there to port.
         if slot_raw == 41 || slot_raw == 42 {
             return;
         }

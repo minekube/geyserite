@@ -59,6 +59,61 @@ fn unpack_lp_vec3_component(packed: u64) -> f64 {
     v * 2.0 / 32766.0 - 1.0
 }
 
+/// Write a Low-Precision Vector3d (LpVec3) to the buffer - the inverse of `read_lp_vec3`.
+///
+/// Ported from: MinecraftTypes.writeLpVec3 in MCProtocolLib
+fn write_lp_vec3(buf: &mut BytesMut, x: f64, y: f64, z: f64) {
+    let sanitized_x = sanitize_lp_vec3_component(x);
+    let sanitized_y = sanitize_lp_vec3_component(y);
+    let sanitized_z = sanitize_lp_vec3_component(z);
+    let max_val = sanitized_x.abs().max(sanitized_y.abs()).max(sanitized_z.abs());
+    if max_val < 3.051_944_088_384_301E-5 {
+        buf.put_u8(0);
+        return;
+    }
+
+    let scale = max_val.ceil() as u64;
+    let scale_too_large_for_bits = (scale & 3) != scale;
+    let scale_bits = if scale_too_large_for_bits {
+        (scale & 3) | 4
+    } else {
+        scale
+    };
+
+    let scale_f = scale as f64;
+    let encoded_x = pack_lp_vec3_component(sanitized_x / scale_f) << 3;
+    let encoded_y = pack_lp_vec3_component(sanitized_y / scale_f) << 18;
+    let encoded_z = pack_lp_vec3_component(sanitized_z / scale_f) << 33;
+    let packed = scale_bits | encoded_x | encoded_y | encoded_z;
+
+    buf.put_u8((packed & 0xFF) as u8);
+    buf.put_u8(((packed >> 8) & 0xFF) as u8);
+    buf.put_u32((packed >> 16) as u32);
+
+    if scale_too_large_for_bits {
+        write_varint(buf, (scale >> 2) as i32);
+    }
+}
+
+/// Matches MinecraftTypes.sanitizeLpVec3Component: NaN becomes 0, and magnitude is
+/// hard-clamped so `scale` (derived from this value) never overflows the VarInt
+/// written when the 2-bit inline scale isn't enough.
+fn sanitize_lp_vec3_component(d: f64) -> f64 {
+    if d.is_nan() {
+        0.0
+    } else if d < -1.717_986_918_3E10 {
+        -1.717_986_918_3E10
+    } else if d > 1.717_986_918_3E10 {
+        1.717_986_918_3E10
+    } else {
+        d
+    }
+}
+
+fn pack_lp_vec3_component(d: f64) -> u64 {
+    ((d * 0.5 + 0.5) * 32766.0).round() as u64
+}
+
 // ============================================================================
 // GAME State Clientbound Packets
 // Registration order in MinecraftCodec determines packet IDs
@@ -704,7 +759,8 @@ impl MinecraftPacket for ClientboundRemoveMobEffectPacket {
 pub struct ClientboundSetEntityMotionPacket {
     /// Entity ID
     pub entity_id: i32,
-    /// Velocity X (blocks per tick * 8000)
+    /// Velocity X, in the same units read_lp_vec3 produces (MCProtocolLib's
+    /// ClientboundSetEntityMotionPacket stores a raw Vector3d, not a fixed-point *8000 value)
     pub velocity_x: f64,
     /// Velocity Y
     pub velocity_y: f64,
@@ -715,8 +771,7 @@ pub struct ClientboundSetEntityMotionPacket {
 impl MinecraftPacket for ClientboundSetEntityMotionPacket {
     fn serialize(&self, buf: &mut BytesMut) {
         write_varint(buf, self.entity_id);
-        // TODO: implement proper LpVec3 write
-        buf.put_u8(0); // Zero velocity = single zero byte
+        write_lp_vec3(buf, self.velocity_x, self.velocity_y, self.velocity_z);
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
@@ -1025,9 +1080,7 @@ impl MinecraftPacket for ClientboundAddEntityPacket {
         buf.put_f64(self.x);
         buf.put_f64(self.y);
         buf.put_f64(self.z);
-        // LP Vec3 (low precision velocity) - simplified serialization
-        // TODO: implement proper LpVec3 write (currently writes zero)
-        buf.put_u8(0); // Zero velocity = single zero byte
+        write_lp_vec3(buf, self.velocity_x, self.velocity_y, self.velocity_z);
         buf.put_i8((self.pitch * 256.0 / 360.0) as i8);
         buf.put_i8((self.yaw * 256.0 / 360.0) as i8);
         buf.put_i8((self.head_yaw * 256.0 / 360.0) as i8);
@@ -8653,19 +8706,17 @@ fn read_trim_pattern_holder(buf: &mut Bytes) -> Result<TrimPatternHolder> {
     if registry_id == 0 {
         // Custom pattern with inline data
         let asset_id = read_string(buf)?;
-        // Description is an NBT-encoded text component - capture the raw bytes
-        // We need to read the NBT and store it, but for now just skip and store empty
-        // since we don't actually need the description for most use cases
-        let description_start = buf.len();
+        // Description is an NBT-encoded text component. `skip_nbt` only advances the
+        // cursor, so snapshot the buffer first and slice out exactly the bytes it
+        // consumed - `Bytes::clone`/`slice` are cheap (ref-counted, no copy).
+        let before_description = buf.clone();
+        let start_len = buf.len();
         crate::data::skip_nbt(buf)
             .map_err(|e| crate::error::JavaProtocolError::Decoding(
                 format!("Failed to skip trim pattern description: {:?}", e)
             ))?;
-        let description_end = buf.len();
-        // We skipped the NBT, so we don't have the actual bytes - store empty
-        // In a full implementation, we'd capture the bytes before skipping
-        let description = Vec::new();
-        let _ = (description_start, description_end); // Suppress unused warnings
+        let consumed = start_len - buf.len();
+        let description = before_description.slice(0..consumed).to_vec();
 
         if !buf.has_remaining() {
             return Err(crate::error::JavaProtocolError::Decoding(
@@ -9020,5 +9071,74 @@ fn read_holder_set(buf: &mut Bytes) -> Result<HolderSet> {
             items.push(read_varint(buf)?);
         }
         Ok(HolderSet::Direct(items))
+    }
+}
+
+#[cfg(test)]
+mod lp_vec3_tests {
+    use super::{read_lp_vec3, write_lp_vec3};
+    use bytes::BytesMut;
+
+    fn round_trip(x: f64, y: f64, z: f64) -> (f64, f64, f64) {
+        let mut buf = BytesMut::new();
+        write_lp_vec3(&mut buf, x, y, z);
+        let mut frozen = buf.freeze();
+        read_lp_vec3(&mut frozen).expect("round-trip decode should succeed")
+    }
+
+    // 15-bit quantization over a scale-sized range: worst-case error is
+    // roughly scale / 32766, so tolerance scales with the input magnitude.
+    fn assert_close(expected: f64, actual: f64, scale_hint: f64) {
+        let tolerance = (scale_hint.abs().max(1.0) / 32766.0) * 2.0;
+        assert!(
+            (expected - actual).abs() <= tolerance,
+            "expected {expected}, got {actual}, tolerance {tolerance}"
+        );
+    }
+
+    #[test]
+    fn zero_vector_round_trips_to_zero() {
+        assert_eq!(round_trip(0.0, 0.0, 0.0), (0.0, 0.0, 0.0));
+    }
+
+    #[test]
+    fn near_zero_vector_round_trips_to_zero() {
+        // Below MinecraftTypes' zero threshold (~3.05e-5) - Java also collapses this to the
+        // single zero-byte encoding rather than the 6+ byte packed form.
+        assert_eq!(round_trip(1e-6, -1e-6, 0.0), (0.0, 0.0, 0.0));
+    }
+
+    #[test]
+    fn small_velocity_round_trips_within_quantization_error() {
+        let (x, y, z) = round_trip(0.5, -0.25, 0.1);
+        assert_close(0.5, x, 1.0);
+        assert_close(-0.25, y, 1.0);
+        assert_close(0.1, z, 1.0);
+    }
+
+    #[test]
+    fn negative_and_mixed_sign_velocity_round_trips() {
+        let (x, y, z) = round_trip(-1.5, 2.3, -0.75);
+        assert_close(-1.5, x, 2.3);
+        assert_close(2.3, y, 2.3);
+        assert_close(-0.75, z, 2.3);
+    }
+
+    #[test]
+    fn large_velocity_forces_extended_varint_scale() {
+        // scale = ceil(max_abs) = 10 here, which doesn't fit the inline 2-bit field
+        // (max 3), so this exercises the extended-scale VarInt branch.
+        let (x, y, z) = round_trip(10.0, -8.0, 3.0);
+        assert_close(10.0, x, 10.0);
+        assert_close(-8.0, y, 10.0);
+        assert_close(3.0, z, 10.0);
+    }
+
+    #[test]
+    fn nan_component_sanitizes_to_zero() {
+        let (x, y, z) = round_trip(f64::NAN, 1.0, 0.0);
+        assert_close(0.0, x, 1.0);
+        assert_close(1.0, y, 1.0);
+        assert_close(0.0, z, 1.0);
     }
 }

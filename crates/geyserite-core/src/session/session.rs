@@ -3420,9 +3420,20 @@ impl GeyserSession {
         self.send_packet(&camera_presets);
 
         // CreativeContentPacket - creative inventory items
-        // TODO: Blocked on ItemRegistryPopulator.populateCreativeItems()
-        // Java Geyser populates this from itemMappings.getCreativeItems() and getCreativeItemGroups()
-        // Need to port creative item loading from: org/geysermc/geyser/registry/populator/ItemRegistryPopulator.java
+        // TODO: Blocked on a creative-items JSON loader that doesn't exist yet. Concretely:
+        // - `resources/bedrock/creative_items.1_26_0.json` (and the 1.21.130 sibling) already
+        //   ship 1843 items / 123 groups (groups carry a block-state-NBT icon; items reference a
+        //   groupId plus, for block items, their own block_state_b64) but nothing in this crate
+        //   parses them yet - `grep -rn creative_items.1_26_0 crates/` turns up nothing.
+        // - `registry::type::item_mappings::ItemMappings` already has `creative_items()` /
+        //   `creative_item_groups()` builder methods ready to receive parsed data, but nothing
+        //   calls them - the builder is dead code today.
+        // - `GeyserSession::item_mappings()` (used above) returns a *different*,
+        //   `translator::item::ItemMappings` type that has no creative-item fields at all - so
+        //   wiring this up also means deciding how the two ItemMappings types relate, not just
+        //   adding a loader.
+        // Java reference: org/geysermc/geyser/registry/populator/ItemRegistryPopulator.java
+        // (itemMappings.getCreativeItems() / getCreativeItemGroups()).
         let creative_content = CreativeContentPacket::new();
         self.send_packet(&creative_content);
         tracing::warn!("Sent empty CreativeContentPacket - creative items not yet implemented");

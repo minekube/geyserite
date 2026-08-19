@@ -50,7 +50,9 @@ impl ScaffoldingCollision {
         let original_size_y = player_collision.size_y();
         let original_middle_y = player_collision.middle_y();
 
-        // Hack to not check below the player
+        // Hack to not check below the player - matches Java's ScaffoldingCollision.correctPosition
+        // verbatim (same comment, same 0.001/0.002 nudge); this is Java's own workaround, not an
+        // incomplete Rust port.
         player_collision.set_size_y(original_size_y - 0.001);
         player_collision.set_middle_y(original_middle_y + 0.002);
 
@@ -78,7 +80,8 @@ impl ScaffoldingCollision {
             collision_manager.set_touching_scaffolding(true);
             collision_manager.set_on_scaffolding(true);
         } else {
-            // Hack to check slightly below the player
+            // Hack to check slightly below the player - matches Java's ScaffoldingCollision
+            // verbatim; intentional, not an incomplete Rust port.
             player_collision.set_size_y(original_size_y + 0.001);
             player_collision.set_middle_y(original_middle_y - 0.002);
 
