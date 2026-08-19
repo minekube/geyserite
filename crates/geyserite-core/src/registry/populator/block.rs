@@ -80,7 +80,7 @@ impl BlockRegistryPopulator {
     /// Stores the NBT data globally for use during Bedrock registration.
     fn register_java_blocks() {
         // Load blocks.nbt using valence_nbt
-        let blocks_nbt = match Self::load_gzip_nbt_valence("resources/mappings/blocks.nbt") {
+        let mut blocks_nbt = match Self::load_gzip_nbt_valence("resources/mappings/blocks.nbt") {
             Ok(nbt) => nbt,
             Err(e) => {
                 tracing::error!("Failed to load blocks.nbt: {}", e);
@@ -88,9 +88,12 @@ impl BlockRegistryPopulator {
             }
         };
 
-        // Extract bedrock_mappings list
-        let bedrock_mappings = match blocks_nbt.get("bedrock_mappings") {
-            Some(vnbt::Value::List(vnbt::List::Compound(list))) => list.clone(),
+        // Extract bedrock_mappings list. `Compound` is IndexMap-backed and each of the
+        // ~29k block-state sub-compounds carries real per-node overhead, so this list is
+        // tens of MB - take ownership via `remove` instead of `get().clone()` to avoid
+        // briefly holding two full copies of it.
+        let bedrock_mappings = match blocks_nbt.remove("bedrock_mappings") {
+            Some(vnbt::Value::List(vnbt::List::Compound(list))) => list,
             _ => {
                 tracing::error!("blocks.nbt missing bedrock_mappings compound list");
                 return;
@@ -185,9 +188,12 @@ impl BlockRegistryPopulator {
     /// 2. Builds a lookup map from (name + states) -> runtime ID
     /// 3. For each Java block state, builds the corresponding Bedrock tag and finds its runtime ID
     fn register_bedrock_blocks() {
-        // Get the blocks.nbt data
+        // Get the blocks.nbt data. Borrow the read guard instead of `.clone()`-ing the
+        // whole ~29k-entry Vec<Compound> (each entry is IndexMap-backed with real
+        // per-node overhead, so a full clone here duplicates tens of MB for no reason -
+        // this function only ever iterates it by reference).
         let blocks_nbt_data = match BLOCKS_NBT.get() {
-            Some(data) => data.read().clone(),
+            Some(data) => data.read(),
             None => {
                 tracing::error!("blocks.nbt data not loaded - call register_java_blocks first");
                 return;
