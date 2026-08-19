@@ -565,7 +565,7 @@ impl PacketHandler {
     /// Based on UpstreamPacketHandler.handle(LoginPacket)
     async fn handle_login(&mut self, packet: LoginPacket) -> PacketResult {
         use crate::auth::{parse_auth_chain, parse_client_data, verify_jwt_chain};
-        use bedrock_protocol_rs::packet::AuthPayload;
+        use bedrock_protocol_rs::packet::{AuthPayload, AuthType};
 
         // Check that network settings were requested first
         if !self.network_settings_requested {
@@ -588,6 +588,23 @@ impl PacketHandler {
             "Login packet received, protocol: {}",
             packet.protocol_version
         );
+
+        // Regardless of auth type, we don't support guest type accounts used for splitscreen.
+        //
+        // Ported from: commit e75f5ab65 ("Explicitly block GUEST auth payloads") -
+        // `LoginEncryptionUtils.encryptConnectionWithCert`. Upstream previously caught this
+        // implicitly via a null check on the parsed xuid/displayName fields (commit 48bb5b127),
+        // which was removed once CloudburstMC/Protocol started rejecting those payloads
+        // earlier - that upstream-library-level guarantee doesn't apply to this port's
+        // independent JWT parser, so the xuid/displayName check below is kept as well.
+        if packet.auth_payload.auth_type() == AuthType::Guest {
+            self.session
+                .close(&crate::text::GeyserLocale::get_locale_string_log(
+                    "geyser.network.remote.invalid_xbox_account",
+                ))
+                .await;
+            return PacketResult::Disconnect;
+        }
 
         // Extract certificate chain from auth payload
         let chain = match &packet.auth_payload {
@@ -627,6 +644,27 @@ impl PacketHandler {
                 return PacketResult::Disconnect;
             }
         };
+
+        // "Should always be present, but hey, why not make it safe :D" - Rust's non-optional
+        // `String` fields on `IdentityData` mean this can never be a null-pointer crash the way
+        // it was in Java, but a malformed/malicious chain could still leave these empty, which
+        // would otherwise let a nameless player through.
+        //
+        // Ported from: commit 48bb5b127 ("Fix: ... fix empty xid / xname field handling"),
+        // `LoginEncryptionUtils.encryptConnectionWithCert`'s `extraIdentityData`/`xuid`/
+        // `displayName` null check.
+        if auth_chain.identity.xuid.is_empty() || auth_chain.identity.display_name.is_empty() {
+            debug!(
+                "Missing identity data in login identity claims! xuid={:?} display_name={:?}",
+                auth_chain.identity.xuid, auth_chain.identity.display_name
+            );
+            self.session
+                .close(&crate::text::GeyserLocale::get_locale_string_log(
+                    "geyser.network.remote.invalid_xbox_account",
+                ))
+                .await;
+            return PacketResult::Disconnect;
+        }
 
         // Log player info
         info!(
@@ -806,6 +844,12 @@ impl PacketHandler {
                 debug!("Client requesting packs: {:?}", packet.pack_ids);
                 // We don't have any packs to send, so just log and continue
                 // A full implementation would send pack data here
+                //
+                // Matches commit 48bb5b127's fix ("Bedrock clients can send empty send_packs
+                // responses, in which case we shouldn't send anything back"): whether
+                // `packet.pack_ids` is empty or not, we never disconnect the client here -
+                // already the case before that commit landed upstream, since this port never
+                // implements real resource pack data sending in the first place.
             }
             ResourcePackResponse::Refused => {
                 warn!("Client refused resource packs");

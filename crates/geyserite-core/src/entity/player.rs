@@ -187,6 +187,12 @@ impl SessionPlayerEntity {
         // Ported from: SessionPlayerEntity.setClientSideSilent() which does nothing
         base.set_flag(crate::entity::EntityFlag::Silent, false);
 
+        // Matches Java's `PlayerEntity.initializeMetadata()` (called via `super()` from
+        // `SessionPlayerEntity`'s constructor chain): "Since 1.20.60, the nametag does not
+        // show properly if this is not set".
+        base.set_custom_name_visible_raw(true);
+        base.set_nametag_always_show(true);
+
         Self {
             base,
             attributes: RwLock::new(attributes),
@@ -697,6 +703,13 @@ impl PlayerEntity {
         // 1.20.60, the nametag doesn't show properly without NAMETAG_ALWAYS_SHOW set).
         base.set_nametag(username.clone().unwrap_or_default());
         base.set_custom_name_visible_raw(true);
+        // Matches Java's `PlayerEntity.initializeMetadata()` (called from `Entity`'s
+        // constructor): "Since 1.20.60, the nametag does not show properly if this is not
+        // set". Set directly on the base entity data (bypassing the `Entity::set_custom_name_visible`
+        // trait method, which `AvatarEntity`/`PlayerEntity` no-op for players) - same as Java
+        // writing straight to `dirtyMetadata`/`setNametagAlwaysShow` rather than going through
+        // `setCustomNameVisible`.
+        base.set_nametag_always_show(true);
         Self {
             base,
             uuid,
@@ -722,6 +735,8 @@ impl PlayerEntity {
         let base = EntityBase::with_position(geyser_id, position);
         base.set_nametag(username.clone().unwrap_or_default());
         base.set_custom_name_visible_raw(true);
+        // See `PlayerEntity::new()` above - matches Java's `PlayerEntity.initializeMetadata()`.
+        base.set_nametag_always_show(true);
         Self {
             base,
             uuid,
@@ -1103,6 +1118,29 @@ mod player_nametag_tests {
         // Matches Java's PlayerEntity constructor (customNameVisible = true, added by
         // ca842a226 - "the nametag does not show properly if this is not set").
         assert!(player.base().custom_name_visible());
+        // Matches Java's `PlayerEntity.initializeMetadata()` (called from `Entity`'s
+        // constructor): "Since 1.20.60, the nametag does not show properly if this is not
+        // set". See commit 3e9112967's refactor of this line into `setNametagAlwaysShow(true)`.
+        assert!(player.base().is_nametag_always_show());
+    }
+
+    #[test]
+    fn player_entity_with_position_also_sets_nametag_always_show() {
+        let player = PlayerEntity::with_position(
+            1,
+            uuid::Uuid::nil(),
+            crate::entity::Vec3f::zero(),
+            Some("Alex".to_string()),
+            None,
+        );
+        assert!(player.base().is_nametag_always_show());
+    }
+
+    #[test]
+    fn session_player_entity_sets_nametag_always_show() {
+        let player = super::SessionPlayerEntity::new(1);
+        assert!(player.base().custom_name_visible());
+        assert!(player.base().is_nametag_always_show());
     }
 
     #[test]
