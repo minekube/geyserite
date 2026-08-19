@@ -188,12 +188,19 @@ pub fn close_inventory(session: &GeyserSession, java_id: i32, confirm: bool) {
         // Get the holder and close it
         let open = session.open_inventory();
         if let Some(ref holder) = *open {
-            holder.close_inventory(session, confirm);
-
+            // IMPORTANT: this check must run *before* `holder.close_inventory(...)`, not after.
+            // Some translators (e.g. lecterns, since GeyserMC/Geyser@95d5b390b) reset
+            // `closing_inventory` to false as part of their own `close_inventory`, since
+            // Bedrock never sends a confirming ContainerClosePacket for them. If we computed
+            // `should_wait`/set `closing_inventory` afterwards, we could clobber that reset back
+            // to `true`, and it would then never get reset again - permanently blocking any
+            // future inventory from opening.
             let should_wait = confirm && holder.inventory().is_displayed() && !holder.is_pending();
             if should_wait {
                 session.set_closing_inventory(true);
             }
+
+            holder.close_inventory(session, confirm);
 
             tracing::debug!(
                 "Closed inventory: java_id={}, bedrock_id={}, waiting_on_confirm={}",

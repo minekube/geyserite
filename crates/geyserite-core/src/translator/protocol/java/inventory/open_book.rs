@@ -90,7 +90,14 @@ impl PacketTranslator<ClientboundOpenBookPacket> for JavaOpenBookTranslator {
             ContainerType::Lectern,
         );
 
-        // Set the book in the lectern's slot
+        // Set the book in the lectern's slot. This is a virtual lectern (no real block in the
+        // world), matching Java's `LecternContainer#setVirtualLecternBook`.
+        //
+        // Note: `is_virtual_lectern` was previously never set anywhere in this port (a
+        // pre-existing gap discovered while porting GeyserMC/Geyser@95d5b390b - "fix: lecterns")
+        // which also broke virtual lectern page turning in `BedrockLecternUpdateTranslator`
+        // (it reads this flag too).
+        container.set_virtual_lectern(true);
         container.set_item(0, item);
 
         // Open the inventory using session's method
