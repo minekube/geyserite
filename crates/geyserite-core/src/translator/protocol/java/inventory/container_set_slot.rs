@@ -2,6 +2,21 @@
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/java/inventory/JavaContainerSetSlotTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/inventory/JavaContainerSetSlotTranslator.java
+//!
+//! TODO: this translator does not yet port the dynamic recipe / smithing-table ingredient
+//! matching from `JavaContainerSetSlotTranslator.java` (building `GeyserSmithingRecipe`
+//! entries and per-crafting-grid-slot `SlotDisplay`s from the player's actual inventory
+//! contents, via `GeyserItemStack.asIngredient()`/`asSlotDisplay()`). Same root cause as the
+//! already-documented CraftingData v291-vs-ItemDescriptorWithCount gap (see
+//! `translator/protocol/java/recipe_book_add.rs` and `update_recipes.rs`). Upstream commit
+//! b641d7892 ("Fix dynamic recipe input ingredient matching (#6165)") fixed a bug in that
+//! Java logic (renamed `asSlotDisplay()` to `asIngredient()`, using the plain-id `ItemSlotDisplay`
+//! when there's no data-components patch instead of always the full `ItemStackSlotDisplay`) -
+//! not relevant to port until the underlying feature exists here. `GeyserSmithingRecipe` /
+//! `SlotDisplay` types already exist in `inventory/recipe.rs` in a compatible shape
+//! (`SlotDisplay::Item(id)` / `SlotDisplay::ItemStack { item_id, .. }` map directly to Java's
+//! two display types) - the gap is in *building* them from live inventory state here, not the
+//! type representation.
 
 use crate::inventory::GeyserItemStack;
 use crate::registry::Registries;

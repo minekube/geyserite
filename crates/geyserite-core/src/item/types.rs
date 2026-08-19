@@ -137,9 +137,23 @@ impl ItemBuilder {
     }
 }
 
-/// Armor item with trim support
+/// Armor item
 ///
 /// Ported from: ArmorItem.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/item/type/ArmorItem.java
+///
+/// TODO: `translate_components_to_bedrock` does not port `ArmorItem.java`'s smithing-trim
+/// handling (`DataComponentTypes.TRIM` -> Bedrock "Trim" NBT compound). This isn't a small
+/// fix: Java resolves the trim to Bedrock-side `org.cloudburstmc.protocol.bedrock.data.TrimMaterial`/
+/// `TrimPattern` objects (with their own `getMaterialId()`/`getPatternId()`, which can differ
+/// from the Java registry identifier), while our `TRIM_MATERIAL`/`TRIM_PATTERN` registry cache
+/// entries (`session/cache/registry/java_registries.rs`) are plain `String` type aliases - it's
+/// unclear whether they already hold the Bedrock-mapped id or the raw Java one, and porting this
+/// wrong would silently corrupt trim display rather than just being absent. Needs that resolved
+/// first. See upstream commit 811db3076 ("Trim Material and Pattern ID Null Check (#6157)") for
+/// the null/custom-holder-safety fix this would also need to carry over once the base feature
+/// exists (Java added `isId()` checks before calling `.id()`, since custom data-pack trim
+/// holders aren't backed by a vanilla registry id).
 #[derive(Debug, Clone)]
 pub struct ArmorItem {
     /// Base item data
