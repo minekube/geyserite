@@ -19,7 +19,7 @@ fn golden_file_path(name: &str) -> PathBuf {
 
 async fn load_java_geyser_capture() -> Capture {
     let path = golden_file_path("java_geyser_full_session.jsonl");
-    Capture::load(&path)
+    Capture::load_cached(&path)
         .await
         .expect("Failed to load Java Geyser golden file")
 }

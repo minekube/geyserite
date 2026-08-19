@@ -27,7 +27,7 @@ fn golden_file_path() -> PathBuf {
 }
 
 async fn load_java_geyser() -> Capture {
-    Capture::load(&golden_file_path())
+    Capture::load_cached(&golden_file_path())
         .await
         .expect("Failed to load Java Geyser golden file")
 }
@@ -86,7 +86,7 @@ async fn test_diagnose_spawn_sequence() {
         }
     };
 
-    let geyserite_capture = Capture::load(&geyserite_path)
+    let geyserite_capture = Capture::load_cached(&geyserite_path)
         .await
         .expect("Failed to load Geyserite capture");
 
@@ -223,7 +223,7 @@ async fn test_packet_timeline() {
         }
     };
 
-    let geyserite_capture = Capture::load(&geyserite_path)
+    let geyserite_capture = Capture::load_cached(&geyserite_path)
         .await
         .expect("Failed to load Geyserite capture");
 
@@ -277,7 +277,7 @@ async fn test_check_packet_ids() {
         }
     };
 
-    let geyserite_capture = Capture::load(&geyserite_path)
+    let geyserite_capture = Capture::load_cached(&geyserite_path)
         .await
         .expect("Failed to load Geyserite capture");
 

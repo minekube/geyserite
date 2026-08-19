@@ -54,7 +54,7 @@ async fn test_golden_file_completeness() {
         return;
     }
 
-    let capture = Capture::load(&golden_path)
+    let capture = Capture::load_cached(&golden_path)
         .await
         .expect("Failed to load golden file");
 
@@ -227,7 +227,7 @@ async fn test_golden_file_structure() {
         return;
     }
 
-    let capture = Capture::load(&golden_path)
+    let capture = Capture::load_cached(&golden_path)
         .await
         .expect("Failed to load golden file");
 
@@ -262,7 +262,7 @@ async fn test_golden_file_binary_data_format() {
         return;
     }
 
-    let capture = Capture::load(&golden_path)
+    let capture = Capture::load_cached(&golden_path)
         .await
         .expect("Failed to load golden file");
 
@@ -505,7 +505,7 @@ async fn test_java_packet_deserialization() {
         return;
     }
 
-    let capture = Capture::load(&golden_path)
+    let capture = Capture::load_cached(&golden_path)
         .await
         .expect("Failed to load golden file");
 
@@ -669,7 +669,7 @@ async fn test_bedrock_packet_deserialization() {
         return;
     }
 
-    let capture = Capture::load(&golden_path)
+    let capture = Capture::load_cached(&golden_path)
         .await
         .expect("Failed to load golden file");
 

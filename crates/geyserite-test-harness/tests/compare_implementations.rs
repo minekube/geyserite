@@ -27,7 +27,7 @@ fn golden_file_path() -> PathBuf {
 
 /// Load the Java Geyser reference capture
 async fn load_java_geyser() -> Capture {
-    Capture::load(&golden_file_path())
+    Capture::load_cached(&golden_file_path())
         .await
         .expect("Failed to load Java Geyser golden file")
 }
@@ -73,7 +73,7 @@ async fn test_compare_p2c_sequences() {
     };
 
     println!("Loading Geyserite capture: {}", geyserite_path.display());
-    let geyserite_capture = Capture::load(&geyserite_path)
+    let geyserite_capture = Capture::load_cached(&geyserite_path)
         .await
         .expect("Failed to load Geyserite capture");
 
@@ -134,7 +134,7 @@ async fn test_compare_packet_presence() {
         }
     };
 
-    let geyserite_capture = Capture::load(&geyserite_path)
+    let geyserite_capture = Capture::load_cached(&geyserite_path)
         .await
         .expect("Failed to load Geyserite capture");
 
@@ -192,7 +192,7 @@ async fn test_compare_spawn_sequences() {
         }
     };
 
-    let geyserite_capture = Capture::load(&geyserite_path)
+    let geyserite_capture = Capture::load_cached(&geyserite_path)
         .await
         .expect("Failed to load Geyserite capture");
 
@@ -270,7 +270,7 @@ async fn test_compare_login_timeline() {
         }
     };
 
-    let geyserite_capture = Capture::load(&geyserite_path)
+    let geyserite_capture = Capture::load_cached(&geyserite_path)
         .await
         .expect("Failed to load Geyserite capture");
 
