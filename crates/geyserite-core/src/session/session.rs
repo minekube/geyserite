@@ -3430,10 +3430,9 @@ impl GeyserSession {
         let mappings = self.item_mappings();
         let group_count = mappings.creative_item_groups().len();
         let item_count = mappings.creative_items().len();
-        let creative_content = build_creative_content_packet(
-            mappings.creative_item_groups(),
-            mappings.creative_items(),
-            self.protocol_version(),
+        let creative_content = CreativeContentPacket::with_groups(
+            mappings.creative_item_groups().to_vec(),
+            mappings.creative_items().to_vec(),
         );
         tracing::debug!(
             "Sending CreativeContentPacket with {} groups and {} items",
@@ -8123,123 +8122,6 @@ fn build_cooldown_title(cooldown: f64) -> String {
     }
 
     builder
-}
-
-/// Write a single Bedrock "item instance" (`BedrockCodecHelper_v431#writeItemInstance`'s wire
-/// format), used for the embedded items inside `CreativeContentPacket` - see the doc comment
-/// on [`build_creative_content_packet`] for why this can't just call `ItemData::serialize_v431`.
-///
-/// Ported from: org/cloudburstmc/protocol/bedrock/codec/v431/BedrockCodecHelper_v431.java#writeItemInstance
-/// Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/v431/BedrockCodecHelper_v431.java
-///
-/// This is `writeItem`'s format (which `ItemData::serialize_v431` in `bedrock-protocol-rs`
-/// already correctly implements) with the `hasNetId`/`netId` fields removed - confirmed against
-/// the `ItemLegacy` protocol schema used by the PrismarineJS `bedrock-protocol` client
-/// (`minecraft-data/data/bedrock/1.21.130/protocol.json`), which has no net-id field either.
-fn write_item_instance(buf: &mut bytes::BytesMut, item: &bedrock_protocol_rs::packet::ItemData) {
-    use bedrock_protocol_rs::types::VarIntWrite;
-    use bytes::BufMut;
-
-    if item.is_air() {
-        buf.put_u8(0);
-        return;
-    }
-
-    buf.write_var_int(item.runtime_id);
-    buf.put_u16_le(item.count as u16);
-    let damage = if item.damage == -1 { 0 } else { item.damage as u32 };
-    buf.write_unsigned_var_int(damage);
-    buf.write_var_int(item.block_runtime_id);
-
-    let mut user_data = bytes::BytesMut::new();
-    if !item.nbt_data.is_empty() {
-        user_data.put_i16_le(-1);
-        user_data.put_u8(1); // NBT version byte, hardcoded in the current Bedrock protocol
-        user_data.extend_from_slice(&item.nbt_data);
-    } else {
-        user_data.put_i16_le(0);
-    }
-
-    user_data.put_i32_le(item.can_place.len() as i32);
-    for s in &item.can_place {
-        let bytes = s.as_bytes();
-        user_data.put_u16_le(bytes.len() as u16);
-        user_data.extend_from_slice(bytes);
-    }
-
-    user_data.put_i32_le(item.can_break.len() as i32);
-    for s in &item.can_break {
-        let bytes = s.as_bytes();
-        user_data.put_u16_le(bytes.len() as u16);
-        user_data.extend_from_slice(bytes);
-    }
-
-    // Blocking ticks (shield items only) intentionally omitted: no creative item in
-    // `resources/bedrock/creative_items.1_26_0.json` carries a nonzero value for it, matching
-    // the same intentional omission already present in `ItemData::serialize_v431`.
-
-    buf.write_unsigned_var_int(user_data.len() as u32);
-    buf.extend_from_slice(&user_data);
-}
-
-/// Build a `CreativeContentPacket` with the correct wire body for `protocol_version`, working
-/// around a real gap in `bedrock-protocol-rs` (out of scope to modify here - see below) rather
-/// than relying on `CreativeContentPacket::with_groups(...)`'s built-in `serialize()`.
-///
-/// `bedrock_protocol_rs::packet::CreativeItemGroup::serialize` and
-/// `CreativeItemData::serialize_v776` both call `ItemData::serialize_v291` for the embedded
-/// item instance regardless of protocol version, which is wrong for every protocol version this
-/// crate actually supports (`network::protocol::SUPPORTED_PROTOCOLS`, floor 662, all >> 291).
-/// But the fix isn't simply switching to `ItemData::serialize_v431` either: Java's
-/// `writeCreativeGroup`/`writeCreativeItem` call `BedrockCodecHelper#writeItemInstance`, a
-/// *different* method from `writeItem` (which `serialize_v431` implements) - `writeItemInstance`
-/// omits the `hasNetId`/`netId` fields that `writeItem` has. `bedrock-protocol-rs` has no
-/// `writeItemInstance` port at all (confirmed - only `serialize_v291`/`serialize_v431` variants
-/// of `writeItem` exist), so [`write_item_instance`] above implements it directly. Sending a
-/// non-empty `CreativeContentPacket` with either bug produces a corrupt packet body that breaks
-/// client-side parsing of every packet after it - this was never exercised before because the
-/// pre-fix code always sent an empty `CreativeContentPacket::new()` (zero groups, zero items).
-///
-/// This builds the packet body directly with only `bedrock-protocol-rs`'s already-public
-/// primitives (`CreativeItemCategory::id`, `VarIntWrite`) plus [`write_item_instance`], and hands
-/// the result to `CreativeContentPacket::from_raw_data`, matching
-/// `org/cloudburstmc/protocol/bedrock/codec/v776/serializer/CreativeContentSerializer_v776.java`
-/// (and, for `protocol_version < 776`, its v407 ancestor which omits the groups array) byte for
-/// byte. `bedrock-protocol-rs` itself is intentionally left untouched, per this fix's scope.
-fn build_creative_content_packet(
-    groups: &[bedrock_protocol_rs::packet::CreativeItemGroup],
-    items: &[bedrock_protocol_rs::packet::CreativeItemData],
-    protocol_version: i32,
-) -> bedrock_protocol_rs::packet::CreativeContentPacket {
-    use bedrock_protocol_rs::types::VarIntWrite;
-    use bytes::{BufMut, BytesMut};
-
-    let mut buf = BytesMut::new();
-
-    // v776 introduced the groups array ahead of contents; below that, only contents are sent
-    // (matches CreativeContentSerializer_v407, the v776 serializer's parent).
-    if protocol_version >= 776 {
-        buf.write_unsigned_var_int(groups.len() as u32);
-        for group in groups {
-            // v776..v2167 write the category as a 4-byte LE int (v2168 changes this to a
-            // single byte - out of range for SUPPORTED_PROTOCOLS' ceiling of 924, so not
-            // handled here).
-            buf.put_i32_le(group.category.id());
-            buf.write_string(&group.name);
-            write_item_instance(&mut buf, &group.icon);
-        }
-    }
-
-    buf.write_unsigned_var_int(items.len() as u32);
-    for item in items {
-        buf.write_unsigned_var_int(item.net_id);
-        write_item_instance(&mut buf, &item.item);
-        if protocol_version >= 776 {
-            buf.write_unsigned_var_int(item.group_id);
-        }
-    }
-
-    bedrock_protocol_rs::packet::CreativeContentPacket::from_raw_data(buf.to_vec())
 }
 
 #[cfg(test)]

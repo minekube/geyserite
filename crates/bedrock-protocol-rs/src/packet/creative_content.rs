@@ -10,6 +10,21 @@
 //! Link v407: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/v407/serializer/CreativeContentSerializer_v407.java
 //! Link v776: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/v776/serializer/CreativeContentSerializer_v776.java
 //!
+//! **Item wire format:** `writeCreativeGroup`/`writeCreativeItem` write embedded items via
+//! `BedrockCodecHelper#writeItemInstance`, NOT `writeItem`/`writeNetItem`
+//! (`ItemData::serialize_v291`/`serialize_v431` in this crate). See
+//! [`crate::packet::inventory_content::ItemData::serialize_item_instance`] for that format and
+//! its own version boundaries (v291/v431/v2168), which are independent of this packet's own
+//! v407/v776 boundaries.
+//!
+//! **Known gap:** `CreativeContentSerializer_v2168` also restructures the *packet envelope*
+//! itself (category becomes a 1-byte ordinal instead of a 4-byte LE int, and count-prefixing
+//! moves to `writeArray`/`readArray` semantics) - unrelated to the item wire format fixed here.
+//! Not implemented: `network::protocol::SUPPORTED_PROTOCOLS` in geyserite-core currently caps out
+//! at v924, well below v2168, so this packet's own `serialize`/`deserialize` below only implement
+//! the v407/v776 envelope boundaries.
+//! Link v2168: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/v2168/serializer/CreativeContentSerializer_v2168.java
+//!
 //! Packet ID: 145 (since v407)
 //!
 //! Tier 2 packet: Version-dependent format with item instance serialization.
@@ -91,22 +106,28 @@ impl CreativeItemGroup {
         }
     }
 
-    /// Serialize the group (v776+ format)
-    pub fn serialize(&self, buf: &mut BytesMut) {
+    /// Serialize the group (v776+ format).
+    ///
+    /// The icon is written via `writeItemInstance` (see [`ItemData::serialize_item_instance`]),
+    /// NOT `writeItem`/`serialize_v291` - `CreativeGroupSerializer`/`writeCreativeGroup` in
+    /// CloudburstMC/Protocol call `helper.writeItemInstance(buffer, group.getIcon())`, a
+    /// different wire format (no hasNetId/netId, and its own v431/v2168 boundaries).
+    ///
+    /// Ported from: org/cloudburstmc/protocol/bedrock/codec/v776/serializer/CreativeContentSerializer_v776.java#writeCreativeGroup
+    pub fn serialize(&self, buf: &mut BytesMut, version: i32) {
         buf.put_i32_le(self.category.id());
         buf.write_string(&self.name);
-        // Write icon as item instance
-        self.icon.serialize_v291(buf);
+        self.icon.serialize_item_instance(buf, version);
     }
 
-    /// Deserialize the group (v776+ format)
-    pub fn deserialize(buf: &mut Bytes) -> Result<Self, ProtocolError> {
+    /// Deserialize the group (v776+ format). See [`Self::serialize`].
+    pub fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         if buf.remaining() < 4 {
             return Err(ProtocolError::BufferUnderflow);
         }
         let category = CreativeItemCategory::from_id(buf.get_i32_le());
         let name = buf.read_string()?;
-        let icon = ItemData::deserialize_v291(buf)?;
+        let icon = ItemData::deserialize_item_instance(buf, version)?;
         Ok(Self {
             category,
             name,
@@ -147,16 +168,22 @@ impl CreativeItemData {
         }
     }
 
-    /// Serialize (v407 format)
-    pub fn serialize_v407(&self, buf: &mut BytesMut) {
+    /// Serialize (v407 format).
+    ///
+    /// The item is written via `writeItemInstance` (see [`ItemData::serialize_item_instance`]),
+    /// NOT `writeItem`/`serialize_v291` - `writeCreativeItem` in CloudburstMC/Protocol calls
+    /// `helper.writeItemInstance(buffer, item.getItem())`.
+    ///
+    /// Ported from: org/cloudburstmc/protocol/bedrock/codec/v407/serializer/CreativeContentSerializer_v407.java#writeCreativeItem
+    pub fn serialize_v407(&self, buf: &mut BytesMut, version: i32) {
         buf.write_unsigned_var_int(self.net_id);
-        self.item.serialize_v291(buf);
+        self.item.serialize_item_instance(buf, version);
     }
 
-    /// Deserialize (v407 format)
-    pub fn deserialize_v407(buf: &mut Bytes) -> Result<Self, ProtocolError> {
+    /// Deserialize (v407 format). See [`Self::serialize_v407`].
+    pub fn deserialize_v407(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         let net_id = buf.read_unsigned_var_int()?;
-        let item = ItemData::deserialize_v291(buf)?;
+        let item = ItemData::deserialize_item_instance(buf, version)?;
         Ok(Self {
             item,
             net_id,
@@ -164,17 +191,18 @@ impl CreativeItemData {
         })
     }
 
-    /// Serialize (v776+ format - includes group_id)
-    pub fn serialize_v776(&self, buf: &mut BytesMut) {
+    /// Serialize (v776+ format - includes group_id). See [`Self::serialize_v407`] for the item
+    /// instance format note.
+    pub fn serialize_v776(&self, buf: &mut BytesMut, version: i32) {
         buf.write_unsigned_var_int(self.net_id);
-        self.item.serialize_v291(buf);
+        self.item.serialize_item_instance(buf, version);
         buf.write_unsigned_var_int(self.group_id);
     }
 
     /// Deserialize (v776+ format - includes group_id)
-    pub fn deserialize_v776(buf: &mut Bytes) -> Result<Self, ProtocolError> {
+    pub fn deserialize_v776(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         let net_id = buf.read_unsigned_var_int()?;
-        let item = ItemData::deserialize_v291(buf)?;
+        let item = ItemData::deserialize_item_instance(buf, version)?;
         let group_id = buf.read_unsigned_var_int()?;
         Ok(Self {
             item,
@@ -270,19 +298,19 @@ impl VersionedPacket for CreativeContentPacket {
             // Write groups array
             buf.write_unsigned_var_int(self.groups.len() as u32);
             for group in &self.groups {
-                group.serialize(buf);
+                group.serialize(buf, version);
             }
 
             // Write contents with group ID
             buf.write_unsigned_var_int(self.contents.len() as u32);
             for item in &self.contents {
-                item.serialize_v776(buf);
+                item.serialize_v776(buf, version);
             }
         } else {
             // v407 format - just contents
             buf.write_unsigned_var_int(self.contents.len() as u32);
             for item in &self.contents {
-                item.serialize_v407(buf);
+                item.serialize_v407(buf, version);
             }
         }
 
@@ -295,14 +323,14 @@ impl VersionedPacket for CreativeContentPacket {
             let groups_count = buf.read_unsigned_var_int()? as usize;
             let mut groups = Vec::with_capacity(groups_count);
             for _ in 0..groups_count {
-                groups.push(CreativeItemGroup::deserialize(buf)?);
+                groups.push(CreativeItemGroup::deserialize(buf, version)?);
             }
 
             // Read contents with group ID
             let contents_count = buf.read_unsigned_var_int()? as usize;
             let mut contents = Vec::with_capacity(contents_count);
             for _ in 0..contents_count {
-                contents.push(CreativeItemData::deserialize_v776(buf)?);
+                contents.push(CreativeItemData::deserialize_v776(buf, version)?);
             }
 
             (groups, contents)
@@ -311,7 +339,7 @@ impl VersionedPacket for CreativeContentPacket {
             let count = buf.read_unsigned_var_int()? as usize;
             let mut contents = Vec::with_capacity(count);
             for _ in 0..count {
-                contents.push(CreativeItemData::deserialize_v407(buf)?);
+                contents.push(CreativeItemData::deserialize_v407(buf, version)?);
             }
 
             (Vec::new(), contents)
@@ -428,6 +456,46 @@ mod tests {
         assert_eq!(decoded.contents[0].group_id, 1);
         assert_eq!(decoded.contents[1].group_id, 2);
         assert_eq!(decoded.contents[2].group_id, 0);
+    }
+
+    #[test]
+    fn test_v776_item_instance_ignores_embedded_item_net_id() {
+        // Regression test for the writeItemInstance bug: real creative item data (see
+        // registry/populator/item.rs in geyserite-core) sets a nonzero `net_id` on the
+        // *embedded* ItemData for every single item (not just on CreativeItemData::net_id).
+        // writeCreativeItem/writeCreativeGroup serialize that embedded item via
+        // writeItemInstance, which has no hasNetId/netId field at all - so this must not
+        // corrupt the wire format regardless of what the embedded item's net_id is set to.
+        let mut icon = ItemData::new(1, 1, 0);
+        icon.net_id = 7;
+        let groups = vec![CreativeItemGroup::new(CreativeItemCategory::Construction, "Blocks", icon)];
+
+        let mut embedded_item = ItemData::new(100, 64, 0);
+        embedded_item.net_id = 55;
+        embedded_item.can_place = vec!["minecraft:stone".to_string()];
+        let contents = vec![CreativeItemData::with_group(embedded_item, 1, 1)];
+
+        let packet = CreativeContentPacket::with_groups(groups, contents);
+
+        // Use a real supported protocol version (this project's SUPPORTED_PROTOCOLS is 662..924)
+        // to exercise the actual dispatch path production traffic takes.
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 924).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = CreativeContentPacket::deserialize(&mut read_buf, 924).unwrap();
+
+        assert_eq!(decoded.groups.len(), 1);
+        assert_eq!(decoded.groups[0].icon.runtime_id, 1);
+        // writeItemInstance never carries a netId - round-tripping must not preserve it.
+        assert_eq!(decoded.groups[0].icon.net_id, 0);
+
+        assert_eq!(decoded.contents.len(), 1);
+        assert_eq!(decoded.contents[0].net_id, 1); // CreativeItemData::net_id IS a VarInt on the wire
+        assert_eq!(decoded.contents[0].item.runtime_id, 100);
+        assert_eq!(decoded.contents[0].item.can_place, vec!["minecraft:stone".to_string()]);
+        assert_eq!(decoded.contents[0].item.net_id, 0); // embedded item's netId is never on the wire
+        assert_eq!(decoded.contents[0].group_id, 1);
     }
 
     #[test]

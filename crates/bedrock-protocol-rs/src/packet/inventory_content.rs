@@ -563,6 +563,283 @@ impl ItemData {
     pub fn deserialize_net_item(buf: &mut Bytes) -> Result<Self, ProtocolError> {
         Self::deserialize_v431(buf)
     }
+
+    /// Write item in "ItemInstance" format (`writeItemInstance`), used for items embedded
+    /// inside other packets (e.g. `CreativeContentPacket`'s groups/contents, crafting recipe
+    /// results). This is a **different wire format from `writeItem`/`writeNetItem`**
+    /// (`serialize_v431` above): same layout, but with the `hasNetId`/`netId` fields removed.
+    ///
+    /// `BedrockCodecHelper#writeItemInstance` is only overridden 3 times across all of
+    /// CloudburstMC/Protocol's version history: v291 (identical to `writeItem` at that version -
+    /// use [`Self::serialize_v291`] directly), v431 (this function - stable through v2167), and
+    /// v2168 (wire format changes again - see [`Self::serialize_item_instance_v2168`]).
+    ///
+    /// Ported from: org/cloudburstmc/protocol/bedrock/codec/v431/BedrockCodecHelper_v431.java#writeItemInstance
+    /// Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/v431/BedrockCodecHelper_v431.java
+    pub fn serialize_item_instance_v431(&self, buf: &mut BytesMut) {
+        if self.is_air() {
+            buf.put_u8(0);
+            return;
+        }
+
+        buf.write_var_int(self.runtime_id);
+
+        // Count as unsigned short LE, damage as unsigned VarInt (same as serialize_v431)
+        buf.put_u16_le(self.count as u16);
+        let damage = if self.damage == -1 { 0 } else { self.damage as u32 };
+        buf.write_unsigned_var_int(damage);
+
+        // No hasNetId/netId fields here - this is the field that's missing from writeItem.
+
+        // Block runtime ID
+        buf.write_var_int(self.block_runtime_id);
+
+        let user_data = Self::write_item_instance_user_data(self.nbt_data.as_slice(), &self.can_place, &self.can_break);
+        buf.write_unsigned_var_int(user_data.len() as u32);
+        buf.extend_from_slice(&user_data);
+
+        // Blocking ticks (shield items only): matches serialize_v431's same intentional gap -
+        // this crate has no shield-item identifier lookup wired to ItemData yet.
+    }
+
+    /// Read item in "ItemInstance" format (`readItemInstance`), the counterpart to
+    /// [`Self::serialize_item_instance_v431`]. Stable for v431..v2167.
+    ///
+    /// Ported from: org/cloudburstmc/protocol/bedrock/codec/v431/BedrockCodecHelper_v431.java#readItemInstance
+    pub fn deserialize_item_instance_v431(buf: &mut Bytes) -> Result<Self, ProtocolError> {
+        let runtime_id = buf.read_var_int()?;
+        if runtime_id == 0 {
+            return Ok(Self::air());
+        }
+
+        if buf.remaining() < 2 {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        let count = buf.get_u16_le() as u8;
+        let damage = buf.read_unsigned_var_int()? as i32;
+
+        // No hasNetId/netId fields here - readItemInstance never reads them.
+
+        let block_runtime_id = buf.read_var_int()?;
+
+        let user_data_len = buf.read_unsigned_var_int()? as usize;
+        if buf.remaining() < user_data_len {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        let mut user_data = buf.split_to(user_data_len);
+        let (nbt_data, can_place, can_break) = Self::read_item_instance_user_data(&mut user_data);
+
+        Ok(Self {
+            runtime_id,
+            damage,
+            count,
+            net_id: 0,
+            nbt_data,
+            can_place,
+            can_break,
+            block_runtime_id,
+            blocking_ticks: 0,
+        })
+    }
+
+    /// Write item in "ItemInstance" format for v2168+ (`NetworkItemInstanceDescriptorData`).
+    /// Wire format changed from [`Self::serialize_item_instance_v431`]: count/damage/
+    /// blockRuntimeId/userDataLen are now written unconditionally, even for air (no more
+    /// "single zero byte" shortcut for air items).
+    ///
+    /// Ported from: org/cloudburstmc/protocol/bedrock/codec/v2168/BedrockCodecHelper_v2168.java#writeItemInstance
+    /// Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/v2168/BedrockCodecHelper_v2168.java
+    pub fn serialize_item_instance_v2168(&self, buf: &mut BytesMut) {
+        let air = self.is_air();
+
+        buf.write_var_int(if air { 0 } else { self.runtime_id });
+        buf.put_u16_le(self.count as u16);
+        let damage = if self.damage == -1 { 0 } else { self.damage as u32 };
+        buf.write_unsigned_var_int(damage);
+        buf.write_var_int(if air { 0 } else { self.block_runtime_id });
+
+        if air {
+            // Java writes an explicit zero-length user data blob for air, rather than
+            // stopping early like v431's writeItemInstance did.
+            buf.write_unsigned_var_int(0);
+            return;
+        }
+
+        let user_data = Self::write_item_instance_user_data(self.nbt_data.as_slice(), &self.can_place, &self.can_break);
+        buf.write_unsigned_var_int(user_data.len() as u32);
+        buf.extend_from_slice(&user_data);
+    }
+
+    /// Read item in "ItemInstance" format for v2168+, the counterpart to
+    /// [`Self::serialize_item_instance_v2168`].
+    ///
+    /// Ported from: org/cloudburstmc/protocol/bedrock/codec/v2168/BedrockCodecHelper_v2168.java#readItemInstance
+    pub fn deserialize_item_instance_v2168(buf: &mut Bytes) -> Result<Self, ProtocolError> {
+        let runtime_id = buf.read_var_int()?;
+
+        if buf.remaining() < 2 {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        let count = buf.get_u16_le() as u8;
+        let damage = buf.read_unsigned_var_int()? as i32;
+        let block_runtime_id = buf.read_var_int()?;
+
+        let user_data_len = buf.read_unsigned_var_int()? as usize;
+        if buf.remaining() < user_data_len {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        let mut user_data = buf.split_to(user_data_len);
+
+        if user_data.is_empty() {
+            // Matches Java's `if (buf.isReadable())` guard - air items (and any item with an
+            // explicitly empty user data blob) skip NBT/canPlace/canBreak/blockingTicks parsing.
+            return Ok(Self {
+                runtime_id,
+                damage,
+                count,
+                block_runtime_id,
+                ..Default::default()
+            });
+        }
+
+        let (nbt_data, can_place, can_break) = Self::read_item_instance_user_data(&mut user_data);
+
+        Ok(Self {
+            runtime_id,
+            damage,
+            count,
+            net_id: 0,
+            nbt_data,
+            can_place,
+            can_break,
+            block_runtime_id,
+            blocking_ticks: 0,
+        })
+    }
+
+    /// Shared user-data blob writer for the `writeItemInstance` family (v431 and v2168 both use
+    /// this exact NBT/canPlace/canBreak encoding - only the surrounding fields differ).
+    fn write_item_instance_user_data(nbt_data: &[u8], can_place: &[String], can_break: &[String]) -> BytesMut {
+        let mut user_data = BytesMut::new();
+
+        if !nbt_data.is_empty() {
+            user_data.put_i16_le(-1);
+            user_data.put_u8(1); // NBT version byte, hardcoded in the current Bedrock protocol
+            user_data.extend_from_slice(nbt_data);
+        } else {
+            user_data.put_i16_le(0);
+        }
+
+        user_data.put_i32_le(can_place.len() as i32);
+        for s in can_place {
+            let bytes = s.as_bytes();
+            user_data.put_u16_le(bytes.len() as u16);
+            user_data.extend_from_slice(bytes);
+        }
+
+        user_data.put_i32_le(can_break.len() as i32);
+        for s in can_break {
+            let bytes = s.as_bytes();
+            user_data.put_u16_le(bytes.len() as u16);
+            user_data.extend_from_slice(bytes);
+        }
+
+        user_data
+    }
+
+    /// Shared user-data blob reader for the `readItemInstance` family. Mirrors
+    /// [`Self::write_item_instance_user_data`].
+    fn read_item_instance_user_data(user_data: &mut Bytes) -> (Vec<u8>, Vec<String>, Vec<String>) {
+        let nbt_data = if user_data.remaining() >= 2 {
+            let nbt_marker = user_data.get_i16_le();
+            if nbt_marker == -1 {
+                if user_data.remaining() > 0 {
+                    let _version = user_data.get_u8();
+                }
+                let data = user_data.to_vec();
+                user_data.advance(user_data.remaining());
+                data
+            } else if nbt_marker > 0 {
+                let size = nbt_marker as usize;
+                if user_data.remaining() >= size {
+                    let mut data = vec![0u8; size];
+                    user_data.copy_to_slice(&mut data);
+                    data
+                } else {
+                    Vec::new()
+                }
+            } else {
+                Vec::new()
+            }
+        } else {
+            Vec::new()
+        };
+
+        let can_place = if user_data.remaining() >= 4 {
+            let len = user_data.get_i32_le() as usize;
+            let mut items = Vec::with_capacity(len.min(64));
+            for _ in 0..len {
+                if user_data.remaining() < 2 { break; }
+                let str_len = user_data.get_u16_le() as usize;
+                if user_data.remaining() < str_len { break; }
+                let mut str_bytes = vec![0u8; str_len];
+                user_data.copy_to_slice(&mut str_bytes);
+                items.push(String::from_utf8_lossy(&str_bytes).into_owned());
+            }
+            items
+        } else {
+            Vec::new()
+        };
+
+        let can_break = if user_data.remaining() >= 4 {
+            let len = user_data.get_i32_le() as usize;
+            let mut items = Vec::with_capacity(len.min(64));
+            for _ in 0..len {
+                if user_data.remaining() < 2 { break; }
+                let str_len = user_data.get_u16_le() as usize;
+                if user_data.remaining() < str_len { break; }
+                let mut str_bytes = vec![0u8; str_len];
+                user_data.copy_to_slice(&mut str_bytes);
+                items.push(String::from_utf8_lossy(&str_bytes).into_owned());
+            }
+            items
+        } else {
+            Vec::new()
+        };
+
+        (nbt_data, can_place, can_break)
+    }
+
+    /// Write an item in the `writeItemInstance` wire format for the given protocol version,
+    /// dispatching to the correct version tier. Use this (not `serialize_v291`/`serialize_v431`)
+    /// for any field that Java serializes via `BedrockCodecHelper#writeItemInstance` (creative
+    /// content items/group icons, crafting recipe results, etc) - `writeItemInstance` is a
+    /// different method from `writeItem`/`writeNetItem` and has its own version boundaries.
+    ///
+    /// Boundaries (matching `writeItemInstance`'s actual override points in
+    /// CloudburstMC/Protocol): v291 == writeItem at that version, v431 introduces the split from
+    /// writeItem (drops hasNetId/netId), v2168 restructures the format again.
+    pub fn serialize_item_instance(&self, buf: &mut BytesMut, version: i32) {
+        if version >= 2168 {
+            self.serialize_item_instance_v2168(buf);
+        } else if version >= 431 {
+            self.serialize_item_instance_v431(buf);
+        } else {
+            self.serialize_v291(buf);
+        }
+    }
+
+    /// Read an item in the `readItemInstance` wire format for the given protocol version. See
+    /// [`Self::serialize_item_instance`].
+    pub fn deserialize_item_instance(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
+        if version >= 2168 {
+            Self::deserialize_item_instance_v2168(buf)
+        } else if version >= 431 {
+            Self::deserialize_item_instance_v431(buf)
+        } else {
+            Self::deserialize_v291(buf)
+        }
+    }
 }
 
 /// Packet ID: 49
@@ -790,6 +1067,131 @@ mod tests {
         assert_eq!(decoded.count, 32);
         assert_eq!(decoded.damage, 5);
         assert_eq!(decoded.net_id, 12345);
+    }
+
+    #[test]
+    fn test_item_instance_v431_roundtrip() {
+        let mut original = ItemData::new(100, 64, 5);
+        original.can_place = vec!["minecraft:stone".to_string()];
+        original.can_break = vec!["minecraft:dirt".to_string(), "minecraft:grass".to_string()];
+        original.block_runtime_id = 7;
+
+        let mut buf = BytesMut::new();
+        original.serialize_item_instance_v431(&mut buf);
+
+        let mut read_buf = buf.freeze();
+        let decoded = ItemData::deserialize_item_instance_v431(&mut read_buf).unwrap();
+
+        assert_eq!(decoded.runtime_id, 100);
+        assert_eq!(decoded.count, 64);
+        assert_eq!(decoded.damage, 5);
+        assert_eq!(decoded.block_runtime_id, 7);
+        assert_eq!(decoded.can_place, vec!["minecraft:stone".to_string()]);
+        assert_eq!(
+            decoded.can_break,
+            vec!["minecraft:dirt".to_string(), "minecraft:grass".to_string()]
+        );
+        // writeItemInstance never has a netId field - decoded should always be 0 regardless of
+        // what was set on the source item.
+        assert_eq!(decoded.net_id, 0);
+    }
+
+    #[test]
+    fn test_item_instance_v431_omits_net_id_on_wire() {
+        // This is the actual regression this format split fixes: serialize_v431 (writeItem)
+        // writes a hasNetId byte + optional netId varint that writeItemInstance never writes.
+        // Prove the two wire outputs diverge exactly there when net_id is set.
+        let mut item = ItemData::new(100, 64, 0);
+        item.net_id = 42;
+
+        let mut instance_buf = BytesMut::new();
+        item.serialize_item_instance_v431(&mut instance_buf);
+
+        let mut net_item_buf = BytesMut::new();
+        item.serialize_v431(&mut net_item_buf);
+
+        assert_ne!(
+            instance_buf.len(),
+            net_item_buf.len(),
+            "writeItemInstance and writeItem must diverge once a netId is present"
+        );
+        // writeItem's extra bytes vs writeItemInstance are exactly: 1 byte hasNetId=true + the
+        // netId VarInt (1 byte for 42).
+        assert_eq!(net_item_buf.len(), instance_buf.len() + 2);
+    }
+
+    #[test]
+    fn test_item_instance_v431_air() {
+        let air = ItemData::air();
+
+        let mut buf = BytesMut::new();
+        air.serialize_item_instance_v431(&mut buf);
+
+        // v431's writeItemInstance writes a single zero byte for air and nothing else.
+        assert_eq!(&buf[..], &[0u8]);
+
+        let mut read_buf = buf.freeze();
+        let decoded = ItemData::deserialize_item_instance_v431(&mut read_buf).unwrap();
+        assert!(decoded.is_air());
+    }
+
+    #[test]
+    fn test_item_instance_v2168_roundtrip() {
+        let mut original = ItemData::new(300, 16, 2);
+        original.can_place = vec!["minecraft:sand".to_string()];
+        original.block_runtime_id = 9;
+
+        let mut buf = BytesMut::new();
+        original.serialize_item_instance_v2168(&mut buf);
+
+        let mut read_buf = buf.freeze();
+        let decoded = ItemData::deserialize_item_instance_v2168(&mut read_buf).unwrap();
+
+        assert_eq!(decoded.runtime_id, 300);
+        assert_eq!(decoded.count, 16);
+        assert_eq!(decoded.damage, 2);
+        assert_eq!(decoded.block_runtime_id, 9);
+        assert_eq!(decoded.can_place, vec!["minecraft:sand".to_string()]);
+        assert_eq!(decoded.net_id, 0);
+    }
+
+    #[test]
+    fn test_item_instance_v2168_air_writes_full_fields() {
+        // Unlike v431, v2168's writeItemInstance always writes count/damage/blockRuntimeId/
+        // userDataLen even for air - no more "single zero byte" shortcut.
+        let air = ItemData::air();
+
+        let mut buf = BytesMut::new();
+        air.serialize_item_instance_v2168(&mut buf);
+
+        assert!(
+            buf.len() > 1,
+            "v2168 writeItemInstance must write more than a single byte for air, got {} bytes",
+            buf.len()
+        );
+
+        let mut read_buf = buf.freeze();
+        let decoded = ItemData::deserialize_item_instance_v2168(&mut read_buf).unwrap();
+        assert!(decoded.is_air());
+        assert_eq!(decoded.block_runtime_id, 0);
+    }
+
+    #[test]
+    fn test_item_instance_dispatch_by_version() {
+        let mut item = ItemData::new(100, 1, 0);
+        item.net_id = 99; // must never appear on the wire for any of these tiers
+
+        for version in [291, 407, 430, 431, 776, 924, 2167, 2168, 3000] {
+            let mut buf = BytesMut::new();
+            item.serialize_item_instance(&mut buf, version);
+
+            let mut read_buf = buf.freeze();
+            let decoded = ItemData::deserialize_item_instance(&mut read_buf, version)
+                .unwrap_or_else(|e| panic!("round-trip failed at version {version}: {e:?}"));
+
+            assert_eq!(decoded.runtime_id, 100, "version {version}");
+            assert_eq!(decoded.net_id, 0, "version {version} leaked a netId");
+        }
     }
 
     #[test]
