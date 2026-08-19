@@ -1435,6 +1435,20 @@ pub trait Entity: Send + Sync {
         false
     }
 
+    /// Set whether an arrow/trident projectile has come to rest in a block. While
+    /// true, the projectile's client-side physics simulation (see `tick()`) is
+    /// paused so it doesn't visually drift out of the block it struck.
+    ///
+    /// Default is a no-op - only arrow/trident-like entities track this state.
+    /// The in_ground parameter is intentionally unused in this default
+    /// implementation.
+    ///
+    /// Ported from: `AbstractArrowEntity.setInGround(BooleanEntityMetadata)`
+    /// (upstream commit 184fd1931, "Simulate arrow / trident entity movement (#6249)").
+    fn set_projectile_in_ground(&self, _in_ground: bool) {
+        // Default: no-op for non-projectile entities
+    }
+
     // ==================== Tickable Entity Support ====================
 
     /// Whether this entity requires per-tick updates
