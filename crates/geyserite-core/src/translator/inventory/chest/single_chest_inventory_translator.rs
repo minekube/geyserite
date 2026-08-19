@@ -68,6 +68,18 @@ impl SingleChestInventoryTranslator {
     /// 6. Sends BlockEntityDataPacket with custom name
     ///
     /// Returns true if preparation was successful.
+    ///
+    /// TODO: steps 1-3 (real-block reuse, double-chest check, adjacent-chest
+    /// merge-avoidance) are NOT implemented below - this always creates a fake
+    /// block at an available world position, matching Java's fallback path only.
+    /// Java's real logic lives in `SingleChestInventoryTranslator#prepareInventory`
+    /// (`isValidBlock`/adjacency check against `Properties.CHEST_TYPE` and
+    /// `Properties.HORIZONTAL_FACING`). As of Geyser commit `b4e95b921`
+    /// ("Support: Bedrock version 26.0"), the merge-avoidance check (step 3) is
+    /// unconditional for all currently-supported versions (previously gated
+    /// behind `GameProtocol.is1_21_110orHigher`, which was removed as dead code
+    /// once 1.21.110 became the effective floor) - so when this gets implemented,
+    /// no version gate is needed, just the always-on check.
     pub fn prepare_inventory(&self, session: &GeyserSession, inventory: &mut Inventory) -> bool {
         use bedrock_protocol_rs::packet::{BlockEntityDataPacket, BlockPosition, UpdateBlockPacket};
         use std::collections::HashMap;

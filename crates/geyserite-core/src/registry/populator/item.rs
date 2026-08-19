@@ -480,6 +480,20 @@ pub fn get_bedrock_item_definitions() -> &'static [BedrockItemState] {
 }
 
 /// Populate item mappings from resources
+///
+/// Architectural note: Java's `ItemRegistryPopulator` maintains a `PaletteVersion`
+/// fallback chain (one item-state table per supported Bedrock protocol range, e.g.
+/// 1_21_120/v859, 1_21_130/v898, 1_26_0/v924) so older clients still connecting on
+/// a lower protocol version get item runtime IDs matching what they actually
+/// negotiated. This port simplifies that to a single unified table
+/// (`resources/mappings/runtime_item_states.json`, currently the 1_26_0/v924
+/// content) used for every session regardless of negotiated Bedrock protocol
+/// version. This correctly covers clients on the latest version (matches Java's
+/// `PaletteVersion("1_26_0", Bedrock_v924...)` entry, which itself just reuses the
+/// 1.21.130 table unchanged), but is a pre-existing gap for older-protocol clients
+/// falling back through `SUPPORTED_PROTOCOLS` in `network/protocol.rs` - not
+/// introduced by any specific commit, worth a wider look if that fallback path is
+/// ever exercised in practice.
 pub fn populate_item_mappings() -> Result<ItemMappings, String> {
     let mut builder = ItemMappingsBuilder::new();
 
