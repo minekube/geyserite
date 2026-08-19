@@ -8,9 +8,6 @@
 
 use std::collections::HashMap;
 
-use uuid::Uuid;
-
-use crate::inventory::{GeyserStonecutterData, ItemStackData};
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -82,46 +79,19 @@ pub struct ClientboundUpdateRecipesPacket {
     pub stonecutter_recipes: Vec<SelectableRecipe>,
 }
 
-/// Netherite upgrade items mapping (diamond -> netherite)
-const NETHERITE_UPGRADES: &[(&str, &str)] = &[
-    ("minecraft:diamond_sword", "minecraft:netherite_sword"),
-    ("minecraft:diamond_shovel", "minecraft:netherite_shovel"),
-    ("minecraft:diamond_pickaxe", "minecraft:netherite_pickaxe"),
-    ("minecraft:diamond_axe", "minecraft:netherite_axe"),
-    ("minecraft:diamond_hoe", "minecraft:netherite_hoe"),
-    ("minecraft:diamond_helmet", "minecraft:netherite_helmet"),
-    (
-        "minecraft:diamond_chestplate",
-        "minecraft:netherite_chestplate",
-    ),
-    ("minecraft:diamond_leggings", "minecraft:netherite_leggings"),
-    ("minecraft:diamond_boots", "minecraft:netherite_boots"),
-];
-
 /// Translator for Java update recipes packets
 pub struct JavaUpdateRecipesTranslator;
 
 impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundUpdateRecipesPacket) {
-        use bedrock_protocol_rs::packet::{
-            CraftingDataPacket, CraftingDataType, ItemData, RecipeData,
-        };
-
         tracing::debug!(
             "Received {} stonecutter recipes, {} item sets",
             packet.stonecutter_recipes.len(),
             packet.item_sets.len()
         );
 
-        // TODO: CraftingData uses v291 item format but v685+ clients expect ItemDescriptorWithCount.
-        // Temporarily skip sending recipes to avoid crashing the client.
-        tracing::warn!("Skipping CraftingData (update_recipes) - item descriptor format not yet ported for v685+");
-        return;
-
-        let mut net_id = session.last_recipe_net_id() as u32;
-        let mut crafting_packet = CraftingDataPacket::new();
-
-        // Check if using old smithing table (pre-1.20 style)
+        // Check if using old smithing table (pre-1.20 style) - this and the trim data below
+        // are independent of CraftingDataPacket, so they aren't affected by the blocker below.
         let smithing_base = packet.item_sets.get("minecraft:smithing_base");
         let smithing_template = packet.item_sets.get("minecraft:smithing_template");
         let smithing_addition = packet.item_sets.get("minecraft:smithing_addition");
@@ -129,142 +99,25 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
         let old_smithing_table =
             smithing_base.is_none() || smithing_template.is_none() || smithing_addition.is_none();
 
-        if old_smithing_table {
-            tracing::debug!("Using old smithing table workaround");
-            // Add smithing transform recipes for diamond -> netherite upgrades
-            add_smithing_transform_recipes(
-                session,
-                &mut crafting_packet.crafting_data,
-                &mut net_id,
-            );
-        } else {
+        if !old_smithing_table {
             // Send TrimDataPacket with trim patterns and materials
             send_trim_data_packet(session);
-
-            // Add smithing trim recipe
-            let mut trim_recipe = RecipeData::default();
-            trim_recipe.recipe_type = CraftingDataType::SmithingTrim;
-            trim_recipe.recipe_id = "minecraft:smithing_trim".to_string();
-            trim_recipe.tag = "smithing_table".to_string();
-            trim_recipe.net_id = net_id;
-            net_id += 1;
-            crafting_packet.crafting_data.push(trim_recipe);
         }
 
         session.set_old_smithing_table(old_smithing_table);
 
-        // Process stonecutter recipes
-        // Group by input item to create button mappings
-        let mut stonecutter_by_input: HashMap<i32, Vec<&SelectableRecipe>> = HashMap::new();
-        for recipe in &packet.stonecutter_recipes {
-            match &recipe.input {
-                RecipeInput::HolderSet { values } => {
-                    for &item_id in values {
-                        stonecutter_by_input
-                            .entry(item_id)
-                            .or_default()
-                            .push(recipe);
-                    }
-                }
-                RecipeInput::Tag { .. } => {
-                    // Tag-based recipes would need tag resolution
-                    // For now, skip these
-                }
-            }
-        }
-
-        // Create stonecutter recipes
-        let mut stonecutter_count = 0;
-        for (input_id, recipes) in &stonecutter_by_input {
-            for (button_id, recipe) in recipes.iter().enumerate() {
-                let (output_item, output_data) = match &recipe.recipe {
-                    RecipeSlotDisplay::Item { item_id } => (
-                        ItemData::new(*item_id, 1, 0),
-                        Some(ItemStackData::new(*item_id, 1)),
-                    ),
-                    RecipeSlotDisplay::ItemStack { item_id, count, .. } => (
-                        ItemData::new(*item_id, (*count).min(255) as u8, 0),
-                        Some(ItemStackData::new(*item_id, *count)),
-                    ),
-                    _ => continue,
-                };
-
-                let recipe_net_id = net_id;
-
-                // Create shapeless recipe for stonecutter
-                let mut stonecutter_recipe = RecipeData::default();
-                stonecutter_recipe.recipe_type = CraftingDataType::Shapeless;
-                stonecutter_recipe.recipe_id = format!("stonecutter_{}_{}", input_id, button_id);
-                stonecutter_recipe.tag = "stonecutter".to_string();
-                stonecutter_recipe.uuid = Uuid::new_v4();
-                stonecutter_recipe.net_id = recipe_net_id;
-                stonecutter_recipe.inputs = vec![ItemData::new(*input_id, 1, 0)];
-                stonecutter_recipe.outputs = vec![output_item];
-                net_id += 1;
-                stonecutter_count += 1;
-
-                crafting_packet.crafting_data.push(stonecutter_recipe);
-
-                // Store stonecutter recipe in cache for later lookup when crafting
-                // The button_id is the button index in the stonecutter UI
-                session.recipe_cache().add_stonecutter_recipe(
-                    recipe_net_id as i32,
-                    GeyserStonecutterData::new(button_id as i32, output_data),
-                );
-            }
-        }
-
-        // Update session's recipe net ID
-        session.set_last_recipe_net_id(net_id as i32);
-
-        // Send the crafting data packet
-        let recipe_count = crafting_packet.crafting_data.len();
-        session.send_packet(&crafting_packet);
-
-        tracing::debug!(
-            "Sent CraftingDataPacket with {} recipes ({} stonecutter)",
-            recipe_count,
-            stonecutter_count
-        );
-    }
-}
-
-/// Add smithing transform recipes for old smithing tables (diamond -> netherite)
-fn add_smithing_transform_recipes(
-    _session: &GeyserSession,
-    recipes: &mut Vec<bedrock_protocol_rs::packet::RecipeData>,
-    net_id: &mut u32,
-) {
-    use bedrock_protocol_rs::packet::{CraftingDataType, ItemData, RecipeData};
-
-    // Add netherite upgrade recipes
-    for (diamond, netherite) in NETHERITE_UPGRADES {
-        // Create smithing transform recipe
-        let mut recipe = RecipeData::default();
-        recipe.recipe_type = CraftingDataType::SmithingTransform;
-        recipe.recipe_id = format!("{}_smithing", netherite);
-        recipe.tag = "smithing_table".to_string();
-        recipe.net_id = *net_id;
-
-        // Inputs: [template, base (diamond), addition (netherite ingot)]
-        // For simplified implementation, we don't set item descriptors
-        // A full implementation would use proper item mappings
-        recipe.inputs = vec![
-            ItemData::air(), // Template (upgrade template)
-            ItemData::air(), // Base (diamond item)
-            ItemData::air(), // Addition (netherite ingot)
-        ];
-
-        // Output: netherite item
-        recipe.outputs = vec![ItemData::air()];
-
-        *net_id += 1;
-        recipes.push(recipe);
-
-        tracing::trace!(
-            "Added smithing transform recipe: {} -> {}",
-            diamond,
-            netherite
+        // TODO: Blocked on the same missing bedrock-protocol-rs infrastructure as
+        // JavaRecipeBookAddTranslator (see recipe_book_add.rs): `ItemDescriptorWithCount`/
+        // `ItemDescriptor` for v685+ ingredients, plus `RecipeUnlockingRequirement`. Both the
+        // smithing-transform recipes (old smithing table workaround) and the stonecutter
+        // recipes here are CraftingDataType::Shapeless/SmithingTransform under the hood, which
+        // go through that same broken ingredient path in bedrock-protocol-rs's
+        // CraftingDataPacket - a prior attempt at the smithing-transform recipes also only ever
+        // sent ItemData::air() placeholders (no real item mapping), so there's nothing working
+        // to preserve here either. Skip sending crafting data until this is ported; stonecutter
+        // recipes just won't appear in the UI in the meantime.
+        tracing::warn!(
+            "Skipping CraftingData (update_recipes) - ItemDescriptorWithCount/RecipeUnlockingRequirement not yet ported"
         );
     }
 }
