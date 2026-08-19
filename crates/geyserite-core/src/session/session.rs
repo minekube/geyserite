@@ -4889,15 +4889,6 @@ impl GeyserSession {
         }
     }
 
-    /// Refresh the player's available emotes
-    ///
-    /// Based on Java's GeyserSession.refreshEmotes() method.
-    /// Emotes are stored locally and don't need to be sent to Java server.
-    pub fn refresh_emotes(&self, emote_ids: Vec<uuid::Uuid>) {
-        // Emotes are stored locally - no need to send to Java server
-        tracing::debug!("Refreshing emotes with {} IDs", emote_ids.len());
-    }
-
     /// Send an arm swing animation to the Java server
     ///
     /// Based on Java's ServerboundSwingPacket with Hand.MAIN_HAND.

@@ -7,7 +7,9 @@
 //! This includes Floodgate forms, transfers, and custom packets.
 
 use bedrock_protocol_rs::packet::{ModalFormRequestPacket, UnknownPacket};
+use geyserite_api::AuthType;
 
+use crate::geyser::Geyser;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -26,6 +28,16 @@ pub mod channels {
     pub const BRAND: &str = "minecraft:brand";
 }
 
+/// Whether this proxy instance is configured for Floodgate authentication.
+///
+/// Ported from the `session.getGeyser().config().java().authType() != AuthType.FLOODGATE`
+/// guard added at the top of `JavaCustomPayloadTranslator.translate()` in Geyser@864c62cdd -
+/// the Floodgate-specific plugin-message channels (form/transfer/packet) should never be
+/// processed outside Floodgate auth mode.
+fn is_floodgate_auth() -> bool {
+    Geyser::instance().config().remote.auth_type == AuthType::Floodgate
+}
+
 /// Translator for Java custom payload packets
 pub struct JavaCustomPayloadTranslator;
 
@@ -41,15 +53,23 @@ impl PacketTranslator<ClientboundCustomPayloadPacket> for JavaCustomPayloadTrans
                 }
             }
             channels::FORM => {
-                // Floodgate form handling
+                // Geyser@864c62cdd: Floodgate plugin-message channels only make sense
+                // when actually running in Floodgate auth mode.
+                if !is_floodgate_auth() {
+                    return;
+                }
                 self.handle_form(session, &packet.data);
             }
             channels::TRANSFER => {
-                // Floodgate transfer handling
+                if !is_floodgate_auth() {
+                    return;
+                }
                 self.handle_transfer(session, &packet.data);
             }
             channels::PACKET => {
-                // Floodgate custom packet handling
+                if !is_floodgate_auth() {
+                    return;
+                }
                 self.handle_custom_packet(session, &packet.data);
             }
             _ => {
