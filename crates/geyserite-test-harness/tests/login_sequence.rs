@@ -21,7 +21,7 @@ fn golden_file_path(name: &str) -> PathBuf {
 #[tokio::test]
 async fn test_login_sequence_has_required_packets() {
     let path = golden_file_path("login_sequence.jsonl");
-    let capture = Capture::load(&path)
+    let capture = Capture::load_cached(&path)
         .await
         .expect("Failed to load golden file");
 
@@ -48,7 +48,7 @@ async fn test_login_sequence_has_required_packets() {
 #[tokio::test]
 async fn test_first_packet_is_request_network_settings() {
     let path = golden_file_path("login_sequence.jsonl");
-    let capture = Capture::load(&path)
+    let capture = Capture::load_cached(&path)
         .await
         .expect("Failed to load golden file");
 
@@ -69,7 +69,7 @@ async fn test_first_packet_is_request_network_settings() {
 #[tokio::test]
 async fn test_second_client_packet_is_login() {
     let path = golden_file_path("login_sequence.jsonl");
-    let capture = Capture::load(&path)
+    let capture = Capture::load_cached(&path)
         .await
         .expect("Failed to load golden file");
 
@@ -90,7 +90,7 @@ async fn test_second_client_packet_is_login() {
 #[tokio::test]
 async fn test_play_status_after_login() {
     let path = golden_file_path("login_sequence.jsonl");
-    let capture = Capture::load(&path)
+    let capture = Capture::load_cached(&path)
         .await
         .expect("Failed to load golden file");
 
@@ -111,7 +111,7 @@ async fn test_play_status_after_login() {
 #[tokio::test]
 async fn test_resource_pack_flow_completes() {
     let path = golden_file_path("login_sequence.jsonl");
-    let capture = Capture::load(&path)
+    let capture = Capture::load_cached(&path)
         .await
         .expect("Failed to load golden file");
 
@@ -129,7 +129,7 @@ async fn test_resource_pack_flow_completes() {
 #[tokio::test]
 async fn test_login_sequence_packet_counts() {
     let path = golden_file_path("login_sequence.jsonl");
-    let capture = Capture::load(&path)
+    let capture = Capture::load_cached(&path)
         .await
         .expect("Failed to load golden file");
 
@@ -151,7 +151,7 @@ async fn test_login_sequence_packet_counts() {
 #[tokio::test]
 async fn test_self_comparison_matches() {
     let path = golden_file_path("login_sequence.jsonl");
-    let capture = Capture::load(&path)
+    let capture = Capture::load_cached(&path)
         .await
         .expect("Failed to load golden file");
 
@@ -191,7 +191,7 @@ fn test_compare_different_lengths() {
 #[tokio::test]
 async fn test_start_game_present() {
     let path = golden_file_path("login_sequence.jsonl");
-    let capture = Capture::load(&path)
+    let capture = Capture::load_cached(&path)
         .await
         .expect("Failed to load golden file");
 

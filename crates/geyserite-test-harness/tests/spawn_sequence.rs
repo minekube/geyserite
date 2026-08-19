@@ -24,7 +24,7 @@ fn golden_file_path(name: &str) -> PathBuf {
 #[tokio::test]
 async fn test_spawn_sequence_has_critical_packets() {
     let path = golden_file_path("login_sequence.jsonl");
-    let capture = Capture::load(&path)
+    let capture = Capture::load_cached(&path)
         .await
         .expect("Failed to load golden file");
 
@@ -54,7 +54,7 @@ async fn test_spawn_sequence_has_critical_packets() {
 #[tokio::test]
 async fn test_check_spawn_sequence_on_golden() {
     let path = golden_file_path("login_sequence.jsonl");
-    let capture = Capture::load(&path)
+    let capture = Capture::load_cached(&path)
         .await
         .expect("Failed to load golden file");
 
@@ -77,7 +77,7 @@ async fn test_check_spawn_sequence_on_golden() {
 #[tokio::test]
 async fn test_start_game_before_chunks() {
     let path = golden_file_path("login_sequence.jsonl");
-    let capture = Capture::load(&path)
+    let capture = Capture::load_cached(&path)
         .await
         .expect("Failed to load golden file");
 
@@ -96,7 +96,7 @@ async fn test_start_game_before_chunks() {
 #[tokio::test]
 async fn test_biome_definition_list_present() {
     let path = golden_file_path("login_sequence.jsonl");
-    let capture = Capture::load(&path)
+    let capture = Capture::load_cached(&path)
         .await
         .expect("Failed to load golden file");
 
@@ -110,7 +110,7 @@ async fn test_biome_definition_list_present() {
 #[tokio::test]
 async fn test_multiple_play_status_packets() {
     let path = golden_file_path("login_sequence.jsonl");
-    let capture = Capture::load(&path)
+    let capture = Capture::load_cached(&path)
         .await
         .expect("Failed to load golden file");
 
@@ -130,7 +130,7 @@ async fn test_multiple_play_status_packets() {
 #[tokio::test]
 async fn test_start_game_has_data() {
     let path = golden_file_path("login_sequence.jsonl");
-    let capture = Capture::load(&path)
+    let capture = Capture::load_cached(&path)
         .await
         .expect("Failed to load golden file");
 
@@ -150,7 +150,7 @@ async fn test_start_game_has_data() {
 #[tokio::test]
 async fn test_spawn_packet_ordering() {
     let path = golden_file_path("login_sequence.jsonl");
-    let capture = Capture::load(&path)
+    let capture = Capture::load_cached(&path)
         .await
         .expect("Failed to load golden file");
 
@@ -236,7 +236,7 @@ fn test_spawn_success_detection() {
 #[tokio::test]
 async fn test_chunk_packets_sent() {
     let path = golden_file_path("login_sequence.jsonl");
-    let capture = Capture::load(&path)
+    let capture = Capture::load_cached(&path)
         .await
         .expect("Failed to load golden file");
 
@@ -262,7 +262,7 @@ async fn test_chunk_packets_sent() {
 #[tokio::test]
 async fn test_creative_content_present() {
     let path = golden_file_path("login_sequence.jsonl");
-    let capture = Capture::load(&path)
+    let capture = Capture::load_cached(&path)
         .await
         .expect("Failed to load golden file");
 
@@ -281,7 +281,7 @@ async fn test_creative_content_present() {
 #[tokio::test]
 async fn test_camera_presets_present() {
     let path = golden_file_path("login_sequence.jsonl");
-    let capture = Capture::load(&path)
+    let capture = Capture::load_cached(&path)
         .await
         .expect("Failed to load golden file");
 

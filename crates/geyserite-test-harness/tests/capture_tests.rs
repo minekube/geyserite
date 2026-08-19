@@ -13,7 +13,7 @@ fn golden_file_path(name: &str) -> PathBuf {
 #[tokio::test]
 async fn test_load_capture_from_file() {
     let path = golden_file_path("login_sequence.jsonl");
-    let capture = Capture::load(&path).await.expect("Failed to load capture");
+    let capture = Capture::load_cached(&path).await.expect("Failed to load capture");
 
     assert!(!capture.is_empty(), "Capture should not be empty");
     assert!(capture.len() >= 10, "Capture should have at least 10 packets");
@@ -22,7 +22,7 @@ async fn test_load_capture_from_file() {
 #[tokio::test]
 async fn test_filter_by_direction() {
     let path = golden_file_path("login_sequence.jsonl");
-    let capture = Capture::load(&path).await.expect("Failed to load capture");
+    let capture = Capture::load_cached(&path).await.expect("Failed to load capture");
 
     let client_packets = capture.client_to_proxy();
     let server_packets = capture.proxy_to_client();
@@ -43,7 +43,7 @@ async fn test_filter_by_direction() {
 #[tokio::test]
 async fn test_filter_by_protocol() {
     let path = golden_file_path("login_sequence.jsonl");
-    let capture = Capture::load(&path).await.expect("Failed to load capture");
+    let capture = Capture::load_cached(&path).await.expect("Failed to load capture");
 
     let bedrock_packets = capture.bedrock_entries();
     let java_packets = capture.java_entries();
@@ -65,7 +65,7 @@ async fn test_filter_by_protocol() {
 #[tokio::test]
 async fn test_packet_counts() {
     let path = golden_file_path("login_sequence.jsonl");
-    let capture = Capture::load(&path).await.expect("Failed to load capture");
+    let capture = Capture::load_cached(&path).await.expect("Failed to load capture");
 
     let counts = capture.packet_counts();
 
@@ -79,7 +79,7 @@ async fn test_packet_counts() {
 #[tokio::test]
 async fn test_find_packet() {
     let path = golden_file_path("login_sequence.jsonl");
-    let capture = Capture::load(&path).await.expect("Failed to load capture");
+    let capture = Capture::load_cached(&path).await.expect("Failed to load capture");
 
     // Look for RequestNetworkSettings - always first packet
     let rns = capture.find_packet("RequestNetworkSettings");
@@ -96,7 +96,7 @@ async fn test_find_packet() {
 #[tokio::test]
 async fn test_contains_packet() {
     let path = golden_file_path("login_sequence.jsonl");
-    let capture = Capture::load(&path).await.expect("Failed to load capture");
+    let capture = Capture::load_cached(&path).await.expect("Failed to load capture");
 
     assert!(
         capture.contains_packet("RequestNetworkSettings"),
@@ -112,7 +112,7 @@ async fn test_contains_packet() {
 #[tokio::test]
 async fn test_unique_packet_names() {
     let path = golden_file_path("login_sequence.jsonl");
-    let capture = Capture::load(&path).await.expect("Failed to load capture");
+    let capture = Capture::load_cached(&path).await.expect("Failed to load capture");
 
     let names = capture.unique_packet_names();
 
@@ -126,7 +126,7 @@ async fn test_unique_packet_names() {
 #[tokio::test]
 async fn test_has_raw_bytes() {
     let path = golden_file_path("login_sequence.jsonl");
-    let capture = Capture::load(&path).await.expect("Failed to load capture");
+    let capture = Capture::load_cached(&path).await.expect("Failed to load capture");
 
     // Our capture should have raw bytes
     assert!(capture.has_raw_bytes(), "Capture should have raw bytes");

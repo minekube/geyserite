@@ -6,10 +6,13 @@ use crate::error::{HarnessError, HarnessResult};
 use flate2::read::GzDecoder;
 use geyserite_debug::{Direction, Protocol};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader as StdBufReader};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock, Mutex};
 use tokio::fs::File;
 use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::sync::OnceCell;
 
 /// A single entry in a packet capture
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -65,14 +68,17 @@ impl CaptureEntry {
         // First choice: framed_base64 (complete wire format)
         if let Some(ref b64) = self.framed_base64 {
             if !b64.is_empty() {
-                return base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64).ok();
+                return base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64)
+                    .ok();
             }
         }
 
         // Second choice: payload_base64 (needs framing for Java)
         if let Some(ref b64) = self.payload_base64 {
             if !b64.is_empty() {
-                if let Ok(payload) = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64) {
+                if let Ok(payload) =
+                    base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64)
+                {
                     // For Java protocol, add framing
                     if self.protocol == Protocol::Java {
                         return Some(frame_java_packet(self.packet_id, &payload));
@@ -91,7 +97,8 @@ impl CaptureEntry {
         // First choice: payload_base64
         if let Some(ref b64) = self.payload_base64 {
             if !b64.is_empty() {
-                return base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64).ok();
+                return base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64)
+                    .ok();
             }
         }
 
@@ -221,6 +228,33 @@ impl Capture {
         }
     }
 
+    /// Load a capture, reusing a previously-parsed copy for the same path within
+    /// this process instead of re-reading and re-parsing the file from disk.
+    ///
+    /// The golden files backing our test suite are tens of megabytes (a single
+    /// `load()` of the main golden file takes ~6.8s) and get loaded from dozens of
+    /// test functions in a single test binary, which by default run concurrently.
+    /// A plain check-then-insert cache would race under that concurrency - every
+    /// test could see a miss before the first load finishes and all pay the full
+    /// cost. Each path gets a `tokio::sync::OnceCell` so concurrent callers for the
+    /// same path share a single in-flight load instead of stampeding.
+    pub async fn load_cached<P: AsRef<Path>>(path: P) -> HarnessResult<Self> {
+        static CACHE: LazyLock<Mutex<HashMap<PathBuf, Arc<OnceCell<Capture>>>>> =
+            LazyLock::new(|| Mutex::new(HashMap::new()));
+
+        let path = path.as_ref().to_path_buf();
+
+        let cell = CACHE
+            .lock()
+            .unwrap()
+            .entry(path.clone())
+            .or_insert_with(|| Arc::new(OnceCell::new()))
+            .clone();
+
+        let capture = cell.get_or_try_init(|| Self::load(&path)).await?;
+        Ok(capture.clone())
+    }
+
     /// Load a gzipped JSONL file (synchronous for simplicity)
     fn load_gzipped(path: &Path) -> HarnessResult<Self> {
         let file = std::fs::File::open(path).map_err(|e| {
@@ -240,12 +274,11 @@ impl Capture {
                 continue;
             }
 
-            let entry: CaptureEntry = serde_json::from_str(&line).map_err(|e| {
-                HarnessError::CaptureParseError {
+            let entry: CaptureEntry =
+                serde_json::from_str(&line).map_err(|e| HarnessError::CaptureParseError {
                     line: line_num + 1,
                     message: e.to_string(),
-                }
-            })?;
+                })?;
             entries.push(entry);
         }
 
@@ -276,12 +309,11 @@ impl Capture {
                 continue;
             }
 
-            let entry: CaptureEntry = serde_json::from_str(&line).map_err(|e| {
-                HarnessError::CaptureParseError {
+            let entry: CaptureEntry =
+                serde_json::from_str(&line).map_err(|e| HarnessError::CaptureParseError {
                     line: line_num,
                     message: e.to_string(),
-                }
-            })?;
+                })?;
             entries.push(entry);
         }
 
@@ -302,12 +334,11 @@ impl Capture {
             if line.trim().is_empty() {
                 continue;
             }
-            let entry: CaptureEntry = serde_json::from_str(line).map_err(|e| {
-                HarnessError::CaptureParseError {
+            let entry: CaptureEntry =
+                serde_json::from_str(line).map_err(|e| HarnessError::CaptureParseError {
                     line: line_num + 1,
                     message: e.to_string(),
-                }
-            })?;
+                })?;
             entries.push(entry);
         }
 
@@ -414,7 +445,11 @@ impl Capture {
 
     /// Get all unique packet names in this capture
     pub fn unique_packet_names(&self) -> Vec<&str> {
-        let mut names: Vec<&str> = self.entries.iter().map(|e| e.packet_name.as_str()).collect();
+        let mut names: Vec<&str> = self
+            .entries
+            .iter()
+            .map(|e| e.packet_name.as_str())
+            .collect();
         names.sort();
         names.dedup();
         names
@@ -517,7 +552,10 @@ mod tests {
         let capture = Capture::from_jsonl(jsonl).unwrap();
         assert_eq!(capture.len(), 1);
         assert!(capture.has_raw_bytes());
-        assert_eq!(capture.entries[0].data.as_raw_bytes(), Some(&[1u8, 2, 3, 4][..]));
+        assert_eq!(
+            capture.entries[0].data.as_raw_bytes(),
+            Some(&[1u8, 2, 3, 4][..])
+        );
     }
 
     #[test]
