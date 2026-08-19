@@ -33,6 +33,7 @@ pub mod v859;
 pub mod v924;
 pub mod v944;
 pub mod v975;
+pub mod v1001;
 
 pub use bedrock_codec::{BedrockCodec, BedrockCodecBuilder, PacketDefinition, PacketRecipient};
 pub use helper::BedrockCodecHelper;
@@ -59,4 +60,8 @@ lazy_static! {
     /// Protocol version 975 (Minecraft 1.26.20) - see `v975` module docs for the
     /// known gap between this codec identity and full Bedrock_v975.java parity.
     pub static ref CODEC_V975: BedrockCodec = v975::create_codec(&CODEC_V944);
+
+    /// Protocol version 1001 (Minecraft 1.26.30) - see `v1001` module docs for the
+    /// known gap between this codec identity and full Bedrock_v1001.java parity.
+    pub static ref CODEC_V1001: BedrockCodec = v1001::create_codec(&CODEC_V975);
 }
