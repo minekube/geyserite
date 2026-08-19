@@ -15,6 +15,14 @@ use uuid::Uuid;
 /// ZombieNautilusEntity implements VariantHolder<BuiltInVariant> in Java, meaning
 /// it can have temperature-based variants (temperate, warm, cold). The variant
 /// is applied via the TEMPERATE_VARIANT_PROPERTY entity property.
+///
+/// TODO: upstream commit 5b19852c915441dd1d275af67f03cb385cc5aaee "Fix zombie nautilus variant
+/// not displaying on Bedrock clients (#6131)" found that this exact gap (property registration +
+/// metadata translator missing) causes the coral/warm variant to never display on Bedrock - this
+/// is the same underlying issue as `set_bedrock_variant` below being a stub. Java's fix also
+/// splits ZombieNautilusEntity onto its own dedicated `BuiltInVariant` enum (temperate/warm only,
+/// via `MetadataTypes.ZOMBIE_NAUTILUS_VARIANT`) instead of reusing `TemperatureVariantAnimal`'s
+/// shared one - do that split when implementing the property/translator wiring below.
 pub struct ZombieNautilusEntity {
     nautilus: AbstractNautilusEntity,
     /// Current temperature variant

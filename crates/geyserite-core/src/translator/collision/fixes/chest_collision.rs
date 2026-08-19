@@ -80,6 +80,17 @@ impl ChestCollision {
 
         // Check for chest bug: grab the player velocity from last tick then apply collision on it,
         // if the player can still fall then correct their position to fall down.
+        //
+        // TODO: blocked on CollisionManager not having a correctMovementForCollisions-equivalent
+        // (upstream commit within be91861ca..b29a87a64ca63df2284a5458c8c38c6e6876a400, touches
+        // ChestCollision.java). Java now calls
+        // `session.getCollisionManager().correctMovementForCollisions(Vector3d.from(0, beforeYVelocity, 0), previous, true, false)`
+        // instead of computing the offset from just this chest's own collision boxes - that
+        // checks ALL surrounding block collisions at `previous`, not only this block's, which
+        // is a broader/more correct fix (resolves GeyserMC/Geyser#3277 and #4955 more fully).
+        // The current Rust `CollisionManager::correct_movement` takes pre-gathered boxes rather
+        // than querying the world around a position, so this can't be ported as a drop-in
+        // replacement yet - needs that broader querying capability first.
         let y_velocity = before_y_velocity.max(self.collision.compute_collision_offset(
             x as f64,
             y as f64,
