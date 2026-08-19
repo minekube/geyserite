@@ -283,8 +283,16 @@ impl PacketCodec {
             // Not compressed
             packet_data
         } else {
-            // Compressed - decompress with zlib
-            let mut decoder = ZlibDecoder::new(packet_data.as_ref());
+            // Compressed - decompress with zlib.
+            //
+            // Cap the read at data_length bytes (Ported from: MCProtocolLib's
+            // ZlibCompression.inflate, commit 2d7dd648 "Update decompression to match
+            // vanilla" - it inflates directly into a fixed-size buffer of the declared
+            // uncompressed size). Without this cap, decoder.read_to_end() would happily
+            // keep allocating for a maliciously crafted stream that decompresses to far
+            // more than it declares, before the length check below ever gets a chance
+            // to reject it - a classic decompression-bomb resource-exhaustion risk.
+            let mut decoder = ZlibDecoder::new(packet_data.as_ref()).take(data_length as u64);
             let mut decompressed = Vec::with_capacity(data_length as usize);
             decoder.read_to_end(&mut decompressed).map_err(|e| {
                 JavaProtocolError::Decoding(format!("Failed to decompress packet: {e}"))
@@ -335,4 +343,109 @@ fn try_read_varint(buf: &mut &[u8]) -> Option<i32> {
     }
 
     None // Incomplete
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compression_round_trips_a_packet() {
+        let mut codec = PacketCodec::new();
+        codec.enable_compression(DEFAULT_COMPRESSION_THRESHOLD);
+
+        let payload = vec![0xABu8; 1000]; // above the compression threshold
+        let packet = RawPacket::new(7, Bytes::from(payload.clone()));
+
+        let mut encoded = BytesMut::from(codec.encode(&packet).unwrap().as_ref());
+        let decoded = codec.decode(&mut encoded).unwrap().expect("full packet available");
+
+        assert_eq!(decoded.id, 7);
+        assert_eq!(decoded.data.as_ref(), payload.as_slice());
+    }
+
+    #[test]
+    fn compressed_decode_rejects_truncated_stream() {
+        // A corrupted/truncated deflate stream that produces fewer bytes than the
+        // declared uncompressed length must still be rejected (regression check -
+        // capping the read at data_length must not weaken this existing check).
+        let mut codec = PacketCodec::new();
+        codec.enable_compression(0);
+
+        let packet_id = 1i32; // single-byte varint
+        let real_payload = vec![0x11u8; 50];
+        let mut uncompressed = BytesMut::new();
+        write_varint(&mut uncompressed, packet_id);
+        uncompressed.put_slice(&real_payload);
+        let data_length = uncompressed.len() as i32;
+
+        let mut compressed = Vec::new();
+        {
+            let mut encoder =
+                flate2::write::ZlibEncoder::new(&mut compressed, Compression::default());
+            std::io::Write::write_all(&mut encoder, &uncompressed).unwrap();
+            encoder.finish().unwrap();
+        }
+        // Truncate the compressed bytes so the stream can't actually produce data_length bytes.
+        compressed.truncate(compressed.len() / 2);
+
+        let mut frame = BytesMut::new();
+        let inner_len = varint_size(data_length) + compressed.len();
+        write_varint(&mut frame, inner_len as i32);
+        write_varint(&mut frame, data_length);
+        frame.extend_from_slice(&compressed);
+
+        let err = codec.decode(&mut frame).unwrap_err();
+        assert!(matches!(err, JavaProtocolError::Decoding(_)));
+    }
+
+    #[test]
+    fn compressed_decode_caps_read_at_declared_length() {
+        // Ported from: MCProtocolLib's ZlibCompression.inflate, commit 2d7dd648
+        // ("Update decompression to match vanilla") - inflate must not read past the
+        // declared uncompressed size, even if the compressed stream actually holds
+        // more data than that. Without the .take(data_length) cap this session added,
+        // decode_compressed would read the FULL 1000-byte payload via read_to_end()
+        // before ever checking it against a smaller declared length - unbounded
+        // allocation driven entirely by attacker-controlled compressed input.
+        let mut codec = PacketCodec::new();
+        codec.enable_compression(0);
+
+        let packet_id = 1i32; // single-byte varint
+        let real_payload = vec![0x22u8; 1000];
+        let mut uncompressed = BytesMut::new();
+        write_varint(&mut uncompressed, packet_id);
+        uncompressed.put_slice(&real_payload);
+        let real_uncompressed_len = uncompressed.len() as i32;
+
+        let mut compressed = Vec::new();
+        {
+            let mut encoder =
+                flate2::write::ZlibEncoder::new(&mut compressed, Compression::default());
+            std::io::Write::write_all(&mut encoder, &uncompressed).unwrap();
+            encoder.finish().unwrap();
+        }
+
+        // Declare a much smaller uncompressed size than the stream actually holds.
+        let declared_data_length = 10i32;
+        assert!(declared_data_length < real_uncompressed_len);
+
+        let mut frame = BytesMut::new();
+        let inner_len = varint_size(declared_data_length) + compressed.len();
+        write_varint(&mut frame, inner_len as i32);
+        write_varint(&mut frame, declared_data_length);
+        frame.extend_from_slice(&compressed);
+
+        let decoded = codec
+            .decode(&mut frame)
+            .unwrap()
+            .expect("full packet available");
+
+        // The read was capped at the declared length (packet_id varint + 9 payload
+        // bytes = 10), not the real ~1000-byte uncompressed payload.
+        assert_eq!(decoded.id, packet_id);
+        let expected_payload_len = declared_data_length as usize - varint_size(packet_id);
+        assert_eq!(decoded.data.len(), expected_payload_len);
+        assert_eq!(decoded.data.as_ref(), &real_payload[..expected_payload_len]);
+    }
 }
