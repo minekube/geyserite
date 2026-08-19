@@ -100,34 +100,62 @@ This is **stateless** - any agent can pick up where another left off just by rea
 
 ### The Complete Porting Algorithm
 
-When triggered by new Geyser commits:
+**Diff by file, not commit-by-commit.** Early versions of this doc had the agent replay each
+unported Geyser commit individually, in order. Don't do that once the gap is more than a
+handful of commits: with dozens or hundreds of unported commits, many touch the same file
+repeatedly, and intermediate states get superseded (a function added in commit N gets
+refactored in N+12, a bug introduced in N+3 gets fixed in N+40). Replaying every commit wastes
+effort porting states that never need to exist in Rust. Instead, diff each changed file
+between the pin and the target commit to see the **net change**, and port that.
+
+When triggered by new Geyser commits, working in **batches** (see "Batching large gaps" below
+for how to size a batch when the gap is large):
 
 ```
 1. FETCH Geyser upstream (don't checkout)
 
-2. For each unported Geyser commit (oldest first):
+2. PICK a target commit for this batch: either the latest fetched commit, or - for a large
+   gap - the oldest commit that's still a reasonable chunk of work (see batching below).
 
-   a. CHECK: Does this commit change dependency versions?
-      Look at: gradle/libs.versions.toml, build.gradle.kts
+3. CHECK dependency versions across the whole batch in one diff, not per-commit:
+     git diff <pin>..<target> -- gradle/libs.versions.toml build.gradle.kts
+   If a dependency's required version moved past what we have pinned, STOP and port that
+   dependency gap first (recurse into its own repo with the same file-diff approach), then
+   come back to this batch.
 
-   b. If YES (dependency bump detected):
-      - Identify which dependency and what version Geyser now requires
-      - Compare: our pin vs required version
-      - If pin < required:
-        → STOP: Port the dependency gap FIRST
-        → Then return to this Geyser commit
+4. LIST files changed across the whole batch:
+     git diff --name-only <pin>..<target> -- core/src/main/java/org/geysermc/geyser/
+   (scope the path to whatever subsystem you're porting - core, a specific translator
+   package, etc. - rather than diffing the entire repo at once if the batch is large)
 
-   c. PORT the Geyser commit to Rust
+5. For each changed file (group closely-related files together, e.g. a translator and its
+   test), get the NET diff and port that final state, not the intermediate history:
+     git diff <pin>..<target> -- <file>
+   Read the FULL current file at <target> when the diff is hard to follow in isolation -
+   the diff shows what changed, but the target file's full content is the ground truth for
+   what the Rust port should now match.
 
-   d. TEST the Rust implementation
+6. TEST the Rust implementation (cargo check --workspace, cargo test --workspace, and the
+   join-proof regression check - see the root CLAUDE.md for exact commands)
 
-   e. COMMIT Rust changes (reference upstream commit)
+7. COMMIT Rust changes (reference the upstream commit range ported, not just one SHA)
 
-   f. UPDATE Geyser submodule pin
+8. UPDATE the Geyser submodule pin to <target> (or to whatever commit you actually finished
+   porting through, if you stopped partway through a large gap - the pin must always equal
+   "everything up to and including this commit has been ported", never further)
 
-   g. If dependencies were bumped, UPDATE those pins too
-      (all pins move together in one commit)
+9. If dependencies were bumped, UPDATE those pins too (all pins that moved land in the same
+   commit as the Geyser pin bump they were required for)
 ```
+
+**Batching large gaps:** when the unported range is large (dozens+ commits), don't try to
+consume it in one pass. Pick a batch boundary that's a coherent chunk of work - e.g. "the next
+30-50 commits" or "up to the next commit that bumps a dependency version" (dependency bumps
+are natural batch boundaries since they force a pause anyway). Land each batch as its own
+verified, pin-advancing commit/PR before starting the next. This keeps the stateless
+pin-as-memory property intact (any agent, including a fresh one with no session memory, can
+resume exactly where the last batch left off) and keeps each PR reviewable instead of one
+unreviewable mega-diff for the whole gap.
 
 ### Example: Geyser Bumps Protocol Version
 
