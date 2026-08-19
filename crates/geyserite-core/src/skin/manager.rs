@@ -4,6 +4,26 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/skin/SkinManager.java
 //!
 //! Handles building Bedrock player list entries and skin packets.
+//!
+//! KNOWN GAP: Upstream commit 635b4b8e4 ("Refactor: Texture payload parsing, resolve
+//! UUIDs not loading in custom-skulls.yml, avoid re-parsing payloads (#6194)") refactors
+//! `AvatarEntity`/`SkinManager`/`SkullCache`/`FakeHeadProvider` to parse a player's base64
+//! texture payload once (`AvatarEntity.textures`, a resolved `Map<TextureType, Texture>`)
+//! and reuse it everywhere, instead of re-decoding the raw payload string per call site.
+//! This port still stores the raw `textures_property: Option<String>` and re-parses it in
+//! `GameProfileData::from_textures_property` (skin/types.rs) at each of its call sites
+//! (this file, skin/provider.rs, session/cache/skull_cache.rs, skin/skull_skin.rs,
+//! skin/fake_head_provider.rs, entity/player.rs, entity/skull.rs,
+//! translator/protocol/java/player_info_update.rs) - functionally equivalent (same bytes
+//! produced), just redundant CPU work, not a correctness bug. The commit's other fix
+//! (custom-skulls.yml `player-uuids` not loading due to SnakeYAML's camelCase-to-kebab-case
+//! mangling of `playerUUIDs`) does not apply here: config/custom_skulls.rs already uses an
+//! explicit `#[serde(rename = "player-uuids")]`, which can't hit that class of bug. Commit
+//! 8aaec4944 ("Fix: Don't require signed textures...", `getTextures(true)` ->
+//! `getTextures(false)`) is also moot here since this port has no signature-verification
+//! gate on texture parsing to begin with. Left as a documented gap rather than force-ported:
+//! doing the parse-once refactor properly touches ~9 files and the "getSkinId()" fallback
+//! logic in AvatarEntity, which is more than a modest single-commit batch should absorb.
 
 use uuid::Uuid;
 

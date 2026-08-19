@@ -35,6 +35,17 @@ pub struct AuthChainData {
 }
 
 /// Player identity extracted from auth chain
+///
+/// KNOWN GAP: Upstream commit 0aa7f22b3 (API 2.9.4) adds `GeyserConnection.playFabId()`,
+/// sourced from the identity JWT's `extraData.minecraftId` claim (via CloudburstMC's
+/// `ChainValidationResult.IdentityData`, in the out-of-scope bedrock-protocol-rs crate's
+/// upstream). That commit also removes the old (unreliable, self-reported) `PlayFabId`
+/// field from `BedrockClientData`. Not ported here: the exact JWT claim key for
+/// `minecraftId` can't be verified without that CloudburstMC/Protocol source (submodule
+/// not checked out / out of scope per project rules), and `GeyserConnection` in
+/// `geyserite-api/src/connection.rs` is already a partial subset of the Java extension API
+/// (missing `switchHands()`, `requestOffhandSwap()`, etc.) - `playFabId()` is one more gap
+/// in that same already-acknowledged incomplete extension surface, not a new regression.
 #[derive(Debug, Clone, Default)]
 pub struct IdentityData {
     /// Xbox User ID (XUID) - unique Xbox Live identifier
