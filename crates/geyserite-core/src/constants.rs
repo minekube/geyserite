@@ -28,7 +28,7 @@ pub const GEYSER_CUSTOM_NAMESPACE: &str = "geyser_custom";
 pub const MINECRAFT_SKIN_SERVER_URL: &str = "https://textures.minecraft.net/texture/";
 
 /// Current config version
-pub const CONFIG_VERSION: i32 = 5;
+pub const CONFIG_VERSION: i32 = 7;
 
 /// bStats plugin ID
 pub const BSTATS_ID: i32 = 5273;
@@ -40,7 +40,7 @@ mod tests {
     #[test]
     fn test_constants() {
         assert!(GLOBAL_API_WS_URI.starts_with("wss://"));
-        assert_eq!(CONFIG_VERSION, 5);
+        assert_eq!(CONFIG_VERSION, 7);
         assert_eq!(GEYSER_CUSTOM_NAMESPACE, "geyser_custom");
     }
 }

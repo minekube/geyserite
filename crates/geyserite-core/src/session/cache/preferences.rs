@@ -4,13 +4,17 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/PreferencesCache.java
 
 /// Cooldown display type
+///
+/// Renamed from TITLE/ACTIONBAR to CROSSHAIR/HOTBAR in Geyser config version 7
+/// (GeyserMC/Geyser@850d4deed) to match the in-game settings labels; the
+/// underlying display behavior for each variant is unchanged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CooldownType {
-    /// Show cooldown as title
-    Title,
-    /// Show cooldown as action bar
+    /// Show cooldown as title/crosshair indicator
     #[default]
-    ActionBar,
+    Crosshair,
+    /// Show cooldown in the hotbar/action bar
+    Hotbar,
     /// Disabled
     Disabled,
 }
@@ -47,7 +51,7 @@ impl PreferencesCache {
             allow_show_coordinates: true,
             prefers_custom_skulls: true,
             max_custom_skulls: 128, // Default from Geyser config
-            cooldown_preference: CooldownType::ActionBar,
+            cooldown_preference: CooldownType::Crosshair,
             advanced_tooltips: false,
         }
     }
@@ -143,7 +147,7 @@ mod tests {
 
         assert!(cache.prefers_show_coordinates());
         assert!(cache.show_custom_skulls());
-        assert_eq!(cache.cooldown_preference(), CooldownType::ActionBar);
+        assert_eq!(cache.cooldown_preference(), CooldownType::Crosshair);
 
         cache.set_prefers_show_coordinates(false);
         assert!(!cache.prefers_show_coordinates());

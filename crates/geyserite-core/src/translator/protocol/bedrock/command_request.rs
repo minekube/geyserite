@@ -12,7 +12,7 @@ use bedrock_protocol_rs::packet::CommandRequestPacket;
 use crate::command::geyser_command::DEFAULT_ROOT_COMMAND;
 use crate::command::CommandRegistry;
 use crate::session::GeyserSession;
-use crate::translator::text::{convert_to_plain_text, normalize_space};
+use crate::translator::text::{convert_incoming_to_plain_text, normalize_space};
 use crate::translator::PacketTranslator;
 
 /// Translates Bedrock command requests to Java commands
@@ -21,7 +21,7 @@ pub struct BedrockCommandRequestTranslator;
 impl PacketTranslator<CommandRequestPacket> for BedrockCommandRequestTranslator {
     fn translate(&self, session: &GeyserSession, packet: CommandRequestPacket) {
         // Convert to plain text and normalize whitespace
-        let command = convert_to_plain_text(&packet.command);
+        let command = convert_incoming_to_plain_text(&packet.command);
         let normalized = normalize_space(&command);
 
         // Commands start with '/', strip it before processing
