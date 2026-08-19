@@ -4,6 +4,17 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/waypoint/WaypointCache.java
 //!
 //! Manages waypoint markers that appear on the locator bar.
+//!
+//! TODO: Blocked on PlayerListPacket/PlayerLocationPacket sending for waypoints.
+//! `track`/`update`/`untrack` here only maintain the in-memory cache - the actual
+//! Bedrock packets Java's GeyserWaypoint sends (PlayerListPacket to create a
+//! synthetic player-list entry, PlayerLocationPacket to move it) are not yet
+//! wired up. Because of this, GeyserMC/Geyser@a44113a99 ("Fix: Waypoints for
+//! non-player entities (#6123)", which makes non-player waypoints send a
+//! placeholder skin via `SkinProvider.EMPTY_SERIALIZED_SKIN` so Bedrock doesn't
+//! reject the synthetic player-list entry) has no Rust equivalent to apply to -
+//! there's no player-list entry being sent yet for this to fix. Port that base
+//! packet-sending wiring first, then apply the a44113a99 delta on top of it.
 
 use std::collections::HashMap;
 
