@@ -156,6 +156,7 @@ mod update_abilities;
 mod update_adventure_settings;
 mod update_attributes;
 mod update_block;
+mod update_sub_chunk_blocks;
 mod v944_new_packets;
 mod update_client_input_locks;
 mod update_equip;
@@ -357,6 +358,9 @@ pub use update_abilities::{
 pub use update_adventure_settings::UpdateAdventureSettingsPacket;
 pub use update_attributes::{AttributeData, AttributeModifierData, AttributeOperation, UpdateAttributesPacket};
 pub use update_block::{UpdateBlockFlag, UpdateBlockPacket};
+pub use update_sub_chunk_blocks::{
+    BlockChangeMessageType, SubChunkBlockChangeEntry, UpdateSubChunkBlocksPacket,
+};
 pub use update_client_input_locks::{UpdateClientInputLocksPacket, input_locks};
 pub use update_soft_enum::{
     CommandEnumConstraint, CommandEnumData, SoftEnumUpdateType, UpdateSoftEnumPacket,
@@ -498,6 +502,7 @@ pub enum BedrockPacketType {
 
     // Camera and misc (150-200)
     CameraShake = 159,
+    UpdateSubChunkBlocks = 172,
     PlayerStartItemCooldown = 176,
     DeathInfo = 189,
     RequestNetworkSettings = 193,

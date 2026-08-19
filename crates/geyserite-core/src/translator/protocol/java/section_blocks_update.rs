@@ -3,16 +3,73 @@
 //! Ported from: org/geysermc/geyser/translator/protocol/java/level/JavaSectionBlocksUpdateTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaSectionBlocksUpdateTranslator.java
 //!
-//! This translator handles multi-block updates within a chunk section.
-//! Like the Java implementation, it calls the same block update logic for each entry.
+//! Handles multi-block updates within a chunk section. This ports
+//! GeyserMC/Geyser@9f6db69c9 ("More efficient multi block updates", #6307),
+//! plus its two immediate same-week follow-up fixes GeyserMC/Geyser@4adfe0be3
+//! (#6331, the packet's `position` field must be set or the Bedrock codec's
+//! `writeBlockPosition` throws on a null Vector3i) and GeyserMC/Geyser@09a4af4cf
+//! (#6333, the "skip unchanged blocks" optimization is only valid when a
+//! chunk-cache palette is actually available to compare against). All three
+//! are ported together since 9f6db69c9 alone is not safely shippable - it
+//! would panic in the Java reference implementation, and the intermediate
+//! state was never a real release.
+//!
+//! Unlike upstream Java Geyser, this port only targets Standalone mode, whose
+//! `WorldManager.hasOwnChunkCache()` always returns `false` (see
+//! `GeyserWorldManager.hasOwnChunkCache()` in Java), meaning `ChunkCache` is
+//! unconditionally the source of truth here - there is no "cache disabled"
+//! branch to port (Java's `session.getChunkCache().isCache()` check and the
+//! `palette == null` fallback path it guards are Spigot-only concerns).
+//!
+//! Batches all block changes in one section update into a single
+//! `UpdateSubChunkBlocksPacket` instead of one `UpdateBlockPacket` per block,
+//! matching Java's palette-diffing, item-frame-refresh, and waterlogging
+//! (layer 1) handling. See the module-level doc comment on
+//! `bedrock_protocol_rs::packet::UpdateSubChunkBlocksPacket` for the wire
+//! format.
+//!
+//! ## Known gap: per-block-class special handling
+//!
+//! Java's translator falls back to `blockState.block().updateBlock(session, blockState, position)`
+//! for any Java block state whose backing `Block` is not the generic `Block`
+//! class (e.g. pistons mid-extension, trapdoors, walls with skulls) *instead*
+//! of emitting a generic `UpdateBlockPacket`/`BlockChangeEntry` for it. This
+//! port does not yet have a generic Java-block-state -> specialized-block-type
+//! dispatch (the individual `ChestBlock::update_block`, `DoorBlock::update_block`,
+//! `LecternBlock::update_block`, `SkullBlock` etc. exist under
+//! `crate::level::block` but aren't wired into any translator yet - this is
+//! the same gap already documented on `update_block()` in
+//! `crate::translator::protocol::java::block_update`, which the single-block
+//! path shares). Every entry here is therefore sent through the generic
+//! `standard_blocks` path, same as before this port; only the *transport*
+//! (batched vs. per-block packets) changed, not this pre-existing limitation.
+//!
+//! The "hack to avoid looking up blockstates for the currently broken
+//! position each tick" (Java's `BlockBreakHandler#getCurrentBlockPos` /
+//! `#setUpdatedServerBlockStateId`) and the unverified-prediction rollback
+//! map (`WorldCache#removePrediction`) are likewise not ported here, as
+//! neither `BlockBreakHandler` nor `WorldCache`'s prediction map is wired
+//! into `GeyserSession` yet in this port (see the pre-existing gap noted in
+//! `crate::translator::inventory::lectern` and on
+//! `WorldCache::end_predictions_up_to`).
 
+use crate::registry::BlockRegistries;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-use super::block_update::{BlockPosition, update_block};
+use crate::entity::item_frame::BlockPos as ItemFrameBlockPos;
+use crate::session::cache::skull_cache::BlockPos as SkullBlockPos;
 
 // Re-export protocol types for use by java_handler
 pub use geyserite_protocol_java::packets::ClientboundSectionBlocksUpdatePacket;
+
+/// `UpdateBlockFlag::Neighbors.bit() | UpdateBlockFlag::Network.bit()`.
+/// Precomputed since `UpdateBlockFlag::bit()` isn't `const fn`; mirrors
+/// Java's `private static final int FLAG_ALL = 1 << Flag.NEIGHBORS.ordinal() | 1 << Flag.NETWORK.ordinal();`
+const FLAG_ALL: u32 = 0b11;
+
+/// Java's AIR block state ID (always 0).
+const AIR_BLOCK_STATE: i32 = 0;
 
 /// Translator for Java section blocks update packets
 pub struct JavaSectionBlocksUpdateTranslator;
@@ -31,12 +88,112 @@ impl PacketTranslator<ClientboundSectionBlocksUpdatePacket> for JavaSectionBlock
             packet.section_z
         );
 
-        // Process each block update using the same logic as single block updates
-        // This matches Java Geyser which calls updateServerCorrectBlockState for each entry
+        let mut chunk_cache = session.chunk_cache().write();
+        let palette = match chunk_cache.get_or_create_chunk_section(
+            packet.section_x,
+            packet.section_y,
+            packet.section_z,
+        ) {
+            Some(p) => p,
+            // Section isn't loaded (or out of the world's height range) - nothing to update.
+            None => return,
+        };
+
+        let waterlogged_states = BlockRegistries::waterlogged_states();
+        // Fetched once for the whole packet rather than per-entry.
+        let mappings = session.block_mappings();
+
+        let mut standard_blocks = Vec::new();
+        let mut extra_blocks = Vec::new();
+
+        use bedrock_protocol_rs::packet::SubChunkBlockChangeEntry;
+
         for entry in &packet.entries {
-            let pos = BlockPosition::new(entry.position.x, entry.position.y, entry.position.z);
-            update_block(session, &pos, entry.block);
+            let pos = entry.position;
+            let local_x = (pos.x & 0xF) as usize;
+            let local_y = (pos.y & 0xF) as usize;
+            let local_z = (pos.z & 0xF) as usize;
+
+            let old_block = palette.get(local_x, local_y, local_z);
+            if entry.block == old_block {
+                // Skip unchanged blocks which may occur with older versions of Minecraft
+                continue;
+            }
+
+            palette.set(local_x, local_y, local_z, entry.block);
+
+            if entry.block == AIR_BLOCK_STATE {
+                // Item frames are entities on Java but a block entity on Bedrock. If an
+                // item frame is still occupying this now-air position, refresh the frame
+                // instead of treating this as a generic block change.
+                let item_frame = session
+                    .item_frame_cache()
+                    .read()
+                    .get(&ItemFrameBlockPos::new(pos.x, pos.y, pos.z))
+                    .cloned();
+                if let Some(item_frame) = item_frame {
+                    item_frame.update_block(session, true);
+                    continue;
+                }
+            }
+
+            // NOTE: Java falls back to `blockState.block().updateBlock(...)` here for
+            // specialized Block subclasses. This port doesn't have that dispatch yet -
+            // see the module-level doc comment "Known gap: per-block-class special
+            // handling". Every remaining entry goes through the generic path below.
+
+            // Skull is gone
+            session.skull_cache().write().remove_skull(&SkullBlockPos::new(pos.x, pos.y, pos.z));
+
+            let bedrock_runtime_id = mappings
+                .as_ref()
+                .map(|m| m.get_bedrock_block(entry.block).runtime_id as u32)
+                .unwrap_or(0);
+
+            standard_blocks.push(SubChunkBlockChangeEntry::new(
+                pos.x,
+                pos.y,
+                pos.z,
+                bedrock_runtime_id,
+                FLAG_ALL,
+            ));
+
+            let is_waterlogged = waterlogged_states.get(&entry.block).unwrap_or(false);
+            let was_waterlogged = waterlogged_states.get(&old_block).unwrap_or(false);
+            if was_waterlogged != is_waterlogged {
+                let layer_runtime_id = if is_waterlogged {
+                    mappings.as_ref().map(|m| m.bedrock_water_id as u32).unwrap_or(0)
+                } else {
+                    mappings
+                        .as_ref()
+                        .map(|m| m.bedrock_air.runtime_id as u32)
+                        .unwrap_or(0)
+                };
+                extra_blocks.push(SubChunkBlockChangeEntry::new(
+                    pos.x,
+                    pos.y,
+                    pos.z,
+                    layer_runtime_id,
+                    0,
+                ));
+            }
         }
+
+        drop(chunk_cache);
+
+        if standard_blocks.is_empty() {
+            return;
+        }
+
+        use bedrock_protocol_rs::packet::UpdateSubChunkBlocksPacket;
+        let update_packet = UpdateSubChunkBlocksPacket {
+            position_x: packet.section_x << 4,
+            position_y: packet.section_y << 4,
+            position_z: packet.section_z << 4,
+            standard_blocks,
+            extra_blocks,
+        };
+        session.send_packet(&update_packet);
     }
 }
 
@@ -88,5 +245,14 @@ mod tests {
         assert_eq!(packet.entries.len(), 2);
         assert_eq!(packet.section_x, 5);
         assert_eq!(packet.section_y, 3);
+    }
+
+    #[test]
+    fn test_flag_all_matches_update_block_flag_bits() {
+        use bedrock_protocol_rs::packet::UpdateBlockFlag;
+        assert_eq!(
+            FLAG_ALL,
+            UpdateBlockFlag::Neighbors.bit() | UpdateBlockFlag::Network.bit()
+        );
     }
 }
