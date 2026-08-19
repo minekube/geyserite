@@ -125,6 +125,18 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
             }
         }
 
+        // Arrows and tridents get client-side projectile physics simulation between
+        // server position updates (motion decay via drag + gravity each tick).
+        // Ported from: org/geysermc/geyser/entity/type/AbstractArrowEntity.java extending
+        // ProjectileEntity (upstream commit 184fd1931, "Simulate arrow / trident entity
+        // movement (#6249)").
+        if matches!(
+            entity_type,
+            JavaEntityType::Arrow | JavaEntityType::SpectralArrow | JavaEntityType::Trident
+        ) {
+            entity.mark_as_projectile(entity_type);
+        }
+
         // Cache the entity
         {
             let cache = session.entity_cache().write();
@@ -218,6 +230,21 @@ pub struct CachedEntityWithType {
     /// Health for living entities
     health: parking_lot::RwLock<f32>,
     max_health: parking_lot::RwLock<f32>,
+    /// Java entity type used for arrow/trident client-side projectile physics
+    /// dispatch (`is_projectile()`, `java_entity_type()`). `None` for every
+    /// other entity constructed through this struct - only set via
+    /// `mark_as_projectile()` for Arrow/SpectralArrow/Trident, so this does not
+    /// change dispatch behavior for any other entity type.
+    ///
+    /// Ported from: upstream commit 184fd1931 ("Simulate arrow / trident entity
+    /// movement (#6249)"), which made `AbstractArrowEntity` extend
+    /// `ProjectileEntity` (renamed from `ThrowableEntity`).
+    java_type: parking_lot::RwLock<Option<JavaEntityType>>,
+    /// Whether an arrow/trident projectile has come to rest in a block. Pauses
+    /// the projectile physics simulation in `tick()` while true.
+    ///
+    /// Ported from: `AbstractArrowEntity.inGround` (upstream commit 184fd1931).
+    in_ground: std::sync::atomic::AtomicBool,
 }
 
 impl CachedEntityWithType {
@@ -290,6 +317,8 @@ impl CachedEntityWithType {
             dirty_head_yaw: parking_lot::RwLock::new(false),
             health: parking_lot::RwLock::new(20.0),
             max_health: parking_lot::RwLock::new(20.0),
+            java_type: parking_lot::RwLock::new(None),
+            in_ground: std::sync::atomic::AtomicBool::new(false),
         }
     }
 
@@ -321,6 +350,190 @@ impl CachedEntityWithType {
     pub fn block_state(&self) -> Option<i32> {
         *self.block_state.read()
     }
+
+    // ==================== Arrow/Trident Projectile Physics ====================
+    //
+    // Ported from: org/geysermc/geyser/entity/type/ProjectileEntity.java (renamed from
+    // ThrowableEntity) and org/geysermc/geyser/entity/type/AbstractArrowEntity.java, as of
+    // upstream commit 184fd1931 ("Simulate arrow / trident entity movement (#6249)"). Java
+    // clients predict projectile flight between server position updates; Bedrock has no such
+    // client-side prediction, so Geyser (and this port) must simulate it and push explicit
+    // position updates every tick.
+
+    /// Mark this entity as an arrow/trident so `tick()` runs client-side projectile
+    /// physics instead of the (no-op, for non-living entities) lerp path below.
+    /// Only called for Arrow/SpectralArrow/Trident from `JavaAddEntityTranslator` -
+    /// every other entity constructed via this struct keeps `java_type == None` and
+    /// is unaffected.
+    pub fn mark_as_projectile(&self, java_type: JavaEntityType) {
+        *self.java_type.write() = Some(java_type);
+    }
+
+    /// Whether this entity is an arrow/trident using `ProjectileEntity`/
+    /// `AbstractArrowEntity`'s client-side physics simulation.
+    fn is_projectile(&self) -> bool {
+        matches!(
+            *self.java_type.read(),
+            Some(JavaEntityType::Arrow | JavaEntityType::SpectralArrow | JavaEntityType::Trident)
+        )
+    }
+
+    /// Client-side gravity applied to arrow/trident motion each tick.
+    ///
+    /// Ported from: `AbstractArrowEntity.getGravity()` - unlike the generic
+    /// `ProjectileEntity.getGravity()` (which varies by entity type: potions,
+    /// ender pearls, etc.), arrows/tridents use a single flat value whenever the
+    /// Bedrock HAS_GRAVITY flag is set (i.e. the Java "no gravity" metadata is
+    /// false), and 0 otherwise.
+    fn projectile_gravity(&self) -> f32 {
+        Self::projectile_gravity_for(self.base.get_flag(EntityFlag::HasGravity))
+    }
+
+    /// Pure gravity lookup, split out from [`Self::projectile_gravity`] so the exact
+    /// constant can be unit tested without a `GeyserSession`.
+    fn projectile_gravity_for(has_gravity: bool) -> f32 {
+        if has_gravity { 0.05 } else { 0.0 }
+    }
+
+    /// Client-side drag multiplier applied to arrow/trident motion each tick.
+    ///
+    /// Ported from: `AbstractArrowEntity.getDrag()`.
+    fn projectile_drag(&self, session: &GeyserSession) -> f32 {
+        Self::projectile_drag_for(self.is_in_water(session))
+    }
+
+    /// Pure drag lookup, split out from [`Self::projectile_drag`] so the exact
+    /// constant can be unit tested without a `GeyserSession`.
+    fn projectile_drag_for(in_water: bool) -> f32 {
+        if in_water { 0.6 } else { 0.99 }
+    }
+
+    /// Checks the block at the entity's current position for water.
+    ///
+    /// Ported from: `ProjectileEntity.isInWater()`.
+    fn is_in_water(&self, session: &GeyserSession) -> bool {
+        use crate::level::block::get_water_level;
+
+        let pos = self.base.position();
+        let block_state = session.chunk_cache().read().get_block_at(
+            pos.x.floor() as i32,
+            pos.y.floor() as i32,
+            pos.z.floor() as i32,
+        );
+        get_water_level(block_state) != -1
+    }
+
+    /// Single physics step: advances position by the current motion, then decays
+    /// motion by `drag` (all axes) and subtracts `gravity` (Y axis only).
+    ///
+    /// Pure function (no session/entity access) so the exact tick-over-tick math
+    /// can be unit tested directly.
+    ///
+    /// Ported from: `ProjectileEntity.tick()`:
+    /// ```java
+    /// moveAbsoluteImmediate(position.add(motion), ...);
+    /// float drag = getDrag();
+    /// float gravity = getGravity();
+    /// setMotion(motion.mul(drag).down(gravity));
+    /// ```
+    fn projectile_physics_step(position: Vec3f, motion: Vec3f, drag: f32, gravity: f32) -> (Vec3f, Vec3f) {
+        let new_position = position.add(motion);
+        let new_motion = Vec3f::new(motion.x * drag, motion.y * drag - gravity, motion.z * drag);
+        (new_position, new_motion)
+    }
+
+    /// Removes the entity if it has fallen 64 blocks below the world minimum Y.
+    ///
+    /// Ported from: `ProjectileEntity.removedInVoid()`.
+    fn removed_in_void(&self, session: &GeyserSession) -> bool {
+        let min_y = session.dimension_min_y();
+        if self.base.position().y < (min_y as f32 - 64.0) {
+            session
+                .entity_cache()
+                .write()
+                .remove_entity_by_geyser_id(self.base.geyser_id());
+
+            use bedrock_protocol_rs::packet::RemoveEntityPacket;
+            session.send_packet(&RemoveEntityPacket::new(self.base.geyser_id() as i64));
+
+            tracing::trace!("Projectile entity {} removed in void", self.base.geyser_id());
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Sends a `MoveEntityDeltaPacket` for the new projectile position.
+    ///
+    /// Rotation is left unchanged here: Java's `AbstractArrowEntity` derives
+    /// yaw/pitch/head_yaw from the motion vector instead of using server-sent
+    /// rotation (`setYaw`/`setPitch`/`setHeadYaw` are no-ops there), but that
+    /// motion-based rotation override predates upstream commit 184fd1931 and is
+    /// not yet ported here - see CLAUDE.md "Current Debug Status" follow-up notes.
+    /// Position simulation (this commit's actual scope) is independent of it.
+    ///
+    /// Ported from: `ProjectileEntity.moveAbsoluteImmediate()`.
+    fn move_projectile_immediate(&self, session: &GeyserSession, position: Vec3f) {
+        use bedrock_protocol_rs::packet::{MoveEntityDeltaFlag, MoveEntityDeltaPacket};
+
+        let mut packet = MoveEntityDeltaPacket::new(self.base.geyser_id());
+
+        let on_ground = self.base.is_on_ground();
+        if on_ground {
+            packet.set_flag(MoveEntityDeltaFlag::OnGround, true);
+        }
+
+        let current = self.base.position();
+        if current.x != position.x {
+            packet.set_flag(MoveEntityDeltaFlag::HasX, true);
+            packet.x = position.x + self.offset;
+        }
+        if current.y != position.y {
+            packet.set_flag(MoveEntityDeltaFlag::HasY, true);
+            packet.y = position.y + self.offset;
+        }
+        if current.z != position.z {
+            packet.set_flag(MoveEntityDeltaFlag::HasZ, true);
+            packet.z = position.z + self.offset;
+        }
+
+        self.base.set_position(position);
+
+        if packet.flags != 0 {
+            session.queue_packet_immediately(&packet);
+        }
+    }
+
+    /// Client-side simulation of arrow/trident flight for a single tick.
+    ///
+    /// Ported from: `ProjectileEntity.tick()` + `AbstractArrowEntity`'s
+    /// `getGravity()`/`getDrag()` overrides (upstream commit 184fd1931).
+    fn tick_projectile(&self, session: &GeyserSession) {
+        use std::sync::atomic::Ordering;
+
+        // In-ground arrows/tridents stay put until the Java server removes them or
+        // sends a new position - matches `AbstractArrowEntity.tick()`'s early return.
+        if self.in_ground.load(Ordering::Relaxed) {
+            return;
+        }
+
+        // Matches `ProjectileEntity.tick()`'s `removedInVoid()` guard. (Arrows/tridents
+        // are never entity vehicles/passengers in this port, so the Java `vehicle != null`
+        // half of that guard has no equivalent here.)
+        if self.removed_in_void(session) {
+            return;
+        }
+
+        let position = self.base.position();
+        let motion = self.base.motion();
+        let gravity = self.projectile_gravity();
+        let drag = self.projectile_drag(session);
+
+        let (new_position, new_motion) = Self::projectile_physics_step(position, motion, drag, gravity);
+
+        self.move_projectile_immediate(session, new_position);
+        self.base.set_motion(new_motion);
+    }
 }
 
 impl Entity for CachedEntityWithType {
@@ -334,6 +547,14 @@ impl Entity for CachedEntityWithType {
 
     fn is_living_entity(&self) -> bool {
         self.is_living
+    }
+
+    fn java_entity_type(&self) -> Option<JavaEntityType> {
+        *self.java_type.read()
+    }
+
+    fn set_projectile_in_ground(&self, in_ground: bool) {
+        self.in_ground.store(in_ground, std::sync::atomic::Ordering::Relaxed);
     }
 
     fn set_equipment_slot(
@@ -468,6 +689,14 @@ impl Entity for CachedEntityWithType {
     }
 
     fn tick(&self, session: &GeyserSession) {
+        // Arrow/trident client-side projectile physics simulation takes priority over
+        // (and is mutually exclusive with) the living-entity lerp path below - arrows and
+        // tridents are never living entities. See "Arrow/Trident Projectile Physics" above.
+        if self.is_projectile() {
+            self.tick_projectile(session);
+            return;
+        }
+
         let lerp_steps = *self.lerp_steps.read();
         if lerp_steps <= 0 {
             return;
@@ -1139,5 +1368,179 @@ mod offset_tests {
             0.0,
         );
         assert_eq!(entity.offset(), 0.0);
+    }
+}
+
+#[cfg(test)]
+mod projectile_physics_tests {
+    //! Covers the arrow/trident client-side projectile physics simulation ported from
+    //! upstream commit 184fd1931 ("Simulate arrow / trident entity movement (#6249)"):
+    //! `ProjectileEntity.tick()`'s position/motion update, and
+    //! `AbstractArrowEntity.getGravity()`/`getDrag()`'s exact constants.
+
+    use super::*;
+
+    fn arrow(position: Vec3f, motion: Vec3f) -> CachedEntityWithType {
+        let entity = CachedEntityWithType::new(
+            1,
+            100,
+            uuid::Uuid::nil(),
+            "minecraft:arrow",
+            position,
+            motion,
+            0.0,
+            0.0,
+            0.0,
+        );
+        entity.mark_as_projectile(JavaEntityType::Arrow);
+        entity
+    }
+
+    #[test]
+    fn gravity_matches_java_abstract_arrow_entity() {
+        // AbstractArrowEntity.getGravity(): 0.05 if HAS_GRAVITY, else 0.
+        assert!((CachedEntityWithType::projectile_gravity_for(true) - 0.05).abs() < f32::EPSILON);
+        assert_eq!(CachedEntityWithType::projectile_gravity_for(false), 0.0);
+    }
+
+    #[test]
+    fn drag_matches_java_abstract_arrow_entity() {
+        // AbstractArrowEntity.getDrag(): 0.6 in water, else 0.99 (arrows/tridents use a
+        // flat drag, unlike the generic ProjectileEntity.getDrag() which varies by type).
+        assert!((CachedEntityWithType::projectile_drag_for(true) - 0.6).abs() < f32::EPSILON);
+        assert!((CachedEntityWithType::projectile_drag_for(false) - 0.99).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn projectile_gravity_follows_has_gravity_flag() {
+        let entity = arrow(Vec3f::zero(), Vec3f::zero());
+        // EntityBase defaults HAS_GRAVITY to true.
+        assert!((entity.projectile_gravity() - 0.05).abs() < f32::EPSILON);
+
+        entity.base.set_flag(EntityFlag::HasGravity, false);
+        assert_eq!(entity.projectile_gravity(), 0.0);
+    }
+
+    #[test]
+    fn single_tick_physics_step_matches_hand_computed_values() {
+        // Ported from: ProjectileEntity.tick() -
+        //   moveAbsoluteImmediate(position.add(motion), ...);
+        //   motion = motion.mul(drag).down(gravity);
+        let position = Vec3f::new(0.0, 100.0, 0.0);
+        let motion = Vec3f::new(1.0, 0.5, 2.0);
+        let drag = 0.99;
+        let gravity = 0.05;
+
+        let (new_position, new_motion) =
+            CachedEntityWithType::projectile_physics_step(position, motion, drag, gravity);
+
+        // Position advances by the *pre-tick* motion (drag/gravity apply after).
+        assert!((new_position.x - 1.0).abs() < 1e-6);
+        assert!((new_position.y - 100.5).abs() < 1e-6);
+        assert!((new_position.z - 2.0).abs() < 1e-6);
+
+        // Motion decays by drag on all axes, gravity subtracts from Y only.
+        assert!((new_motion.x - (1.0 * 0.99)).abs() < 1e-6);
+        assert!((new_motion.y - (0.5 * 0.99 - 0.05)).abs() < 1e-6);
+        assert!((new_motion.z - (2.0 * 0.99)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn multi_tick_simulation_matches_independently_computed_trajectory() {
+        // Simulates a trident thrown horizontally (no initial vertical speed) with gravity
+        // and air drag, and cross-checks the position after 5 ticks against a trajectory
+        // computed independently (not by calling the code under test) via the same
+        // per-tick formula from ProjectileEntity.tick()/AbstractArrowEntity, applied by
+        // hand in this test.
+        let drag = 0.99_f32; // in air
+        let gravity = 0.05_f32; // HAS_GRAVITY true
+
+        let mut position = Vec3f::new(0.0, 100.0, 0.0);
+        let mut motion = Vec3f::new(0.0, 0.0, 2.0);
+
+        // Independently-computed expectation.
+        let mut expected_position = position;
+        let mut expected_motion = motion;
+        for _ in 0..5 {
+            expected_position = Vec3f::new(
+                expected_position.x + expected_motion.x,
+                expected_position.y + expected_motion.y,
+                expected_position.z + expected_motion.z,
+            );
+            expected_motion = Vec3f::new(
+                expected_motion.x * drag,
+                expected_motion.y * drag - gravity,
+                expected_motion.z * drag,
+            );
+        }
+
+        for _ in 0..5 {
+            let (new_position, new_motion) =
+                CachedEntityWithType::projectile_physics_step(position, motion, drag, gravity);
+            position = new_position;
+            motion = new_motion;
+        }
+
+        assert!((position.x - expected_position.x).abs() < 1e-4);
+        assert!((position.y - expected_position.y).abs() < 1e-4);
+        assert!((position.z - expected_position.z).abs() < 1e-4);
+
+        // Sanity: after 5 ticks under gravity, the trident should have dropped below its
+        // spawn height and still be moving forward (not stuck / not reversed).
+        assert!(position.y < 100.0);
+        assert!(position.z > 0.0);
+    }
+
+    #[test]
+    fn mark_as_projectile_enables_java_entity_type_dispatch() {
+        let entity = CachedEntityWithType::new(
+            1,
+            2,
+            uuid::Uuid::nil(),
+            "minecraft:arrow",
+            Vec3f::zero(),
+            Vec3f::zero(),
+            0.0,
+            0.0,
+            0.0,
+        );
+        // Not marked yet: dispatch stays None, matching every other non-projectile entity.
+        assert_eq!(entity.java_entity_type(), None);
+        assert!(!entity.is_projectile());
+
+        entity.mark_as_projectile(JavaEntityType::Trident);
+        assert_eq!(entity.java_entity_type(), Some(JavaEntityType::Trident));
+        assert!(entity.is_projectile());
+    }
+
+    #[test]
+    fn set_projectile_in_ground_toggles_state() {
+        let entity = arrow(Vec3f::zero(), Vec3f::zero());
+        assert!(!entity.in_ground.load(std::sync::atomic::Ordering::Relaxed));
+
+        Entity::set_projectile_in_ground(&entity, true);
+        assert!(entity.in_ground.load(std::sync::atomic::Ordering::Relaxed));
+
+        Entity::set_projectile_in_ground(&entity, false);
+        assert!(!entity.in_ground.load(std::sync::atomic::Ordering::Relaxed));
+    }
+
+    #[test]
+    fn non_projectile_entity_is_not_affected_by_projectile_state() {
+        // A regular (non-arrow) entity built via the same struct must never be treated as
+        // a projectile, even though it shares in_ground/java_type storage.
+        let entity = CachedEntityWithType::new(
+            1,
+            2,
+            uuid::Uuid::nil(),
+            "minecraft:zombie",
+            Vec3f::zero(),
+            Vec3f::zero(),
+            0.0,
+            0.0,
+            0.0,
+        );
+        assert!(!entity.is_projectile());
+        assert_eq!(entity.java_entity_type(), None);
     }
 }

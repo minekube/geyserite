@@ -107,6 +107,7 @@ fn register_all_translators(registry: &EntityMetadataRegistry) {
     register_iron_golem_translators(registry);
     register_enderman_translators(registry);
     register_spider_translators(registry);
+    register_arrow_translators(registry);
 
     tracing::info!("Registered entity metadata translators");
 }
@@ -990,6 +991,41 @@ fn translate_spider_flags(entity: &dyn Entity, metadata: &MetadataType) {
         // Bit 0: Is climbing
         let is_climbing = (*flags & 0x01) != 0;
         entity.base().set_flag(EntityFlag::WallClimbing, is_climbing);
+    }
+}
+
+// =============================================================================
+// Arrow/Trident translators (AbstractArrowEntity)
+// =============================================================================
+//
+// Metadata indices for AbstractArrowEntity, computed from the sequential
+// `addTranslator()` chain in Java's `EntityDefinitions.java`: the base `Entity`
+// class consumes ids 0-7 (flags, air, name, name_visible, silent, gravity, pose,
+// freezing - see the common ids handled in `set_entity_data.rs`), so
+// `abstractArrowBase`'s own translators start at id 8:
+//   id 8  = arrow flags (critical) - not yet ported, out of scope of this commit
+//   id 9  = piercing level - Java itself ignores this (`addTranslator(null)`)
+//   id 10 = in ground (newly wired up by upstream commit 184fd1931)
+
+fn register_arrow_translators(registry: &EntityMetadataRegistry) {
+    for entity_type in [
+        JavaEntityType::Arrow,
+        JavaEntityType::SpectralArrow,
+        JavaEntityType::Trident,
+    ] {
+        // ID 10: Whether the projectile has come to rest in a block. Pauses client-side
+        // physics simulation (see CachedEntityWithType::tick_projectile in add_entity.rs).
+        registry.register(entity_type, 10, translate_arrow_in_ground);
+    }
+}
+
+/// Translate the arrow/trident "in ground" flag.
+///
+/// Ported from: `AbstractArrowEntity.setInGround(BooleanEntityMetadata)`
+/// (upstream commit 184fd1931, "Simulate arrow / trident entity movement (#6249)").
+fn translate_arrow_in_ground(entity: &dyn Entity, metadata: &MetadataType) {
+    if let MetadataType::Boolean(in_ground) = metadata {
+        entity.set_projectile_in_ground(*in_ground);
     }
 }
 
