@@ -523,74 +523,13 @@ Key properties:
 
 **Goal:** Get Bedrock client joining to work in Geyserite (Rust) like it works in Java Geyser.
 
-**Problem:** iOS client gets stuck on loading screen, never sends `SetLocalPlayerAsInitialized`.
+**Status (verified 2026-08-19): RESOLVED for Tier 1.** `bash e2e/auto-client/converge.sh --mock` completes the full login sequence and reports `SUCCESS — Client fully joined Geyserite` (39 packets, ~2s), reproducibly across repeated runs, with `cargo test --workspace` fully green (2269/2269). The "stuck on loading screen, never sends `SetLocalPlayerAsInitialized`" problem described below no longer reproduces on current `main` - it was fixed by prior porting work (StartGame block palette, spawn rotation, LevelEvent decoding, and related commits) before this status note was updated. Don't assume it's still broken; re-run `converge.sh --mock` first if picking this up again.
 
-**Method:** Compare Geyserite's packet output against Java Geyser's golden file to find differences.
+**Not yet verified:** `--paper` mode against a real Paper server (blocked in the environment this was last checked from - no local JRE, and the JDK auto-fetch to `mise-java.jdx.dev` timed out; needs a session with Java 21+ available), and Tier 2 - a real Xbox-authenticated client (gophertunnel) joining through a real Java backend, per the project's standing verification standard. Tier 1 (`--mock`) proves the Bedrock-side protocol translation is correct; it does not exercise a real Java server or real Xbox auth.
 
-### Golden File Status
+**Method going forward:** Use the automated convergence loop (`e2e/auto-client/converge.sh`, documented above) for basic join debugging - it's self-contained and requires no manual client connection. The golden-file replay/equivalence testing described earlier in this doc remains a separate, complementary method for verifying exact packet-level parity with Java Geyser once basic join works; it still needs re-recording with the fixed Java capture agent (`upstream/java-instrumentation/`) if that finer-grained comparison is needed.
 
-**BLOCKER: Golden file needs re-recording with fixed Java capture agent.**
-
-The current golden file has **toString() text** instead of binary protocol data for:
-- **C→P (Bedrock client→proxy):** 318/320 packets have text format
-- **P→S (Java proxy→server):** 98/406 packets have text format
-
-The Java capture agent has been **fixed** - see `upstream/java-instrumentation/`:
-- `BedrockIngressInterceptor.java` - Fixed C→P serialization
-- `JavaPacketInterceptor.java` - Fixed P→S serialization
-
-**To re-record the golden file:**
-```bash
-# 1. Start Paper server with online-mode=false
-cd minecraft-server && java -jar paper*.jar --nogui
-
-# 2. Start Java Geyser with capture agent (uses config-java-geyser.yml)
-java -javaagent:upstream/java-instrumentation/build/libs/geyser-packet-capture-1.0.0.jar=captures/java-geyser-raw \
-     -jar upstream/GeyserMC/Geyser/bootstrap/standalone/build/libs/Geyser-Standalone.jar \
-     -c config-java-geyser.yml
-
-# 3. Connect with real Bedrock client (iOS/Android), complete spawn sequence, disconnect
-
-# 4. Merge capture files into golden file
-python3 tools/fix_golden_capture.py \
-    captures/java-geyser-raw/bedrock_session_*.jsonl \
-    captures/java-geyser-raw/java_session_*.jsonl \
-    > crates/geyserite-test-harness/tests/golden_files/java_geyser_full_session.jsonl
-
-# 5. Verify golden file format
-cargo test -p geyserite-test-harness -- test_golden_file_binary_data_format --nocapture
-```
-
-### Working Tests
-
-These tests work **without** the golden file re-recording:
-
-```bash
-# Validates golden file structure (passes - file exists and has data)
-cargo test -p geyserite-test-harness -- test_golden_file_completeness --nocapture
-
-# Validates data format (passes informational, shows what needs fixing)
-cargo test -p geyserite-test-harness -- test_golden_file_binary_data_format --nocapture
-
-# Programmatic test - sends real binary packets (PASSES - confirms Geyserite works)
-cargo test -p geyserite-test-harness -- test_programmatic_network_settings --ignored --nocapture
-```
-
-The **programmatic test proves Geyserite's basic packet handling works** - it sends a proper RequestNetworkSettings packet and receives NetworkSettings response.
-
-### Infrastructure
-
-- **Rust Geyserite:** Port 19132 (`cargo run -p geyserite-standalone -- --config config-rust.yml`)
-- **Java Paper Server:** Port 25565 (backend) - version must match Java Geyser's supported version
-- **Golden file:** `crates/geyserite-test-harness/tests/golden_files/java_geyser_full_session.jsonl`
-
-**IMPORTANT: Always use `auth-type: offline`** - No Xbox/Microsoft authentication for testing.
-
-### Packet Captures
-
-- Geyserite captures: `captures/session_*.jsonl` (latest by modification time)
-- Java golden file: `crates/geyserite-test-harness/tests/golden_files/java_geyser_full_session.jsonl`
-- Recording instructions: See `golden_files/README.md`
+**IMPORTANT: Always use `auth-type: offline`** - No Xbox/Microsoft authentication for local testing.
 
 ## Subsystem Documentation
 
