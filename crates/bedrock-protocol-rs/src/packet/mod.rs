@@ -56,6 +56,7 @@ mod game_rules_changed;
 mod graphics_parameter_override;
 mod interact;
 mod inventory_content;
+mod item_descriptor;
 mod inventory_slot;
 mod inventory_transaction;
 mod item_component;
@@ -210,7 +211,7 @@ pub use container_set_data::{ContainerSetDataPacket, furnace, brewing_stand};
 pub use container_registry_cleanup::ContainerRegistryCleanupPacket;
 pub use crafting_data::{
     ContainerMixData, CraftingDataPacket, CraftingDataType, MaterialReducer,
-    PotionMixData, RecipeData,
+    PotionMixData, RecipeData, RecipeUnlockingRequirement, UnlockingContext,
 };
 pub use creative_content::{
     CreativeContentPacket, CreativeItemCategory, CreativeItemData, CreativeItemGroup,
@@ -228,6 +229,9 @@ pub use game_rules_changed::{GameRuleData, GameRuleValue, GameRulesChangedPacket
 pub use graphics_parameter_override::{GraphicsOverrideParameterType, GraphicsParameterOverridePacket};
 pub use interact::{InteractAction, InteractPacket};
 pub use inventory_content::{ContainerSlotType, FullContainerName, InventoryContentPacket, ItemData};
+pub use item_descriptor::{
+    read_ingredient, write_ingredient, ItemDescriptor, ItemDescriptorType, ItemDescriptorWithCount,
+};
 pub use inventory_slot::InventorySlotPacket;
 pub use inventory_transaction::{
     BlockPosition, InventoryActionData, InventorySource, InventorySourceFlag, InventorySourceType,

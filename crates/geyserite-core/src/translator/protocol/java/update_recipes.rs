@@ -8,8 +8,35 @@
 
 use std::collections::HashMap;
 
+use indexmap::IndexMap;
+
+use bedrock_protocol_rs::packet::{
+    CraftingDataPacket, CraftingDataType, ItemData, ItemDescriptorWithCount,
+    RecipeData as BedrockRecipeData,
+};
+use geyserite_protocol_java::data::ResourceKey;
+
+use crate::inventory::recipe::{GeyserStonecutterData, ItemStackData};
+use crate::session::cache::tag_registry;
 use crate::session::GeyserSession;
+use crate::translator::item::ItemTranslator;
 use crate::translator::PacketTranslator;
+
+/// Vanilla netherite upgrade recipes, used as a workaround on servers whose smithing table
+/// doesn't send `minecraft:smithing_base`/`_template`/`_addition` item sets (pre-1.20 style).
+///
+/// Ported from `JavaUpdateRecipesTranslator.NETHERITE_UPGRADES`.
+const NETHERITE_UPGRADES: &[&str] = &[
+    "minecraft:netherite_sword",
+    "minecraft:netherite_shovel",
+    "minecraft:netherite_pickaxe",
+    "minecraft:netherite_axe",
+    "minecraft:netherite_hoe",
+    "minecraft:netherite_helmet",
+    "minecraft:netherite_chestplate",
+    "minecraft:netherite_leggings",
+    "minecraft:netherite_boots",
+];
 
 /// Item cost for villager trades (with predicate matching)
 #[derive(Debug, Clone)]
@@ -90,8 +117,10 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
             packet.item_sets.len()
         );
 
-        // Check if using old smithing table (pre-1.20 style) - this and the trim data below
-        // are independent of CraftingDataPacket, so they aren't affected by the blocker below.
+        let mut net_id = session.last_recipe_net_id();
+        let mut crafting_data_packet = CraftingDataPacket::new();
+
+        // Check if using old smithing table (pre-1.20 style).
         let smithing_base = packet.item_sets.get("minecraft:smithing_base");
         let smithing_template = packet.item_sets.get("minecraft:smithing_template");
         let smithing_addition = packet.item_sets.get("minecraft:smithing_addition");
@@ -99,26 +128,178 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
         let old_smithing_table =
             smithing_base.is_none() || smithing_template.is_none() || smithing_addition.is_none();
 
-        if !old_smithing_table {
-            // Send TrimDataPacket with trim patterns and materials
+        if old_smithing_table {
+            add_smithing_transform_recipes(session, &mut crafting_data_packet, &mut net_id);
+        } else {
+            // BDS sends armor trim templates and materials before the CraftingDataPacket.
             send_trim_data_packet(session);
+
+            // Identical smithing_trim recipe sent by BDS that uses tag-descriptors, as the
+            // client seems to ignore the approach of using many default-descriptors (which we
+            // do for smithing_transform above).
+            let mut recipe = BedrockRecipeData {
+                recipe_type: CraftingDataType::SmithingTrim,
+                recipe_id: "minecraft:smithing_armor_trim".to_string(),
+                tag: "smithing_table".to_string(),
+                net_id: net_id as u32,
+                inputs: vec![
+                    ItemDescriptorWithCount::item_tag("minecraft:trim_templates", 1), // template
+                    ItemDescriptorWithCount::item_tag("minecraft:trimmable_armors", 1), // base
+                    ItemDescriptorWithCount::item_tag("minecraft:trim_materials", 1), // addition
+                ],
+                ..Default::default()
+            };
+            recipe.priority = 0;
+            net_id += 1;
+            crafting_data_packet.crafting_data.push(recipe);
         }
 
+        tracing::debug!("Using old smithing table workaround? {}", old_smithing_table);
         session.set_old_smithing_table(old_smithing_table);
 
-        // TODO: Blocked on the same missing bedrock-protocol-rs infrastructure as
-        // JavaRecipeBookAddTranslator (see recipe_book_add.rs): `ItemDescriptorWithCount`/
-        // `ItemDescriptor` for v685+ ingredients, plus `RecipeUnlockingRequirement`. Both the
-        // smithing-transform recipes (old smithing table workaround) and the stonecutter
-        // recipes here are CraftingDataType::Shapeless/SmithingTransform under the hood, which
-        // go through that same broken ingredient path in bedrock-protocol-rs's
-        // CraftingDataPacket - a prior attempt at the smithing-transform recipes also only ever
-        // sent ItemData::air() placeholders (no real item mapping), so there's nothing working
-        // to preserve here either. Skip sending crafting data until this is ported; stonecutter
-        // recipes just won't appear in the UI in the meantime.
-        tracing::warn!(
-            "Skipping CraftingData (update_recipes) - ItemDescriptorWithCount/RecipeUnlockingRequirement not yet ported"
+        // Group stonecutter recipes by resolved Java input item ID, preserving encounter order
+        // (matches Java's Int2ObjectOpenHashMap insertion-order iteration).
+        let mut raw_stonecutter_data: IndexMap<i32, Vec<&SelectableRecipe>> = IndexMap::new();
+        for recipe in &packet.stonecutter_recipes {
+            if !matches!(recipe.recipe, RecipeSlotDisplay::ItemStack { .. }) {
+                tracing::warn!("Ignoring stonecutter recipe for weird output: {:?}", recipe);
+                continue;
+            }
+            for ingredient in resolve_recipe_input(session, &recipe.input) {
+                raw_stonecutter_data.entry(ingredient).or_default().push(recipe);
+            }
+        }
+
+        let mut stonecutter_recipes_stored = 0usize;
+        for (java_input, recipes) in &raw_stonecutter_data {
+            let Some(mapping) = session.item_mappings().get_mapping(*java_input) else {
+                continue;
+            };
+            if mapping.java_identifier == "minecraft:air" {
+                // Modded?
+                continue;
+            }
+
+            let mut button_id = 0i32;
+            for recipe in recipes {
+                let RecipeSlotDisplay::ItemStack { item_id, count, .. } = &recipe.recipe else {
+                    continue;
+                };
+
+                let descriptor =
+                    ItemDescriptorWithCount::default_item(mapping.bedrock_runtime_id, 0, 1);
+                let stack = crate::inventory::GeyserItemStack::new(*item_id, (*count).max(1));
+                let output = ItemTranslator::translate_to_bedrock(session, &stack);
+                if output.is_empty() {
+                    // Probably modded items.
+                    continue;
+                }
+
+                let recipe_net_id = net_id;
+                net_id += 1;
+
+                let mut shapeless = BedrockRecipeData::shapeless(
+                    vec![descriptor],
+                    vec![output.to_item_data()],
+                    uuid::Uuid::new_v4(),
+                );
+                shapeless.recipe_id = format!("stonecutter_{}_{}", java_input, button_id);
+                shapeless.tag = "stonecutter".to_string();
+                shapeless.priority = 0;
+                shapeless.net_id = recipe_net_id as u32;
+                crafting_data_packet.crafting_data.push(shapeless);
+
+                session.recipe_cache().add_stonecutter_recipe(
+                    recipe_net_id,
+                    GeyserStonecutterData::new(button_id, Some(ItemStackData::new(*item_id, *count))),
+                );
+                stonecutter_recipes_stored += 1;
+
+                button_id += 1;
+                // Currently, stone cutter recipes are not locked/unlocked on Bedrock; so no
+                // need to cache their identifiers.
+            }
+        }
+
+        session.send_packet(&crafting_data_packet);
+        tracing::debug!(
+            "Sent CraftingDataPacket with {} recipes ({} stonecutter)",
+            crafting_data_packet.crafting_data.len(),
+            stonecutter_recipes_stored
         );
+        session.set_last_recipe_net_id(net_id);
+    }
+}
+
+/// Resolve a `RecipeInput` (either a direct holder set or a tag reference) to concrete Java
+/// item IDs. Ported from `GeyserHolderSet.fromHolderSet(...).resolveRaw(session.getTagCache())`.
+fn resolve_recipe_input(session: &GeyserSession, input: &RecipeInput) -> Vec<i32> {
+    match input {
+        RecipeInput::HolderSet { values } => values.clone(),
+        RecipeInput::Tag { tag } => {
+            let key = ResourceKey::parse(tag);
+            session.tag_cache().get_raw(&tag_registry::item(), &key)
+        }
+    }
+}
+
+/// Add the vanilla netherite upgrade smithing recipes (pre-1.20 smithing table workaround).
+///
+/// Ported from `JavaUpdateRecipesTranslator.addSmithingTransformRecipes`.
+fn add_smithing_transform_recipes(
+    session: &GeyserSession,
+    crafting_data_packet: &mut CraftingDataPacket,
+    net_id: &mut i32,
+) {
+    let Some(template) =
+        descriptor_from_identifier(session, "minecraft:netherite_upgrade_smithing_template")
+    else {
+        return;
+    };
+
+    for identifier in NETHERITE_UPGRADES {
+        let diamond_identifier = identifier.replacen("netherite", "diamond", 1);
+        let Some(base) = descriptor_from_identifier(session, &diamond_identifier) else {
+            continue;
+        };
+        let Some(addition) = descriptor_from_identifier(session, "minecraft:netherite_ingot")
+        else {
+            continue;
+        };
+        let Some(result_mapping) = session.item_mappings().get_by_identifier(identifier) else {
+            tracing::debug!("Unable to find item with identifier {}", identifier);
+            continue;
+        };
+
+        let mut recipe = BedrockRecipeData {
+            recipe_type: CraftingDataType::SmithingTransform,
+            recipe_id: format!("{}_smithing", identifier),
+            tag: "smithing_table".to_string(),
+            net_id: *net_id as u32,
+            inputs: vec![template.clone(), base, addition],
+            outputs: vec![ItemData::new(result_mapping.bedrock_runtime_id, 1, 0)],
+            ..Default::default()
+        };
+        recipe.priority = 0;
+        *net_id += 1;
+        crafting_data_packet.crafting_data.push(recipe);
+    }
+}
+
+/// Look up a Java item identifier and build a `DefaultDescriptor` ingredient for it.
+///
+/// Ported from `JavaUpdateRecipesTranslator.getDescriptorFromId`.
+fn descriptor_from_identifier(session: &GeyserSession, identifier: &str) -> Option<ItemDescriptorWithCount> {
+    match session.item_mappings().get_by_identifier(identifier) {
+        Some(mapping) => Some(ItemDescriptorWithCount::default_item(
+            mapping.bedrock_runtime_id,
+            0,
+            1,
+        )),
+        None => {
+            tracing::debug!("Unable to find item with identifier {}", identifier);
+            None
+        }
     }
 }
 
@@ -205,5 +386,14 @@ mod tests {
             stonecutter_recipes: vec![],
         };
         assert!(packet.stonecutter_recipes.is_empty());
+    }
+
+    #[test]
+    fn test_netherite_upgrades_list_matches_diamond_replacement() {
+        for identifier in NETHERITE_UPGRADES {
+            assert!(identifier.starts_with("minecraft:netherite_"));
+            let diamond = identifier.replacen("netherite", "diamond", 1);
+            assert!(diamond.starts_with("minecraft:diamond_"));
+        }
     }
 }
