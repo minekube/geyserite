@@ -308,6 +308,16 @@ fn descriptor_from_identifier(session: &GeyserSession, identifier: &str) -> Opti
 }
 
 /// Send TrimDataPacket with armor trim patterns and materials
+///
+/// KNOWN GAP: Unlike Java's `TrimRecipe.readTrimMaterial` (`inventory/recipe/TrimRecipe.java`),
+/// this uses the vanilla `TrimMaterial` registry entry's raw `ingredient` item id directly as
+/// the Bedrock item identifier (and a hardcoded per-material color table), rather than
+/// resolving the material through `ProvidesTrimMaterial`/`materialProviders()` (a map from
+/// smithing-recipe trim-material data components to their source `Item`, built while parsing
+/// crafting recipes) and an `ItemMapping` lookup. This works for vanilla trim materials (their
+/// Java and Bedrock item ids match) but not custom/datapack ones. Commit 19798b238 ("Fix: NPE
+/// in TrimRecipe reading") fixes a null-provider-`Item` crash in that `materialProviders()`
+/// lookup - not applicable here since this port never builds that map at all.
 fn send_trim_data_packet(session: &GeyserSession) {
     use bedrock_protocol_rs::packet::{TrimDataPacket, TrimMaterial, TrimPattern};
 

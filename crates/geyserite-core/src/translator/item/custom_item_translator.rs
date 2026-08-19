@@ -18,6 +18,13 @@
 //! predicate/multimap infrastructure first - out of scope for a small file-diff batch.
 //! Not currently reachable from any wired-up extension/config path, so left undone rather
 //! than force-ported.
+//!
+//! Also unported for the same reason: commit 855f97ca3 ("Fix: Registration of multiple
+//! legacy definitions with same custom model data threshold (#6285)"), which fixes
+//! `ItemRegistryPopulator.CustomItemDefinitionComparator` - the sort comparator used when
+//! registering v2 `CustomItemDefinition`s (predicate-count tie-break and integer-truncation
+//! bug in the range-dispatch threshold comparison). That comparator and the
+//! `GeyserRangeDispatchPredicate` type it operates on do not exist in this port.
 
 use geyserite_api::util::TriState;
 use geyserite_protocol_java::data::component::{DataComponentType, DataComponents};

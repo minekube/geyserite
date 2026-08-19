@@ -141,11 +141,17 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
             }
         }
 
-        // Update vehicle's passenger list
+        // Update vehicle's passenger list. Mirrors Java's `LivingEntity.setPassengers`
+        // override: whether the vehicle currently has passengers now factors into its own
+        // nametag visibility (a living entity acting as a vehicle hides its own name), so we
+        // must recompute and re-send the nametag here - see commit 3e9112967 ("Fix: hide living
+        // entity name when it is a vehicle (#6290)").
         {
             let entity_cache = session.entity_cache().read();
             if let Some(vehicle) = entity_cache.get_entity_by_java_id(packet.entity_id) {
                 vehicle.base().set_passengers(new_passengers.clone());
+                crate::entity::refresh_nametag_after_passengers_change(session, vehicle.as_ref());
+                crate::entity::send_dirty_entity_data(session, vehicle.as_ref());
             }
         }
 

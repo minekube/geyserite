@@ -1108,6 +1108,22 @@ pub trait Entity: Send + Sync {
         false
     }
 
+    /// Whether this entity type participates in the "a `LivingEntity` acting as a vehicle
+    /// hides its own nametag" behavior (`LivingEntity.setPassengers`/`setCustomName`/
+    /// `updateNametag` all factor in `!passengers.isEmpty()`).
+    ///
+    /// Defaults to `is_living_entity()`, which covers every `LivingEntity` subtype except
+    /// `ArmorStandEntity` - in this port `ArmorStandEntity::is_living_entity()` returns `false`
+    /// (its equipment/attribute handling uses a separate code path, unrelated to this commit),
+    /// so `ArmorStandEntity` overrides this method directly to `true` to match Java, where it
+    /// is a genuine `LivingEntity` subclass.
+    ///
+    /// Ported from: Java's `LivingEntity`/`ArmorStandEntity` class hierarchy, added by commit
+    /// 3e9112967 ("Fix: hide living entity name when it is a vehicle (#6290)").
+    fn nametag_hides_for_passengers(&self) -> bool {
+        self.is_living_entity()
+    }
+
     /// Called whenever the entity's nametag visibility changes (empty vs non-empty), so
     /// subclasses that track a separate "score" display (the below-name text) can hide/show it
     /// in lockstep. Only meaningful for `PlayerEntity`/`AvatarEntity`-like types.
@@ -1150,7 +1166,10 @@ pub trait Entity: Send + Sync {
     ///
     /// Ported from: Java's `Entity.setCustomName(EntityMetadata)`. `AvatarEntity` overrides
     /// this to no-op for `PlayerEntity` (a player's nametag is always their username) - see
-    /// `PlayerEntity`'s `Entity` impl.
+    /// `PlayerEntity`'s `Entity` impl. `LivingEntity`/`ArmorStandEntity` override it to reset
+    /// the nametag to empty afterwards when the entity currently has passengers (a living
+    /// entity acting as a vehicle has its own name hidden) - see `nametag_hides_for_passengers()`
+    /// and commit 3e9112967 ("Fix: hide living entity name when it is a vehicle (#6290)").
     fn set_custom_name(&self, name: Option<String>, ctx: &NametagContext) {
         self.base().set_custom_name_raw(name.clone());
         let nametag = match name {
@@ -1158,6 +1177,9 @@ pub trait Entity: Send + Sync {
             None => self.display_name(self.base().custom_name_visible(), ctx.locale),
         };
         self.apply_nametag(nametag, true, ctx);
+        if self.nametag_hides_for_passengers() && !self.base().passengers().is_empty() {
+            self.apply_nametag(Some(String::new()), false, ctx);
+        }
     }
 
     /// Sets whether the custom name (or standard type name fallback) is always visible, from
@@ -1214,18 +1236,27 @@ pub trait Entity: Send + Sync {
     /// `LivingEntity`+'s team-visibility check (whether this specific viewer should see the
     /// team-styled name at all) - unless `nametag_ignores_team_visibility()` opts out, or this
     /// entity isn't a living entity, in which case the name is always shown when a team exists.
+    /// A `LivingEntity` (or `ArmorStandEntity`) that currently has passengers is never visible,
+    /// regardless of team visibility - it's acting as a vehicle, and Java hides the mount's own
+    /// nametag in that case.
     ///
     /// Ported from: Java's `Entity.updateNametag(Team)` / `LivingEntity.updateNametag(Team)` /
     /// `ArmorStandEntity.updateNametag(Team)`, folded into one method since Rust uses
-    /// composition rather than inheritance for entity types.
+    /// composition rather than inheritance for entity types. The passengers check was added by
+    /// commit 3e9112967 ("Fix: hide living entity name when it is a vehicle (#6290)").
     fn update_nametag(&self, team: Option<&crate::session::cache::scoreboard::Team>, ctx: &NametagContext) {
+        let no_passengers = self.base().passengers().is_empty();
         let visible = if self.nametag_ignores_team_visibility() {
-            true
+            // ArmorStandEntity.updateNametag: super.updateNametag(team, passengers.isEmpty()).
+            no_passengers
         } else if self.is_living_entity() {
-            match team {
-                None => true,
-                Some(t) => ctx.scoreboard.is_team_visible_for(t, ctx.viewer_identifier.unwrap_or("")),
-            }
+            // LivingEntity.updateNametag: updateNametag(team, passengers.isEmpty() && (team ==
+            // null || team.isVisibleFor(...))).
+            no_passengers
+                && match team {
+                    None => true,
+                    Some(t) => ctx.scoreboard.is_team_visible_for(t, ctx.viewer_identifier.unwrap_or("")),
+                }
         } else {
             // Base (non-living) Entity.updateNametag(Team) always passes visible=true.
             true
@@ -1233,22 +1264,25 @@ pub trait Entity: Send + Sync {
         self.update_nametag_with_visibility(team, visible, ctx);
     }
 
-    /// Ported from: Java's `Entity.updateNametag(Team, boolean)`.
+    /// Ported from: Java's `Entity.updateNametag(Team, boolean)`. As of commit 3e9112967, the
+    /// `!visible` check is unconditional (previously it only applied when `team` was present,
+    /// which meant a vehicle's name was never actually hidden absent a scoreboard team).
     fn update_nametag_with_visibility(
         &self,
         team: Option<&crate::session::cache::scoreboard::Team>,
         visible: bool,
         ctx: &NametagContext,
     ) {
+        if !visible {
+            // The name is not visible to the session player; clear name.
+            self.apply_nametag(Some(String::new()), false, ctx);
+            return;
+        }
         if let Some(team) = team {
-            let new_nametag = if visible {
-                // (Team) visibility is LivingEntity+, team display name is Entity+ - always
-                // includes the standard-name fallback here, regardless of customNameVisible.
-                team.format_display_name(&self.display_name(true, ctx.locale).unwrap_or_default())
-            } else {
-                // The name is not visible to the session player; clear name.
-                String::new()
-            };
+            // (Team) visibility is LivingEntity+, team display name is Entity+ - always
+            // includes the standard-name fallback here, regardless of customNameVisible.
+            let new_nametag =
+                team.format_display_name(&self.display_name(true, ctx.locale).unwrap_or_default());
             self.apply_nametag(Some(new_nametag), false, ctx);
             return;
         }
@@ -1624,6 +1658,45 @@ pub fn apply_initial_team_nametag(session: &crate::session::GeyserSession, entit
     entity.update_nametag(Some(&team), &owned_ctx.as_context(session.scoreboard()));
 }
 
+/// Refreshes `entity`'s nametag after its passenger list changes. The base `Entity.setPassengers`
+/// (a plain field setter) never touches the nametag; only `LivingEntity`'s override does, since
+/// `updateNametag` now factors in whether the entity currently has passengers (a living entity
+/// acting as a vehicle has its own nametag hidden). No-ops for entity types that don't
+/// participate in that behavior (`nametag_hides_for_passengers()`).
+///
+/// Ported from: Java's `LivingEntity.setPassengers(List<Entity>)`, added by commit 3e9112967
+/// ("Fix: hide living entity name when it is a vehicle (#6290)"). Called from
+/// `JavaSetPassengersTranslator` after updating the vehicle's passenger list.
+pub fn refresh_nametag_after_passengers_change(session: &crate::session::GeyserSession, entity: &dyn Entity) {
+    if !entity.nametag_hides_for_passengers() {
+        return;
+    }
+    let owned_ctx = OwnedNametagContext::for_session(session);
+    let ctx = owned_ctx.as_context(session.scoreboard());
+    let team = entity
+        .team_identifier()
+        .and_then(|identifier| session.scoreboard().get_team_for(&identifier));
+    entity.update_nametag(team.as_ref(), &ctx);
+}
+
+/// Sends any pending dirty entity data for `entity` to the Bedrock client.
+///
+/// Ported from: Java's `Entity.updateBedrockMetadata()`.
+pub fn send_dirty_entity_data(session: &crate::session::GeyserSession, entity: &dyn Entity) {
+    use bedrock_protocol_rs::packet::{EntityProperties, SetEntityDataPacket};
+
+    let metadata = entity.base().build_dirty_entity_data();
+    if !metadata.entries.is_empty() || metadata.flags != 0 {
+        let packet = SetEntityDataPacket {
+            runtime_entity_id: entity.geyser_id(),
+            metadata,
+            tick: 0,
+            properties: EntityProperties::default(),
+        };
+        session.send_packet(&packet);
+    }
+}
+
 /// Convert degrees to Bedrock's i8 rotation format (256 steps = 360°)
 #[inline]
 pub fn degrees_to_bedrock_rotation(degrees: f32) -> i8 {
@@ -1647,6 +1720,7 @@ mod nametag_tests {
         base: EntityBase,
         living: AtomicBool,
         ignores_team_visibility: AtomicBool,
+        hides_for_passengers_override: AtomicBool,
         team_id: RwLock<Option<String>>,
     }
 
@@ -1656,6 +1730,7 @@ mod nametag_tests {
                 base: EntityBase::new(geyser_id),
                 living: AtomicBool::new(false),
                 ignores_team_visibility: AtomicBool::new(false),
+                hides_for_passengers_override: AtomicBool::new(false),
                 team_id: RwLock::new(Some("entity-1".to_string())),
             }
         }
@@ -1667,6 +1742,13 @@ mod nametag_tests {
 
         fn ignoring_team_visibility(self) -> Self {
             self.ignores_team_visibility.store(true, Ordering::Relaxed);
+            self
+        }
+
+        /// Simulates `ArmorStandEntity::nametag_hides_for_passengers()`'s override to `true`
+        /// despite `is_living_entity()` being `false` in this port.
+        fn hides_for_passengers(self) -> Self {
+            self.hides_for_passengers_override.store(true, Ordering::Relaxed);
             self
         }
     }
@@ -1690,6 +1772,10 @@ mod nametag_tests {
 
         fn nametag_ignores_team_visibility(&self) -> bool {
             self.ignores_team_visibility.load(Ordering::Relaxed)
+        }
+
+        fn nametag_hides_for_passengers(&self) -> bool {
+            self.hides_for_passengers_override.load(Ordering::Relaxed) || self.is_living_entity()
         }
     }
 
@@ -1871,5 +1957,93 @@ mod nametag_tests {
         // Setting the exact same name again should not re-mark metadata dirty.
         entity.set_custom_name(Some("Bob".to_string()), &ctx(&scoreboard, None));
         assert!(!entity.base().is_metadata_dirty());
+    }
+
+    // The following tests port GeyserMC/Geyser@3e9112967's
+    // `NameVisibilityScoreboardTest.anyPassengersHidePlayerName` /
+    // `anyPassengersHideArmorStandName` / `noPassengersShowsArmorStandName`: "hide living
+    // entity name when it is a vehicle".
+
+    #[test]
+    fn living_entity_with_passengers_hides_nametag_even_with_no_team() {
+        let entity = TestEntity::new(1).living();
+        let scoreboard = Scoreboard::new();
+        entity.base().set_passengers(vec![99]);
+
+        entity.set_custom_name(Some("Bob".to_string()), &ctx(&scoreboard, None));
+
+        assert_eq!(entity.base().nametag(), "");
+    }
+
+    #[test]
+    fn living_entity_with_passengers_hides_nametag_even_when_team_would_show_it() {
+        let entity = TestEntity::new(1).living();
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_team("red");
+        scoreboard.add_players_to_team("red", &["entity-1".to_string()]);
+        entity.base().set_passengers(vec![99]);
+
+        entity.set_custom_name(Some("Bob".to_string()), &ctx(&scoreboard, Some("Viewer")));
+
+        assert_eq!(entity.base().nametag(), "");
+    }
+
+    #[test]
+    fn armor_stand_style_entity_with_passengers_hides_nametag() {
+        // ArmorStandEntity.updateNametag ignores team visibility but still checks
+        // passengers.isEmpty().
+        let entity = TestEntity::new(1)
+            .living()
+            .ignoring_team_visibility()
+            .hides_for_passengers();
+        let scoreboard = Scoreboard::new();
+        entity.base().set_passengers(vec![99]);
+
+        entity.set_custom_name(Some("apples are gud".to_string()), &ctx(&scoreboard, None));
+
+        assert_eq!(entity.base().nametag(), "");
+    }
+
+    #[test]
+    fn armor_stand_style_entity_without_passengers_shows_nametag() {
+        let entity = TestEntity::new(1)
+            .living()
+            .ignoring_team_visibility()
+            .hides_for_passengers();
+        let scoreboard = Scoreboard::new();
+
+        entity.set_custom_name(Some("apples are gud".to_string()), &ctx(&scoreboard, None));
+
+        assert_eq!(entity.base().nametag(), "apples are gud");
+    }
+
+    #[test]
+    fn update_nametag_after_dismount_shows_nametag_again() {
+        let entity = TestEntity::new(1).living();
+        let scoreboard = Scoreboard::new();
+        entity.set_custom_name(Some("Bob".to_string()), &ctx(&scoreboard, None));
+        assert_eq!(entity.base().nametag(), "Bob");
+
+        entity.base().set_passengers(vec![99]);
+        entity.update_nametag(None, &ctx(&scoreboard, None));
+        assert_eq!(entity.base().nametag(), "");
+
+        entity.base().set_passengers(vec![]);
+        entity.update_nametag(None, &ctx(&scoreboard, None));
+        assert_eq!(entity.base().nametag(), "Bob");
+    }
+
+    #[test]
+    fn non_living_entity_ignores_passengers_for_nametag() {
+        // Base (non-living, non-ArmorStand) Entity.updateNametag(Team) always passes
+        // visible=true, regardless of passengers - only LivingEntity subtypes hide their name
+        // when acting as a vehicle.
+        let entity = TestEntity::new(1);
+        let scoreboard = Scoreboard::new();
+        entity.base().set_passengers(vec![99]);
+
+        entity.set_custom_name(Some("Bob".to_string()), &ctx(&scoreboard, None));
+
+        assert_eq!(entity.base().nametag(), "Bob");
     }
 }

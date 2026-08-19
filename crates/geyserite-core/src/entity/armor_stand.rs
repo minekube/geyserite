@@ -473,6 +473,15 @@ impl Entity for ArmorStandEntity {
         true
     }
 
+    /// Armor stands are a `LivingEntity` subtype in Java (unlike in this port, where
+    /// `is_living_entity()` returns `false` for `ArmorStandEntity` since equipment/attributes
+    /// use a separate code path) - so they still participate in the passengers-hide-nametag
+    /// behavior. See `Entity::nametag_hides_for_passengers()`'s default-impl doc comment and
+    /// commit 3e9112967 ("Fix: hide living entity name when it is a vehicle (#6290)").
+    fn nametag_hides_for_passengers(&self) -> bool {
+        true
+    }
+
     /// Override move_relative to use Raw variant (no lerping).
     ///
     /// Per upstream 192c7551f, armor stands bypass lerping.
