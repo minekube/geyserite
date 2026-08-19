@@ -225,6 +225,29 @@ pub struct Listener {
     pub motd: Motd,
     /// A server Id, passed in unconnected pong.
     pub id: u64,
+    // RakNet "cookie" handshake (an optional anti-spoofing/anti-amplification
+    // extension some newer RakNet libraries added on top of `OPEN_CONNECTION_REQUEST_2`)
+    // is intentionally not implemented here, and does not need to be:
+    //
+    // Investigated for GeyserMC/Geyser@00feb5ead, f7503addb, f5b31ddcf, 6c38dc734
+    // (disabling raknet cookies / sending protocol version 11 when cookies are off /
+    // fixing a race when the protocol version is set from a cookie). All four commits
+    // are Geyser configuring (or, for 6c38dc734, bumping a version pin to pick up a fix
+    // in) `org.cloudburstmc.netty`'s cookie-mode Netty transport - see
+    // GeyserServer.java's `RAK_SERVER_COOKIE_MODE`/`RAK_PROTOCOL_VERSION` channel options
+    // and CloudburstMC/Network@68fdae0 (the race: the protocol version read from a cookie
+    // was applied to a child `Channel` *after* `fireChannelRead`, which registers that
+    // channel on its own event-loop thread - a classic Netty channel-init race; the fix
+    // sets the option before the channel is handed to the pipeline).
+    //
+    // None of that has an analog here: this listener never speaks the cookie extension of
+    // `OPEN_CONNECTION_REQUEST_2` at all (see `OfflinePacket` in `protocol/packet/offline.rs`
+    // - no cookie packet variant exists), defaults `versions` to `&[10, 11]` (the pre-cookie
+    // RakNet handshake), and processes each offline packet synchronously in this listener's
+    // single accept loop rather than Netty's per-child-channel event-loop model - so there is
+    // no async channel-init step for a protocol-version option to race against. In other
+    // words, this implementation already behaves unconditionally the way Geyser's Java side
+    // behaves with `Geyser.RakSendCookie=false`. There is nothing to port.
     /// Supported versions
     pub versions: &'static [u8],
     /// Whether or not the server is being served.
