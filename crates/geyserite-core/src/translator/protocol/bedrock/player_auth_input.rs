@@ -144,6 +144,16 @@ pub struct ServerboundPlayerAuthInputPacket {
 pub struct BedrockPlayerAuthInputTranslator;
 
 impl PacketTranslator<ServerboundPlayerAuthInputPacket> for BedrockPlayerAuthInputTranslator {
+    // TODO: GeyserMC/Geyser@be91861ca (BedrockMovePlayer.java) fixed an on-ground detection
+    // timing bug: `isOnGround` used to be computed from `VERTICAL_COLLISION` directly, but Java
+    // now caches it on the entity (`entity.setCollidingVertically(...)`) and reorders
+    // `setLastTickEndVelocity`/`setMotion` to run AFTER the on-ground calculation instead of
+    // before it, so `isOnGround` reads last tick's velocity, not the value it's about to be
+    // overwritten with. This translator doesn't compute `isOnGround` from
+    // VERTICAL_COLLISION + last-tick Y-velocity the same way at all (grep for `is_on_ground`
+    // here only reads existing state, never derives it from input flags), so porting this fix
+    // needs a wider look at how on-ground state is actually derived/set for this packet path
+    // before the ordering fix from be91861ca can be applied correctly.
     fn translate(&self, session: &GeyserSession, packet: ServerboundPlayerAuthInputPacket) {
         // Check if player is spawned
         if !session.is_spawned() {
