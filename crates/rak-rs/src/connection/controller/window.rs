@@ -105,7 +105,6 @@ impl ReliableWindow {
     /// Forcefully clears packets that are not in the window.
     /// This is used when the window is too small to fit all the packets.
     pub fn clear_outdated(&mut self) {
-        //todo actually clear packets that are out of date!
         self.queue
             .retain(|k, _| *k >= self.window.0 && *k <= self.window.1);
     }

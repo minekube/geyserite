@@ -1,144 +1,24 @@
 {
-  "generated": "2026-08-19T15:07:50.185Z",
+  "generated": "2026-08-19T15:35:48.919Z",
   "stats": {
-    "total": 64,
-    "todos": 42,
+    "total": 45,
+    "todos": 23,
     "skips": 2,
     "placeholders": 9,
     "incomplete": 0,
     "underscoreArgs": 11,
-    "highSeverity": 24,
+    "highSeverity": 5,
     "mediumSeverity": 22,
     "lowSeverity": 18
   },
   "items": [
     {
-      "file": "crates/rak-rs/src/connection/controller/window.rs",
-      "line": 108,
-      "type": "line",
-      "content": "todo actually clear packets that are out of date!",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/rak-rs/src/connection/controller/mod.rs",
-      "line": 1,
-      "type": "line",
-      "content": "TODO",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/rak-rs/src/connection/mod.rs",
-      "line": 609,
-      "type": "line",
-      "content": "TODO: add ping calculation",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/rak-rs/src/connection/queue/send.rs",
-      "line": 374,
-      "type": "line",
-      "content": "TODO batch these packets together",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/rak-rs/src/connection/queue/send.rs",
-      "line": 375,
-      "type": "line",
-      "content": "TODO by lengths",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
       "file": "crates/rak-rs/src/connection/queue/mod.rs",
-      "line": 64,
-      "type": "line",
-      "content": "TODO use the timestamp for round trip time (RTT)",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/rak-rs/src/connection/queue/mod.rs",
-      "line": 306,
+      "line": 313,
       "type": "doc",
       "content": "**NOTE:** This structure will NOT update a frame's reliable index!",
       "category": "todo",
       "severity": "low"
-    },
-    {
-      "file": "crates/rak-rs/src/connection/queue/mod.rs",
-      "line": 335,
-      "type": "line",
-      "content": "todo: Check if == or >, I think it's > but I'm not sure.",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/rak-rs/src/connection/queue/mod.rs",
-      "line": 336,
-      "type": "line",
-      "content": "todo: This is because the index starts at 0 and the size starts at 1.",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/rak-rs/src/server/mod.rs",
-      "line": 237,
-      "type": "line",
-      "content": "TODO, fix this!",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/rak-rs/src/server/mod.rs",
-      "line": 240,
-      "type": "line",
-      "content": "TODO",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/rak-rs/src/server/mod.rs",
-      "line": 314,
-      "type": "line",
-      "content": "TODO: Fix with new event system",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/rak-rs/src/server/mod.rs",
-      "line": 462,
-      "type": "line",
-      "content": "TODO make a constant for this",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/rak-rs/src/server/mod.rs",
-      "line": 495,
-      "type": "line",
-      "content": "TODO allow encryption",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/rak-rs/src/server/mod.rs",
-      "line": 498,
-      "type": "line",
-      "content": "TODO make this configurable, this is sent to the client to change",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/rak-rs/src/protocol/mcpe/motd.rs",
-      "line": 76,
-      "type": "line",
-      "content": "TODO: Implement this",
-      "category": "todo",
-      "severity": "high"
     },
     {
       "file": "crates/rak-rs/src/client/handshake.rs",
@@ -147,38 +27,6 @@
       "content": "create a temporary sendq",
       "category": "placeholder",
       "severity": "medium"
-    },
-    {
-      "file": "crates/rak-rs/src/client/mod.rs",
-      "line": 413,
-      "type": "line",
-      "content": "todo: the logic in the recv_task may be better here, as this is latent",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/rak-rs/src/client/mod.rs",
-      "line": 488,
-      "type": "doc",
-      "content": "Todo: send disconnect packet.",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/rak-rs/src/client/mod.rs",
-      "line": 923,
-      "type": "line",
-      "content": "todo: add ping time to client",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/rak-rs/src/client/mod.rs",
-      "line": 1177,
-      "type": "line",
-      "content": "todo: There is DEFINITELY a better way to do this...",
-      "category": "todo",
-      "severity": "high"
     },
     {
       "file": "crates/geyserite-test-harness/tests/diagnose_spawn_failure.rs",

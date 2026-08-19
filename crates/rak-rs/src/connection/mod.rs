@@ -202,6 +202,9 @@ pub struct Connection {
     /// The last time a packet was recieved. This is used to keep the connection from
     /// being in memory longer than it should be.
     recv_time: Arc<AtomicU64>,
+    /// The most recently measured round trip time (in milliseconds), updated whenever
+    /// a `ConnectedPong` is received in response to one of our periodic `ConnectedPing`s.
+    rtt: Arc<AtomicU64>,
     tasks: Arc<Mutex<Vec<JoinHandle<()>>>>,
 }
 
@@ -233,6 +236,7 @@ impl Connection {
             // disconnect: Arc::new(Condvar::new()),
             disconnect: Arc::new(Notify::new()),
             recv_time: Arc::new(AtomicU64::new(current_epoch())),
+            rtt: Arc::new(AtomicU64::new(0)),
             tasks: Arc::new(Mutex::new(Vec::new())),
         };
 
@@ -411,6 +415,7 @@ impl Connection {
         sender: Sender<Vec<u8>>,
     ) -> task::JoinHandle<()> {
         let recv_time = self.recv_time.clone();
+        let rtt = self.rtt.clone();
         let recv_q = self.recv_queue.clone();
         let send_q = self.send_queue.clone();
         let disconnect = self.disconnect.clone();
@@ -457,7 +462,7 @@ impl Connection {
 
                                     for buffer in buffers {
                                         let res = Connection::process_packet(
-                                            &buffer, &address, &sender, &send_q, &state,
+                                            &buffer, &address, &sender, &send_q, &state, &rtt,
                                         )
                                         .await;
                                         if let Ok(v) = res {
@@ -578,6 +583,7 @@ impl Connection {
         sender: &Sender<Vec<u8>>,
         send_q: &Arc<RwLock<SendQueue>>,
         state: &Arc<Mutex<ConnectionState>>,
+        rtt: &Arc<AtomicU64>,
     ) -> Result<bool, ()> {
         if buffer.len() < 1 {
             rakrs_debug!("[{}] Got packet: {}", to_address_token(*address), buffer[0]);
@@ -604,9 +610,11 @@ impl Connection {
                         return Err(());
                     }
                 }
-                OnlinePacket::ConnectedPong(_pk) => {
-                    // do nothing rn
-                    // TODO: add ping calculation
+                OnlinePacket::ConnectedPong(pk) => {
+                    // `pk.ping_time` is the timestamp we stamped our `ConnectedPing` with,
+                    // echoed back by the peer, so `now - ping_time` is the round trip time.
+                    let round_trip = (current_epoch() as i64 - pk.ping_time).max(0) as u64;
+                    rtt.store(round_trip, std::sync::atomic::Ordering::Relaxed);
                     return Ok(false);
                 }
                 OnlinePacket::ConnectionRequest(pk) => {
@@ -812,6 +820,12 @@ impl Connection {
     /// enabling concurrent send and receive operations.
     pub fn recv_channel(&self) -> ConnNetChan {
         self.internal_net_recv.clone()
+    }
+
+    /// The most recently measured round trip time to this peer, in milliseconds.
+    /// This is `0` until the first `ConnectedPong` has been received.
+    pub fn rtt(&self) -> u64 {
+        self.rtt.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// This method should be used when you are ready to disconnect the client.

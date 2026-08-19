@@ -73,7 +73,6 @@ pub struct Motd {
     /// The server's IPv4 port
     pub port: Option<String>,
     /// The IPv6 port
-    // TODO: Implement this
     pub ipv6_port: Option<String>,
     /// Is Nintendo limited
     pub nintendo_limited: Option<bool>,

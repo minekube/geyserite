@@ -57,11 +57,18 @@ pub trait NetQueue<Item> {
 
 /// A recovery queue is used to store packets that need to be resent.
 /// This is used for sequenced and ordered packets.
+///
+/// `remove()` discards the send timestamp stored alongside each item when a matching
+/// ACK arrives - `now - timestamp` at that point would be a real per-packet RTT sample,
+/// more accurate than a periodic `ConnectedPing`/`ConnectedPong` round trip. Not wired
+/// up: `RecoveryQueue` is generic and intentionally decoupled from `Connection`, and
+/// `Connection::rtt()` is already populated from `ConnectedPing`/`ConnectedPong`
+/// handling in `connection/mod.rs`, which covers the actual need without threading
+/// shared connection state into this otherwise-standalone queue.
 #[derive(Debug, Clone)]
 pub struct RecoveryQueue<Item> {
     /// The current queue of packets by timestamp
     /// (seq, (packet, timestamp))
-    // TODO use the timestamp for round trip time (RTT)
     queue: HashMap<u32, (u64, Item)>,
 }
 
@@ -331,9 +338,10 @@ impl FragmentQueue {
     pub fn insert(&mut self, fragment: Frame) -> Result<(u32, u32), FragmentQueueError> {
         if let Some(meta) = fragment.fragment_meta.clone() {
             if let Some((size, frames)) = self.fragments.get_mut(&meta.id) {
-                // check if the frame index is out of bounds
-                // todo: Check if == or >, I think it's > but I'm not sure.
-                // todo: This is because the index starts at 0 and the size starts at 1.
+                // Check if the frame index is out of bounds. `index` is 0-based while
+                // `size` is the total fragment count (see `collect()` below, which
+                // requires exactly `size` frames), so the valid range is
+                // `0..size` and `index >= size` is the correct bounds check.
                 if meta.index >= *size {
                     return Err(FragmentQueueError::FrameIndexOutOfBounds);
                 }
