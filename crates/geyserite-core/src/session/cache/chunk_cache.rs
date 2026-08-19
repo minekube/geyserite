@@ -257,6 +257,40 @@ impl ChunkCache {
         Some((shifted >> 4) as usize)
     }
 
+    /// Minimum section-level Y (i.e. `min_y >> 4`).
+    ///
+    /// Based on Java's `ChunkCache.getChunkMinY()`.
+    #[inline]
+    pub fn chunk_min_y(&self) -> i32 {
+        self.min_y >> 4
+    }
+
+    /// Get (creating if absent) the block palette for the chunk section at
+    /// the given *section-level* coordinates (i.e. `chunk_section_y` is
+    /// `world_y >> 4`, not a block Y). Does not create the chunk column
+    /// itself - only lazily-allocated sections within an already-loaded
+    /// chunk column are created.
+    ///
+    /// Returns `None` if the chunk column isn't loaded, or the section index
+    /// falls outside that chunk's section range.
+    ///
+    /// Based on Java's `ChunkCache.getChunkSection(chunkX, chunkY, chunkZ, true)`.
+    pub fn get_or_create_chunk_section(
+        &mut self,
+        chunk_x: i32,
+        chunk_section_y: i32,
+        chunk_z: i32,
+    ) -> Option<&mut ChunkSection> {
+        let index = chunk_section_y - self.chunk_min_y();
+        if index < 0 {
+            return None;
+        }
+
+        let position = ChunkPosition::new(chunk_x, chunk_z);
+        let chunk = self.chunks.get_mut(&position)?;
+        chunk.get_or_create_section(index as usize)
+    }
+
     /// Set a block at the given world coordinates
     ///
     /// This updates the cached block state. Used when receiving
@@ -357,6 +391,34 @@ mod tests {
 
         // Unloaded chunk returns air
         assert_eq!(cache.get_block_at(100, 64, 100), AIR_BLOCK_STATE);
+    }
+
+    #[test]
+    fn test_get_or_create_chunk_section() {
+        let mut cache = ChunkCache::new();
+        cache.set_min_y(-64);
+        cache.set_height_y(384);
+        assert_eq!(cache.chunk_min_y(), -4);
+
+        // No chunk loaded yet - must not create one.
+        assert!(cache.get_or_create_chunk_section(0, 4, 0).is_none());
+        assert!(cache.is_empty());
+
+        let pos = ChunkPosition::new(0, 0);
+        let chunk = CachedChunk::new(pos, cache.section_count());
+        cache.add_chunk(chunk);
+
+        // Section 4 (world y 64..80) should be lazily created on first access.
+        let section = cache
+            .get_or_create_chunk_section(0, 4, 0)
+            .expect("chunk column is loaded");
+        assert!(section.is_empty());
+        section.set(1, 0, 2, 55);
+        assert_eq!(cache.get_chunk(&pos).unwrap().get_block(8, 1, 0, 2), 55);
+
+        // Out of range section index (negative and above section_count) returns None.
+        assert!(cache.get_or_create_chunk_section(0, -5, 0).is_none());
+        assert!(cache.get_or_create_chunk_section(0, 1000, 0).is_none());
     }
 
     #[test]
