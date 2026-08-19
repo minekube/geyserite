@@ -1457,7 +1457,7 @@ impl JavaPacketHandler {
             Ok(pkt) => {
                 // Convert protocol entries to translator entries
                 let entries: Vec<RecipeEntry> = pkt.entries.into_iter().map(|e| {
-                    let display = convert_recipe_display(&e.display);
+                    let display = convert_recipe_display(&self.session, &e.display);
                     RecipeEntry {
                         id: e.id,
                         display,
@@ -1571,13 +1571,16 @@ impl JavaPacketHandler {
 }
 
 /// Convert protocol recipe display to translator recipe display
-fn convert_recipe_display(display: &RecipeDisplayData) -> crate::translator::protocol::java::recipe_book_add::RecipeDisplay {
+fn convert_recipe_display(
+    session: &crate::session::GeyserSession,
+    display: &RecipeDisplayData,
+) -> crate::translator::protocol::java::recipe_book_add::RecipeDisplay {
     use crate::translator::protocol::java::recipe_book_add::RecipeDisplay;
 
     match display {
         RecipeDisplayData::Shaped { width, height, ingredients, result, .. } => {
             let ing_vecs: Vec<Vec<i32>> = ingredients.iter()
-                .map(|slot| extract_item_ids(slot))
+                .map(|slot| extract_item_ids(session, slot))
                 .collect();
             let (result_id, result_count) = extract_result(result);
             RecipeDisplay::CraftingShaped {
@@ -1590,7 +1593,7 @@ fn convert_recipe_display(display: &RecipeDisplayData) -> crate::translator::pro
         }
         RecipeDisplayData::Shapeless { ingredients, result, .. } => {
             let ing_vecs: Vec<Vec<i32>> = ingredients.iter()
-                .map(|slot| extract_item_ids(slot))
+                .map(|slot| extract_item_ids(session, slot))
                 .collect();
             let (result_id, result_count) = extract_result(result);
             RecipeDisplay::CraftingShapeless {
@@ -1600,35 +1603,46 @@ fn convert_recipe_display(display: &RecipeDisplayData) -> crate::translator::pro
             }
         }
         RecipeDisplayData::Furnace { ingredient, result, .. } => {
-            let input = extract_item_ids(ingredient).first().copied().unwrap_or(0);
+            let input = extract_item_ids(session, ingredient).first().copied().unwrap_or(0);
             let (result_id, _) = extract_result(result);
             RecipeDisplay::Furnace { input, result: result_id }
         }
         RecipeDisplayData::Stonecutter { .. } => RecipeDisplay::Stonecutter,
         RecipeDisplayData::Smithing { template, base, addition, result, .. } => {
+            // Skip these - Bedrock already knows about them from the TrimDataPacket. Matches
+            // Java's `if (display.result() instanceof SmithingTrimDemoSlotDisplay) continue;`
+            // in JavaRecipeBookAddTranslator.
+            let is_trim = matches!(result, SlotDisplayData::SmithingTrim { .. });
             RecipeDisplay::Smithing {
-                template: extract_item_ids(template),
-                base: extract_item_ids(base),
-                addition: extract_item_ids(addition),
-                result: extract_item_ids(result).first().copied().unwrap_or(0),
-                is_trim: false,
+                template: extract_item_ids(session, template),
+                base: extract_item_ids(session, base),
+                addition: extract_item_ids(session, addition),
+                result: if is_trim { 0 } else { extract_item_ids(session, result).first().copied().unwrap_or(0) },
+                is_trim,
             }
         }
     }
 }
 
 /// Extract item IDs from a slot display
-fn extract_item_ids(slot: &SlotDisplayData) -> Vec<i32> {
+fn extract_item_ids(session: &crate::session::GeyserSession, slot: &SlotDisplayData) -> Vec<i32> {
     match slot {
         SlotDisplayData::Empty => vec![],
         SlotDisplayData::AnyFuel => vec![],
         SlotDisplayData::Item(id) => vec![*id],
         SlotDisplayData::ItemStack { item_id, .. } => vec![*item_id],
-        SlotDisplayData::Tag(_) => vec![],
+        SlotDisplayData::Tag(tag) => {
+            // Resolve the Java item tag to its concrete member item IDs, matching Java's
+            // `session.getTagCache().getRaw(new Tag<>(JavaRegistries.ITEM, tag))`.
+            let key = geyserite_protocol_java::data::ResourceKey::parse(tag);
+            session
+                .tag_cache()
+                .get_raw(&crate::session::cache::tag_registry::item(), &key)
+        }
         SlotDisplayData::SmithingTrim { .. } => vec![],
-        SlotDisplayData::WithRemainder { input, .. } => extract_item_ids(input),
+        SlotDisplayData::WithRemainder { input, .. } => extract_item_ids(session, input),
         SlotDisplayData::Composite(options) => {
-            options.iter().flat_map(|o| extract_item_ids(o)).collect()
+            options.iter().flat_map(|o| extract_item_ids(session, o)).collect()
         }
     }
 }
