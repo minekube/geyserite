@@ -96,7 +96,8 @@ impl GoatHornItem {
         item_stack
     }
 
-    /// Goat horns ignore damage for comparison purposes
+    /// Goat horns ignore damage for comparison purposes.
+    /// Matches Java: `GoatHornItem.ignoreDamage()` also unconditionally returns `true`.
     pub fn ignore_damage(&self) -> bool {
         true
     }

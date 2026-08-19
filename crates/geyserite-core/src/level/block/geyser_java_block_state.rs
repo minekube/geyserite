@@ -66,6 +66,11 @@ impl JavaBlockState for GeyserJavaBlockState {
         self.piston_behavior.as_deref()
     }
 
+    /// Matches Java: `GeyserJavaBlockState.hasBlockEntity()` is itself marked
+    /// `@SuppressWarnings("removal")` and also unconditionally returns `false` - it's
+    /// legacy/deprecated behavior kept for compatibility, not a real per-state field.
+    /// (Java's `Builder.hasBlockEntity(boolean)` doesn't store a field either; it only
+    /// has a side effect of defaulting `pistonBehavior` to `"BLOCK"` when unset.)
     fn has_block_entity(&self) -> bool {
         false
     }

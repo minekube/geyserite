@@ -107,6 +107,8 @@ fn default_locale() -> String {
     "system".to_string()
 }
 
+/// Serde default-value helper (not a behavioral stub) - intentionally always `true`,
+/// matching the field's Java default.
 fn default_true() -> bool {
     true
 }

@@ -19,7 +19,6 @@
 //! type representation.
 
 use crate::inventory::GeyserItemStack;
-use crate::registry::Registries;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -66,7 +65,7 @@ impl PacketTranslator<ClientboundContainerSetSlotPacket> for JavaContainerSetSlo
         let mut item = convert_item_stack(&packet.item);
 
         // Initialize bundle data if this is a bundle item
-        let is_bundle = Registries::instance().is_bundle_item(packet.item.item_id);
+        let is_bundle = session.tag_cache().is_bundle(packet.item.item_id);
         session.bundle_cache().write().initialize(&mut item, is_bundle);
 
         holder.set_item(slot, item);

@@ -77,7 +77,9 @@ impl GeyserWorldManager {
 
     /// Checks if this manager has its own chunk cache
     ///
-    /// Returns false as this implementation uses the session's chunk cache.
+    /// Matches Java: `GeyserWorldManager.hasOwnChunkCache()` also unconditionally
+    /// returns `false`, since this implementation can only fetch data from the
+    /// session's chunk cache.
     pub fn has_own_chunk_cache(&self) -> bool {
         false
     }
