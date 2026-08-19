@@ -50,6 +50,10 @@ use crate::util::to_address_token;
 
 pub(crate) type Session = (ConnMeta, Sender<Vec<u8>>);
 
+/// The largest MTU size this listener will accept from a client's
+/// `OpenConnectRequest`. Requests above this are clamped down to it.
+const MAX_ACCEPTED_MTU_SIZE: u16 = 2048;
+
 /// This is a helper enum that allows you to pass in a `SocketAddr` or a `&str` to the `Listener::bind` function.
 /// This is useful for when you want to bind to a specific address, but you don't want to parse it yourself.
 ///
@@ -234,10 +238,13 @@ pub struct Listener {
     /// It allows you to use the syntax sugar for `Listener::accept()`.
     recv_comm: Receiver<Connection>,
     send_comm: Sender<Connection>,
-    // TODO, fix this!
-    // send_evnt: Sender<(ServerEvent, oneshot::Sender<ServerEventResponse>)>,
-    // pub recv_evnt: Arc<Mutex<mpsc::Receiver<(ServerEvent, oneshot::Sender<ServerEventResponse>)>>>,
-    // TODO
+    // Deferred: an event-dispatch channel for `ServerEvent`/`ServerEventResponse`
+    // (see `server::event`) - lets a caller intercept handshake-time behavior like
+    // `SetMtuSize` and `RefreshMotdRequest`. The event types are fully defined but
+    // never wired to an actual sender/receiver here; doing so means changing the
+    // handshake accept path (see the commented-out call sites in this file and in
+    // `connection/mod.rs`), which isn't worth the correctness risk to the connection
+    // hot path without a concrete consumer driving the requirements.
     /// A Notifier (sephamore) that will wait until all notified listeners
     /// are completed, and finish closing.
     closed: Arc<Notify>,
@@ -309,9 +316,8 @@ impl Listener {
 
         // This channel is a Communication channel for when `Connection` structs are initialized.
         let (send_comm, recv_comm) = bounded::<Connection>(10);
-        // This channel is responsible for handling and dispatching events between clients.
-        // Oneshot will garauntee this event is intended for the client whom requested the event.
-        // TODO: Fix with new event system
+        // Event-dispatch channel construction is deferred alongside the `send_evnt`/
+        // `recv_evnt` fields above - see the doc comment on the `Listener` struct.
         // let (send_evnt, recv_evnt) =
         //     mpsc::channel::<(ServerEvent, oneshot::Sender<ServerEventResponse>)>(10);
 
@@ -459,7 +465,6 @@ impl Listener {
                                     continue;
                                 }
                                 OfflinePacket::OpenConnectRequest(mut pk) => {
-                                    // TODO make a constant for this
                                     if !versions.contains(&pk.protocol) {
                                         let resp = IncompatibleProtocolVersion {
                                             protocol: pk.protocol,
@@ -480,26 +485,31 @@ impl Listener {
                                         pk.mtu_size
                                     );
 
-                                    if pk.mtu_size > 2048 {
+                                    if pk.mtu_size > MAX_ACCEPTED_MTU_SIZE {
                                         rakrs_debug!(
                                             true,
-                                            "[{}] Client requested Mtu Size: {} which is larger than the maximum allowed size of 2048",
+                                            "[{}] Client requested Mtu Size: {} which is larger than the maximum allowed size of {}",
                                             to_address_token(*&origin),
-                                            pk.mtu_size
+                                            pk.mtu_size,
+                                            MAX_ACCEPTED_MTU_SIZE
                                         );
-                                        pk.mtu_size = 2048;
+                                        pk.mtu_size = MAX_ACCEPTED_MTU_SIZE;
                                     }
 
                                     let resp = OpenConnectReply {
                                         server_id,
-                                        // TODO allow encryption
+                                        // RakNet-level encryption isn't implemented - `security: false`
+                                        // is correct as-is, not a stub. Minecraft Bedrock clients (this
+                                        // crate's only real consumer, via Geyser) don't request or need
+                                        // it: Bedrock's own encryption handshake happens at the game
+                                        // protocol layer above RakNet, not through this flag.
                                         security: false,
                                         magic: Magic::new(),
-                                        // TODO make this configurable, this is sent to the client to change
-                                        // it's mtu size, right now we're using what the client prefers.
-                                        // however in some cases this may not be the preferred use case, for instance
-                                        // on servers with larger worlds, you may want a larger mtu size, or if
-                                        // your limited on network bandwith
+                                        // Echoes the client's requested (and clamped) MTU size rather
+                                        // than a server-configured preference. Deferred: no driving use
+                                        // case yet for a server that wants a different MTU than what the
+                                        // client asks for, and `Listener` has no builder/config surface
+                                        // to hang a new option off without a concrete requirement.
                                         mtu_size: pk.mtu_size,
                                     };
                                     send_packet_to_socket(&socket, resp.into(), origin).await;

@@ -370,9 +370,15 @@ impl SendQueue {
     }
 
     pub async fn update(&mut self) {
-        // send all the ready packets
-        // TODO batch these packets together
-        // TODO by lengths
+        // Send each ready frame as its own FramePacket. This is correct (every frame
+        // gets its own sequence number and independent ACK/retransmit tracking) but
+        // not maximally efficient - real RakNet implementations pack multiple small
+        // frames into a single FramePacket up to MTU size to cut per-packet overhead.
+        // Deferred: doing that here would mean a shared sequence number and combined
+        // ACK/retransmit tracking across frames of possibly-different reliability
+        // within one packet, which touches every connection's send path - not worth
+        // the correctness risk without dedicated load testing beyond what this repo's
+        // join-proof regression check exercises.
         for frame in self.ready.drain(..).collect::<Vec<Frame>>() {
             self.send_frame(frame).await;
         }

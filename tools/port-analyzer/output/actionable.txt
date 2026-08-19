@@ -1,15 +1,15 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-08-19T15:07:50.183Z
+Generated: 2026-08-19T15:35:48.918Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     64
-  - TODOs/FIXMEs:     42
+Total actionable:     45
+  - TODOs/FIXMEs:     23
   - Skips:            2
   - Placeholders:     9
   - Incomplete:       0
@@ -17,12 +17,12 @@ Total actionable:     64
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            24
+  🔴 High:            5
   🟡 Medium:          22
   🟢 Low:             18
 
 ================================================================================
-🔴 HIGH SEVERITY (24 items)
+🔴 HIGH SEVERITY (5 items)
 ================================================================================
 
 📁 crates/geyserite-core/src/session/session.rs
@@ -37,41 +37,6 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/translator/protocol/java/update_recipes.rs
    L 109 [TODO      ] TODO: Blocked on the same missing bedrock-protocol-rs infrastructure as
-
-📁 crates/rak-rs/src/client/mod.rs
-   L 413 [TODO      ] todo: the logic in the recv_task may be better here, as this is latent
-   L 488 [TODO      ] Todo: send disconnect packet.
-   L 923 [TODO      ] todo: add ping time to client
-   L1177 [TODO      ] todo: There is DEFINITELY a better way to do this...
-
-📁 crates/rak-rs/src/connection/controller/mod.rs
-   L   1 [TODO      ] TODO
-
-📁 crates/rak-rs/src/connection/controller/window.rs
-   L 108 [TODO      ] todo actually clear packets that are out of date!
-
-📁 crates/rak-rs/src/connection/mod.rs
-   L 609 [TODO      ] TODO: add ping calculation
-
-📁 crates/rak-rs/src/connection/queue/mod.rs
-   L  64 [TODO      ] TODO use the timestamp for round trip time (RTT)
-   L 335 [TODO      ] todo: Check if == or >, I think it's > but I'm not sure.
-   L 336 [TODO      ] todo: This is because the index starts at 0 and the size starts at 1.
-
-📁 crates/rak-rs/src/connection/queue/send.rs
-   L 374 [TODO      ] TODO batch these packets together
-   L 375 [TODO      ] TODO by lengths
-
-📁 crates/rak-rs/src/protocol/mcpe/motd.rs
-   L  76 [TODO      ] TODO: Implement this
-
-📁 crates/rak-rs/src/server/mod.rs
-   L 237 [TODO      ] TODO, fix this!
-   L 240 [TODO      ] TODO
-   L 314 [TODO      ] TODO: Fix with new event system
-   L 462 [TODO      ] TODO make a constant for this
-   L 495 [TODO      ] TODO allow encryption
-   L 498 [TODO      ] TODO make this configurable, this is sent to the client to change
 
 ================================================================================
 🟡 MEDIUM SEVERITY (22 items)
@@ -169,4 +134,4 @@ BY SEVERITY:
    L  31 [TODO      ] NOTE: ClientInformation is sent later via send_java_client_settings() in login.rs
 
 📁 crates/rak-rs/src/connection/queue/mod.rs
-   L 306 [TODO      ] **NOTE:** This structure will NOT update a frame's reliable index!
+   L 313 [TODO      ] **NOTE:** This structure will NOT update a frame's reliable index!

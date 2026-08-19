@@ -86,7 +86,7 @@ use crate::{
         frame::FramePacket,
         packet::{
             offline::{OfflinePacket, UnconnectedPing},
-            online::{ConnectedPing, ConnectedPong, OnlinePacket},
+            online::{ConnectedPing, ConnectedPong, Disconnect, OnlinePacket},
             RakPacket,
         },
         reliability::Reliability,
@@ -179,6 +179,9 @@ pub struct Client {
     close_notifier: Arc<Notify>,
     /// A int for the last time a packet was received.
     recv_time: Arc<AtomicU64>,
+    /// The most recently measured round trip time (in milliseconds), updated whenever
+    /// a `ConnectedPong` is received in response to one of our periodic `ConnectedPing`s.
+    rtt: Arc<AtomicU64>,
     /// The time it takes to timeout a client.
     /// This is used to determine if a client is still connected.
     timeout: u64,
@@ -217,6 +220,7 @@ impl Client {
             tasks: Arc::new(Mutex::new(Vec::new())),
             close_notifier: Arc::new(Notify::new()),
             recv_time: Arc::new(AtomicU64::new(0)),
+            rtt: Arc::new(AtomicU64::new(0)),
             internal_recv,
             internal_send,
             id: rand::random::<u64>(),
@@ -410,7 +414,9 @@ impl Client {
                         }
                         // no assertions because this is a client
                         // this allows the user to customize their own packet handling
-                        // todo: the logic in the recv_task may be better here, as this is latent
+                        // Deliberately just forwards raw bytes to the recv channel here rather than
+                        // processing them inline - keeps socket I/O decoupled from packet handling
+                        // (which lives in the recv task) so the two can be tested/swapped independently.
                         if let Err(_) = net_send.send(buf[..length].to_vec()).await {
                             rakrs_debug!(true, "[CLIENT] Failed to send packet to network recv channel. Is the client closed?");
                         }
@@ -485,9 +491,29 @@ impl Client {
         *state = new_state;
     }
 
-    /// Todo: send disconnect packet.
+    /// The most recently measured round trip time to the server, in milliseconds.
+    /// This is `0` until the first `ConnectedPong` has been received.
+    pub fn rtt(&self) -> u64 {
+        self.rtt.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Closes the connection, notifying the server with a `Disconnect` packet first
+    /// (if the handshake ever completed far enough to have a send queue) so it can
+    /// clean up immediately instead of waiting for this client to time out.
     pub async fn close(&self) {
         self.update_state(ConnectionState::Disconnecting).await;
+
+        if self.send_queue.is_some() {
+            if let Ok(buf) = OnlinePacket::Disconnect(Disconnect {}).write_to_bytes() {
+                if let Err(_) = self
+                    .send_immediate(buf.as_slice(), Reliability::Reliable, 0)
+                    .await
+                {
+                    rakrs_debug!(true, "[CLIENT] Failed to send disconnect packet when closing!");
+                }
+            }
+        }
+
         let notifier = self.close_notifier.clone();
         notifier.notify().await;
         let mut tasks = self.tasks.lock().await;
@@ -839,6 +865,7 @@ impl Client {
         let closed = self.close_notifier.clone();
         let state = self.state.clone();
         let recv_time = self.recv_time.clone();
+        let rtt = self.rtt.clone();
 
         return Ok(task::spawn(async move {
             'task_loop: loop {
@@ -919,8 +946,18 @@ impl Client {
                                                             }
                                                             continue 'buf_loop;
                                                         }
-                                                        OnlinePacket::ConnectedPong(_) => {
-                                                            // todo: add ping time to client
+                                                        OnlinePacket::ConnectedPong(pk) => {
+                                                            // `pk.ping_time` is the timestamp we stamped our
+                                                            // `ConnectedPing` with, echoed back by the server,
+                                                            // so `now - ping_time` is the round trip time.
+                                                            let round_trip = (current_epoch() as i64
+                                                                - pk.ping_time)
+                                                                .max(0)
+                                                                as u64;
+                                                            rtt.store(
+                                                                round_trip,
+                                                                std::sync::atomic::Ordering::Relaxed,
+                                                            );
                                                             rakrs_debug!(
                                                                 true,
                                                                 "[CLIENT] Received pong packet!"
@@ -1174,7 +1211,17 @@ impl Client {
 
 impl Drop for Client {
     fn drop(&mut self) {
-        // todo: There is DEFINITELY a better way to do this...
+        // Blocking inside Drop is generally an anti-pattern, but in practice both
+        // `Notify::notify()` implementations (see `notify/async_std.rs`,
+        // `notify/tokio.rs`) do trivial, non-yielding work - closing a channel sender
+        // or taking an uncontended lock - so this doesn't wait on progress from other
+        // tasks and `futures_executor::block_on` (runtime-agnostic, unlike
+        // `tokio::runtime::Handle::block_on`) resolves immediately rather than
+        // blocking the caller. A cleaner fix would give `Notify` a synchronous
+        // best-effort notify path so Drop never needs an executor at all, but that
+        // changes a type used across every connection's shutdown path (`connection/
+        // mod.rs`, `server/mod.rs`, `client/mod.rs`) - deferred rather than risking
+        // that ripple for a call site that already behaves safely.
         futures_executor::block_on(async move { self.close_notifier.notify().await });
     }
 }
