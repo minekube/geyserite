@@ -6,6 +6,11 @@
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/UpdateClientInputLocksPacket.java
 //!
 //! Packet ID: 196 (since v560)
+//!
+//! v944 (`UpdateClientInputLocksSerializer_v944`) drops `server_position` from the
+//! wire entirely - only `lock_component_data` is written/read from v944 onward.
+//! The Rust struct keeps the field (defaulted) for callers targeting older
+//! versions; it is simply not read from/written to the wire at v944+.
 
 use bytes::{Bytes, BytesMut};
 use std::any::Any;
@@ -50,25 +55,30 @@ impl VersionedPacket for UpdateClientInputLocksPacket {
         196
     }
 
-    // Version parameter unused: packet format is consistent across all protocol versions
-    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
+    fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
         buf.write_unsigned_var_int(self.lock_component_data);
-        buf.write_float_le(self.server_position.x);
-        buf.write_float_le(self.server_position.y);
-        buf.write_float_le(self.server_position.z);
+        if version < 944 {
+            buf.write_float_le(self.server_position.x);
+            buf.write_float_le(self.server_position.y);
+            buf.write_float_le(self.server_position.z);
+        }
         Ok(())
     }
 
-    // Version parameter unused: packet format is consistent across all protocol versions
-    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
+    fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         let lock_component_data = buf.read_unsigned_var_int()?;
-        let x = buf.read_float_le()?;
-        let y = buf.read_float_le()?;
-        let z = buf.read_float_le()?;
+        let server_position = if version < 944 {
+            let x = buf.read_float_le()?;
+            let y = buf.read_float_le()?;
+            let z = buf.read_float_le()?;
+            Vector3f { x, y, z }
+        } else {
+            Vector3f::default()
+        };
 
         Ok(Self {
             lock_component_data,
-            server_position: Vector3f { x, y, z },
+            server_position,
         })
     }
 }
@@ -121,5 +131,44 @@ mod tests {
     fn test_unlocked() {
         let original = UpdateClientInputLocksPacket::unlocked(Vector3f::new(0.0, 0.0, 0.0));
         assert_eq!(original.lock_component_data, 0);
+    }
+
+    #[test]
+    fn test_v944_drops_server_position_from_wire() {
+        // v944 no longer writes server_position at all, so the encoded packet
+        // must be exactly the VarUInt-encoded lock_component_data (1 byte for
+        // small values) - not 12 extra bytes of float position data.
+        let original = UpdateClientInputLocksPacket::new(
+            input_locks::CAMERA,
+            Vector3f::new(100.5, 64.0, -200.25),
+        );
+
+        let mut buf = BytesMut::new();
+        original.serialize(&mut buf, 944).unwrap();
+        assert_eq!(buf.len(), 1, "v944 must not write server_position on the wire");
+
+        let mut read_buf = buf.freeze();
+        let decoded = UpdateClientInputLocksPacket::deserialize(&mut read_buf, 944).unwrap();
+        assert_eq!(decoded.lock_component_data, input_locks::CAMERA);
+        // Not present on the wire at v944+, so it decodes back to the default.
+        assert_eq!(decoded.server_position, Vector3f::default());
+    }
+
+    #[test]
+    fn test_pre_v944_still_roundtrips_server_position() {
+        // Regression guard: the v944 change must not affect the older wire path.
+        let original = UpdateClientInputLocksPacket::new(
+            input_locks::MOVEMENT,
+            Vector3f::new(1.0, 2.0, 3.0),
+        );
+
+        let mut buf = BytesMut::new();
+        original.serialize(&mut buf, 898).unwrap();
+        assert_eq!(buf.len(), 1 + 12, "pre-v944 must still write server_position");
+
+        let mut read_buf = buf.freeze();
+        let decoded = UpdateClientInputLocksPacket::deserialize(&mut read_buf, 898).unwrap();
+        assert_eq!(decoded.lock_component_data, input_locks::MOVEMENT);
+        assert_eq!(decoded.server_position, Vector3f::new(1.0, 2.0, 3.0));
     }
 }

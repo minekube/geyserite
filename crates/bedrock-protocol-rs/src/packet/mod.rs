@@ -156,6 +156,7 @@ mod update_abilities;
 mod update_adventure_settings;
 mod update_attributes;
 mod update_block;
+mod v944_new_packets;
 mod update_client_input_locks;
 mod update_equip;
 mod update_soft_enum;
@@ -362,6 +363,11 @@ pub use update_soft_enum::{
 };
 pub use update_equip::UpdateEquipPacket;
 pub use update_trade::{TradeContainerType, UpdateTradePacket};
+pub use v944_new_packets::{
+    DataDrivenScreenCloseReason, LocatorBarAction, LocatorBarPacket, LocatorBarPayload,
+    LocatorBarWaypoint, LocatorBarWorldPosition, PartyChangedPacket, PartyInfo,
+    ResourcePacksReadyForValidationPacket, ServerboundDataDrivenScreenClosedPacket,
+};
 
 use std::any::Any;
 use bytes::{Bytes, BytesMut};
@@ -506,6 +512,12 @@ pub enum BedrockPacketType {
     // v800+ packets
     PlayerLocation = 326,
     ClientboundControlSchemeSet = 327,
+
+    // v944+ packets
+    ResourcePacksReadyForValidation = 340,
+    LocatorBar = 341,
+    PartyChanged = 342,
+    ServerboundDataDrivenScreenClosed = 343,
 
     // Unknown/Other
     Unknown = 0xFFFF,
