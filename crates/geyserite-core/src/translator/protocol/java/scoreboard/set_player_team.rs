@@ -5,6 +5,7 @@
 //!
 //! This translator handles team creation, updates, and member management.
 
+use crate::entity::{Entity, OwnedNametagContext};
 use crate::session::cache::{
     CollisionRule as CacheCollisionRule, NameTagVisibility as CacheNameTagVisibility,
 };
@@ -57,6 +58,14 @@ impl PacketTranslator<ClientboundSetPlayerTeamPacket> for JavaSetPlayerTeamTrans
 
         let scoreboard = session.scoreboard();
 
+        // Scoreboard identifiers (player usernames, or entity UUID strings) whose nametag
+        // needs recomputing as a result of this action. Ported from the union of Java's
+        // `Team.addAddedEntities()`/`removeRemovedEntities()`/`updateEntities()`/`remove()` -
+        // rather than maintaining a separate `managedEntities` cache per team (which risks
+        // going stale), each affected identifier's nametag is recomputed from the live
+        // scoreboard state, which is simpler and can't desync.
+        let affected_identifiers: Vec<String>;
+
         match packet.action {
             TeamAction::Create => {
                 // Register the new team
@@ -91,15 +100,16 @@ impl PacketTranslator<ClientboundSetPlayerTeamPacket> for JavaSetPlayerTeamTrans
                 if !packet.players.is_empty() {
                     scoreboard.add_players_to_team(&packet.team_name, &packet.players);
                 }
+                affected_identifiers = packet.players.clone();
             }
             TeamAction::Update => {
-                if scoreboard.get_team(&packet.team_name).is_none() {
+                let Some(team) = scoreboard.get_team(&packet.team_name) else {
                     tracing::debug!(
                         "Tried to update non-existent team: {}",
                         packet.team_name
                     );
                     return;
-                }
+                };
 
                 scoreboard.update_team(&packet.team_name, |team| {
                     if let Some(ref display_name) = packet.display_name {
@@ -121,6 +131,8 @@ impl PacketTranslator<ClientboundSetPlayerTeamPacket> for JavaSetPlayerTeamTrans
                         team.color = color as i32;
                     }
                 });
+                // Membership is unchanged by an Update action - refresh every current member.
+                affected_identifiers = team.members.clone();
             }
             TeamAction::AddPlayer => {
                 if scoreboard.get_team(&packet.team_name).is_none() {
@@ -132,6 +144,7 @@ impl PacketTranslator<ClientboundSetPlayerTeamPacket> for JavaSetPlayerTeamTrans
                 }
 
                 scoreboard.add_players_to_team(&packet.team_name, &packet.players);
+                affected_identifiers = packet.players.clone();
             }
             TeamAction::RemovePlayer => {
                 if scoreboard.get_team(&packet.team_name).is_none() {
@@ -143,14 +156,97 @@ impl PacketTranslator<ClientboundSetPlayerTeamPacket> for JavaSetPlayerTeamTrans
                 }
 
                 scoreboard.remove_players_from_team(&packet.team_name, &packet.players);
+                affected_identifiers = packet.players.clone();
             }
             TeamAction::Remove => {
+                // Capture members before the team disappears - their nametags need to fall
+                // back to non-team-styled once the team no longer exists.
+                affected_identifiers = scoreboard
+                    .get_team(&packet.team_name)
+                    .map(|team| team.members.clone())
+                    .unwrap_or_default();
                 scoreboard.remove_team(&packet.team_name);
             }
         }
 
         // Trigger update to send packets to Bedrock client
         scoreboard.on_update(session);
+
+        refresh_nametags_after_team_change(session, &affected_identifiers);
+    }
+}
+
+/// Recomputes and re-sends nametags for every entity affected by a team change.
+///
+/// Ported from: Java's `Team.addAddedEntities()`/`removeRemovedEntities()`/`updateEntities()`/
+/// `remove()`, all of which end with `entity.updateNametag(team); entity.updateBedrockMetadata();`
+/// for their respective set of affected entities - and all of which special-case the local
+/// session player being a member: since team visibility rules (`HideForOtherTeams`/
+/// `HideForOwnTeam`) are evaluated relative to the *viewer's* own team membership, a change to
+/// the viewer's own team can change what's visible for every other entity, not just the ones
+/// directly added/removed/updated (`Team.refreshAllEntities()`).
+fn refresh_nametags_after_team_change(session: &GeyserSession, affected_identifiers: &[String]) {
+    let local_username = session.username();
+    if affected_identifiers.iter().any(|id| *id == local_username) {
+        refresh_all_nametags(session);
+    } else {
+        refresh_nametags_for_identifiers(session, affected_identifiers);
+    }
+}
+
+/// Recomputes and re-sends the nametag for every currently-spawned entity whose team
+/// identifier is one of `identifiers`.
+fn refresh_nametags_for_identifiers(session: &GeyserSession, identifiers: &[String]) {
+    if identifiers.is_empty() {
+        return;
+    }
+    let owned_ctx = OwnedNametagContext::for_session(session);
+    let ctx = owned_ctx.as_context(session.scoreboard());
+
+    for entity in session.entity_cache().read().all_entities() {
+        let Some(identifier) = entity.team_identifier() else {
+            continue;
+        };
+        if !identifiers.iter().any(|id| *id == identifier) {
+            continue;
+        }
+        let team = session.scoreboard().get_team_for(&identifier);
+        entity.update_nametag(team.as_ref(), &ctx);
+        send_dirty_metadata(session, entity.as_ref());
+    }
+}
+
+/// Recomputes and re-sends the nametag for every currently-spawned entity.
+///
+/// Ported from: Java's `Team.refreshAllEntities()`.
+fn refresh_all_nametags(session: &GeyserSession) {
+    let owned_ctx = OwnedNametagContext::for_session(session);
+    let ctx = owned_ctx.as_context(session.scoreboard());
+
+    for entity in session.entity_cache().read().all_entities() {
+        let team = entity
+            .team_identifier()
+            .and_then(|identifier| session.scoreboard().get_team_for(&identifier));
+        entity.update_nametag(team.as_ref(), &ctx);
+        send_dirty_metadata(session, entity.as_ref());
+    }
+}
+
+/// Sends any pending dirty entity data for `entity` to the Bedrock client.
+///
+/// Ported from: Java's `Entity.updateBedrockMetadata()`.
+fn send_dirty_metadata(session: &GeyserSession, entity: &dyn Entity) {
+    use bedrock_protocol_rs::packet::{EntityProperties, SetEntityDataPacket};
+
+    let metadata = entity.base().build_dirty_entity_data();
+    if !metadata.entries.is_empty() || metadata.flags != 0 {
+        let packet = SetEntityDataPacket {
+            runtime_entity_id: entity.geyser_id(),
+            metadata,
+            tick: 0,
+            properties: EntityProperties::default(),
+        };
+        session.send_packet(&packet);
     }
 }
 

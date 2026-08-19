@@ -118,7 +118,10 @@ pub use guardian::{ElderGuardianEntity, GuardianEntity, RegularGuardianEntity};
 pub use leash_knot::LeashKnotEntity;
 pub use lightning::LightningEntity;
 pub use tnt::TNTEntity;
-pub use base::{degrees_to_bedrock_rotation, Entity, EntityBase, EntityFlag, Vec3f};
+pub use base::{
+    apply_initial_team_nametag, degrees_to_bedrock_rotation, Entity, EntityBase, EntityFlag,
+    NametagContext, OwnedNametagContext, Vec3f,
+};
 pub use definitions::{EntityDefinition, EntityDefinitions, JavaEntityType, ENTITY_DEFINITIONS};
 pub use spawn::EntitySpawnContext;
 pub use geyser_dirty_metadata::GeyserDirtyMetadata;

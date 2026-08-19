@@ -11,10 +11,15 @@ use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
 use parking_lot::RwLock;
 
-use super::base::{Entity, EntityBase, Vec3f};
+use super::base::{Entity, EntityBase, NametagContext, Vec3f};
 
 /// Player entity offset - Bedrock player eyes are 1.62 blocks high
 pub const PLAYER_OFFSET: f32 = 1.62;
+
+/// `EntityDataTypes.SCORE` (below-name text) - see `bedrock-codec`'s `Bedrock_v291`
+/// serializer table, which is the source of truth `bedrock-protocol-rs`'s
+/// `entity_data_id` module was ported from (SCORE has no constant there yet).
+const SCORE_ENTITY_DATA_ID: u32 = 83;
 
 /// Attribute types that can be synced to Bedrock
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -456,7 +461,9 @@ impl SessionPlayerEntity {
     pub fn reset_metadata(&self) {
         use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
 
-        // Reset base entity fields
+        // Reset base entity fields. Note: this is the local session player - their own nametag
+        // is never rendered back to them by Bedrock, so (unlike `PlayerEntity::reset_metadata`
+        // below, for *other* players) there's no `username` to fall back to here.
         self.base.set_nametag(String::new());
         self.base.set_silent(false);
         // Reset entity flags to defaults
@@ -684,8 +691,14 @@ impl PlayerEntity {
         username: Option<String>,
         textures_property: Option<String>,
     ) -> Self {
+        let base = EntityBase::new(geyser_id);
+        // Matches Java's `AvatarEntity` constructor (`this.nametag = username`) and
+        // `PlayerEntity`'s (`this.customNameVisible = true`, added by ca842a226 - since
+        // 1.20.60, the nametag doesn't show properly without NAMETAG_ALWAYS_SHOW set).
+        base.set_nametag(username.clone().unwrap_or_default());
+        base.set_custom_name_visible_raw(true);
         Self {
-            base: EntityBase::new(geyser_id),
+            base,
             uuid,
             username: RwLock::new(username),
             textures_property: RwLock::new(textures_property),
@@ -706,8 +719,11 @@ impl PlayerEntity {
         username: Option<String>,
         textures_property: Option<String>,
     ) -> Self {
+        let base = EntityBase::with_position(geyser_id, position);
+        base.set_nametag(username.clone().unwrap_or_default());
+        base.set_custom_name_visible_raw(true);
         Self {
-            base: EntityBase::with_position(geyser_id, position),
+            base,
             uuid,
             username: RwLock::new(username),
             textures_property: RwLock::new(textures_property),
@@ -845,11 +861,18 @@ impl PlayerEntity {
     /// Set the text displayed below the player's name (scoreboard score)
     ///
     /// Ported from: Java's AvatarEntity.setBelowNameText(String text)
-    /// Sets the score text displayed below the player's name tag.
-    /// If text is None or empty, clears the below name text.
+    /// Sets the score text displayed below the player's name tag. If text is None, it's
+    /// treated as empty. Only pushes `EntityDataTypes.SCORE` to the client when the score is
+    /// currently visible *and* the value actually changed - matching Java exactly.
     pub fn set_below_name_text(&self, text: Option<&str>) {
-        let text = text.unwrap_or("");
-        *self.cached_score.write() = text.to_string();
+        use bedrock_protocol_rs::types::EntityDataValue;
+
+        let text = text.unwrap_or("").to_string();
+        let changed = *self.cached_score.read() != text;
+        *self.cached_score.write() = text.clone();
+        if *self.score_visible.read() && changed {
+            self.base.set_entity_data(SCORE_ENTITY_DATA_ID, EntityDataValue::String(text));
+        }
     }
 
     /// Get the cached score text
@@ -869,6 +892,29 @@ impl PlayerEntity {
     /// Ported from: Java's AvatarEntity.setScoreVisible(boolean)
     pub fn set_score_visible(&self, visible: bool) {
         *self.score_visible.write() = visible;
+    }
+
+    /// Show or hide the below-name score in lockstep with the nametag's visibility.
+    ///
+    /// Ported from: Java's `AvatarEntity.scoreVisibility(boolean)`. Called from the `Entity`
+    /// trait's `score_visibility()` override below, itself invoked by `apply_nametag()`
+    /// whenever the entity's nametag changes from empty to non-empty or vice versa.
+    fn apply_score_visibility(&self, show: bool) {
+        use bedrock_protocol_rs::types::EntityDataValue;
+
+        let visibility_changed = *self.score_visible.read() != show;
+        *self.score_visible.write() = show;
+        if !visibility_changed {
+            return;
+        }
+        // If the player has no cachedScore, we never have to change the score:
+        // hide = set to "" (does nothing), show = change from "" (does nothing).
+        let cached = self.cached_score.read().clone();
+        if cached.is_empty() {
+            return;
+        }
+        let value = if show { cached } else { String::new() };
+        self.base.set_entity_data(SCORE_ENTITY_DATA_ID, EntityDataValue::String(value));
     }
 
     /// Update the Bedrock client with the current entity metadata
@@ -941,6 +987,30 @@ impl Entity for PlayerEntity {
         self.username()
     }
 
+    /// Ported from: Java's `AvatarEntity.getDisplayName(boolean)`: `this instanceof
+    /// PlayerEntity` always returns the username, regardless of `include_standard_name` (a
+    /// player's displayed name is never their custom name or entity type fallback).
+    fn display_name(&self, _include_standard_name: bool, _locale: &str) -> Option<String> {
+        self.username()
+    }
+
+    /// Ported from: Java's `PlayerEntity.setNametag()`: "nametag = null means reset, so reset
+    /// it back to username".
+    fn nametag_null_fallback(&self, _locale: &str) -> Option<String> {
+        self.username()
+    }
+
+    /// Ported from: Java's `AvatarEntity.setCustomName()`: "Doesn't do anything for players".
+    fn set_custom_name(&self, _name: Option<String>, _ctx: &NametagContext) {}
+
+    /// Ported from: Java's `AvatarEntity.setCustomNameVisible()`: "Doesn't do anything for players".
+    fn set_custom_name_visible(&self, _visible: bool, _ctx: &NametagContext) {}
+
+    /// Ported from: Java's `AvatarEntity.scoreVisibility(boolean)`.
+    fn score_visibility(&self, show: bool) {
+        PlayerEntity::apply_score_visibility(self, show);
+    }
+
     fn health(&self) -> f32 {
         PlayerEntity::health(self)
     }
@@ -1004,5 +1074,126 @@ mod player_health_tests {
         assert_eq!(player.max_health(), 1.0);
         player.set_max_health(-5.0);
         assert_eq!(player.max_health(), 1.0);
+    }
+}
+
+#[cfg(test)]
+mod player_nametag_tests {
+    //! Ported from: Java's `AvatarEntity`/`PlayerEntity` overrides added/touched by
+    //! GeyserMC/Geyser@ca842a226 - a player's own nametag is always their username, never a
+    //! custom name or the entity type fallback, and custom name metadata is a no-op for them.
+
+    use super::*;
+    use crate::entity::base::{Entity, NametagContext};
+    use crate::session::cache::scoreboard::Scoreboard;
+
+    fn ctx(scoreboard: &Scoreboard) -> NametagContext<'_> {
+        NametagContext {
+            locale: "en_US",
+            scoreboard,
+            viewer_identifier: None,
+        }
+    }
+
+    #[test]
+    fn new_player_entity_starts_with_username_as_nametag() {
+        // Matches Java's AvatarEntity constructor (`this.nametag = username`).
+        let player = PlayerEntity::new(1, uuid::Uuid::nil(), Some("Alex".to_string()), None);
+        assert_eq!(player.base().nametag(), "Alex");
+        // Matches Java's PlayerEntity constructor (customNameVisible = true, added by
+        // ca842a226 - "the nametag does not show properly if this is not set").
+        assert!(player.base().custom_name_visible());
+    }
+
+    #[test]
+    fn set_custom_name_is_a_no_op_for_players() {
+        let player = PlayerEntity::new(1, uuid::Uuid::nil(), Some("Alex".to_string()), None);
+        let scoreboard = Scoreboard::new();
+
+        let as_dyn: &dyn Entity = &player;
+        as_dyn.set_custom_name(Some("Fake Name".to_string()), &ctx(&scoreboard));
+
+        assert_eq!(player.base().nametag(), "Alex");
+        assert_eq!(player.base().custom_name(), None);
+    }
+
+    #[test]
+    fn set_custom_name_visible_is_a_no_op_for_players() {
+        let player = PlayerEntity::new(1, uuid::Uuid::nil(), Some("Alex".to_string()), None);
+        let scoreboard = Scoreboard::new();
+
+        let as_dyn: &dyn Entity = &player;
+        as_dyn.set_custom_name_visible(false, &ctx(&scoreboard));
+
+        // Still true - the no-op override never runs the base logic that would flip it.
+        assert!(player.base().custom_name_visible());
+    }
+
+    #[test]
+    fn display_name_always_returns_username_regardless_of_args() {
+        let player = PlayerEntity::new(1, uuid::Uuid::nil(), Some("Alex".to_string()), None);
+        let as_dyn: &dyn Entity = &player;
+
+        assert_eq!(as_dyn.display_name(true, "en_US"), Some("Alex".to_string()));
+        assert_eq!(as_dyn.display_name(false, "en_US"), Some("Alex".to_string()));
+    }
+
+    #[test]
+    fn team_reset_falls_back_to_username_not_empty_string() {
+        // Matches Java's PlayerEntity.setNametag(): "nametag = null means reset, so reset it
+        // back to username" - unlike a generic entity, whose nametag falls back to "".
+        let player = PlayerEntity::new(1, uuid::Uuid::nil(), Some("Alex".to_string()), None);
+        let scoreboard = Scoreboard::new();
+        let as_dyn: &dyn Entity = &player;
+
+        as_dyn.update_nametag(None, &ctx(&scoreboard));
+
+        assert_eq!(player.base().nametag(), "Alex");
+    }
+
+    #[test]
+    fn score_visibility_toggles_below_name_text() {
+        let player = PlayerEntity::new(1, uuid::Uuid::nil(), Some("Alex".to_string()), None);
+        player.set_below_name_text(Some("42 kills"));
+        assert!(player.is_score_visible(), "visible by default");
+
+        let as_dyn: &dyn Entity = &player;
+        as_dyn.score_visibility(false);
+        assert!(!player.is_score_visible());
+
+        as_dyn.score_visibility(true);
+        assert!(player.is_score_visible());
+    }
+
+    #[test]
+    fn below_name_text_pushes_empty_string_while_hidden() {
+        use bedrock_protocol_rs::types::EntityDataValue;
+
+        const SCORE_ID: u32 = 83;
+
+        let player = PlayerEntity::new(1, uuid::Uuid::nil(), Some("Alex".to_string()), None);
+        player.set_below_name_text(Some("10"));
+        assert_eq!(player.cached_score(), "10");
+        assert_eq!(
+            player.base().build_dirty_entity_data().entries.get(&SCORE_ID).cloned(),
+            Some(EntityDataValue::String("10".to_string()))
+        );
+
+        // Hide the score: cachedScore is preserved, but the entity data value sent to the
+        // client is cleared (matches Java's AvatarEntity.scoreVisibility: "hide = set to \"\"").
+        let as_dyn: &dyn Entity = &player;
+        as_dyn.score_visibility(false);
+        assert_eq!(player.cached_score(), "10", "cached score is preserved while hidden");
+        assert_eq!(
+            player.base().build_dirty_entity_data().entries.get(&SCORE_ID).cloned(),
+            Some(EntityDataValue::String(String::new()))
+        );
+
+        // Showing it again restores the cached text.
+        as_dyn.score_visibility(true);
+        assert_eq!(
+            player.base().build_dirty_entity_data().entries.get(&SCORE_ID).cloned(),
+            Some(EntityDataValue::String("10".to_string()))
+        );
     }
 }

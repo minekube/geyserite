@@ -228,7 +228,26 @@ pub struct EntityBase {
     valid: AtomicBool,
 
     /// Entity nametag (display name)
+    ///
+    /// The final, already-team-styled string sent to the Bedrock client as
+    /// `EntityDataTypes.NAME`. Do not set this directly - go through the `Entity` trait's
+    /// `apply_nametag`/`set_custom_name`/`set_custom_name_visible`/`update_nametag` methods,
+    /// which apply team styling and fall back to the entity's standard display name correctly.
+    /// Matches the same "do not call this setter directly" warning on Java's `Entity.nametag`.
     nametag: RwLock<String>,
+
+    /// The entity's custom name (`EntityDataTypes.CUSTOM_NAME`/Java's `customName` field), if any.
+    ///
+    /// Ported from: Java's `Entity.customName`. `None` means no custom name has been set (the
+    /// entity's standard type name is used as a fallback wherever custom names would go).
+    custom_name: RwLock<Option<String>>,
+
+    /// Whether the custom name (or standard type name fallback) should always be visible,
+    /// even when the Bedrock player isn't looking directly at the entity.
+    ///
+    /// Ported from: Java's `Entity.customNameVisible`, driven by the `CustomNameVisible`
+    /// (Java metadata index 3) entity metadata.
+    custom_name_visible: AtomicBool,
 
     /// Whether the entity is silent (no sounds)
     silent: AtomicBool,
@@ -329,6 +348,8 @@ impl EntityBase {
             on_ground: AtomicBool::new(false),
             valid: AtomicBool::new(false),
             nametag: RwLock::new(String::new()),
+            custom_name: RwLock::new(None),
+            custom_name_visible: AtomicBool::new(false),
             silent: AtomicBool::new(false),
             flags: RwLock::new(default_flags),
             flags_extended: RwLock::new(default_flags_extended),
@@ -425,6 +446,21 @@ impl EntityBase {
         self.nametag.read().clone()
     }
 
+    /// Get the entity's custom name, if any.
+    ///
+    /// Ported from: Java's `Entity.customName` field (there is no direct getter in Java -
+    /// callers go through `getDisplayName()`/the `Entity` trait's `display_name()`).
+    pub fn custom_name(&self) -> Option<String> {
+        self.custom_name.read().clone()
+    }
+
+    /// Whether the custom name (or standard type name fallback) should always be shown.
+    ///
+    /// Ported from: Java's `Entity.customNameVisible` field.
+    pub fn custom_name_visible(&self) -> bool {
+        self.custom_name_visible.load(Ordering::Acquire)
+    }
+
     pub fn is_silent(&self) -> bool {
         self.silent.load(Ordering::Acquire)
     }
@@ -489,6 +525,24 @@ impl EntityBase {
 
     pub fn set_nametag(&self, nametag: String) {
         *self.nametag.write() = nametag;
+    }
+
+    /// Set the raw custom name value.
+    ///
+    /// Low-level setter - does not recompute the nametag or apply team styling. Prefer the
+    /// `Entity` trait's `set_custom_name()`, which ports Java's `Entity.setCustomName()` and
+    /// calls this internally.
+    pub fn set_custom_name_raw(&self, custom_name: Option<String>) {
+        *self.custom_name.write() = custom_name;
+    }
+
+    /// Set the raw custom-name-visible flag.
+    ///
+    /// Low-level setter - does not recompute the nametag or send `NAMETAG_ALWAYS_SHOW`. Prefer
+    /// the `Entity` trait's `set_custom_name_visible()`, which ports Java's
+    /// `Entity.setCustomNameVisible()` and calls this internally.
+    pub fn set_custom_name_visible_raw(&self, visible: bool) {
+        self.custom_name_visible.store(visible, Ordering::Release);
     }
 
     pub fn set_silent(&self, silent: bool) {
@@ -863,6 +917,57 @@ impl EntityBase {
     }
 }
 
+/// The pieces of `GeyserSession` state needed by the nametag/custom-name/team-styling methods
+/// on the `Entity` trait: the session locale (for translating the standard entity type name
+/// fallback), the scoreboard (for team lookups and visibility rules), and the local session
+/// player's own team identifier (their username - team visibility for `HideForOtherTeams`/
+/// `HideForOwnTeam` is always evaluated from the local viewer's perspective, never the
+/// displayed entity's).
+///
+/// Bundling these (rather than taking a full `&GeyserSession`) keeps the nametag/team-styling
+/// logic unit-testable without constructing a session.
+pub struct NametagContext<'a> {
+    pub locale: &'a str,
+    pub scoreboard: &'a crate::session::cache::scoreboard::Scoreboard,
+    pub viewer_identifier: Option<&'a str>,
+}
+
+/// Owned counterpart of `NametagContext`, for call sites (e.g. translators) that only have a
+/// `&GeyserSession` and need to build a `NametagContext` borrowing from data (locale, viewer
+/// username) that only exists as owned `String`s on that session.
+pub struct OwnedNametagContext {
+    locale: String,
+    viewer_identifier: String,
+}
+
+impl OwnedNametagContext {
+    /// Captures the locale/viewer-identifier snapshot needed for nametag/team-styling
+    /// computations from the given session.
+    ///
+    /// `session.username()` (the Bedrock-authenticated username, which matches the Java
+    /// server-side username the session logs in as) is used as the viewer identifier - this
+    /// is what Java's `session.getPlayerEntity().getUsername()` resolves to for the local
+    /// session player, per `PlayerEntity.teamIdentifier()`.
+    pub fn for_session(session: &crate::session::GeyserSession) -> Self {
+        Self {
+            locale: session.locale(),
+            viewer_identifier: session.username(),
+        }
+    }
+
+    /// Borrow this snapshot (plus the session's scoreboard) as a `NametagContext`.
+    pub fn as_context<'a>(
+        &'a self,
+        scoreboard: &'a crate::session::cache::scoreboard::Scoreboard,
+    ) -> NametagContext<'a> {
+        NametagContext {
+            locale: &self.locale,
+            scoreboard,
+            viewer_identifier: Some(&self.viewer_identifier),
+        }
+    }
+}
+
 /// Trait for all entity types
 pub trait Entity: Send + Sync {
     /// Get the base entity data
@@ -953,6 +1058,203 @@ pub trait Entity: Send + Sync {
         } else {
             Some(uuid.to_string())
         }
+    }
+
+    // ==================== Nametag / Custom Name / Team Styling ====================
+    //
+    // Ported from: org/geysermc/geyser/entity/type/Entity.java's displayName/nametag/team
+    // system, as it stands after GeyserMC/Geyser@ca842a226 ("Improve nametag / custom name
+    // display translation"). `Team`/`Scoreboard` come from
+    // `crate::session::cache::scoreboard` - see `NametagContext` below, which bundles the
+    // three pieces of session state (locale, scoreboard, viewer identifier) these methods
+    // need, without requiring a full `&GeyserSession` (which would make this logic much
+    // harder to unit test in isolation).
+
+    /// The entity's fallback display name when no custom name is set (e.g. "Ender Dragon").
+    ///
+    /// Ported from: Java's `Entity.standardDisplayName()`.
+    fn standard_display_name(&self, locale: &str) -> String {
+        match self.java_entity_type() {
+            Some(entity_type) => crate::util::entity_utils::translated_entity_name(entity_type, locale),
+            // Matches Java's `EntityUtils.translatedEntityName(null, session)` fallback.
+            None => "entity.unregistered_sadface".to_string(),
+        }
+    }
+
+    /// Returns the appropriate name to use for nametags: either the custom name, or (if
+    /// `include_standard_name`) the standard type name fallback.
+    ///
+    /// Ported from: Java's `Entity.getDisplayName(boolean includeStandardName)`.
+    /// `AvatarEntity` overrides this so that `PlayerEntity` always returns the player's
+    /// username, regardless of `include_standard_name` - see `PlayerEntity`'s `Entity` impl.
+    fn display_name(&self, include_standard_name: bool, locale: &str) -> Option<String> {
+        if let Some(name) = self.base().custom_name() {
+            return Some(name);
+        }
+        if include_standard_name {
+            Some(self.standard_display_name(locale))
+        } else {
+            None
+        }
+    }
+
+    /// Whether this entity's nametag should ignore team-based visibility rules (always shown
+    /// regardless of `HideForOtherTeams`/`HideForOwnTeam`/`Never`).
+    ///
+    /// Ported from: Java's `ArmorStandEntity.updateNametag(Team)`, which always calls
+    /// `super.updateNametag(team, true)` - "unlike all other LivingEntities, armor stands are
+    /// not affected by team nametag visibility".
+    fn nametag_ignores_team_visibility(&self) -> bool {
+        false
+    }
+
+    /// Called whenever the entity's nametag visibility changes (empty vs non-empty), so
+    /// subclasses that track a separate "score" display (the below-name text) can hide/show it
+    /// in lockstep. Only meaningful for `PlayerEntity`/`AvatarEntity`-like types.
+    ///
+    /// Ported from: Java's `Entity.scoreVisibility(boolean)` (no-op default, overridden in
+    /// `AvatarEntity`).
+    fn score_visibility(&self, _show: bool) {}
+
+    /// Fallback nametag used when a `None` nametag reaches `apply_nametag` without team
+    /// styling being applied (i.e. after a team reset). Returns `None` by default so the
+    /// nametag becomes empty; `PlayerEntity` overrides this to fall back to the username.
+    ///
+    /// Ported from: Java's `PlayerEntity.setNametag()`: "nametag = null means reset, so reset
+    /// it back to username".
+    fn nametag_null_fallback(&self, _locale: &str) -> Option<String> {
+        None
+    }
+
+    /// Writes the final nametag string into the entity data that gets sent to Bedrock.
+    ///
+    /// Ported from: Java's `Entity.setNameEntityData(String)`, split out of `setNametag()` so
+    /// `TextDisplayEntity` can no-op it (it renders its custom name via a separate armor stand
+    /// instead of `EntityDataTypes.NAME` on itself) - not yet ported, see crate-level notes.
+    fn set_name_entity_data(&self, nametag: &str) {
+        use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
+        self.base()
+            .set_entity_data(entity_data_id::NAME, EntityDataValue::String(nametag.to_string()));
+    }
+
+    /// Sends `EntityDataTypes.NAMETAG_ALWAYS_SHOW` to the client.
+    ///
+    /// Ported from: Java's `Entity.setNametagAlwaysShow(boolean)`, split out of
+    /// `setCustomNameVisible()` so `TextDisplayEntity` can no-op it - not yet ported.
+    fn set_nametag_always_show(&self, value: bool) {
+        self.base().set_nametag_always_show(value);
+    }
+
+    /// Sets the entity's custom name from the `CustomName` entity metadata (Java metadata
+    /// index 2). `name` is `None` when the metadata clears the custom name.
+    ///
+    /// Ported from: Java's `Entity.setCustomName(EntityMetadata)`. `AvatarEntity` overrides
+    /// this to no-op for `PlayerEntity` (a player's nametag is always their username) - see
+    /// `PlayerEntity`'s `Entity` impl.
+    fn set_custom_name(&self, name: Option<String>, ctx: &NametagContext) {
+        self.base().set_custom_name_raw(name.clone());
+        let nametag = match name {
+            Some(name) => Some(name),
+            None => self.display_name(self.base().custom_name_visible(), ctx.locale),
+        };
+        self.apply_nametag(nametag, true, ctx);
+    }
+
+    /// Sets whether the custom name (or standard type name fallback) is always visible, from
+    /// the `CustomNameVisible` entity metadata (Java metadata index 3).
+    ///
+    /// Ported from: Java's `Entity.setCustomNameVisible(BooleanEntityMetadata)`. `AvatarEntity`
+    /// overrides this to no-op for `PlayerEntity`.
+    fn set_custom_name_visible(&self, visible: bool, ctx: &NametagContext) {
+        self.base().set_custom_name_visible_raw(visible);
+        // We must show a nametag (either custom name, or entity type fallback), but we also
+        // have to apply team styling if present.
+        let nametag = self.display_name(visible, ctx.locale);
+        self.apply_nametag(nametag, true, ctx);
+        self.set_nametag_always_show(visible);
+    }
+
+    /// Sets the entity's nametag, applying team styling (a scoreboard team's prefix/suffix/
+    /// color) when `apply_team_styling` is true and the entity is on a team.
+    ///
+    /// Ported from: Java's `Entity.setNametag(String, boolean)` (the second parameter was
+    /// renamed `applyTeamStyling` - formerly `fromDisplayName` - by ca842a226, its behavior is
+    /// unchanged).
+    fn apply_nametag(&self, nametag: Option<String>, apply_team_styling: bool, ctx: &NametagContext) {
+        // Ensure that the team format is used when the nametag changes.
+        if nametag.is_some() && apply_team_styling {
+            if let Some(identifier) = self.team_identifier() {
+                if let Some(team) = ctx.scoreboard.get_team_for(&identifier) {
+                    self.update_nametag(Some(&team), ctx);
+                    return;
+                }
+            }
+        }
+
+        let mut final_nametag = nametag;
+        if final_nametag.is_none() && !apply_team_styling {
+            final_nametag = self.nametag_null_fallback(ctx.locale);
+        }
+        let final_nametag = final_nametag.unwrap_or_default();
+
+        let changed = self.base().nametag() != final_nametag;
+        self.base().set_nametag(final_nametag.clone());
+        // We only update metadata if the value has changed.
+        if !changed {
+            return;
+        }
+
+        self.set_name_entity_data(&final_nametag);
+        // If nametag (player with team) is hidden for the player, so should the score
+        // (below-name text).
+        self.score_visibility(!final_nametag.is_empty());
+    }
+
+    /// Recomputes the nametag after `team` (or the lack thereof) changes, applying
+    /// `LivingEntity`+'s team-visibility check (whether this specific viewer should see the
+    /// team-styled name at all) - unless `nametag_ignores_team_visibility()` opts out, or this
+    /// entity isn't a living entity, in which case the name is always shown when a team exists.
+    ///
+    /// Ported from: Java's `Entity.updateNametag(Team)` / `LivingEntity.updateNametag(Team)` /
+    /// `ArmorStandEntity.updateNametag(Team)`, folded into one method since Rust uses
+    /// composition rather than inheritance for entity types.
+    fn update_nametag(&self, team: Option<&crate::session::cache::scoreboard::Team>, ctx: &NametagContext) {
+        let visible = if self.nametag_ignores_team_visibility() {
+            true
+        } else if self.is_living_entity() {
+            match team {
+                None => true,
+                Some(t) => ctx.scoreboard.is_team_visible_for(t, ctx.viewer_identifier.unwrap_or("")),
+            }
+        } else {
+            // Base (non-living) Entity.updateNametag(Team) always passes visible=true.
+            true
+        };
+        self.update_nametag_with_visibility(team, visible, ctx);
+    }
+
+    /// Ported from: Java's `Entity.updateNametag(Team, boolean)`.
+    fn update_nametag_with_visibility(
+        &self,
+        team: Option<&crate::session::cache::scoreboard::Team>,
+        visible: bool,
+        ctx: &NametagContext,
+    ) {
+        if let Some(team) = team {
+            let new_nametag = if visible {
+                // (Team) visibility is LivingEntity+, team display name is Entity+ - always
+                // includes the standard-name fallback here, regardless of customNameVisible.
+                team.format_display_name(&self.display_name(true, ctx.locale).unwrap_or_default())
+            } else {
+                // The name is not visible to the session player; clear name.
+                String::new()
+            };
+            self.apply_nametag(Some(new_nametag), false, ctx);
+            return;
+        }
+        // The name might need to be reset: no more team!
+        let fallback = self.display_name(self.base().custom_name_visible(), ctx.locale);
+        self.apply_nametag(fallback, false, ctx);
     }
 
     /// Called when the entity is spawned
@@ -1289,8 +1591,271 @@ pub trait Entity: Send + Sync {
     }
 }
 
+/// Applies team-based nametag styling to a just-spawned entity, if it's already a member of a
+/// scoreboard team (e.g. a team referencing a player's username, or a mob's UUID, that was set
+/// up before the entity existed). Mutates the entity's dirty/base entity data in place, so
+/// callers should call this before building the entity data included in the `AddEntityPacket`
+/// (or, if the packet was already sent, follow up with a `SetEntityDataPacket` built from
+/// `entity.base().build_dirty_entity_data()`).
+///
+/// Ported from: Java's `Team.onEntitySpawn(Entity)`, called from `EntityCache.spawnEntity()`.
+pub fn apply_initial_team_nametag(session: &crate::session::GeyserSession, entity: &dyn Entity) {
+    let Some(identifier) = entity.team_identifier() else {
+        return;
+    };
+    let Some(team) = session.scoreboard().get_team_for(&identifier) else {
+        return;
+    };
+    let owned_ctx = OwnedNametagContext::for_session(session);
+    entity.update_nametag(Some(&team), &owned_ctx.as_context(session.scoreboard()));
+}
+
 /// Convert degrees to Bedrock's i8 rotation format (256 steps = 360°)
 #[inline]
 pub fn degrees_to_bedrock_rotation(degrees: f32) -> i8 {
     (degrees * 256.0 / 360.0) as i8
+}
+
+#[cfg(test)]
+mod nametag_tests {
+    //! Exercises the nametag/custom-name/team-styling infrastructure ported from
+    //! GeyserMC/Geyser@ca842a226 ("Improve nametag / custom name display translation") -
+    //! `Entity::apply_nametag`/`update_nametag`/`set_custom_name`/`set_custom_name_visible`
+    //! and their interplay with `Scoreboard`/`Team`.
+
+    use super::*;
+    use crate::entity::JavaEntityType;
+    use crate::session::cache::scoreboard::{NameTagVisibility, Scoreboard};
+
+    /// A minimal `Entity` implementation for exercising the nametag system in isolation,
+    /// analogous to a generic mob entity (not a player, not an armor stand).
+    struct TestEntity {
+        base: EntityBase,
+        living: AtomicBool,
+        ignores_team_visibility: AtomicBool,
+        team_id: RwLock<Option<String>>,
+    }
+
+    impl TestEntity {
+        fn new(geyser_id: u64) -> Self {
+            Self {
+                base: EntityBase::new(geyser_id),
+                living: AtomicBool::new(false),
+                ignores_team_visibility: AtomicBool::new(false),
+                team_id: RwLock::new(Some("entity-1".to_string())),
+            }
+        }
+
+        fn living(self) -> Self {
+            self.living.store(true, Ordering::Relaxed);
+            self
+        }
+
+        fn ignoring_team_visibility(self) -> Self {
+            self.ignores_team_visibility.store(true, Ordering::Relaxed);
+            self
+        }
+    }
+
+    impl Entity for TestEntity {
+        fn base(&self) -> &EntityBase {
+            &self.base
+        }
+
+        fn java_entity_type(&self) -> Option<JavaEntityType> {
+            Some(JavaEntityType::Bat)
+        }
+
+        fn is_living_entity(&self) -> bool {
+            self.living.load(Ordering::Relaxed)
+        }
+
+        fn team_identifier(&self) -> Option<String> {
+            self.team_id.read().clone()
+        }
+
+        fn nametag_ignores_team_visibility(&self) -> bool {
+            self.ignores_team_visibility.load(Ordering::Relaxed)
+        }
+    }
+
+    fn ctx<'a>(scoreboard: &'a Scoreboard, viewer: Option<&'a str>) -> NametagContext<'a> {
+        NametagContext {
+            locale: "en_US",
+            scoreboard,
+            viewer_identifier: viewer,
+        }
+    }
+
+    #[test]
+    fn set_custom_name_with_no_team_sets_raw_nametag() {
+        let entity = TestEntity::new(1);
+        let scoreboard = Scoreboard::new();
+
+        entity.set_custom_name(Some("Bob".to_string()), &ctx(&scoreboard, None));
+
+        assert_eq!(entity.base().nametag(), "Bob");
+        assert_eq!(entity.base().custom_name(), Some("Bob".to_string()));
+    }
+
+    #[test]
+    fn set_custom_name_none_with_visible_false_gives_empty_nametag() {
+        // Matches Java: getDisplayName(customNameVisible) with customNameVisible == false and
+        // no custom name returns null, so the nametag becomes empty - not the standard type
+        // name. This was the exact bug ca842a226 fixed (previously any entity without a
+        // custom name always got the standard type name as its nametag).
+        let entity = TestEntity::new(1);
+        let scoreboard = Scoreboard::new();
+
+        entity.set_custom_name(None, &ctx(&scoreboard, None));
+
+        assert_eq!(entity.base().nametag(), "");
+        assert_eq!(entity.base().custom_name(), None);
+    }
+
+    #[test]
+    fn custom_name_visible_with_no_custom_name_shows_standard_type_name() {
+        let entity = TestEntity::new(1);
+        let scoreboard = Scoreboard::new();
+
+        entity.set_custom_name_visible(true, &ctx(&scoreboard, None));
+
+        // No locale file is loaded in unit tests, so the translation key itself is returned.
+        assert_eq!(entity.base().nametag(), "entity.minecraft.bat");
+        assert!(entity.base().custom_name_visible());
+        assert!(entity.base().is_nametag_always_show());
+    }
+
+    #[test]
+    fn custom_name_visible_false_hides_standard_type_name_fallback() {
+        let entity = TestEntity::new(1);
+        let scoreboard = Scoreboard::new();
+
+        entity.set_custom_name_visible(true, &ctx(&scoreboard, None));
+        assert_eq!(entity.base().nametag(), "entity.minecraft.bat");
+
+        entity.set_custom_name_visible(false, &ctx(&scoreboard, None));
+        assert_eq!(entity.base().nametag(), "");
+        assert!(!entity.base().is_nametag_always_show());
+    }
+
+    #[test]
+    fn set_custom_name_applies_team_styling_when_on_a_team() {
+        let entity = TestEntity::new(1);
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_team("red");
+        scoreboard.update_team("red", |team| {
+            team.prefix = "[RED] ".to_string();
+            team.color = 21; // Reset, to keep the expected string simple
+        });
+        scoreboard.add_players_to_team("red", &["entity-1".to_string()]);
+
+        entity.set_custom_name(Some("Bob".to_string()), &ctx(&scoreboard, None));
+
+        // chatColor("") + prefix + reset + chatColor("") + name + reset + chatColor("") + suffix("")
+        assert_eq!(entity.base().nametag(), "[RED] §rBob§r");
+    }
+
+    #[test]
+    fn living_entity_hides_nametag_when_team_visibility_says_hide_for_other_teams() {
+        let entity = TestEntity::new(1).living();
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_team("red");
+        scoreboard.update_team("red", |team| {
+            team.name_tag_visibility = NameTagVisibility::HideForOtherTeams;
+        });
+        scoreboard.add_players_to_team("red", &["entity-1".to_string()]);
+        // HideForOtherTeams only hides the name from viewers who are themselves on a
+        // *different* team (Java: "Player must be in a team in order for
+        // HIDE_FOR_OTHER_TEAMS to be triggered" - a viewer on no team at all still sees it).
+        scoreboard.register_team("blue");
+        scoreboard.add_players_to_team("blue", &["Viewer".to_string()]);
+
+        entity.set_custom_name(Some("Bob".to_string()), &ctx(&scoreboard, Some("Viewer")));
+
+        assert_eq!(entity.base().nametag(), "");
+    }
+
+    #[test]
+    fn living_entity_shows_nametag_to_viewer_with_no_team_at_all() {
+        let entity = TestEntity::new(1).living();
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_team("red");
+        scoreboard.update_team("red", |team| {
+            team.name_tag_visibility = NameTagVisibility::HideForOtherTeams;
+            team.color = 21;
+        });
+        scoreboard.add_players_to_team("red", &["entity-1".to_string()]);
+
+        // "Viewer" is not on any team - HideForOtherTeams does not apply to them.
+        entity.set_custom_name(Some("Bob".to_string()), &ctx(&scoreboard, Some("Viewer")));
+
+        assert_eq!(entity.base().nametag(), "§rBob§r");
+    }
+
+    #[test]
+    fn living_entity_shows_nametag_when_viewer_shares_the_team() {
+        let entity = TestEntity::new(1).living();
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_team("red");
+        scoreboard.update_team("red", |team| {
+            team.name_tag_visibility = NameTagVisibility::HideForOtherTeams;
+            team.color = 21;
+        });
+        scoreboard.add_players_to_team("red", &["entity-1".to_string(), "Viewer".to_string()]);
+
+        entity.set_custom_name(Some("Bob".to_string()), &ctx(&scoreboard, Some("Viewer")));
+
+        assert_eq!(entity.base().nametag(), "§rBob§r");
+    }
+
+    #[test]
+    fn armor_stand_style_entity_ignores_team_visibility() {
+        // Matches Java's ArmorStandEntity.updateNametag(Team): always visible regardless of
+        // NameTagVisibility, unlike every other LivingEntity.
+        let entity = TestEntity::new(1).living().ignoring_team_visibility();
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_team("red");
+        scoreboard.update_team("red", |team| {
+            team.name_tag_visibility = NameTagVisibility::Never;
+            team.color = 21;
+        });
+        scoreboard.add_players_to_team("red", &["entity-1".to_string()]);
+
+        entity.set_custom_name(Some("Bob".to_string()), &ctx(&scoreboard, Some("Viewer")));
+
+        assert_eq!(entity.base().nametag(), "§rBob§r");
+    }
+
+    #[test]
+    fn update_nametag_resets_to_standard_fallback_after_team_removed() {
+        let entity = TestEntity::new(1);
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_team("red");
+        scoreboard.add_players_to_team("red", &["entity-1".to_string()]);
+        entity.set_custom_name_visible(true, &ctx(&scoreboard, None));
+        entity.set_custom_name(Some("Bob".to_string()), &ctx(&scoreboard, None));
+        assert!(entity.base().nametag().contains("Bob"));
+
+        // Team removed - Team.remove()/refreshAllEntities() calls updateNametag(null).
+        entity.update_nametag(None, &ctx(&scoreboard, None));
+
+        // customNameVisible is still true and the custom name is still set, so the nametag
+        // falls back to the (styled) custom name, without team prefix/suffix.
+        assert_eq!(entity.base().nametag(), "Bob");
+    }
+
+    #[test]
+    fn apply_nametag_only_marks_dirty_when_value_changes() {
+        let entity = TestEntity::new(1);
+        let scoreboard = Scoreboard::new();
+
+        entity.set_custom_name(Some("Bob".to_string()), &ctx(&scoreboard, None));
+        assert!(entity.base().is_metadata_dirty());
+        entity.base().clear_metadata_dirty();
+
+        // Setting the exact same name again should not re-mark metadata dirty.
+        entity.set_custom_name(Some("Bob".to_string()), &ctx(&scoreboard, None));
+        assert!(!entity.base().is_metadata_dirty());
+    }
 }
