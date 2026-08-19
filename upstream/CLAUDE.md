@@ -157,6 +157,28 @@ pin-as-memory property intact (any agent, including a fresh one with no session 
 resume exactly where the last batch left off) and keeps each PR reviewable instead of one
 unreviewable mega-diff for the whole gap.
 
+**`git log --reverse` is not a strict linear sequence - it interleaves parallel feature
+branches.** A plain `git log <pin>..origin/master --oneline --reverse` mixes commits from
+concurrent feature branches together in topological order, which can look like a flat
+sequence but isn't one: a commit near the "start" of that list might actually be on a
+side branch that only merges back in much later. Before treating some commit as your batch
+target, verify it's actually a descendant of your current pin:
+
+```bash
+git merge-base --is-ancestor <pin> <target-commit> && echo "direct ancestor" || echo "NOT direct - on a parallel branch"
+```
+
+If it's not a direct ancestor, find where the branches converge (`git merge-base <pin> <target>`)
+and check whether that merge-base is itself a merge commit with the feature branch as one parent
+(`git show --no-patch --format="%P" <merge-base>` - two parent hashes means yes). If so, treat
+the WHOLE feature branch as a single batch boundary - diff net `<pin>..<merge-commit>` as one
+unit rather than trying to walk the branch's individual commits one at a time, since those
+intermediate commits don't represent states the port needs to pass through individually (this
+is the same file-diff-not-commit-replay principle above, just applied at branch granularity).
+Use `git log <pin>..<target> --ancestry-path` (not plain `--reverse`) to see only commits on
+the true direct line when you need to distinguish "next real step" from "unrelated parallel work
+that happens to land in the same flat-chronological window."
+
 ### Example: Geyser Bumps Protocol Version
 
 ```
