@@ -9,6 +9,18 @@
 //! Refactored in cb3e60fa3 to use lerp progress/duration instead of old/new diameter + speed.
 //! Fixed in 264c4f1a4 to call update() when setting static size.
 //! Fixed in c1fb7f789 to properly reset moving world border variables.
+//!
+//! KNOWN GAP: Java's `WorldBorder.isPassingIntoBorderBoundaries` (push players/
+//! vehicles back from the border, used by movement + vehicle translators) and
+//! `WorldBorder.correctMovement`/`limitMovement` (per-tick movement clamping fed
+//! into collision handling) are not ported. Only boundary computation
+//! (`isInsideBorderBoundaries`, `isWithinWarningBoundaries`, `drawWall`-adjacent
+//! `is_inside_boundaries`/`is_within_warning`) exists here. This predates the
+//! cb3e60fa3 batch (pre-existing gap, not introduced by it) - cb3e60fa3 only
+//! renamed `moveAbsoluteRaw` -> `moveAbsolute` in the push-back branch and added
+//! a `.down(EntityDefinitions.PLAYER.offset())` fix to the vehicle call site in
+//! `BedrockPlayerAuthInputTranslator`, neither of which is applicable until the
+//! push-back logic itself is ported.
 
 use parking_lot::RwLock;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};

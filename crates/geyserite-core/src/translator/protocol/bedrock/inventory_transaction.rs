@@ -5,6 +5,22 @@
 //!
 //! Handles inventory transactions from Bedrock clients.
 //! This is the legacy inventory system - newer clients use ItemStackRequest.
+//!
+//! KNOWN GAP: `ItemUseAction::ClickBlock` here forwards straight to
+//! `use_item_on` without porting Java's anti-cheat validation that guards
+//! block placement/interaction: `isIncorrectHeldItem`, `isGodBridging`,
+//! click-distance checks, `canInteractWithBlock`, and the world border
+//! checks (`WorldBorder.isInsideBorderBoundaries`) - each of which calls
+//! `BlockUtils.restoreCorrectBlock`/`restoreCorrectBlockAndItem` to visually
+//! roll back the client's speculative placement. Neither
+//! `BlockUtils.restoreCorrectBlock` nor this validation exists in the Rust
+//! port yet (pre-existing gap, not introduced by any single upstream commit).
+//! Upstream commit cb3e60fa3 (world border shrink/grow fix, ported in
+//! b3cb9ffb9..53a0ed514 batch) extended `restoreCorrectBlock` with a hotbar
+//! `slot` parameter for `PlayerInventoryHolder.updateSlot` - that change is
+//! also not applicable until the base function is ported. See
+//! `BedrockInventoryTransactionTranslator.java` (translate ItemUse/ClickBlock
+//! branch) for the full validation to port.
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
