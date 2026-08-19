@@ -2,11 +2,40 @@
 //!
 //! This version inherits from v944. Established as a stepping stone toward the
 //! larger v1001/v2168+ jump that Geyser's "Support: Bedrock version 26.0"
-//! commit eventually needs - Geyser's own pinned logic does not reference the
-//! `v975` codec (or anything beyond `codec.v898`) as of the commit range
-//! checked 2026-08-19, so per the "Geyser-driven, not dependency-driven" rule
-//! (see `upstream/CLAUDE.md`) this module only establishes version identity,
-//! not full packet-body parity.
+//! commit eventually needs.
+//!
+//! ## Update 2026-08-20 (Geyser@607564908, "Feature: 26.20 (#6345)")
+//!
+//! This commit *does* cross the "Geyser actually uses it" threshold from the
+//! "Geyser-driven, not dependency-driven" rule (see `upstream/CLAUDE.md`):
+//! `GameProtocol.java` gains `register(Bedrock_v975.CODEC, "26.20");` and a
+//! `is1_26_20orHigher()` helper - same pattern as v944's crossing in PR #54.
+//! Checked whether that means real content is now needed here (per that PR's
+//! precedent), same as it did for v944:
+//!
+//! - `CodecProcessor.java`'s `processCodec()` gains an
+//!   `if (codec.getProtocolVersion() < 975) { ...v748/v291 serializers... }
+//!   else { ...v975 serializers... }` branch for `InventorySlotPacket`,
+//!   `MoveEntityAbsolutePacket`, `MobEquipmentPacket`. Every codec this crate
+//!   currently registers (up to v924; v944/v975 are identity-only and not in
+//!   `SUPPORTED_PROTOCOLS`, see `crates/geyserite-core/src/network/protocol.rs`)
+//!   has `protocolVersion < 975`, so this always takes the unchanged `< 975`
+//!   branch - dead code for every protocol we actually negotiate. No wire
+//!   behavior change for supported clients.
+//! - `JavaCommandsTranslator.java` briefly gained (then Geyser@7ccf9d3a0
+//!   reverted) a `GameProtocol.is1_26_20orHigher(...)` gate that force-disabled
+//!   command suggestions on 26.20+ as a temporary crash workaround. Since we
+//!   never had `is1_26_20orHigher` (no v975 registration), this add-then-revert
+//!   is a no-op for this port either way.
+//!
+//! Conclusion: unlike v944 (where `PlayerAuthInputSerializer_v944` and
+//! `UpdateClientInputLocksSerializer_v944` are version-gated *inside* shared
+//! packet codecs and so affect decoding at already-supported protocol
+//! versions too), everything v975 introduces here is reachable only once a
+//! v975 codec is actually negotiated. The narrow real slice needed for
+//! currently-supported protocols is empty - this module correctly stays
+//! identity-only. Re-check this reasoning if `SUPPORTED_PROTOCOLS` ever grows
+//! to include 944 or 975.
 //!
 //! ## Known gaps - NOT yet ported from Bedrock_v975.java
 //!

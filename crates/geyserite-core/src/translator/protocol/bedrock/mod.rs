@@ -6,8 +6,11 @@
 //! These translators convert packets sent by the Bedrock client
 //! into equivalent Java Edition packets to send to the Java server.
 //!
-//! Total: 37 translators to port
-//! Ported: 37 translators
+//! Total: 36 translators to port
+//! Ported: 36 translators
+//!
+//! BedrockEmoteListTranslator was removed (Geyser@864c62cdd): emotes are now
+//! server-authoritative and the client's EmoteListPacket is ignored entirely.
 
 pub mod animate;
 pub mod block_entity_data;
@@ -17,7 +20,6 @@ pub mod command_block_update;
 pub mod command_request;
 pub mod container_close;
 pub mod emote;
-pub mod emote_list;
 pub mod entity_event;
 pub mod entity_pick_request;
 pub mod filter_text;
@@ -52,7 +54,6 @@ pub mod toggle_crafter_slot_request;
 // Core translators
 pub use animate::BedrockAnimateTranslator;
 pub use command_request::BedrockCommandRequestTranslator;
-pub use emote_list::BedrockEmoteListTranslator;
 pub use packet_violation_warning::BedrockPacketViolationWarningTranslator;
 pub use request_chunk_radius::BedrockRequestChunkRadiusTranslator;
 pub use respawn::BedrockRespawnTranslator;

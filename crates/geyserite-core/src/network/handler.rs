@@ -18,7 +18,6 @@ use bedrock_protocol_rs::packet::{
     AnimatePacket,
     ClientToServerHandshakePacket,
     CommandRequestPacket,
-    EmoteListPacket,
     InventoryTransactionPacket,
     LoginPacket,
     MobEquipmentPacket,
@@ -52,7 +51,7 @@ use super::protocol::{all_supported_versions, is_supported, DEFAULT_BEDROCK_PROT
 use crate::geyser::Geyser;
 use crate::session::GeyserSession;
 use crate::translator::protocol::bedrock::{
-    BedrockAnimateTranslator, BedrockCommandRequestTranslator, BedrockEmoteListTranslator,
+    BedrockAnimateTranslator, BedrockCommandRequestTranslator,
     BedrockInventoryTransactionTranslator, BedrockMobEquipmentTranslator,
     BedrockPacketViolationWarningTranslator, BedrockPlayerActionTranslator,
     BedrockPositionTrackingDbClientRequestTranslator, BedrockRequestChunkRadiusTranslator,
@@ -1109,9 +1108,9 @@ impl PacketHandler {
                 }
             }
             packet_ids::EMOTE_LIST => {
-                if let Ok(pkt) = EmoteListPacket::deserialize(&mut data, self.protocol_version) {
-                    BedrockEmoteListTranslator.translate(&self.session, pkt);
-                }
+                // Ignored serializer (Geyser@864c62cdd, CodecProcessor.java):
+                // Bedrock emotes are now server-authoritative (EmoteFlag::ServerSide),
+                // so the client's list of available emote pieces is no longer consumed.
             }
             packet_ids::ANIMATE => {
                 if let Ok(pkt) = AnimatePacket::deserialize(&mut data, self.protocol_version) {

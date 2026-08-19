@@ -20,7 +20,15 @@ pub const BUOYANCY_DATA: &str = r#"{"apply_gravity":true,"base_buoyancy":1.0,"bi
 pub const ROWING_SPEED: f32 = 0.04;
 
 /// Boat offset for visual positioning
-const BOAT_OFFSET: f32 = 0.35;
+///
+/// Geyser@73a86be08 ("Fix: Boats bugging into ground"): bumped from 0.35 to
+/// 0.375 after Java also dropped a hidden `+0.00001` that used to be added to
+/// every `EntityDefinition.Builder.offset()` call (previously present to keep
+/// entity shadows visible; no longer needed, and combined with the old 0.35 it
+/// over-subtracted and glitched boats into the ground). This crate's
+/// `EntityDefinition` never carried that hidden epsilon, so the only change
+/// needed here is the literal value itself.
+const BOAT_OFFSET: f32 = 0.375;
 
 /// Boat wood variants (ordered by Bedrock ordinal)
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -314,9 +322,9 @@ mod tests {
         let pos = Vec3f::new(10.0, 64.0, -20.0);
         let boat = BoatEntity::with_position(456, BoatVariant::Birch, pos, 45.0);
 
-        // Y should have offset applied
+        // Y should have offset applied (BOAT_OFFSET = 0.375, Geyser@73a86be08)
         assert_eq!(boat.position().x, 10.0);
-        assert!((boat.position().y - 64.35).abs() < 0.01);
+        assert!((boat.position().y - 64.375).abs() < 0.01);
         assert_eq!(boat.position().z, -20.0);
 
         // Yaw should be rotated by 90 degrees

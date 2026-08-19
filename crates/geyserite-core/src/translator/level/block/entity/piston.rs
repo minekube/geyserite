@@ -14,6 +14,18 @@
 //! active pistons) and extend this to a full state machine. See:
 //! - PistonBlockEntity.java in Java Geyser for the state machine
 //! - PistonCache.java for session-level piston tracking
+//!
+//! ## Known unported fix (Geyser@864c62cdd)
+//!
+//! `PistonBlockEntity.placeFinalBlocks()` (around line 647 at that commit) was
+//! fixed to stop placing the piston's *cached* attached-block state and instead
+//! re-read the current block from the world cache
+//! (`session.getGeyser().getWorldManager().blockAt(session, blockPos)`) right
+//! before placing it, to avoid occasionally overriding a block that changed
+//! while the piston was moving. `placeFinalBlocks()` (and the `attachedBlocks`
+//! map / moving-block animation it operates on) is not ported here at all yet
+//! - when it is, port the fixed (world-cache-reading) version directly, not
+//! the pre-fix cached-state version.
 
 use super::{BlockEntityNbtBuilder, BlockEntityTranslator};
 
