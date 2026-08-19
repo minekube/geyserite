@@ -196,7 +196,7 @@ impl VehicleComponentBase for HorseVehicleComponent {
         self.base.movement_speed()
     }
 
-    /// Horses can float while ridden
+    /// Matches Java: `HorseVehicleComponent.canFloatWhileRidden()` returns true.
     ///
     /// Added in upstream c1974f029 to fix client vehicles floating on water
     fn can_float_while_ridden(&self) -> bool {

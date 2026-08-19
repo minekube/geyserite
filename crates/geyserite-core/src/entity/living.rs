@@ -218,17 +218,24 @@ impl LivingEntity {
         *self.health.read()
     }
 
-    /// Set current health
-    pub fn set_health(&self, health: f32) {
+    /// Set current health.
+    ///
+    /// Matches Java: `LivingEntity.setHealth(FloatEntityMetadata)` - clamps health to
+    /// >= 0, and if it exceeds the current max health, raises max health to match
+    /// (the server can send health before maxHealth, per upstream GeyserMC/Geyser#5918).
+    /// Returns true if the stored health value actually changed.
+    pub fn set_health(&self, health: f32) -> bool {
         let max = self.max_health();
-        // Ensure health doesn't exceed max
+        // Ensure health doesn't go negative
         let clamped = health.max(0.0);
         let mut h = self.health.write();
+        let changed = *h != clamped;
         *h = clamped;
         // If health > max, bump max health
         if clamped > max {
             *self.max_health.write() = clamped;
         }
+        changed
     }
 
     /// Get max health
@@ -548,6 +555,10 @@ impl Entity for LivingEntity {
 
     fn set_max_health(&self, max_health: f32) {
         LivingEntity::set_max_health(self, max_health);
+    }
+
+    fn set_health(&self, health: f32) -> bool {
+        LivingEntity::set_health(self, health)
     }
 
     // ==================== Position Lerping (upstream 192c7551f) ====================
@@ -876,6 +887,35 @@ mod tests {
         entity.set_health(30.0);
         assert_eq!(entity.health(), 30.0);
         assert_eq!(entity.max_health(), 30.0);
+    }
+
+    /// Regression test: `Entity::set_health` must actually store the value when
+    /// called through `&dyn Entity` dynamic dispatch, not just through the
+    /// concrete inherent method. Previously, `LivingEntity` (and every type built
+    /// on it - MobEntity, PlayerEntity, SessionPlayerEntity) relied on the base
+    /// trait's no-op default because they only had an inherent `set_health` and
+    /// never overrode the trait method, so `translate_living_health` in
+    /// `entity/metadata.rs` (which dispatches via `&dyn Entity`) silently dropped
+    /// every health metadata update for any entity other than the session's own
+    /// player - other mobs/players would render with stale or default health.
+    #[test]
+    fn test_set_health_via_dyn_entity_trait_object() {
+        let entity = LivingEntity::new(1, "minecraft:zombie");
+        let as_dyn: &dyn Entity = &entity;
+
+        assert_eq!(as_dyn.health(), 1.0, "default health before any update");
+
+        let changed = as_dyn.set_health(15.0);
+        assert!(changed, "set_health should report the value changed");
+        assert_eq!(
+            as_dyn.health(),
+            15.0,
+            "health must be stored via the trait object, not silently dropped"
+        );
+        assert_eq!(entity.health(), 15.0, "inherent accessor sees the same value");
+
+        let changed_again = as_dyn.set_health(15.0);
+        assert!(!changed_again, "setting the same value again should report unchanged");
     }
 
     #[test]

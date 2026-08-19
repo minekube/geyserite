@@ -40,8 +40,9 @@ impl InventoryTranslator for MountInventoryTranslator {
     }
 
     fn prepare_inventory(&self, _: &GeyserSession, _: &mut Inventory) -> bool {
-        // Mount inventories don't need preparation - they're tied to an entity.
-        // Session and inventory parameters unused - always returns true.
+        // Matches Java: AbstractMountInventoryTranslator.prepareInventory() returns
+        // true unconditionally - mount inventories don't need preparation, they're
+        // tied to an entity. Session and inventory parameters intentionally unused.
         true
     }
 
@@ -161,7 +162,9 @@ impl InventoryTranslator for ChestedHorseInventoryTranslator {
     }
 
     fn prepare_inventory(&self, _: &GeyserSession, _: &mut Inventory) -> bool {
-        // Chested horse inventories don't need preparation - tied to an entity.
+        // Matches Java: AbstractMountInventoryTranslator.prepareInventory() returns
+        // true unconditionally - chested horse inventories don't need preparation,
+        // they're tied to an entity.
         true
     }
 

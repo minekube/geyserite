@@ -39,7 +39,8 @@ impl NautilusVehicleComponent {
         }
     }
 
-    /// Nautilus is not pushed by fluid.
+    /// Matches Java: `NautilusVehicleComponent.isPushedByFluid()` returns false
+    /// (overrides the base `VehicleComponent` default of true).
     pub fn is_pushed_by_fluid(&self) -> bool {
         false
     }

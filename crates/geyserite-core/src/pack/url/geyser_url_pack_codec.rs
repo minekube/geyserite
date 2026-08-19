@@ -162,6 +162,10 @@ impl PackCodec for GeyserUrlPackCodec {
         PackCodec::serialize(fallback)
     }
 
+    /// This is a Rust-specific type-check helper with no Java equivalent (Java
+    /// uses `instanceof UrlPackCodec` where needed instead). Correctly overrides
+    /// the `PackCodec` trait's `false` default since this concrete type is a URL
+    /// codec by construction.
     fn is_url_codec(&self) -> bool {
         true
     }

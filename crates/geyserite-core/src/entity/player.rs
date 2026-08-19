@@ -231,11 +231,16 @@ impl SessionPlayerEntity {
             .unwrap_or(20.0)
     }
 
-    /// Set current health
-    pub fn set_health(&self, health: f32) {
+    /// Set current health. Returns true if the stored value actually changed.
+    pub fn set_health(&self, health: f32) -> bool {
         let mut attrs = self.attributes.write();
         if let Some(attr) = attrs.get_mut(&AttributeType::Health) {
-            attr.current = health.clamp(attr.min, attr.max);
+            let clamped = health.clamp(attr.min, attr.max);
+            let changed = attr.current != clamped;
+            attr.current = clamped;
+            changed
+        } else {
+            false
         }
     }
 
@@ -620,6 +625,10 @@ impl Entity for SessionPlayerEntity {
     fn set_max_health(&self, max_health: f32) {
         SessionPlayerEntity::set_max_health(self, max_health);
     }
+
+    fn set_health(&self, health: f32) -> bool {
+        SessionPlayerEntity::set_health(self, health)
+    }
 }
 
 /// Player entity - represents another player in the world
@@ -653,6 +662,18 @@ pub struct PlayerEntity {
     ///
     /// Ported from: Java's AvatarEntity.scoreVisible
     score_visible: RwLock<bool>,
+
+    /// Current health.
+    ///
+    /// Ported from: Java's `LivingEntity.health` (PlayerEntity extends AvatarEntity
+    /// extends LivingEntity, so other players use the same simple health field
+    /// as mobs, not the session player's richer per-attribute map).
+    health: RwLock<f32>,
+
+    /// Max health.
+    ///
+    /// Ported from: Java's `LivingEntity.maxHealth`.
+    max_health: RwLock<f32>,
 }
 
 impl PlayerEntity {
@@ -672,6 +693,8 @@ impl PlayerEntity {
             tab_list_uuid: uuid, // Default to same as entity UUID
             cached_score: RwLock::new(String::new()),
             score_visible: RwLock::new(true), // Default to visible like Java
+            health: RwLock::new(1.0), // Matches Java: default before any entity metadata is sent
+            max_health: RwLock::new(20.0), // Matches Java: default if no attribute is given
         }
     }
 
@@ -692,6 +715,8 @@ impl PlayerEntity {
             tab_list_uuid: uuid,
             cached_score: RwLock::new(String::new()),
             score_visible: RwLock::new(true),
+            health: RwLock::new(1.0), // Matches Java: default before any entity metadata is sent
+            max_health: RwLock::new(20.0), // Matches Java: default if no attribute is given
         }
     }
 
@@ -857,6 +882,42 @@ impl PlayerEntity {
         // Metadata update is handled by the entity system
         // The actual packet sending is done when the session has access to send
     }
+
+    /// Get current health
+    pub fn health(&self) -> f32 {
+        *self.health.read()
+    }
+
+    /// Get max health
+    pub fn max_health(&self) -> f32 {
+        *self.max_health.read()
+    }
+
+    /// Set max health.
+    ///
+    /// Matches Java `LivingEntity.setMaxHealth()`: since 1.18.0, setting max health
+    /// to 0 or below kills the entity on Bedrock, so it's clamped to a minimum of 1.0.
+    pub fn set_max_health(&self, max_health: f32) {
+        let clamped = max_health.max(1.0);
+        *self.max_health.write() = clamped;
+    }
+
+    /// Set current health.
+    ///
+    /// Matches Java: `LivingEntity.setHealth(FloatEntityMetadata)` - clamps health to
+    /// >= 0, and if it exceeds the current max health, raises max health to match.
+    /// Returns true if the stored health value actually changed.
+    pub fn set_health(&self, health: f32) -> bool {
+        let max = self.max_health();
+        let clamped = health.max(0.0);
+        let mut h = self.health.write();
+        let changed = *h != clamped;
+        *h = clamped;
+        if clamped > max {
+            *self.max_health.write() = clamped;
+        }
+        changed
+    }
 }
 
 impl Entity for PlayerEntity {
@@ -880,6 +941,68 @@ impl Entity for PlayerEntity {
         self.username()
     }
 
-    // Note: Health tracking for other players is handled via the entity cache
-    // when receiving SetEntityData packets with health values.
+    fn health(&self) -> f32 {
+        PlayerEntity::health(self)
+    }
+
+    fn max_health(&self) -> f32 {
+        PlayerEntity::max_health(self)
+    }
+
+    fn set_max_health(&self, max_health: f32) {
+        PlayerEntity::set_max_health(self, max_health);
+    }
+
+    fn set_health(&self, health: f32) -> bool {
+        PlayerEntity::set_health(self, health)
+    }
+}
+
+#[cfg(test)]
+mod player_health_tests {
+    use super::*;
+    use crate::entity::base::Entity;
+
+    /// Regression test: `PlayerEntity` (representing OTHER players, not the
+    /// session's own player) previously had no health/max_health storage at all
+    /// and relied entirely on the base `Entity` trait's no-op defaults. Since
+    /// `is_living_entity()` is true for `PlayerEntity`, `JavaSetEntityDataTranslator`
+    /// would unconditionally build and send an `UpdateAttributesPacket` using
+    /// `entity.health()`/`entity.max_health()` whenever health metadata arrived for
+    /// another player - which always returned 0.0/0.0, making every other player
+    /// appear to have near-zero health on the Bedrock client regardless of their
+    /// actual health.
+    #[test]
+    fn test_other_player_health_is_tracked() {
+        let player = PlayerEntity::new(1, uuid::Uuid::nil(), Some("Alex".to_string()), None);
+
+        assert_eq!(player.health(), 1.0, "default health before any metadata");
+        assert_eq!(player.max_health(), 20.0, "default max health");
+
+        let as_dyn: &dyn Entity = &player;
+        let changed = as_dyn.set_health(18.0);
+        assert!(changed);
+        assert_eq!(
+            as_dyn.health(),
+            18.0,
+            "other players' health must actually be stored, not silently dropped"
+        );
+        assert_eq!(player.health(), 18.0);
+
+        // Health exceeding max bumps max, matching Java's LivingEntity.setHealth()
+        as_dyn.set_health(25.0);
+        assert_eq!(player.health(), 25.0);
+        assert_eq!(player.max_health(), 25.0);
+    }
+
+    #[test]
+    fn test_other_player_set_max_health_floor() {
+        let player = PlayerEntity::new(1, uuid::Uuid::nil(), Some("Alex".to_string()), None);
+        // Matches Java: setting max health to 0 or below kills the entity on
+        // Bedrock since 1.18.0, so it's clamped to a minimum of 1.0.
+        player.set_max_health(0.0);
+        assert_eq!(player.max_health(), 1.0);
+        player.set_max_health(-5.0);
+        assert_eq!(player.max_health(), 1.0);
+    }
 }

@@ -176,7 +176,8 @@ impl ChannelConfig {
         ByteBuf::new()
     }
 
-    // Option parameter unused: compatibility stub - rak-rs handles options internally
+    /// Parameter intentionally unused - this is a Netty->rak-rs API compatibility
+    /// stub; rak-rs handles channel options internally, not via this Netty-style API.
     fn get_option_u64(&self, _: RakChannelOption) -> u64 {
         0
     }
@@ -248,10 +249,14 @@ impl ByteBuf {
         Self
     }
 
+    /// Intentionally returns 0 - Netty->rak-rs API compatibility stub, unused by
+    /// any live code path. Real buffer operations use the `bytes` crate directly.
     fn readable_bytes(&self) -> usize {
         0
     }
 
+    /// Intentionally returns 0 - Netty->rak-rs API compatibility stub, unused by
+    /// any live code path.
     fn reader_index(&self) -> usize {
         0
     }
@@ -268,6 +273,8 @@ impl ByteBuf {
         ByteBuf::new()
     }
 
+    /// Intentionally always returns true - Netty->rak-rs API compatibility stub;
+    /// this `ByteBuf` shim never holds real content, unused by any live code path.
     fn equals(&self, _other: &ByteBuf) -> bool {
         true
     }

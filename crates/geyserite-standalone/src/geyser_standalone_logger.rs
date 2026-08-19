@@ -139,7 +139,8 @@ impl CommandSource for GeyserStandaloneLogger {
     }
 
     fn has_permission(&self, _: &str) -> bool {
-        // Console has all permissions
+        // Matches Java: GeyserLogger.hasPermission() default always returns true -
+        // console has all permissions
         true
     }
 }

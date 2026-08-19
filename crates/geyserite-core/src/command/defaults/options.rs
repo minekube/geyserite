@@ -46,12 +46,16 @@ impl CustomOptionsCommand {
         &self.permission
     }
 
-    /// Check if this command requires a bedrock connection
+    /// Check if this command requires a bedrock connection.
+    /// Matches Java: `CustomOptionsCommand` constructor passes `bedrockOnly = true`
+    /// to `super(...)`.
     pub fn bedrock_only(&self) -> bool {
         true
     }
 
-    /// Check if this command requires the player to be spawned
+    /// Check if this command requires the player to be spawned.
+    /// Matches Java: `CustomOptionsCommand` constructor passes `playerOnly = true`
+    /// to `super(...)`.
     pub fn player_only(&self) -> bool {
         true
     }

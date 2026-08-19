@@ -224,6 +224,8 @@ impl crate::command::source::CommandSource for StubLogger {
         None
     }
 
+    /// Matches Java: `GeyserLogger.hasPermission()` default always returns true -
+    /// the console command source has all permissions.
     fn has_permission(&self, _permission: &str) -> bool {
         true
     }

@@ -375,6 +375,8 @@ impl VehicleComponentBase for VehicleComponent {
         self.move_speed
     }
 
+    /// Matches Java: base `VehicleComponent.canFloatWhileRidden()` returns false;
+    /// specific vehicles (horse, boat, camel) override this to true.
     fn can_float_while_ridden(&self) -> bool {
         false
     }
