@@ -133,6 +133,11 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
             }
         }
 
+        // If this entity is already a member of a scoreboard team (e.g. a team referencing
+        // its UUID was set up before it spawned), apply team-styled nametag now so the
+        // initial AddEntityPacket already carries the right name (Team.onEntitySpawn in Java).
+        crate::entity::apply_initial_team_nametag(session, entity.as_ref());
+
         // Build entity metadata
         let mut metadata = entity.base.build_entity_data();
 

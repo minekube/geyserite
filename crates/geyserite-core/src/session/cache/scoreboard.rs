@@ -121,39 +121,6 @@ pub struct Score {
     pub display: Option<String>,
 }
 
-/// Team formatting information returned when an entity joins a team
-///
-/// Used to update entity nametags with team prefix/suffix formatting.
-#[derive(Debug, Clone)]
-pub struct TeamFormattingInfo {
-    /// Team prefix
-    pub prefix: String,
-    /// Team suffix
-    pub suffix: String,
-    /// Team color (Bedrock chat color index)
-    pub color: i32,
-    /// Name tag visibility rule
-    pub name_tag_visibility: NameTagVisibility,
-}
-
-impl TeamFormattingInfo {
-    /// Format a name with team prefix and suffix
-    ///
-    /// Ported from: Java's Team.displayName(String score).
-    /// Applies team color and prefix/suffix to create the final display name.
-    pub fn format_name(&self, name: &str) -> String {
-        let chat_color = chat_color_for(self.color);
-        let reset = "§r";
-
-        // Most sidebar plugins use reset color - skip double reset in that case
-        if chat_color == reset {
-            format!("{}{}{}", self.prefix, name, self.suffix)
-        } else {
-            format!("{}{}{}{}{}{}{}{}", chat_color, self.prefix, reset, chat_color, name, reset, chat_color, self.suffix)
-        }
-    }
-}
-
 /// A team
 #[derive(Debug, Clone)]
 pub struct Team {
@@ -169,11 +136,6 @@ pub struct Team {
     pub color: i32,
     /// Team members (player names or entity UUIDs)
     pub members: Vec<String>,
-    /// Managed entity IDs (Geyser runtime IDs of spawned entities in this team)
-    ///
-    /// Ported from: Java's Team.managedEntities list.
-    /// Tracks actual entity instances so we can update their nametags when team changes.
-    pub managed_entity_ids: std::collections::HashSet<u64>,
     /// Name tag visibility
     pub name_tag_visibility: NameTagVisibility,
     /// Collision rule
@@ -189,7 +151,6 @@ impl Team {
             suffix: String::new(),
             color: 15, // White
             members: Vec::new(),
-            managed_entity_ids: std::collections::HashSet::new(),
             name_tag_visibility: NameTagVisibility::Always,
             collision_rule: CollisionRule::Always,
         }
@@ -200,16 +161,6 @@ impl Team {
         self.members.contains(&identifier.to_string())
     }
 
-    /// Add a managed entity ID
-    pub fn add_managed_entity(&mut self, geyser_id: u64) {
-        self.managed_entity_ids.insert(geyser_id);
-    }
-
-    /// Remove a managed entity ID
-    pub fn remove_managed_entity(&mut self, geyser_id: u64) {
-        self.managed_entity_ids.remove(&geyser_id);
-    }
-
     /// Format a score/name with team prefix and suffix
     ///
     /// Ported from: Java's Team.displayName(String score).
@@ -217,40 +168,53 @@ impl Team {
     ///
     /// Format: `chatColor + prefix + reset + chatColor + score + reset + chatColor + suffix`
     pub fn format_display_name(&self, score: &str) -> String {
-        let chat_color = chat_color_for(self.color);
+        let mut chat_color = chat_color_for(self.color);
         let reset = "§r";
 
-        // Most sidebar plugins use reset color - skip double reset in that case
+        // Most sidebar plugins will use the reset color, because they don't want color.
+        // Skip the unneeded double reset color in that case (matches Java's Team.displayName).
         if chat_color == reset {
-            format!("{}{}{}", self.prefix, score, self.suffix)
-        } else {
-            format!("{}{}{}{}{}{}{}{}", chat_color, self.prefix, reset, chat_color, score, reset, chat_color, self.suffix)
+            chat_color = "";
         }
+        format!(
+            "{chat_color}{}{reset}{chat_color}{score}{reset}{chat_color}{}",
+            self.prefix, self.suffix
+        )
     }
 }
 
-/// Get chat color code for a team color
+/// Get chat color code for a team color.
 ///
-/// Based on Java's ChatColor.chatColorFor()
+/// Ported from: Java's `ChatColor.chatColorFor(TeamColor)`. `color` is the Bedrock/Java
+/// `TeamColor` ordinal (0-15 are the 16 standard colors, matching the trailing hex digit of
+/// their `§` code exactly; 16-20 are the format-only colors; anything else - including
+/// `TeamColor.RESET` (21) - falls back to reset).
 fn chat_color_for(color: i32) -> &'static str {
     match color {
-        0 => "§0",  // Black
-        1 => "§4",  // Dark Red
-        2 => "§2",  // Dark Green
-        3 => "§6",  // Gold
-        4 => "§1",  // Dark Blue
-        5 => "§5",  // Dark Purple
-        6 => "§3",  // Dark Aqua
-        7 => "§7",  // Gray
-        8 => "§8",  // Dark Gray
-        9 => "§9",  // Blue
+        0..=9 => match color {
+            0 => "§0",
+            1 => "§1",
+            2 => "§2",
+            3 => "§3",
+            4 => "§4",
+            5 => "§5",
+            6 => "§6",
+            7 => "§7",
+            8 => "§8",
+            _ => "§9",
+        },
         10 => "§a", // Green
         11 => "§b", // Aqua
         12 => "§c", // Red
-        13 => "§d", // Light Purple
+        13 => "§d", // Light purple
         14 => "§e", // Yellow
         15 => "§f", // White
-        _ => "§r",  // Reset
+        16 => "§k", // Obfuscated
+        17 => "§l", // Bold
+        // Strikethrough and underlined do not exist on Bedrock (see MCPE-41729)
+        18 | 19 => "",
+        20 => "§o", // Italic
+        _ => "§r",  // Reset (21), and any unknown value
     }
 }
 
@@ -488,115 +452,34 @@ impl Scoreboard {
         self.player_to_team.read().get(player).cloned()
     }
 
-    /// Called when an entity is spawned
+    /// Get the team a scoreboard identifier (player username, or entity UUID string) belongs to.
     ///
-    /// Ported from: Java's Scoreboard.entityRegistered(Entity entity).
-    /// Registers the entity with its team if it has one.
+    /// Ported from: Java's `Scoreboard.getTeamFor(String)`. Used by `Entity.setNametag()` and
+    /// `Entity.updateNametag()` to look up team styling for a given entity/player.
+    pub fn get_team_for(&self, identifier: &str) -> Option<Team> {
+        let team_name = self.player_to_team.read().get(identifier).cloned()?;
+        self.teams.read().get(&team_name).cloned()
+    }
+
+    /// Whether `team`'s nametag styling should be visible to `viewer_identifier`.
     ///
-    /// Parameters:
-    /// - `team_identifier`: The entity's team identifier (usually UUID string for non-players)
-    /// - `geyser_id`: The entity's Geyser runtime ID
-    ///
-    /// Returns: Team formatting info if the entity was registered with a team
-    pub fn entity_registered(&self, team_identifier: Option<&str>, geyser_id: u64) -> Option<TeamFormattingInfo> {
-        if let Some(identifier) = team_identifier {
-            if let Some(team_name) = self.player_to_team.read().get(identifier).cloned() {
-                // Entity is in a team, add to managed entities
-                if let Some(team) = self.teams.write().get_mut(&team_name) {
-                    team.add_managed_entity(geyser_id);
-                    tracing::trace!(
-                        "Entity {} registered with team {}",
-                        geyser_id,
-                        team_name
-                    );
-                    // Return team formatting info for entity nametag update
-                    return Some(TeamFormattingInfo {
-                        prefix: team.prefix.clone(),
-                        suffix: team.suffix.clone(),
-                        color: team.color,
-                        name_tag_visibility: team.name_tag_visibility,
-                    });
+    /// Ported from: Java's `Team.isVisibleFor(String)`. `viewer_identifier` is always the local
+    /// session player's own team identifier (their username) - matching Java's
+    /// `LivingEntity.updateNametag()`, which always checks visibility against
+    /// `session.getPlayerEntity().getUsername()`, never the entity being displayed.
+    pub fn is_team_visible_for(&self, team: &Team, viewer_identifier: &str) -> bool {
+        match team.name_tag_visibility {
+            NameTagVisibility::HideForOtherTeams => {
+                // Player must be in a team in order for HIDE_FOR_OTHER_TEAMS to be triggered
+                match self.get_player_team(viewer_identifier) {
+                    None => true,
+                    Some(viewer_team_name) => viewer_team_name == team.name,
                 }
             }
+            NameTagVisibility::HideForOwnTeam => !team.contains_member(viewer_identifier),
+            NameTagVisibility::Always => true,
+            NameTagVisibility::Never => false,
         }
-        None
-    }
-
-    /// Called when an entity is removed
-    ///
-    /// Ported from: Java's Scoreboard.entityRemoved(Entity entity).
-    /// Removes the entity from its team's managed entities.
-    ///
-    /// Parameters:
-    /// - `team_identifier`: The entity's team identifier (usually UUID string for non-players)
-    /// - `geyser_id`: The entity's Geyser runtime ID
-    pub fn entity_removed(&self, team_identifier: Option<&str>, geyser_id: u64) {
-        if let Some(identifier) = team_identifier {
-            if let Some(team_name) = self.player_to_team.read().get(identifier).cloned() {
-                if let Some(team) = self.teams.write().get_mut(&team_name) {
-                    team.remove_managed_entity(geyser_id);
-                    tracing::trace!(
-                        "Entity {} removed from team {}",
-                        geyser_id,
-                        team_name
-                    );
-                }
-            }
-        }
-    }
-
-    /// Called when a player entity is registered
-    ///
-    /// Ported from: Java's Scoreboard.playerRegistered(PlayerEntity player).
-    /// Notifies display slots of the new player (for list/belowname displays).
-    ///
-    /// Parameters:
-    /// - `username`: The player's username
-    /// - `geyser_id`: The player's Geyser runtime ID
-    pub fn player_registered(&self, username: &str, geyser_id: u64) {
-        // If player is in a team, add to managed entities
-        if let Some(team_name) = self.player_to_team.read().get(username).cloned() {
-            if let Some(team) = self.teams.write().get_mut(&team_name) {
-                team.add_managed_entity(geyser_id);
-                tracing::trace!(
-                    "Player {} registered with team {}",
-                    username,
-                    team_name
-                );
-            }
-        }
-
-        // Note: Java Geyser calls DisplaySlot.playerRegistered() for PlayerlistDisplaySlot
-        // and BelownameDisplaySlot to add new player scores to the display. This requires
-        // porting the DisplaySlot trait hierarchy from scoreboard/display/slot/.
-        // See: SidebarDisplaySlot, PlayerlistDisplaySlot, BelownameDisplaySlot in Java.
-    }
-
-    /// Called when a player entity is removed
-    ///
-    /// Ported from: Java's Scoreboard.playerRemoved(PlayerEntity player).
-    /// Notifies display slots of the removed player.
-    ///
-    /// Parameters:
-    /// - `username`: The player's username
-    /// - `geyser_id`: The player's Geyser runtime ID
-    pub fn player_removed(&self, username: &str, geyser_id: u64) {
-        // If player is in a team, remove from managed entities
-        if let Some(team_name) = self.player_to_team.read().get(username).cloned() {
-            if let Some(team) = self.teams.write().get_mut(&team_name) {
-                team.remove_managed_entity(geyser_id);
-                tracing::trace!(
-                    "Player {} removed from team {}",
-                    username,
-                    team_name
-                );
-            }
-        }
-
-        // Note: Java Geyser calls DisplaySlot.playerRemoved() for PlayerlistDisplaySlot
-        // and BelownameDisplaySlot to remove player scores from the display. This requires
-        // porting the DisplaySlot trait hierarchy from scoreboard/display/slot/.
-        // See: SidebarDisplaySlot, PlayerlistDisplaySlot, BelownameDisplaySlot in Java.
     }
 
     /// Called when the scoreboard is updated - sends packets to Bedrock
@@ -1192,5 +1075,154 @@ mod tests {
 
         let team = scoreboard.get_team("red").unwrap();
         assert_eq!(team.members.len(), 1);
+    }
+
+    // ==================== get_team_for / is_team_visible_for Tests ====================
+    // Covers infrastructure added for GeyserMC/Geyser@ca842a226 ("Improve nametag /
+    // custom name display translation") - Entity.setNametag()/updateNametag() need to look
+    // up a member's team, and LivingEntity.updateNametag() needs Team.isVisibleFor().
+
+    #[test]
+    fn test_get_team_for_member() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_team("red");
+        scoreboard.add_players_to_team("red", &["Player1".to_string()]);
+
+        let team = scoreboard.get_team_for("Player1").expect("Player1 is on team red");
+        assert_eq!(team.name, "red");
+    }
+
+    #[test]
+    fn test_get_team_for_non_member_is_none() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_team("red");
+        scoreboard.add_players_to_team("red", &["Player1".to_string()]);
+
+        assert!(scoreboard.get_team_for("Player2").is_none());
+        assert!(scoreboard.get_team_for("some-entity-uuid").is_none());
+    }
+
+    #[test]
+    fn test_get_team_for_works_with_entity_uuid_identifiers() {
+        // Non-player entities use their UUID string as the team identifier
+        // (Entity.teamIdentifier()), not just player usernames.
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_team("mobs");
+        scoreboard.add_players_to_team("mobs", &["11111111-1111-1111-1111-111111111111".to_string()]);
+
+        let team = scoreboard
+            .get_team_for("11111111-1111-1111-1111-111111111111")
+            .expect("entity UUID is on team mobs");
+        assert_eq!(team.name, "mobs");
+    }
+
+    #[test]
+    fn test_is_team_visible_for_always() {
+        let scoreboard = Scoreboard::new();
+        let mut team = Team::new("red".to_string());
+        team.name_tag_visibility = NameTagVisibility::Always;
+        assert!(scoreboard.is_team_visible_for(&team, "Anyone"));
+    }
+
+    #[test]
+    fn test_is_team_visible_for_never() {
+        let scoreboard = Scoreboard::new();
+        let mut team = Team::new("red".to_string());
+        team.name_tag_visibility = NameTagVisibility::Never;
+        assert!(!scoreboard.is_team_visible_for(&team, "Anyone"));
+    }
+
+    #[test]
+    fn test_is_team_visible_for_hide_for_own_team() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_team("red");
+        scoreboard.add_players_to_team("red", &["Viewer".to_string()]);
+        scoreboard.update_team("red", |team| {
+            team.name_tag_visibility = NameTagVisibility::HideForOwnTeam;
+        });
+        let team = scoreboard.get_team("red").unwrap();
+
+        // Viewer is on the team: hidden from themselves
+        assert!(!scoreboard.is_team_visible_for(&team, "Viewer"));
+        // A player not on the team: visible
+        assert!(scoreboard.is_team_visible_for(&team, "Outsider"));
+    }
+
+    #[test]
+    fn test_is_team_visible_for_hide_for_other_teams() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_team("red");
+        scoreboard.register_team("blue");
+        scoreboard.add_players_to_team("blue", &["Viewer".to_string()]);
+        scoreboard.update_team("red", |team| {
+            team.name_tag_visibility = NameTagVisibility::HideForOtherTeams;
+        });
+        let red = scoreboard.get_team("red").unwrap();
+
+        // Viewer is on a *different* team: hidden
+        assert!(!scoreboard.is_team_visible_for(&red, "Viewer"));
+        // A player on no team at all: visible (matches Java: `team == null || team == this`)
+        assert!(scoreboard.is_team_visible_for(&red, "NoTeamPlayer"));
+
+        // Now put the viewer on the *same* team as the one being displayed
+        scoreboard.add_players_to_team("red", &["Viewer".to_string()]);
+        let red = scoreboard.get_team("red").unwrap();
+        assert!(scoreboard.is_team_visible_for(&red, "Viewer"));
+    }
+
+    // ==================== Team.format_display_name / chat_color_for Tests ====================
+
+    #[test]
+    fn test_format_display_name_with_color() {
+        let mut team = Team::new("red".to_string());
+        team.prefix = "[RED] ".to_string();
+        team.suffix = "".to_string();
+        team.color = 12; // Red -> §c
+
+        // chatColor + prefix + reset + chatColor + score + reset + chatColor + suffix
+        assert_eq!(
+            team.format_display_name("Steve"),
+            "§c[RED] §r§cSteve§r§c"
+        );
+    }
+
+    #[test]
+    fn test_format_display_name_reset_color_omits_color_codes_but_keeps_resets() {
+        // TeamColor.RESET (21, the default/no color) must still wrap prefix/score/suffix in
+        // reset codes - it just omits the (redundant) leading color code itself. This matches
+        // Java's Team.displayName(): `chatColor` becomes "" but the `§r` separators remain.
+        let mut team = Team::new("red".to_string());
+        team.prefix = "[RED] ".to_string();
+        team.suffix = "!".to_string();
+        team.color = 21; // Reset
+
+        assert_eq!(team.format_display_name("Steve"), "[RED] §rSteve§r!");
+    }
+
+    #[test]
+    fn test_format_display_name_no_prefix_suffix() {
+        // Team::new() defaults to color 15 (White), not TeamColor.RESET.
+        let mut team = Team::new("plain".to_string());
+        team.color = 21; // Reset
+        assert_eq!(team.format_display_name("Steve"), "§rSteve§r");
+    }
+
+    #[test]
+    fn test_chat_color_for_matches_java_ordinals() {
+        // Ordinals match TeamColor: BLACK=0 .. WHITE=15, OBFUSCATED=16, BOLD=17,
+        // STRIKETHROUGH=18, UNDERLINED=19, ITALIC=20, RESET=21.
+        assert_eq!(chat_color_for(0), "§0"); // Black
+        assert_eq!(chat_color_for(1), "§1"); // Dark blue
+        assert_eq!(chat_color_for(4), "§4"); // Dark red
+        assert_eq!(chat_color_for(6), "§6"); // Gold
+        assert_eq!(chat_color_for(10), "§a"); // Green
+        assert_eq!(chat_color_for(12), "§c"); // Red
+        assert_eq!(chat_color_for(15), "§f"); // White
+        assert_eq!(chat_color_for(16), "§k"); // Obfuscated
+        assert_eq!(chat_color_for(17), "§l"); // Bold
+        assert_eq!(chat_color_for(18), ""); // Strikethrough - unsupported on Bedrock
+        assert_eq!(chat_color_for(19), ""); // Underlined - unsupported on Bedrock
+        assert_eq!(chat_color_for(20), "§o"); // Italic
+        assert_eq!(chat_color_for(21), "§r"); // Reset
     }
 }

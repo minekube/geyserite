@@ -221,45 +221,11 @@ impl EntityCache {
     /// Returns true if the entity was spawned.
     /// If the entity is tickable, it's added to the tick list.
     ///
-    /// Note: This version does NOT register with the scoreboard. Use
-    /// `spawn_entity_with_scoreboard` when you have access to the scoreboard.
+    /// Ported from: Java's EntityCache.spawnEntity(). Team-based nametag styling
+    /// (`Scoreboard.entityRegistered()` in Java) is applied separately by the caller once
+    /// it has a `&GeyserSession` - see `add_entity.rs`'s use of `entity::apply_initial_team_nametag`.
     pub fn spawn_entity(&self, entity: Arc<dyn Entity>) -> bool {
-        self.spawn_entity_with_scoreboard(entity, None)
-    }
-
-    /// Spawn an entity with optional scoreboard registration
-    ///
-    /// Ported from: Java's EntityCache.spawnEntity() which also calls scoreboard.entityRegistered().
-    /// If a scoreboard is provided, the entity is registered for team tracking.
-    ///
-    /// Returns true if the entity was spawned.
-    pub fn spawn_entity_with_scoreboard(
-        &self,
-        entity: Arc<dyn Entity>,
-        scoreboard: Option<&super::scoreboard::Scoreboard>,
-    ) -> bool {
         if self.cache_entity(entity.clone()) {
-            // Register with scoreboard for team tracking (before spawn for metadata combining)
-            if let Some(sb) = scoreboard {
-                if let Some(team_info) = sb.entity_registered(
-                    entity.team_identifier().as_deref(),
-                    entity.geyser_id(),
-                ) {
-                    // Update entity nametag with team formatting before spawn
-                    // so the formatted name is included in the initial metadata
-                    let base_name = entity.base().nametag();
-                    if !base_name.is_empty() {
-                        let formatted_name = team_info.format_name(&base_name);
-                        entity.base().set_nametag(formatted_name);
-                        tracing::trace!(
-                            "Applied team formatting to entity {}: {}",
-                            entity.geyser_id(),
-                            base_name
-                        );
-                    }
-                }
-            }
-
             entity.spawn();
 
             // If entity is tickable, add to tick list
@@ -275,29 +241,12 @@ impl EntityCache {
 
     /// Remove an entity by Java ID
     ///
-    /// Note: This version does NOT unregister from the scoreboard. Use
-    /// `remove_entity_by_java_id_with_scoreboard` when you have access to the scoreboard.
+    /// Ported from: Java's EntityCache.removeEntity(int).
     pub fn remove_entity_by_java_id(&self, java_id: i32) -> Option<Arc<dyn Entity>> {
-        self.remove_entity_by_java_id_with_scoreboard(java_id, None)
-    }
-
-    /// Remove an entity by Java ID with optional scoreboard unregistration
-    ///
-    /// Ported from: Java's EntityCache.removeEntity() which also calls scoreboard.entityRemoved().
-    pub fn remove_entity_by_java_id_with_scoreboard(
-        &self,
-        java_id: i32,
-        scoreboard: Option<&super::scoreboard::Scoreboard>,
-    ) -> Option<Arc<dyn Entity>> {
         let geyser_id = self.java_to_geyser_id.write().remove(&java_id)?;
         self.geyser_to_java_id.write().remove(&geyser_id);
         let entity = self.entities.write().remove(&geyser_id)?;
         entity.despawn();
-
-        // Unregister from scoreboard
-        if let Some(sb) = scoreboard {
-            sb.entity_removed(entity.team_identifier().as_deref(), geyser_id);
-        }
 
         // Remove from tickable list if present
         self.tickable_entity_ids.write().remove(&geyser_id);
@@ -307,32 +256,26 @@ impl EntityCache {
 
     /// Remove an entity by Geyser ID
     ///
-    /// Note: This version does NOT unregister from the scoreboard. Use
-    /// `remove_entity_by_geyser_id_with_scoreboard` when you have access to the scoreboard.
+    /// Ported from: Java's EntityCache.removeEntity(Entity).
     pub fn remove_entity_by_geyser_id(&self, geyser_id: u64) -> Option<Arc<dyn Entity>> {
-        self.remove_entity_by_geyser_id_with_scoreboard(geyser_id, None)
-    }
-
-    /// Remove an entity by Geyser ID with optional scoreboard unregistration
-    pub fn remove_entity_by_geyser_id_with_scoreboard(
-        &self,
-        geyser_id: u64,
-        scoreboard: Option<&super::scoreboard::Scoreboard>,
-    ) -> Option<Arc<dyn Entity>> {
         let java_id = self.geyser_to_java_id.write().remove(&geyser_id)?;
         self.java_to_geyser_id.write().remove(&java_id);
         let entity = self.entities.write().remove(&geyser_id)?;
         entity.despawn();
 
-        // Unregister from scoreboard
-        if let Some(sb) = scoreboard {
-            sb.entity_removed(entity.team_identifier().as_deref(), geyser_id);
-        }
-
         // Remove from tickable list if present
         self.tickable_entity_ids.write().remove(&geyser_id);
 
         Some(entity)
+    }
+
+    /// Get all cached entities (including player entities, which are also inserted into the
+    /// general entity map).
+    ///
+    /// Ported from: Java's `session.getEntityCache().getEntities().values()`, used by
+    /// `Team`/`Scoreboard` to refresh nametag styling for every entity managed by a team.
+    pub fn all_entities(&self) -> Vec<Arc<dyn Entity>> {
+        self.entities.read().values().cloned().collect()
     }
 
     /// Get an entity by Java ID
@@ -380,20 +323,10 @@ impl EntityCache {
     /// This stores the player in both the general entity cache and the
     /// player-specific cache for UUID lookup.
     ///
-    /// Note: This version does NOT register with the scoreboard. Use
-    /// `add_player_entity_with_scoreboard` when you have access to the scoreboard.
+    /// Ported from: Java's EntityCache.addPlayerEntity(). Team-based nametag styling is not
+    /// relevant here (players' nametags always default to their username; team styling for
+    /// players is applied the same way as any other entity, via the scoreboard translator).
     pub fn add_player_entity(&self, player: Arc<PlayerEntity>) {
-        self.add_player_entity_with_scoreboard(player, None);
-    }
-
-    /// Add a player entity to the cache with optional scoreboard registration
-    ///
-    /// Ported from: Java's EntityCache.addPlayerEntity() which also calls scoreboard.playerRegistered().
-    pub fn add_player_entity_with_scoreboard(
-        &self,
-        player: Arc<PlayerEntity>,
-        scoreboard: Option<&super::scoreboard::Scoreboard>,
-    ) {
         let uuid = player.uuid();
         let geyser_id = player.geyser_id();
 
@@ -412,13 +345,6 @@ impl EntityCache {
         self.entities
             .write()
             .insert(geyser_id, player.clone() as Arc<dyn Entity>);
-
-        // Register with scoreboard for team tracking
-        if let Some(sb) = scoreboard {
-            if let Some(username) = player.username() {
-                sb.player_registered(&username, geyser_id);
-            }
-        }
     }
 
     /// Get a player entity by UUID
@@ -430,32 +356,13 @@ impl EntityCache {
     ///
     /// Returns the removed player entity if found.
     ///
-    /// Note: This version does NOT unregister from the scoreboard. Use
-    /// `remove_player_entity_with_scoreboard` when you have access to the scoreboard.
+    /// Ported from: Java's EntityCache.removePlayerEntity().
     pub fn remove_player_entity(&self, uuid: &Uuid) -> Option<Arc<PlayerEntity>> {
-        self.remove_player_entity_with_scoreboard(uuid, None)
-    }
-
-    /// Remove a player entity by UUID with optional scoreboard unregistration
-    ///
-    /// Ported from: Java's EntityCache.removePlayerEntity() which also calls scoreboard.playerRemoved().
-    pub fn remove_player_entity_with_scoreboard(
-        &self,
-        uuid: &Uuid,
-        scoreboard: Option<&super::scoreboard::Scoreboard>,
-    ) -> Option<Arc<PlayerEntity>> {
         let player = self.player_entities.write().remove(uuid)?;
         let geyser_id = player.geyser_id();
 
         // Also remove from general entity map
         self.entities.write().remove(&geyser_id);
-
-        // Unregister from scoreboard
-        if let Some(sb) = scoreboard {
-            if let Some(username) = player.username() {
-                sb.player_removed(&username, geyser_id);
-            }
-        }
 
         // Don't remove from ID mappings - the entity wasn't spawned via cache_entity
         // The player entity spawning happens separately from the general entity spawn flow

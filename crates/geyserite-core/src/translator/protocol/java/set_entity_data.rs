@@ -301,24 +301,29 @@ fn translate_metadata(
             }
         }
         2 => {
-            // Custom name (optional text component)
+            // Custom name (optional text component). Ported from: Java's
+            // Entity.setCustomName(EntityMetadata) - applies team styling via
+            // Entity::set_custom_name, which also handles the standard-type-name fallback
+            // and PlayerEntity's "ignore, name is always the username" override.
             match &metadata.metadata_type {
                 MetadataType::OptionalTextComponent(Some(ref name)) => {
-                    entity.base().set_nametag(name.clone());
-                    entity.base().set_flag(EntityFlag::CanShowName, true);
+                    let owned_ctx = crate::entity::OwnedNametagContext::for_session(session);
+                    entity.set_custom_name(Some(name.clone()), &owned_ctx.as_context(session.scoreboard()));
                     tracing::trace!("Entity {} custom name: {}", entity.entity_id(), name);
                 }
                 MetadataType::OptionalTextComponent(None) => {
-                    entity.base().set_nametag(String::new());
-                    entity.base().set_flag(EntityFlag::CanShowName, false);
+                    let owned_ctx = crate::entity::OwnedNametagContext::for_session(session);
+                    entity.set_custom_name(None, &owned_ctx.as_context(session.scoreboard()));
                 }
                 _ => {}
             }
         }
         3 => {
-            // Custom name visible
+            // Custom name visible. Ported from: Java's
+            // Entity.setCustomNameVisible(BooleanEntityMetadata).
             if let MetadataType::Boolean(visible) = metadata.metadata_type {
-                entity.base().set_flag(EntityFlag::AlwaysShowName, visible);
+                let owned_ctx = crate::entity::OwnedNametagContext::for_session(session);
+                entity.set_custom_name_visible(visible, &owned_ctx.as_context(session.scoreboard()));
                 tracing::trace!("Entity {} name visible: {}", entity.entity_id(), visible);
             }
         }
@@ -397,7 +402,7 @@ fn translate_metadata(
 ///
 /// This is a fallback for entities that don't implement java_entity_type().
 fn translate_metadata_common(
-    _session: &GeyserSession,
+    session: &GeyserSession,
     entity: &std::sync::Arc<dyn crate::entity::Entity>,
     metadata: &EntityMetadata,
 ) {
@@ -415,21 +420,23 @@ fn translate_metadata_common(
             }
         }
         2 => {
+            // See translate_metadata's id=2 arm - same Entity::set_custom_name port.
             match &metadata.metadata_type {
                 MetadataType::OptionalTextComponent(Some(ref name)) => {
-                    entity.base().set_nametag(name.clone());
-                    entity.base().set_flag(EntityFlag::CanShowName, true);
+                    let owned_ctx = crate::entity::OwnedNametagContext::for_session(session);
+                    entity.set_custom_name(Some(name.clone()), &owned_ctx.as_context(session.scoreboard()));
                 }
                 MetadataType::OptionalTextComponent(None) => {
-                    entity.base().set_nametag(String::new());
-                    entity.base().set_flag(EntityFlag::CanShowName, false);
+                    let owned_ctx = crate::entity::OwnedNametagContext::for_session(session);
+                    entity.set_custom_name(None, &owned_ctx.as_context(session.scoreboard()));
                 }
                 _ => {}
             }
         }
         3 => {
             if let MetadataType::Boolean(visible) = metadata.metadata_type {
-                entity.base().set_flag(EntityFlag::AlwaysShowName, visible);
+                let owned_ctx = crate::entity::OwnedNametagContext::for_session(session);
+                entity.set_custom_name_visible(visible, &owned_ctx.as_context(session.scoreboard()));
             }
         }
         4 => {
@@ -497,24 +504,12 @@ fn translate_metadata_for_player(
                 player.base().set_air_supply(air as i16);
             }
         }
-        2 => {
-            match &metadata.metadata_type {
-                MetadataType::OptionalTextComponent(Some(ref name)) => {
-                    player.base().set_nametag(name.clone());
-                    player.base().set_flag(EntityFlag::CanShowName, true);
-                }
-                MetadataType::OptionalTextComponent(None) => {
-                    player.base().set_nametag(String::new());
-                    player.base().set_flag(EntityFlag::CanShowName, false);
-                }
-                _ => {}
-            }
-        }
-        3 => {
-            if let MetadataType::Boolean(visible) = metadata.metadata_type {
-                player.base().set_flag(EntityFlag::AlwaysShowName, visible);
-            }
-        }
+        // 2 (CustomName) / 3 (CustomNameVisible): no-op. Ported from Java's
+        // `AvatarEntity.setCustomName()`/`setCustomNameVisible()`: "Doesn't do anything for
+        // players" - `this instanceof PlayerEntity` is always true for the session player
+        // (`SessionPlayerEntity extends PlayerEntity`), and a player's nametag is never
+        // rendered back to themselves by Bedrock regardless.
+        2 | 3 => {}
         4 => {
             if let MetadataType::Boolean(silent) = metadata.metadata_type {
                 player.base().set_silent(silent);
