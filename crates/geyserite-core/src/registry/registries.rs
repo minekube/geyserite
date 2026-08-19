@@ -170,19 +170,4 @@ impl Registries {
         static INSTANCE: Registries = Registries;
         &INSTANCE
     }
-
-    /// Check if an item is a bundle item by Java ID
-    ///
-    /// Note: Java Geyser actually checks `stack.getBundleData() != null` to detect bundles,
-    /// not item tags. The BundleCache.initialize() sets bundle data based on this method,
-    /// then subsequent bundle checks use `GeyserItemStack.bundle_data().is_some()`.
-    ///
-    /// For proper detection, this needs the item ID -> is_bundle mapping from item_mappings.json
-    /// or checking if the item has the BUNDLE_CONTENTS component capability.
-    pub fn is_bundle_item(&self, _: i32) -> bool {
-        // Proper implementation would load bundle item IDs from item_mappings.json
-        // or check component capabilities. Currently returns false - bundle detection
-        // works via components after the first bundle is received with BUNDLE_CONTENTS data.
-        false
-    }
 }

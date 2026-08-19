@@ -69,7 +69,8 @@ impl OminousBottleItem {
         item_stack
     }
 
-    /// Ominous bottles ignore damage for comparison purposes
+    /// Ominous bottles ignore damage for comparison purposes.
+    /// Matches Java: `OminousBottleItem.ignoreDamage()` also unconditionally returns `true`.
     pub fn ignore_damage(&self) -> bool {
         true
     }

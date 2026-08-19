@@ -38,8 +38,12 @@ pub trait IntegratedJavaConfig: JavaConfig {
 
     /// Whether to forward hostname
     ///
-    /// Always returns true for integrated mode - no need to worry about
-    /// suspicious behavior flagging the server.
+    /// Intentionally always returns true for integrated plugin mode - matches Java's
+    /// `GeyserPluginConfig` default, since there's no need to worry about suspicious
+    /// behavior flagging the server when running as an integrated plugin. This trait
+    /// itself is only relevant to plugin-mode configuration, which is out of this
+    /// port's scope (Standalone Mode Only, see root CLAUDE.md) - kept as a type-level
+    /// compatibility shim, never instantiated in the standalone entry point.
     fn forward_hostname(&self) -> bool {
         true
     }

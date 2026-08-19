@@ -8,7 +8,6 @@
 use std::collections::HashMap;
 
 use crate::inventory::item_stack::GeyserItemStack;
-use crate::registry::Registries;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -43,7 +42,7 @@ impl PacketTranslator<ClientboundSetCursorItemPacket> for JavaSetCursorItemTrans
 
         // Initialize bundle cache if the item is a bundle
         if let Some(ref item) = packet.contents {
-            let is_bundle = Registries::instance().is_bundle_item(item.item_id);
+            let is_bundle = session.tag_cache().is_bundle(item.item_id);
             session.bundle_cache().write().initialize(&mut new_item, is_bundle);
         }
 

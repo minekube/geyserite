@@ -69,7 +69,12 @@ impl CommandSource for ConsoleCommandSource {
     }
 
     fn has_permission(&self, _: &str) -> bool {
-        // Console has all permissions
+        // Intentionally always true: the console source has every permission, matching
+        // every command-source implementation across Minecraft server software (and
+        // Java Geyser's own architecture, which delegates permission checks to the
+        // Cloud command framework's PermissionChecker rather than a simple per-source
+        // boolean method - our simplified CommandSource trait is an intentional
+        // architecture simplification, not a structural 1:1 port of that abstraction).
         true
     }
 

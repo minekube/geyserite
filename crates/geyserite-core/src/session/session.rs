@@ -7827,9 +7827,10 @@ impl GeyserSession {
     ///
     /// Based on Java's GeyserConfig.getGameplay().getEmotesEnabled().
     pub fn emotes_enabled(&self) -> bool {
-        // Emotes are always enabled in geyserite (Java Geyser's default)
-        // Java Geyser has a config option but it defaults to true
-        true
+        crate::geyser::Geyser::instance()
+            .config()
+            .gameplay
+            .emotes_enabled
     }
 
     // ==================== Command System Methods ====================
