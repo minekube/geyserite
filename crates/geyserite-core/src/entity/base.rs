@@ -299,6 +299,15 @@ pub struct EntityBase {
     /// Tracked for proper dismount handling - we need to know previous passengers
     /// to send EntityLinkType::Remove when they dismount.
     passengers: RwLock<Vec<u64>>,
+
+    /// Bedrock entity-property manager, for entity types that register Bedrock entity
+    /// properties (e.g. the `minecraft:climate_variant` enum property on pigs/cows/chickens,
+    /// or `minecraft:variant` on zombie nautiluses). `None` for entity types with no
+    /// registered properties.
+    ///
+    /// Ported from: Java's `Entity.propertyManager` (`GeyserEntityPropertyManager`), which is
+    /// `null` when `definition.registeredProperties().isEmpty()`.
+    property_manager: RwLock<Option<crate::entity::properties::GeyserEntityPropertyManager>>,
 }
 
 impl std::fmt::Debug for EntityBase {
@@ -366,6 +375,7 @@ impl EntityBase {
             extra_entity_data: RwLock::new(std::collections::HashMap::new()),
             vehicle: RwLock::new(None),
             passengers: RwLock::new(Vec::new()),
+            property_manager: RwLock::new(None),
         }
     }
 
@@ -656,6 +666,91 @@ impl EntityBase {
     /// Get an entity data value
     pub fn get_entity_data(&self, id: u32) -> Option<bedrock_protocol_rs::types::EntityDataValue> {
         self.extra_entity_data.read().get(&id).cloned()
+    }
+
+    // ==================== Bedrock Entity Properties ====================
+    //
+    // Ported from: the parts of Java's `Entity` class dealing with `propertyManager`
+    // (`GeyserEntityPropertyManager`): the constructor (`this.propertyManager =
+    // definition.registeredProperties().isEmpty() ? null : new
+    // GeyserEntityPropertyManager(definition.registeredProperties())`),
+    // `spawnEntity()`'s initial `propertyManager.applyIntProperties(...)` /
+    // `applyFloatProperties(...)` calls, and `updateBedrockEntityProperties()`.
+
+    /// Registers this entity's Bedrock entity-property definitions and seeds `property` with
+    /// `default`. Mirrors Java's `Entity()` constructor combined with
+    /// `GeyserEntityPropertyManager`'s constructor (which pre-populates every registered
+    /// property with `property.defaultValue(index)`).
+    ///
+    /// No-ops if `properties` is empty (matches `definition.registeredProperties().isEmpty()`
+    /// short-circuit in Java - such entity types simply have no `propertyManager`).
+    ///
+    /// Every entity type wired up so far registers exactly one property, so a single
+    /// `(property, default)` pair is enough; a future entity type with more than one
+    /// registered property would need this extended to accept several.
+    pub fn init_property_manager<E: crate::entity::properties::PropertyEnum>(
+        &self,
+        properties: crate::entity::properties::GeyserEntityProperties,
+        property: &crate::entity::properties::EnumPropertyType<E>,
+        default: E,
+    ) {
+        use crate::entity::properties::PropertyType;
+
+        if properties.is_empty() {
+            return;
+        }
+        let mut manager = crate::entity::properties::GeyserEntityPropertyManager::new(properties);
+        property.apply(&mut manager, default);
+        *self.property_manager.write() = Some(manager);
+    }
+
+    /// Whether this entity has a registered property manager (i.e. its entity type registers
+    /// at least one Bedrock entity property).
+    pub fn has_property_manager(&self) -> bool {
+        self.property_manager.read().is_some()
+    }
+
+    /// Applies an enum property value to this entity's property manager, if it has one.
+    /// No-op (does nothing) if this entity type has no registered properties, or if the given
+    /// property wasn't registered for it.
+    ///
+    /// Ported from: `PropertyType.apply()`, as called from e.g.
+    /// `TemperatureVariantAnimal.setBedrockVariant()`.
+    pub fn set_enum_property<E: crate::entity::properties::PropertyEnum>(
+        &self,
+        property: &crate::entity::properties::EnumPropertyType<E>,
+        value: E,
+    ) {
+        use crate::entity::properties::PropertyType;
+
+        if let Some(manager) = self.property_manager.write().as_mut() {
+            property.apply(manager, value);
+        }
+    }
+
+    /// Drains any pending int/float property updates, returning them for the caller to send.
+    /// Empty vectors if there's no property manager or nothing pending.
+    ///
+    /// Ported from: `GeyserEntityPropertyManager.applyIntProperties()`/
+    /// `applyFloatProperties()`, as called from `Entity.spawnEntity()` and
+    /// `Entity.updateBedrockEntityProperties()`.
+    pub fn drain_dirty_properties(
+        &self,
+    ) -> (
+        Vec<crate::entity::properties::IntEntityProperty>,
+        Vec<crate::entity::properties::FloatEntityProperty>,
+    ) {
+        let mut guard = self.property_manager.write();
+        if let Some(manager) = guard.as_mut() {
+            if manager.has_properties() {
+                let mut ints = Vec::new();
+                let mut floats = Vec::new();
+                manager.apply_int_properties(&mut ints);
+                manager.apply_float_properties(&mut floats);
+                return (ints, floats);
+            }
+        }
+        (Vec::new(), Vec::new())
     }
 
     /// Set rotation (yaw, pitch, head_yaw)

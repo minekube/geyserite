@@ -153,9 +153,32 @@ impl PacketTranslator<ClientboundRegistryDataPacket> for JavaRegistryDataTransla
                 let mut cache = session.registry_cache().write();
                 cache.load_jukebox_songs(songs);
             }
+            "minecraft:cat_variant"
+            | "minecraft:frog_variant"
+            | "minecraft:pig_variant"
+            | "minecraft:cow_variant"
+            | "minecraft:chicken_variant"
+            | "minecraft:zombie_nautilus_variant" => {
+                // These are "data-driven variant" registries (see
+                // org/geysermc/geyser/entity/type/living/animal/VariantHolder.java). Java
+                // resolves them into a typed `BuiltInVariant` via a `RegistryReader`
+                // immediately; we just remember each entry's identifier by its network ID
+                // (its position in this packet's entry list) and resolve on demand in
+                // `crate::entity::variant::resolve_variant_ordinal`, since Cat/Frog/Pig/
+                // Cow/Chicken/ZombieNautilus variants are handled by free functions rather
+                // than per-species objects that could each own a resolved registry.
+                let entries: Vec<_> = packet
+                    .entries
+                    .iter()
+                    .enumerate()
+                    .map(|(idx, entry)| (entry.id.clone(), idx as i32))
+                    .collect();
+
+                let mut cache = session.registry_cache().write();
+                cache.load_variant_registry(&packet.registry_id, entries);
+            }
             "minecraft:wolf_variant" | "minecraft:painting_variant"
-            | "minecraft:banner_pattern" | "minecraft:cat_variant"
-            | "minecraft:frog_variant" | "minecraft:instrument" => {
+            | "minecraft:banner_pattern" | "minecraft:instrument" => {
                 // These registries are logged but not yet stored
                 // Full implementation would add specific caches for each
                 for entry in &packet.entries {

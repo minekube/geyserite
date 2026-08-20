@@ -76,14 +76,11 @@ impl TemperatureVariantAnimal {
 
     /// Sets the Bedrock variant for this animal
     ///
-    /// This method updates the internal variant state. In the full entity system,
-    /// this should also:
-    /// 1. Apply the property to the entity's property manager via
-    ///    `TEMPERATE_VARIANT_PROPERTY.apply(property_manager, variant)`
-    /// 2. Call `update_bedrock_entity_properties()` to send the update
-    ///
-    /// The property manager integration is handled at the entity definition level
-    /// when entities are created with `.property(TEMPERATE_VARIANT_PROPERTY)`.
+    /// This method updates the internal variant state. This struct is dead code (never
+    /// constructed by the live spawn path - see `crate::entity::variant`'s module docs for the
+    /// generic property-manager + metadata-dispatch mechanism actually wired in, which handles
+    /// pig/cow/chicken variants directly against `&dyn Entity` via
+    /// `crate::entity::variant::apply_temperature_variant` instead of through this struct).
     ///
     /// Based on Java's TemperatureVariantAnimal.setBedrockVariant()
     pub fn set_bedrock_variant(&mut self, variant: BuiltInVariant) {
