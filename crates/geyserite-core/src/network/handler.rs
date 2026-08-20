@@ -985,8 +985,25 @@ impl PacketHandler {
                 .contains(&bedrock_protocol_rs::packet::PlayerAuthInputData::VerticalCollision);
             player.set_colliding_vertically(vertical_collision);
 
-            // Ported from: Java Geyser BedrockMovePlayer — isOnGround from VERTICAL_COLLISION flag
-            let on_ground = vertical_collision;
+            // Ported from: Java Geyser BedrockMovePlayer.translate() (current upstream pin,
+            // fix originally landed in GeyserMC/Geyser@23a462d60 "More accurate ground status
+            // translation" #5481). isOnGround must read *last* tick's resolved Y velocity, not
+            // this tick's raw delta: VERTICAL_COLLISION and the delta in the same packet both
+            // describe motion that hasn't been fully resolved into `entity.setMotion()` yet, so
+            // checking the still-being-computed delta produces a one-tick-early/late ground
+            // flip. `last_tick_end_velocity` below is intentionally read BEFORE it gets
+            // overwritten with `packet.delta` further down this function (matching Java's
+            // `entity.setLastTickEndVelocity(packet.getDelta())` running after this isOnGround
+            // calculation, not before).
+            //
+            // Java's current condition is `hasVehicle || session.isNoClip()` -> false (the
+            // isNoClip void-floor case from GeyserMC/Geyser#3521 is a separate, untracked gap
+            // in this port and not part of this fix). We only have hasVehicle here.
+            let on_ground = player_auth_input_on_ground(
+                player.is_in_vehicle(),
+                player.is_colliding_vertically(),
+                player.last_tick_end_velocity().y as f64,
+            );
             tracing::info!(
                 "[MOVEMENT] Forwarding to Java: pos=({:.6}, {:.6}, {:.6}) on_ground={}",
                 feet_x,
@@ -1892,5 +1909,77 @@ mod java_packet_ids {
             134 => "ClearDialog",
             _ => "Unknown Game",
         }
+    }
+}
+
+/// Computes `isOnGround` for a PlayerAuthInput tick.
+///
+/// Ported from: org/geysermc/geyser/translator/protocol/bedrock/entity/player/input/BedrockMovePlayer.java
+/// (current upstream pin; the last-tick-velocity fix originally landed in
+/// GeyserMC/Geyser@23a462d60, "More accurate ground status translation" #5481)
+///
+/// `last_tick_end_velocity_y` must be the Y velocity resolved at the END of the PREVIOUS tick
+/// (i.e. read before this tick's `packet.delta` overwrites it), not the current packet's delta -
+/// that's the timing bug the upstream commit fixed. `colliding_vertically` should already
+/// reflect the current tick's VERTICAL_COLLISION flag (Java sets that field earlier in the same
+/// tick via `entity.setCollidingVertically(...)`, immediately before this calculation, so it is
+/// current-tick even though the velocity term is last-tick).
+///
+/// The `hasVehicle` branch matches Java's `hasVehicle || session.isNoClip()` (isNoClip is a
+/// separate, untracked void-floor gap in this port - see GeyserMC/Geyser#3521 - and not part of
+/// this fix).
+fn player_auth_input_on_ground(
+    is_in_vehicle: bool,
+    colliding_vertically: bool,
+    last_tick_end_velocity_y: f64,
+) -> bool {
+    if is_in_vehicle {
+        false
+    } else {
+        colliding_vertically && last_tick_end_velocity_y < 0.0
+    }
+}
+
+#[cfg(test)]
+mod player_auth_input_on_ground_tests {
+    use super::player_auth_input_on_ground;
+
+    // Ported from: BedrockMovePlayer.translate()'s isOnGround calculation
+    // (GeyserMC/Geyser@23a462d60, "More accurate ground status translation" #5481).
+
+    #[test]
+    fn on_ground_when_colliding_vertically_and_falling_last_tick() {
+        // The landing tick: VERTICAL_COLLISION is set this tick, and the player was still
+        // moving downward at the end of the previous tick. This is the exact scenario the
+        // timing-bug fix targets - previously this port only checked `vertical_collision` and
+        // ignored velocity direction entirely.
+        assert!(player_auth_input_on_ground(false, true, -0.5));
+    }
+
+    #[test]
+    fn not_on_ground_when_colliding_vertically_but_moving_upward() {
+        // e.g. the tick a jump starts: VERTICAL_COLLISION can still read true from the previous
+        // resting position, but last tick's resolved Y velocity is now positive (jumping up),
+        // so the player must not be reported as on ground.
+        assert!(!player_auth_input_on_ground(false, true, 0.42));
+    }
+
+    #[test]
+    fn not_on_ground_when_colliding_vertically_but_velocity_is_zero() {
+        assert!(!player_auth_input_on_ground(false, true, 0.0));
+    }
+
+    #[test]
+    fn not_on_ground_when_not_colliding_vertically() {
+        // Airborne and falling - no vertical collision reported, so never on ground regardless
+        // of velocity sign.
+        assert!(!player_auth_input_on_ground(false, false, -1.0));
+    }
+
+    #[test]
+    fn never_on_ground_while_in_vehicle_even_if_colliding_and_falling() {
+        // Matches Java's `hasVehicle -> isOnGround = false` branch: VERTICAL_COLLISION is not
+        // reliable while riding a vehicle, so it must never be used to derive ground state.
+        assert!(!player_auth_input_on_ground(true, true, -0.5));
     }
 }
