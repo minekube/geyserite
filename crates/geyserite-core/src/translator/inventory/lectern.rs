@@ -32,9 +32,76 @@
 //!   `PlayerActionType::DimensionChangeRequestOrCreativeDestroyBlock` (creative, 1.20.70+), see
 //!   `crate::translator::protocol::bedrock::level_sound_event` and `::player_action`. These
 //!   both still call `GeyserSession::try_retrieve_lectern_book`, so book retrieval keeps
-//!   working; porting the two mechanisms down to one unified `BlockBreakHandler` trigger is a
-//!   separate, much larger effort (would require porting the whole
-//!   `PlayerAuthInputPacket`-driven block-breaking pipeline) and is out of scope here.
+//!   working.
+//!
+//!   **Investigated (2026-08) and confirmed NOT tractable in one pass** - re-check before
+//!   picking this up again in case dependencies below have since landed. The investigation's
+//!   first, important correction: the Bedrock protocol side is *not* the blocker.
+//!   `bedrock_protocol_rs::packet::player_auth_input::PlayerAuthInputPacket` already fully
+//!   decodes `player_actions: Vec<PlayerBlockActionData>` (each with `action: PlayerActionType`,
+//!   `block_position`, `face`), gated on the `PlayerAuthInputData::PerformBlockActions` flag -
+//!   this has round-trip tests (`test_block_actions_v428`) and needs no further protocol work.
+//!   `NetworkHandler::handle_player_auth_input` in `crate::network::handler` simply never reads
+//!   `packet.player_actions` at all (grep confirms zero references). The real gap is entirely
+//!   Rust-side game-logic infrastructure `BlockBreakHandler::handle_block_break_actions` would
+//!   need to match Java's `handleBlockBreakActions` exactly, none of which exists yet:
+//!
+//!   1. **Reach-distance check** (`BedrockInventoryTransactionTranslator.canInteractWithBlock`) -
+//!      missing. Already independently documented as a gap in
+//!      `crate::translator::protocol::bedrock::inventory_transaction`'s module doc, which also
+//!      notes `BlockUtils.restoreCorrectBlock`/`restoreCorrectBlockAndItem` don't exist either -
+//!      and `handleBlockBreakActions` calls `restoreCorrectBlock`/`stopBreakAndRestoreBlock` on
+//!      every rejected action (out-of-range, wrong game mode, world-border, adventure predicate
+//!      failure), so this alone blocks most of the `canBreak` branches.
+//!   2. **`session.isHandsBusy()`** (boat-steering lock) - missing entirely. Only the raw
+//!      `steering_left`/`steering_right` flags exist on `GeyserSession` (set from boat paddle
+//!      input), with no combining "hands busy" check anywhere.
+//!   3. **World border push-back** - `crate::session::cache::world_border::WorldBorder` only has
+//!      boundary *computation* (`is_inside_boundaries`); Java's `isPassingIntoBorderBoundaries`/
+//!      movement correction is a documented gap in that module's own doc comment.
+//!   4. **Real break-speed calculation** (`BlockUtils.getBlockMiningProgressPerTick(session,
+//!      Block, GeyserItemStack)`) - only the bottom-level formula is ported
+//!      (`crate::util::block_utils::get_block_mining_progress_per_tick(destroy_time,
+//!      has_correct_tool, destroy_speed)`, taking already-computed inputs). The actual
+//!      tool-material/enchantment/effect/correct-tool-for-block lookup that produces those
+//!      inputs from a real `GeyserItemStack` + `Block` is not ported. Getting this wrong doesn't
+//!      just look slightly off: `handleStartBreak` uses it to decide whether a break is
+//!      *instant* (never sets `current_block_pos`) or *progressive* (sets it and tracks ticks) -
+//!      i.e. an inaccurate formula would make this task's own acceptance bar
+//!      (`current_block_pos()` returning real data "during an in-progress break") wrong in
+//!      exactly the cases that matter.
+//!   5. **`DataComponentTypes.TOOL` / `.CAN_BREAK` structured data** (`ToolData` with
+//!      `isCanDestroyBlocksInCreative()`, `AdventureModePredicate`/`BlockPredicate` for adventure
+//!      mode's `canBreak` gate) - only the raw `DataComponentType` enum tags exist
+//!      (`geyserite_protocol_java::data::component::DataComponentType::Tool` /`::CanBreak`);
+//!      neither is decoded into a `DataComponentValue` variant, and `GeyserItemStack` has no
+//!      `get_component()` accessor at all. This lives in `crate::item` /
+//!      `crate::inventory::item_stack` - both **explicitly off-limits** for concurrent-agent
+//!      reasons on the task that did this investigation, independent of effort.
+//!   6. **`BlockRegistries::NON_VANILLA_BLOCK_IDS` / `CUSTOM_BLOCK_STATE_OVERRIDES`** (used to
+//!      decide `serverSideBlockBreaking`, i.e. whether Geyserite must track break completion
+//!      itself instead of trusting the Bedrock client) - missing; would live in
+//!      `crate::registry::block` / `crate::registry::populator::block`, also **explicitly
+//!      off-limits** on that same task.
+//!   7. **`session.eyeHeight()`** - missing on both `GeyserSession` and the player entity
+//!      (needed by the reach-distance check in #1); only unrelated vehicle-component
+//!      `get_eye_height()` methods exist.
+//!   8. Smaller, additive helpers with no existing home: `BlockUtils.spawnBlockBreakParticles`,
+//!      `sendBedrockBlockDestroy`, `sendBedrockStopBlockBreak` - trivial to add to
+//!      `crate::util::block_utils` on their own, but pointless without #1-#7 feeding them
+//!      correct data.
+//!
+//!   Items #5 and #6 are hard blockers regardless of effort (off-limits files owned by other
+//!   in-flight work); #1-#4 and #7 are large, correctness-critical, and porting them with
+//!   guessed/simplified logic instead of the real Java algorithm would violate this repo's "no
+//!   placeholder code" rule while looking like real support - worse than the current honest gap.
+//!   Once all of #1-#7 exist, wiring `NetworkHandler::handle_player_auth_input` ->
+//!   `BlockBreakHandler::handle_player_auth_input_packet` and unifying lectern retrieval onto
+//!   `testForLectern` (replacing this file's dual-mechanism `try_retrieve_lectern_book` calls)
+//!   should itself be comparatively small, since the packet parsing, `WorldCache` hack, and
+//!   `send_player_action`/`send_entity_interact`/`use_item_on` downstream-send helpers
+//!   `handleBlockBreakActions` needs are already in place (see `GeyserSession::send_player_action`,
+//!   `::send_entity_interact`, `::use_item_on` in `session/session.rs`).
 //! - Java reads the book's actual page text via the `WrittenBookContent`/`WritableBookContent`
 //!   data components (`LecternInventoryTranslator#updateBook`). Those component types don't
 //!   exist yet in `geyserite_protocol_java::data::DataComponentType` /

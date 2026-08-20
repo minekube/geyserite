@@ -948,11 +948,15 @@ pub struct GeyserSession {
     /// getter/setter "hack" fields (`current_block_pos` / `updated_server_block_state_id`) used
     /// by `WorldCache::update_server_correct_block_state` and
     /// `JavaSectionBlocksUpdateTranslator` are wired to anything right now; nothing in this port
-    /// yet feeds this handler real Bedrock `PERFORM_BLOCK_ACTIONS` data (see
-    /// `crate::session::cache::block_break` and `crate::translator::inventory::lectern` for the
-    /// pre-existing, much larger gap that is), so `current_block_pos()` is always `None` in
-    /// practice today and the hack is consequently a no-op - exactly matching Java's behavior on
-    /// a session where no block breaking is currently in progress.
+    /// yet feeds this handler real Bedrock `PERFORM_BLOCK_ACTIONS` data, so `current_block_pos()`
+    /// is always `None` in practice today and the hack is consequently a no-op - exactly
+    /// matching Java's behavior on a session where no block breaking is currently in progress.
+    /// See `crate::session::cache::block_break` for what's ported (state container only, no
+    /// `handleBlockBreakActions` logic) and `crate::translator::inventory::lectern`'s module doc
+    /// for the itemized list of missing Rust-side game-logic dependencies that block wiring this
+    /// up for real (confirmed, as of a 2026-08 investigation, not tractable in one pass - the
+    /// Bedrock protocol side is already fully decoded, it's specifically the game-logic
+    /// dependencies that are missing).
     block_break_handler: BlockBreakHandler,
     /// World border cache
     world_border: WorldBorder,

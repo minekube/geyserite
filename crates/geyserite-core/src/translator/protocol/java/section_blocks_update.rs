@@ -53,11 +53,15 @@
 //! (`WorldCache::update_server_correct_block_state` / `remove_prediction` /
 //! `end_predictions_up_to`) are the session-level wiring this depends on - see those for
 //! details. Note that `BlockBreakHandler` itself is still not fed real Bedrock
-//! `PERFORM_BLOCK_ACTIONS` data by anything in this port (see the much larger, separate gap
-//! documented in `crate::translator::inventory::lectern`), so `current_block_pos()` is always
+//! `PERFORM_BLOCK_ACTIONS` data by anything in this port, so `current_block_pos()` is always
 //! `None` today and this hack is consequently a no-op in practice - but it is now honestly
 //! wired for when that pipeline does get ported, exactly matching Java's behavior on a session
-//! with no block currently being broken.
+//! with no block currently being broken. This is *not* a Bedrock-protocol-parsing gap -
+//! `PlayerAuthInputPacket.player_actions` is already fully decoded - see
+//! `crate::translator::inventory::lectern`'s module doc for the full, itemized breakdown of the
+//! Rust-side game-logic infrastructure (`canInteractWithBlock`, break-speed calculation, item
+//! component data, etc.) that's actually missing, confirmed not tractable in one pass as of the
+//! 2026-08 investigation that wrote that breakdown.
 
 use crate::registry::BlockRegistries;
 use crate::session::GeyserSession;

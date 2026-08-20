@@ -5,6 +5,19 @@
 //!
 //! Handles block breaking logic including progress tracking, custom blocks/items,
 //! and synchronization with the Java server.
+//!
+//! # Not yet wired to real input
+//!
+//! Only the state container below is ported (`BlockBreakStage`, `Direction`,
+//! `DestructionStageEntry`, and this struct's fields/accessors). Java's actual entry points -
+//! `handlePlayerAuthInputPacket`, `handleBlockBreakActions`, `handleStartBreak`,
+//! `handleContinueDestroy`, `handlePredictDestroy`, `handleAbortBreaking`,
+//! `testForItemFrameEntity`, `testForLectern`, `canBreak`, `canDestroyBlock`, `destroyBlock`,
+//! `calculateBreakProgress` - are not ported, and nothing calls into this struct from Bedrock
+//! input, so `current_block_pos()` is always `None` in practice. See
+//! `crate::translator::inventory::lectern`'s module doc for the itemized list of missing
+//! Rust-side dependencies (confirmed, as of a 2026-08 investigation, not tractable to port in
+//! one pass) before attempting to wire this up.
 
 use std::collections::HashSet;
 use std::sync::RwLock;
