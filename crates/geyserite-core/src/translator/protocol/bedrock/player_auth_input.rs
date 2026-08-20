@@ -143,17 +143,33 @@ pub struct ServerboundPlayerAuthInputPacket {
 /// Translator for Bedrock player auth input packets
 pub struct BedrockPlayerAuthInputTranslator;
 
+// NOTE: `BedrockPlayerAuthInputTranslator::translate` below is currently DEAD CODE. Real
+// PlayerAuthInput packets (Bedrock packet id 144) are dispatched straight to
+// `NetworkHandler::handle_player_auth_input` in `crates/geyserite-core/src/network/handler.rs`,
+// which is hand-inlined and never calls this `translate()` method (grep the codebase: no call
+// site constructs/invokes `BedrockPlayerAuthInputTranslator`, unlike sibling translators such as
+// `BedrockTextTranslator` which are explicitly dispatched via `.translate(&self.session, pkt)`).
+//
+// This was previously flagged with a TODO citing an on-ground detection timing bug fixed by
+// GeyserMC/Geyser@be91861ca. That commit hash does not exist in upstream history and does not
+// touch BedrockMovePlayer.java/on-ground logic at all (it's `be91861cac3c9d8a58c2073ab1ebc6a635022868`,
+// "Fix: door / trapdoor collision, account for scaling attribute" #6146 - unrelated). The real
+// fix is GeyserMC/Geyser@23a462d60 ("More accurate ground status translation" #5481), which
+// changed `BedrockMovePlayer.translate()` to read `entity.getLastTickEndVelocity().getY()`
+// (last tick's resolved Y velocity) instead of `packet.getDelta().getY()` (this tick's raw,
+// not-yet-resolved delta) when combined with the VERTICAL_COLLISION flag - the delta hasn't
+// settled into the entity's velocity state yet when this packet is processed, so reading it
+// directly produces a one-tick-early/late ground transition.
+//
+// That fix has been ported to the LIVE code path in `handler.rs::handle_player_auth_input`
+// (search for `is_colliding_vertically` / `last_tick_end_velocity` there), which already
+// tracked `colliding_vertically` and `last_tick_end_velocity` on `SessionPlayerEntity` but
+// wasn't using the velocity term in its `on_ground` computation at all. This dead `translate()`
+// method below is left unfixed/unwired since touching packet dispatch wiring is a separate,
+// larger change outside the scope of the on-ground timing bug; its own ad-hoc
+// `!JUMPING && !START_JUMPING` on_ground heuristic (used only for a JavaMovePlayer send that
+// never fires) is a distinct, pre-existing divergence from Java, also out of scope here.
 impl PacketTranslator<ServerboundPlayerAuthInputPacket> for BedrockPlayerAuthInputTranslator {
-    // TODO: GeyserMC/Geyser@be91861ca (BedrockMovePlayer.java) fixed an on-ground detection
-    // timing bug: `isOnGround` used to be computed from `VERTICAL_COLLISION` directly, but Java
-    // now caches it on the entity (`entity.setCollidingVertically(...)`) and reorders
-    // `setLastTickEndVelocity`/`setMotion` to run AFTER the on-ground calculation instead of
-    // before it, so `isOnGround` reads last tick's velocity, not the value it's about to be
-    // overwritten with. This translator doesn't compute `isOnGround` from
-    // VERTICAL_COLLISION + last-tick Y-velocity the same way at all (grep for `is_on_ground`
-    // here only reads existing state, never derives it from input flags), so porting this fix
-    // needs a wider look at how on-ground state is actually derived/set for this packet path
-    // before the ordering fix from be91861ca can be applied correctly.
     fn translate(&self, session: &GeyserSession, packet: ServerboundPlayerAuthInputPacket) {
         // Check if player is spawned
         if !session.is_spawned() {
