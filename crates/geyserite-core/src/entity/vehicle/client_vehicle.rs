@@ -77,16 +77,57 @@ pub trait VehicleComponentBase {
     ///
     /// Default: false (matches Java VehicleComponent.canFloatWhileRidden())
     ///
-    /// TODO: Blocked on the fluid-movement tick loop not being ported yet.
-    /// Java gates an extra buoyancy motion boost on this flag in
-    /// `VehicleComponent.fluidMovement()` (upstream `VehicleComponent.java:439`:
-    /// `if (canFloatWhileRidden() && height > ...) vehicle.setMotion(...add(0, 0.04f, 0))`).
-    /// This trait method and its per-type overrides are ported and correct, but
-    /// nothing currently calls `can_float_while_ridden()` from a tick loop - the
-    /// client-side vehicle water-movement simulation itself
-    /// (`VehicleComponent.tickVehicle()`/`fluidMovement()`/`travel()`) hasn't been
-    /// ported. `get_fluid_gravity()` in `vehicle_component.rs` is a related
-    /// already-ported helper that's similarly unused until that tick loop exists.
+    /// Architecture note (verified 2026-08-20): this whole `entity::vehicle`
+    /// module - `ClientVehicle`, `VehicleComponentBase`, and every
+    /// `*VehicleComponent` type in this directory - is **not wired into the
+    /// live entity/spawn/tick path**. It is not dead in the sense of being
+    /// unused-but-compiled-out: it compiles and has unit tests, but nothing
+    /// outside `entity/vehicle/` constructs a `VehicleComponent`, and no live
+    /// entity type implements `ClientVehicle`:
+    ///   - `grep -rn "impl ClientVehicle" crates/` -> zero results.
+    ///   - `grep -rn "VehicleComponent::new\|VehicleComponent {" crates/geyserite-core/src/`
+    ///     outside this directory -> zero results.
+    ///   - `crates/geyserite-core/src/entity/base.rs`'s `is_client_controlled_vehicle()`
+    ///     and `should_lerp()` trait defaults document "vehicle entities should
+    ///     override this", but grepping for overrides
+    ///     (`grep -rn "fn should_lerp\|is_client_controlled_vehicle" crates/geyserite-core/src/entity/*.rs`)
+    ///     shows only `player.rs` and `shulker.rs` override `should_lerp()` -
+    ///     no vehicle entity overrides either method.
+    ///
+    /// The live boat/minecart implementation
+    /// (`crates/geyserite-core/src/entity/boat_entity.rs`,
+    /// `crates/geyserite-core/src/entity/minecart_entities.rs`) takes a
+    /// completely different, simpler approach than upstream Java: it never
+    /// simulates Java vehicle physics at all. It relies on Bedrock's own
+    /// client-side buoyancy component (see `BUOYANCY_DATA` in
+    /// `boat_entity.rs`) for visuals, and
+    /// `translator/protocol/bedrock/player_auth_input.rs` forwards the
+    /// Bedrock client's self-reported `predicted_vehicle` position/rotation
+    /// straight through to the Java server via `session.send_vehicle_move()`
+    /// - it does not run any Java-equivalent physics to compute what
+    /// position *should* be reported, which is what upstream Java Geyser's
+    /// `ClientVehicle`/`VehicleComponent.tickVehicle()`/`fluidMovement()`/
+    /// `travel()` do (see
+    /// `upstream/GeyserMC/Geyser/core/src/main/java/org/geysermc/geyser/entity/vehicle/VehicleComponent.java`
+    /// and `.../entity/type/BoatEntity.java`, which `implements ClientVehicle`
+    /// directly - there is no separate Java implementation to compare against).
+    ///
+    /// So this module is best understood as a partial, standalone port of
+    /// Java's vehicle-physics classes (like the entity OOP hierarchy found
+    /// disconnected in earlier work) that was never hooked up to an
+    /// equivalent Rust tick loop, rather than "one missing piece" blocking an
+    /// otherwise-live feature. Finishing `fluidMovement()`/`travel()` here
+    /// would be necessary but not sufficient - it would also require: (1)
+    /// implementing `ClientVehicle` for `BoatEntity`/minecart entities/horse
+    /// family entities, (2) wiring `is_client_controlled_vehicle()` and
+    /// `should_lerp()` overrides into those types, and (3) replacing (or
+    /// reconciling with) the existing `predicted_vehicle` passthrough in
+    /// `player_auth_input.rs` so Java-equivalent physics actually drive what
+    /// gets sent to the Java server. That is a substantially larger,
+    /// cross-cutting change than porting one tick loop, so it is
+    /// intentionally left undone here rather than force-wired as a narrow
+    /// fix. `get_fluid_gravity()` in `vehicle_component.rs` is a related
+    /// already-ported helper that is likewise unused until this is tackled.
     fn can_float_while_ridden(&self) -> bool {
         false
     }
