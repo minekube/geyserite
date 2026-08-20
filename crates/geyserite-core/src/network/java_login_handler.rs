@@ -173,6 +173,17 @@ impl JavaLoginHandler {
                     // Transition to CONFIGURATION state
                     ds.set_state(ProtocolState::Configuration).await;
                     debug!("Transitioned to CONFIGURATION state");
+
+                    // Send the client brand plugin message now that we're in the
+                    // CONFIGURATION state, matching JavaLoginFinishedTranslator.java:
+                    // "configuration phase stuff that the vanilla client replies with
+                    // after receiving the GameProfilePacket" -
+                    // session.sendDownstreamPacket(new ServerboundCustomPayloadPacket(
+                    //     Key.key("brand"), PluginMessageUtils.getGeyserBrandData()),
+                    //     ProtocolState.CONFIGURATION);
+                    // Without this, the Java server never learns the client brand,
+                    // which anti-cheat / Geyser-detection plugins rely on.
+                    self.session.send_brand();
                 }
 
                 true // Login complete
