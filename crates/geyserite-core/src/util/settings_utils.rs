@@ -7,13 +7,9 @@
 
 use bedrock_protocol_rs::packet::SetDifficultyPacket;
 
-use crate::level::{GameRule, GameRuleType};
 use crate::session::cache::{CooldownType, FormResponse, FormValue};
 use crate::session::{CustomFormElement, GeyserSession};
 use crate::text::{GeyserLocale, MinecraftLocale};
-
-/// Permission for settings gamerules
-pub const SETTINGS_GAMERULES_PERMISSION: &str = "geyser.settings.gamerules";
 
 /// Build and send the settings form to the session
 ///
@@ -76,32 +72,22 @@ pub fn build_and_send_form(session: &GeyserSession) {
         }
     }
 
-    // Check if player can edit gamerules
-    let show_gamerules =
-        session.op_permission_level() >= 2 || session.has_permission(SETTINGS_GAMERULES_PERMISSION);
-
-    if show_gamerules {
-        elements.push(CustomFormElement::label(translate_entry(
-            "geyser.settings.title.game_rules",
-            &language,
-        )));
-
-        // Add gamerule controls
-        for gamerule in GameRule::VALUES {
-            let translated = MinecraftLocale::get_locale_string(gamerule.translation(), &language);
-
-            match gamerule.rule_type() {
-                GameRuleType::Boolean => {
-                    let value = session.world_cache().get_game_rule_bool(*gamerule);
-                    elements.push(CustomFormElement::toggle(translated, value));
-                }
-                GameRuleType::Integer => {
-                    let value = session.world_cache().get_game_rule_int(*gamerule);
-                    elements.push(CustomFormElement::input(translated, "", value.to_string()));
-                }
-            }
-        }
-    }
+    // Note: the gamerule section was removed from this form. It previously
+    // displayed values from `world_cache()` (which only tracks a handful of
+    // gamerules we happen to observe passively, like the daylight cycle flag -
+    // everything else silently fell back to static defaults) and its response
+    // handler never actually applied edits back to the session (see the removed
+    // `handle_settings_response` gamerule block below - it read the response but
+    // never called anything that persisted it). Upstream hit the same dead end
+    // and replaced this with a dedicated `/geyser gamerule` command backed by a
+    // new `ClientboundGameRuleValuesPacket`/`ServerboundSetGameRulePacket` pair
+    // that asks the Java server for live values. That packet pair doesn't exist
+    // in the Minecraft protocol version this port's `geyserite-protocol-java`
+    // codec currently targets (confirmed by golden-file replay: inserting it
+    // desyncs every clientbound/serverbound packet ID after the insertion
+    // point), so porting the real menu is deferred until this port's downstream
+    // Java protocol is bumped past 26.1. Showing broken, no-op controls in the
+    // meantime is worse than not showing them.
 
     // Create response handler
     let handler = {
@@ -109,7 +95,6 @@ pub fn build_and_send_form(session: &GeyserSession) {
         let show_coords = show_coordinates;
         let cooldown = cooldown_shown;
         let skulls = custom_skulls;
-        let gamerules = show_gamerules;
 
         Box::new(move |response: FormResponse| {
             match response {
@@ -148,27 +133,7 @@ pub fn build_and_send_form(session: &GeyserSession) {
                         }
                     }
 
-                    if gamerules {
-                        // Skip gamerules label
-                        idx += 1;
-
-                        for gamerule in GameRule::VALUES {
-                            match gamerule.rule_type() {
-                                GameRuleType::Boolean => {
-                                    if let Some(FormValue::Bool(_value)) = values.get(idx) {
-                                        // Session will update gamerule
-                                    }
-                                    idx += 1;
-                                }
-                                GameRuleType::Integer => {
-                                    if let Some(FormValue::String(_s)) = values.get(idx) {
-                                        // Session will update gamerule
-                                    }
-                                    idx += 1;
-                                }
-                            }
-                        }
-                    }
+                    let _ = idx;
                 }
                 _ => {}
             }
@@ -189,8 +154,6 @@ pub fn handle_settings_response(session: &GeyserSession, values: &[FormValue]) {
     let cooldown_shown = session.cooldown_enabled();
     let custom_skulls = session.max_custom_skulls() != 0;
     let show_client_settings = show_coordinates || cooldown_shown || custom_skulls;
-    let show_gamerules =
-        session.op_permission_level() >= 2 || session.has_permission(SETTINGS_GAMERULES_PERMISSION);
 
     let mut idx = 0;
 
@@ -242,35 +205,11 @@ pub fn handle_settings_response(session: &GeyserSession, values: &[FormValue]) {
         }
     }
 
-    if show_gamerules {
-        // Skip gamerules label
-        idx += 1;
-
-        for gamerule in GameRule::VALUES {
-            match gamerule.rule_type() {
-                GameRuleType::Boolean => {
-                    if let Some(FormValue::Bool(value)) = values.get(idx) {
-                        let current = session.world_cache().get_game_rule_bool(*gamerule);
-                        if *value != current {
-                            session.set_game_rule(gamerule.java_id(), *value);
-                        }
-                    }
-                    idx += 1;
-                }
-                GameRuleType::Integer => {
-                    if let Some(FormValue::String(s)) = values.get(idx) {
-                        if let Ok(value) = s.parse::<i32>() {
-                            let current = session.world_cache().get_game_rule_int(*gamerule);
-                            if value != current {
-                                session.set_game_rule_int(gamerule.java_id(), value);
-                            }
-                        }
-                    }
-                    idx += 1;
-                }
-            }
-        }
-    }
+    let _ = idx;
+    // Note: gamerule handling was removed here - see `build_and_send_form` above
+    // for why (this branch never actually applied changes to the session, it
+    // only read the response values). Deferred pending a downstream Java
+    // protocol version bump; see that comment for details.
 }
 
 /// Apply the difficulty fix after closing settings form

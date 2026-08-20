@@ -1663,7 +1663,13 @@ pub struct ServerboundSetStructureBlockPacket {
 }
 
 impl ServerboundSetStructureBlockPacket {
-    pub const PACKET_ID: i32 = 0x36; // 1.21.4
+    // Bug fix: this previously collided with ServerboundSetCommandMinecartPacket
+    // (both 0x36/54). Per the game state registry order in minecraft_codec.rs,
+    // SetJigsawBlock is ID 56 (0x38) and SetStructureBlock is registered right
+    // after it at ID 57 (0x39, currently a `skip_serverbound` placeholder there
+    // since only the packet ID is needed for sending - the type itself is used
+    // directly by session.rs for structure block editing).
+    pub const PACKET_ID: i32 = 0x39; // ID 57 in game state registry
 
     const FLAG_IGNORE_ENTITIES: u8 = 0x01;
     const FLAG_SHOW_AIR: u8 = 0x02;
@@ -1751,6 +1757,26 @@ impl ServerboundSetStructureBlockPacket {
             flags |= Self::FLAG_STRICT;
         }
         buf.put_u8(flags);
+    }
+}
+
+#[cfg(test)]
+mod set_structure_block_id_tests {
+    use super::*;
+
+    #[test]
+    fn packet_id_does_not_collide_with_set_command_minecart() {
+        // Regression test: ServerboundSetStructureBlockPacket previously used the
+        // same wire ID (0x36/54) as ServerboundSetCommandMinecartPacket, so the
+        // Java server would misinterpret one as the other. SetStructureBlock is
+        // registered after SetJigsawBlock (56) in the game state registry, so
+        // its real ID is 57 (0x39).
+        assert_eq!(ServerboundSetJigsawBlockPacket::PACKET_ID, 0x38);
+        assert_eq!(ServerboundSetStructureBlockPacket::PACKET_ID, 0x39);
+        assert_ne!(
+            ServerboundSetStructureBlockPacket::PACKET_ID,
+            ServerboundSetCommandMinecartPacket::PACKET_ID
+        );
     }
 }
 

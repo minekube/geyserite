@@ -4,7 +4,6 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/WorldManager.java
 
 use crate::level::block::BlockState;
-use crate::level::game_rule::GameRule;
 use crate::session::GeyserSession;
 use std::future::Future;
 use std::pin::Pin;
@@ -60,39 +59,6 @@ pub trait WorldManager: Send + Sync {
     /// # Returns
     /// Whether or not this world manager has access to more block data than the chunk cache
     fn has_own_chunk_cache(&self) -> bool;
-
-    /// Updates a gamerule value on the Java server
-    ///
-    /// Default implementation sends a command packet to the server.
-    ///
-    /// # Arguments
-    /// * `session` - The session of the user that requested the change
-    /// * `name` - The gamerule to change
-    /// * `value` - The new value for the gamerule
-    fn set_game_rule(&self, session: &mut GeyserSession, name: &str, value: &str) {
-        let command = format!("gamerule {} {}", name, value);
-        session.send_command(&command);
-    }
-
-    /// Gets a gamerule value as a boolean
-    ///
-    /// # Arguments
-    /// * `session` - The session of the user that requested the value
-    /// * `game_rule` - The gamerule to fetch the value of
-    ///
-    /// # Returns
-    /// The boolean representation of the value
-    fn get_game_rule_bool(&self, session: &GeyserSession, game_rule: GameRule) -> bool;
-
-    /// Gets a gamerule value as an integer
-    ///
-    /// # Arguments
-    /// * `session` - The session of the user that requested the value
-    /// * `game_rule` - The gamerule to fetch the value of
-    ///
-    /// # Returns
-    /// The integer representation of the value
-    fn get_game_rule_int(&self, session: &GeyserSession, game_rule: GameRule) -> i32;
 
     /// Gets the default game mode of the server
     ///
