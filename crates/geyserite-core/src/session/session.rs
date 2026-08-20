@@ -4762,8 +4762,36 @@ impl GeyserSession {
         elements: &[CustomFormElement],
         handler: Option<super::cache::FormResponseHandler>,
     ) -> u32 {
-        use super::cache::FormType;
         use bedrock_protocol_rs::packet::ModalFormRequestPacket;
+
+        let (form_id, form_data) = self.build_and_register_custom_form(title, elements, handler);
+
+        let packet = ModalFormRequestPacket::new(form_id, form_data);
+        self.send_packet(&packet);
+
+        // Mark as sent
+        self.form_cache.mark_sent(form_id);
+
+        form_id
+    }
+
+    /// Build a custom form's JSON payload and register it in the form cache,
+    /// without sending a `ModalFormRequestPacket`.
+    ///
+    /// Split out of `send_custom_form_with_handler` so callers that reply via a
+    /// different packet (e.g. `BedrockServerSettingsRequestTranslator`, which
+    /// replies with `ServerSettingsResponsePacket` per
+    /// `SettingsUtils.buildForm()` / `BedrockServerSettingsRequestTranslator.java`)
+    /// can register the form without triggering the generic
+    /// `ModalFormRequestPacket` send path.
+    /// Returns `(form_id, form_data_json)`.
+    pub fn build_and_register_custom_form(
+        &self,
+        title: &str,
+        elements: &[CustomFormElement],
+        handler: Option<super::cache::FormResponseHandler>,
+    ) -> (u32, String) {
+        use super::cache::FormType;
 
         // Build content array JSON
         let content_json: Vec<String> = elements
@@ -4824,13 +4852,7 @@ impl GeyserSession {
                 .add_form_with_data(FormType::Custom, Some(form_data.clone()), handler);
         self.set_current_form_id(Some(form_id));
 
-        let packet = ModalFormRequestPacket::new(form_id, form_data);
-        self.send_packet(&packet);
-
-        // Mark as sent
-        self.form_cache.mark_sent(form_id);
-
-        form_id
+        (form_id, form_data)
     }
 
     /// Send a modal (yes/no) form to the client

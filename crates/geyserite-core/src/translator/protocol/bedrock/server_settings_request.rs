@@ -6,12 +6,19 @@
 //! Handles server settings requests from Bedrock clients.
 //! Opens the Geyser settings form when the player opens the server settings menu.
 
+use std::time::Duration;
+
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::util::settings_utils;
 use bedrock_protocol_rs::packet::{
-    Difficulty, ServerSettingsRequestPacket, SetDifficultyPacket,
+    Difficulty, ServerSettingsRequestPacket, ServerSettingsResponsePacket, SetDifficultyPacket,
 };
+
+/// Fixes https://bugs.mojang.com/browse/MCPE-94012 because of the delay.
+/// Matches Java's `BedrockServerSettingsRequestTranslator`, which schedules
+/// the `ServerSettingsResponsePacket` 1 second after building the form.
+const SERVER_SETTINGS_RESPONSE_DELAY: Duration = Duration::from_secs(1);
 
 /// Bedrock server settings request packet (re-export for legacy compatibility)
 #[derive(Debug, Clone)]
@@ -35,15 +42,18 @@ impl PacketTranslator<ServerSettingsRequestPacket> for BedrockServerSettingsRequ
             session.send_packet(&set_difficulty_packet);
         }
 
-        // Build and send the settings form using SettingsUtils
-        // This creates a CustomForm with:
-        // - Show coordinates toggle (if allowed)
-        // - Attack indicator dropdown (cooldown display preference)
-        // - Custom skulls toggle (if enabled in config)
-        // - Gamerule controls (if player has permission)
-        settings_utils::build_and_send_form(session);
+        // Build the settings form using SettingsUtils and register it in the
+        // form cache, but (unlike the `/settings` command) don't send it via
+        // ModalFormRequestPacket - the Bedrock "Server Settings" menu expects
+        // a ServerSettingsResponsePacket instead, sent after a 1 second delay
+        // to work around MCPE-94012.
+        let (form_id, form_data) = settings_utils::build_form_and_register(session);
+        session.schedule_packet_delayed(
+            SERVER_SETTINGS_RESPONSE_DELAY,
+            ServerSettingsResponsePacket::new(form_id, form_data),
+        );
 
-        tracing::debug!("Opening server settings form");
+        tracing::debug!("Opening server settings form (form_id={})", form_id);
     }
 }
 

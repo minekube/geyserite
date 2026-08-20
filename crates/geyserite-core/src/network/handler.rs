@@ -16,12 +16,23 @@ use tracing::{debug, info, warn};
 
 use bedrock_protocol_rs::packet::{
     AnimatePacket,
+    BlockEntityDataPacket,
     ClientToServerHandshakePacket,
     CommandRequestPacket,
+    ContainerClosePacket,
+    EmotePacket,
+    EntityEventPacket,
+    FilterTextPacket,
+    InteractPacket,
     InventoryTransactionPacket,
+    ItemStackRequestPacket,
+    LecternUpdatePacket,
+    LevelSoundEventPacket,
     LoginPacket,
     MobEquipmentPacket,
+    ModalFormResponsePacket,
     NetworkSettingsPacket,
+    NetworkStackLatencyPacket,
     PacketCompressionAlgorithm,
     PacketViolationWarningPacket,
     PlayStatus,
@@ -37,12 +48,18 @@ use bedrock_protocol_rs::packet::{
     ResourcePackStackPacket,
     ResourcePacksInfoPacket,
     RespawnPacket,
+    ServerSettingsRequestPacket,
+    SetDefaultGameTypePacket,
+    SetDifficultyPacket,
     SetLocalPlayerAsInitializedPacket,
+    SetPlayerGameTypePacket,
+    SetPlayerInventoryOptionsPacket,
     SetTitlePacket,
     ShowCreditsPacket,
     // Game packets
     TextPacket,
     TitleType,
+    ToggleCrafterSlotRequestPacket,
     // Traits
     VersionedPacket,
 };
@@ -51,11 +68,20 @@ use super::protocol::{all_supported_versions, is_supported, DEFAULT_BEDROCK_PROT
 use crate::geyser::Geyser;
 use crate::session::GeyserSession;
 use crate::translator::protocol::bedrock::{
-    BedrockAnimateTranslator, BedrockCommandRequestTranslator,
-    BedrockInventoryTransactionTranslator, BedrockMobEquipmentTranslator,
+    BedrockAnimateTranslator, BedrockBlockEntityDataTranslator, BedrockCommandRequestTranslator,
+    BedrockContainerCloseTranslator, BedrockEmoteTranslator, BedrockEntityEventTranslator,
+    BedrockFilterTextTranslator, BedrockInteractTranslator, BedrockItemStackRequestTranslator,
+    BedrockLecternUpdateTranslator, BedrockLevelSoundEventTranslator,
+    BedrockModalFormResponseTranslator, BedrockNetworkStackLatencyTranslator,
     BedrockPacketViolationWarningTranslator, BedrockPlayerActionTranslator,
     BedrockPositionTrackingDbClientRequestTranslator, BedrockRequestChunkRadiusTranslator,
-    BedrockRespawnTranslator, BedrockShowCreditsTranslator, BedrockTextTranslator,
+    BedrockRespawnTranslator, BedrockServerSettingsRequestTranslator,
+    BedrockSetDefaultGameTypeTranslator, BedrockSetDifficultyTranslator,
+    BedrockSetPlayerGameTypeTranslator, BedrockSetPlayerInventoryOptionsTranslator,
+    BedrockShowCreditsTranslator, BedrockTextTranslator, BedrockToggleCrafterSlotRequestTranslator,
+    InteractAction as GeyseriteInteractAction, ServerboundBlockEntityDataPacket,
+    ServerboundFilterTextPacket, ServerboundInteractPacket, ServerboundLecternUpdatePacket,
+    ServerboundToggleCrafterSlotRequestPacket,
 };
 use crate::translator::PacketTranslator;
 
@@ -79,6 +105,27 @@ pub mod packet_ids {
     pub const EMOTE_LIST: u32 = 152;
     pub const PACKET_VIOLATION_WARNING: u32 = 156;
     pub const POSITION_TRACKING_DB_CLIENT_REQUEST: u32 = 154;
+
+    // Additional dispatch IDs, verified against each packet's own
+    // `VersionedPacket::packet_id()`/`PACKET_ID` const in bedrock-protocol-rs (NOT the
+    // `packet_name()` debug table below, which is known-unreliable - see its doc comment).
+    pub const INTERACT: u32 = 33;
+    pub const BLOCK_ENTITY_DATA: u32 = 56;
+    pub const CONTAINER_CLOSE: u32 = 47;
+    pub const ENTITY_EVENT: u32 = 27;
+    pub const SET_DIFFICULTY: u32 = 60;
+    pub const SET_PLAYER_GAME_TYPE: u32 = 62;
+    pub const SET_DEFAULT_GAME_TYPE: u32 = 105;
+    pub const LECTERN_UPDATE: u32 = 104;
+    pub const MODAL_FORM_RESPONSE: u32 = 101;
+    pub const SERVER_SETTINGS_REQUEST: u32 = 102;
+    pub const LEVEL_SOUND_EVENT: u32 = 123;
+    pub const NETWORK_STACK_LATENCY: u32 = 115;
+    pub const FILTER_TEXT: u32 = 163;
+    pub const ITEM_STACK_REQUEST: u32 = 147;
+    pub const EMOTE: u32 = 138;
+    pub const TOGGLE_CRAFTER_SLOT_REQUEST: u32 = 306;
+    pub const SET_PLAYER_INVENTORY_OPTIONS: u32 = 227;
     pub const REQUEST_NETWORK_SETTINGS: u32 = 193;
 
     /// Get human-readable packet name from ID for debugging
@@ -1038,14 +1085,29 @@ impl PacketHandler {
     /// Handle SetLocalPlayerAsInitialized packet
     ///
     /// This is sent when the client is ready to receive world data.
-    /// The packet parameter is intentionally unused - receiving the packet
-    /// itself signals that the client has finished initialization and is
-    /// ready to play. The packet contains only a runtime entity ID which
-    /// is not needed for this handler.
+    ///
+    /// Ported from: BedrockSetLocalPlayerAsInitializedTranslator.java (via
+    /// `BedrockSetLocalPlayerAsInitializedTranslator::translate`) - handles auth-window
+    /// display for online-mode servers, the Bedrock 1.18+ boss bar/pending-inventory/form
+    /// workarounds, and sending `ServerboundPlayerLoadedPacket` to complete the Java login
+    /// handshake. `session.set_spawned(true)` is additionally kept here: it drives this
+    /// Rust port's periodic tick-sender (see `GeyserSession::start_tick_sender`), which has
+    /// no Java equivalent (Netty's event loop schedules Java Geyser's periodic ticks
+    /// differently) and is unrelated to the `isInitialized`/login-handshake logic above.
     async fn handle_player_initialized(
         &mut self,
-        _: SetLocalPlayerAsInitializedPacket,
+        packet: SetLocalPlayerAsInitializedPacket,
     ) -> PacketResult {
+        use crate::translator::protocol::bedrock::{
+            BedrockSetLocalPlayerAsInitializedTranslator,
+            ServerboundSetLocalPlayerAsInitializedPacket,
+        };
+
+        let serverbound = ServerboundSetLocalPlayerAsInitializedPacket {
+            runtime_entity_id: packet.runtime_entity_id,
+        };
+        BedrockSetLocalPlayerAsInitializedTranslator.translate(&self.session, serverbound);
+
         if !self.session.is_spawned() {
             info!("Player initialized and ready");
             self.session.set_spawned(true);
@@ -1087,6 +1149,27 @@ impl PacketHandler {
     /// Route a raw packet to the appropriate translator
     ///
     /// Based on translateAndDefault() in Java
+    ///
+    /// # Dispatch coverage
+    ///
+    /// As of the audit that added the `ITEM_STACK_REQUEST`/`INTERACT`/etc. arms below, every
+    /// `Bedrock*Translator` in `crate::translator::protocol::bedrock` whose wire-format packet
+    /// exists in `bedrock_protocol_rs::packet` is wired into this match (or, for
+    /// `SET_LOCAL_PLAYER_AS_INITIALIZED`, into `handle_packet_raw`'s login-state-machine match,
+    /// which intercepts that ID before it would reach here). `EMOTE_LIST` (152) is intentionally
+    /// a no-op arm, not a gap - see its own comment (Bedrock emotes are server-authoritative as
+    /// of Geyser@864c62cdd, so the client's emote-piece list is never consumed).
+    ///
+    /// Remaining known gap: `BlockPickRequestPacket`, `BookEditPacket`,
+    /// `CommandBlockUpdatePacket`, `EntityPickRequestPacket`, `StructureBlockUpdatePacket`, and
+    /// `StructureTemplateDataRequestPacket` don't exist in `bedrock_protocol_rs::packet` at all
+    /// (only their translators' local `Serverbound*Packet` structs do, with no real
+    /// `VersionedPacket::deserialize` wire path) - see the `TODO` comment further down in this
+    /// match for the full explanation. `BedrockBlockPickRequestTranslator`,
+    /// `BedrockBookEditTranslator`, `BedrockCommandBlockUpdateTranslator`,
+    /// `BedrockEntityPickRequestTranslator`, `BedrockStructureBlockUpdateTranslator`, and
+    /// `BedrockStructureTemplateDataRequestTranslator` remain unreachable until those packets
+    /// are ported into bedrock-protocol-rs.
     async fn translate_packet_raw(&self, packet_id: u32, mut data: Bytes) -> PacketResult {
         match packet_id {
             packet_ids::TEXT => {
@@ -1398,6 +1481,133 @@ impl PacketHandler {
                     BedrockMobEquipmentTranslator.translate(&self.session, serverbound);
                 }
             }
+            packet_ids::ITEM_STACK_REQUEST => {
+                if let Ok(pkt) = ItemStackRequestPacket::deserialize(&mut data, self.protocol_version)
+                {
+                    BedrockItemStackRequestTranslator.translate(&self.session, pkt);
+                }
+            }
+            packet_ids::MODAL_FORM_RESPONSE => {
+                if let Ok(pkt) =
+                    ModalFormResponsePacket::deserialize(&mut data, self.protocol_version)
+                {
+                    BedrockModalFormResponseTranslator.translate(&self.session, pkt);
+                }
+            }
+            packet_ids::SET_PLAYER_GAME_TYPE => {
+                if let Ok(pkt) =
+                    SetPlayerGameTypePacket::deserialize(&mut data, self.protocol_version)
+                {
+                    BedrockSetPlayerGameTypeTranslator.translate(&self.session, pkt);
+                }
+            }
+            packet_ids::INTERACT => {
+                if let Ok(pkt) = InteractPacket::deserialize(&mut data, self.protocol_version) {
+                    BedrockInteractTranslator.translate(&self.session, convert_interact_packet(pkt));
+                }
+            }
+            packet_ids::CONTAINER_CLOSE => {
+                if let Ok(pkt) = ContainerClosePacket::deserialize(&mut data, self.protocol_version)
+                {
+                    BedrockContainerCloseTranslator.translate(&self.session, pkt);
+                }
+            }
+            packet_ids::BLOCK_ENTITY_DATA => {
+                if let Ok(pkt) =
+                    BlockEntityDataPacket::deserialize(&mut data, self.protocol_version)
+                {
+                    BedrockBlockEntityDataTranslator
+                        .translate(&self.session, convert_block_entity_data_packet(pkt));
+                }
+            }
+            packet_ids::ENTITY_EVENT => {
+                if let Ok(pkt) = EntityEventPacket::deserialize(&mut data, self.protocol_version) {
+                    BedrockEntityEventTranslator.translate(&self.session, pkt);
+                }
+            }
+            packet_ids::FILTER_TEXT => {
+                if let Ok(pkt) = FilterTextPacket::deserialize(&mut data, self.protocol_version) {
+                    BedrockFilterTextTranslator
+                        .translate(&self.session, convert_filter_text_packet(pkt));
+                }
+            }
+            packet_ids::SERVER_SETTINGS_REQUEST => {
+                if let Ok(pkt) =
+                    ServerSettingsRequestPacket::deserialize(&mut data, self.protocol_version)
+                {
+                    BedrockServerSettingsRequestTranslator.translate(&self.session, pkt);
+                }
+            }
+            packet_ids::SET_DEFAULT_GAME_TYPE => {
+                if let Ok(pkt) =
+                    SetDefaultGameTypePacket::deserialize(&mut data, self.protocol_version)
+                {
+                    BedrockSetDefaultGameTypeTranslator.translate(&self.session, pkt);
+                }
+            }
+            packet_ids::SET_DIFFICULTY => {
+                if let Ok(pkt) = SetDifficultyPacket::deserialize(&mut data, self.protocol_version)
+                {
+                    BedrockSetDifficultyTranslator.translate(&self.session, pkt);
+                }
+            }
+            packet_ids::SET_PLAYER_INVENTORY_OPTIONS => {
+                if let Ok(pkt) =
+                    SetPlayerInventoryOptionsPacket::deserialize(&mut data, self.protocol_version)
+                {
+                    BedrockSetPlayerInventoryOptionsTranslator.translate(&self.session, pkt);
+                }
+            }
+            packet_ids::TOGGLE_CRAFTER_SLOT_REQUEST => {
+                if let Ok(pkt) =
+                    ToggleCrafterSlotRequestPacket::deserialize(&mut data, self.protocol_version)
+                {
+                    BedrockToggleCrafterSlotRequestTranslator
+                        .translate(&self.session, convert_toggle_crafter_slot_request_packet(pkt));
+                }
+            }
+            packet_ids::EMOTE => {
+                if let Ok(pkt) = EmotePacket::deserialize(&mut data, self.protocol_version) {
+                    BedrockEmoteTranslator.translate(&self.session, pkt);
+                }
+            }
+            packet_ids::LECTERN_UPDATE => {
+                if let Ok(pkt) = LecternUpdatePacket::deserialize(&mut data, self.protocol_version)
+                {
+                    BedrockLecternUpdateTranslator
+                        .translate(&self.session, convert_lectern_update_packet(pkt));
+                }
+            }
+            packet_ids::LEVEL_SOUND_EVENT => {
+                if let Ok(pkt) =
+                    LevelSoundEventPacket::deserialize(&mut data, self.protocol_version)
+                {
+                    BedrockLevelSoundEventTranslator.translate(&self.session, pkt);
+                }
+            }
+            packet_ids::NETWORK_STACK_LATENCY => {
+                if let Ok(pkt) =
+                    NetworkStackLatencyPacket::deserialize(&mut data, self.protocol_version)
+                {
+                    BedrockNetworkStackLatencyTranslator.translate(&self.session, pkt);
+                }
+            }
+            // TODO: Blocked on missing wire-format packet definitions in bedrock-protocol-rs
+            // (out of scope for this pass - see crates/bedrock-protocol-rs/CLAUDE.md's port
+            // parity rule; adding these is protocol-codec work, not translator wiring).
+            // BlockPickRequestPacket, EntityPickRequestPacket, BookEditPacket,
+            // CommandBlockUpdatePacket, StructureBlockUpdatePacket, and
+            // StructureTemplateDataRequestPacket don't exist in bedrock_protocol_rs::packet at
+            // all (confirmed via grep - only their translator-local `Serverbound*Packet` structs
+            // exist, with no `VersionedPacket::deserialize` able to produce them from real wire
+            // bytes). The corresponding translators (BedrockBlockPickRequestTranslator,
+            // BedrockEntityPickRequestTranslator, BedrockBookEditTranslator,
+            // BedrockCommandBlockUpdateTranslator, BedrockStructureBlockUpdateTranslator,
+            // BedrockStructureTemplateDataRequestTranslator) remain unreachable until those
+            // packets are ported into bedrock-protocol-rs from CloudburstMC/Protocol
+            // (`org/cloudburstmc/protocol/bedrock/packet/{BlockPickRequest,EntityPickRequest,
+            // BookEdit,CommandBlockUpdate,StructureBlockUpdate,
+            // StructureTemplateDataRequest}Packet.java`).
             _ => {
                 // Unhandled packet type
                 debug!("Unhandled Bedrock packet ID: {}", packet_id);
@@ -1937,6 +2147,376 @@ fn player_auth_input_on_ground(
         false
     } else {
         colliding_vertically && last_tick_end_velocity_y < 0.0
+    }
+}
+
+/// Converts a wire-format `InteractPacket` (bedrock-protocol-rs) into the
+/// `BedrockInteractTranslator`'s translator-local `ServerboundInteractPacket`.
+///
+/// Extracted from `translate_packet_raw`'s `INTERACT` arm so the field mapping (the part of
+/// the dispatch wiring most likely to hide a transposition/off-by-one bug) is unit-testable
+/// without constructing a `GeyserSession`.
+fn convert_interact_packet(pkt: InteractPacket) -> ServerboundInteractPacket {
+    let action = match pkt.action {
+        bedrock_protocol_rs::packet::InteractAction::None => GeyseriteInteractAction::None,
+        bedrock_protocol_rs::packet::InteractAction::Interact => GeyseriteInteractAction::Interact,
+        bedrock_protocol_rs::packet::InteractAction::Damage => GeyseriteInteractAction::Damage,
+        bedrock_protocol_rs::packet::InteractAction::LeaveVehicle => {
+            GeyseriteInteractAction::LeaveVehicle
+        }
+        bedrock_protocol_rs::packet::InteractAction::Mouseover => {
+            GeyseriteInteractAction::Mouseover
+        }
+        bedrock_protocol_rs::packet::InteractAction::NpcOpen => GeyseriteInteractAction::NpcOpen,
+        bedrock_protocol_rs::packet::InteractAction::OpenInventory => {
+            GeyseriteInteractAction::OpenInventory
+        }
+    };
+    let (mouse_x, mouse_y, mouse_z) = pkt
+        .mouse_position
+        .map(|p| (p.x, p.y, p.z))
+        .unwrap_or((0.0, 0.0, 0.0));
+    ServerboundInteractPacket {
+        action,
+        target_runtime_entity_id: pkt.runtime_entity_id,
+        mouse_x,
+        mouse_y,
+        mouse_z,
+    }
+}
+
+/// Converts a wire-format `BlockEntityDataPacket` into
+/// `BedrockBlockEntityDataTranslator`'s `ServerboundBlockEntityDataPacket`.
+///
+/// Extracted from `translate_packet_raw`'s `BLOCK_ENTITY_DATA` arm for unit testing (see
+/// `convert_interact_packet` doc comment for why).
+fn convert_block_entity_data_packet(
+    pkt: BlockEntityDataPacket,
+) -> ServerboundBlockEntityDataPacket {
+    ServerboundBlockEntityDataPacket {
+        x: pkt.block_position.x,
+        y: pkt.block_position.y as i32,
+        z: pkt.block_position.z,
+        nbt: pkt.data,
+    }
+}
+
+/// Converts a wire-format `FilterTextPacket` into `BedrockFilterTextTranslator`'s
+/// `ServerboundFilterTextPacket`.
+///
+/// Extracted from `translate_packet_raw`'s `FILTER_TEXT` arm for unit testing (see
+/// `convert_interact_packet` doc comment for why).
+fn convert_filter_text_packet(pkt: FilterTextPacket) -> ServerboundFilterTextPacket {
+    ServerboundFilterTextPacket {
+        text: pkt.text,
+        from_server: pkt.from_server,
+    }
+}
+
+/// Converts a wire-format `ToggleCrafterSlotRequestPacket` into
+/// `BedrockToggleCrafterSlotRequestTranslator`'s `ServerboundToggleCrafterSlotRequestPacket`.
+///
+/// Extracted from `translate_packet_raw`'s `TOGGLE_CRAFTER_SLOT_REQUEST` arm for unit testing
+/// (see `convert_interact_packet` doc comment for why).
+fn convert_toggle_crafter_slot_request_packet(
+    pkt: ToggleCrafterSlotRequestPacket,
+) -> ServerboundToggleCrafterSlotRequestPacket {
+    ServerboundToggleCrafterSlotRequestPacket {
+        x: pkt.block_position.x,
+        y: pkt.block_position.y,
+        z: pkt.block_position.z,
+        slot: pkt.slot,
+        disabled: pkt.disabled,
+    }
+}
+
+/// Converts a wire-format `LecternUpdatePacket` into `BedrockLecternUpdateTranslator`'s
+/// `ServerboundLecternUpdatePacket`.
+///
+/// Extracted from `translate_packet_raw`'s `LECTERN_UPDATE` arm for unit testing (see
+/// `convert_interact_packet` doc comment for why).
+fn convert_lectern_update_packet(pkt: LecternUpdatePacket) -> ServerboundLecternUpdatePacket {
+    ServerboundLecternUpdatePacket {
+        page: pkt.page,
+        total_pages: pkt.total_pages,
+        block_x: pkt.block_position.x,
+        block_y: pkt.block_position.y,
+        block_z: pkt.block_position.z,
+        drop_book: pkt.dropping_book,
+    }
+}
+
+#[cfg(test)]
+mod dispatch_wiring_tests {
+    //! Regression tests for the `translate_packet_raw` dispatch-table wiring added to fix the
+    //! Bedrock->Java packet-handling audit: `translate_packet_raw`'s match statement previously
+    //! covered only ~13 of the ~36 ported `Bedrock*Translator`s, so packets like
+    //! `ItemStackRequestPacket` (id 147, the modern server-authoritative inventory protocol)
+    //! were silently dropped even though a fully-implemented translator already existed.
+    //!
+    //! These tests cover the two things most likely to silently break in that kind of wiring
+    //! fix without a compiler error:
+    //!   1. A `packet_ids::X` constant drifting from the real packet's `PACKET_ID` (this bit a
+    //!      prior version of this file for real - `packet_name()`'s debug table, which is
+    //!      *not* used for dispatch, has wrong IDs for `LecternUpdate` (124 vs the real 104),
+    //!      `SetPlayerInventoryOptions` (207 vs 227), and `ToggleCrafterSlotRequest` (206 vs
+    //!      306) - so this suite asserts each new dispatch ID against the packet's own
+    //!      `VersionedPacket::PACKET_ID`/`packet_id()`, not that unreliable table).
+    //!   2. The wire-packet -> translator-local `Serverbound*Packet` field-mapping glue
+    //!      (`convert_*` functions above) transposing or dropping a field.
+    //!
+    //! A full end-to-end `PacketHandler::translate_packet_raw()` test (real bytes in, real
+    //! `GeyserSession`-observable effect out) would be the strongest proof, but this port has
+    //! no lightweight way to construct a `GeyserSession` in a unit test yet - see this repo's
+    //! root `CLAUDE.md`, "Packet Replay Testing" section: constructing a session currently
+    //! requires a real upstream connection, which is exactly the "Required refactoring" (remove
+    //! the `OnceCell<Geyser>` singleton, make `Geyser` instantiable, let the test harness create
+    //! in-memory connections) that section documents as not yet done. Until that lands, these
+    //! tests cover what's actually feasible without it: the two failure modes above.
+
+    use super::*;
+    use bedrock_protocol_rs::packet::VersionedPacket as _;
+    use bedrock_protocol_rs::types::Vector3f;
+
+    #[test]
+    fn item_stack_request_id_matches_real_packet_id() {
+        assert_eq!(
+            packet_ids::ITEM_STACK_REQUEST,
+            ItemStackRequestPacket::PACKET_ID
+        );
+    }
+
+    #[test]
+    fn modal_form_response_id_matches_real_packet_id() {
+        assert_eq!(
+            packet_ids::MODAL_FORM_RESPONSE,
+            ModalFormResponsePacket::packet_id()
+        );
+    }
+
+    #[test]
+    fn set_player_game_type_id_matches_real_packet_id() {
+        assert_eq!(
+            packet_ids::SET_PLAYER_GAME_TYPE,
+            SetPlayerGameTypePacket::packet_id()
+        );
+    }
+
+    #[test]
+    fn interact_id_matches_real_packet_id() {
+        assert_eq!(packet_ids::INTERACT, InteractPacket::packet_id());
+    }
+
+    #[test]
+    fn container_close_id_matches_real_packet_id() {
+        assert_eq!(
+            packet_ids::CONTAINER_CLOSE,
+            ContainerClosePacket::packet_id()
+        );
+    }
+
+    #[test]
+    fn block_entity_data_id_matches_real_packet_id() {
+        assert_eq!(
+            packet_ids::BLOCK_ENTITY_DATA,
+            BlockEntityDataPacket::PACKET_ID
+        );
+    }
+
+    #[test]
+    fn entity_event_id_matches_real_packet_id() {
+        assert_eq!(packet_ids::ENTITY_EVENT, EntityEventPacket::packet_id());
+    }
+
+    #[test]
+    fn filter_text_id_matches_real_packet_id() {
+        assert_eq!(packet_ids::FILTER_TEXT, FilterTextPacket::packet_id());
+    }
+
+    #[test]
+    fn server_settings_request_id_matches_real_packet_id() {
+        assert_eq!(
+            packet_ids::SERVER_SETTINGS_REQUEST,
+            ServerSettingsRequestPacket::packet_id()
+        );
+    }
+
+    #[test]
+    fn set_default_game_type_id_matches_real_packet_id() {
+        assert_eq!(
+            packet_ids::SET_DEFAULT_GAME_TYPE,
+            SetDefaultGameTypePacket::packet_id()
+        );
+    }
+
+    #[test]
+    fn set_difficulty_id_matches_real_packet_id() {
+        assert_eq!(packet_ids::SET_DIFFICULTY, SetDifficultyPacket::packet_id());
+    }
+
+    #[test]
+    fn set_player_inventory_options_id_matches_real_packet_id() {
+        // Regression: the debug-only packet_name() table says 207 here; the real ID is 227.
+        assert_eq!(
+            packet_ids::SET_PLAYER_INVENTORY_OPTIONS,
+            SetPlayerInventoryOptionsPacket::packet_id()
+        );
+    }
+
+    #[test]
+    fn toggle_crafter_slot_request_id_matches_real_packet_id() {
+        // Regression: the debug-only packet_name() table says 206 here; the real ID is 306.
+        assert_eq!(
+            packet_ids::TOGGLE_CRAFTER_SLOT_REQUEST,
+            ToggleCrafterSlotRequestPacket::packet_id()
+        );
+    }
+
+    #[test]
+    fn emote_id_matches_real_packet_id() {
+        assert_eq!(packet_ids::EMOTE, EmotePacket::PACKET_ID);
+    }
+
+    #[test]
+    fn lectern_update_id_matches_real_packet_id() {
+        // Regression: the debug-only packet_name() table says 124 here; the real ID is 104.
+        assert_eq!(packet_ids::LECTERN_UPDATE, LecternUpdatePacket::PACKET_ID);
+    }
+
+    #[test]
+    fn level_sound_event_id_matches_real_packet_id() {
+        assert_eq!(
+            packet_ids::LEVEL_SOUND_EVENT,
+            LevelSoundEventPacket::packet_id()
+        );
+    }
+
+    #[test]
+    fn network_stack_latency_id_matches_real_packet_id() {
+        assert_eq!(
+            packet_ids::NETWORK_STACK_LATENCY,
+            NetworkStackLatencyPacket::PACKET_ID
+        );
+    }
+
+    #[test]
+    fn set_local_player_as_initialized_id_matches_real_packet_id() {
+        assert_eq!(
+            packet_ids::SET_LOCAL_PLAYER_AS_INITIALIZED,
+            SetLocalPlayerAsInitializedPacket::packet_id()
+        );
+    }
+
+    #[test]
+    fn convert_interact_packet_maps_action_and_entity_id() {
+        let pkt = InteractPacket {
+            action: bedrock_protocol_rs::packet::InteractAction::LeaveVehicle,
+            runtime_entity_id: 12345,
+            mouse_position: None,
+        };
+        let serverbound = convert_interact_packet(pkt);
+        assert_eq!(serverbound.action, GeyseriteInteractAction::LeaveVehicle);
+        assert_eq!(serverbound.target_runtime_entity_id, 12345);
+        assert_eq!((serverbound.mouse_x, serverbound.mouse_y, serverbound.mouse_z), (0.0, 0.0, 0.0));
+    }
+
+    #[test]
+    fn convert_interact_packet_maps_mouse_position_when_present() {
+        let pkt = InteractPacket {
+            action: bedrock_protocol_rs::packet::InteractAction::Mouseover,
+            runtime_entity_id: 42,
+            mouse_position: Some(Vector3f::new(1.0, 2.0, 3.0)),
+        };
+        let serverbound = convert_interact_packet(pkt);
+        assert_eq!(serverbound.action, GeyseriteInteractAction::Mouseover);
+        assert_eq!((serverbound.mouse_x, serverbound.mouse_y, serverbound.mouse_z), (1.0, 2.0, 3.0));
+    }
+
+    #[test]
+    fn convert_interact_packet_maps_every_action_variant_distinctly() {
+        // Guards against a copy-paste mapping bug collapsing two Bedrock actions onto the
+        // same translator-local variant.
+        use bedrock_protocol_rs::packet::InteractAction as BedrockAction;
+        let cases = [
+            (BedrockAction::None, GeyseriteInteractAction::None),
+            (BedrockAction::Interact, GeyseriteInteractAction::Interact),
+            (BedrockAction::Damage, GeyseriteInteractAction::Damage),
+            (BedrockAction::LeaveVehicle, GeyseriteInteractAction::LeaveVehicle),
+            (BedrockAction::Mouseover, GeyseriteInteractAction::Mouseover),
+            (BedrockAction::NpcOpen, GeyseriteInteractAction::NpcOpen),
+            (BedrockAction::OpenInventory, GeyseriteInteractAction::OpenInventory),
+        ];
+        for (bedrock_action, expected) in cases {
+            let pkt = InteractPacket {
+                action: bedrock_action,
+                runtime_entity_id: 0,
+                mouse_position: None,
+            };
+            assert_eq!(convert_interact_packet(pkt).action, expected);
+        }
+    }
+
+    #[test]
+    fn convert_block_entity_data_packet_maps_position_and_nbt_without_transposing_axes() {
+        use bedrock_protocol_rs::packet::BlockPosition;
+
+        let pkt = BlockEntityDataPacket {
+            block_position: BlockPosition {
+                x: 10,
+                y: 20,
+                z: -30,
+            },
+            data: vec![1, 2, 3],
+        };
+        let serverbound = convert_block_entity_data_packet(pkt);
+        assert_eq!((serverbound.x, serverbound.y, serverbound.z), (10, 20, -30));
+        assert_eq!(serverbound.nbt, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn convert_filter_text_packet_preserves_text_and_from_server_flag() {
+        let pkt = FilterTextPacket {
+            text: "hello".to_string(),
+            from_server: false,
+        };
+        let serverbound = convert_filter_text_packet(pkt);
+        assert_eq!(serverbound.text, "hello");
+        assert!(!serverbound.from_server);
+    }
+
+    #[test]
+    fn convert_toggle_crafter_slot_request_packet_maps_all_fields() {
+        use bedrock_protocol_rs::packet::BlockPos;
+
+        let pkt = ToggleCrafterSlotRequestPacket {
+            block_position: BlockPos { x: 5, y: 6, z: 7 },
+            slot: 3,
+            disabled: true,
+        };
+        let serverbound = convert_toggle_crafter_slot_request_packet(pkt);
+        assert_eq!((serverbound.x, serverbound.y, serverbound.z), (5, 6, 7));
+        assert_eq!(serverbound.slot, 3);
+        assert!(serverbound.disabled);
+    }
+
+    #[test]
+    fn convert_lectern_update_packet_maps_pages_and_position_without_transposing() {
+        use bedrock_protocol_rs::types::Vector3i;
+
+        let pkt = LecternUpdatePacket {
+            page: 4,
+            total_pages: 20,
+            block_position: Vector3i { x: 1, y: 2, z: 3 },
+            dropping_book: false,
+        };
+        let serverbound = convert_lectern_update_packet(pkt);
+        assert_eq!(serverbound.page, 4);
+        assert_eq!(serverbound.total_pages, 20);
+        assert_eq!(
+            (serverbound.block_x, serverbound.block_y, serverbound.block_z),
+            (1, 2, 3)
+        );
+        assert!(!serverbound.drop_book);
     }
 }
 

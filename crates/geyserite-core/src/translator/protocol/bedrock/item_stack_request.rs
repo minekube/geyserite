@@ -5,6 +5,33 @@
 //!
 //! Handles item stack requests which is the modern inventory transaction system
 //! introduced in Bedrock 1.16.100.
+//!
+//! # Known gap: not a full `InventoryHolder.translateRequests()`/`ClickPlan` port
+//!
+//! Java's `BedrockItemStackRequestTranslator.translate()` is a one-line delegation to
+//! `session.getInventoryHolder().translateRequests(packet.getRequests())`, which builds a
+//! `ClickPlan` (see `org/geysermc/geyser/inventory/click/ClickPlan.java` and
+//! `InventoryHolder.translateRequests()`) - a full simulated-inventory planner shared with
+//! the rest of the inventory subsystem. That subsystem lives under
+//! `crate::translator::inventory` in this port, which is explicitly out of scope for this
+//! translator file (owned by other in-flight work on mount/horse inventory dispatch as of
+//! this writing - see `crates/geyserite-core/src/translator/inventory/`).
+//!
+//! `Take`/`Place`/`Swap`/`Drop`/`BeaconPayment`/`CraftLoom` below call real
+//! `GeyserSession` methods that send actual Java `ServerboundContainerClickPacket`s and work
+//! correctly for the common case (moving items around the player's own inventory).
+//! `Destroy`/`Consume`/`Create`/`MineBlock`/`CraftRecipe`/`CraftRecipeAuto`/`CraftCreative`/
+//! `CraftRecipeOptional`/`CraftRepairAndDisenchant`/`LabTableCombine` are no-ops (log only, no
+//! packet sent) pending that `ClickPlan` port - crafting via the modern
+//! `ItemStackRequestPacket` path does not work yet. This is a real, currently-unported gap,
+//! not an intentional design choice; wiring this translator in is still a net improvement
+//! over the previous state (the whole packet was silently dropped), since basic inventory
+//! item movement now works.
+//!
+//! TODO: Blocked on porting `ClickPlan`/`InventoryHolder.translateRequests()` (Java:
+//! `org/geysermc/geyser/inventory/click/ClickPlan.java`,
+//! `org/geysermc/geyser/inventory/InventoryHolder.java`) into `crate::translator::inventory`
+//! to implement the Destroy/Consume/Create/MineBlock/Craft*/LabTableCombine branches below.
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -39,8 +66,6 @@ impl PacketTranslator<ItemStackRequestPacket> for BedrockItemStackRequestTransla
                 match action {
                     ItemStackRequestAction::Take { count, source, destination } => {
                         // Taking items from a slot to cursor
-                        // Full implementation would use InventoryHolder.translateRequests()
-                        // to build a ClickPlan and send ServerboundContainerClickPacket
                         tracing::trace!(
                             "Take {} items from container {:?} slot {} -> container {:?} slot {}",
                             count,
@@ -108,26 +133,29 @@ impl PacketTranslator<ItemStackRequestPacket> for BedrockItemStackRequestTransla
                         );
                     }
                     ItemStackRequestAction::Destroy { count, source } => {
-                        // Creative mode destruction
+                        // TODO: Blocked on ClickPlan port (see module doc) - creative mode
+                        // item destruction isn't sent to the Java server yet.
                         tracing::trace!(
-                            "Destroy {} items from container {:?} slot {}",
+                            "Destroy {} items from container {:?} slot {} (not yet sent to Java - see module doc)",
                             count,
                             source.container_name,
                             source.slot
                         );
                     }
                     ItemStackRequestAction::Consume { count, source } => {
-                        // Item consumption
+                        // TODO: Blocked on ClickPlan port (see module doc) - crafting
+                        // ingredient consumption isn't sent to the Java server yet.
                         tracing::trace!(
-                            "Consume {} items from container {:?} slot {}",
+                            "Consume {} items from container {:?} slot {} (not yet sent to Java - see module doc)",
                             count,
                             source.container_name,
                             source.slot
                         );
                     }
                     ItemStackRequestAction::Create { slot } => {
-                        // Create item at slot (crafting result)
-                        tracing::trace!("Create at slot {}", slot);
+                        // TODO: Blocked on ClickPlan port (see module doc) - crafting result
+                        // slot creation isn't sent to the Java server yet.
+                        tracing::trace!("Create at slot {} (not yet sent to Java - see module doc)", slot);
                     }
                     ItemStackRequestAction::BeaconPayment { primary_effect, secondary_effect } => {
                         // Beacon effect selection
@@ -139,23 +167,29 @@ impl PacketTranslator<ItemStackRequestPacket> for BedrockItemStackRequestTransla
                         session.send_beacon_payment(*primary_effect, *secondary_effect);
                     }
                     ItemStackRequestAction::MineBlock { hotbar_slot, predicted_durability, stack_network_id } => {
+                        // TODO: Blocked on ClickPlan port (see module doc) - tool durability
+                        // updates from mining aren't sent to the Java server yet.
                         tracing::trace!(
-                            "Mine block: hotbar_slot={}, durability={}, stack_id={}",
+                            "Mine block: hotbar_slot={}, durability={}, stack_id={} (not yet sent to Java - see module doc)",
                             hotbar_slot,
                             predicted_durability,
                             stack_network_id
                         );
                     }
                     ItemStackRequestAction::CraftRecipe { recipe_network_id, number_of_requested_crafts } => {
+                        // TODO: Blocked on ClickPlan port (see module doc) - crafting via the
+                        // modern ItemStackRequest path isn't sent to the Java server yet.
                         tracing::debug!(
-                            "Craft recipe {} x{}",
+                            "Craft recipe {} x{} (not yet sent to Java - see module doc)",
                             recipe_network_id,
                             number_of_requested_crafts
                         );
                     }
                     ItemStackRequestAction::CraftRecipeAuto { recipe_network_id, number_of_requested_crafts, times_crafted, .. } => {
+                        // TODO: Blocked on ClickPlan port (see module doc) - shift-click auto
+                        // crafting isn't sent to the Java server yet.
                         tracing::debug!(
-                            "Auto craft recipe {} x{} (times={})",
+                            "Auto craft recipe {} x{} (times={}) (not yet sent to Java - see module doc)",
                             recipe_network_id,
                             number_of_requested_crafts,
                             times_crafted
@@ -170,24 +204,28 @@ impl PacketTranslator<ItemStackRequestPacket> for BedrockItemStackRequestTransla
                             );
                             continue;
                         }
+                        // TODO: Blocked on ClickPlan port (see module doc) - creative-mode
+                        // item spawning isn't sent to the Java server yet.
                         tracing::trace!(
-                            "Creative craft item {} x{}",
+                            "Creative craft item {} x{} (not yet sent to Java - see module doc)",
                             creative_item_network_id,
                             number_of_requested_crafts
                         );
-                        // In creative mode, player can spawn any item
-                        // Full implementation would create the item in the player's inventory
                     }
                     ItemStackRequestAction::CraftRecipeOptional { recipe_network_id, filtered_string_index } => {
+                        // TODO: Blocked on ClickPlan port (see module doc) - stonecutter/loom
+                        // filtered recipe crafting isn't sent to the Java server yet.
                         tracing::debug!(
-                            "Craft recipe optional {} (filter_idx={})",
+                            "Craft recipe optional {} (filter_idx={}) (not yet sent to Java - see module doc)",
                             recipe_network_id,
                             filtered_string_index
                         );
                     }
                     ItemStackRequestAction::CraftRepairAndDisenchant { recipe_network_id, number_of_requested_crafts, repair_cost } => {
+                        // TODO: Blocked on ClickPlan port (see module doc) - grindstone
+                        // repair/disenchant isn't sent to the Java server yet.
                         tracing::debug!(
-                            "Grindstone: recipe={}, crafts={}, cost={}",
+                            "Grindstone: recipe={}, crafts={}, cost={} (not yet sent to Java - see module doc)",
                             recipe_network_id,
                             number_of_requested_crafts,
                             repair_cost
@@ -198,7 +236,10 @@ impl PacketTranslator<ItemStackRequestPacket> for BedrockItemStackRequestTransla
                         session.send_loom_pattern(pattern_id.clone());
                     }
                     ItemStackRequestAction::LabTableCombine => {
-                        tracing::debug!("Lab table combine (Education Edition feature)");
+                        // Intentionally unhandled: Education Edition feature with no Java
+                        // Edition equivalent. Java Geyser's InventoryHolder/ClickPlan action
+                        // handling has no LAB_TABLE_COMBINE case either.
+                        tracing::debug!("Lab table combine (Education Edition feature) - intentionally not forwarded to Java");
                     }
                     // Handle deprecated variants with a catch-all pattern
                     // These are: PlaceInItemContainer, TakeFromItemContainer, CraftNonImplementedDeprecated, CraftResultsDeprecated

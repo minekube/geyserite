@@ -13,8 +13,35 @@ use crate::text::{GeyserLocale, MinecraftLocale};
 
 /// Build and send the settings form to the session
 ///
-/// Based on Java's SettingsUtils.buildForm()
+/// Based on Java's SettingsUtils.buildForm(), sent the normal way (a
+/// `ModalFormRequestPacket`) - used by the `/settings` command, matching
+/// `SettingsCommand.java`'s `session.sendForm(SettingsUtils.buildForm(session))`.
 pub fn build_and_send_form(session: &GeyserSession) {
+    let (title, elements, handler) = build_form_elements(session);
+    session.send_custom_form_with_handler(&title, &elements, Some(handler));
+}
+
+/// Build the settings form and register it in the form cache without sending
+/// a `ModalFormRequestPacket`.
+///
+/// Used by `BedrockServerSettingsRequestTranslator`, which (unlike the
+/// `/settings` command) replies with a `ServerSettingsResponsePacket` instead
+/// - see `BedrockServerSettingsRequestTranslator.java`, which calls
+/// `SettingsUtils.buildForm()` then registers/sends the result itself.
+/// Returns `(form_id, form_data_json)`.
+pub fn build_form_and_register(session: &GeyserSession) -> (u32, String) {
+    let (title, elements, handler) = build_form_elements(session);
+    session.build_and_register_custom_form(&title, &elements, Some(handler))
+}
+
+/// Build the settings form's title, elements, and response handler.
+///
+/// Based on Java's `SettingsUtils.buildForm()`. Shared by both send paths
+/// (`build_and_send_form` for `/settings`, `build_form_and_register` for the
+/// Bedrock server-settings-menu request).
+fn build_form_elements(
+    session: &GeyserSession,
+) -> (String, Vec<CustomFormElement>, crate::session::cache::FormResponseHandler) {
     let language = session.locale();
 
     let mut elements: Vec<CustomFormElement> = Vec::new();
@@ -140,9 +167,8 @@ pub fn build_and_send_form(session: &GeyserSession) {
         })
     };
 
-    // Send the form
     let title = translate_entry("geyser.settings.title.main", &language);
-    session.send_custom_form_with_handler(&title, &elements, Some(handler));
+    (title, elements, handler)
 }
 
 /// Handle settings form response
