@@ -31,18 +31,21 @@ pub use component::{
     Equippable, EquipmentSlot,
     PotionContents,
     ArmorTrim, TrimMaterialHolder, TrimMaterial,
+    // New in protocol 775 (26.1) - see doc comments for wiring status
+    Instrument, InstrumentHolder, JukeboxSong, JukeboxSongHolder,
+    read_instrument_holder, read_jukebox_song_holder,
     // Component reading functions
     ComponentReadError, skip_component_value, skip_data_component_patch, read_armor_trim,
     read_data_component_patch,
     // Item stack skipping
-    skip_optional_item_stack,
+    skip_optional_item_stack, skip_item_stack_template,
     // NBT skipping functions
     skip_nbt, skip_nbt_payload,
     // NBT reading (for callers that need the decoded value, not just to advance the buffer)
     read_nbt,
 };
 pub use effect::Effect;
-pub use level::{BlockEntityInfo, BlockEntityType, HeightmapTypes, LightUpdateData};
+pub use level::{BlockEntityInfo, BlockEntityType, ClockNetworkState, HeightmapTypes, LightUpdateData};
 pub use particle::{BlockParticleInfo, Particle, ParticleData, ParticleType, WeightedList};
 pub use nbt_component::NbtComponentSerializer;
 pub use resource_key::ResourceKey;

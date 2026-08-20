@@ -26,7 +26,7 @@ pub use crate::packets::common::{Direction, GameMode};
 /// - Otherwise: 6 bytes (byte + byte + u32) packed, with optional VarInt scale extension
 ///
 /// Ported from: MinecraftTypes.readLpVec3 in MCProtocolLib
-fn read_lp_vec3(buf: &mut Bytes) -> crate::error::Result<(f64, f64, f64)> {
+pub(crate) fn read_lp_vec3(buf: &mut Bytes) -> crate::error::Result<(f64, f64, f64)> {
     if buf.remaining() < 1 {
         return Err(crate::error::JavaProtocolError::Decoding("LpVec3: not enough data".to_string()));
     }
@@ -62,7 +62,7 @@ fn unpack_lp_vec3_component(packed: u64) -> f64 {
 /// Write a Low-Precision Vector3d (LpVec3) to the buffer - the inverse of `read_lp_vec3`.
 ///
 /// Ported from: MinecraftTypes.writeLpVec3 in MCProtocolLib
-fn write_lp_vec3(buf: &mut BytesMut, x: f64, y: f64, z: f64) {
+pub(crate) fn write_lp_vec3(buf: &mut BytesMut, x: f64, y: f64, z: f64) {
     let sanitized_x = sanitize_lp_vec3_component(x);
     let sanitized_y = sanitize_lp_vec3_component(y);
     let sanitized_z = sanitize_lp_vec3_component(z);
@@ -252,6 +252,109 @@ impl MinecraftPacket for ClientboundGameEventPacket {
     }
 }
 
+/// Game rule values packet - sends the full set of game rule values to the client
+///
+/// New in protocol 775 (26.1).
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundGameRuleValuesPacket.java
+/// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundGameRuleValuesPacket.java
+#[derive(Debug, Clone, Default)]
+pub struct ClientboundGameRuleValuesPacket {
+    /// Game rule key -> string value, e.g. ("minecraft:do_daylight_cycle", "true")
+    pub values: HashMap<crate::data::ResourceKey, String>,
+}
+
+impl MinecraftPacket for ClientboundGameRuleValuesPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        write_varint(buf, self.values.len() as i32);
+        for (key, value) in &self.values {
+            key.write(buf);
+            write_string(buf, value);
+        }
+    }
+
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let size = read_varint(buf)? as usize;
+        let mut values = HashMap::with_capacity(size);
+        for _ in 0..size {
+            let key = crate::data::ResourceKey::read(buf)?;
+            let value = read_string(buf)?;
+            values.insert(key, value);
+        }
+        Ok(Self { values })
+    }
+}
+
+/// Low disk space warning packet - purely a marker, carries no payload
+///
+/// New in protocol 775 (26.1).
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundLowDiskSpaceWarningPacket.java
+/// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundLowDiskSpaceWarningPacket.java
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ClientboundLowDiskSpaceWarningPacket;
+
+impl MinecraftPacket for ClientboundLowDiskSpaceWarningPacket {
+    fn serialize(&self, _buf: &mut BytesMut) {
+        // No payload - marker packet per protocol spec
+    }
+
+    fn deserialize(_buf: &mut Bytes) -> Result<Self> {
+        // No payload - marker packet per protocol spec
+        Ok(Self)
+    }
+}
+
+#[cfg(test)]
+mod game_rule_values_and_low_disk_space_tests {
+    use super::*;
+
+    #[test]
+    fn game_rule_values_round_trips() {
+        let mut values = HashMap::new();
+        values.insert(crate::data::ResourceKey::minecraft("do_daylight_cycle"), "true".to_string());
+        values.insert(crate::data::ResourceKey::minecraft("random_tick_speed"), "3".to_string());
+        let packet = ClientboundGameRuleValuesPacket { values };
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf);
+        let mut frozen: Bytes = buf.freeze();
+        let decoded = ClientboundGameRuleValuesPacket::deserialize(&mut frozen)
+            .expect("should decode");
+        assert_eq!(decoded.values.len(), 2);
+        assert_eq!(
+            decoded.values.get(&crate::data::ResourceKey::minecraft("do_daylight_cycle")),
+            Some(&"true".to_string())
+        );
+        assert_eq!(
+            decoded.values.get(&crate::data::ResourceKey::minecraft("random_tick_speed")),
+            Some(&"3".to_string())
+        );
+    }
+
+    #[test]
+    fn game_rule_values_empty_map() {
+        let packet = ClientboundGameRuleValuesPacket::default();
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf);
+        let mut frozen: Bytes = buf.freeze();
+        let decoded = ClientboundGameRuleValuesPacket::deserialize(&mut frozen)
+            .expect("should decode empty map");
+        assert!(decoded.values.is_empty());
+    }
+
+    #[test]
+    fn low_disk_space_warning_has_no_payload() {
+        let packet = ClientboundLowDiskSpaceWarningPacket;
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf);
+        assert_eq!(buf.len(), 0);
+        let mut frozen: Bytes = buf.freeze();
+        ClientboundLowDiskSpaceWarningPacket::deserialize(&mut frozen)
+            .expect("should decode empty marker packet");
+    }
+}
+
 /// Ticking state packet - controls game tick rate
 ///
 /// Added in 1.20.3 for tick freezing
@@ -369,32 +472,111 @@ impl MinecraftPacket for ClientboundPlayerRotationPacket {
 
 /// Set time packet - updates world time
 ///
-/// Reference: https://wiki.vg/Protocol#Update_Time
-/// Game state packet ID: 99 (0x63)
-#[derive(Debug, Clone, Copy)]
+/// Protocol 775 (26.1) rewrote this packet as part of Minecraft's client-side clock rework:
+/// the old single `dayTime`/`tickDayTime` pair was replaced by a `Map<clockId,
+/// ClockNetworkState>` (`clockUpdates`), letting the server drive multiple independent clocks
+/// (e.g. per-dimension or custom HUD clocks) instead of just the day-night cycle.
+///
+/// Reference: https://wiki.vg/Protocol#Update_Time (pre-26.1 shape; see Java source for current)
+/// Game state packet ID: 99 (0x63) in protocol 774; shifts under 775's registration order (see
+/// `minecraft_codec.rs`).
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundSetTimePacket.java
+/// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundSetTimePacket.java
+#[derive(Debug, Clone, Default)]
 pub struct ClientboundSetTimePacket {
     /// World age in ticks (always increasing)
-    pub world_age: i64,
-    /// Time of day (0-24000, negative = fixed time)
-    pub time_of_day: i64,
+    pub game_time: i64,
+    /// Per-clock state, keyed by clock ID
+    pub clock_updates: HashMap<i32, crate::data::ClockNetworkState>,
 }
 
 impl MinecraftPacket for ClientboundSetTimePacket {
     fn serialize(&self, buf: &mut BytesMut) {
-        buf.put_i64(self.world_age);
-        buf.put_i64(self.time_of_day);
+        buf.put_i64(self.game_time);
+        write_varint(buf, self.clock_updates.len() as i32);
+        for (clock_id, state) in &self.clock_updates {
+            write_varint(buf, *clock_id);
+            write_varlong(buf, state.total_ticks);
+            buf.put_f32(state.partial_tick);
+            buf.put_f32(state.rate);
+        }
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        if buf.remaining() < 16 {
+        if buf.remaining() < 8 {
             return Err(crate::error::JavaProtocolError::Decoding(
                 "SetTime packet too short".to_string(),
             ));
         }
-        Ok(Self {
-            world_age: buf.get_i64(),
-            time_of_day: buf.get_i64(),
-        })
+        let game_time = buf.get_i64();
+
+        let size = read_varint(buf)? as usize;
+        let mut clock_updates = HashMap::with_capacity(size);
+        for _ in 0..size {
+            let clock_id = read_varint(buf)?;
+            let total_ticks = read_varlong(buf)?;
+            if buf.remaining() < 8 {
+                return Err(crate::error::JavaProtocolError::Decoding(
+                    "SetTime packet too short for clock state".to_string(),
+                ));
+            }
+            let partial_tick = buf.get_f32();
+            let rate = buf.get_f32();
+            clock_updates.insert(clock_id, crate::data::ClockNetworkState { total_ticks, partial_tick, rate });
+        }
+
+        Ok(Self { game_time, clock_updates })
+    }
+}
+
+#[cfg(test)]
+mod set_time_tests {
+    use super::*;
+
+    #[test]
+    fn round_trips_with_clock_updates() {
+        let mut clock_updates = HashMap::new();
+        clock_updates.insert(0, crate::data::ClockNetworkState { total_ticks: 6000, partial_tick: 0.5, rate: 1.0 });
+        let packet = ClientboundSetTimePacket { game_time: 123456, clock_updates };
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf);
+        let mut frozen: Bytes = buf.freeze();
+        let decoded = ClientboundSetTimePacket::deserialize(&mut frozen).expect("should decode");
+
+        assert_eq!(decoded.game_time, 123456);
+        assert_eq!(decoded.clock_updates.len(), 1);
+        let state = decoded.clock_updates.get(&0).expect("clock 0 present");
+        assert_eq!(state.total_ticks, 6000);
+        assert_eq!(state.partial_tick, 0.5);
+        assert_eq!(state.rate, 1.0);
+    }
+
+    #[test]
+    fn round_trips_with_no_clock_updates() {
+        let packet = ClientboundSetTimePacket { game_time: 42, clock_updates: HashMap::new() };
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf);
+        let mut frozen: Bytes = buf.freeze();
+        let decoded = ClientboundSetTimePacket::deserialize(&mut frozen).expect("should decode");
+        assert_eq!(decoded.game_time, 42);
+        assert!(decoded.clock_updates.is_empty());
+    }
+
+    #[test]
+    fn rate_zero_means_frozen_clock() {
+        // A rate of 0.0 signals a non-advancing clock - the wire-level analog of the old
+        // `tickDayTime = false` semantics (see `ClockNetworkState` doc).
+        let mut clock_updates = HashMap::new();
+        clock_updates.insert(1, crate::data::ClockNetworkState { total_ticks: 18000, partial_tick: 0.0, rate: 0.0 });
+        let packet = ClientboundSetTimePacket { game_time: 18000, clock_updates };
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf);
+        let mut frozen: Bytes = buf.freeze();
+        let decoded = ClientboundSetTimePacket::deserialize(&mut frozen).expect("should decode");
+        assert_eq!(decoded.clock_updates.get(&1).unwrap().rate, 0.0);
     }
 }
 
@@ -8747,18 +8929,48 @@ pub enum RecipeDisplayData {
 }
 
 /// Slot display data for recipes
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/recipe/display/slot/RecipeSlotType.java
+/// (and its per-variant `SlotDisplay` implementations)
+/// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/data/game/recipe/display/slot/RecipeSlotType.java
+///
+/// Protocol 775 (26.1) added three new variants (`WithAnyPotion`, `OnlyWithComponent`, `Dyed`),
+/// which shifted every wire ordinal after `AnyFuel` - see `read_slot_display` for the exact
+/// new ordinal table (matches `RecipeSlotType`'s declaration order, which determines the wire
+/// `ordinal()`, not the order Java's `switch` statement happens to list cases in).
 #[derive(Debug, Clone)]
 pub enum SlotDisplayData {
     /// Empty slot
     Empty,
     /// Any fuel item
     AnyFuel,
+    /// Any potion of the wrapped display's base item (e.g. any tipped arrow)
+    ///
+    /// Ported from: WithAnyPotionSlotDisplay.java (new in 26.1)
+    WithAnyPotion(Box<SlotDisplayData>),
+    /// Only shown if the current item stack has a given data component present
+    ///
+    /// Ported from: OnlyWithComponentSlotDisplay.java (new in 26.1)
+    OnlyWithComponent {
+        source: Box<SlotDisplayData>,
+        /// `DataComponentType<?>` ID (see `DataComponentTypes.from(int)` in MCProtocolLib) -
+        /// stored as a raw registry ID, matching this codebase's existing convention of not
+        /// modeling every `DataComponentType` variant (see `data::component`'s doc).
+        component_id: i32,
+    },
     /// Specific item by ID
     Item(i32),
     /// Item stack with count (components skipped during parsing)
     ItemStack { item_id: i32, count: i32 },
     /// Tag reference
     Tag(String),
+    /// Dyes the target display with the given dye
+    ///
+    /// Ported from: DyedSlotDisplay.java (new in 26.1)
+    Dyed {
+        dye: Box<SlotDisplayData>,
+        target: Box<SlotDisplayData>,
+    },
     /// Smithing trim result
     ///
     /// Ported from: SmithingTrimDemoSlotDisplay.java
@@ -8856,27 +9068,44 @@ impl MinecraftPacket for ClientboundRecipeBookAddPacket {
 }
 
 /// Read a slot display from the wire
-/// Ported from: MinecraftTypes.readSlotDisplay()
+///
+/// Ported from: MinecraftTypes.readSlotDisplay() in MCProtocolLib
+///
+/// Wire ordinals below match `RecipeSlotType`'s Java declaration order (protocol 775 / 26.1):
+/// `EMPTY(0), ANY_FUEL(1), WITH_ANY_POTION(2), ONLY_WITH_COMPONENT(3), ITEM(4), ITEM_STACK(5),
+/// TAG(6), DYED(7), SMITHING_TRIM(8), WITH_REMAINDER(9), COMPOSITE(10)`. This is a re-ordering
+/// from protocol 774, which had only the 8 variants without `WITH_ANY_POTION`/
+/// `ONLY_WITH_COMPONENT`/`DYED` (and a different subsequent ordinal assignment).
 fn read_slot_display(buf: &mut Bytes) -> Result<SlotDisplayData> {
     let display_type = read_varint(buf)?;
     match display_type {
         0 => Ok(SlotDisplayData::Empty),
         1 => Ok(SlotDisplayData::AnyFuel),
         2 => {
+            // WITH_ANY_POTION: wrapped display
+            // Ported from: WithAnyPotionSlotDisplay.java
+            let display = Box::new(read_slot_display(buf)?);
+            Ok(SlotDisplayData::WithAnyPotion(display))
+        }
+        3 => {
+            // ONLY_WITH_COMPONENT: source display + DataComponentType<?> ID
+            // Ported from: OnlyWithComponentSlotDisplay.java
+            let source = Box::new(read_slot_display(buf)?);
+            let component_id = read_varint(buf)?;
+            Ok(SlotDisplayData::OnlyWithComponent { source, component_id })
+        }
+        4 => {
             // ITEM: just item ID
             let item_id = read_varint(buf)?;
             Ok(SlotDisplayData::Item(item_id))
         }
-        3 => {
-            // ITEM_STACK: reads with readOptionalItemStack
-            // Format: count (VarInt), if count > 0: item_id + DataComponentPatch
-            // Ported from: MinecraftTypes.readOptionalItemStack in MCProtocolLib
-            let count = read_varint(buf)?;
-            if count <= 0 {
-                // Empty item stack
-                return Ok(SlotDisplayData::Empty);
-            }
+        5 => {
+            // ITEM_STACK: reads with readItemStackTemplate (protocol 775 / 26.1)
+            // Format: item_id (VarInt), count (VarInt), DataComponentPatch - always present,
+            // no "empty" sentinel (unlike the old readOptionalItemStack format).
+            // Ported from: MinecraftTypes.readItemStackTemplate in MCProtocolLib
             let item_id = read_varint(buf)?;
+            let count = read_varint(buf)?;
             // Skip DataComponentPatch using the component module's skip function
             crate::data::skip_data_component_patch(buf)
                 .map_err(|e| crate::error::JavaProtocolError::Decoding(
@@ -8884,12 +9113,19 @@ fn read_slot_display(buf: &mut Bytes) -> Result<SlotDisplayData> {
                 ))?;
             Ok(SlotDisplayData::ItemStack { item_id, count })
         }
-        4 => {
+        6 => {
             // TAG: resource location
             let tag = read_string(buf)?;
             Ok(SlotDisplayData::Tag(tag))
         }
-        5 => {
+        7 => {
+            // DYED: dye display + target display
+            // Ported from: DyedSlotDisplay.java
+            let dye = Box::new(read_slot_display(buf)?);
+            let target = Box::new(read_slot_display(buf)?);
+            Ok(SlotDisplayData::Dyed { dye, target })
+        }
+        8 => {
             // SMITHING_TRIM: base + material + Holder<TrimPattern>
             // Ported from: SmithingTrimDemoSlotDisplay in MCProtocolLib
             let base = Box::new(read_slot_display(buf)?);
@@ -8899,13 +9135,13 @@ fn read_slot_display(buf: &mut Bytes) -> Result<SlotDisplayData> {
             let pattern = read_trim_pattern_holder(buf)?;
             Ok(SlotDisplayData::SmithingTrim { base, material, pattern })
         }
-        6 => {
+        9 => {
             // WITH_REMAINDER
             let input = Box::new(read_slot_display(buf)?);
             let remainder = Box::new(read_slot_display(buf)?);
             Ok(SlotDisplayData::WithRemainder { input, remainder })
         }
-        7 => {
+        10 => {
             // COMPOSITE
             let count = read_varint(buf)? as usize;
             let mut options = Vec::with_capacity(count);
@@ -8917,6 +9153,98 @@ fn read_slot_display(buf: &mut Bytes) -> Result<SlotDisplayData> {
         _ => Err(crate::error::JavaProtocolError::Decoding(
             format!("Unknown slot display type: {display_type}")
         )),
+    }
+}
+
+#[cfg(test)]
+mod slot_display_775_tests {
+    //! Coverage for the 3 new `SlotDisplayData` variants (`WithAnyPotion`,
+    //! `OnlyWithComponent`, `Dyed`) and the `ItemStack` variant's format switch to
+    //! `readItemStackTemplate`, both new in protocol 775 (26.1).
+
+    use super::{read_slot_display, SlotDisplayData};
+    use crate::packet::write_varint;
+    use bytes::{Bytes, BytesMut};
+
+    fn empty_slot_display(buf: &mut BytesMut) {
+        write_varint(buf, 0); // EMPTY
+    }
+
+    #[test]
+    fn with_any_potion_wraps_inner_display() {
+        let mut buf = BytesMut::new();
+        write_varint(&mut buf, 2); // WITH_ANY_POTION
+        empty_slot_display(&mut buf); // inner display
+        let mut frozen: Bytes = buf.freeze();
+        let display = read_slot_display(&mut frozen).expect("should decode");
+        match display {
+            SlotDisplayData::WithAnyPotion(inner) => assert!(matches!(*inner, SlotDisplayData::Empty)),
+            other => panic!("expected WithAnyPotion, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn only_with_component_reads_source_and_component_id() {
+        let mut buf = BytesMut::new();
+        write_varint(&mut buf, 3); // ONLY_WITH_COMPONENT
+        empty_slot_display(&mut buf); // source
+        write_varint(&mut buf, 54); // component id (e.g. TRIM's old id, value is opaque here)
+        let mut frozen: Bytes = buf.freeze();
+        let display = read_slot_display(&mut frozen).expect("should decode");
+        match display {
+            SlotDisplayData::OnlyWithComponent { source, component_id } => {
+                assert!(matches!(*source, SlotDisplayData::Empty));
+                assert_eq!(component_id, 54);
+            }
+            other => panic!("expected OnlyWithComponent, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn dyed_reads_dye_and_target_displays() {
+        let mut buf = BytesMut::new();
+        write_varint(&mut buf, 7); // DYED
+        write_varint(&mut buf, 4); // dye: ITEM
+        write_varint(&mut buf, 11); // dye item id
+        empty_slot_display(&mut buf); // target
+        let mut frozen: Bytes = buf.freeze();
+        let display = read_slot_display(&mut frozen).expect("should decode");
+        match display {
+            SlotDisplayData::Dyed { dye, target } => {
+                assert!(matches!(*dye, SlotDisplayData::Item(11)));
+                assert!(matches!(*target, SlotDisplayData::Empty));
+            }
+            other => panic!("expected Dyed, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn item_stack_uses_id_first_template_format_not_count_first() {
+        // readItemStackTemplate (775/26.1): id (VarInt), count (VarInt), component patch -
+        // always present, unlike the old readOptionalItemStack (count-first, count<=0 = empty).
+        let mut buf = BytesMut::new();
+        write_varint(&mut buf, 5); // ITEM_STACK
+        write_varint(&mut buf, 42); // item id
+        write_varint(&mut buf, 3); // count
+        write_varint(&mut buf, 0); // data component patch: 0 non-null
+        write_varint(&mut buf, 0); // data component patch: 0 null
+        let mut frozen: Bytes = buf.freeze();
+        let display = read_slot_display(&mut frozen).expect("should decode");
+        match display {
+            SlotDisplayData::ItemStack { item_id, count } => {
+                assert_eq!(item_id, 42);
+                assert_eq!(count, 3);
+            }
+            other => panic!("expected ItemStack, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn unknown_ordinal_still_errors() {
+        let mut buf = BytesMut::new();
+        write_varint(&mut buf, 99);
+        let mut frozen: Bytes = buf.freeze();
+        assert!(read_slot_display(&mut frozen).is_err());
     }
 }
 
@@ -9145,10 +9473,12 @@ impl MinecraftPacket for ClientboundUpdateAdvancementsPacket {
                     .map_err(|e| crate::error::JavaProtocolError::Decoding(format!("Failed to read description component: {:?}", e)))?;
                 let description = crate::data::NbtComponentSerializer::tag_component_to_json(&description_tag);
 
-                // Icon ItemStack (1.20.5+ format with DataComponents)
-                // We skip it since we just need to advance the buffer correctly
+                // Icon ItemStack - protocol 775 (26.1) switched this field from
+                // `MinecraftTypes.readOptionalItemStack` to `MinecraftTypes.readItemStackTemplate`
+                // (id-first, always present, no "empty" sentinel). We skip it since we just need
+                // to advance the buffer correctly.
                 let icon_item_id = {
-                    crate::data::skip_optional_item_stack(buf)
+                    crate::data::skip_item_stack_template(buf)
                         .map_err(|e| crate::error::JavaProtocolError::Decoding(format!("Failed to skip icon item: {:?}", e)))?;
                     0 // We don't actually need the item ID
                 };
@@ -9305,7 +9635,13 @@ mod update_advancements_tests {
         buf.put_u8(1); // has_display: true
         write_nbt(buf, title);
         write_nbt(buf, description);
-        write_varint(buf, 0); // icon item stack: empty (count <= 0)
+        // Icon item stack: protocol 775 (26.1) `readItemStackTemplate` format - id (VarInt),
+        // count (VarInt), then a data component patch (here: empty - 0 non-null, 0 null
+        // components). Always present, unlike the old `readOptionalItemStack` empty-sentinel.
+        write_varint(buf, 1); // item id
+        write_varint(buf, 1); // count
+        write_varint(buf, 0); // data component patch: 0 non-null components
+        write_varint(buf, 0); // data component patch: 0 null components
         write_varint(buf, 0); // frame_type: task
         buf.put_i32(0); // flags: no background, no toast, not hidden
         buf.put_f32(0.0); // x
@@ -9659,7 +9995,7 @@ mod recipe_book_add_tests {
     }
 
     fn item_slot_display(buf: &mut BytesMut, item_id: i32) {
-        write_varint(buf, 2); // ITEM (old 8-variant `RecipeSlotType` ordinal - see module doc)
+        write_varint(buf, 4); // ITEM (protocol 775 / 26.1 `RecipeSlotType` ordinal - see read_slot_display doc)
         write_varint(buf, item_id);
     }
 

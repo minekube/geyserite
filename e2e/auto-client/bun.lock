@@ -7,6 +7,7 @@
       "dependencies": {
         "bedrock-protocol": "^3.52.0",
         "jsp-raknet": "^2.2.0",
+        "minecraft-data": "^3.113.2",
         "minecraft-protocol": "^1.66.0",
         "patch-package": "^8.0.0",
         "tsx": "^4.21.0",
@@ -14,6 +15,7 @@
     },
   },
   "overrides": {
+    "minecraft-data": "^3.113.2",
     "raknet-native": "npm:jsp-raknet@^2.2.0",
   },
   "packages": {
@@ -245,7 +247,7 @@
 
     "micromatch": ["micromatch@4.0.8", "", { "dependencies": { "braces": "^3.0.3", "picomatch": "^2.3.1" } }, "sha512-PXwfBhYu0hBCPw8Dn0E+WDYb7af3dSLVWKi3HGv84IdF4TyFoC0ysxFd0Goxw7nSv4T/PzEJQxsYsEiFCKo2BA=="],
 
-    "minecraft-data": ["minecraft-data@3.105.0", "", {}, "sha512-4bu0PYcd7qFDmLHYA0wzFYS9jqO4EpbbD4ntzdNg/wsLgqpQ/Mku8UbQcQFdap0X2zN+7Eiio0GYq2SOEoOCfg=="],
+    "minecraft-data": ["minecraft-data@3.113.2", "", {}, "sha512-+3/9uO/xHcaY3ZA9iW22EGdGi8SAQKeMvbXZGrsd9zHrNhsx5KDo4nblfdwTFxm2xNJEwF67cFuWGSR8VS13Qw=="],
 
     "minecraft-folder-path": ["minecraft-folder-path@1.2.0", "", {}, "sha512-qaUSbKWoOsH9brn0JQuBhxNAzTDMwrOXorwuRxdJKKKDYvZhtml+6GVCUrY5HRiEsieBEjCUnhVpDuQiKsiFaw=="],
 

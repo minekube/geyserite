@@ -555,10 +555,29 @@ async fn test_java_packet_deserialization() {
             continue;
         }
 
-        // Try to deserialize the packet
+        // Try to deserialize the packet.
+        //
+        // Wrapped in catch_unwind: a mismatched (stale golden-file) packet ID can route bytes
+        // belonging to one packet type into a completely different decoder, which may hit an
+        // unchecked buffer read (e.g. `Buf::get_f32`) and panic rather than return a graceful
+        // `Result::Err`. Without this, the first such mismatch aborts the whole test instead of
+        // letting it report every failure - defeating the point of this diagnostic.
         let data_len = data.len();
         let mut buf = Bytes::copy_from_slice(&data);
-        match registry.create_clientbound_packet(packet_id, &mut buf) {
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            registry.create_clientbound_packet(packet_id, &mut buf)
+        }))
+        .unwrap_or_else(|panic_payload| {
+            let msg = panic_payload
+                .downcast_ref::<String>()
+                .map(|s| s.as_str())
+                .or_else(|| panic_payload.downcast_ref::<&str>().copied())
+                .unwrap_or("<non-string panic payload>");
+            Err(geyserite_protocol_java::error::JavaProtocolError::Decoding(format!(
+                "panicked during deserialize: {msg}"
+            )))
+        });
+        match result {
             Ok(_) => {
                 success_count += 1;
                 *tested_packets.entry(entry.packet_name.clone()).or_insert(0) += 1;

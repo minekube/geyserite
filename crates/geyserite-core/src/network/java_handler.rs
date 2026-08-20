@@ -1702,6 +1702,15 @@ fn extract_item_ids(session: &crate::session::GeyserSession, slot: &SlotDisplayD
         SlotDisplayData::Composite(options) => {
             options.iter().flat_map(|o| extract_item_ids(session, o)).collect()
         }
+        // New in protocol 775 (26.1) - not yet consumed by any recipe-book business logic.
+        // Treated the same as the pre-existing opaque variants above (SmithingTrim) until a
+        // later phase ports the recipe-book consumer for these: WithAnyPotion/Dyed wrap other
+        // displays but don't resolve to a concrete list of item IDs the way Item/ItemStack/Tag
+        // do, and OnlyWithComponent's `source` is itself just a filter predicate, not an item
+        // list to surface here.
+        SlotDisplayData::WithAnyPotion(_) => vec![],
+        SlotDisplayData::OnlyWithComponent { .. } => vec![],
+        SlotDisplayData::Dyed { .. } => vec![],
     }
 }
 

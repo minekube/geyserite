@@ -47,7 +47,7 @@ pub struct BedrockInteractTranslator;
 
 impl PacketTranslator<ServerboundInteractPacket> for BedrockInteractTranslator {
     fn translate(&self, session: &GeyserSession, packet: ServerboundInteractPacket) {
-        use geyserite_protocol_java::packets::serverbound::{InteractAction as JavaInteractAction, Hand, PlayerState};
+        use geyserite_protocol_java::packets::serverbound::{Hand, PlayerState};
 
         // Get the target entity
         let entity_cache = session.entity_cache().read();
@@ -75,7 +75,7 @@ impl PacketTranslator<ServerboundInteractPacket> for BedrockInteractTranslator {
                         return;
                     }
 
-                    session.send_entity_interact(entity_id, JavaInteractAction::Interact, Hand::MainHand);
+                    session.send_entity_interact(entity_id, Hand::MainHand);
                     tracing::debug!("Interact with entity {} (Java ID {})", packet.target_runtime_entity_id, entity_id);
                 } else {
                     tracing::debug!("Interact with unknown entity {}", packet.target_runtime_entity_id);
@@ -84,7 +84,7 @@ impl PacketTranslator<ServerboundInteractPacket> for BedrockInteractTranslator {
             InteractAction::Damage => {
                 // Attack entity
                 if let Some(entity_id) = target_entity {
-                    session.send_entity_interact(entity_id, JavaInteractAction::Attack, Hand::MainHand);
+                    session.send_entity_attack(entity_id);
                     tracing::debug!("Attack entity {} (Java ID {})", packet.target_runtime_entity_id, entity_id);
                 } else {
                     tracing::debug!("Attack unknown entity {}", packet.target_runtime_entity_id);

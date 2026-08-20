@@ -3,7 +3,7 @@
 //! Ported from: org/geysermc/mcprotocollib/protocol/codec/MinecraftCodec.java
 //! Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/codec/MinecraftCodec.java
 //!
-//! This module defines the protocol codec for Minecraft 1.21.4 (protocol version 774).
+//! This module defines the protocol codec for Minecraft 26.1 (protocol version 775).
 //! Packet IDs are determined by registration order, matching MCProtocolLib exactly.
 
 use once_cell::sync::Lazy;
@@ -16,13 +16,13 @@ use crate::protocol_codec::ProtocolCodec;
 use crate::registry::MinecraftPacketRegistryBuilder;
 use crate::state::ProtocolState;
 
-/// Protocol version for Minecraft 1.21.4
-pub const PROTOCOL_VERSION: i32 = 774;
+/// Protocol version for Minecraft 26.1
+pub const PROTOCOL_VERSION: i32 = 775;
 
 /// Minecraft version string
-pub const MINECRAFT_VERSION: &str = "1.21.4";
+pub const MINECRAFT_VERSION: &str = "26.1";
 
-/// The global Minecraft codec for protocol version 774 (1.21.4)
+/// The global Minecraft codec for protocol version 775 (26.1)
 ///
 /// Packet IDs are assigned by registration order, matching MCProtocolLib.
 /// Use `skip_clientbound(n)` to maintain correct ID ordering for unimplemented packets.
@@ -166,8 +166,12 @@ fn configuration_state_registry() -> MinecraftPacketRegistryBuilder {
 /// Packet registration order MUST match MinecraftCodec.java exactly.
 /// Use skip_clientbound(n) for unimplemented packets to maintain correct IDs.
 ///
-/// IDs based on MCProtocolLib protocol version 774 (1.21.4):
+/// IDs based on MCProtocolLib protocol version 775 (26.1):
 /// https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/codec/MinecraftCodec.java
+///
+/// Two new clientbound packets were inserted vs. protocol 774, shifting every subsequent ID:
+/// `ClientboundGameRuleValuesPacket` (after GameEvent) and `ClientboundLowDiskSpaceWarningPacket`
+/// (after Login).
 fn game_state_registry() -> MinecraftPacketRegistryBuilder {
     MinecraftPacketRegistryBuilder::new()
         // === Clientbound packets ===
@@ -242,329 +246,345 @@ fn game_state_registry() -> MinecraftPacketRegistryBuilder {
         .register_clientbound::<ClientboundForgetLevelChunkPacket>()
         // ID 38: GameEvent
         .register_clientbound::<ClientboundGameEventPacket>()
-        // ID 39: Skip (GameTestHighlightPos)
+        // ID 39: GameRuleValues (NEW in 775)
+        .register_clientbound::<ClientboundGameRuleValuesPacket>()
+        // ID 40: Skip (GameTestHighlightPos)
         .skip_clientbound(1)
-        // ID 40: MountScreenOpen
+        // ID 41: MountScreenOpen
         .register_clientbound::<ClientboundMountScreenOpenPacket>()
-        // ID 41: HurtAnimation
+        // ID 42: HurtAnimation
         .register_clientbound::<ClientboundHurtAnimationPacket>()
-        // ID 42: InitializeBorder
+        // ID 43: InitializeBorder
         .register_clientbound::<ClientboundInitializeBorderPacket>()
-        // ID 43: KeepAlive
+        // ID 44: KeepAlive
         .register_clientbound::<ClientboundKeepAlivePacket>()
-        // ID 44: LevelChunkWithLight
+        // ID 45: LevelChunkWithLight
         .register_clientbound::<ClientboundLevelChunkWithLightPacket>()
-        // ID 45: LevelEvent
+        // ID 46: LevelEvent
         .register_clientbound::<ClientboundLevelEventPacket>()
-        // ID 46: LevelParticles
+        // ID 47: LevelParticles
         .register_clientbound::<ClientboundLevelParticlesPacket>()
-        // ID 47: Skip (LightUpdate)
+        // ID 48: Skip (LightUpdate)
         .skip_clientbound(1)
-        // ID 48: Login (Join Game)
+        // ID 49: Login (Join Game)
         .register_clientbound::<ClientboundLoginPacket>()
-        // ID 49: MapItemData
+        // ID 50: LowDiskSpaceWarning (NEW in 775)
+        .register_clientbound::<ClientboundLowDiskSpaceWarningPacket>()
+        // ID 51: MapItemData
         .register_clientbound::<ClientboundMapItemDataPacket>()
-        // ID 50: MerchantOffers
+        // ID 52: MerchantOffers
         .register_clientbound::<ClientboundMerchantOffersPacket>()
-        // ID 51: MoveEntityPos
+        // ID 53: MoveEntityPos
         .register_clientbound::<ClientboundMoveEntityPosPacket>()
-        // ID 52: MoveEntityPosRot
+        // ID 54: MoveEntityPosRot
         .register_clientbound::<ClientboundMoveEntityPosRotPacket>()
-        // ID 53: MoveMinecart
+        // ID 55: MoveMinecart
         .register_clientbound::<ClientboundMoveMinecartPacket>()
-        // ID 54: MoveEntityRot
+        // ID 56: MoveEntityRot
         .register_clientbound::<ClientboundMoveEntityRotPacket>()
-        // ID 55: MoveVehicle
+        // ID 57: MoveVehicle
         .register_clientbound::<ClientboundMoveVehiclePacket>()
-        // ID 56: OpenBook
+        // ID 58: OpenBook
         .register_clientbound::<ClientboundOpenBookPacket>()
-        // ID 57: OpenScreen
+        // ID 59: OpenScreen
         .register_clientbound::<ClientboundOpenScreenPacket>()
-        // ID 58: OpenSignEditor
+        // ID 60: OpenSignEditor
         .register_clientbound::<ClientboundOpenSignEditorPacket>()
-        // ID 59: Ping
+        // ID 61: Ping
         .register_clientbound::<ClientboundPingPacket>()
-        // IDs 60-61: Skip (PongResponse, PlaceGhostRecipe)
+        // IDs 62-63: Skip (PongResponse, PlaceGhostRecipe)
         .skip_clientbound(2)
-        // ID 62: PlayerAbilities
+        // ID 64: PlayerAbilities
         .register_clientbound::<ClientboundPlayerAbilitiesPacket>()
-        // ID 63: PlayerChat
+        // ID 65: PlayerChat
         .register_clientbound::<ClientboundPlayerChatPacket>()
-        // IDs 64-65: Skip (PlayerCombatEnd, PlayerCombatEnter)
+        // IDs 66-67: Skip (PlayerCombatEnd, PlayerCombatEnter)
         .skip_clientbound(2)
-        // ID 66: PlayerCombatKill
+        // ID 68: PlayerCombatKill
         .register_clientbound::<ClientboundPlayerCombatKillPacket>()
-        // ID 67: PlayerInfoRemove
+        // ID 69: PlayerInfoRemove
         .register_clientbound::<ClientboundPlayerInfoRemovePacket>()
-        // ID 68: PlayerInfoUpdate
+        // ID 70: PlayerInfoUpdate
         .register_clientbound::<ClientboundPlayerInfoUpdatePacket>()
-        // ID 69: PlayerLookAt
+        // ID 71: PlayerLookAt
         .register_clientbound::<ClientboundPlayerLookAtPacket>()
-        // ID 70: PlayerPosition
+        // ID 72: PlayerPosition
         .register_clientbound::<ClientboundPlayerPositionPacket>()
-        // ID 71: PlayerRotation
+        // ID 73: PlayerRotation
         .register_clientbound::<ClientboundPlayerRotationPacket>()
-        // ID 72: RecipeBookAdd
+        // ID 74: RecipeBookAdd
         .register_clientbound::<ClientboundRecipeBookAddPacket>()
-        // ID 73: RecipeBookRemove
+        // ID 75: RecipeBookRemove
         .register_clientbound::<ClientboundRecipeBookRemovePacket>()
-        // ID 74: Skip (RecipeBookSettings)
+        // ID 76: Skip (RecipeBookSettings)
         .skip_clientbound(1)
-        // ID 75: RemoveEntities
+        // ID 77: RemoveEntities
         .register_clientbound::<ClientboundRemoveEntitiesPacket>()
-        // ID 76: RemoveMobEffect
+        // ID 78: RemoveMobEffect
         .register_clientbound::<ClientboundRemoveMobEffectPacket>()
-        // ID 77: ResetScore
+        // ID 79: ResetScore
         .register_clientbound::<ClientboundResetScorePacket>()
-        // ID 78: Skip (ResourcePackPop)
+        // ID 80: Skip (ResourcePackPop)
         .skip_clientbound(1)
-        // ID 79: ResourcePackPush
+        // ID 81: ResourcePackPush
         .register_clientbound::<ClientboundResourcePackPushPacket>()
-        // ID 80: Respawn
+        // ID 82: Respawn
         .register_clientbound::<ClientboundRespawnPacket>()
-        // ID 81: RotateHead
+        // ID 83: RotateHead
         .register_clientbound::<ClientboundRotateHeadPacket>()
-        // ID 82: SectionBlocksUpdate
+        // ID 84: SectionBlocksUpdate
         .register_clientbound::<ClientboundSectionBlocksUpdatePacket>()
-        // ID 83: SelectAdvancementsTab
+        // ID 85: SelectAdvancementsTab
         .register_clientbound::<ClientboundSelectAdvancementsTabPacket>()
-        // ID 84: Skip (ServerData)
+        // ID 86: Skip (ServerData)
         .skip_clientbound(1)
-        // ID 85: SetActionBarText
+        // ID 87: SetActionBarText
         .register_clientbound::<ClientboundSetActionBarTextPacket>()
-        // ID 86: SetBorderCenter
+        // ID 88: SetBorderCenter
         .register_clientbound::<ClientboundSetBorderCenterPacket>()
-        // ID 87: SetBorderLerpSize
+        // ID 89: SetBorderLerpSize
         .register_clientbound::<ClientboundSetBorderLerpSizePacket>()
-        // ID 88: SetBorderSize
+        // ID 90: SetBorderSize
         .register_clientbound::<ClientboundSetBorderSizePacket>()
-        // ID 89: SetBorderWarningDelay
+        // ID 91: SetBorderWarningDelay
         .register_clientbound::<ClientboundSetBorderWarningDelayPacket>()
-        // ID 90: SetBorderWarningDistance
+        // ID 92: SetBorderWarningDistance
         .register_clientbound::<ClientboundSetBorderWarningDistancePacket>()
-        // ID 91: Skip (SetCamera)
+        // ID 93: Skip (SetCamera)
         .skip_clientbound(1)
-        // ID 92: SetChunkCacheCenter
+        // ID 94: SetChunkCacheCenter
         .register_clientbound::<ClientboundSetChunkCacheCenterPacket>()
-        // ID 93: SetChunkCacheRadius
+        // ID 95: SetChunkCacheRadius
         .register_clientbound::<ClientboundSetChunkCacheRadiusPacket>()
-        // ID 94: SetCursorItem
+        // ID 96: SetCursorItem
         .register_clientbound::<ClientboundSetCursorItemPacket>()
-        // ID 95: SetDefaultSpawnPosition
+        // ID 97: SetDefaultSpawnPosition
         .register_clientbound::<ClientboundSetDefaultSpawnPositionPacket>()
-        // ID 96: SetDisplayObjective
+        // ID 98: SetDisplayObjective
         .register_clientbound::<ClientboundSetDisplayObjectivePacket>()
-        // ID 97: SetEntityData
+        // ID 99: SetEntityData
         .register_clientbound::<ClientboundSetEntityDataPacket>()
-        // ID 98: SetEntityLink
+        // ID 100: SetEntityLink
         .register_clientbound::<ClientboundSetEntityLinkPacket>()
-        // ID 99: SetEntityMotion
+        // ID 101: SetEntityMotion
         .register_clientbound::<ClientboundSetEntityMotionPacket>()
-        // ID 100: SetEquipment
+        // ID 102: SetEquipment
         .register_clientbound::<ClientboundSetEquipmentPacket>()
-        // ID 101: SetExperience
+        // ID 103: SetExperience
         .register_clientbound::<ClientboundSetExperiencePacket>()
-        // ID 102: SetHealth
+        // ID 104: SetHealth
         .register_clientbound::<ClientboundSetHealthPacket>()
-        // ID 103: SetHeldSlot
+        // ID 105: SetHeldSlot
         .register_clientbound::<ClientboundSetHeldSlotPacket>()
-        // ID 104: SetObjective
+        // ID 106: SetObjective
         .register_clientbound::<ClientboundSetObjectivePacket>()
-        // ID 105: SetPassengers
+        // ID 107: SetPassengers
         .register_clientbound::<ClientboundSetPassengersPacket>()
-        // ID 106: SetPlayerInventory
+        // ID 108: SetPlayerInventory
         .register_clientbound::<ClientboundSetPlayerInventoryPacket>()
-        // ID 107: SetPlayerTeam
+        // ID 109: SetPlayerTeam
         .register_clientbound::<ClientboundSetPlayerTeamPacket>()
-        // ID 108: SetScore
+        // ID 110: SetScore
         .register_clientbound::<ClientboundSetScorePacket>()
-        // ID 109: Skip (SetSimulationDistance)
+        // ID 111: Skip (SetSimulationDistance)
         .skip_clientbound(1)
-        // ID 110: SetSubtitleText
+        // ID 112: SetSubtitleText
         .register_clientbound::<ClientboundSetSubtitleTextPacket>()
-        // ID 111: SetTime
+        // ID 113: SetTime
         .register_clientbound::<ClientboundSetTimePacket>()
-        // ID 112: SetTitleText
+        // ID 114: SetTitleText
         .register_clientbound::<ClientboundSetTitleTextPacket>()
-        // ID 113: SetTitlesAnimation
+        // ID 115: SetTitlesAnimation
         .register_clientbound::<ClientboundSetTitlesAnimationPacket>()
-        // ID 114: SoundEntity
+        // ID 116: SoundEntity
         .register_clientbound::<ClientboundSoundEntityPacket>()
-        // ID 115: Sound
+        // ID 117: Sound
         .register_clientbound::<ClientboundSoundPacket>()
-        // ID 116: StartConfiguration
+        // ID 118: StartConfiguration
         .register_clientbound::<ClientboundStartConfigurationPacket>()
-        // ID 117: StopSound
+        // ID 119: StopSound
         .register_clientbound::<ClientboundStopSoundPacket>()
-        // ID 118: Skip (StoreCookie)
+        // ID 120: Skip (StoreCookie)
         .skip_clientbound(1)
-        // ID 119: SystemChat
+        // ID 121: SystemChat
         .register_clientbound::<ClientboundSystemChatPacket>()
-        // IDs 120-121: Skip (TabList, TagQuery)
+        // IDs 122-123: Skip (TabList, TagQuery)
         .skip_clientbound(2)
-        // ID 122: TakeItemEntity
+        // ID 124: TakeItemEntity
         .register_clientbound::<ClientboundTakeItemEntityPacket>()
-        // ID 123: TeleportEntity
+        // ID 125: TeleportEntity
         .register_clientbound::<ClientboundTeleportEntityPacket>()
-        // ID 124: Skip (TestInstanceBlockStatus)
+        // ID 126: Skip (TestInstanceBlockStatus)
         .skip_clientbound(1)
-        // ID 125: TickingState
+        // ID 127: TickingState
         .register_clientbound::<ClientboundTickingStatePacket>()
-        // ID 126: TickingStep
+        // ID 128: TickingStep
         .register_clientbound::<ClientboundTickingStepPacket>()
-        // ID 127: Transfer
+        // ID 129: Transfer
         .register_clientbound::<ClientboundTransferPacket>()
-        // ID 128: UpdateAdvancements
+        // ID 130: UpdateAdvancements
         .register_clientbound::<ClientboundUpdateAdvancementsPacket>()
-        // ID 129: UpdateAttributes
+        // ID 131: UpdateAttributes
         .register_clientbound::<ClientboundUpdateAttributesPacket>()
-        // ID 130: UpdateMobEffect
+        // ID 132: UpdateMobEffect
         .register_clientbound::<ClientboundUpdateMobEffectPacket>()
-        // ID 131: UpdateRecipes
+        // ID 133: UpdateRecipes
         .register_clientbound::<ClientboundUpdateRecipesPacket>()
-        // ID 132: UpdateTags
+        // ID 134: UpdateTags
         .register_clientbound::<ClientboundUpdateTagsPacket>()
-        // IDs 133-135: Skip (ProjectilePower, CustomReportDetails, ServerLinks)
+        // IDs 135-137: Skip (ProjectilePower, CustomReportDetails, ServerLinks)
         .skip_clientbound(3)
-        // ID 136: TrackedWaypoint
+        // ID 138: TrackedWaypoint
         .register_clientbound::<ClientboundTrackedWaypointPacket>()
-        // ID 137: ClearDialog
+        // ID 139: ClearDialog
         .register_clientbound::<ClientboundClearDialogPacket>()
-        // ID 138: ShowDialogGame
+        // ID 140: ShowDialogGame
         .register_clientbound::<ClientboundShowDialogGamePacket>()
         // === Serverbound packets ===
-        // IDs based on MCProtocolLib for 1.21.4
+        // IDs based on MCProtocolLib for protocol 775 (26.1).
+        //
+        // Two new serverbound packets were inserted vs. protocol 774, shifting every subsequent
+        // ID: `ServerboundAttackPacket` (after AcceptTeleportation - split out of Interact) and
+        // `ServerboundSetGameRulePacket` (after SetCreativeModeSlot). `ServerboundSpectateEntityPacket`
+        // was also newly added (after SignUpdate).
+        //
         // ID 0: AcceptTeleportation
         .register_serverbound::<ServerboundAcceptTeleportationPacket>()
-        // ID 1: Skip (BlockEntityTagQuery)
+        // ID 1: Attack (NEW in 775 - split out of Interact's old ATTACK action)
+        .register_serverbound::<ServerboundAttackPacket>()
+        // ID 2: Skip (BlockEntityTagQuery)
         .skip_serverbound(1)
-        // ID 2: SelectBundleItem
+        // ID 3: SelectBundleItem
         .register_serverbound::<ServerboundSelectBundleItemPacket>()
-        // ID 3: Skip (ChangeDifficulty)
+        // ID 4: Skip (ChangeDifficulty)
         .skip_serverbound(1)
-        // ID 4: ChangeGameMode
+        // ID 5: ChangeGameMode
         .register_serverbound::<ServerboundChangeGameModePacket>()
-        // ID 5: Skip (ChatAck)
+        // ID 6: Skip (ChatAck)
         .skip_serverbound(1)
-        // ID 6: ChatCommand
+        // ID 7: ChatCommand
         .register_serverbound::<ServerboundChatCommandPacket>()
-        // ID 7: Skip (ChatCommandSigned)
+        // ID 8: Skip (ChatCommandSigned)
         .skip_serverbound(1)
-        // ID 8: Chat
+        // ID 9: Chat
         .register_serverbound::<ServerboundChatPacket>()
-        // ID 9: Skip (ChatSessionUpdate)
+        // ID 10: Skip (ChatSessionUpdate)
         .skip_serverbound(1)
-        // ID 10: ChunkBatchReceived
+        // ID 11: ChunkBatchReceived
         .register_serverbound::<ServerboundChunkBatchReceivedPacket>()
-        // ID 11: ClientCommand
+        // ID 12: ClientCommand
         .register_serverbound::<ServerboundClientCommandPacket>()
-        // ID 12: ClientTickEnd
+        // ID 13: ClientTickEnd
         .register_serverbound::<ServerboundClientTickEndPacket>()
-        // ID 13: ClientInformation
+        // ID 14: ClientInformation
         .register_serverbound::<ServerboundClientInformationPacket>()
-        // ID 14: Skip (CommandSuggestion)
+        // ID 15: Skip (CommandSuggestion)
         .skip_serverbound(1)
-        // ID 15: ConfigurationAcknowledged
+        // ID 16: ConfigurationAcknowledged
         .register_serverbound::<ServerboundConfigurationAcknowledgedPacket>()
-        // ID 16: ContainerButtonClick
+        // ID 17: ContainerButtonClick
         .register_serverbound::<ServerboundContainerButtonClickPacket>()
-        // ID 17: ContainerClick
+        // ID 18: ContainerClick
         .register_serverbound::<ServerboundContainerClickPacket>()
-        // ID 18: ContainerClose
+        // ID 19: ContainerClose
         .register_serverbound::<ServerboundContainerClosePacket>()
-        // ID 19: ContainerSlotStateChanged
+        // ID 20: ContainerSlotStateChanged
         .register_serverbound::<ServerboundContainerSlotStateChangedPacket>()
-        // ID 20: CookieResponse
+        // ID 21: CookieResponse
         .register_serverbound::<ServerboundCookieResponsePacket>()
-        // ID 21: CustomPayload
+        // ID 22: CustomPayload
         .register_serverbound::<ServerboundCustomPayloadPacket>()
-        // ID 22: Skip (DebugSubscriptionRequest)
+        // ID 23: Skip (DebugSubscriptionRequest)
         .skip_serverbound(1)
-        // ID 23: EditBook
+        // ID 24: EditBook
         .register_serverbound::<ServerboundEditBookPacket>()
-        // ID 24: Skip (EntityTagQuery)
+        // ID 25: Skip (EntityTagQuery)
         .skip_serverbound(1)
-        // ID 25: Interact
+        // ID 26: Interact
         .register_serverbound::<ServerboundInteractPacket>()
-        // ID 26: Skip (JigsawGenerate)
+        // ID 27: Skip (JigsawGenerate)
         .skip_serverbound(1)
-        // ID 27: KeepAlive
+        // ID 28: KeepAlive
         .register_serverbound::<ServerboundKeepAlivePacket>()
-        // ID 28: Skip (LockDifficulty)
+        // ID 29: Skip (LockDifficulty)
         .skip_serverbound(1)
-        // ID 29: MovePlayerPos
+        // ID 30: MovePlayerPos
         .register_serverbound::<ServerboundMovePlayerPosPacket>()
-        // ID 30: MovePlayerPosRot
+        // ID 31: MovePlayerPosRot
         .register_serverbound::<ServerboundMovePlayerPosRotPacket>()
-        // ID 31: MovePlayerRot
+        // ID 32: MovePlayerRot
         .register_serverbound::<ServerboundMovePlayerRotPacket>()
-        // ID 32: MovePlayerStatusOnly
+        // ID 33: MovePlayerStatusOnly
         .register_serverbound::<ServerboundMovePlayerStatusOnlyPacket>()
-        // ID 33: MoveVehicle
+        // ID 34: MoveVehicle
         .register_serverbound::<ServerboundMoveVehiclePacket>()
-        // ID 34: PaddleBoat
+        // ID 35: PaddleBoat
         .register_serverbound::<ServerboundPaddleBoatPacket>()
-        // ID 35: PickItemFromBlock
+        // ID 36: PickItemFromBlock
         .register_serverbound::<ServerboundPickItemFromBlockPacket>()
-        // ID 36: PickItemFromEntity
+        // ID 37: PickItemFromEntity
         .register_serverbound::<ServerboundPickItemFromEntityPacket>()
-        // ID 37: Skip (PingRequest)
+        // ID 38: Skip (PingRequest)
         .skip_serverbound(1)
-        // ID 38: Skip (PlaceRecipe)
+        // ID 39: Skip (PlaceRecipe)
         .skip_serverbound(1)
-        // ID 39: PlayerAbilities
+        // ID 40: PlayerAbilities
         .register_serverbound::<ServerboundPlayerAbilitiesPacket>()
-        // ID 40: PlayerAction
+        // ID 41: PlayerAction
         .register_serverbound::<ServerboundPlayerActionPacket>()
-        // ID 41: PlayerCommand
+        // ID 42: PlayerCommand
         .register_serverbound::<ServerboundPlayerCommandPacket>()
-        // ID 42: PlayerInput
+        // ID 43: PlayerInput
         .register_serverbound::<ServerboundPlayerInputPacket>()
-        // ID 43: PlayerLoaded
+        // ID 44: PlayerLoaded
         .register_serverbound::<ServerboundPlayerLoadedPacket>()
-        // ID 44: Pong
+        // ID 45: Pong
         .register_serverbound::<ServerboundPongPacket>()
-        // ID 45: RecipeBookChangeSettings
+        // ID 46: RecipeBookChangeSettings
         .register_serverbound::<ServerboundRecipeBookChangeSettingsPacket>()
-        // ID 46: Skip (RecipeBookSeenRecipe)
+        // ID 47: Skip (RecipeBookSeenRecipe)
         .skip_serverbound(1)
-        // ID 47: RenameItem
+        // ID 48: RenameItem
         .register_serverbound::<ServerboundRenameItemPacket>()
-        // ID 48: ResourcePack
+        // ID 49: ResourcePack
         .register_serverbound::<ServerboundResourcePackResponsePacket>()
-        // ID 49: Skip (SeenAdvancements)
+        // ID 50: Skip (SeenAdvancements)
         .skip_serverbound(1)
-        // ID 50: SelectTrade
+        // ID 51: SelectTrade
         .register_serverbound::<ServerboundSelectTradePacket>()
-        // ID 51: SetBeacon
+        // ID 52: SetBeacon
         .register_serverbound::<ServerboundSetBeaconPacket>()
-        // ID 52: SetCarriedItem
+        // ID 53: SetCarriedItem
         .register_serverbound::<ServerboundSetCarriedItemPacket>()
-        // ID 53: SetCommandBlock
+        // ID 54: SetCommandBlock
         .register_serverbound::<ServerboundSetCommandBlockPacket>()
-        // ID 54: SetCommandMinecart
+        // ID 55: SetCommandMinecart
         .register_serverbound::<ServerboundSetCommandMinecartPacket>()
-        // ID 55: SetCreativeModeSlot
+        // ID 56: SetCreativeModeSlot
         .register_serverbound::<ServerboundSetCreativeModeSlotPacket>()
-        // ID 56: SetJigsawBlock
+        // ID 57: SetGameRule (NEW in 775)
+        .register_serverbound::<ServerboundSetGameRulePacket>()
+        // ID 58: SetJigsawBlock
         .register_serverbound::<ServerboundSetJigsawBlockPacket>()
-        // ID 57: Skip (SetStructureBlock)
+        // ID 59: Skip (SetStructureBlock)
         .skip_serverbound(1)
-        // ID 58: Skip (SetTestBlock)
+        // ID 60: Skip (SetTestBlock)
         .skip_serverbound(1)
-        // ID 59: SignUpdate
+        // ID 61: SignUpdate
         .register_serverbound::<ServerboundSignUpdatePacket>()
-        // ID 60: Swing
+        // ID 62: SpectateEntity (NEW in 775)
+        .register_serverbound::<ServerboundSpectateEntityPacket>()
+        // ID 63: Swing
         .register_serverbound::<ServerboundSwingPacket>()
-        // ID 61: Skip (TeleportToEntity)
+        // ID 64: Skip (TeleportToEntity)
         .skip_serverbound(1)
-        // ID 62: Skip (TestInstanceBlockAction)
+        // ID 65: Skip (TestInstanceBlockAction)
         .skip_serverbound(1)
-        // ID 63: UseItemOn
+        // ID 66: UseItemOn
         .register_serverbound::<ServerboundUseItemOnPacket>()
-        // ID 64: UseItem
+        // ID 67: UseItem
         .register_serverbound::<ServerboundUseItemPacket>()
-        // ID 65: CustomClickAction
+        // ID 68: CustomClickAction
         .register_serverbound::<ServerboundCustomClickActionPacket>()
 }
 
@@ -574,8 +594,8 @@ mod tests {
 
     #[test]
     fn test_codec_version() {
-        assert_eq!(MINECRAFT_CODEC.protocol_version(), 774);
-        assert_eq!(MINECRAFT_CODEC.minecraft_version(), "1.21.4");
+        assert_eq!(MINECRAFT_CODEC.protocol_version(), 775);
+        assert_eq!(MINECRAFT_CODEC.minecraft_version(), "26.1");
     }
 
     #[test]
@@ -641,203 +661,203 @@ mod tests {
         );
         assert_eq!(
             registry.get_clientbound_id::<ClientboundHurtAnimationPacket>(),
-            Some(41)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundInitializeBorderPacket>(),
             Some(42)
         );
         assert_eq!(
-            registry.get_clientbound_id::<ClientboundKeepAlivePacket>(),
+            registry.get_clientbound_id::<ClientboundInitializeBorderPacket>(),
             Some(43)
         );
         assert_eq!(
+            registry.get_clientbound_id::<ClientboundKeepAlivePacket>(),
+            Some(44)
+        );
+        assert_eq!(
             registry.get_clientbound_id::<ClientboundLevelParticlesPacket>(),
-            Some(46)
+            Some(47)
         );
         assert_eq!(
             registry.get_clientbound_id::<ClientboundLoginPacket>(),
-            Some(48)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundMapItemDataPacket>(),
             Some(49)
         );
         assert_eq!(
-            registry.get_clientbound_id::<ClientboundMoveEntityPosPacket>(),
+            registry.get_clientbound_id::<ClientboundMapItemDataPacket>(),
             Some(51)
         );
         assert_eq!(
-            registry.get_clientbound_id::<ClientboundMoveEntityPosRotPacket>(),
-            Some(52)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundMoveMinecartPacket>(),
+            registry.get_clientbound_id::<ClientboundMoveEntityPosPacket>(),
             Some(53)
         );
         assert_eq!(
-            registry.get_clientbound_id::<ClientboundMoveEntityRotPacket>(),
+            registry.get_clientbound_id::<ClientboundMoveEntityPosRotPacket>(),
             Some(54)
         );
         assert_eq!(
+            registry.get_clientbound_id::<ClientboundMoveMinecartPacket>(),
+            Some(55)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundMoveEntityRotPacket>(),
+            Some(56)
+        );
+        assert_eq!(
             registry.get_clientbound_id::<ClientboundPingPacket>(),
-            Some(59)
+            Some(61)
         );
         assert_eq!(
             registry.get_clientbound_id::<ClientboundPlayerAbilitiesPacket>(),
-            Some(62)
+            Some(64)
         );
         assert_eq!(
             registry.get_clientbound_id::<ClientboundPlayerCombatKillPacket>(),
-            Some(66)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundPlayerInfoRemovePacket>(),
-            Some(67)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundPlayerInfoUpdatePacket>(),
             Some(68)
         );
         assert_eq!(
-            registry.get_clientbound_id::<ClientboundPlayerPositionPacket>(),
-            Some(70)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundPlayerRotationPacket>(),
-            Some(71)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundRemoveEntitiesPacket>(),
-            Some(75)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundRemoveMobEffectPacket>(),
-            Some(76)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundRespawnPacket>(),
-            Some(80)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundRotateHeadPacket>(),
-            Some(81)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundSetActionBarTextPacket>(),
-            Some(85)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundSetBorderCenterPacket>(),
-            Some(86)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundSetBorderLerpSizePacket>(),
-            Some(87)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundSetBorderSizePacket>(),
-            Some(88)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundSetBorderWarningDelayPacket>(),
-            Some(89)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundSetBorderWarningDistancePacket>(),
-            Some(90)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundSetChunkCacheCenterPacket>(),
-            Some(92)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundSetChunkCacheRadiusPacket>(),
-            Some(93)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundSetDefaultSpawnPositionPacket>(),
-            Some(95)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundSetEntityMotionPacket>(),
-            Some(99)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundSetExperiencePacket>(),
-            Some(101)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundSetHealthPacket>(),
-            Some(102)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundSetHeldSlotPacket>(),
-            Some(103)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundSetSubtitleTextPacket>(),
-            Some(110)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundSetTimePacket>(),
-            Some(111)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundSetTitleTextPacket>(),
-            Some(112)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundSetTitlesAnimationPacket>(),
-            Some(113)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundSystemChatPacket>(),
-            Some(119)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundTickingStatePacket>(),
-            Some(125)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundTickingStepPacket>(),
-            Some(126)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundTransferPacket>(),
-            Some(127)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundUpdateMobEffectPacket>(),
-            Some(130)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundUpdateTagsPacket>(),
-            Some(132)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundSoundEntityPacket>(),
-            Some(114)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundSoundPacket>(),
-            Some(115)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundStopSoundPacket>(),
-            Some(117)
-        );
-        assert_eq!(
-            registry.get_clientbound_id::<ClientboundPlayerLookAtPacket>(),
+            registry.get_clientbound_id::<ClientboundPlayerInfoRemovePacket>(),
             Some(69)
         );
         assert_eq!(
+            registry.get_clientbound_id::<ClientboundPlayerInfoUpdatePacket>(),
+            Some(70)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundPlayerPositionPacket>(),
+            Some(72)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundPlayerRotationPacket>(),
+            Some(73)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundRemoveEntitiesPacket>(),
+            Some(77)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundRemoveMobEffectPacket>(),
+            Some(78)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundRespawnPacket>(),
+            Some(82)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundRotateHeadPacket>(),
+            Some(83)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundSetActionBarTextPacket>(),
+            Some(87)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundSetBorderCenterPacket>(),
+            Some(88)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundSetBorderLerpSizePacket>(),
+            Some(89)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundSetBorderSizePacket>(),
+            Some(90)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundSetBorderWarningDelayPacket>(),
+            Some(91)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundSetBorderWarningDistancePacket>(),
+            Some(92)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundSetChunkCacheCenterPacket>(),
+            Some(94)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundSetChunkCacheRadiusPacket>(),
+            Some(95)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundSetDefaultSpawnPositionPacket>(),
+            Some(97)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundSetEntityMotionPacket>(),
+            Some(101)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundSetExperiencePacket>(),
+            Some(103)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundSetHealthPacket>(),
+            Some(104)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundSetHeldSlotPacket>(),
+            Some(105)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundSetSubtitleTextPacket>(),
+            Some(112)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundSetTimePacket>(),
+            Some(113)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundSetTitleTextPacket>(),
+            Some(114)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundSetTitlesAnimationPacket>(),
+            Some(115)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundSystemChatPacket>(),
+            Some(121)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundTickingStatePacket>(),
+            Some(127)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundTickingStepPacket>(),
+            Some(128)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundTransferPacket>(),
+            Some(129)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundUpdateMobEffectPacket>(),
+            Some(132)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundUpdateTagsPacket>(),
+            Some(134)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundSoundEntityPacket>(),
+            Some(116)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundSoundPacket>(),
+            Some(117)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundStopSoundPacket>(),
+            Some(119)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundPlayerLookAtPacket>(),
+            Some(71)
+        );
+        assert_eq!(
             registry.get_clientbound_id::<ClientboundSetEntityLinkPacket>(),
-            Some(98)
+            Some(100)
         );
         assert_eq!(
             registry.get_clientbound_id::<ClientboundTeleportEntityPacket>(),
-            Some(123)
+            Some(125)
         );
         // Block entity data packet
         assert_eq!(
@@ -864,47 +884,47 @@ mod tests {
         );
         assert_eq!(
             registry.get_clientbound_id::<ClientboundOpenScreenPacket>(),
-            Some(57)
+            Some(59)
         );
         assert_eq!(
             registry.get_clientbound_id::<ClientboundOpenSignEditorPacket>(),
-            Some(58)
+            Some(60)
         );
         // Vehicle packet
         assert_eq!(
             registry.get_clientbound_id::<ClientboundMoveVehiclePacket>(),
-            Some(55)
+            Some(57)
         );
         // Scoreboard packets
         assert_eq!(
             registry.get_clientbound_id::<ClientboundResetScorePacket>(),
-            Some(77)
+            Some(79)
         );
         assert_eq!(
             registry.get_clientbound_id::<ClientboundSetDisplayObjectivePacket>(),
-            Some(96)
+            Some(98)
         );
         assert_eq!(
             registry.get_clientbound_id::<ClientboundSetObjectivePacket>(),
-            Some(104)
+            Some(106)
         );
         assert_eq!(
             registry.get_clientbound_id::<ClientboundSetPlayerTeamPacket>(),
-            Some(107)
+            Some(109)
         );
         assert_eq!(
             registry.get_clientbound_id::<ClientboundSetScorePacket>(),
-            Some(108)
+            Some(110)
         );
         // Resource pack packet
         assert_eq!(
             registry.get_clientbound_id::<ClientboundResourcePackPushPacket>(),
-            Some(79)
+            Some(81)
         );
         // Advancements packet
         assert_eq!(
             registry.get_clientbound_id::<ClientboundSelectAdvancementsTabPacket>(),
-            Some(83)
+            Some(85)
         );
         // Block changed ack packet
         assert_eq!(

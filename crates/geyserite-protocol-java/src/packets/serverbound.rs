@@ -21,7 +21,7 @@ pub struct ServerboundKeepAlivePacket {
 }
 
 impl ServerboundKeepAlivePacket {
-    pub const PACKET_ID: i32 = 0x1B; // Protocol 774 (1.21.11)
+    pub const PACKET_ID: i32 = 0x1C; // Protocol 774 (1.21.11)
 
     pub fn new(id: i64) -> Self {
         Self { id }
@@ -51,7 +51,7 @@ pub struct ServerboundPongPacket {
 }
 
 impl ServerboundPongPacket {
-    pub const PACKET_ID: i32 = 0x2C; // Protocol 774 (1.21.11)
+    pub const PACKET_ID: i32 = 0x2D; // Protocol 774 (1.21.11)
 
     pub fn new(id: i32) -> Self {
         Self { id }
@@ -93,7 +93,7 @@ pub struct ServerboundChatPacket {
 }
 
 impl ServerboundChatPacket {
-    pub const PACKET_ID: i32 = 0x08; // ID 8 in game state registry
+    pub const PACKET_ID: i32 = 0x09; // ID 9 in game state registry
 
     pub fn new(message: String) -> Self {
         Self {
@@ -143,7 +143,7 @@ pub struct ServerboundChatCommandPacket {
 }
 
 impl ServerboundChatCommandPacket {
-    pub const PACKET_ID: i32 = 0x06; // ID 6 in game state registry
+    pub const PACKET_ID: i32 = 0x07; // ID 7 in game state registry
 
     pub fn new(command: String) -> Self {
         Self {
@@ -193,7 +193,7 @@ pub enum ClientCommand {
 }
 
 impl ServerboundClientCommandPacket {
-    pub const PACKET_ID: i32 = 0x0B; // Protocol 774 (1.21.11)
+    pub const PACKET_ID: i32 = 0x0C; // Protocol 774 (1.21.11)
 
     pub fn new(action: ClientCommand) -> Self {
         Self { action }
@@ -226,7 +226,7 @@ pub enum Hand {
 }
 
 impl ServerboundSwingPacket {
-    pub const PACKET_ID: i32 = 0x3C; // Protocol 774 (1.21.11)
+    pub const PACKET_ID: i32 = 0x3F; // Protocol 774 (1.21.11)
 
     pub fn new(hand: Hand) -> Self {
         Self { hand }
@@ -271,7 +271,7 @@ pub struct ServerboundClientInformationPacket {
 }
 
 impl ServerboundClientInformationPacket {
-    pub const PACKET_ID: i32 = 0x0D; // Protocol 774 (1.21.11)
+    pub const PACKET_ID: i32 = 0x0E; // Protocol 774 (1.21.11)
 
     pub fn new(locale: String, view_distance: i8) -> Self {
         Self {
@@ -335,7 +335,7 @@ pub struct ServerboundMovePlayerPosRotPacket {
 }
 
 impl ServerboundMovePlayerPosRotPacket {
-    pub const PACKET_ID: i32 = 0x1E; // Protocol 774 (1.21.4) - ID 30 (MovePlayerPos is 29)
+    pub const PACKET_ID: i32 = 0x1F; // Protocol 774 (1.21.4) - ID 30 (MovePlayerPos is 29)
 
     pub fn new(x: f64, y: f64, z: f64, yaw: f32, pitch: f32, on_ground: bool, horizontal_collision: bool) -> Self {
         let mut flags = 0u8;
@@ -370,7 +370,7 @@ pub struct ServerboundMovePlayerPosPacket {
 }
 
 impl ServerboundMovePlayerPosPacket {
-    pub const PACKET_ID: i32 = 0x1D; // Protocol 774 (1.21.11) - ID 29 (PosRot is 30/0x1E)
+    pub const PACKET_ID: i32 = 0x1E; // Protocol 774 (1.21.11) - ID 29 (PosRot is 30/0x1E)
 
     pub fn new(x: f64, y: f64, z: f64, on_ground: bool, horizontal_collision: bool) -> Self {
         let mut flags = 0u8;
@@ -402,7 +402,7 @@ pub struct ServerboundMovePlayerRotPacket {
 }
 
 impl ServerboundMovePlayerRotPacket {
-    pub const PACKET_ID: i32 = 0x1F; // Protocol 774 (1.21.11)
+    pub const PACKET_ID: i32 = 0x20; // Protocol 774 (1.21.11)
 
     pub fn new(yaw: f32, pitch: f32, on_ground: bool, horizontal_collision: bool) -> Self {
         let mut flags = 0u8;
@@ -449,7 +449,7 @@ pub struct ServerboundMoveVehiclePacket {
 }
 
 impl ServerboundMoveVehiclePacket {
-    pub const PACKET_ID: i32 = 0x21; // 1.21.4
+    pub const PACKET_ID: i32 = 0x22; // 1.21.4
 
     pub fn new(x: f64, y: f64, z: f64, yaw: f32, pitch: f32, on_ground: bool) -> Self {
         Self {
@@ -491,7 +491,7 @@ pub struct ServerboundPaddleBoatPacket {
 }
 
 impl ServerboundPaddleBoatPacket {
-    pub const PACKET_ID: i32 = 0x22; // 1.21.4
+    pub const PACKET_ID: i32 = 0x23; // 1.21.4
 
     pub fn new(right_paddle_turning: bool, left_paddle_turning: bool) -> Self {
         Self {
@@ -521,7 +521,7 @@ pub struct ServerboundChunkBatchReceivedPacket {
 }
 
 impl ServerboundChunkBatchReceivedPacket {
-    pub const PACKET_ID: i32 = 0x0A; // Protocol 774 (1.21.11)
+    pub const PACKET_ID: i32 = 0x0B; // Protocol 774 (1.21.11)
 
     pub fn new(desired_chunks_per_tick: f32) -> Self {
         Self { desired_chunks_per_tick }
@@ -549,7 +549,7 @@ pub struct ServerboundCookieResponsePacket {
 }
 
 impl ServerboundCookieResponsePacket {
-    pub const PACKET_ID: i32 = 0x14; // Protocol 774 (1.21.11)
+    pub const PACKET_ID: i32 = 0x15; // Protocol 774 (1.21.11)
 
     pub fn new(key: String, payload: Option<Vec<u8>>) -> Self {
         Self { key, payload }
@@ -581,7 +581,7 @@ impl ServerboundCookieResponsePacket {
 pub struct ServerboundPlayerLoadedPacket;
 
 impl ServerboundPlayerLoadedPacket {
-    pub const PACKET_ID: i32 = 0x2B; // ID 43 - Protocol 774 (1.21.11)
+    pub const PACKET_ID: i32 = 0x2C; // ID 43 - Protocol 774 (1.21.11)
 
     pub fn new() -> Self {
         Self
@@ -635,7 +635,7 @@ pub struct ServerboundPlayerCommandPacket {
 }
 
 impl ServerboundPlayerCommandPacket {
-    pub const PACKET_ID: i32 = 0x29; // ID 41 in game state registry
+    pub const PACKET_ID: i32 = 0x2A; // ID 42 in game state registry
 
     pub fn new(entity_id: i32, action: PlayerState) -> Self {
         Self {
@@ -675,7 +675,7 @@ pub struct ServerboundPlayerAbilitiesPacket {
 }
 
 impl ServerboundPlayerAbilitiesPacket {
-    pub const PACKET_ID: i32 = 0x27; // Protocol 774 (1.21.11)
+    pub const PACKET_ID: i32 = 0x28; // Protocol 774 (1.21.11)
 
     pub fn new(flying: bool) -> Self {
         Self { flying }
@@ -692,98 +692,63 @@ impl ServerboundPlayerAbilitiesPacket {
 // Interact packet
 // ============================================================================
 
-/// Interact action types
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(i32)]
-pub enum InteractAction {
-    /// Interact (right-click)
-    Interact = 0,
-    /// Attack (left-click)
-    Attack = 1,
-    /// Interact at specific location
-    InteractAt = 2,
-}
-
-/// Interact packet - interact with or attack an entity
+/// Interact packet - interact with an entity
 ///
-/// Reference: https://wiki.vg/Protocol#Interact
+/// Protocol 775 (26.1) rewrote this packet: the old `InteractAction` (`INTERACT`/`ATTACK`/
+/// `INTERACT_AT`) enum and its wire discriminant were removed entirely (`InteractAction.java`
+/// was deleted upstream). `ATTACK` became its own packet, [`ServerboundAttackPacket`]. What
+/// remains is always a plain "interact" - `hand` plus a `location` (the old `INTERACT_AT`
+/// target coordinates, now always present rather than conditional on the removed action byte),
+/// encoded as a Low-Precision Vector3d (`MinecraftTypes.readLpVec3`/`writeLpVec3` - the same
+/// compact format used elsewhere in this codebase for entity velocities, see `read_lp_vec3` in
+/// `packets::clientbound`), not a plain double-precision `Vector3d` despite the Java field type.
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/player/ServerboundInteractPacket.java
+/// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/player/ServerboundInteractPacket.java
 #[derive(Debug, Clone)]
 pub struct ServerboundInteractPacket {
     /// Entity ID being interacted with
     pub entity_id: i32,
-    /// The action type
-    pub action: InteractAction,
-    /// Target position (only for InteractAt)
-    pub target_x: Option<f32>,
-    pub target_y: Option<f32>,
-    pub target_z: Option<f32>,
-    /// Hand used (only for Interact and InteractAt)
-    pub hand: Option<Hand>,
+    /// Hand used
+    pub hand: Hand,
+    /// Target location (LpVec3-encoded on the wire)
+    pub location: (f64, f64, f64),
     /// Whether player is sneaking
     pub sneaking: bool,
 }
 
 impl ServerboundInteractPacket {
-    pub const PACKET_ID: i32 = 0x19; // Protocol 774 (1.21.11)
+    pub const PACKET_ID: i32 = 0x1A; // ID 26 in protocol 775 game state registry (see minecraft_codec.rs)
 
-    /// Create an interact (right-click) packet
+    /// Create an interact (right-click) packet with no specific target location.
+    ///
+    /// Matches Java's `ServerboundInteractPacket(int entityId, Vector3d location, boolean
+    /// isSneaking)` constructor, which defaults `hand` to `Hand.MAIN_HAND` - except this helper
+    /// also defaults `location` to zero, matching this codebase's pre-775 behavior for plain
+    /// (non-`INTERACT_AT`) interactions.
     pub fn interact(entity_id: i32, hand: Hand, sneaking: bool) -> Self {
         Self {
             entity_id,
-            action: InteractAction::Interact,
-            target_x: None,
-            target_y: None,
-            target_z: None,
-            hand: Some(hand),
+            hand,
+            location: (0.0, 0.0, 0.0),
             sneaking,
         }
     }
 
-    /// Create an attack packet
-    pub fn attack(entity_id: i32, sneaking: bool) -> Self {
+    /// Create an interact packet with an explicit target location (the old `INTERACT_AT` case).
+    pub fn interact_at(entity_id: i32, x: f64, y: f64, z: f64, hand: Hand, sneaking: bool) -> Self {
         Self {
             entity_id,
-            action: InteractAction::Attack,
-            target_x: None,
-            target_y: None,
-            target_z: None,
-            hand: None,
-            sneaking,
-        }
-    }
-
-    /// Create an interact-at packet
-    pub fn interact_at(entity_id: i32, x: f32, y: f32, z: f32, hand: Hand, sneaking: bool) -> Self {
-        Self {
-            entity_id,
-            action: InteractAction::InteractAt,
-            target_x: Some(x),
-            target_y: Some(y),
-            target_z: Some(z),
-            hand: Some(hand),
+            hand,
+            location: (x, y, z),
             sneaking,
         }
     }
 
     pub fn encode(&self, buf: &mut BytesMut) {
         write_varint(buf, self.entity_id);
-        write_varint(buf, self.action as i32);
-
-        match self.action {
-            InteractAction::Interact => {
-                write_varint(buf, self.hand.unwrap_or(Hand::MainHand) as i32);
-            }
-            InteractAction::Attack => {
-                // No additional data for attack
-            }
-            InteractAction::InteractAt => {
-                buf.put_f32(self.target_x.unwrap_or(0.0));
-                buf.put_f32(self.target_y.unwrap_or(0.0));
-                buf.put_f32(self.target_z.unwrap_or(0.0));
-                write_varint(buf, self.hand.unwrap_or(Hand::MainHand) as i32);
-            }
-        }
-
+        write_varint(buf, self.hand as i32);
+        crate::packets::clientbound::write_lp_vec3(buf, self.location.0, self.location.1, self.location.2);
         buf.put_u8(if self.sneaking { 1 } else { 0 });
     }
 }
@@ -830,7 +795,7 @@ pub struct ServerboundPlayerActionPacket {
 }
 
 impl ServerboundPlayerActionPacket {
-    pub const PACKET_ID: i32 = 0x28; // Protocol 774 (1.21.11)
+    pub const PACKET_ID: i32 = 0x29; // Protocol 774 (1.21.11)
 
     pub fn new(status: PlayerActionStatus, x: i32, y: i32, z: i32, face: Direction, sequence: i32) -> Self {
         Self {
@@ -900,7 +865,7 @@ pub struct ServerboundUseItemOnPacket {
 }
 
 impl ServerboundUseItemOnPacket {
-    pub const PACKET_ID: i32 = 0x3F; // ID 63 in game state registry
+    pub const PACKET_ID: i32 = 0x42; // ID 66 in game state registry
 
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -968,7 +933,7 @@ pub struct ServerboundUseItemPacket {
 }
 
 impl ServerboundUseItemPacket {
-    pub const PACKET_ID: i32 = 0x40; // ID 64 in game state registry
+    pub const PACKET_ID: i32 = 0x43; // ID 67 in game state registry
 
     pub fn new(hand: Hand, sequence: i32, yaw: f32, pitch: f32) -> Self {
         Self {
@@ -1007,7 +972,7 @@ pub struct ServerboundPickItemFromBlockPacket {
 }
 
 impl ServerboundPickItemFromBlockPacket {
-    pub const PACKET_ID: i32 = 0x23; // ID 35 in game state registry
+    pub const PACKET_ID: i32 = 0x24; // ID 36 in game state registry
 
     pub fn new(x: i32, y: i32, z: i32, include_data: bool) -> Self {
         Self {
@@ -1044,7 +1009,7 @@ pub struct ServerboundPickItemFromEntityPacket {
 }
 
 impl ServerboundPickItemFromEntityPacket {
-    pub const PACKET_ID: i32 = 0x24; // ID 36 in game state registry
+    pub const PACKET_ID: i32 = 0x25; // ID 37 in game state registry
 
     pub fn new(entity_id: i32, include_data: bool) -> Self {
         Self {
@@ -1073,7 +1038,7 @@ pub struct ServerboundSetCarriedItemPacket {
 }
 
 impl ServerboundSetCarriedItemPacket {
-    pub const PACKET_ID: i32 = 0x34; // 1.21.4
+    pub const PACKET_ID: i32 = 0x35; // 1.21.4
 
     pub fn new(slot: i16) -> Self {
         Self { slot }
@@ -1098,7 +1063,7 @@ pub struct ServerboundContainerClosePacket {
 }
 
 impl ServerboundContainerClosePacket {
-    pub const PACKET_ID: i32 = 0x12; // ID 18 in game state registry
+    pub const PACKET_ID: i32 = 0x13; // ID 19 in game state registry
 
     pub fn new(container_id: i32) -> Self {
         Self { container_id }
@@ -1128,7 +1093,7 @@ pub struct ServerboundContainerSlotStateChangedPacket {
 }
 
 impl ServerboundContainerSlotStateChangedPacket {
-    pub const PACKET_ID: i32 = 0x13; // ID 19 in game state registry
+    pub const PACKET_ID: i32 = 0x14; // ID 20 in game state registry
 
     pub fn new(slot_id: i32, container_id: i32, new_state: bool) -> Self {
         Self {
@@ -1163,7 +1128,7 @@ pub struct ServerboundEditBookPacket {
 }
 
 impl ServerboundEditBookPacket {
-    pub const PACKET_ID: i32 = 0x17; // ID 23 in game state registry
+    pub const PACKET_ID: i32 = 0x18; // ID 24 in game state registry
 
     pub fn new(slot: i32, pages: Vec<String>, title: Option<String>) -> Self {
         Self { slot, pages, title }
@@ -1214,7 +1179,7 @@ pub struct ServerboundContainerButtonClickPacket {
 }
 
 impl ServerboundContainerButtonClickPacket {
-    pub const PACKET_ID: i32 = 0x10; // ID 16 in game state registry
+    pub const PACKET_ID: i32 = 0x11; // ID 17 in game state registry
 
     pub fn new(container_id: i32, button_id: i32) -> Self {
         Self {
@@ -1243,7 +1208,7 @@ pub struct ServerboundChangeGameModePacket {
 }
 
 impl ServerboundChangeGameModePacket {
-    pub const PACKET_ID: i32 = 0x04; // ID 4 in game state registry
+    pub const PACKET_ID: i32 = 0x05; // ID 5 in game state registry
 
     pub fn new(mode: GameMode) -> Self {
         Self { mode }
@@ -1295,7 +1260,7 @@ pub struct ServerboundSetCommandBlockPacket {
 }
 
 impl ServerboundSetCommandBlockPacket {
-    pub const PACKET_ID: i32 = 0x35; // ID 53 in game state registry
+    pub const PACKET_ID: i32 = 0x36; // ID 54 in game state registry
 
     const FLAG_TRACK_OUTPUT: u8 = 0x01;
     const FLAG_CONDITIONAL: u8 = 0x02;
@@ -1366,7 +1331,7 @@ pub struct ServerboundSetBeaconPacket {
 }
 
 impl ServerboundSetBeaconPacket {
-    pub const PACKET_ID: i32 = 0x33; // 1.21.4
+    pub const PACKET_ID: i32 = 0x34; // 1.21.4
 
     pub fn new(primary_effect: Option<i32>, secondary_effect: Option<i32>) -> Self {
         Self {
@@ -1415,7 +1380,7 @@ pub struct ServerboundSetCommandMinecartPacket {
 }
 
 impl ServerboundSetCommandMinecartPacket {
-    pub const PACKET_ID: i32 = 0x36; // 1.21.4 (was incorrect at 0x33)
+    pub const PACKET_ID: i32 = 0x37; // 1.21.4 (was incorrect at 0x33)
 
     pub fn new(entity_id: i32, command: String, track_output: bool) -> Self {
         Self {
@@ -1456,7 +1421,7 @@ pub struct ServerboundSetCreativeModeSlotPacket {
 }
 
 impl ServerboundSetCreativeModeSlotPacket {
-    pub const PACKET_ID: i32 = 0x37; // ID 55 in game state registry
+    pub const PACKET_ID: i32 = 0x38; // ID 56 in game state registry
 
     pub fn new(slot: i16, clicked_item: crate::packets::clientbound::ItemStackJava) -> Self {
         Self { slot, clicked_item }
@@ -1491,7 +1456,7 @@ pub struct ServerboundSignUpdatePacket {
 }
 
 impl ServerboundSignUpdatePacket {
-    pub const PACKET_ID: i32 = 0x3B; // ID 59 in game state registry
+    pub const PACKET_ID: i32 = 0x3D; // ID 61 in game state registry
 
     pub fn new(x: i32, y: i32, z: i32, is_front_text: bool, lines: [String; 4]) -> Self {
         Self {
@@ -1513,6 +1478,74 @@ impl ServerboundSignUpdatePacket {
         for line in &self.lines {
             write_string(buf, line);
         }
+    }
+}
+
+// ============================================================================
+// Set game rule packet
+// ============================================================================
+
+/// Set game rule packet - sent when a player edits a game rule via the client's game rule UI
+///
+/// New in protocol 775 (26.1).
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/ServerboundSetGameRulePacket.java
+/// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/ServerboundSetGameRulePacket.java
+#[derive(Debug, Clone, Default)]
+pub struct ServerboundSetGameRulePacket {
+    /// Game rule key -> string value, e.g. ("minecraft:do_daylight_cycle", "true")
+    pub entries: std::collections::HashMap<crate::data::ResourceKey, String>,
+}
+
+impl ServerboundSetGameRulePacket {
+    pub fn new(entries: std::collections::HashMap<crate::data::ResourceKey, String>) -> Self {
+        Self { entries }
+    }
+
+    pub fn encode(&self, buf: &mut BytesMut) {
+        write_varint(buf, self.entries.len() as i32);
+        for (key, value) in &self.entries {
+            key.write(buf);
+            write_string(buf, value);
+        }
+    }
+}
+
+impl MinecraftPacket for ServerboundSetGameRulePacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let size = read_varint(buf)? as usize;
+        let mut entries = std::collections::HashMap::with_capacity(size);
+        for _ in 0..size {
+            let key = crate::data::ResourceKey::read(buf)?;
+            let value = read_string(buf)?;
+            entries.insert(key, value);
+        }
+        Ok(Self { entries })
+    }
+}
+
+#[cfg(test)]
+mod set_game_rule_tests {
+    use super::*;
+
+    #[test]
+    fn round_trips() {
+        let mut entries = std::collections::HashMap::new();
+        entries.insert(crate::data::ResourceKey::minecraft("keep_inventory"), "true".to_string());
+        let packet = ServerboundSetGameRulePacket::new(entries);
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf);
+        let mut frozen: Bytes = buf.freeze();
+        let decoded = ServerboundSetGameRulePacket::deserialize(&mut frozen).expect("should decode");
+        assert_eq!(decoded.entries.len(), 1);
+        assert_eq!(
+            decoded.entries.get(&crate::data::ResourceKey::minecraft("keep_inventory")),
+            Some(&"true".to_string())
+        );
     }
 }
 
@@ -1549,7 +1582,7 @@ pub struct ServerboundSetJigsawBlockPacket {
 }
 
 impl ServerboundSetJigsawBlockPacket {
-    pub const PACKET_ID: i32 = 0x38; // ID 56 in game state registry
+    pub const PACKET_ID: i32 = 0x3A; // ID 58 in game state registry
 
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -1706,7 +1739,7 @@ impl ServerboundSetStructureBlockPacket {
     // there since only the packet ID is needed for sending - the type itself is
     // used directly by session.rs for structure block editing, not deserialized
     // through the registry).
-    pub const PACKET_ID: i32 = 0x39; // ID 57 in game state registry
+    pub const PACKET_ID: i32 = 0x3B; // ID 59 in game state registry
 
     const FLAG_IGNORE_ENTITIES: u8 = 0x01;
     const FLAG_SHOW_AIR: u8 = 0x02;
@@ -1804,12 +1837,14 @@ mod set_structure_block_id_tests {
     #[test]
     fn packet_id_does_not_collide_with_set_command_minecart() {
         // Regression test: ServerboundSetStructureBlockPacket previously used the
-        // same wire ID (0x36/54) as ServerboundSetCommandMinecartPacket, so the
+        // same wire ID as ServerboundSetCommandMinecartPacket, so the
         // Java server would misinterpret one as the other. SetStructureBlock is
-        // registered after SetJigsawBlock (56) in the game state registry, so
-        // its real ID is 57 (0x39).
-        assert_eq!(ServerboundSetJigsawBlockPacket::PACKET_ID, 0x38);
-        assert_eq!(ServerboundSetStructureBlockPacket::PACKET_ID, 0x39);
+        // registered after SetJigsawBlock in the game state registry, so its real ID
+        // is one higher. Protocol 775 (26.1) shifted both IDs by +2 vs. protocol 774
+        // (SetJigsawBlock 56->58, SetStructureBlock 57->59) due to `ServerboundSetGameRulePacket`
+        // being inserted before SetJigsawBlock - see minecraft_codec.rs.
+        assert_eq!(ServerboundSetJigsawBlockPacket::PACKET_ID, 0x3A);
+        assert_eq!(ServerboundSetStructureBlockPacket::PACKET_ID, 0x3B);
         assert_ne!(
             ServerboundSetStructureBlockPacket::PACKET_ID,
             ServerboundSetCommandMinecartPacket::PACKET_ID
@@ -1833,7 +1868,7 @@ pub struct ServerboundSelectTradePacket {
 }
 
 impl ServerboundSelectTradePacket {
-    pub const PACKET_ID: i32 = 0x32; // ID 50 in game state registry
+    pub const PACKET_ID: i32 = 0x33; // ID 51 in game state registry
 
     pub fn new(slot: i32) -> Self {
         Self { slot }
@@ -1913,7 +1948,7 @@ pub enum DropItemAction {
 pub struct ServerboundClientTickEndPacket;
 
 impl ServerboundClientTickEndPacket {
-    pub const PACKET_ID: i32 = 0x0C; // 1.21.4
+    pub const PACKET_ID: i32 = 0x0D; // 1.21.4
 
     pub fn new() -> Self {
         Self
@@ -2091,7 +2126,7 @@ impl HashedStack {
 }
 
 impl ServerboundContainerClickPacket {
-    pub const PACKET_ID: i32 = 0x11; // ID 17 in game state registry
+    pub const PACKET_ID: i32 = 0x12; // ID 18 in game state registry
 
     /// Click outside slot for dropping cursor
     pub const CLICK_OUTSIDE_SLOT: i16 = -999;
@@ -2235,7 +2270,7 @@ pub struct ServerboundCustomPayloadPacket {
 }
 
 impl ServerboundCustomPayloadPacket {
-    pub const PACKET_ID: i32 = 0x15; // Protocol 774 (1.21.11) play phase
+    pub const PACKET_ID: i32 = 0x16; // Protocol 774 (1.21.11) play phase
     pub const CONFIG_PACKET_ID: i32 = 0x02; // Configuration phase
 
     pub fn new(channel: String, data: Vec<u8>) -> Self {
@@ -2294,7 +2329,7 @@ pub struct ServerboundSelectBundleItemPacket {
 }
 
 impl ServerboundSelectBundleItemPacket {
-    pub const PACKET_ID: i32 = 0x02; // 1.21.4 (third serverbound packet in game state)
+    pub const PACKET_ID: i32 = 0x03; // 1.21.4 (third serverbound packet in game state)
 
     pub fn new(slot_id: i32, selected_item_index: i32) -> Self {
         Self {
@@ -2393,7 +2428,7 @@ pub struct ServerboundRecipeBookChangeSettingsPacket {
 }
 
 impl ServerboundRecipeBookChangeSettingsPacket {
-    pub const PACKET_ID: i32 = 0x2D; // ID 45 in game state registry
+    pub const PACKET_ID: i32 = 0x2E; // ID 46 in game state registry
 
     pub fn new(book_type: CraftingBookStateType, book_open: bool, filter_active: bool) -> Self {
         Self {
@@ -2479,7 +2514,7 @@ pub struct ServerboundPlayerInputPacket {
 
 impl ServerboundPlayerInputPacket {
     // ID 42 in game state registry
-    pub const PACKET_ID: i32 = 0x2A;
+    pub const PACKET_ID: i32 = 0x2B;
 
     // Flag constants
     const FLAG_FORWARD: u8 = 0x01;
@@ -2629,7 +2664,7 @@ pub struct ServerboundCustomClickActionPacket {
 
 impl ServerboundCustomClickActionPacket {
     // Packet ID 0x41 in 1.21.6 (position 65 in serverbound GAME state)
-    pub const PACKET_ID: i32 = 0x41;
+    pub const PACKET_ID: i32 = 0x44;
 
     /// Maximum payload size
     const MAX_PAYLOAD_SIZE: usize = 65536;
@@ -2731,7 +2766,7 @@ pub struct ServerboundRenameItemPacket {
 }
 
 impl ServerboundRenameItemPacket {
-    pub const PACKET_ID: i32 = 0x2F; // ID 47 in game state registry
+    pub const PACKET_ID: i32 = 0x30; // ID 48 in game state registry
 
     pub fn new(name: impl Into<String>) -> Self {
         Self { name: name.into() }
@@ -2946,7 +2981,7 @@ impl MinecraftPacket for ServerboundClientInformationPacket {
 pub struct ServerboundConfigurationAcknowledgedPacket;
 
 impl ServerboundConfigurationAcknowledgedPacket {
-    pub const PACKET_ID: i32 = 0x0F;
+    pub const PACKET_ID: i32 = 0x10;
 
     pub fn new() -> Self {
         Self
@@ -3161,7 +3196,9 @@ mod set_creative_mode_slot_tests {
     /// site. A mismatch here would silently send this packet under the wrong id.
     #[test]
     fn packet_id_matches_registry_position() {
-        assert_eq!(ServerboundSetCreativeModeSlotPacket::PACKET_ID, 55);
+        // Protocol 775 (26.1): shifted from 55 to 56 vs. protocol 774 due to
+        // `ServerboundAttackPacket` being inserted early in the registry - see minecraft_codec.rs.
+        assert_eq!(ServerboundSetCreativeModeSlotPacket::PACKET_ID, 56);
     }
 }
 
@@ -3255,47 +3292,140 @@ impl MinecraftPacket for ServerboundInteractPacket {
     }
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let entity_id = read_varint(buf)?;
-        let action_id = read_varint(buf)?;
-        let action = match action_id {
-            0 => InteractAction::Interact,
-            1 => InteractAction::Attack,
-            2 => InteractAction::InteractAt,
-            _ => InteractAction::Interact,
-        };
-        let (target_x, target_y, target_z, hand) = match action {
-            InteractAction::Interact => {
-                let h = read_varint(buf)?;
-                let hand = if h == 0 {
-                    Hand::MainHand
-                } else {
-                    Hand::OffHand
-                };
-                (None, None, None, Some(hand))
-            }
-            InteractAction::Attack => (None, None, None, None),
-            InteractAction::InteractAt => {
-                let x = buf.get_f32();
-                let y = buf.get_f32();
-                let z = buf.get_f32();
-                let h = read_varint(buf)?;
-                let hand = if h == 0 {
-                    Hand::MainHand
-                } else {
-                    Hand::OffHand
-                };
-                (Some(x), Some(y), Some(z), Some(hand))
-            }
-        };
+        let hand_id = read_varint(buf)?;
+        let hand = if hand_id == 0 { Hand::MainHand } else { Hand::OffHand };
+        let location = crate::packets::clientbound::read_lp_vec3(buf)?;
         let sneaking = buf.get_u8() != 0;
         Ok(Self {
             entity_id,
-            action,
-            target_x,
-            target_y,
-            target_z,
             hand,
+            location,
             sneaking,
         })
+    }
+}
+
+/// Attack packet - left-click attack an entity
+///
+/// New in protocol 775 (26.1): split out of the old `ServerboundInteractPacket`'s `ATTACK`
+/// action (see [`ServerboundInteractPacket`] doc).
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/player/ServerboundAttackPacket.java
+/// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/player/ServerboundAttackPacket.java
+#[derive(Debug, Clone, Copy)]
+pub struct ServerboundAttackPacket {
+    /// Entity ID being attacked
+    pub entity_id: i32,
+}
+
+impl ServerboundAttackPacket {
+    pub const PACKET_ID: i32 = 0x01; // ID 1 in protocol 775 game state registry (see minecraft_codec.rs)
+
+    pub fn new(entity_id: i32) -> Self {
+        Self { entity_id }
+    }
+
+    pub fn encode(&self, buf: &mut BytesMut) {
+        write_varint(buf, self.entity_id);
+    }
+}
+
+impl MinecraftPacket for ServerboundAttackPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let entity_id = read_varint(buf)?;
+        Ok(Self { entity_id })
+    }
+}
+
+/// Spectate entity packet - teleport the spectator's camera to an entity
+///
+/// New in protocol 775 (26.1).
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/player/ServerboundSpectateEntityPacket.java
+/// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/player/ServerboundSpectateEntityPacket.java
+#[derive(Debug, Clone, Copy)]
+pub struct ServerboundSpectateEntityPacket {
+    /// Entity ID to spectate
+    pub entity_id: i32,
+}
+
+impl ServerboundSpectateEntityPacket {
+    pub fn new(entity_id: i32) -> Self {
+        Self { entity_id }
+    }
+
+    pub fn encode(&self, buf: &mut BytesMut) {
+        write_varint(buf, self.entity_id);
+    }
+}
+
+impl MinecraftPacket for ServerboundSpectateEntityPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let entity_id = read_varint(buf)?;
+        Ok(Self { entity_id })
+    }
+}
+
+#[cfg(test)]
+mod interact_attack_spectate_tests {
+    use super::*;
+
+    #[test]
+    fn interact_round_trips_zero_location() {
+        let packet = ServerboundInteractPacket::interact(42, Hand::MainHand, false);
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf);
+        let mut frozen: Bytes = buf.freeze();
+        let decoded = ServerboundInteractPacket::deserialize(&mut frozen).expect("should decode");
+        assert_eq!(decoded.entity_id, 42);
+        assert_eq!(decoded.hand, Hand::MainHand);
+        assert_eq!(decoded.location, (0.0, 0.0, 0.0));
+        assert!(!decoded.sneaking);
+    }
+
+    #[test]
+    fn interact_at_round_trips_nonzero_location() {
+        // LpVec3 is a lossy, quantized encoding (see `read_lp_vec3`/`write_lp_vec3` in
+        // `packets::clientbound`) - round-tripped values are only approximately equal, matching
+        // the tolerance `lp_vec3_tests::small_velocity_round_trips_within_quantization_error`
+        // already establishes for the same codec.
+        let packet = ServerboundInteractPacket::interact_at(7, 1.5, 2.5, 3.5, Hand::OffHand, true);
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf);
+        let mut frozen: Bytes = buf.freeze();
+        let decoded = ServerboundInteractPacket::deserialize(&mut frozen).expect("should decode");
+        assert_eq!(decoded.entity_id, 7);
+        assert_eq!(decoded.hand, Hand::OffHand);
+        assert!((decoded.location.0 - 1.5).abs() < 0.001, "x={}", decoded.location.0);
+        assert!((decoded.location.1 - 2.5).abs() < 0.001, "y={}", decoded.location.1);
+        assert!((decoded.location.2 - 3.5).abs() < 0.001, "z={}", decoded.location.2);
+        assert!(decoded.sneaking);
+    }
+
+    #[test]
+    fn attack_packet_round_trips() {
+        let packet = ServerboundAttackPacket::new(99);
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf);
+        let mut frozen: Bytes = buf.freeze();
+        let decoded = ServerboundAttackPacket::deserialize(&mut frozen).expect("should decode");
+        assert_eq!(decoded.entity_id, 99);
+    }
+
+    #[test]
+    fn spectate_entity_packet_round_trips() {
+        let packet = ServerboundSpectateEntityPacket::new(123);
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf);
+        let mut frozen: Bytes = buf.freeze();
+        let decoded = ServerboundSpectateEntityPacket::deserialize(&mut frozen).expect("should decode");
+        assert_eq!(decoded.entity_id, 123);
     }
 }
 
@@ -3358,7 +3488,7 @@ pub struct ServerboundMovePlayerStatusOnlyPacket {
 }
 
 impl ServerboundMovePlayerStatusOnlyPacket {
-    pub const PACKET_ID: i32 = 0x20;
+    pub const PACKET_ID: i32 = 0x21;
 
     pub fn new(on_ground: bool, horizontal_collision: bool) -> Self {
         let mut flags = 0u8;

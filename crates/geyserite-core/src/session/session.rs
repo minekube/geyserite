@@ -5763,11 +5763,14 @@ impl GeyserSession {
     /// Send an entity interact packet to the Java server
     ///
     /// Based on Java's ServerboundInteractPacket.
-    /// Used for attacking or interacting with entities.
+    ///
+    /// Protocol 775 (26.1) removed the old `InteractAction` enum from
+    /// `ServerboundInteractPacket` - it is now always a plain "interact" (attacking is a
+    /// separate packet, see [`Self::send_entity_attack`]). This helper therefore no longer
+    /// takes an action parameter.
     pub fn send_entity_interact(
         &self,
         entity_id: i32,
-        action: geyserite_protocol_java::packets::serverbound::InteractAction,
         hand: geyserite_protocol_java::packets::serverbound::Hand,
     ) {
         let downstream = self.downstream.read();
@@ -5781,18 +5784,7 @@ impl GeyserSession {
 
                 let mut client_guard = client.lock().await;
                 if client_guard.is_connected() {
-                    let packet = match action {
-                        geyserite_protocol_java::packets::serverbound::InteractAction::Interact => {
-                            ServerboundInteractPacket::interact(entity_id, hand, sneaking)
-                        }
-                        geyserite_protocol_java::packets::serverbound::InteractAction::Attack => {
-                            ServerboundInteractPacket::attack(entity_id, sneaking)
-                        }
-                        geyserite_protocol_java::packets::serverbound::InteractAction::InteractAt => {
-                            // InteractAt requires position - using regular interact instead
-                            ServerboundInteractPacket::interact(entity_id, hand, sneaking)
-                        }
-                    };
+                    let packet = ServerboundInteractPacket::interact(entity_id, hand, sneaking);
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundInteractPacket::PACKET_ID, buf.freeze());
@@ -5803,6 +5795,35 @@ impl GeyserSession {
             });
         } else {
             tracing::warn!("Cannot send entity interact - not connected to Java server");
+        }
+    }
+
+    /// Send an entity attack packet to the Java server
+    ///
+    /// Based on Java's `ServerboundAttackPacket`, new in protocol 775 (26.1) - split out of the
+    /// old `ServerboundInteractPacket`'s `ATTACK` action (see [`Self::send_entity_interact`]).
+    pub fn send_entity_attack(&self, entity_id: i32) {
+        let downstream = self.downstream.read();
+        if let Some(ref ds) = *downstream {
+            let client = ds.client();
+            tokio::spawn(async move {
+                use bytes::BytesMut;
+                use geyserite_protocol_java::packet::RawPacket;
+                use geyserite_protocol_java::packets::serverbound::ServerboundAttackPacket;
+
+                let mut client_guard = client.lock().await;
+                if client_guard.is_connected() {
+                    let packet = ServerboundAttackPacket::new(entity_id);
+                    let mut buf = BytesMut::new();
+                    packet.encode(&mut buf);
+                    let raw = RawPacket::new(ServerboundAttackPacket::PACKET_ID, buf.freeze());
+                    if let Err(e) = client_guard.send_raw(&raw) {
+                        tracing::error!("Failed to send entity attack: {}", e);
+                    }
+                }
+            });
+        } else {
+            tracing::warn!("Cannot send entity attack - not connected to Java server");
         }
     }
 

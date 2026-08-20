@@ -139,32 +139,35 @@ pub fn version_string(protocol: i32) -> Option<&'static str> {
 
 // Java Edition protocol support
 // Based on MCProtocolLib version used by Geyser
-
-/// Supported Java Edition protocol version
-pub const JAVA_PROTOCOL_VERSION: i32 = 769;
-
-/// Supported Java Edition Minecraft version string
-pub const JAVA_MINECRAFT_VERSION: &str = "1.21.4";
+//
+// `JAVA_PROTOCOL_VERSION`/`JAVA_MINECRAFT_VERSION` used to be separately hardcoded constants
+// here (a stale duplicate of `geyserite_protocol_java::minecraft_codec::{PROTOCOL_VERSION,
+// MINECRAFT_VERSION}` - the real source of truth). That duplication was found to have already
+// drifted (still "1.21.4"/769 after this port moved to protocol 774, and again after this port
+// moved to protocol 775/26.1) and to be actively wrong for one live caller:
+// `session_disconnect_listener.rs`'s outdated-server disconnect message, via `java_versions()`.
+// The functions below now delegate to the real protocol crate directly instead of maintaining a
+// second, drift-prone copy.
 
 /// Get the supported Java Edition version strings
 ///
 /// Based on GameProtocol.getJavaVersions() in Java Geyser
 pub fn java_versions() -> Vec<&'static str> {
-    vec![JAVA_MINECRAFT_VERSION]
+    vec![geyserite_protocol_java::minecraft_codec::MINECRAFT_VERSION]
 }
 
 /// Get the supported Java Edition protocol version
 ///
 /// Based on GameProtocol.getJavaProtocolVersion() in Java
 pub fn java_protocol_version() -> i32 {
-    JAVA_PROTOCOL_VERSION
+    geyserite_protocol_java::minecraft_codec::PROTOCOL_VERSION
 }
 
 /// Get the supported Java Edition Minecraft version
 ///
 /// Based on GameProtocol.getJavaMinecraftVersion() in Java
 pub fn java_minecraft_version() -> &'static str {
-    JAVA_MINECRAFT_VERSION
+    geyserite_protocol_java::minecraft_codec::MINECRAFT_VERSION
 }
 
 /// Get a string of all supported Java versions
@@ -224,11 +227,14 @@ mod tests {
     fn test_java_versions() {
         let versions = java_versions();
         assert!(!versions.is_empty());
-        assert_eq!(versions[0], "1.21.4");
+        assert_eq!(versions[0], geyserite_protocol_java::minecraft_codec::MINECRAFT_VERSION);
     }
 
     #[test]
     fn test_java_protocol_version() {
-        assert_eq!(java_protocol_version(), 769);
+        assert_eq!(
+            java_protocol_version(),
+            geyserite_protocol_java::minecraft_codec::PROTOCOL_VERSION
+        );
     }
 }

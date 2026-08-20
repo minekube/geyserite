@@ -27,7 +27,7 @@ use geyserite_protocol_java::packets::serverbound::{
     ServerboundAcceptCodeOfConductPacket, ServerboundCustomPayloadPacket,
     ServerboundResourcePackResponsePacket, ResourcePackResponseStatus,
     ServerboundPlayerActionPacket, PlayerActionStatus, Direction,
-    ServerboundInteractPacket, ServerboundContainerClosePacket,
+    ServerboundInteractPacket, ServerboundAttackPacket, ServerboundContainerClosePacket,
     ServerboundPlayerCommandPacket, PlayerState,
     ServerboundPlayerAbilitiesPacket, ServerboundSetCarriedItemPacket,
 };
@@ -614,11 +614,17 @@ impl DownstreamSession {
     }
 
     /// Send attack packet (attack entity)
-    pub fn send_attack(&self, entity_id: i32, sneaking: bool) -> Result<(), JavaProtocolError> {
-        let packet = ServerboundInteractPacket::attack(entity_id, sneaking);
+    ///
+    /// Protocol 775 (26.1) split `ATTACK` out of `ServerboundInteractPacket` into its own
+    /// `ServerboundAttackPacket`, which carries only `entityId` - no `sneaking` field (see
+    /// `ServerboundAttackPacket` doc). `_sneaking` is kept in the signature for API stability
+    /// (matching this codebase's existing `sneaking`-carrying interact/attack helpers) but is no
+    /// longer sent on the wire.
+    pub fn send_attack(&self, entity_id: i32, _sneaking: bool) -> Result<(), JavaProtocolError> {
+        let packet = ServerboundAttackPacket::new(entity_id);
         let mut buf = BytesMut::new();
         packet.encode(&mut buf);
-        let raw = RawPacket::new(ServerboundInteractPacket::PACKET_ID, buf.freeze());
+        let raw = RawPacket::new(ServerboundAttackPacket::PACKET_ID, buf.freeze());
         self.send_packet(&raw)
     }
 

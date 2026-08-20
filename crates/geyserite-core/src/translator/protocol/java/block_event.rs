@@ -13,21 +13,27 @@ use crate::translator::PacketTranslator;
 pub use geyserite_protocol_java::packets::{ClientboundBlockEventPacket, BlockPos};
 
 /// Block IDs for block event interpretation (from MCProtocolLib)
+///
+/// These are global block-state registry IDs and shift whenever new blocks are added to a
+/// Minecraft release - they are NOT tied to `ClientboundBlockEventPacket`'s wire shape (which
+/// hasn't changed), just kept in sync with whatever block-state ID space the connected client's
+/// protocol version uses. Renumbered for protocol 775 (26.1); matches MCProtocolLib's
+/// `ClientboundBlockEventPacket` constants at `upstream/GeyserMC/MCProtocolLib` HEAD.
 mod block_ids {
     pub const NOTE_BLOCK: i32 = 109;
     pub const STICKY_PISTON: i32 = 128;
     pub const PISTON: i32 = 138;
-    pub const MOB_SPAWNER: i32 = 197;
-    pub const CHEST: i32 = 200;
-    pub const ENDER_CHEST: i32 = 399;
-    pub const TRAPPED_CHEST: i32 = 468;
-    pub const END_GATEWAY: i32 = 665;
-    pub const SHULKER_BOX_LOWER: i32 = 675;
-    pub const SHULKER_BOX_HIGHER: i32 = 691;
-    pub const BELL: i32 = 846;
-    pub const COPPER_CHEST_LOWER: i32 = 1079;
-    pub const COPPER_CHEST_HIGHER: i32 = 1086;
-    pub const DECORATED_POT: i32 = 1153;
+    pub const MOB_SPAWNER: i32 = 198;
+    pub const CHEST: i32 = 201;
+    pub const ENDER_CHEST: i32 = 400;
+    pub const TRAPPED_CHEST: i32 = 470;
+    pub const END_GATEWAY: i32 = 667;
+    pub const SHULKER_BOX_LOWER: i32 = 677;
+    pub const SHULKER_BOX_HIGHER: i32 = 693;
+    pub const BELL: i32 = 848;
+    pub const COPPER_CHEST_LOWER: i32 = 1081;
+    pub const COPPER_CHEST_HIGHER: i32 = 1088;
+    pub const DECORATED_POT: i32 = 1155;
 }
 
 /// Direction for pistons and bells

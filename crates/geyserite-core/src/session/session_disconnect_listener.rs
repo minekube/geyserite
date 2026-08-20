@@ -206,7 +206,7 @@ impl SessionDisconnectListener {
             let java_version = protocol::java_versions()
                 .first()
                 .copied()
-                .unwrap_or("1.21.4")
+                .unwrap_or(geyserite_protocol_java::minecraft_codec::MINECRAFT_VERSION)
                 .to_string();
 
             let outdated_msg = GeyserLocale::get_player_locale_string(outdated_type, &locale, &[&java_version]);

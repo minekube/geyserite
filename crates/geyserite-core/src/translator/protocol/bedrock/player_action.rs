@@ -140,13 +140,12 @@ impl PacketTranslator<ServerboundPlayerActionPacket> for BedrockPlayerActionTran
                 // interaction instead of a block destroy
                 {
                     use crate::entity::Entity;
-                    use geyserite_protocol_java::packets::serverbound::{Hand, InteractAction};
 
                     let block_pos = crate::entity::item_frame::BlockPos::new(x, y, z);
                     if let Some(frame) = session.item_frame_cache().read().get(&block_pos) {
                         // Found an item frame - send attack interaction to Java server
                         let entity_id = frame.base().entity_id();
-                        session.send_entity_interact(entity_id, InteractAction::Attack, Hand::MainHand);
+                        session.send_entity_attack(entity_id);
                         tracing::debug!(
                             "Creative attack on item frame entity {} at ({}, {}, {})",
                             entity_id, x, y, z

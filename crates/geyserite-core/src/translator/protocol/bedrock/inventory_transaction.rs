@@ -202,7 +202,7 @@ impl PacketTranslator<ServerboundInventoryTransactionPacket>
     for BedrockInventoryTransactionTranslator
 {
     fn translate(&self, session: &GeyserSession, packet: ServerboundInventoryTransactionPacket) {
-        use geyserite_protocol_java::packets::serverbound::{Direction, Hand, InteractAction};
+        use geyserite_protocol_java::packets::serverbound::{Direction, Hand};
 
         match packet.transaction_type {
             TransactionType::Normal => {
@@ -330,21 +330,13 @@ impl PacketTranslator<ServerboundInventoryTransactionPacket>
                                 // Right-click entity - send interact packet
                                 // The Bedrock client sends click position but Java INTERACT
                                 // doesn't require it for basic interact action
-                                session.send_entity_interact(
-                                    entity_id,
-                                    InteractAction::Interact,
-                                    Hand::MainHand,
-                                );
+                                session.send_entity_interact(entity_id, Hand::MainHand);
 
                                 tracing::debug!("Entity interact: {}", entity_id);
                             }
                             ItemUseOnEntityAction::Attack => {
                                 // Left-click entity - attack
-                                session.send_entity_interact(
-                                    entity_id,
-                                    InteractAction::Attack,
-                                    Hand::MainHand,
-                                );
+                                session.send_entity_attack(entity_id);
 
                                 // Send arm swing
                                 session.send_arm_swing();

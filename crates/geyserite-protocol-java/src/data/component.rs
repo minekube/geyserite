@@ -505,6 +505,65 @@ pub struct TrimMaterial {
     pub description: Vec<u8>,
 }
 
+/// A `Holder<Instrument>` - either a reference to a server-sent `minecraft:instrument`
+/// registry entry (by network ID), or inline custom instrument data.
+///
+/// New in protocol 775 (26.1): replaces the old `InstrumentComponent` wrapper record (which
+/// held an optional `Holder<Instrument>` *or* a plain `Key` fallback, gated by a leading
+/// boolean) - the `DataComponentTypes.INSTRUMENT` component itself is now directly a
+/// `Holder<Instrument>`, with no boolean/location-fallback wrapper.
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/Holder.java, as read for
+/// `DataComponentTypes.INSTRUMENT`.
+#[derive(Debug, Clone)]
+pub enum InstrumentHolder {
+    /// The registry (network) ID (already adjusted for the wire's `0 = custom, N = id (N - 1)`
+    /// convention).
+    RegistryId(i32),
+    /// Inline instrument data.
+    Custom(Instrument),
+}
+
+/// Ported from: `Instrument` record in
+/// org/geysermc/mcprotocollib/protocol/data/game/item/component/Instrument.java
+#[derive(Debug, Clone)]
+pub struct Instrument {
+    pub sound_event: crate::data::Sound,
+    pub use_duration: f32,
+    pub range: f32,
+    /// `description` text component, converted to JSON (see [`crate::data::nbt_component`]).
+    pub description: String,
+}
+
+/// A `Holder<JukeboxSong>` - either a reference to a server-sent `minecraft:jukebox_song`
+/// registry entry (by network ID), or inline custom song data.
+///
+/// New in protocol 775 (26.1): replaces the old `JukeboxPlayable` wrapper record (which held an
+/// optional `Holder<JukeboxSong>` *or* a plain `Key` fallback, gated by a leading boolean) - the
+/// `DataComponentTypes.JUKEBOX_PLAYABLE` component itself is now directly a `Holder<JukeboxSong>`.
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/Holder.java, as read for
+/// `DataComponentTypes.JUKEBOX_PLAYABLE`.
+#[derive(Debug, Clone)]
+pub enum JukeboxSongHolder {
+    /// The registry (network) ID (already adjusted for the wire's `0 = custom, N = id (N - 1)`
+    /// convention).
+    RegistryId(i32),
+    /// Inline song data.
+    Custom(JukeboxSong),
+}
+
+/// Ported from: `JukeboxSong` record in
+/// org/geysermc/mcprotocollib/protocol/data/game/item/component/JukeboxSong.java
+#[derive(Debug, Clone)]
+pub struct JukeboxSong {
+    pub sound_event: crate::data::Sound,
+    /// `description` text component, converted to JSON (see [`crate::data::nbt_component`]).
+    pub description: String,
+    pub length_in_seconds: f32,
+    pub comparator_output: i32,
+}
+
 impl DataComponents {
     /// Create an empty components collection
     pub fn new() -> Self {
@@ -1129,6 +1188,21 @@ pub fn skip_optional_item_stack(buf: &mut Bytes) -> Result<(), ComponentReadErro
         return Ok(());
     }
     let _ = read_varint(buf)?; // item_id
+    skip_data_component_patch(buf)
+}
+
+/// Skip an "item stack template" (protocol 775 / 26.1+).
+///
+/// Unlike [`skip_optional_item_stack`], this format has no "empty" sentinel - the item id,
+/// count, and data component patch are always present, id first.
+///
+/// Ported from: `MinecraftTypes.readItemStackTemplate` in MCProtocolLib
+/// (`upstream/GeyserMC/MCProtocolLib/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/codec/MinecraftTypes.java`).
+/// New in 26.1: replaces `readOptionalItemStack`/`readItemStack` for several fields, e.g.
+/// `ClientboundUpdateAdvancementsPacket`'s advancement display icon.
+pub fn skip_item_stack_template(buf: &mut Bytes) -> Result<(), ComponentReadError> {
+    let _ = read_varint(buf)?; // item id
+    let _ = read_varint(buf)?; // count
     skip_data_component_patch(buf)
 }
 
@@ -2258,6 +2332,64 @@ fn read_trim_material_holder(buf: &mut Bytes) -> Result<TrimMaterialHolder, Comp
     }
 }
 
+/// Read a `Holder<Instrument>` from the wire (`DataComponentTypes.INSTRUMENT`, new in 26.1).
+///
+/// Ported from: `ItemTypes.readInstrument` in
+/// `upstream/GeyserMC/MCProtocolLib/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/data/game/item/component/ItemTypes.java`,
+/// wrapped the same way [`read_trim_material_holder`] wraps `ItemTypes::readTrimMaterial` via
+/// `MinecraftTypes.readHolder`.
+///
+/// Format:
+/// - VarInt `registryId`: `0` = custom (inline data follows), `> 0` = registry ID (value - 1)
+/// - If custom: `soundEvent` (Sound), `useDuration` (float), `range` (float), `description`
+///   (NBT-encoded text component)
+pub fn read_instrument_holder(buf: &mut Bytes) -> Result<InstrumentHolder, ComponentReadError> {
+    let registry_id = read_varint(buf)?;
+    if registry_id == 0 {
+        let sound_event = crate::data::Sound::read(buf)
+            .map_err(|e| ComponentReadError::InvalidData(format!("failed to read instrument sound: {e}")))?;
+        if buf.remaining() < 8 {
+            return Err(ComponentReadError::BufferTooShort);
+        }
+        let use_duration = buf.get_f32();
+        let range = buf.get_f32();
+        let description_tag = read_nbt(buf)?;
+        let description = NbtComponentSerializer::tag_component_to_json(&description_tag);
+        Ok(InstrumentHolder::Custom(Instrument { sound_event, use_duration, range, description }))
+    } else {
+        Ok(InstrumentHolder::RegistryId(registry_id - 1))
+    }
+}
+
+/// Read a `Holder<JukeboxSong>` from the wire (`DataComponentTypes.JUKEBOX_PLAYABLE`, new shape
+/// in 26.1).
+///
+/// Ported from: `ItemTypes.readJukeboxSong` in
+/// `upstream/GeyserMC/MCProtocolLib/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/data/game/item/component/ItemTypes.java`,
+/// wrapped the same way [`read_trim_material_holder`] wraps `ItemTypes::readTrimMaterial`.
+///
+/// Format:
+/// - VarInt `registryId`: `0` = custom (inline data follows), `> 0` = registry ID (value - 1)
+/// - If custom: `soundEvent` (Sound), `description` (NBT-encoded text component),
+///   `lengthInSeconds` (float), `comparatorOutput` (VarInt)
+pub fn read_jukebox_song_holder(buf: &mut Bytes) -> Result<JukeboxSongHolder, ComponentReadError> {
+    let registry_id = read_varint(buf)?;
+    if registry_id == 0 {
+        let sound_event = crate::data::Sound::read(buf)
+            .map_err(|e| ComponentReadError::InvalidData(format!("failed to read jukebox song sound: {e}")))?;
+        let description_tag = read_nbt(buf)?;
+        let description = NbtComponentSerializer::tag_component_to_json(&description_tag);
+        if buf.remaining() < 4 {
+            return Err(ComponentReadError::BufferTooShort);
+        }
+        let length_in_seconds = buf.get_f32();
+        let comparator_output = read_varint(buf)?;
+        Ok(JukeboxSongHolder::Custom(JukeboxSong { sound_event, description, length_in_seconds, comparator_output }))
+    } else {
+        Ok(JukeboxSongHolder::RegistryId(registry_id - 1))
+    }
+}
+
 /// Skip a consume effect
 fn skip_consume_effect(buf: &mut Bytes) -> Result<(), ComponentReadError> {
     let effect_type = read_varint(buf)?;
@@ -2623,5 +2755,70 @@ mod tests {
             }
             other => panic!("expected Lore StringList, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn test_read_instrument_holder_registry_id() {
+        // Holder wire format: 0 = custom, N = registry id (N - 1). id=7 -> 8.
+        let mut buf = Bytes::from(vec![8u8]);
+        let holder = read_instrument_holder(&mut buf).expect("parse instrument holder");
+        match holder {
+            InstrumentHolder::RegistryId(id) => assert_eq!(id, 7),
+            InstrumentHolder::Custom(_) => panic!("expected registry id"),
+        }
+        assert_eq!(buf.remaining(), 0);
+    }
+
+    #[test]
+    fn test_read_instrument_holder_custom() {
+        let mut bytes = vec![0u8]; // holder: custom
+        bytes.push(3); // soundEvent: builtin id 2 (wire value id+1)
+        bytes.extend_from_slice(&4.0f32.to_be_bytes()); // useDuration
+        bytes.extend_from_slice(&16.0f32.to_be_bytes()); // range
+        bytes.push(0); // description: NBT TAG_End (empty)
+
+        let mut buf = Bytes::from(bytes);
+        let holder = read_instrument_holder(&mut buf).expect("parse instrument holder");
+        match holder {
+            InstrumentHolder::Custom(instrument) => {
+                assert!(matches!(instrument.sound_event, crate::data::Sound::Builtin(2)));
+                assert_eq!(instrument.use_duration, 4.0);
+                assert_eq!(instrument.range, 16.0);
+            }
+            InstrumentHolder::RegistryId(_) => panic!("expected custom instrument"),
+        }
+        assert_eq!(buf.remaining(), 0);
+    }
+
+    #[test]
+    fn test_read_jukebox_song_holder_registry_id() {
+        let mut buf = Bytes::from(vec![2u8]); // registry id 1
+        let holder = read_jukebox_song_holder(&mut buf).expect("parse jukebox song holder");
+        match holder {
+            JukeboxSongHolder::RegistryId(id) => assert_eq!(id, 1),
+            JukeboxSongHolder::Custom(_) => panic!("expected registry id"),
+        }
+        assert_eq!(buf.remaining(), 0);
+    }
+
+    #[test]
+    fn test_read_jukebox_song_holder_custom() {
+        let mut bytes = vec![0u8]; // holder: custom
+        bytes.push(1); // soundEvent: builtin id 0 (wire value id+1)
+        bytes.push(0); // description: NBT TAG_End (empty)
+        bytes.extend_from_slice(&123.5f32.to_be_bytes()); // lengthInSeconds
+        bytes.push(15); // comparatorOutput (VarInt)
+
+        let mut buf = Bytes::from(bytes);
+        let holder = read_jukebox_song_holder(&mut buf).expect("parse jukebox song holder");
+        match holder {
+            JukeboxSongHolder::Custom(song) => {
+                assert!(matches!(song.sound_event, crate::data::Sound::Builtin(0)));
+                assert_eq!(song.length_in_seconds, 123.5);
+                assert_eq!(song.comparator_output, 15);
+            }
+            JukeboxSongHolder::RegistryId(_) => panic!("expected custom song"),
+        }
+        assert_eq!(buf.remaining(), 0);
     }
 }
