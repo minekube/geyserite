@@ -331,7 +331,7 @@ impl PacketTranslator<ClientboundUpdateAttributesPacket> for JavaUpdateAttribute
                         let scale_packet = SetEntityDataPacket {
                             runtime_entity_id: entity.geyser_id(),
                             metadata,
-                            tick: session.world_cache().world_ticks() as u64,
+                            tick: session.world_cache().game_ticks() as u64,
                             properties: EntityProperties::default(),
                         };
                         session.send_packet(&scale_packet);

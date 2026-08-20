@@ -127,10 +127,17 @@ impl MinecraftLocale {
     /// (see `downloadDeprecations()` in the same diamond-merge). That download-orchestration
     /// machinery has no equivalent in this port yet: this port's `AssetUtils` (`util::asset_utils`)
     /// is a data-only asset-manifest reader, not the async client-jar-download task queue Java's
-    /// `AssetUtils.addTask`/`ClientJarTask` provide. `downloadDeprecations()` is also not called
-    /// from anywhere else in Java at this commit (dead code upstream too - confirmed via
-    /// `git grep downloadDeprecations` on the target commit), so there is no live call site this
-    /// port is missing by not porting the download half. This function covers the load-and-parse
+    /// `AssetUtils.addTask`/`ClientJarTask` provide.
+    ///
+    /// CORRECTION (verified against `ee8e3d5c0`, the diamond-merge target): `downloadDeprecations()`
+    /// is NOT dead code upstream - `GeyserImpl.java` calls it live, inside the
+    /// `AssetUtils.generateAssetCache().whenComplete(...)` callback (right before
+    /// `ensureEN_US()`/locale loading), on every successful asset-cache generation. An earlier
+    /// version of this comment claimed `git grep downloadDeprecations` found no call site; that
+    /// was wrong (verified `git grep -n downloadDeprecations ee8e3d5c0 -- core/src/main/java/`
+    /// returns both the definition and the `GeyserImpl.java` call site). This remains a real,
+    /// deferred gap - not a dead-code non-issue - blocked on the same missing async
+    /// download-task-queue infrastructure described above. This function covers the load-and-parse
     /// half, which is real, reachable logic (used by `parse_lang_json` above) and needs no
     /// network machinery.
     pub fn load_deprecations_from_str(json: &str) -> std::io::Result<()> {

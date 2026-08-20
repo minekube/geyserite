@@ -45,7 +45,7 @@ impl PacketTranslator<ClientboundSetEntityLinkPacket> for JavaSetEntityLinkTrans
 
             let data_packet = SetEntityDataPacket::new(holder_geyser_id)
                 .with_metadata(metadata)
-                .with_tick(session.world_cache().world_ticks() as u64);
+                .with_tick(session.world_cache().game_ticks() as u64);
             session.send_packet(&data_packet);
 
             // Send EntityEventPacket with RemoveLeash
@@ -86,7 +86,7 @@ impl PacketTranslator<ClientboundSetEntityLinkPacket> for JavaSetEntityLinkTrans
 
             let data_packet = SetEntityDataPacket::new(holder_geyser_id)
                 .with_metadata(metadata)
-                .with_tick(session.world_cache().world_ticks() as u64);
+                .with_tick(session.world_cache().game_ticks() as u64);
             session.send_packet(&data_packet);
 
             tracing::debug!(

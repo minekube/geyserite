@@ -60,7 +60,7 @@ impl PacketTranslator<ClientboundSetEntityMotionPacket> for JavaSetEntityMotionT
         let motion_packet = SetEntityMotionPacket::with_tick(
             entity.geyser_id(),
             Vector3f::new(motion.x, motion.y, motion.z),
-            session.world_cache().world_ticks() as u64,
+            session.world_cache().game_ticks() as u64,
         );
 
         session.send_packet(&motion_packet);

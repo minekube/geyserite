@@ -82,7 +82,7 @@ impl PacketTranslator<ClientboundUpdateMobEffectPacket> for JavaUpdateMobEffectT
             amplifier: packet.amplifier,
             particles: packet.show_particles,
             duration: packet.duration,
-            tick: session.world_cache().world_ticks() as u64,
+            tick: session.world_cache().game_ticks() as u64,
             ambient: packet.ambient,
         };
 
@@ -119,7 +119,7 @@ impl PacketTranslator<ClientboundUpdateMobEffectPacket> for JavaUpdateMobEffectT
 
                     let update_packet = UpdateAttributesPacket::new(player.geyser_id())
                         .add_attribute(bedrock_attr)
-                        .with_tick(session.world_cache().world_ticks() as u64);
+                        .with_tick(session.world_cache().game_ticks() as u64);
 
                     session.send_packet(&update_packet);
 

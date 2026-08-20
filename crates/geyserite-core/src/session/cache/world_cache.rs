@@ -62,7 +62,7 @@ pub struct WorldCache {
     /// locally every session tick as of upstream commit ee8e3d5c0 (26.1) - see `GeyserSession
     /// .tick()`'s diff, which replaced the old unconditional `worldTicks++` with the
     /// `day_time_ticks`/`partial_time_tick`/`clock_rate` simulation below.
-    world_ticks: AtomicI64,
+    game_ticks: AtomicI64,
 
     /// The day time in ticks according to the server, for the current dimension's default
     /// clock. Based on Java's `GeyserSession.dayTimeTicks` (`long`), added in upstream commit
@@ -153,7 +153,7 @@ impl WorldCache {
             active_records: RwLock::new(HashMap::new()),
             prediction_sequence: AtomicI64::new(0),
             unverified_predictions: RwLock::new(HashMap::new()),
-            world_ticks: AtomicI64::new(0),
+            game_ticks: AtomicI64::new(0),
             day_time_ticks: AtomicI64::new(0),
             partial_time_tick: RwLock::new(0.0),
             clock_rate: RwLock::new(0.0),
@@ -405,13 +405,13 @@ impl WorldCache {
     }
 
     /// Get the current world age in ticks (Java's `gameTicks`, formerly `worldTicks`)
-    pub fn world_ticks(&self) -> i64 {
-        self.world_ticks.load(Ordering::Acquire)
+    pub fn game_ticks(&self) -> i64 {
+        self.game_ticks.load(Ordering::Acquire)
     }
 
     /// Set the current world age in ticks (Java's `setGameTicks`, formerly `setWorldTicks`)
-    pub fn set_world_ticks(&self, ticks: i64) {
-        self.world_ticks.store(ticks, Ordering::Release);
+    pub fn set_game_ticks(&self, ticks: i64) {
+        self.game_ticks.store(ticks, Ordering::Release);
     }
 
     // ==================== Day-time clock ====================
@@ -421,7 +421,7 @@ impl WorldCache {
     // `shouldClientTickClock`, `synchronizeTime()`, `setTimeTicks()`, `setClockRate()`,
     // `setShouldClientTickClock()`, `resetTimeParameters()`, and the day-time simulation tail
     // of `GeyserSession.tick()`. Kept on `WorldCache` (rather than directly on `GeyserSession`
-    // as in Java) to match this port's existing placement of `world_ticks`/`daylight_cycle`
+    // as in Java) to match this port's existing placement of `game_ticks`/`daylight_cycle`
     // here (see this struct's Java source link) and because
     // `crate::translator::protocol::java::set_time::JavaSetTimeTranslator` and
     // `crate::util::login_encryption` already reach these fields via
@@ -566,7 +566,7 @@ impl WorldCache {
     /// }
     /// ```
     pub fn reset_time_parameters(&self, session: &GeyserSession) {
-        self.set_world_ticks(0);
+        self.set_game_ticks(0);
         self.set_time_ticks(session, 0, 0.0);
         self.set_clock_rate(session, 0.0);
     }

@@ -29,7 +29,7 @@ pub struct JavaSetTimeTranslator;
 
 impl PacketTranslator<ClientboundSetTimePacket> for JavaSetTimeTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundSetTimePacket) {
-        session.world_cache().set_world_ticks(packet.game_time);
+        session.world_cache().set_game_ticks(packet.game_time);
 
         // We only translate the dimension's default clock right now, which will work for
         // vanilla, but probably less so for custom dimensions. Nevertheless, this is the best
