@@ -10,6 +10,8 @@
 use bytes::{Buf, Bytes};
 use std::collections::HashMap;
 
+use crate::data::nbt_component::NbtComponentSerializer;
+
 /// Type ID for data components
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(i32)]
@@ -1129,6 +1131,154 @@ pub fn skip_data_component_patch(buf: &mut Bytes) -> Result<(), ComponentReadErr
     }
 
     Ok(())
+}
+
+/// Read a data component patch (list of components), producing an actual [`DataComponents`]
+/// value instead of discarding the bytes like [`skip_data_component_patch`] does.
+///
+/// Ported from: `MinecraftTypes.readDataComponentPatch` in
+/// `upstream/GeyserMC/MCProtocolLib/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/codec/MinecraftTypes.java`
+/// (the `untrusted = false` branch - this is the one all clientbound item-carrying packets use;
+/// see `MinecraftTypes.readOptionalItemStack(ByteBuf)`).
+///
+/// This is the value-producing counterpart of [`skip_data_component_patch`]: every component
+/// type still gets its bytes consumed exactly as before (correctness of subsequent parsing
+/// never depended on which types we bother decoding), but a handful of types Geyserite
+/// currently has downstream logic for (see [`crate::data::DataComponentType`] doc / the
+/// component IDs matched below) are additionally parsed into a real value and stored in the
+/// returned [`DataComponents`]. Every other type is skipped via the exact same
+/// [`skip_component_value`] this always used, so this function can never diverge in how many
+/// bytes it consumes for those - only the newly-added match arms below (which mirror the same
+/// primitives `skip_component_value` uses: [`read_nbt`]/`skip_nbt` walk identical NBT bytes,
+/// and [`read_armor_trim`] is the very function `skip_component_value`'s TRIM arm already
+/// delegates to) carry any risk of a wire-format mismatch, and those primitives are shared
+/// with (not duplicated from) the skip path.
+///
+/// Component types decoded here and why:
+/// - `MaxStackSize` (1), `MaxDamage` (2), `Damage` (3): single VarInt (`IntComponentType`).
+/// - `Unbreakable` (4): unit marker (`unitReader()` - zero bytes).
+/// - `CustomName` (6): NBT-encoded text component, converted to a JSON string via
+///   `NbtComponentSerializer.tagComponentToJson` - same helper already used for advancement
+///   titles/descriptions in `packets/clientbound.rs`.
+/// - `Lore` (11): VarInt-counted list of the same NBT text-component format as `CustomName`.
+/// - `Enchantments` (13): VarInt-counted list of `(enchantment id, level)` VarInt pairs
+///   (`ItemTypes.readItemEnchantments`) - matches `skip_component_value`'s handling of the same
+///   ID exactly (see there for why 41/`StoredEnchantments` is *not* included: nothing in
+///   `ItemComponents` reads it yet).
+/// - `Trim` (54): delegates to [`read_armor_trim`], the pre-existing value-producing parser
+///   `skip_component_value`'s own TRIM arm already uses (ported in the trim-NBT PR).
+///
+/// All other component types are skipped (their bytes are still correctly consumed so later
+/// components in the same patch parse correctly) but not retained - `Geyserite` has no
+/// downstream logic that reads them yet. When that changes, add a match arm here the same way;
+/// this function's `_ => skip_component_value(...)` default keeps every other type working
+/// without needing to be touched.
+///
+/// Null-component removals (the patch's second VarInt count) are still only consumed, not
+/// modeled: Java's semantics for those is "this data component is explicitly absent, overriding
+/// the underlying `Item`'s default component set" (see `GeyserItemStack.getComponent`), but
+/// nothing in this Rust port has an underlying per-item default component set to override yet
+/// (`ItemComponents::from_data_components` only ever *adds* fields it finds present). Modeling
+/// removal precisely would require porting that base-component-registry system first, which is
+/// out of scope here - `ItemComponents`'s all-`Option` fields already default to "absent" for a
+/// component this parser never saw a non-null value for, which is the correct behavior until
+/// that base-components system exists.
+pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, ComponentReadError> {
+    let non_null_count = read_varint(buf)? as usize;
+    let null_count = read_varint(buf)? as usize;
+
+    let mut components = DataComponents::new();
+
+    for _ in 0..non_null_count {
+        let component_id = read_varint(buf)?;
+        match component_id {
+            // MaxStackSize
+            1 => {
+                let value = read_varint(buf)?;
+                components.put(DataComponentType::MaxStackSize, DataComponentValue::Int(value));
+            }
+            // MaxDamage
+            2 => {
+                let value = read_varint(buf)?;
+                components.put(DataComponentType::MaxDamage, DataComponentValue::Int(value));
+            }
+            // Damage
+            3 => {
+                let value = read_varint(buf)?;
+                components.put(DataComponentType::Damage, DataComponentValue::Int(value));
+            }
+            // Unbreakable - unit type, no bytes on the wire; presence alone is the value.
+            4 => {
+                components.put(DataComponentType::Unbreakable, DataComponentValue::Unit);
+            }
+            // CustomName - NBT text component, converted to JSON the same way advancement
+            // titles/descriptions are (see packets/clientbound.rs).
+            6 => {
+                let tag = read_nbt(buf)?;
+                let json = NbtComponentSerializer::tag_component_to_json(&tag);
+                components.put(DataComponentType::CustomName, DataComponentValue::TextComponent(json));
+            }
+            // Lore - VarInt-counted list of NBT text components, same conversion as CustomName.
+            11 => {
+                let count = read_varint(buf)? as usize;
+                let mut lore = Vec::with_capacity(count);
+                for _ in 0..count {
+                    let tag = read_nbt(buf)?;
+                    lore.push(NbtComponentSerializer::tag_component_to_json(&tag));
+                }
+                components.put(DataComponentType::Lore, DataComponentValue::StringList(lore));
+            }
+            // Enchantments - VarInt-counted list of (enchantment id, level) VarInt pairs.
+            // Matches skip_component_value's handling of the same ID (see there).
+            13 => {
+                let count = read_varint(buf)? as usize;
+                let mut enchantments = Vec::with_capacity(count);
+                for _ in 0..count {
+                    let id = read_varint(buf)?;
+                    let level = read_varint(buf)?;
+                    enchantments.push(Enchantment { id, level });
+                }
+                components.put(
+                    DataComponentType::Enchantments,
+                    DataComponentValue::Enchantments(ItemEnchantments {
+                        enchantments,
+                        // Not present on the wire (see ItemTypes.readItemEnchantments) - this
+                        // mirrors ItemComponents::to_data_components's own default when writing
+                        // enchantments back out, since nothing currently reads this flag.
+                        show_in_tooltip: true,
+                    }),
+                );
+            }
+            // Trim - delegates to the shared value-producing parser.
+            54 => {
+                let trim = read_armor_trim(buf)?;
+                components.put(DataComponentType::Trim, DataComponentValue::Trim(trim));
+            }
+            other => {
+                skip_component_value(buf, other)?;
+                // Not decoded into a typed value (no downstream logic reads it yet - see this
+                // function's doc comment), but still record *presence* as an opaque `Raw`
+                // marker so `DataComponents::is_empty()`/`contains()` correctly reflect "this
+                // patch had a non-null component here" - matching Java's `DataComponentsPatch
+                // != null` semantics (`GeyserItemStack.hasNonBaseComponents()`) - without
+                // fabricating a value for any of this component's typed accessors
+                // (`get_int`/`get_text_component`/etc. all only match their own variant, so a
+                // `Raw` entry correctly reads back as "absent" through every typed getter).
+                if let Some(component_type) = DataComponentType::from_id(other) {
+                    components.put(component_type, DataComponentValue::Raw(Vec::new()));
+                }
+            }
+        }
+    }
+
+    // Null components remove a component from the underlying item's base component set (see
+    // this function's doc comment for why that's not modeled yet); still must consume the
+    // type ID VarInts so the buffer stays aligned for whatever follows the patch.
+    for _ in 0..null_count {
+        let _ = read_varint(buf)?;
+    }
+
+    Ok(components)
 }
 
 /// Skip a component value based on its type ID
@@ -2276,5 +2426,133 @@ mod tests {
         // Both should stop exactly before the trailing marker bytes.
         assert_eq!(for_parse.remaining(), 3);
         assert_eq!(for_skip.remaining(), 3);
+    }
+
+    /// VarInt encoding matching `read_varint`'s LEB128-style decode (7 bits per byte, MSB set
+    /// on all but the last byte).
+    fn wire_varint(mut value: i32) -> Vec<u8> {
+        let mut out = Vec::new();
+        loop {
+            let mut byte = (value as u32 & 0x7F) as u8;
+            value = ((value as u32) >> 7) as i32;
+            if value != 0 {
+                byte |= 0x80;
+            }
+            out.push(byte);
+            if value == 0 {
+                break;
+            }
+        }
+        out
+    }
+
+    /// End-to-end test of [`read_data_component_patch`] itself (the actual wire-format entry
+    /// point every clientbound item-carrying packet reads through via
+    /// `read_optional_item_stack` in `packets/clientbound.rs`): a patch mixing a component this
+    /// function decodes into a real value (`Damage`), a component it does *not* decode
+    /// (`Rarity` - an ordinary VarInt type per `skip_component_value`'s match arm, chosen
+    /// because it's simple to hand-encode) sitting in between, and another decoded component
+    /// (`Trim`) afterward, proving that skipping an undecoded component correctly realigns the
+    /// buffer for whatever comes after it - i.e. this function can mix decoded and skipped
+    /// components in one patch without desyncing.
+    #[test]
+    fn test_read_data_component_patch_mixed_decoded_and_skipped_components() {
+        let mut bytes = Vec::new();
+        bytes.extend(wire_varint(3)); // non-null component count
+        bytes.extend(wire_varint(0)); // null component count
+
+        // Component 1: Damage (decoded) = 7
+        bytes.extend(wire_varint(DataComponentType::Damage as i32));
+        bytes.extend(wire_varint(7));
+
+        // Component 2: Rarity (NOT decoded - falls through to skip_component_value) = 2
+        bytes.extend(wire_varint(DataComponentType::Rarity as i32));
+        bytes.extend(wire_varint(2));
+
+        // Component 3: Trim (decoded) - two registry-id holders, matches
+        // test_read_armor_trim_both_registry_ids's encoding (material id 5, pattern id 3).
+        bytes.extend(wire_varint(DataComponentType::Trim as i32));
+        bytes.extend_from_slice(&[6u8, 4u8]);
+
+        let mut buf = Bytes::from(bytes);
+        let components = read_data_component_patch(&mut buf).expect("parse data component patch");
+
+        // All bytes consumed - proves the Rarity skip didn't over/under-consume and desync the
+        // Trim component that follows it.
+        assert_eq!(buf.remaining(), 0, "patch should be fully consumed");
+
+        assert_eq!(components.get_int(DataComponentType::Damage), Some(7));
+
+        // Rarity was skipped, not decoded: it must be *present* (so `is_empty()`/`contains()`
+        // correctly reflect that the wire patch had a non-null component here, matching Java's
+        // `DataComponentsPatch != null` semantics) but not readable through any typed getter.
+        assert!(components.contains(DataComponentType::Rarity));
+        assert_eq!(components.get_int(DataComponentType::Rarity), None);
+
+        let trim = components.get_trim().expect("trim should have been decoded");
+        match trim.material {
+            TrimMaterialHolder::RegistryId(id) => assert_eq!(id, 5),
+            TrimMaterialHolder::Custom(_) => panic!("expected registry id material"),
+        }
+        match trim.pattern {
+            crate::packets::clientbound::TrimPatternHolder::RegistryId(id) => assert_eq!(id, 3),
+            crate::packets::clientbound::TrimPatternHolder::Custom(_) => {
+                panic!("expected registry id pattern")
+            }
+        }
+
+        assert!(!components.is_empty());
+    }
+
+    #[test]
+    fn test_read_data_component_patch_empty_patch_is_empty() {
+        let mut bytes = Vec::new();
+        bytes.extend(wire_varint(0)); // non-null component count
+        bytes.extend(wire_varint(0)); // null component count
+
+        let mut buf = Bytes::from(bytes);
+        let components = read_data_component_patch(&mut buf).expect("parse empty patch");
+
+        assert!(components.is_empty());
+        assert_eq!(buf.remaining(), 0);
+    }
+
+    #[test]
+    fn test_read_data_component_patch_custom_name_and_lore() {
+        // NBT TAG_String "Excalibur" for CustomName, and a one-entry Lore list of the NBT
+        // TAG_String "A legendary blade" - both use the same unnamed-NBT text-component format
+        // MinecraftTypes.readComponent uses (tag type byte + payload, no name field).
+        fn nbt_string(s: &str) -> Vec<u8> {
+            let mut out = vec![8u8]; // TAG_String
+            out.extend_from_slice(&(s.len() as u16).to_be_bytes());
+            out.extend_from_slice(s.as_bytes());
+            out
+        }
+
+        let mut bytes = Vec::new();
+        bytes.extend(wire_varint(2)); // non-null component count
+        bytes.extend(wire_varint(0)); // null component count
+
+        bytes.extend(wire_varint(DataComponentType::CustomName as i32));
+        bytes.extend(nbt_string("Excalibur"));
+
+        bytes.extend(wire_varint(DataComponentType::Lore as i32));
+        bytes.extend(wire_varint(1)); // one lore line
+        bytes.extend(nbt_string("A legendary blade"));
+
+        let mut buf = Bytes::from(bytes);
+        let components = read_data_component_patch(&mut buf).expect("parse patch");
+
+        assert_eq!(buf.remaining(), 0);
+        assert_eq!(
+            components.get_text_component(DataComponentType::CustomName),
+            Some("\"Excalibur\"")
+        );
+        match components.get(DataComponentType::Lore) {
+            Some(DataComponentValue::StringList(lines)) => {
+                assert_eq!(lines, &vec!["\"A legendary blade\"".to_string()]);
+            }
+            other => panic!("expected Lore StringList, got {other:?}"),
+        }
     }
 }

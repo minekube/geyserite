@@ -6,7 +6,7 @@
 //! This translator handles equipment changes for living entities (armor, held items).
 
 use crate::entity::EquipmentSlot;
-use crate::inventory::GeyserItemStack;
+use crate::inventory::{GeyserItemStack, ItemComponents};
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -118,15 +118,25 @@ fn convert_equipment_slot(slot: EquipmentSlotJava) -> EquipmentSlot {
 }
 
 /// Convert protocol item stack to GeyserItemStack
+///
+/// Ported from: `GeyserItemStack.from(session, equipment.getItem())` in
+/// `JavaSetEquipmentTranslator.translate` (upstream). Java always passes the item's
+/// `DataComponentsPatch` (possibly `null`) straight through; here that patch is
+/// `item.data_components` (parsed by `read_data_component_patch` - see
+/// `geyserite-protocol-java/src/data/component.rs`), converted to the session-independent
+/// `ItemComponents` representation this port uses in place of Java's raw `DataComponents` map.
 fn convert_item_stack(item: &ItemStackJava) -> GeyserItemStack {
     if item.is_empty() {
         // Empty item stack - use item ID 0 (air) with count 0
         GeyserItemStack::new(0, 0)
-    } else {
-        // Create a basic item stack from the protocol data
-        // Full implementation would also copy DataComponents (enchantments, damage, lore, etc.)
-        // via ItemTranslator.translateToBedrock() for proper item display
+    } else if item.data_components.is_empty() {
+        // No component patch on the wire (matches Java's `getDataComponentsPatch() == null`) -
+        // keep the bare constructor so `has_non_base_components()` stays false, same as Java's
+        // `hasNonBaseComponents()` (`components != null`) would for a null patch.
         GeyserItemStack::new(item.item_id, item.count)
+    } else {
+        let components = ItemComponents::from_data_components(&item.data_components);
+        GeyserItemStack::with_components(item.item_id, item.count, components)
     }
 }
 
@@ -163,7 +173,7 @@ mod tests {
         let item = ItemStackJava {
             item_id: 310,
             count: 1,
-            component_data: vec![],
+            data_components: Default::default(),
         };
         let converted = convert_item_stack(&item);
         assert!(converted.amount() > 0);
@@ -180,7 +190,7 @@ mod tests {
                 item: ItemStackJava {
                     item_id: 310,
                     count: 1,
-                    component_data: vec![],
+                    data_components: Default::default(),
                 },
             }],
         };
@@ -188,5 +198,72 @@ mod tests {
         assert_eq!(packet.entity_id, 123);
         assert_eq!(packet.equipment.len(), 1);
         assert_eq!(packet.equipment[0].slot, EquipmentSlotJava::Helmet);
+    }
+
+    /// End-to-end: a `ClientboundSetEquipmentPacket` carrying a real `CustomName` data
+    /// component on the wire, deserialized by the actual protocol codec (not hand-built in
+    /// Rust), must have that name readable off the resulting `GeyserItemStack` after
+    /// `convert_item_stack` - proving the whole chain (`read_optional_item_stack` ->
+    /// `read_data_component_patch` -> `ItemStackJava.data_components` -> `convert_item_stack`
+    /// -> `ItemComponents::from_data_components` -> `GeyserItemStack::custom_name()`) actually
+    /// threads real component data through, not just that it compiles.
+    ///
+    /// This is the exact bug PR #91 identified as blocking: without this fix,
+    /// `read_optional_item_stack` discarded every data component on the wire, so
+    /// `ItemStackJava.data_components` (formerly a dead `component_data: Vec<u8>` field) was
+    /// always empty and `convert_item_stack` never produced anything but a bare
+    /// `GeyserItemStack::new(id, count)`.
+    #[test]
+    fn test_custom_name_component_flows_through_wire_to_geyser_item_stack() {
+        use bytes::{Bytes, BytesMut};
+        use geyserite_protocol_java::packet::write_varint;
+        use geyserite_protocol_java::MinecraftPacket;
+
+        let custom_name = "Test Sword";
+
+        // Build the raw wire bytes for a ClientboundSetEquipmentPacket the way the real Java
+        // server would send one: entity_id, then one equipment entry (slot byte with no
+        // continue bit) whose ItemStack carries a single non-null CustomName (component ID 6)
+        // component, encoded as an unnamed NBT TAG_String (tag type 8 + u16 BE length + UTF-8
+        // bytes) - matching `MinecraftTypes.writeComponent`/`NbtComponentSerializer` on plain
+        // string components, and the `read_nbt`/`skip_nbt` "no name" network NBT format this
+        // crate already uses elsewhere (e.g. advancement titles).
+        let mut buf = BytesMut::new();
+        write_varint(&mut buf, 42); // entity_id
+        buf.extend_from_slice(&[EquipmentSlotJava::MainHand as u8]); // slot, no continue bit
+        write_varint(&mut buf, 1); // item count
+        write_varint(&mut buf, 895); // item_id (arbitrary - e.g. a stone sword's Java ID)
+        write_varint(&mut buf, 1); // non-null component count
+        write_varint(&mut buf, 0); // null component count
+        write_varint(&mut buf, 6); // component ID: CustomName
+        buf.extend_from_slice(&[8]); // NBT tag type: TAG_String
+        buf.extend_from_slice(&(custom_name.len() as u16).to_be_bytes());
+        buf.extend_from_slice(custom_name.as_bytes());
+
+        let mut bytes: Bytes = buf.freeze();
+        let packet = ClientboundSetEquipmentPacket::deserialize(&mut bytes)
+            .expect("packet should deserialize");
+
+        assert_eq!(packet.entity_id, 42);
+        assert_eq!(packet.equipment.len(), 1);
+        let java_item = &packet.equipment[0].item;
+        assert_eq!(java_item.item_id, 895);
+        assert!(
+            !java_item.data_components.is_empty(),
+            "data component patch should have been parsed, not discarded"
+        );
+
+        let converted = convert_item_stack(java_item);
+        assert_eq!(converted.java_id(), 895);
+        // The NBT TAG_String "Test Sword" round-trips through
+        // NbtComponentSerializer::tag_component_to_json as the bare JSON string literal
+        // `"Test Sword"` (quotes included) - see MinecraftTypes.readComponent in MCProtocolLib
+        // and this crate's `component_from_nbt_tag`/`convert_message` handling of that exact
+        // shape (`translator::text::tests::test_convert_message_bare_json_string_literal`).
+        assert_eq!(
+            converted.custom_name(),
+            Some("\"Test Sword\""),
+            "CustomName component should have flowed through convert_item_stack, not been discarded"
+        );
     }
 }

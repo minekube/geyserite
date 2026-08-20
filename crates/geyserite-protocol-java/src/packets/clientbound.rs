@@ -5285,20 +5285,23 @@ impl EquipmentSlotJava {
 
 /// Item stack from Java protocol
 ///
-/// Component data is properly skipped during parsing (all 104 DataComponentTypes
-/// are handled in data/component.rs). The component_data field is left empty
-/// as we skip rather than parse component values, but packet parsing will succeed.
-///
-/// For full component parsing (reading enchantments, damage, custom names, etc.),
-/// the skip_component_value function would need to be converted to a full parser.
+/// Component data is parsed via [`crate::data::read_data_component_patch`], which decodes the
+/// subset of the 104 `DataComponentType`s that Geyserite currently has downstream logic for
+/// (see its doc comment for the exact list and rationale) into `data_components`, while every
+/// other component type is still correctly skipped byte-for-byte via
+/// [`crate::data::skip_component_value`] (all 104 types are handled there) so later components
+/// in the same patch - and the rest of the packet - parse correctly regardless of which types
+/// get decoded into values.
 #[derive(Debug, Clone)]
 pub struct ItemStackJava {
     /// Item registry ID
     pub item_id: i32,
     /// Stack count
     pub count: i32,
-    /// Raw component patch data (not fully parsed)
-    pub component_data: Vec<u8>,
+    /// The item's data component patch, as read from the wire. See
+    /// [`crate::data::read_data_component_patch`] for exactly which component types are
+    /// decoded into real values here versus merely skipped (and thus absent from this map).
+    pub data_components: crate::data::DataComponents,
 }
 
 impl ItemStackJava {
@@ -5307,7 +5310,7 @@ impl ItemStackJava {
         Self {
             item_id: 0,
             count: 0,
-            component_data: Vec::new(),
+            data_components: crate::data::DataComponents::new(),
         }
     }
 
@@ -5387,8 +5390,14 @@ impl MinecraftPacket for ClientboundSetEquipmentPacket {
 
 /// Read an optional item stack from a buffer
 ///
-/// Uses the proper component reading implementation from the data module
-/// which correctly skips all 104 known component types.
+/// Ported from: `MinecraftTypes.readOptionalItemStack(ByteBuf, boolean untrusted = false)` in
+/// `upstream/GeyserMC/MCProtocolLib/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/codec/MinecraftTypes.java`.
+///
+/// Uses [`crate::data::read_data_component_patch`], which decodes the component types
+/// Geyserite currently has downstream logic for into real values while still correctly
+/// consuming every other component type's bytes (via the same [`crate::data::skip_component_value`]
+/// this used before it decoded anything) - see that function's doc comment for exactly which
+/// types are decoded.
 fn read_optional_item_stack(buf: &mut Bytes) -> Result<ItemStackJava> {
     let count = read_varint(buf)?;
     if count <= 0 {
@@ -5397,33 +5406,26 @@ fn read_optional_item_stack(buf: &mut Bytes) -> Result<ItemStackJava> {
 
     let item_id = read_varint(buf)?;
 
-    // Read component patch using the proper implementation
-    let non_null_components = read_varint(buf)? as usize;
-    let null_components = read_varint(buf)? as usize;
-
-    // Skip non-null components (each has type ID + data)
-    for _ in 0..non_null_components {
-        let component_type = read_varint(buf)?;
-        // Use the proper skip_component_value that handles all 104 component types
-        crate::data::skip_component_value(buf, component_type)
-            .map_err(|e| crate::error::JavaProtocolError::Decoding(format!(
-                "Failed to skip component {component_type}: {e}"
-            )))?;
-    }
-
-    // Null components are just type IDs to remove
-    for _ in 0..null_components {
-        let _component_type = read_varint(buf)?;
-    }
+    let data_components = crate::data::read_data_component_patch(buf).map_err(|e| {
+        crate::error::JavaProtocolError::Decoding(format!(
+            "Failed to read data component patch for item {item_id}: {e}"
+        ))
+    })?;
 
     Ok(ItemStackJava {
         item_id,
         count,
-        component_data: Vec::new(),
+        data_components,
     })
 }
 
 /// Write an optional item stack to a buffer
+///
+/// Note: writes an empty component patch regardless of `item.data_components` - Geyserite does
+/// not yet serialize `DataComponents` back to the wire (no serverbound packet needs to send a
+/// non-empty item component patch today; see `ServerboundContainerClickPacket` and friends,
+/// which only round-trip `item_id`/`count`). If that changes, this needs a
+/// `write_data_component_patch` counterpart to [`crate::data::read_data_component_patch`].
 fn write_optional_item_stack(buf: &mut BytesMut, item: &ItemStackJava) {
     if item.is_empty() {
         write_varint(buf, 0);

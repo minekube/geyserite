@@ -3,7 +3,7 @@
 //! Ported from: org/geysermc/geyser/translator/protocol/java/inventory/JavaContainerSetContentTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/inventory/JavaContainerSetContentTranslator.java
 
-use crate::inventory::GeyserItemStack;
+use crate::inventory::{GeyserItemStack, ItemComponents};
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -68,11 +68,25 @@ impl PacketTranslator<ClientboundContainerSetContentPacket> for JavaContainerSet
 }
 
 /// Convert a Java ItemStack to GeyserItemStack
+///
+/// Ported from: `GeyserItemStack.from(session, ...)` in
+/// `JavaContainerSetContentTranslator.translate` (upstream), applied to both each inventory
+/// slot's item and the carried (cursor) item. Java always passes the item's
+/// `DataComponentsPatch` (possibly `null`) straight through; here that patch is
+/// `java_item.data_components` (parsed by `read_data_component_patch` - see
+/// `geyserite-protocol-java/src/data/component.rs`), converted to the session-independent
+/// `ItemComponents` representation this port uses in place of Java's raw `DataComponents` map.
 fn convert_item_stack(java_item: &ItemStackJava) -> GeyserItemStack {
     if java_item.is_empty() {
         GeyserItemStack::EMPTY
-    } else {
+    } else if java_item.data_components.is_empty() {
+        // No component patch on the wire (matches Java's `getDataComponentsPatch() == null`) -
+        // keep the bare constructor so `has_non_base_components()` stays false, same as Java's
+        // `hasNonBaseComponents()` (`components != null`) would for a null patch.
         GeyserItemStack::from_item_stack(java_item.item_id, java_item.count)
+    } else {
+        let components = ItemComponents::from_data_components(&java_item.data_components);
+        GeyserItemStack::with_components(java_item.item_id, java_item.count, components)
     }
 }
 
