@@ -8056,6 +8056,204 @@ impl MinecraftPacket for ClientboundMerchantOffersPacket {
     }
 }
 
+/// Waypoint locator-bar operation.
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/level/waypoint/WaypointOperation.java
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WaypointOperation {
+    Track,
+    Untrack,
+    Update,
+}
+
+impl WaypointOperation {
+    /// Ported from: `WaypointOperation.from(int)` -
+    /// `VALUES[Math.floorMod(id, VALUES.length)]`.
+    fn from_ordinal(id: i32) -> Self {
+        match id.rem_euclid(3) {
+            0 => Self::Track,
+            1 => Self::Untrack,
+            _ => Self::Update,
+        }
+    }
+
+    fn ordinal(self) -> i32 {
+        match self {
+            Self::Track => 0,
+            Self::Untrack => 1,
+            Self::Update => 2,
+        }
+    }
+}
+
+/// Positional payload for a tracked waypoint.
+///
+/// Ported from: `Vec3iWaypointData`, `ChunkWaypointData`, `AzimuthWaypointData`, and the
+/// `EMPTY` variant of `TrackedWaypoint.Type`
+/// (org/geysermc/mcprotocollib/protocol/data/game/level/waypoint/).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum WaypointData {
+    Empty,
+    Vec3i { x: i32, y: i32, z: i32 },
+    Chunk { chunk_x: i32, chunk_z: i32 },
+    Azimuth { angle: f32 },
+}
+
+/// Icon shown for a tracked waypoint.
+///
+/// Ported from: `TrackedWaypoint.Icon(Key style, Optional<Integer> color)`.
+#[derive(Debug, Clone)]
+pub struct WaypointIcon {
+    /// Icon style resource location (e.g. `minecraft:default`).
+    pub style: String,
+    /// Optional ARGB color override. Wire only carries RGB (3 bytes); the alpha byte is
+    /// always forced to `0xFF` on decode, matching
+    /// `0xFF << 24 | (r & 0xFF) << 16 | (g & 0xFF) << 8 | (b & 0xFF)` in
+    /// `ClientboundTrackedWaypointPacket(ByteBuf)`.
+    pub color: Option<u32>,
+}
+
+/// Tracked waypoint track/untrack/update packet (Bedrock locator bar equivalent).
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundTrackedWaypointPacket.java
+/// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundTrackedWaypointPacket.java
+#[derive(Debug, Clone)]
+pub struct ClientboundTrackedWaypointPacket {
+    /// Track / untrack / update.
+    pub operation: WaypointOperation,
+    /// Waypoint identity: linked entity UUID (usually another tracked player).
+    /// Exactly one of `uuid`/`id` is set, matching the leading boolean on the wire.
+    pub uuid: Option<uuid::Uuid>,
+    /// Waypoint identity: server-assigned free-form string id.
+    /// Exactly one of `uuid`/`id` is set, matching the leading boolean on the wire.
+    pub id: Option<String>,
+    /// Waypoint marker icon.
+    pub icon: WaypointIcon,
+    /// Positional payload (`Empty` when the waypoint should not render).
+    pub data: WaypointData,
+}
+
+impl MinecraftPacket for ClientboundTrackedWaypointPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        write_varint(buf, self.operation.ordinal());
+
+        if let Some(uuid) = self.uuid {
+            buf.put_u8(1);
+            buf.put_u128(uuid.as_u128());
+        } else {
+            buf.put_u8(0);
+            write_string(buf, self.id.as_deref().unwrap_or_default());
+        }
+
+        write_string(buf, &self.icon.style);
+        if let Some(color) = self.icon.color {
+            buf.put_u8(1);
+            buf.put_u8((color >> 16) as u8);
+            buf.put_u8((color >> 8) as u8);
+            buf.put_u8(color as u8);
+        } else {
+            buf.put_u8(0);
+        }
+
+        match self.data {
+            WaypointData::Empty => write_varint(buf, 0),
+            WaypointData::Vec3i { x, y, z } => {
+                write_varint(buf, 1);
+                write_varint(buf, x);
+                write_varint(buf, y);
+                write_varint(buf, z);
+            }
+            WaypointData::Chunk { chunk_x, chunk_z } => {
+                write_varint(buf, 2);
+                write_varint(buf, chunk_x);
+                write_varint(buf, chunk_z);
+            }
+            WaypointData::Azimuth { angle } => {
+                write_varint(buf, 3);
+                buf.put_f32(angle);
+            }
+        }
+    }
+
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let operation = WaypointOperation::from_ordinal(read_varint(buf)?);
+
+        if buf.remaining() < 1 {
+            return Err(crate::error::JavaProtocolError::Decoding(
+                "TrackedWaypoint: missing identity flag".to_string(),
+            ));
+        }
+        let has_uuid = buf.get_u8() != 0;
+        let (uuid, id) = if has_uuid {
+            if buf.remaining() < 16 {
+                return Err(crate::error::JavaProtocolError::Decoding(
+                    "TrackedWaypoint: incomplete UUID".to_string(),
+                ));
+            }
+            (Some(uuid::Uuid::from_u128(buf.get_u128())), None)
+        } else {
+            (None, Some(read_string(buf)?))
+        };
+
+        let style = read_string(buf)?;
+
+        if buf.remaining() < 1 {
+            return Err(crate::error::JavaProtocolError::Decoding(
+                "TrackedWaypoint: missing color flag".to_string(),
+            ));
+        }
+        let has_color = buf.get_u8() != 0;
+        let color = if has_color {
+            if buf.remaining() < 3 {
+                return Err(crate::error::JavaProtocolError::Decoding(
+                    "TrackedWaypoint: incomplete color".to_string(),
+                ));
+            }
+            let r = buf.get_u8() as u32;
+            let g = buf.get_u8() as u32;
+            let b = buf.get_u8() as u32;
+            Some(0xFF00_0000 | (r << 16) | (g << 8) | b)
+        } else {
+            None
+        };
+
+        let type_id = read_varint(buf)?;
+        let data = match type_id {
+            0 => WaypointData::Empty,
+            1 => WaypointData::Vec3i {
+                x: read_varint(buf)?,
+                y: read_varint(buf)?,
+                z: read_varint(buf)?,
+            },
+            2 => WaypointData::Chunk {
+                chunk_x: read_varint(buf)?,
+                chunk_z: read_varint(buf)?,
+            },
+            3 => {
+                if buf.remaining() < 4 {
+                    return Err(crate::error::JavaProtocolError::Decoding(
+                        "TrackedWaypoint: incomplete azimuth angle".to_string(),
+                    ));
+                }
+                WaypointData::Azimuth { angle: buf.get_f32() }
+            }
+            other => {
+                return Err(crate::error::JavaProtocolError::Decoding(format!(
+                    "TrackedWaypoint: unknown waypoint type {other}"
+                )));
+            }
+        };
+
+        Ok(Self {
+            operation,
+            uuid,
+            id,
+            icon: WaypointIcon { style, color },
+            data,
+        })
+    }
+}
+
 /// Clear dialog packet - clears any open dialog
 ///
 /// Game state packet (newer feature)
@@ -9140,5 +9338,102 @@ mod lp_vec3_tests {
         assert_close(0.0, x, 1.0);
         assert_close(1.0, y, 1.0);
         assert_close(0.0, z, 1.0);
+    }
+}
+
+#[cfg(test)]
+mod tracked_waypoint_tests {
+    use super::{
+        ClientboundTrackedWaypointPacket, WaypointData, WaypointIcon, WaypointOperation,
+    };
+    use crate::registry::MinecraftPacket;
+    use bytes::BytesMut;
+
+    fn round_trip(packet: &ClientboundTrackedWaypointPacket) -> ClientboundTrackedWaypointPacket {
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf);
+        let mut frozen = buf.freeze();
+        ClientboundTrackedWaypointPacket::deserialize(&mut frozen)
+            .expect("round-trip decode should succeed")
+    }
+
+    #[test]
+    fn track_by_uuid_with_vec3i_round_trips() {
+        let packet = ClientboundTrackedWaypointPacket {
+            operation: WaypointOperation::Track,
+            uuid: Some(uuid::Uuid::from_u128(0x1234_5678_9abc_def0_1122_3344_5566_7788)),
+            id: None,
+            icon: WaypointIcon {
+                style: "minecraft:default".to_string(),
+                color: Some(0xFF00_2244),
+            },
+            data: WaypointData::Vec3i { x: 100, y: -64, z: -12345 },
+        };
+
+        let decoded = round_trip(&packet);
+        assert_eq!(decoded.operation, WaypointOperation::Track);
+        assert_eq!(decoded.uuid, packet.uuid);
+        assert_eq!(decoded.id, None);
+        assert_eq!(decoded.icon.style, "minecraft:default");
+        // Alpha byte is always forced to 0xFF on decode, matching Java.
+        assert_eq!(decoded.icon.color, Some(0xFF00_2244));
+        assert_eq!(decoded.data, WaypointData::Vec3i { x: 100, y: -64, z: -12345 });
+    }
+
+    #[test]
+    fn untrack_by_string_id_with_empty_data_round_trips() {
+        let packet = ClientboundTrackedWaypointPacket {
+            operation: WaypointOperation::Untrack,
+            uuid: None,
+            id: Some("map_marker_1".to_string()),
+            icon: WaypointIcon { style: "minecraft:treasure".to_string(), color: None },
+            data: WaypointData::Empty,
+        };
+
+        let decoded = round_trip(&packet);
+        assert_eq!(decoded.operation, WaypointOperation::Untrack);
+        assert_eq!(decoded.uuid, None);
+        assert_eq!(decoded.id.as_deref(), Some("map_marker_1"));
+        assert_eq!(decoded.icon.color, None);
+        assert_eq!(decoded.data, WaypointData::Empty);
+    }
+
+    #[test]
+    fn update_with_chunk_data_round_trips() {
+        let packet = ClientboundTrackedWaypointPacket {
+            operation: WaypointOperation::Update,
+            uuid: None,
+            id: Some("chunk_marker".to_string()),
+            icon: WaypointIcon { style: "minecraft:default".to_string(), color: None },
+            data: WaypointData::Chunk { chunk_x: -5, chunk_z: 42 },
+        };
+
+        let decoded = round_trip(&packet);
+        assert_eq!(decoded.operation, WaypointOperation::Update);
+        assert_eq!(decoded.data, WaypointData::Chunk { chunk_x: -5, chunk_z: 42 });
+    }
+
+    #[test]
+    fn azimuth_data_round_trips() {
+        let packet = ClientboundTrackedWaypointPacket {
+            operation: WaypointOperation::Update,
+            uuid: None,
+            id: Some("far_marker".to_string()),
+            icon: WaypointIcon { style: "minecraft:default".to_string(), color: None },
+            data: WaypointData::Azimuth { angle: 1.5707963 },
+        };
+
+        let decoded = round_trip(&packet);
+        assert_eq!(decoded.data, WaypointData::Azimuth { angle: 1.5707963 });
+    }
+
+    #[test]
+    fn operation_ordinal_matches_java_wraparound() {
+        // Ported from: `WaypointOperation.from(int)` - `VALUES[Math.floorMod(id, VALUES.length)]`.
+        assert_eq!(WaypointOperation::from_ordinal(0), WaypointOperation::Track);
+        assert_eq!(WaypointOperation::from_ordinal(1), WaypointOperation::Untrack);
+        assert_eq!(WaypointOperation::from_ordinal(2), WaypointOperation::Update);
+        assert_eq!(WaypointOperation::from_ordinal(3), WaypointOperation::Track);
+        assert_eq!(WaypointOperation::from_ordinal(-1), WaypointOperation::Update);
     }
 }
