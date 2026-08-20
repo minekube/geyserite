@@ -262,6 +262,50 @@ mod tests {
         assert_eq!(inv.item_in_hand().java_id(), 1);
     }
 
+    /// Ported from: `GeyserItemStack.sub()` behavior as used by
+    /// `PlayerInventoryTranslator.translateRequest()`'s `DESTROY` case
+    /// (`existingItem.sub(destroyAction.getCount())`) - a partial destroy leaves a reduced
+    /// stack in the slot rather than clearing it.
+    #[test]
+    fn test_decrement_slot_partial_leaves_reduced_stack() {
+        let mut inv = PlayerInventory::new();
+        inv.set_item(36, GeyserItemStack::new(1, 64));
+
+        inv.decrement_slot(36, 20);
+
+        let item = inv.get_item(36);
+        assert!(!item.is_empty());
+        assert_eq!(item.amount(), 44);
+        assert_eq!(item.java_id(), 1);
+    }
+
+    /// Destroying the entire stack (or more than it holds) must clear the slot to empty, not
+    /// leave a zero/negative-count stack behind - matches Java's `GeyserItemStack` semantics
+    /// where a stack that hits 0 becomes `GeyserItemStack.EMPTY`.
+    #[test]
+    fn test_decrement_slot_full_amount_clears_slot() {
+        let mut inv = PlayerInventory::new();
+        inv.set_item(36, GeyserItemStack::new(1, 64));
+
+        inv.decrement_slot(36, 64);
+        assert!(inv.get_item(36).is_empty());
+
+        // Also verify over-destroying (more than the slot holds) doesn't panic or underflow.
+        inv.set_item(37, GeyserItemStack::new(1, 5));
+        inv.decrement_slot(37, 100);
+        assert!(inv.get_item(37).is_empty());
+    }
+
+    /// Decrementing an already-empty slot must stay a no-op (matches Java's
+    /// `PlayerInventoryTranslator.translateRequest()`, which never calls `sub()` on a slot it
+    /// hasn't first checked via `checkNetId` - an empty slot has nothing meaningful to destroy).
+    #[test]
+    fn test_decrement_slot_empty_is_noop() {
+        let mut inv = PlayerInventory::new();
+        inv.decrement_slot(36, 5);
+        assert!(inv.get_item(36).is_empty());
+    }
+
     #[test]
     fn test_armor_slots() {
         let mut inv = PlayerInventory::new();

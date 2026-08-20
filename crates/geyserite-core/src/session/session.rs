@@ -2692,6 +2692,71 @@ impl GeyserSession {
         }
     }
 
+    /// Handle inventory destroy action (creative-mode item deletion)
+    ///
+    /// Ported from: `PlayerInventoryTranslator.translateRequest()`'s `DESTROY` case
+    /// (`org/geysermc/geyser/translator/inventory/PlayerInventoryTranslator.java`) - the
+    /// creative-mode override of `InventoryTranslator.translateRequest()`. Java's base
+    /// (survival-mode / non-player-inventory) `translateRequest()` has no `DESTROY` case at
+    /// all, so a `DESTROY` action outside creative mode always rejects the whole request there
+    /// instead; callers of this method must check `session.game_mode() == 1` first (see
+    /// `BedrockItemStackRequestTranslator`) and treat `false` from either that check or this
+    /// method's return value as "reject the request", matching Java's `rejectRequest()`.
+    ///
+    /// Unlike Take/Place/Swap/Drop (which send `ServerboundContainerClickPacket`s), Java's
+    /// creative-mode item stack requests bypass `ClickPlan` entirely: they mutate the local
+    /// `Inventory`/`GeyserItemStack` state directly (`existingItem.sub(count)` /
+    /// `playerInv.getCursor().sub(count)`), then sync the server's copy via
+    /// `sendCreativeAction()` -> `ServerboundSetCreativeModeSlotPacket`. This mirrors that:
+    /// decrement the local slot (or cursor) via the same `PlayerInventory` state Take/Place/
+    /// Swap/Drop already read `bedrock_to_java_player_slot` against, then send the creative
+    /// slot packet with the resulting (possibly now-empty) item.
+    ///
+    /// Returns `false` if the request should be rejected (unknown container, or attempting to
+    /// destroy from the 2x2 crafting grid - Java's `isCraftingGrid` check), `true` otherwise.
+    pub fn handle_inventory_destroy(&self, count: u8, container: String, slot: i32) -> bool {
+        use crate::inventory::{bedrock_to_java_player_slot, BedrockContainerName};
+
+        tracing::trace!("Inventory destroy: {} items from {}:{}", count, container, slot);
+
+        let Some(container_name) = BedrockContainerName::from_debug_str(&container) else {
+            tracing::warn!("Unknown container for destroy: {}", container);
+            return false;
+        };
+
+        // Java: `isCraftingGrid(destroyAction.getSource())` rejects destroying directly from
+        // the 2x2 crafting input grid.
+        if container_name == BedrockContainerName::CraftingInput {
+            return false;
+        }
+
+        let java_slot = bedrock_to_java_player_slot(container_name, slot);
+
+        if java_slot.slot == -999 {
+            // Cursor: Java only updates its local copy here (`playerInv.getCursor().sub(count)`)
+            // - the Java server has no concept of the Bedrock cursor, so no packet is sent.
+            let mut player_inv = self.player_inventory.write();
+            let mut cursor = player_inv.cursor().copy();
+            cursor.sub(count as i32);
+            player_inv.set_cursor(cursor);
+            return true;
+        }
+
+        if java_slot.slot < 0 {
+            tracing::warn!("Invalid slot for destroy: {}:{}", container, slot);
+            return false;
+        }
+
+        let new_item = {
+            let mut player_inv = self.player_inventory.write();
+            player_inv.decrement_slot(java_slot.slot as usize, count as i32);
+            player_inv.get_item(java_slot.slot as usize).copy()
+        };
+
+        self.send_creative_mode_slot(java_slot.slot as i16, &new_item);
+        true
+    }
+
     // ==================== Container Click Helper Methods ====================
 
     /// Send a left-click container action to Java
@@ -3053,6 +3118,54 @@ impl GeyserSession {
                         RawPacket::new(ServerboundContainerClickPacket::PACKET_ID, buf.freeze());
                     if let Err(e) = client_guard.send_raw(&raw) {
                         tracing::warn!("Failed to send container shift-click: {}", e);
+                    }
+                }
+            });
+        }
+    }
+
+    /// Send a `ServerboundSetCreativeModeSlotPacket` syncing one creative-mode slot to Java.
+    ///
+    /// Ported from: `PlayerInventoryTranslator.sendCreativeAction()`
+    /// (`org/geysermc/geyser/translator/inventory/PlayerInventoryTranslator.java`), which sends
+    /// this after every creative-mode item stack request action that touched a slot (currently
+    /// only [`Self::handle_inventory_destroy`] in this port). Java sends `ItemStack(-1, 0, null)`
+    /// for an empty slot rather than omitting the item; [`crate::item::hashing`]'s hashed-stack
+    /// helpers don't apply here since this is the older, non-hashed `ItemStack` wire format
+    /// (see `MinecraftTypes.readOptionalItemStack`/`writeOptionalItemStack`, `untrusted=true`).
+    fn send_creative_mode_slot(&self, slot: i16, item: &crate::inventory::GeyserItemStack) {
+        use geyserite_protocol_java::data::component::DataComponents;
+        use geyserite_protocol_java::packets::ItemStackJava;
+
+        let wire_item = if item.is_empty() {
+            ItemStackJava::empty()
+        } else {
+            ItemStackJava {
+                item_id: item.java_id(),
+                count: item.amount(),
+                data_components: DataComponents::new(),
+            }
+        };
+
+        let downstream = self.downstream.read();
+        if let Some(ref ds) = *downstream {
+            let client = ds.client();
+            tokio::spawn(async move {
+                use bytes::BytesMut;
+                use geyserite_protocol_java::packet::RawPacket;
+                use geyserite_protocol_java::packets::serverbound::ServerboundSetCreativeModeSlotPacket;
+
+                let mut client_guard = client.lock().await;
+                if client_guard.is_connected() {
+                    let packet = ServerboundSetCreativeModeSlotPacket::new(slot, wire_item);
+                    let mut buf = BytesMut::new();
+                    packet.encode(&mut buf);
+                    let raw = RawPacket::new(
+                        ServerboundSetCreativeModeSlotPacket::PACKET_ID,
+                        buf.freeze(),
+                    );
+                    if let Err(e) = client_guard.send_raw(&raw) {
+                        tracing::warn!("Failed to send creative mode slot: {}", e);
                     }
                 }
             });

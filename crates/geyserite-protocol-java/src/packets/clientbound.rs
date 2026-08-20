@@ -5398,7 +5398,7 @@ impl MinecraftPacket for ClientboundSetEquipmentPacket {
 /// consuming every other component type's bytes (via the same [`crate::data::skip_component_value`]
 /// this used before it decoded anything) - see that function's doc comment for exactly which
 /// types are decoded.
-fn read_optional_item_stack(buf: &mut Bytes) -> Result<ItemStackJava> {
+pub(crate) fn read_optional_item_stack(buf: &mut Bytes) -> Result<ItemStackJava> {
     let count = read_varint(buf)?;
     if count <= 0 {
         return Ok(ItemStackJava::empty());
@@ -5426,7 +5426,7 @@ fn read_optional_item_stack(buf: &mut Bytes) -> Result<ItemStackJava> {
 /// non-empty item component patch today; see `ServerboundContainerClickPacket` and friends,
 /// which only round-trip `item_id`/`count`). If that changes, this needs a
 /// `write_data_component_patch` counterpart to [`crate::data::read_data_component_patch`].
-fn write_optional_item_stack(buf: &mut BytesMut, item: &ItemStackJava) {
+pub(crate) fn write_optional_item_stack(buf: &mut BytesMut, item: &ItemStackJava) {
     if item.is_empty() {
         write_varint(buf, 0);
         return;

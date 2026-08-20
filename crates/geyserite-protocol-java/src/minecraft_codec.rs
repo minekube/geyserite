@@ -544,8 +544,8 @@ fn game_state_registry() -> MinecraftPacketRegistryBuilder {
         .register_serverbound::<ServerboundSetCommandBlockPacket>()
         // ID 54: SetCommandMinecart
         .register_serverbound::<ServerboundSetCommandMinecartPacket>()
-        // ID 55: Skip (SetCreativeModeSlot)
-        .skip_serverbound(1)
+        // ID 55: SetCreativeModeSlot
+        .register_serverbound::<ServerboundSetCreativeModeSlotPacket>()
         // ID 56: SetJigsawBlock
         .register_serverbound::<ServerboundSetJigsawBlockPacket>()
         // ID 57: Skip (SetStructureBlock)

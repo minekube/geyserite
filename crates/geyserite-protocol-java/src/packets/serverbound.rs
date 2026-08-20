@@ -1433,6 +1433,42 @@ impl ServerboundSetCommandMinecartPacket {
 }
 
 // ============================================================================
+// Set creative mode slot packet
+// ============================================================================
+
+/// Set creative mode slot packet - creative-mode inventory edits (place/destroy/drag) that
+/// bypass the normal click-simulation protocol.
+///
+/// Ported from: `ServerboundSetCreativeModeSlotPacket` in MCProtocolLib
+/// (`org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/inventory/ServerboundSetCreativeModeSlotPacket.java`).
+///
+/// Used by Java Geyser's `PlayerInventoryTranslator` (see `translateRequest`/
+/// `translateCreativeRequest`/`sendCreativeAction`) to sync the Java server's view of a
+/// creative-mode player's inventory after actions - most relevantly here, `DESTROY` - that it
+/// handles by mutating `Inventory`/`GeyserItemStack` state directly instead of going through
+/// `ClickPlan`/`ServerboundContainerClickPacket`.
+#[derive(Debug, Clone)]
+pub struct ServerboundSetCreativeModeSlotPacket {
+    /// Slot index. `-1` means "no slot" (e.g. dropping directly from the creative menu).
+    pub slot: i16,
+    /// The item now in that slot (or `None`/empty to clear it).
+    pub clicked_item: crate::packets::clientbound::ItemStackJava,
+}
+
+impl ServerboundSetCreativeModeSlotPacket {
+    pub const PACKET_ID: i32 = 0x37; // ID 55 in game state registry
+
+    pub fn new(slot: i16, clicked_item: crate::packets::clientbound::ItemStackJava) -> Self {
+        Self { slot, clicked_item }
+    }
+
+    pub fn encode(&self, buf: &mut BytesMut) {
+        buf.put_i16(self.slot);
+        crate::packets::clientbound::write_optional_item_stack(buf, &self.clicked_item);
+    }
+}
+
+// ============================================================================
 // Sign update packet
 // ============================================================================
 
@@ -3068,6 +3104,67 @@ mod container_click_hashed_stack_tests {
     }
 }
 
+#[cfg(test)]
+mod set_creative_mode_slot_tests {
+    use super::*;
+    use crate::packets::clientbound::ItemStackJava;
+    use crate::data::DataComponents;
+
+    /// Regression test: a non-empty item must round-trip per MCProtocolLib's
+    /// `MinecraftTypes.writeOptionalItemStack`/`readOptionalItemStack` - count (VarInt) first,
+    /// then item id (VarInt), then an (empty, for this port) component patch - matching
+    /// `write_optional_item_stack`'s doc comment on why the patch is always empty here.
+    #[test]
+    fn round_trips_with_item() {
+        let packet = ServerboundSetCreativeModeSlotPacket::new(
+            36,
+            ItemStackJava {
+                item_id: 5,
+                count: 12,
+                data_components: DataComponents::new(),
+            },
+        );
+
+        let mut buf = BytesMut::new();
+        packet.encode(&mut buf);
+        let mut bytes = buf.freeze();
+        let decoded = ServerboundSetCreativeModeSlotPacket::deserialize(&mut bytes).unwrap();
+
+        assert_eq!(decoded.slot, 36);
+        assert_eq!(decoded.clicked_item.item_id, 5);
+        assert_eq!(decoded.clicked_item.count, 12);
+        assert!(!bytes.has_remaining());
+    }
+
+    /// An empty item (Java's `ItemStack(-1, 0, null)` for a cleared slot - see
+    /// `PlayerInventoryTranslator.sendCreativeAction`) must encode as a single `count = 0`
+    /// VarInt with nothing else following, and decode back to an empty stack rather than
+    /// item id `-1`/count `0` verbatim.
+    #[test]
+    fn round_trips_empty_item() {
+        let packet = ServerboundSetCreativeModeSlotPacket::new(-1, ItemStackJava::empty());
+
+        let mut buf = BytesMut::new();
+        packet.encode(&mut buf);
+        // count=0 VarInt is a single zero byte; nothing else should be written for an empty item.
+        assert_eq!(buf.len(), 2 /* i16 slot */ + 1 /* VarInt 0 */);
+
+        let mut bytes = buf.freeze();
+        let decoded = ServerboundSetCreativeModeSlotPacket::deserialize(&mut bytes).unwrap();
+        assert_eq!(decoded.slot, -1);
+        assert!(decoded.clicked_item.is_empty());
+        assert!(!bytes.has_remaining());
+    }
+
+    /// `PACKET_ID` must stay in sync with the `minecraft_codec.rs` game-state serverbound
+    /// registry position (ID 55) - see the `minecraft_codec.rs` comment at that registration
+    /// site. A mismatch here would silently send this packet under the wrong id.
+    #[test]
+    fn packet_id_matches_registry_position() {
+        assert_eq!(ServerboundSetCreativeModeSlotPacket::PACKET_ID, 55);
+    }
+}
+
 impl MinecraftPacket for ServerboundContainerClosePacket {
     fn serialize(&self, buf: &mut BytesMut) {
         self.encode(buf);
@@ -3617,6 +3714,17 @@ impl MinecraftPacket for ServerboundSetCommandMinecartPacket {
             command: read_string(buf)?,
             track_output: buf.get_u8() != 0,
         })
+    }
+}
+
+impl MinecraftPacket for ServerboundSetCreativeModeSlotPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let slot = buf.get_i16();
+        let clicked_item = crate::packets::clientbound::read_optional_item_stack(buf)?;
+        Ok(Self { slot, clicked_item })
     }
 }
 
