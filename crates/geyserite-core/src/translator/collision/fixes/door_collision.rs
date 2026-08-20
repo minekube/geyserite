@@ -7,7 +7,7 @@
 
 use crate::level::physics::{BoundingBox, Direction};
 use crate::session::GeyserSession;
-use crate::translator::collision::BlockCollision;
+use crate::translator::collision::{BlockCollision, CollisionRemapperConfig};
 
 /// Door facing direction
 ///
@@ -70,6 +70,10 @@ impl DoorCollision {
     }
 
     /// Correct player position for door collision
+    ///
+    /// Routes through `correct_position_with_fix` so `correct_position_with_block` below is
+    /// actually invoked for each intersecting box - see `block_collision.rs`'s doc comment on
+    /// `correct_position_with_fix`.
     pub fn correct_position(
         &self,
         session: &GeyserSession,
@@ -78,8 +82,16 @@ impl DoorCollision {
         z: i32,
         player_collision: &mut BoundingBox,
     ) {
-        self.collision
-            .correct_position(session, x, y, z, player_collision);
+        self.collision.correct_position_with_fix(
+            session,
+            x,
+            y,
+            z,
+            player_collision,
+            |block_collision, player_collision, ulp_x, ulp_z| {
+                self.correct_position_with_block(block_collision, player_collision, ulp_x, ulp_z);
+            },
+        );
     }
 
     /// Block-specific correction: push in facing direction
@@ -120,5 +132,90 @@ impl DoorCollision {
     /// Get the underlying block collision
     pub fn block_collision(&self) -> &BlockCollision {
         &self.collision
+    }
+
+    /// Collision remapper metadata, mirroring Java's `@CollisionRemapper(regex = "_door$",
+    /// usesParams = true, passDefaultBoxes = true)` annotation on `DoorCollision.java`. Not yet
+    /// wired to a live registry loader - see `lantern_collision.rs`'s module doc comment for
+    /// what remains.
+    pub fn collision_remapper() -> CollisionRemapperConfig {
+        CollisionRemapperConfig::new("_door$")
+            .with_params(true)
+            .with_default_boxes(true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ULP: f64 = 0.0001;
+
+    #[test]
+    fn test_closed_door_pushes_in_facing_direction() {
+        let door = DoorCollision::new(
+            vec![BoundingBox::from_min_max(0.0, 0.0, 0.0, 1.0, 1.0, 1.0)],
+            Direction::North,
+            false,
+            false,
+        );
+        let block_box = BoundingBox::from_min_max(0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
+        // Player pokes 0.003 blocks into the block's north face (within the 0.005 tolerance).
+        let mut player = BoundingBox::from_min_max(0.0, 0.0, -0.003, 0.6, 1.0, 0.003);
+        door.correct_position_with_block(&block_box, &mut player, ULP, ULP);
+        assert!(
+            player.max_z() <= 0.0 + 1e-9,
+            "closed north-facing door should push player north, got max_z={}",
+            player.max_z()
+        );
+    }
+
+    #[test]
+    fn test_open_door_hinge_right_rotates_counter_clockwise() {
+        // horizontal_facing=North, open, hinge_right -> counter-clockwise -> West.
+        let door = DoorCollision::new(
+            vec![BoundingBox::from_min_max(0.0, 0.0, 0.0, 1.0, 1.0, 1.0)],
+            Direction::North,
+            true,
+            true,
+        );
+        let block_box = BoundingBox::from_min_max(0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
+        let mut player = BoundingBox::from_min_max(-0.003, 0.0, 0.0, 0.003, 1.0, 0.6);
+        door.correct_position_with_block(&block_box, &mut player, ULP, ULP);
+        assert!(
+            player.max_x() <= 0.0 + 1e-9,
+            "open door with right hinge should push player west, got max_x={}",
+            player.max_x()
+        );
+    }
+
+    #[test]
+    fn test_open_door_hinge_left_rotates_clockwise() {
+        // horizontal_facing=North, open, !hinge_right -> clockwise -> East.
+        let door = DoorCollision::new(
+            vec![BoundingBox::from_min_max(0.0, 0.0, 0.0, 1.0, 1.0, 1.0)],
+            Direction::North,
+            true,
+            false,
+        );
+        let block_box = BoundingBox::from_min_max(0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
+        let mut player = BoundingBox::from_min_max(0.997, 0.0, 0.0, 1.003, 1.0, 0.6);
+        door.correct_position_with_block(&block_box, &mut player, ULP, ULP);
+        assert!(
+            player.min_x() >= 1.0 - 1e-9,
+            "open door with left hinge should push player east, got min_x={}",
+            player.min_x()
+        );
+    }
+
+    #[test]
+    fn test_collision_remapper() {
+        let config = DoorCollision::collision_remapper();
+        let re = regex::Regex::new(&config.regex).unwrap();
+        assert!(config.uses_params);
+        assert!(config.pass_default_boxes);
+        assert!(re.is_match("oak_door"));
+        assert!(re.is_match("iron_door"));
+        assert!(!re.is_match("door"));
     }
 }

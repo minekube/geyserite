@@ -59,6 +59,40 @@ impl BlockCollision {
         z: i32,
         player_collision: &mut BoundingBox,
     ) {
+        self.correct_position_with_fix(session, x, y, z, player_collision, |_, _, _, _| {});
+    }
+
+    /// Same as [`Self::correct_position`], but invokes `fix` for each intersecting bounding
+    /// box instead of the (no-op) [`Self::correct_position_with_block`] hook.
+    ///
+    /// This is the actual dispatch point block-specific fix wrapper types (`LanternCollision`,
+    /// `BellCollision`, `ConduitCollision`, `EndPortalCollision`, `SeaPickleCollision`,
+    /// `DoorCollision`, `TrapdoorCollision`, `GlassPaneAndIronBarsCollision`) must call instead
+    /// of `correct_position` - Rust has no virtual-dispatch equivalent of Java's `protected void
+    /// correctPosition(...)` override, so calling the plain `correct_position` on the composed
+    /// `BlockCollision` field only ever runs the base no-op hook, silently discarding whatever
+    /// block-specific push logic the wrapper type defines. Each of those fix files' own
+    /// `correct_position` method passes `|block_collision, player_collision, ulp_x, ulp_z|
+    /// self.correct_position_with_block(...)` as `fix` here to restore the Java override
+    /// behavior. See `fixes/*.rs` for the call sites.
+    ///
+    /// `fix` receives: the block's bounding box translated to world position, the player's
+    /// bounding box (already pushed out along all 6 faces by the base logic), and the
+    /// ULP-based push-away tolerances for the X and Z axes (matching Java's `ulpX`/`ulpZ`
+    /// locals in `BlockCollision.correctPosition`).
+    pub fn correct_position_with_fix(
+        &self,
+        // `session` is accepted (unused) to mirror Java's `BlockCollision.correctPosition`
+        // signature and keep call sites symmetrical with `correct_position`; none of the
+        // ported per-box fix hooks (Lantern/Bell/Conduit/EndPortal/SeaPickle/Door/Trapdoor/
+        // GlassPane) read it in their Java `protected correctPosition(...)` overrides either.
+        _session: &GeyserSession,
+        x: i32,
+        y: i32,
+        z: i32,
+        player_collision: &mut BoundingBox,
+        mut fix: impl FnMut(&BoundingBox, &mut BoundingBox, f64, f64),
+    ) {
         let collision_expansion = COLLISION_TOLERANCE * 2.0;
         // Make player collision slightly bigger to pick up on blocks that could cause
         // problems with NoCheatPlus's Passable check.
@@ -116,11 +150,7 @@ impl BlockCollision {
                 self.push_away_tolerance,
             );
 
-            self.correct_position_with_block(
-                session,
-                x,
-                y,
-                z,
+            fix(
                 &block_collision,
                 player_collision,
                 x_push_away_tolerance,
@@ -134,11 +164,9 @@ impl BlockCollision {
 
     /// Extension point for block-specific collision fixes.
     ///
-    /// Called for each intersecting bounding box after the base push-out logic.
-    /// Subclasses override this to apply block-specific corrections.
-    ///
-    /// `ulp_x` and `ulp_z` are the ULP-based push-away tolerances for the X and Z axes,
-    /// passed through so block-specific fixes can use them for scale-aware push distances.
+    /// This is the base (no-op) implementation, used when [`Self::correct_position`] is
+    /// called directly (blocks with no block-specific fix). Fix wrapper types do NOT override
+    /// this - see [`Self::correct_position_with_fix`] for how they actually hook in.
     ///
     /// Ported from: BlockCollision.correctPosition(GeyserSession, int, int, int, BoundingBox, BoundingBox, double, double)
     pub fn correct_position_with_block(
@@ -152,7 +180,7 @@ impl BlockCollision {
         _ulp_x: f64,
         _ulp_z: f64,
     ) {
-        // Default: no-op - subclasses override for block-specific behavior
+        // Default: no-op - block-specific fixes hook in via `correct_position_with_fix` instead.
     }
 
     /// Check if any bounding box intersects with the player collision

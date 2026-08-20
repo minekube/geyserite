@@ -9,7 +9,7 @@
 use crate::level::physics::{Axis, BoundingBox, CollisionManager};
 use crate::session::GeyserSession;
 use crate::translator::collision::block_collision::COLLISION_TOLERANCE;
-use crate::translator::collision::BlockCollision;
+use crate::translator::collision::{BlockCollision, CollisionRemapperConfig};
 
 /// Scaffolding collision handler
 ///
@@ -101,6 +101,16 @@ impl ScaffoldingCollision {
     pub fn block_collision(&self) -> &BlockCollision {
         &self.collision
     }
+
+    /// Collision remapper metadata, mirroring Java's `@CollisionRemapper(regex =
+    /// "^scaffolding$", usesParams = true, passDefaultBoxes = true)` annotation on
+    /// `ScaffoldingCollision.java`. Not yet wired to a live registry loader - see
+    /// `lantern_collision.rs`'s module doc comment for what remains.
+    pub fn collision_remapper() -> CollisionRemapperConfig {
+        CollisionRemapperConfig::new("^scaffolding$")
+            .with_params(true)
+            .with_default_boxes(true)
+    }
 }
 
 #[cfg(test)]
@@ -112,5 +122,15 @@ mod tests {
         let boxes = vec![BoundingBox::new(0.5, 0.5, 0.5, 1.0, 1.0, 1.0)];
         let collision = ScaffoldingCollision::new(boxes, false);
         assert_eq!(collision.block_collision().bounding_boxes().len(), 1);
+    }
+
+    #[test]
+    fn test_collision_remapper() {
+        let config = ScaffoldingCollision::collision_remapper();
+        let re = regex::Regex::new(&config.regex).unwrap();
+        assert!(config.uses_params);
+        assert!(config.pass_default_boxes);
+        assert!(re.is_match("scaffolding"));
+        assert!(!re.is_match("chest"));
     }
 }
