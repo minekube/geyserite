@@ -23,11 +23,19 @@ use nbtx::{from_be_bytes, Value};
 use parking_lot::RwLock;
 use valence_nbt as vnbt;
 
+use crate::level::block::property::ChestType;
+use crate::level::physics::Direction;
 use crate::registry::block::{BlockRegistries, DEFAULT_BEDROCK_PROTOCOL};
 use crate::registry::types::{BedrockBlock, BlockMapping, BlockMappings};
 
 /// Global storage for blocks.nbt data (used during Bedrock registration)
 static BLOCKS_NBT: OnceLock<RwLock<Vec<vnbt::Compound>>> = OnceLock::new();
+
+/// `HORIZONTAL_FACING` value order used by every `ChestBlock`'s `.enumState(HORIZONTAL_FACING,
+/// NORTH, SOUTH, WEST, EAST)` call in `Blocks.java` - see the chest derivation comment in
+/// `BlockRegistryPopulator::register_bedrock_blocks` for how this is used.
+const CHEST_FACING_ORDER: [Direction; 4] =
+    [Direction::North, Direction::South, Direction::West, Direction::East];
 
 /// Global storage for Java runtime ID -> identifier mapping (from items.json)
 static JAVA_ID_TO_IDENTIFIER: OnceLock<RwLock<HashMap<i32, String>>> = OnceLock::new();
@@ -288,6 +296,9 @@ impl BlockRegistryPopulator {
             let mut java_id_to_identifier: HashMap<String, i32> = HashMap::new();
             // First `minecraft:lectern` Java block state ID seen, used to derive `has_book` below.
             let mut lectern_base_id: Option<i32> = None;
+            // First Java block state ID seen per `ChestBlock`-family identifier (there are ten -
+            // see `CHEST_BLOCK_IDENTIFIERS`), used to derive `CHEST_TYPE`/`HORIZONTAL_FACING` below.
+            let mut chest_family_base_ids: HashMap<String, i32> = HashMap::new();
 
             for (java_runtime_id, nbt_entry) in blocks_nbt_data.iter().enumerate() {
                 // Get bedrock_identifier override from NBT, or fall back to Java identifier from items.json
@@ -397,6 +408,50 @@ impl BlockRegistryPopulator {
                     let offset_in_facing_group = (java_runtime_id as i32 - base).rem_euclid(4);
                     let has_book = offset_in_facing_group < 2;
                     BlockRegistries::lectern_has_book().insert(java_runtime_id as i32, has_book);
+                }
+
+                // Derive `Properties.CHEST_TYPE`/`Properties.HORIZONTAL_FACING` for every
+                // `ChestBlock` instance (`minecraft:chest`, `minecraft:trapped_chest`, and the
+                // eight copper chest variants - see `CHEST_BLOCK_IDENTIFIERS`). Same gap and
+                // same derivation approach as `has_book` above: `blocks.nbt`'s "state" compound
+                // holds Bedrock palette properties, not Java's, so there's no direct way to read
+                // `CHEST_TYPE`/`HORIZONTAL_FACING` off it - derive from the Java block state ID
+                // ordering instead.
+                //
+                // Every `new ChestBlock(...)` construction in `Blocks.java` registers properties
+                // in the identical order:
+                //   .enumState(HORIZONTAL_FACING, NORTH, SOUTH, WEST, EAST)  // 4 values
+                //   .enumState(CHEST_TYPE, ChestType.VALUES)                 // 3 values: SINGLE, LEFT, RIGHT
+                //   .booleanState(WATERLOGGED)                               // 2 values: [true, false]
+                // giving 4*3*2 = 24 consecutive states per block. `Builder#build()`'s
+                // combinatorial expansion makes the *last* registered property vary fastest (same
+                // rule as `has_book` above), so within each block's 24-state run: `waterlogged`
+                // cycles fastest (period 2), `chest_type` next (period 6), `facing` slowest
+                // (constant across each 24-state run, since there's only one block per 24
+                // states here).
+                //
+                // Cross-checked two ways:
+                //   1. `upstream/GeyserMC/mappings/interactions.json`'s literal
+                //      `minecraft:chest[facing=...,type=...,waterlogged=...]` and
+                //      `minecraft:trapped_chest[...]` entries list exactly this sequence (24
+                //      states each, facing outermost, waterlogged innermost).
+                //   2. `resources/mappings/items.json`'s `firstBlockRuntimeId`/
+                //      `lastBlockRuntimeId` range width is exactly 24 for all ten
+                //      `ChestBlock` identifiers, including the eight copper variants (which
+                //      aren't individually listed in `interactions.json` - they use the
+                //      identical `Blocks.java` builder chain as plain/trapped chest, just
+                //      without a second independent literal-list cross-check).
+                if crate::level::block::chest_block::is_chest_block_identifier(&identifier) {
+                    let base = *chest_family_base_ids
+                        .entry(identifier.clone())
+                        .or_insert(java_runtime_id as i32);
+                    let offset = java_runtime_id as i32 - base;
+                    let chest_type_idx = (offset / 2).rem_euclid(3) as usize;
+                    let facing_idx = (offset / 6).rem_euclid(4) as usize;
+                    BlockRegistries::chest_type()
+                        .insert(java_runtime_id as i32, ChestType::VALUES[chest_type_idx]);
+                    BlockRegistries::chest_horizontal_facing()
+                        .insert(java_runtime_id as i32, CHEST_FACING_ORDER[facing_idx]);
                 }
 
                 // Detect water/lava level from block state properties
@@ -938,6 +993,102 @@ mod tests {
         // A non-lectern block state must never appear in this registry.
         // Java ID 1 is stone in vanilla's block state list (used by other tests in this file).
         assert!(BlockRegistries::lectern_has_book().get(&1).is_none());
+    }
+
+    #[test]
+    fn test_chest_type_and_facing_derivation() {
+        // Initialize the registries (idempotent - other tests in this module do the same).
+        BlockRegistryPopulator::load_all();
+
+        // `HORIZONTAL_FACING`/`CHEST_TYPE`/`WATERLOGGED` ordering per every `ChestBlock`'s
+        // builder chain in `Blocks.java` (facing outermost, then chest_type, then
+        // waterlogged fastest) - see the chest derivation comment above
+        // `register_bedrock_blocks`.
+        let expected_type_for_offset = |offset: i32| -> ChestType { ChestType::VALUES[((offset / 2) % 3) as usize] };
+        let expected_facing_for_offset =
+            |offset: i32| -> Direction { CHEST_FACING_ORDER[((offset / 6) % 4) as usize] };
+
+        // Verify against `resources/mappings/items.json`'s exact `firstBlockRuntimeId`/
+        // `lastBlockRuntimeId` ranges (24 states each: 4 facings x 3 chest types x 2
+        // waterlogged) for a representative sample: plain chest, trapped chest, and one
+        // copper variant.
+        let ranges: &[(&str, std::ops::RangeInclusive<i32>)] = &[
+            ("minecraft:chest", 3786..=3809),
+            ("minecraft:trapped_chest", 11005..=11028),
+            // Copper chest uses the identical `Blocks.java` `ChestBlock` builder chain as
+            // chest/trapped_chest, but (per the derivation comment's cross-check note) isn't
+            // independently listed in `interactions.json` - confirming its range width is 24
+            // and the formula holds is the best available confirmation for this block short
+            // of a second literal source.
+            ("minecraft:copper_chest", 26893..=26916),
+        ];
+
+        for (identifier, range) in ranges {
+            assert_eq!(range.clone().count(), 24, "{identifier} must have exactly 24 states");
+            let base = *range.start();
+            for id in range.clone() {
+                let offset = id - base;
+                assert_eq!(
+                    BlockRegistries::chest_type().get(&id),
+                    Some(expected_type_for_offset(offset)),
+                    "{identifier} state {id} (offset {offset}) chest_type mismatch"
+                );
+                assert_eq!(
+                    BlockRegistries::chest_horizontal_facing().get(&id),
+                    Some(expected_facing_for_offset(offset)),
+                    "{identifier} state {id} (offset {offset}) facing mismatch"
+                );
+            }
+        }
+
+        // Cross-check the full literal ordering for `minecraft:chest` against
+        // `upstream/GeyserMC/mappings/interactions.json`'s `minecraft:chest[facing=...,
+        // type=...,waterlogged=...]` entries (24 states, facing outermost, then type, then
+        // waterlogged) - same rigor as `test_lectern_has_book_derivation` above.
+        let expected_chest_sequence: [(Direction, ChestType); 24] = [
+            (Direction::North, ChestType::Single),
+            (Direction::North, ChestType::Single),
+            (Direction::North, ChestType::Left),
+            (Direction::North, ChestType::Left),
+            (Direction::North, ChestType::Right),
+            (Direction::North, ChestType::Right),
+            (Direction::South, ChestType::Single),
+            (Direction::South, ChestType::Single),
+            (Direction::South, ChestType::Left),
+            (Direction::South, ChestType::Left),
+            (Direction::South, ChestType::Right),
+            (Direction::South, ChestType::Right),
+            (Direction::West, ChestType::Single),
+            (Direction::West, ChestType::Single),
+            (Direction::West, ChestType::Left),
+            (Direction::West, ChestType::Left),
+            (Direction::West, ChestType::Right),
+            (Direction::West, ChestType::Right),
+            (Direction::East, ChestType::Single),
+            (Direction::East, ChestType::Single),
+            (Direction::East, ChestType::Left),
+            (Direction::East, ChestType::Left),
+            (Direction::East, ChestType::Right),
+            (Direction::East, ChestType::Right),
+        ];
+        for (offset, (facing, chest_type)) in expected_chest_sequence.iter().enumerate() {
+            let id = 3786 + offset as i32;
+            assert_eq!(BlockRegistries::chest_horizontal_facing().get(&id), Some(*facing));
+            assert_eq!(BlockRegistries::chest_type().get(&id), Some(*chest_type));
+        }
+
+        // Non-chest block states must never appear in either registry.
+        // Java ID 1 is stone in vanilla's block state list (used by other tests in this file).
+        assert!(BlockRegistries::chest_type().get(&1).is_none());
+        assert!(BlockRegistries::chest_horizontal_facing().get(&1).is_none());
+        // `minecraft:ender_chest` is a plain `Block`, not a `ChestBlock` - it must not appear
+        // either, even though it's adjacent to chest concerns.
+        for id in 9374..=9381 {
+            assert!(
+                BlockRegistries::chest_type().get(&id).is_none(),
+                "ender_chest state {id} must not have CHEST_TYPE"
+            );
+        }
     }
 
     #[test]

@@ -14,6 +14,8 @@ use std::sync::OnceLock;
 
 use super::types::{BedrockBlock, BlockMapping, BlockMappings};
 use super::{MappedRegistry, VersionedRegistry};
+use crate::level::block::property::ChestType;
+use crate::level::physics::Direction;
 use crate::translator::collision::block_collision::BlockCollision;
 
 /// Default protocol version for block mappings
@@ -91,6 +93,37 @@ impl BlockRegistries {
     /// Based on `Properties.HAS_BOOK`, read via `LecternBlock#updateBlock`/`#createTag` in Java.
     pub fn lectern_has_book() -> &'static MappedRegistry<i32, bool> {
         static REGISTRY: Lazy<MappedRegistry<i32, bool>> = Lazy::new(MappedRegistry::new);
+        &REGISTRY
+    }
+
+    /// Chest `CHEST_TYPE` block state property (Java block state ID -> `Properties.CHEST_TYPE`)
+    ///
+    /// Populated only for Java block states belonging to a `ChestBlock`-family block - see
+    /// `crate::level::block::chest_block::CHEST_BLOCK_IDENTIFIERS` for the exact list (plain
+    /// chest, trapped chest, and the eight copper chest variants). Presence of a Java block
+    /// state ID in this map means that state belongs to one of those blocks; absence means
+    /// it doesn't (or the block registry hasn't been populated yet).
+    ///
+    /// Same gap and same workaround as [`BlockRegistries::lectern_has_book`]: there's no
+    /// generic per-property Java block state decoder in this port, so this is populated
+    /// directly from the raw combinatorial state ordering during block registry load - see
+    /// `BlockRegistryPopulator::register_bedrock_blocks` for the derivation.
+    ///
+    /// Based on `Properties.CHEST_TYPE`, read via the `BlockInventoryHolder#isValidBlock`
+    /// override in `SingleChestInventoryTranslator`'s Java constructor.
+    pub fn chest_type() -> &'static MappedRegistry<i32, ChestType> {
+        static REGISTRY: Lazy<MappedRegistry<i32, ChestType>> = Lazy::new(MappedRegistry::new);
+        &REGISTRY
+    }
+
+    /// Chest `HORIZONTAL_FACING` block state property (Java block state ID ->
+    /// `Properties.HORIZONTAL_FACING`)
+    ///
+    /// Same population scope, derivation approach, and Java source as
+    /// [`BlockRegistries::chest_type`] - the two are always populated together for the same
+    /// set of Java block state IDs.
+    pub fn chest_horizontal_facing() -> &'static MappedRegistry<i32, Direction> {
+        static REGISTRY: Lazy<MappedRegistry<i32, Direction>> = Lazy::new(MappedRegistry::new);
         &REGISTRY
     }
 

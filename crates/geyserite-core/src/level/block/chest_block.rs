@@ -3,8 +3,41 @@
 //! Ported from: org/geysermc/geyser/level/block/type/ChestBlock.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/block/type/ChestBlock.java
 
+use crate::level::block::property::ChestType;
 use crate::level::block::types::{Block, BlockBuilder, BlockState};
+use crate::level::physics::Direction;
+use crate::registry::BlockRegistries;
 use crate::session::GeyserSession;
+
+/// Java identifiers for every `ChestBlock`-family block.
+///
+/// Mirrors every `new ChestBlock(...)` construction in
+/// `org/geysermc/geyser/level/block/Blocks.java`: plain chest, trapped chest, and the eight
+/// copper chest variants. All ten register their block-state properties in the identical
+/// order (`HORIZONTAL_FACING` then `CHEST_TYPE` then `WATERLOGGED`), which is what lets
+/// `BlockRegistryPopulator::register_bedrock_blocks` derive `CHEST_TYPE`/`HORIZONTAL_FACING`
+/// for all of them the same way - see that function's chest derivation comment for the full
+/// reasoning and the cross-checks backing it.
+///
+/// `minecraft:ender_chest` is deliberately excluded - it is a plain `Block`, not a
+/// `ChestBlock`, and has no `CHEST_TYPE`/`HORIZONTAL_FACING` state at all.
+pub const CHEST_BLOCK_IDENTIFIERS: &[&str] = &[
+    "minecraft:chest",
+    "minecraft:trapped_chest",
+    "minecraft:copper_chest",
+    "minecraft:exposed_copper_chest",
+    "minecraft:weathered_copper_chest",
+    "minecraft:oxidized_copper_chest",
+    "minecraft:waxed_copper_chest",
+    "minecraft:waxed_exposed_copper_chest",
+    "minecraft:waxed_weathered_copper_chest",
+    "minecraft:waxed_oxidized_copper_chest",
+];
+
+/// Whether `identifier` names a `ChestBlock`-family block (see [`CHEST_BLOCK_IDENTIFIERS`]).
+pub fn is_chest_block_identifier(identifier: &str) -> bool {
+    CHEST_BLOCK_IDENTIFIERS.contains(&identifier)
+}
 
 /// Chest block type
 ///
@@ -68,32 +101,37 @@ impl ChestBlock {
     }
 }
 
-/// Chest type enumeration
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ChestType {
-    /// Single chest
-    Single,
-    /// Left side of double chest
-    Left,
-    /// Right side of double chest
-    Right,
-}
-
 // Extension methods for BlockState to support chest blocks
 impl BlockState {
-    /// Gets the chest type from this block state
+    /// Gets the chest type from this block state.
     ///
     /// # Returns
-    /// The chest type if this is a chest block, None otherwise
+    /// The chest type if this is a `ChestBlock`-family state (see
+    /// [`CHEST_BLOCK_IDENTIFIERS`]), `None` otherwise.
     ///
-    /// Returns None - integration with block state property system pending.
-    /// In Java, this reads Properties.CHEST_TYPE from the block state.
-    /// Currently all chests are treated as single chests until property parsing is added.
+    /// In Java, this reads `Properties.CHEST_TYPE` off the block state
+    /// (`blockState.getValue(Properties.CHEST_TYPE)`). This port has no generic
+    /// per-property Java block state decoder, so `CHEST_TYPE` is derived directly from the
+    /// raw combinatorial state ordering at block registry load time and looked up here via
+    /// [`BlockRegistries::chest_type`] - see
+    /// `BlockRegistryPopulator::register_bedrock_blocks`'s chest derivation comment for how.
     /// See: org/geysermc/geyser/level/block/property/Properties.java#CHEST_TYPE
     pub fn get_chest_type(&self) -> Option<ChestType> {
-        // Block state property lookup is not yet integrated.
-        // When implemented, this will parse the chest_type property from the block state ID
-        // using the block registry's property mappings.
-        None
+        BlockRegistries::chest_type().get(&self.java_id())
+    }
+
+    /// Gets the horizontal facing direction from this block state.
+    ///
+    /// # Returns
+    /// The facing direction if this is a `ChestBlock`-family state (see
+    /// [`CHEST_BLOCK_IDENTIFIERS`]), `None` otherwise.
+    ///
+    /// In Java, this reads `Properties.HORIZONTAL_FACING` off the block state
+    /// (`blockState.getValue(Properties.HORIZONTAL_FACING)`). Same derivation approach and
+    /// caveats as [`BlockState::get_chest_type`] - looked up via
+    /// [`BlockRegistries::chest_horizontal_facing`].
+    /// See: org/geysermc/geyser/level/block/property/Properties.java#HORIZONTAL_FACING
+    pub fn get_chest_facing(&self) -> Option<Direction> {
+        BlockRegistries::chest_horizontal_facing().get(&self.java_id())
     }
 }

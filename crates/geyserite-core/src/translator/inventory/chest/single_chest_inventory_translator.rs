@@ -4,6 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/inventory/chest/SingleChestInventoryTranslator.java
 
 use crate::inventory::{ContainerSlotType, Generic9X3Container, Inventory};
+use crate::level::physics::{Axis, Direction};
 use crate::session::GeyserSession;
 use bedrock_protocol_rs::packet::{ContainerClosePacket, ContainerOpenPacket, ContainerType};
 
@@ -69,28 +70,14 @@ impl SingleChestInventoryTranslator {
     ///
     /// Returns true if preparation was successful.
     ///
-    /// TODO: step 1 is only PARTIALLY implemented - see [`can_use_real_block`] for the
-    /// exact scope (ender_chest/barrel reuse only; plain chests always fall through to
-    /// the fake-block path below). Steps 2-3 (double-chest check, adjacent-chest
-    /// merge-avoidance) are NOT implemented for plain `minecraft:chest` blocks - this
-    /// still matches Java's fallback path only for that one block type. Java's real logic
-    /// lives in `SingleChestInventoryTranslator#prepareInventory`
-    /// (`isValidBlock`/adjacency check against `Properties.CHEST_TYPE` and
-    /// `Properties.HORIZONTAL_FACING`). As of Geyser commit `b4e95b921`
-    /// ("Support: Bedrock version 26.0"), the merge-avoidance check (step 3) is
-    /// unconditional for all currently-supported versions (previously gated
-    /// behind `GameProtocol.is1_21_110orHigher`, which was removed as dead code
-    /// once 1.21.110 became the effective floor) - so when this gets implemented,
-    /// no version gate is needed, just the always-on check.
-    ///
-    /// Both steps 2 and 3 need `BlockState.getValue(Properties.CHEST_TYPE)` /
-    /// `getValue(Properties.HORIZONTAL_FACING)` - i.e. a generic per-Java-block-state
-    /// property decoder keyed off a raw Java block state ID, which does not exist in this
-    /// port (see `crate::level::block::chest_block::BlockState::get_chest_type` and
-    /// `BlockRegistries::lectern_has_book`'s doc comment in `registry/block.rs` for the
-    /// same gap elsewhere, and `registry/populator/block.rs` for where such ad-hoc
-    /// single-property derivations are added when needed - out of scope here since it
-    /// lives outside `translator/inventory/chest/`).
+    /// Steps 1-3 are implemented in full - see [`can_use_real_block`]'s doc comment.
+    /// Java's real logic lives in `SingleChestInventoryTranslator#prepareInventory`
+    /// (the anonymous `BlockInventoryHolder#isValidBlock` override, checking
+    /// `Properties.CHEST_TYPE` and `Properties.HORIZONTAL_FACING`). As of Geyser commit
+    /// `b4e95b921` ("Support: Bedrock version 26.0"), the merge-avoidance check (step 3) is
+    /// unconditional for all currently-supported versions (previously gated behind
+    /// `GameProtocol.is1_21_110orHigher`, which was removed as dead code once 1.21.110
+    /// became the effective floor), which is why it's unconditional here too.
     pub fn prepare_inventory(&self, session: &GeyserSession, inventory: &mut Inventory) -> bool {
         use bedrock_protocol_rs::packet::UpdateBlockPacket;
 
@@ -100,8 +87,8 @@ impl SingleChestInventoryTranslator {
             self.size()
         );
 
-        // Step 1 (partial): try to reuse a real ender_chest/barrel block the player just
-        // interacted with, avoiding the need for a fake block entirely. See
+        // Steps 1-3: try to reuse a real chest/barrel/ender_chest block the player just
+        // interacted with, avoiding the need for a fake block entirely - see
         // `can_use_real_block`'s doc comment for exactly what this does and does not cover.
         if can_use_real_block(session, inventory) {
             tracing::debug!(
@@ -302,20 +289,13 @@ fn is_within_interaction_range(current: (f32, f32, f32), last: (f32, f32, f32)) 
 ///
 /// Ported from: `BlockInventoryHolder#canUseRealBlock` and the anonymous
 /// `BlockInventoryHolder#isValidBlock` override in
-/// `SingleChestInventoryTranslator`'s Java constructor.
+/// `SingleChestInventoryTranslator`'s Java constructor - see [`is_valid_chest_holder_block`]
+/// for the full `isValidBlock` port.
 ///
-/// Only the `ender_chest`/`barrel` branch of Java's `isValidBlock` is implemented - Java
-/// returns valid unconditionally for those two block types ("Can't have double ender chests
-/// or barrels"), which needs no block-state property inspection at all. The plain-chest
-/// branch (double-chest / adjacent-chest merge-avoidance, via
-/// `Properties.CHEST_TYPE`/`Properties.HORIZONTAL_FACING`) is NOT implemented - see
-/// `prepare_inventory`'s doc comment for why (no per-Java-block-state property decoder
-/// exists in this port yet).
-///
-/// Also not ported: Java's `CUSTOM_BLOCK_STATE_OVERRIDES` guard, which skips real-block
-/// reuse if the player has a custom-block resource-pack override active at this position.
-/// That registry (`registry/populator/custom_block_registry_populator.rs`) has no
-/// accessible query API in this port yet, and populating one is out of scope for this file.
+/// Not ported: Java's `CUSTOM_BLOCK_STATE_OVERRIDES` guard, which skips real-block reuse if
+/// the player has a custom-block resource-pack override active at this position. That
+/// registry (`registry/populator/custom_block_registry_populator.rs`) has no accessible
+/// query API in this port yet, and populating one is out of scope for this file.
 fn can_use_real_block(session: &GeyserSession, inventory: &mut Inventory) -> bool {
     if !check_interaction_position(session) {
         return false;
@@ -332,9 +312,7 @@ fn can_use_real_block(session: &GeyserSession, inventory: &mut Inventory) -> boo
         None => return false,
     };
 
-    if !is_reusable_block_identifier(&identifier) {
-        // Plain chests (and anything that isn't a chest/barrel/ender_chest at all) fall
-        // through to the fake-block fallback - see `prepare_inventory`'s doc comment.
+    if !is_valid_chest_holder_block(session, pos, &identifier, java_id) {
         return false;
     }
 
@@ -345,8 +323,8 @@ fn can_use_real_block(session: &GeyserSession, inventory: &mut Inventory) -> boo
     true
 }
 
-/// Pure identity check backing [`can_use_real_block`]'s block-identity branch, split out so
-/// it's testable without a full `GeyserSession`.
+/// Pure identity check backing [`is_valid_chest_holder_block`]'s ender-chest/barrel branch,
+/// split out so it's testable without a full `GeyserSession`.
 ///
 /// Matches Java's `isValidBlock`'s `blockState.is(Blocks.ENDER_CHEST) ||
 /// blockState.is(Blocks.BARREL)` - an exact identifier match, deliberately NOT the
@@ -354,6 +332,136 @@ fn can_use_real_block(session: &GeyserSession, inventory: &mut Inventory) -> boo
 /// file (which would incorrectly also match `minecraft:trapped_chest`).
 fn is_reusable_block_identifier(identifier: &str) -> bool {
     identifier == "minecraft:ender_chest" || identifier == "minecraft:barrel"
+}
+
+/// Whether the block at `position` (Java identifier `identifier`, Java block state ID
+/// `java_id`) can be reused as this single-chest inventory's holder.
+///
+/// Ported in full from the anonymous `BlockInventoryHolder#isValidBlock` override in
+/// `SingleChestInventoryTranslator`'s Java constructor:
+///
+/// ```java
+/// if (blockState.is(Blocks.ENDER_CHEST) || blockState.is(Blocks.BARREL)) {
+///     // Can't have double ender chests or barrels
+///     return true;
+/// }
+/// if (!super.isValidBlock(session, position, blockState)) {
+///     return false;
+/// } else if (blockState.getValue(Properties.CHEST_TYPE) != ChestType.SINGLE) {
+///     // Add provision to ensure this isn't a double chest
+///     return false;
+/// } else {
+///     // On 1.21.110 and above the client likes to merge single chests next to each other,
+///     // even when we tell the client not to. So, check for chests left and right of this
+///     // chest. If there is a chest facing the same way, there is a chance the client has
+///     // merged them, and we can't use this block.
+///     Direction facing = blockState.getValue(Properties.HORIZONTAL_FACING);
+///     ...
+/// }
+/// ```
+///
+/// `super.isValidBlock`'s `validBlockClass.isInstance(block)` check (`validBlockClass =
+/// ChestBlock.class`) is ported as "does `BlockRegistries::chest_type` have an entry for
+/// this Java block state ID" - that registry is populated for exactly the `ChestBlock`-family
+/// states (see `crate::level::block::chest_block::CHEST_BLOCK_IDENTIFIERS`), so its presence
+/// is equivalent to the Java `instanceof` check without needing a separate identifier list
+/// here.
+fn is_valid_chest_holder_block(
+    session: &GeyserSession,
+    position: (i32, i32, i32),
+    identifier: &str,
+    java_id: i32,
+) -> bool {
+    if is_reusable_block_identifier(identifier) {
+        return true;
+    }
+
+    let chest_type = match crate::registry::BlockRegistries::chest_type().get(&java_id) {
+        Some(chest_type) => chest_type,
+        None => return false, // Not a `ChestBlock`-family state.
+    };
+    if chest_type != crate::level::block::property::ChestType::Single {
+        // Real double chest server-side - never reuse either half as a single-chest holder.
+        return false;
+    }
+
+    let facing = match crate::registry::BlockRegistries::chest_horizontal_facing().get(&java_id) {
+        Some(facing) => facing,
+        None => return false,
+    };
+
+    let (left_dir, right_dir) = chest_left_right_directions(facing);
+    !adjacent_chest_would_merge(session, position, left_dir, identifier, facing)
+        && !adjacent_chest_would_merge(session, position, right_dir, identifier, facing)
+}
+
+/// The two directions Java checks for adjacent-chest client-side merging, given a chest's
+/// `HORIZONTAL_FACING` value.
+///
+/// Pure function backing [`is_valid_chest_holder_block`], split out so it's testable without
+/// a session. Ported from:
+///
+/// ```java
+/// Vector3i left = position.add((facing.getAxis() == Axis.X ? Direction.SOUTH : Direction.WEST).getUnitVector());
+/// Vector3i right = position.add((facing.getAxis() == Axis.X ? Direction.NORTH : Direction.EAST).getUnitVector());
+/// ```
+///
+/// Returns `(left_direction, right_direction)`.
+fn chest_left_right_directions(facing: Direction) -> (Direction, Direction) {
+    if facing.axis() == Axis::X {
+        (Direction::South, Direction::North)
+    } else {
+        (Direction::West, Direction::East)
+    }
+}
+
+/// Whether the neighbor block in `direction` from `position` is the same chest block
+/// (`identifier`) facing the same way (`facing`) - i.e. a state the Bedrock client might
+/// visually merge with this chest even though the server treats them as two single chests.
+///
+/// Looks up the neighbor's Java block state, then delegates the actual comparison to
+/// [`neighbor_would_merge`] (the pure, testable part).
+fn adjacent_chest_would_merge(
+    session: &GeyserSession,
+    position: (i32, i32, i32),
+    direction: Direction,
+    identifier: &str,
+    facing: Direction,
+) -> bool {
+    let offset = direction.unit_vector();
+    let neighbor_pos = (position.0 + offset.x, position.1 + offset.y, position.2 + offset.z);
+
+    let neighbor_java_id = session
+        .chunk_cache()
+        .read()
+        .get_block_at(neighbor_pos.0, neighbor_pos.1, neighbor_pos.2);
+
+    let neighbor_identifier = session
+        .block_mappings()
+        .and_then(|m| m.get_by_java_id(neighbor_java_id).map(|b| b.identifier.clone()));
+    let neighbor_facing =
+        crate::registry::BlockRegistries::chest_horizontal_facing().get(&neighbor_java_id);
+
+    neighbor_would_merge(identifier, facing, neighbor_identifier.as_deref(), neighbor_facing)
+}
+
+/// Pure "would this neighbor visually merge with our chest" check backing
+/// [`adjacent_chest_would_merge`], split out so it's testable without a session/world lookup.
+///
+/// Ported from Java's:
+/// ```java
+/// return (!leftState.is(blockState.block()) || leftState.getValue(Properties.HORIZONTAL_FACING) != facing)
+///     && (!rightState.is(blockState.block()) || rightState.getValue(Properties.HORIZONTAL_FACING) != facing);
+/// ```
+/// inverted here (this function answers "would merge", the caller negates it) - a neighbor
+/// only risks merging if it's the *same* chest block identifier facing the *same* direction.
+fn neighbor_would_merge(
+    identifier: &str,
+    facing: Direction,
+    neighbor_identifier: Option<&str>,
+    neighbor_facing: Option<Direction>,
+) -> bool {
+    neighbor_identifier == Some(identifier) && neighbor_facing == Some(facing)
 }
 
 /// Send a `BlockEntityDataPacket` giving the holder block a custom name matching the
@@ -519,13 +627,78 @@ mod tests {
 
     #[test]
     fn test_reusable_block_identifier_rejects_plain_and_trapped_chest() {
-        // Plain chests fall through to the fake-block fallback until the merge-check
-        // (double-chest / adjacent-chest) logic can be ported - see this module's TODOs.
+        // Plain/trapped chests are NOT unconditionally reusable like ender_chest/barrel -
+        // they go through the chest_type/facing merge-check in
+        // `is_valid_chest_holder_block` instead (see its tests below).
         assert!(!is_reusable_block_identifier("minecraft:chest"));
         // Must be an exact match, not a substring match (unlike
         // `BlockMappings::get_chest_bedrock_runtime_id`'s `.contains("chest")`).
         assert!(!is_reusable_block_identifier("minecraft:trapped_chest"));
         assert!(!is_reusable_block_identifier("minecraft:stone"));
+    }
+
+    #[test]
+    fn test_chest_left_right_directions_x_axis_facing() {
+        // facing east/west -> axis X -> left=South, right=North.
+        assert_eq!(
+            chest_left_right_directions(Direction::East),
+            (Direction::South, Direction::North)
+        );
+        assert_eq!(
+            chest_left_right_directions(Direction::West),
+            (Direction::South, Direction::North)
+        );
+    }
+
+    #[test]
+    fn test_chest_left_right_directions_z_axis_facing() {
+        // facing north/south -> axis Z -> left=West, right=East.
+        assert_eq!(
+            chest_left_right_directions(Direction::North),
+            (Direction::West, Direction::East)
+        );
+        assert_eq!(
+            chest_left_right_directions(Direction::South),
+            (Direction::West, Direction::East)
+        );
+    }
+
+    #[test]
+    fn test_neighbor_would_merge_same_block_same_facing() {
+        assert!(neighbor_would_merge(
+            "minecraft:chest",
+            Direction::North,
+            Some("minecraft:chest"),
+            Some(Direction::North)
+        ));
+    }
+
+    #[test]
+    fn test_neighbor_would_merge_different_block() {
+        // A trapped chest next to a plain chest never merges, even facing the same way.
+        assert!(!neighbor_would_merge(
+            "minecraft:chest",
+            Direction::North,
+            Some("minecraft:trapped_chest"),
+            Some(Direction::North)
+        ));
+    }
+
+    #[test]
+    fn test_neighbor_would_merge_different_facing() {
+        assert!(!neighbor_would_merge(
+            "minecraft:chest",
+            Direction::North,
+            Some("minecraft:chest"),
+            Some(Direction::South)
+        ));
+    }
+
+    #[test]
+    fn test_neighbor_would_merge_no_neighbor_data() {
+        // Neighbor isn't a chest-family block at all (no facing registered) or air/other.
+        assert!(!neighbor_would_merge("minecraft:chest", Direction::North, Some("minecraft:stone"), None));
+        assert!(!neighbor_would_merge("minecraft:chest", Direction::North, None, None));
     }
 
     #[test]
