@@ -50,7 +50,7 @@ pub use scoreboard::{
 pub use structure_block::StructureBlockCache;
 pub use tag_cache::{item_tags, registry as tag_registry, TagCache};
 pub use teleport_cache::{TeleportCache, TeleportType};
-pub use waypoint_cache::{Waypoint, WaypointCache, WaypointColor, WaypointOperation, WaypointType};
+pub use waypoint_cache::{WaypointCache, WaypointColor, WaypointOperation};
 pub use preferences::{CooldownType, PreferencesCache};
 pub use registry::{JavaRegistry, JavaRegistryKey, JavaRegistryProvider, RegistryEntryContext, RegistryLookup, SimpleJavaRegistry, Tag};
 pub use registry_cache::{

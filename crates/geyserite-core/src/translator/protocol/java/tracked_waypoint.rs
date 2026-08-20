@@ -3,67 +3,114 @@
 //! Ported from: org/geysermc/geyser/translator/protocol/java/level/JavaTrackedWaypointTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaTrackedWaypointTranslator.java
 //!
-//! Handles tracked waypoint updates (map markers, etc.).
+//! Handles tracked waypoint updates (locator bar markers).
+//!
+//! The wire shape mirrors MCProtocolLib's `TrackedWaypoint`/`WaypointData` records
+//! (`org/geysermc/mcprotocollib/protocol/data/game/level/waypoint/`): a waypoint is
+//! identified by either a `UUID` (usually another tracked player) or a free-form
+//! string `id`, never both, carries an optional icon color, and carries positional
+//! `data` that is `None` only for the `EMPTY` type.
+//!
+//! Note: decoding `ClientboundTrackedWaypointPacket` off the wire in
+//! `geyserite-protocol-java` (and dispatching it to `JavaTrackedWaypointTranslator`)
+//! is not yet wired up - see `crates/geyserite-protocol-java/src/minecraft_codec.rs`
+//! ("IDs 133-136: Skip"). This module/translator is therefore not reachable from a
+//! live session yet; that decode/dispatch wiring is out of scope here (touching
+//! `geyserite-protocol-java` is out of scope for this change) and is left as a
+//! follow-up. What *is* ported here is the full cache + Bedrock packet-sending
+//! behavior this translator hands off to (`GeyserSession::handle_waypoint`).
 
-use crate::session::cache::{
-    Waypoint, WaypointColor, WaypointOperation, WaypointType as CacheWaypointType,
-};
+use uuid::Uuid;
+
+use crate::session::cache::{WaypointColor, WaypointOperation};
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// Waypoint data
-#[derive(Debug, Clone)]
-pub struct WaypointData {
-    /// Waypoint ID
-    pub id: String,
-    /// X position
-    pub x: f64,
-    /// Y position
-    pub y: f64,
-    /// Z position
-    pub z: f64,
-    /// Waypoint type
-    pub waypoint_type: WaypointType,
-    /// Optional player UUID
-    pub uuid: Option<uuid::Uuid>,
-    /// Optional color (ARGB format from Java's Icon)
+/// Icon associated with a waypoint.
+///
+/// Ported from: `TrackedWaypoint.Icon` (style, color) in MCProtocolLib.
+/// `style` (a resource key for the marker's icon) is intentionally omitted -
+/// it is decorative only and unused by `GeyserWaypoint`/`WaypointCache` in
+/// upstream (only `icon.color()` feeds into `getWaypointColor()`).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct WaypointIcon {
+    /// Optional RGB color override (alpha is always opaque on the wire).
     pub color: Option<u32>,
 }
 
-/// Waypoint types
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WaypointType {
-    /// Player waypoint
-    Player,
-    /// Coordinates waypoint
-    Coordinates,
-    /// Azimuth waypoint
-    Azimuth,
-    /// Chunk waypoint
-    Chunk,
-    /// Empty (hidden) waypoint
-    Empty,
+/// Raw positional payload for a waypoint.
+///
+/// Ported from: `Vec3iWaypointData`, `ChunkWaypointData`, `AzimuthWaypointData`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum WaypointPayload {
+    /// Exact world coordinates.
+    Vec3i { x: i32, y: i32, z: i32 },
+    /// A chunk column (marker appears at the chunk's horizontal center).
+    Chunk { chunk_x: i32, chunk_z: i32 },
+    /// A direction, in radians, from the local player (marker always appears
+    /// at a fixed distance along that bearing and keeps re-centering as the
+    /// player moves - see `WaypointCache::tick`).
+    Azimuth { angle: f32 },
 }
 
-impl WaypointType {
-    fn to_cache_type(&self) -> CacheWaypointType {
+/// Identifies a waypoint: either a linked entity's UUID, or a free-form string id.
+///
+/// Ported from: `TrackedWaypoint(uuid, id, ...)` - the wire format encodes
+/// exactly one of the two (a leading boolean selects which), never both.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WaypointIdentity {
+    /// Linked to a specific entity (typically another tracked player).
+    Uuid(Uuid),
+    /// A server-assigned string id (e.g. for map-marker-style waypoints).
+    Id(String),
+}
+
+impl WaypointIdentity {
+    /// The cache lookup key for this identity.
+    ///
+    /// Ported from: `WaypointCache.waypointId()` -
+    /// `Optional.ofNullable(waypoint.uuid()).map(UUID::toString).orElse(waypoint.id())`.
+    pub fn cache_key(&self) -> String {
         match self {
-            Self::Player => CacheWaypointType::Player,
-            Self::Coordinates => CacheWaypointType::Coordinates,
-            Self::Azimuth => CacheWaypointType::Azimuth,
-            Self::Chunk => CacheWaypointType::Chunk,
-            Self::Empty => CacheWaypointType::Empty,
+            WaypointIdentity::Uuid(uuid) => uuid.to_string(),
+            WaypointIdentity::Id(id) => id.clone(),
+        }
+    }
+
+    /// The linked UUID, if this identity is UUID-based.
+    pub fn uuid(&self) -> Option<Uuid> {
+        match self {
+            WaypointIdentity::Uuid(uuid) => Some(*uuid),
+            WaypointIdentity::Id(_) => None,
         }
     }
 }
 
+/// A single tracked waypoint as decoded from the Java packet.
+///
+/// Ported from: `TrackedWaypoint(uuid, id, icon, type, data)`.
+#[derive(Debug, Clone)]
+pub struct WaypointData {
+    /// Identity (UUID or string id).
+    pub identity: WaypointIdentity,
+    /// Icon color, if the server specified one.
+    pub icon: WaypointIcon,
+    /// Positional payload. `None` corresponds to Java's `EMPTY` type - the
+    /// waypoint should not appear on the locator bar at all.
+    pub payload: Option<WaypointPayload>,
+}
+
 /// Java tracked waypoint packet
+///
+/// Ported from: `ClientboundTrackedWaypointPacket` - the `waypoint` field is
+/// always present regardless of operation (Java never sends a null waypoint,
+/// even for `UNTRACK` - the identity is still needed to find the cache entry).
 #[derive(Debug, Clone)]
 pub struct ClientboundTrackedWaypointPacket {
     /// Operation type
     pub operation: WaypointOperation,
     /// Waypoint data
-    pub waypoint: Option<WaypointData>,
+    pub waypoint: WaypointData,
 }
 
 /// Translator for Java tracked waypoint packets
@@ -71,43 +118,16 @@ pub struct JavaTrackedWaypointTranslator;
 
 impl PacketTranslator<ClientboundTrackedWaypointPacket> for JavaTrackedWaypointTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundTrackedWaypointPacket) {
-        if let Some(ref wp) = packet.waypoint {
-            tracing::debug!(
-                "Tracked waypoint '{}' ({:?}) at ({}, {}, {})",
-                wp.id,
-                packet.operation,
-                wp.x,
-                wp.y,
-                wp.z
-            );
-        } else {
-            tracing::debug!("Waypoint operation {:?} with no data", packet.operation);
-        }
+        tracing::debug!(
+            "Tracked waypoint '{}' ({:?}, payload={:?})",
+            packet.waypoint.identity.cache_key(),
+            packet.operation,
+            packet.waypoint.payload
+        );
 
-        // Convert packet waypoint to cache waypoint
-        let cache_waypoint = packet.waypoint.map(|wp| {
-            // Convert optional ARGB color to WaypointColor
-            let color = wp.color.map(|argb| {
-                WaypointColor {
-                    r: ((argb >> 16) & 0xFF) as u8,
-                    g: ((argb >> 8) & 0xFF) as u8,
-                    b: (argb & 0xFF) as u8,
-                }
-            }).unwrap_or_default();
-
-            Waypoint {
-                id: wp.id,
-                uuid: wp.uuid,
-                waypoint_type: wp.waypoint_type.to_cache_type(),
-                x: wp.x,
-                y: wp.y,
-                z: wp.z,
-                color,
-            }
-        });
-
-        // Handle waypoint through the waypoint cache
-        session.handle_waypoint(packet.operation, cache_waypoint);
+        // Ported from: JavaTrackedWaypointTranslator.translate() -
+        // `session.getWaypointCache().handlePacket(packet)`.
+        session.handle_waypoint(packet.operation, packet.waypoint);
     }
 }
 
@@ -123,6 +143,11 @@ impl Default for JavaTrackedWaypointTranslator {
     }
 }
 
+/// Compute the ARGB value of a resolved waypoint color.
+pub(crate) fn color_to_argb(color: WaypointColor) -> u32 {
+    0xFF00_0000 | ((color.r as u32) << 16) | ((color.g as u32) << 8) | (color.b as u32)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -131,25 +156,32 @@ mod tests {
     fn test_packet_creation() {
         let packet = ClientboundTrackedWaypointPacket {
             operation: WaypointOperation::Track,
-            waypoint: Some(WaypointData {
-                id: "test".to_string(),
-                x: 0.0,
-                y: 64.0,
-                z: 0.0,
-                waypoint_type: WaypointType::Player,
-                uuid: None,
-                color: Some(0xFFFF0000), // Red
-            }),
+            waypoint: WaypointData {
+                identity: WaypointIdentity::Id("test".to_string()),
+                icon: WaypointIcon { color: Some(0xFF0000) },
+                payload: Some(WaypointPayload::Vec3i { x: 0, y: 64, z: 0 }),
+            },
         };
-        assert!(packet.waypoint.is_some());
+        assert!(packet.waypoint.payload.is_some());
     }
 
     #[test]
-    fn test_remove_waypoint() {
+    fn test_empty_waypoint() {
         let packet = ClientboundTrackedWaypointPacket {
             operation: WaypointOperation::Untrack,
-            waypoint: None,
+            waypoint: WaypointData {
+                identity: WaypointIdentity::Id("test".to_string()),
+                icon: WaypointIcon::default(),
+                payload: None,
+            },
         };
-        assert!(packet.waypoint.is_none());
+        assert!(packet.waypoint.payload.is_none());
+    }
+
+    #[test]
+    fn test_identity_cache_key() {
+        let uuid = Uuid::new_v4();
+        assert_eq!(WaypointIdentity::Uuid(uuid).cache_key(), uuid.to_string());
+        assert_eq!(WaypointIdentity::Id("abc".to_string()).cache_key(), "abc");
     }
 }

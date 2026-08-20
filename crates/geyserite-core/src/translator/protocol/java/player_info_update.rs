@@ -105,13 +105,20 @@ impl PacketTranslator<ClientboundPlayerInfoUpdatePacket> for JavaPlayerInfoUpdat
 
                     if entry.listed && !was_listed {
                         // Player was added to tab list
-                        // Build the player list entry using SkinManager
+                        // Build the player list entry using SkinManager. Matches Java's
+                        // `SkinManager.buildEntryFromCachedSkin`, which tints the entry with
+                        // this player's waypoint color if one is tracked, else opaque white.
+                        let color = session
+                            .waypoint_color(&uuid)
+                            .map(|c| c.to_argb())
+                            .unwrap_or(0xFFFF_FFFF);
                         let skin_entry = SkinManager::build_cached_entry(
                             session,
                             player.base().uuid(),
                             &username,
                             player.base().geyser_id(),
                             player.textures_property().as_deref(),
+                            color,
                         );
 
                         // Convert to bedrock-protocol-rs types
@@ -122,8 +129,9 @@ impl PacketTranslator<ClientboundPlayerInfoUpdatePacket> for JavaPlayerInfoUpdat
                         };
                         session.send_packet(&packet);
 
-                        // Handle waypoint listing - hide player on locator bar if no waypoint
-                        session.waypoint_list_player(&uuid, player.base().geyser_id());
+                        // Handle waypoint listing - hide player on locator bar if no waypoint,
+                        // or switch a fake-player-backed waypoint over to this real entity.
+                        session.waypoint_list_player(&player);
 
                         tracing::debug!(
                             "Player {} added to tab list",
@@ -136,8 +144,9 @@ impl PacketTranslator<ClientboundPlayerInfoUpdatePacket> for JavaPlayerInfoUpdat
                         };
                         session.send_packet(&packet);
 
-                        // Handle waypoint unlisting
-                        session.waypoint_unlist_player(&uuid, player.base().geyser_id());
+                        // Handle waypoint unlisting - a waypoint tracking this player switches
+                        // from the real entity back to a fake player-list-backed one.
+                        session.waypoint_unlist_player(&player);
 
                         tracing::debug!(
                             "Player {} removed from tab list",
@@ -170,7 +179,10 @@ impl PacketTranslator<ClientboundPlayerInfoUpdatePacket> for JavaPlayerInfoUpdat
 }
 
 /// Convert from SkinManager's PlayerListEntry to bedrock-protocol-rs PlayerListEntry
-fn convert_to_protocol_entry(entry: &crate::skin::manager::PlayerListEntry) -> PlayerListEntry {
+///
+/// Also used by `WaypointCache::update_player_entry` (resending a player's tab-list
+/// entry with an updated waypoint tint color).
+pub(crate) fn convert_to_protocol_entry(entry: &crate::skin::manager::PlayerListEntry) -> PlayerListEntry {
     PlayerListEntry {
         uuid: entry.uuid,
         entity_id: entry.entity_id as i64,
@@ -182,7 +194,7 @@ fn convert_to_protocol_entry(entry: &crate::skin::manager::PlayerListEntry) -> P
         teacher: entry.is_teacher,
         host: false,
         sub_client: false,
-        color: 0,
+        color: entry.color,
         trusted_skin: entry.trusted_skin,
     }
 }
