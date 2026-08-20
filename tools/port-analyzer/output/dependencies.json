@@ -1,5 +1,5 @@
 {
-  "generated": "2026-08-20T07:52:37.040Z",
+  "generated": "2026-08-20T09:15:55.511Z",
   "stats": {
     "totalFiles": 718,
     "ported": 629,
@@ -4213,7 +4213,7 @@
           "javaPath": "org/geysermc/mcprotocollib/network/ClientSession.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/network/packet/Packet.java",
@@ -4225,7 +4225,7 @@
           "javaPath": "org/geysermc/mcprotocollib/network/session/ClientNetworkSession.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/ClientListener.java",
@@ -4249,7 +4249,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/ProtocolState.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/ServerLink.java",
@@ -4273,7 +4273,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/player/GameMode.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/player/Hand.java",
@@ -8248,7 +8248,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/player/GameMode.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/player/Hand.java",
@@ -8976,7 +8976,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/player/GameMode.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponentTypes.java",
@@ -11969,7 +11969,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/player/GameMode.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         }
       ],
       "importedBy": [
@@ -13960,7 +13960,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/player/GameMode.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/player/Hand.java",
@@ -14572,7 +14572,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/player/GameMode.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/player/Hand.java",
@@ -14622,7 +14622,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/player/GameMode.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponent.java",
@@ -14879,7 +14879,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/player/GameMode.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/player/Hand.java",
@@ -18740,7 +18740,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/player/GameMode.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/player/Hand.java",
@@ -19188,7 +19188,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/player/GameMode.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/player/Hand.java",
@@ -22282,7 +22282,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/player/GameMode.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         }
       ],
       "importedBy": [
@@ -23003,7 +23003,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/entity/player/GameMode.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         }
       ],
       "importedBy": [
@@ -24285,7 +24285,7 @@
           "javaPath": "org/geysermc/mcprotocollib/network/session/ClientNetworkSession.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/MinecraftProtocol.java",

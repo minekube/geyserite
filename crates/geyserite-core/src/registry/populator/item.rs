@@ -410,7 +410,7 @@ fn get_stack_size(identifier: &str) -> i32 {
         // Ported from: upstream commit bf93cc308a8b3da35c26d895839723e94bed72da ("Change cakes,
         // armor stand stack size to match JE, make fireworks rocket boosting server controlled.
         // (#5673)"): cake and armor_stand's Java Edition stack sizes (1 and 16) differ from
-        // Bedrock's built-in defaults - see the module-level TODO in
+        // Bedrock's built-in defaults - see the "Known gap" module doc comment in
         // `item/type/firework_rocket_item.rs` for the still-unported Bedrock-side (data-driven
         // item definition) half of that commit, which is what actually changes what the Bedrock
         // client displays/enforces.

@@ -68,6 +68,8 @@ export const ACTIONABLE_PATTERNS: ActionablePattern[] = [
  *   literal macro/term next to "by design"/"matching upstream"/"intentionally" (that intent is
  *   already captured by MACRO_PATTERNS + INTENTIONAL_UNIMPLEMENTED_PATTERNS; this avoids
  *   double-flagging the same intentional line as a second, separate "TODO" actionable item)
+ * - Narrating, in past tense, that a TODO *used to* exist and was already resolved elsewhere -
+ *   this documents history for future readers, it doesn't describe outstanding work here
  */
 export const TODO_COMMENT_EXCLUSIONS: RegExp[] = [
   /upstream'?s?\s+(?:own\s+)?todo/i,   // "(see upstream TODO)", "upstream's own TODO note"
@@ -75,6 +77,7 @@ export const TODO_COMMENT_EXCLUSIONS: RegExp[] = [
   /`?todo!\(\)`?.*(?:by\s+design|matching\s+upstream|intentionally)/i,
   /(?:by\s+design|matching\s+upstream|intentionally).*`?todo!\(\)`?/i,
   /`?hack`?.*(?:matches?\s+java|by\s+design|intentionally)/i, // e.g. "Hack ... matches Java's X"
+  /previously\s+(?:flagged|marked)\s+with\s+a\s+todo/i, // "This was previously flagged with a TODO citing..." - resolved, historical
 ];
 
 /**

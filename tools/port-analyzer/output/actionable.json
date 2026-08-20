@@ -1,15 +1,15 @@
 {
-  "generated": "2026-08-20T07:52:37.037Z",
+  "generated": "2026-08-20T09:15:55.509Z",
   "stats": {
-    "total": 85,
-    "todos": 32,
+    "total": 84,
+    "todos": 29,
     "skips": 2,
-    "placeholders": 15,
-    "incomplete": 12,
+    "placeholders": 16,
+    "incomplete": 13,
     "underscoreArgs": 24,
-    "highSeverity": 9,
-    "mediumSeverity": 53,
-    "lowSeverity": 23
+    "highSeverity": 5,
+    "mediumSeverity": 55,
+    "lowSeverity": 24
   },
   "items": [
     {
@@ -333,16 +333,8 @@
       "severity": "medium"
     },
     {
-      "file": "crates/geyserite-core/src/entity/vehicle/client_vehicle.rs",
-      "line": 80,
-      "type": "doc",
-      "content": "TODO: Blocked on the fluid-movement tick loop not being ported yet.",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
       "file": "crates/geyserite-core/src/entity/base.rs",
-      "line": 1471,
+      "line": 1566,
       "type": "line",
       "content": "Unused parameter _health in function set_health - may indicate missing port",
       "category": "underscore_arg",
@@ -350,7 +342,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/base.rs",
-      "line": 1485,
+      "line": 1580,
       "type": "line",
       "content": "Unused parameter _in_ground in function set_projectile_in_ground - may indicate missing port",
       "category": "underscore_arg",
@@ -453,20 +445,20 @@
       "severity": "low"
     },
     {
+      "file": "crates/geyserite-core/src/translator/protocol/java/set_entity_data.rs",
+      "line": 614,
+      "type": "line",
+      "content": "one index, including `null` placeholders, counting from the shared",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/translator/protocol/java/finish_configuration.rs",
       "line": 66,
       "type": "line",
       "content": "NOTE: ClientInformation is sent later via send_java_client_settings() in login.rs",
       "category": "todo",
       "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/protocol/java/finish_configuration.rs",
-      "line": 143,
-      "type": "line",
-      "content": "TODO: `POTION_MIXES` is still unported here. `PotionMixRegistryLoader::load()`",
-      "category": "todo",
-      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/translator/protocol/bedrock/player_auth_input.rs",
@@ -477,20 +469,20 @@
       "severity": "low"
     },
     {
-      "file": "crates/geyserite-core/src/translator/protocol/bedrock/player_auth_input.rs",
-      "line": 153,
-      "type": "line",
-      "content": "This was previously flagged with a TODO citing an on-ground detection timing bug fixed by",
+      "file": "crates/geyserite-core/src/translator/inventory/chest/single_chest_inventory_translator.rs",
+      "line": 72,
+      "type": "doc",
+      "content": "TODO: step 1 is only PARTIALLY implemented - see [`can_use_real_block`] for the",
       "category": "todo",
       "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/translator/inventory/chest/single_chest_inventory_translator.rs",
-      "line": 72,
+      "line": 315,
       "type": "doc",
-      "content": "TODO: steps 1-3 (real-block reuse, double-chest check, adjacent-chest",
-      "category": "todo",
-      "severity": "high"
+      "content": "Also not ported: Java's `CUSTOM_BLOCK_STATE_OVERRIDES` guard, which skips real-block",
+      "category": "incomplete",
+      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/translator/inventory/lectern.rs",
@@ -557,6 +549,14 @@
       "severity": "high"
     },
     {
+      "file": "crates/geyserite-core/src/translator/collision/fixes/chest_collision.rs",
+      "line": 108,
+      "type": "line",
+      "content": "NOTE: this is a *different* blocker from `SingleChestInventoryTranslator::prepare_inventory`'s",
+      "category": "todo",
+      "severity": "low"
+    },
+    {
       "file": "crates/geyserite-core/src/item/types.rs",
       "line": 146,
       "type": "doc",
@@ -569,14 +569,6 @@
       "line": 567,
       "type": "line",
       "content": "TODO: those session helper methods currently always send changed_slots: vec![] and",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/populator/item.rs",
-      "line": 409,
-      "type": "line",
-      "content": "Bedrock's built-in defaults - see the module-level TODO in",
       "category": "todo",
       "severity": "high"
     },

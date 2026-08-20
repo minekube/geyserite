@@ -1,14 +1,14 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-08-20T07:52:37.038Z
+Generated: 2026-08-20T09:15:55.510Z
 
 SUMMARY:
 ----------------------------------------
 Files missing headers:    0
-Unimplemented macros:     23
+Unimplemented macros:     22
   - unimplemented!():     18
-  - todo!():              5
+  - todo!():              4
   - panic!("not impl"):   0
 
 Translator Progress:
@@ -22,7 +22,7 @@ Java File Coverage (files with "Ported from:" references):
   - No Rust port found:   89
 
 ================================================================================
-🚧 UNIMPLEMENTED MACROS (23)
+🚧 UNIMPLEMENTED MACROS (22)
 ================================================================================
 
 Code-level markers indicating incomplete implementation:
@@ -49,9 +49,6 @@ Code-level markers indicating incomplete implementation:
 📁 crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs
    L  70 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
    L  86 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
-
-📁 crates/geyserite-core/src/registry/loader/potion_mix_registry_loader.rs
-   L  29 todo          Blocked on Registries::items().entries() - need version-specific ItemMappings iteration
 
 📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
    L7993 unimplemented MerchantOffers serialize not needed for client
@@ -581,7 +578,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   FormCache.java → crates/geyserite-core/src/session/cache/form_cache.rs
   FoxEntity.java → crates/geyserite-core/src/entity/more_animals.rs
   Fraction.java → crates/geyserite-core/src/util/fraction.rs
-  FrogEntity.java → crates/geyserite-core/src/entity/special_animals.rs
+  FrogEntity.java → crates/geyserite-core/src/entity/variant.rs
   FrontAndTop.java → crates/geyserite-core/src/level/block/property/front_and_top.rs
   FurnaceBlock.java → crates/geyserite-core/src/level/block/types.rs
   FurnaceInventoryTranslator.java → crates/geyserite-core/src/translator/inventory/furnace.rs
