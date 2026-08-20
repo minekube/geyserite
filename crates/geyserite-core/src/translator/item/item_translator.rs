@@ -10,6 +10,7 @@
 use std::collections::HashMap;
 
 use crate::inventory::{GeyserItemStack, ItemComponents};
+use crate::item::types::PotionItem;
 use crate::registry::ItemMapping;
 use crate::session::GeyserSession;
 
@@ -107,6 +108,19 @@ impl ItemTranslator {
             item.components_mut().can_place_on = Some(bedrock_item.can_place.clone());
         }
 
+        // Potion type - only `PotionItem` (potion/splash_potion/lingering_potion) reads the
+        // Bedrock `damage` value as a potion-type selector rather than real damage. Matches
+        // Java's `PotionItem.translateToJava`.
+        if let Some(mapping) = session.item_mappings().get_mapping(java_id) {
+            if PotionItem::is_potion_item(&mapping.java_identifier) {
+                if let Some(potion_contents) =
+                    PotionItem::resolve_java_potion_contents(bedrock_item.damage)
+                {
+                    item.set_potion_contents(potion_contents);
+                }
+            }
+        }
+
         item
     }
 
@@ -196,9 +210,10 @@ fn translate_components_to_bedrock(
     // Build NBT tag from components
     // Bedrock uses NBT for item metadata
 
-    // Handle damage value
-    if let Some(damage) = components.damage {
-        result.damage = damage as i16;
+    // Handle damage value (potion items resolve it from PotionContents instead - see
+    // resolve_item_damage's doc comment).
+    if let Some(damage) = resolve_item_damage(java_identifier, components) {
+        result.damage = damage;
     }
 
     // Handle can_break blocks (adventure mode)
@@ -228,6 +243,32 @@ fn translate_components_to_bedrock(
             result.nbt = Some(nbt);
         }
     }
+}
+
+/// Resolve the Bedrock `damage` (aux) value for an item's components.
+///
+/// For `PotionItem`s (`minecraft:potion`/`minecraft:splash_potion`/`minecraft:lingering_potion`)
+/// this resolves from the item's `PotionContents` component instead of the generic
+/// `DataComponentTypes.DAMAGE` component - matching Java's `PotionItem.ignoreDamage()` returning
+/// `true` (see [`PotionItem`]'s doc comment: the Bedrock damage value is a potion-type selector
+/// for these three items, not real durability, and Java's `PotionItem.translateToBedrock`
+/// overrides the base `Item.translateToBedrock` entirely rather than reading `DAMAGE`). Every
+/// other item falls back to the generic `Damage` component, matching the base `Item`'s default
+/// (`ignoreDamage() == false`).
+///
+/// Returns `None` when neither a resolvable potion type nor a `Damage` component is present, in
+/// which case the caller leaves `result.damage` at its prior value.
+fn resolve_item_damage(java_identifier: &str, components: &ItemComponents) -> Option<i16> {
+    if PotionItem::is_potion_item(java_identifier) {
+        if let Some(damage) = components
+            .potion_contents
+            .as_ref()
+            .and_then(PotionItem::resolve_bedrock_damage)
+        {
+            return Some(damage);
+        }
+    }
+    components.damage.map(|d| d as i16)
 }
 
 /// The set of Java item identifiers that are registered as `ArmorItem` (or a subclass of it) in
@@ -708,5 +749,51 @@ mod tests {
         // Unrelated items.
         assert!(!is_armor_trim_capable("minecraft:diamond_sword"));
         assert!(!is_armor_trim_capable("minecraft:carved_pumpkin"));
+    }
+
+    #[test]
+    fn test_resolve_item_damage_potion_uses_potion_contents_not_damage_component() {
+        use crate::inventory::Potion;
+        use geyserite_protocol_java::data::PotionContents;
+
+        let mut components = ItemComponents::default();
+        // Healing potion (Java ordinal 24). Also set a bogus `Damage` component to prove it's
+        // ignored for potion items (matches PotionItem.ignoreDamage() == true).
+        components.potion_contents = Some(PotionContents::new(24));
+        components.damage = Some(999);
+
+        let damage = resolve_item_damage("minecraft:splash_potion", &components);
+        assert_eq!(damage, Some(Potion::Healing.bedrock_id()));
+    }
+
+    #[test]
+    fn test_resolve_item_damage_potion_falls_back_when_unresolvable() {
+        use geyserite_protocol_java::data::PotionContents;
+
+        let mut components = ItemComponents::default();
+        components.potion_contents = Some(PotionContents::new(9999)); // out of range
+        components.damage = Some(5);
+
+        // Unknown potion id: falls back to the generic Damage component, matching Java falling
+        // through to `super.translateToBedrock`'s default handling.
+        let damage = resolve_item_damage("minecraft:lingering_potion", &components);
+        assert_eq!(damage, Some(5));
+    }
+
+    #[test]
+    fn test_resolve_item_damage_non_potion_uses_damage_component() {
+        let mut components = ItemComponents::default();
+        components.damage = Some(42);
+        components.potion_contents = None;
+
+        let damage = resolve_item_damage("minecraft:diamond_sword", &components);
+        assert_eq!(damage, Some(42));
+    }
+
+    #[test]
+    fn test_resolve_item_damage_none_when_nothing_set() {
+        let components = ItemComponents::default();
+        assert_eq!(resolve_item_damage("minecraft:potion", &components), None);
+        assert_eq!(resolve_item_damage("minecraft:diamond_sword", &components), None);
     }
 }

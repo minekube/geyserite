@@ -5,6 +5,7 @@
 //! - org/geysermc/geyser/item/type/ArmorItem.java
 //! - org/geysermc/geyser/item/type/ArrowItem.java
 //! - org/geysermc/geyser/item/type/AxolotlBucketItem.java
+//! - org/geysermc/geyser/item/type/PotionItem.java
 //!
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/item/type
 //!
@@ -14,10 +15,10 @@
 use std::collections::HashMap;
 use std::sync::RwLock;
 
-use geyserite_protocol_java::data::TrimMaterialHolder;
+use geyserite_protocol_java::data::{PotionContents, TrimMaterialHolder};
 use geyserite_protocol_java::packets::TrimPatternHolder;
 
-use crate::inventory::ItemComponents;
+use crate::inventory::{ItemComponents, Potion};
 use crate::session::cache::RegistryCache;
 
 /// Base item definition
@@ -410,6 +411,91 @@ impl TippedArrowItem {
     /// inherits `ignoreDamage() == true`.
     pub fn ignore_damage(&self) -> bool {
         true
+    }
+}
+
+/// Potion item (regular/splash/lingering potions)
+///
+/// Ported from: org/geysermc/geyser/item/type/PotionItem.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/item/type/PotionItem.java
+///
+/// ## Dispatch - same flat pattern as `ArmorItem`'s trim handling
+///
+/// See `ArmorItem`'s doc comment for the full story of why there is no polymorphic `Item`
+/// vtable in this port yet. Java's real dispatch (`ItemTranslator.translateToBedrock` ->
+/// `javaItem.translateToBedrock(...)`) resolves a `javaId` to a concrete `Item`/`PotionItem`
+/// *instance* and calls its virtual `translateToBedrock`, which for `PotionItem` returns a
+/// Bedrock `ItemData` whose `damage` (aux value) selects which potion icon/type the Bedrock
+/// client renders - instead of falling through to the base `Item.translateToBedrock`'s
+/// `mapping.getBedrockData()` default. This port has no such instance dispatch; instead,
+/// `item_translator.rs`'s flat `translate_components_to_bedrock` checks
+/// [`PotionItem::is_potion_item`] and, when it matches, calls
+/// [`PotionItem::resolve_bedrock_damage`] - the literal port of `PotionItem.translateToBedrock`'s
+/// potion-resolution body (minus the `CustomItemTranslator` branch - see below). Likewise
+/// `ItemTranslator::translate_to_java` calls [`PotionItem::resolve_java_potion_contents`] for
+/// the reverse direction, porting `PotionItem.translateToJava`.
+///
+/// ## Not ported: `CustomItemTranslator` integration
+///
+/// Java's `PotionItem.translateToBedrock` checks `CustomItemTranslator.getCustomItem(...)`
+/// first and, if a custom item definition matches, returns that instead of the vanilla potion
+/// damage value. This port's `CustomItemTranslator::get_custom_item`
+/// (`translator/item/custom_item_translator.rs`) takes an `ItemMappingWithCustom`, a type
+/// distinct from the live `registry::ItemMapping` that `item_translator.rs`'s dispatch actually
+/// has in hand - `CustomItemTranslator` is not wired into the live translate path for *any*
+/// item type yet (not just potions), so this is a pre-existing, crate-wide gap, not something
+/// specific to potions.
+///
+/// ## Not ported: potion display name/tooltip text
+///
+/// Java's `ItemTranslator.translateToBedrock` (the outer caller, not `PotionItem` itself) also
+/// builds a localized potion display name/effect-description string for the tooltip
+/// (`ItemTranslator.getCustomName`/`getPotionName`/`getPotionEffectInfo`) when the item has no
+/// explicit custom name. That is a separate, much larger locale-aware text-formatting feature
+/// (effect duration/amplifier strings, `MinecraftLocale` lookups) outside what `PotionItem.java`
+/// itself does, and outside `ItemTranslator`'s current live pipeline in this port - not
+/// attempted here. Custom potion `customColor` (mixed/dyed potions) is likewise not read by
+/// Java's own `PotionItem.java` (only `getPotionId()` is), so there is nothing to port there.
+#[derive(Debug, Clone, Copy)]
+pub struct PotionItem;
+
+impl PotionItem {
+    /// The three Java item identifiers registered as `PotionItem` in upstream `Items.java`
+    /// (`POTION`, `SPLASH_POTION`, `LINGERING_POTION` - verified via `grep -n "new PotionItem("
+    /// upstream/GeyserMC/Geyser/.../item/Items.java`; no other item is registered as
+    /// `PotionItem`).
+    pub const POTION_ITEM_IDENTIFIERS: [&'static str; 3] = [
+        "minecraft:potion",
+        "minecraft:splash_potion",
+        "minecraft:lingering_potion",
+    ];
+
+    /// Whether `java_identifier` is one of the three items Java registers as `PotionItem`.
+    pub fn is_potion_item(java_identifier: &str) -> bool {
+        Self::POTION_ITEM_IDENTIFIERS.contains(&java_identifier)
+    }
+
+    /// Resolve the Bedrock `damage` (aux) value that selects the correct potion icon for the
+    /// given `PotionContents` component.
+    ///
+    /// Ported from the `Potion potion = Potion.getByJavaId(potionContents.getPotionId()); if
+    /// (potion != null) { return ...damage(potion.getBedrockId())... }` half of
+    /// `PotionItem.translateToBedrock` (the `CustomItemTranslator` branch is not ported - see
+    /// this struct's doc comment). Returns `None` when the potion id is unrecognized, matching
+    /// Java falling through to `super.translateToBedrock`'s default damage in that case.
+    pub fn resolve_bedrock_damage(potion_contents: &PotionContents) -> Option<i16> {
+        Potion::from_java_id(potion_contents.potion_id()).map(Potion::bedrock_id)
+    }
+
+    /// Resolve the Java `PotionContents` component for the given Bedrock `damage` (aux) value.
+    ///
+    /// Ported from `PotionItem.translateToJava`'s `Potion potion =
+    /// Potion.getByBedrockId(itemData.getDamage()); if (potion != null) {
+    /// itemStack.getOrCreateComponents().put(POTION_CONTENTS, potion.toComponent()); }`.
+    /// Returns `None` for an unrecognized damage value, matching Java adding no component in
+    /// that case.
+    pub fn resolve_java_potion_contents(bedrock_damage: i16) -> Option<PotionContents> {
+        Potion::from_bedrock_id(bedrock_damage).map(Potion::to_component)
     }
 }
 
@@ -920,6 +1006,65 @@ mod tests {
                 trim.get("Pattern"),
                 Some(&nbtx::Value::String("silence".to_string()))
             );
+        }
+    }
+
+    mod potion_item {
+        use super::*;
+
+        #[test]
+        fn test_is_potion_item() {
+            assert!(PotionItem::is_potion_item("minecraft:potion"));
+            assert!(PotionItem::is_potion_item("minecraft:splash_potion"));
+            assert!(PotionItem::is_potion_item("minecraft:lingering_potion"));
+
+            // Unrelated items, including other potion-adjacent items that are NOT PotionItem
+            // in upstream Items.java.
+            assert!(!PotionItem::is_potion_item("minecraft:tipped_arrow"));
+            assert!(!PotionItem::is_potion_item("minecraft:glass_bottle"));
+            assert!(!PotionItem::is_potion_item("minecraft:diamond_sword"));
+        }
+
+        #[test]
+        fn test_resolve_bedrock_damage_known_potion() {
+            // Healing (Java ordinal 24, per Potion.java's declaration order) -> bedrockId 21.
+            let contents = PotionContents::new(24);
+            assert_eq!(
+                PotionItem::resolve_bedrock_damage(&contents),
+                Some(Potion::Healing.bedrock_id())
+            );
+        }
+
+        #[test]
+        fn test_resolve_bedrock_damage_unknown_potion_returns_none() {
+            // Out of range for the 46-entry Potion.VALUES array.
+            let contents = PotionContents::new(9999);
+            assert_eq!(PotionItem::resolve_bedrock_damage(&contents), None);
+        }
+
+        #[test]
+        fn test_resolve_java_potion_contents_known_damage() {
+            let contents = PotionItem::resolve_java_potion_contents(Potion::Water.bedrock_id())
+                .expect("bedrock id 0 (Water) should resolve");
+            assert_eq!(contents.potion_id(), Potion::Water.to_component().potion_id());
+        }
+
+        #[test]
+        fn test_resolve_java_potion_contents_unknown_damage_returns_none() {
+            assert_eq!(PotionItem::resolve_java_potion_contents(9999), None);
+        }
+
+        #[test]
+        fn test_bedrock_and_java_resolution_round_trip_for_every_potion() {
+            for potion in Potion::VALUES {
+                let bedrock_damage = PotionItem::resolve_bedrock_damage(&potion.to_component())
+                    .unwrap_or_else(|| panic!("{potion:?} should resolve a bedrock damage"));
+                assert_eq!(bedrock_damage, potion.bedrock_id());
+
+                let java_contents = PotionItem::resolve_java_potion_contents(bedrock_damage)
+                    .unwrap_or_else(|| panic!("bedrock damage {bedrock_damage} should resolve back"));
+                assert_eq!(java_contents.potion_id(), potion.to_component().potion_id());
+            }
         }
     }
 }

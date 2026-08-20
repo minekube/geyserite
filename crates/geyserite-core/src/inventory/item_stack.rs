@@ -3,7 +3,9 @@
 //! Ported from: org/geysermc/geyser/inventory/GeyserItemStack.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/GeyserItemStack.java
 
-use geyserite_protocol_java::data::{ArmorTrim, DataComponents, DataComponentType, DataComponentValue};
+use geyserite_protocol_java::data::{
+    ArmorTrim, DataComponentType, DataComponentValue, DataComponents, PotionContents,
+};
 
 use crate::session::cache::bundle_cache::BundleData;
 
@@ -76,6 +78,13 @@ pub struct ItemComponents {
     /// actually read this during Bedrock translation - see
     /// [`crate::item::types::ArmorItem::apply_trim_to_bedrock_nbt`].
     pub trim: Option<ArmorTrim>,
+    /// Potion contents (potion type + optional custom color) applied to this item.
+    ///
+    /// Matches Java's `DataComponentTypes.POTION_CONTENTS` component. Only `PotionItem`
+    /// (`minecraft:potion`/`minecraft:splash_potion`/`minecraft:lingering_potion`) actually
+    /// reads this during Bedrock translation - see
+    /// [`crate::item::types::PotionItem::resolve_bedrock_damage`].
+    pub potion_contents: Option<PotionContents>,
 }
 
 /// Enchantment data
@@ -140,6 +149,11 @@ impl ItemComponents {
             components.trim = Some(trim.clone());
         }
 
+        // Potion contents
+        if let Some(potion_contents) = data.get_potion_contents() {
+            components.potion_contents = Some(potion_contents.clone());
+        }
+
         components
     }
 
@@ -165,6 +179,10 @@ impl ItemComponents {
                     .collect(),
                 show_in_tooltip: true,
             });
+        }
+
+        if let Some(ref potion_contents) = self.potion_contents {
+            data.set_potion_contents(potion_contents.clone());
         }
 
         data
@@ -482,12 +500,12 @@ impl GeyserItemStack {
 
     /// Set potion contents for this item
     ///
-    /// This sets the potion contents component on the item stack.
-    /// Used when translating from Bedrock to Java to set the potion type.
-    pub fn set_potion_contents(&mut self, _contents: geyserite_protocol_java::data::PotionContents) {
-        // Store potion contents in the item's components
-        // The full implementation would store this in self.components when the
-        // ItemComponents struct supports PotionContents
+    /// Sets the `DataComponentTypes.POTION_CONTENTS` component on the item stack. Used when
+    /// translating from Bedrock to Java to set the potion type (matches
+    /// `PotionItem.translateToJava`'s `itemStack.getOrCreateComponents().put(POTION_CONTENTS,
+    /// potion.toComponent())`).
+    pub fn set_potion_contents(&mut self, contents: PotionContents) {
+        self.components_mut().potion_contents = Some(contents);
     }
 
     /// Convert to Bedrock ItemData for network serialization
@@ -566,6 +584,45 @@ mod tests {
         let trim = components.trim.expect("trim component should be read");
         assert_eq!(trim.material, TrimMaterialHolder::RegistryId(5));
         assert_eq!(trim.pattern, TrimPatternHolder::RegistryId(3));
+    }
+
+    #[test]
+    fn test_from_data_components_reads_potion_contents() {
+        let mut data = DataComponents::new();
+        assert!(ItemComponents::from_data_components(&data).potion_contents.is_none());
+
+        data.set_potion_contents(PotionContents { potion_id: 21, custom_color: -1 });
+
+        let components = ItemComponents::from_data_components(&data);
+        let potion_contents = components
+            .potion_contents
+            .expect("potion_contents component should be read");
+        assert_eq!(potion_contents.potion_id, 21);
+        assert_eq!(potion_contents.custom_color, -1);
+    }
+
+    #[test]
+    fn test_to_data_components_round_trips_potion_contents() {
+        let mut components = ItemComponents::default();
+        components.potion_contents = Some(PotionContents { potion_id: 25, custom_color: -1 });
+
+        let data = components.to_data_components();
+        let potion_contents = data
+            .get_potion_contents()
+            .expect("potion_contents should round-trip through to_data_components");
+        assert_eq!(potion_contents.potion_id, 25);
+    }
+
+    #[test]
+    fn test_set_potion_contents_stores_on_item_stack() {
+        let mut item = GeyserItemStack::new(1, 1);
+        item.set_potion_contents(PotionContents { potion_id: 25, custom_color: -1 });
+
+        let potion_contents = item
+            .components()
+            .and_then(|c| c.potion_contents.as_ref())
+            .expect("set_potion_contents should store into components");
+        assert_eq!(potion_contents.potion_id, 25);
     }
 
     #[test]

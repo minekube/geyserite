@@ -274,6 +274,8 @@ pub enum DataComponentValue {
     Equippable(Equippable),
     /// Armor trim (smithing template result)
     Trim(ArmorTrim),
+    /// Potion contents (potion type + optional custom color)
+    PotionContents(PotionContents),
     /// Unit type (marker component with no data)
     Unit,
     /// Raw bytes for unknown components
@@ -439,7 +441,7 @@ pub struct ProfileProperty {
 /// Potion contents component
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/PotionContents.java
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct PotionContents {
     /// The potion type ID (ordinal from the Potion registry)
     pub potion_id: i32,
@@ -609,9 +611,25 @@ impl DataComponents {
         }
     }
 
+    /// Get potion contents component
+    pub fn get_potion_contents(&self) -> Option<&PotionContents> {
+        match self.get(DataComponentType::PotionContents)? {
+            DataComponentValue::PotionContents(p) => Some(p),
+            _ => None,
+        }
+    }
+
     /// Set armor trim component
     pub fn set_trim(&mut self, trim: ArmorTrim) {
         self.put(DataComponentType::Trim, DataComponentValue::Trim(trim));
+    }
+
+    /// Set potion contents component
+    pub fn set_potion_contents(&mut self, potion_contents: PotionContents) {
+        self.put(
+            DataComponentType::PotionContents,
+            DataComponentValue::PotionContents(potion_contents),
+        );
     }
 
     /// Set custom name
@@ -1167,6 +1185,14 @@ pub fn skip_data_component_patch(buf: &mut Bytes) -> Result<(), ComponentReadErr
 ///   `ItemComponents` reads it yet).
 /// - `Trim` (54): delegates to [`read_armor_trim`], the pre-existing value-producing parser
 ///   `skip_component_value`'s own TRIM arm already uses (ported in the trim-NBT PR).
+/// - `PotionContents` (49): optional potion-id VarInt, optional custom-color Int, custom-effects
+///   list, optional custom-name String - exact same layout `skip_component_value`'s PotionContents
+///   (49) arm already consumes (see there). Only `potionId`/`customColor` are retained (the two
+///   fields the Rust [`PotionContents`] struct models); `customEffects`/`customName` are still
+///   walked byte-for-byte via the same [`skip_mob_effect_instance`]/`read_string` calls the skip
+///   path uses, just discarded - nothing downstream reads them yet (matches how `Trim`'s
+///   `description` field and `Lore`'s tooltip-visibility flag are handled: parse only what a real
+///   caller consumes, walk the rest for alignment).
 ///
 /// All other component types are skipped (their bytes are still correctly consumed so later
 /// components in the same patch parse correctly) but not retained - `Geyserite` has no
@@ -1253,6 +1279,49 @@ pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, Comp
             54 => {
                 let trim = read_armor_trim(buf)?;
                 components.put(DataComponentType::Trim, DataComponentValue::Trim(trim));
+            }
+            // PotionContents - same wire layout skip_component_value's arm 49 already consumes;
+            // see this function's doc comment for exactly what's retained vs. discarded.
+            49 => {
+                if !buf.has_remaining() {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                let has_potion = buf.get_u8() != 0;
+                let potion_id = if has_potion { read_varint(buf)? } else { -1 };
+
+                if !buf.has_remaining() {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                let has_color = buf.get_u8() != 0;
+                let custom_color = if has_color {
+                    if buf.remaining() < 4 {
+                        return Err(ComponentReadError::BufferTooShort);
+                    }
+                    buf.get_i32()
+                } else {
+                    -1
+                };
+
+                // Custom effects list - not modeled (nothing downstream reads it yet), but must
+                // still be consumed so later components in the patch parse correctly.
+                let effect_count = read_varint(buf)? as usize;
+                for _ in 0..effect_count {
+                    skip_mob_effect_instance(buf)?;
+                }
+
+                // Optional custom name - same reasoning as the custom effects list above.
+                if !buf.has_remaining() {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                let has_name = buf.get_u8() != 0;
+                if has_name {
+                    let _ = read_string(buf)?;
+                }
+
+                components.put(
+                    DataComponentType::PotionContents,
+                    DataComponentValue::PotionContents(PotionContents { potion_id, custom_color }),
+                );
             }
             other => {
                 skip_component_value(buf, other)?;
