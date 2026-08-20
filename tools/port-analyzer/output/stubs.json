@@ -1,5 +1,5 @@
 {
-  "generated": "2026-08-20T09:49:22.017Z",
+  "generated": "2026-08-20T10:26:39.245Z",
   "stats": {
     "total": 6,
     "emptyBodies": 0,
@@ -22,7 +22,7 @@
     },
     {
       "file": "crates/geyserite-core/src/item/potion_item.rs",
-      "line": 172,
+      "line": 202,
       "name": "potion_id",
       "signature": "pub fn potion_id(&self) -> i32",
       "stubType": "default_return",
@@ -31,7 +31,7 @@
     },
     {
       "file": "crates/geyserite-core/src/item/potion_item.rs",
-      "line": 226,
+      "line": 256,
       "name": "damage",
       "signature": "pub fn damage(&self) -> i32",
       "stubType": "default_return",
@@ -40,7 +40,7 @@
     },
     {
       "file": "crates/geyserite-core/src/item/potion_item.rs",
-      "line": 242,
+      "line": 272,
       "name": "definition",
       "signature": "pub fn definition(self, _definition: ItemDefinition) -> Self",
       "stubType": "default_return",
@@ -49,7 +49,7 @@
     },
     {
       "file": "crates/geyserite-core/src/item/potion_item.rs",
-      "line": 246,
+      "line": 276,
       "name": "damage",
       "signature": "pub fn damage(self, _damage: i32) -> Self",
       "stubType": "default_return",
@@ -58,7 +58,7 @@
     },
     {
       "file": "crates/geyserite-core/src/item/potion_item.rs",
-      "line": 250,
+      "line": 280,
       "name": "count",
       "signature": "pub fn count(self, _count: i32) -> Self",
       "stubType": "default_return",

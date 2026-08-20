@@ -1,14 +1,14 @@
 {
-  "generated": "2026-08-20T09:49:22.012Z",
+  "generated": "2026-08-20T10:26:39.241Z",
   "stats": {
-    "total": 73,
-    "todos": 31,
+    "total": 83,
+    "todos": 40,
     "skips": 2,
-    "placeholders": 8,
+    "placeholders": 10,
     "incomplete": 14,
-    "underscoreArgs": 18,
-    "highSeverity": 6,
-    "mediumSeverity": 42,
+    "underscoreArgs": 17,
+    "highSeverity": 15,
+    "mediumSeverity": 43,
     "lowSeverity": 25
   },
   "items": [
@@ -352,25 +352,65 @@
       "file": "crates/geyserite-core/src/translator/protocol/java/section_blocks_update.rs",
       "line": 47,
       "type": "doc",
-      "content": "The \"hack to avoid looking up blockstates for the currently broken",
+      "content": "The \"hack to avoid looking up blockstates for the currently broken position each tick\"",
       "category": "todo",
       "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/translator/protocol/java/section_blocks_update.rs",
-      "line": 50,
+      "line": 51,
       "type": "doc",
-      "content": "map (`WorldCache#removePrediction`) are likewise not ported here, as",
-      "category": "incomplete",
-      "severity": "medium"
+      "content": "and the break-position hack both run for every entry, before the \"skip unchanged blocks\"",
+      "category": "todo",
+      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/translator/protocol/java/section_blocks_update.rs",
-      "line": 140,
+      "line": 58,
+      "type": "doc",
+      "content": "`None` today and this hack is consequently a no-op in practice - but it is now honestly",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/protocol/java/section_blocks_update.rs",
+      "line": 128,
+      "type": "line",
+      "content": "and the immediately following break-position hack - both run for *every* entry,",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/protocol/java/section_blocks_update.rs",
+      "line": 132,
+      "type": "line",
+      "content": "Hack to avoid looking up blockstates for the currently broken position each tick.",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/protocol/java/section_blocks_update.rs",
+      "line": 166,
       "type": "line",
       "content": "NOTE: Java falls back to `blockState.block().updateBlock(...)` here for",
       "category": "todo",
       "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/protocol/java/block_update.rs",
+      "line": 66,
+      "type": "line",
+      "content": "position\" hack, then updates the block via the shared `update_block()` logic below.",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/protocol/java/block_update.rs",
+      "line": 95,
+      "type": "doc",
+      "content": "position\" hack applied first - see that method's doc comment.",
+      "category": "todo",
+      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/translator/protocol/java/finish_configuration.rs",
@@ -389,10 +429,42 @@
       "severity": "low"
     },
     {
+      "file": "crates/geyserite-core/src/translator/inventory/chest/double_chest_inventory_translator.rs",
+      "line": 210,
+      "type": "doc",
+      "content": "Not ported: Java's `CUSTOM_BLOCK_STATE_OVERRIDES` guard - see",
+      "category": "incomplete",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/inventory/chest/double_chest_inventory_translator.rs",
+      "line": 406,
+      "type": "doc",
+      "content": "`DoubleChestBlockEntityTranslator#translateChestValue`, not just a placeholder value.",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/translator/inventory/chest/single_chest_inventory_translator.rs",
-      "line": 295,
+      "line": 324,
       "type": "doc",
       "content": "Not ported: Java's `CUSTOM_BLOCK_STATE_OVERRIDES` guard, which skips real-block reuse if",
+      "category": "incomplete",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/inventory/lectern.rs",
+      "line": 25,
+      "type": "doc",
+      "content": "`current_block_pos()`/`set_updated_server_block_state_id()` \"hack\" fields are wired into",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/inventory/lectern.rs",
+      "line": 28,
+      "type": "doc",
+      "content": "/`handleBlockBreakActions`/`testForLectern` itself are not ported, so `current_block_pos()`",
       "category": "incomplete",
       "severity": "medium"
     },
@@ -430,55 +502,47 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/collision/fixes/chest_collision.rs",
-      "line": 94,
+      "line": 120,
       "type": "line",
-      "content": "TODO: blocked on CollisionManager not having a correctMovementForCollisions-equivalent",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/collision/fixes/chest_collision.rs",
-      "line": 108,
-      "type": "line",
-      "content": "NOTE: this is a *different* blocker from `SingleChestInventoryTranslator::prepare_inventory`'s",
+      "content": "NOTE: `BlockRegistries::collisions()` (see `registry/block.rs`) is not yet populated",
       "category": "todo",
       "severity": "low"
     },
     {
-      "file": "crates/geyserite-core/src/item/types.rs",
-      "line": 146,
+      "file": "crates/geyserite-core/src/item/potion_item.rs",
+      "line": 11,
       "type": "doc",
-      "content": "TODO: smithing-trim handling (`DataComponentTypes.TRIM` -> Bedrock `\"Trim\"` NBT compound,",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/types.rs",
-      "line": 147,
-      "type": "doc",
-      "content": "upstream `ArmorItem.translateComponentsToBedrock`) is not ported. The registry-value question",
-      "category": "incomplete",
+      "content": "local placeholder types (`Item`, `ItemBuilder`, `ItemMapping`, `ItemData`, `ItemDataBuilder`,",
+      "category": "placeholder",
       "severity": "medium"
     },
     {
-      "file": "crates/geyserite-core/src/item/types.rs",
-      "line": 182,
+      "file": "crates/geyserite-core/src/item/potion_item.rs",
+      "line": 16,
       "type": "doc",
-      "content": "`TrimRecipe`'s other consumer (the smithing-trim `CraftingDataPacket` recipe), not this TODO.",
-      "category": "todo",
-      "severity": "high"
+      "content": "`ItemData::damage() -> 0`) are on these local placeholder types, not on any type the rest of",
+      "category": "placeholder",
+      "severity": "medium"
     },
     {
-      "file": "crates/geyserite-core/src/item/types.rs",
-      "line": 219,
+      "file": "crates/geyserite-core/src/session/session.rs",
+      "line": 948,
       "type": "doc",
-      "content": "repo's TODO Policy (root `CLAUDE.md`) calls out as worse than not writing it. Real fix",
+      "content": "getter/setter \"hack\" fields (`current_block_pos` / `updated_server_block_state_id`) used",
       "category": "todo",
       "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 1541,
+      "line": 954,
+      "type": "doc",
+      "content": "practice today and the hack is consequently a no-op - exactly matching Java's behavior on",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/session.rs",
+      "line": 1554,
       "type": "doc",
       "content": "Based on Java's GeyserSession.bedrockUsername(). Falls back to a descriptive placeholder",
       "category": "placeholder",
@@ -486,7 +550,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 2478,
+      "line": 2510,
       "type": "line",
       "content": "NOTE: the handlers in this section translate Bedrock `ItemStackRequest` actions directly",
       "category": "todo",
@@ -494,15 +558,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 6238,
-      "type": "line",
-      "content": "Note: Using a placeholder state since we don't track it per-packet",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 6310,
+      "line": 6383,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -510,7 +566,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 6329,
+      "line": 6402,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -518,7 +574,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 6421,
+      "line": 6494,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -526,7 +582,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 6760,
+      "line": 6833,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -534,7 +590,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 7629,
+      "line": 7702,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -542,7 +598,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 7664,
+      "line": 7737,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -550,7 +606,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 7699,
+      "line": 7772,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -558,7 +614,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 7855,
+      "line": 7928,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -566,19 +622,43 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 7943,
+      "line": 8016,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
       "severity": "low"
     },
     {
-      "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 3633,
+      "file": "crates/geyserite-core/src/session/cache/world_cache.rs",
+      "line": 260,
+      "type": "doc",
+      "content": "// Cheap hack",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/world_cache.rs",
+      "line": 284,
+      "type": "doc",
+      "content": "// Hack to avoid looking up blockstates for the currently broken position each tick",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/world_cache.rs",
+      "line": 301,
       "type": "line",
-      "content": "Unused parameter _force_update in function send_empty_chunk - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
+      "content": "Hack to avoid looking up blockstates for the currently broken position each tick.",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/world_cache.rs",
+      "line": 476,
+      "type": "doc",
+      "content": "Pure decision logic for the \"hack to avoid looking up blockstates for the currently broken",
+      "category": "todo",
+      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/session/cache/world_border.rs",

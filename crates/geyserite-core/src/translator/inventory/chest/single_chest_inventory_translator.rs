@@ -24,6 +24,30 @@ pub const SINGLE_CHEST_SIZE: usize = 27;
 ///
 /// For barrels and ender chests, the same translator is used but with
 /// different block types.
+///
+/// # Not currently wired into the live `InventoryTranslatorRegistry`
+///
+/// `translator/inventory/mod.rs::init_registry()` registers `Generic9x1`..`Generic9x6`
+/// container types (which covers chests, barrels, and ender chests) to
+/// `translator::inventory::base::BlockInventoryTranslator`, not to this struct - that
+/// generic translator always spawns a fake/virtual holder block (see its
+/// `find_available_world_space`/`send_fake_block`) and never attempts real-block reuse.
+/// Nothing in the codebase constructs a `SingleChestInventoryTranslator` outside its own
+/// unit tests, and it does not implement the `InventoryTranslator` trait (only inherent
+/// methods), so the real-block-reuse logic in this file - despite being fully ported and
+/// unit-tested - currently never runs against live traffic. Every chest/barrel/ender-chest
+/// open in Geyserite today spawns a floating fake block instead of reusing the real one.
+///
+/// Wiring this in requires either (a) generalizing `BlockInventoryTranslator::prepare_inventory`
+/// to delegate to per-container real-block-reuse logic driven by data (valid block identifiers,
+/// e.g. an equivalent of this file's `is_valid_chest_holder_block`), or (b) having
+/// `init_registry()` register this translator directly for the relevant container types and
+/// implementing the remaining `InventoryTranslator` trait methods it's currently missing
+/// (`update_property`, `update_inventory`, `update_slot`, `bedrock_slot_to_java`,
+/// `java_slot_to_bedrock`, `java_slot_to_bedrock_container`, `get_slot_type`,
+/// `can_reuse_inventory`). Both `translator/inventory/mod.rs` and
+/// `translator/inventory/base.rs` were out of scope for the pass that wrote this note (see git
+/// blame / PR history around "MEDIUM-severity actionable sweep" for the pass that flagged it).
 pub struct SingleChestInventoryTranslator {
     /// The inventory size
     size: usize,
@@ -266,7 +290,12 @@ impl Default for SingleChestInventoryTranslator {
 /// Ported from: `BlockInventoryHolder#checkInteractionPosition` - guards against selecting
 /// a block to hold the inventory that's wildly out of range (e.g. a virtual inventory the
 /// player is opening that has nothing to do with a block they clicked a while ago).
-fn check_interaction_position(session: &GeyserSession) -> bool {
+///
+/// `pub(super)` so [`double_chest_inventory_translator`](super::double_chest_inventory_translator)
+/// can reuse this same distance check for its own `canUseRealBlock` port, matching Java where
+/// both `SingleChestInventoryTranslator` and `DoubleChestInventoryTranslator` independently call
+/// the identical `BlockInventoryHolder#checkInteractionPosition`-shaped logic.
+pub(super) fn check_interaction_position(session: &GeyserSession) -> bool {
     let last = session.last_interaction_player_position();
     let current = session.player_entity().base().position();
     is_within_interaction_range((current.x, current.y, current.z), last)
@@ -492,7 +521,11 @@ fn send_custom_name(session: &GeyserSession, position: (i32, i32, i32), title: &
 ///
 /// Tries to place above the player first, then below.
 /// Returns None if no suitable position is found.
-fn find_available_world_space(session: &GeyserSession) -> Option<(i32, i32, i32)> {
+///
+/// `pub(super)` so [`double_chest_inventory_translator`](super::double_chest_inventory_translator)
+/// can share this - matches Java where both chest translators call the same static
+/// `InventoryUtils.findAvailableWorldSpace`.
+pub(super) fn find_available_world_space(session: &GeyserSession) -> Option<(i32, i32, i32)> {
     let player_pos = session.player_entity().base().position();
     let player_x = player_pos.x as i32;
     let player_y = player_pos.y as i32;
@@ -533,7 +566,10 @@ fn can_use_world_space(session: &GeyserSession, x: i32, y: i32, z: i32) -> bool 
 }
 
 /// Reset the block at the given position back to its original state
-fn reset_block_at(session: &GeyserSession, pos: (i32, i32, i32)) {
+///
+/// `pub(super)` so [`double_chest_inventory_translator`](super::double_chest_inventory_translator)
+/// can reuse this for resetting each half of its fake chest pair.
+pub(super) fn reset_block_at(session: &GeyserSession, pos: (i32, i32, i32)) {
     use bedrock_protocol_rs::packet::UpdateBlockPacket;
 
     // Get the real block from chunk cache

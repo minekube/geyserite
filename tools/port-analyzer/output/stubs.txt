@@ -1,7 +1,7 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-08-20T09:49:22.017Z
+Generated: 2026-08-20T10:26:39.245Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
@@ -24,8 +24,8 @@ BY SEVERITY:
 ================================================================================
 
 📁 crates/geyserite-core/src/item/potion_item.rs
-   L 172 fn potion_id() → RETURNS 0
-   L 226 fn damage() → RETURNS 0
+   L 202 fn potion_id() → RETURNS 0
+   L 256 fn damage() → RETURNS 0
 
 📁 crates/geyserite-core/src/translator/inventory/base.rs
    L 132 fn is_smithing() → RETURNS false
@@ -35,6 +35,6 @@ BY SEVERITY:
 ================================================================================
 
 📁 crates/geyserite-core/src/item/potion_item.rs
-   L 242 fn definition() → RETURNS self
-   L 246 fn damage() → RETURNS self
-   L 250 fn count() → RETURNS self
+   L 272 fn definition() → RETURNS self
+   L 276 fn damage() → RETURNS self
+   L 280 fn count() → RETURNS self

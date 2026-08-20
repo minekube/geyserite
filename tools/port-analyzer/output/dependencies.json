@@ -1,5 +1,5 @@
 {
-  "generated": "2026-08-20T09:49:22.014Z",
+  "generated": "2026-08-20T10:26:39.243Z",
   "stats": {
     "totalFiles": 718,
     "ported": 629,
@@ -819,6 +819,16 @@
       "priority": 1
     },
     {
+      "javaFile": "GeyserItemPredicateContext",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/GeyserItemPredicateContext.java",
+      "unportedDeps": [
+        "api/src/main/java/org/geysermc/geyser/api/predicate/context/item/ChargedProjectile.java",
+        "api/src/main/java/org/geysermc/geyser/api/predicate/context/item/ItemPredicateContext.java",
+        "core/src/main/java/org/geysermc/geyser/item/custom/impl/predicates/GeyserChargedProjectile.java"
+      ],
+      "priority": 1
+    },
+    {
       "javaFile": "ItemConditionProperty",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/predicate/ItemConditionProperty.java",
       "unportedDeps": [
@@ -839,16 +849,6 @@
         "api/src/main/java/org/geysermc/geyser/api/predicate/item/ItemRangeDispatchPredicate.java",
         "core/src/main/java/org/geysermc/geyser/registry/mappings/util/MappingsUtil.java",
         "core/src/main/java/org/geysermc/geyser/registry/mappings/util/NodeReader.java"
-      ],
-      "priority": 1
-    },
-    {
-      "javaFile": "GeyserItemPredicateContext",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/GeyserItemPredicateContext.java",
-      "unportedDeps": [
-        "api/src/main/java/org/geysermc/geyser/api/predicate/context/item/ChargedProjectile.java",
-        "api/src/main/java/org/geysermc/geyser/api/predicate/context/item/ItemPredicateContext.java",
-        "core/src/main/java/org/geysermc/geyser/item/custom/impl/predicates/GeyserChargedProjectile.java"
       ],
       "priority": 1
     },
@@ -3078,6 +3078,80 @@
       "priority": 1
     },
     {
+      "javaFile": "GeyserItemPredicateContext",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/GeyserItemPredicateContext.java",
+      "ported": false,
+      "imports": [
+        "api/src/main/java/org/geysermc/geyser/api/predicate/context/item/ChargedProjectile.java",
+        "api/src/main/java/org/geysermc/geyser/api/predicate/context/item/ItemPredicateContext.java",
+        "api/src/main/java/org/geysermc/geyser/api/util/Identifier.java",
+        "core/src/main/java/org/geysermc/geyser/inventory/GeyserItemStack.java",
+        "core/src/main/java/org/geysermc/geyser/item/Items.java",
+        "core/src/main/java/org/geysermc/geyser/item/custom/impl/predicates/GeyserChargedProjectile.java",
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
+        "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistries.java",
+        "core/src/main/java/org/geysermc/geyser/translator/inventory/BundleInventoryTranslator.java",
+        "core/src/main/java/org/geysermc/geyser/util/MinecraftKey.java",
+        "core/src/main/java/org/geysermc/geyser/util/thirdparty/Fraction.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/ItemStack.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/ArmorTrim.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": true
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/CustomModelData.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": true
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponentTypes.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": true
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponents.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/translator/item/CustomItemTranslator.java"
+      ],
+      "unportedDeps": [
+        "api/src/main/java/org/geysermc/geyser/api/predicate/context/item/ChargedProjectile.java",
+        "api/src/main/java/org/geysermc/geyser/api/predicate/context/item/ItemPredicateContext.java",
+        "core/src/main/java/org/geysermc/geyser/item/custom/impl/predicates/GeyserChargedProjectile.java"
+      ],
+      "unportedExternalDeps": [
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/ItemStack.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponents.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": false
+        }
+      ],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
       "javaFile": "ItemConditionProperty",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/predicate/ItemConditionProperty.java",
       "ported": false,
@@ -3128,86 +3202,6 @@
         "core/src/main/java/org/geysermc/geyser/registry/mappings/util/NodeReader.java"
       ],
       "unportedExternalDeps": [],
-      "readyToPort": false,
-      "priority": 1
-    },
-    {
-      "javaFile": "GeyserItemPredicateContext",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/GeyserItemPredicateContext.java",
-      "ported": false,
-      "imports": [
-        "api/src/main/java/org/geysermc/geyser/api/predicate/context/item/ChargedProjectile.java",
-        "api/src/main/java/org/geysermc/geyser/api/predicate/context/item/ItemPredicateContext.java",
-        "api/src/main/java/org/geysermc/geyser/api/util/Identifier.java",
-        "core/src/main/java/org/geysermc/geyser/inventory/GeyserItemStack.java",
-        "core/src/main/java/org/geysermc/geyser/item/Items.java",
-        "core/src/main/java/org/geysermc/geyser/item/custom/impl/predicates/GeyserChargedProjectile.java",
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
-        "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistries.java",
-        "core/src/main/java/org/geysermc/geyser/translator/inventory/BundleInventoryTranslator.java",
-        "core/src/main/java/org/geysermc/geyser/util/MinecraftKey.java",
-        "core/src/main/java/org/geysermc/geyser/util/thirdparty/Fraction.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/ItemStack.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/ArmorTrim.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/CustomModelData.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": true
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponentTypes.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": true
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponents.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/translator/item/CustomItemTranslator.java"
-      ],
-      "unportedDeps": [
-        "api/src/main/java/org/geysermc/geyser/api/predicate/context/item/ChargedProjectile.java",
-        "api/src/main/java/org/geysermc/geyser/api/predicate/context/item/ItemPredicateContext.java",
-        "core/src/main/java/org/geysermc/geyser/item/custom/impl/predicates/GeyserChargedProjectile.java"
-      ],
-      "unportedExternalDeps": [
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/ItemStack.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/ArmorTrim.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponents.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": false
-        }
-      ],
       "readyToPort": false,
       "priority": 1
     },
@@ -18236,7 +18230,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/ArmorTrim.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponentTypes.java",
@@ -27855,7 +27849,7 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/ArmorTrim.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponentTypes.java",

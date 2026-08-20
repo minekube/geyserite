@@ -2,6 +2,36 @@
 //!
 //! Ported from: org/geysermc/geyser/item/type/PotionItem.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/item/type/PotionItem.java
+//!
+//! # Dead code: not part of the compiled crate
+//!
+//! `crates/geyserite-core/src/item/mod.rs` has no `pub mod potion_item;` (or any `mod
+//! potion_item;`) declaration anywhere in the crate, so this file is not reachable from the
+//! crate root and is never compiled. It's an early, self-contained draft that defines its own
+//! local placeholder types (`Item`, `ItemBuilder`, `ItemMapping`, `ItemData`, `ItemDataBuilder`,
+//! `DataComponents`, `PotionContents`, `CustomItemTranslator`, ...) instead of the real ones the
+//! live item system now uses, and predates that system's actual architecture.
+//!
+//! The `potion_id()`/`damage()` stubs flagged here (`PotionContents::potion_id() -> 0`,
+//! `ItemData::damage() -> 0`) are on these local placeholder types, not on any type the rest of
+//! the crate actually uses - "fixing" them has zero effect on runtime behavior.
+//!
+//! # The real gap this draft was trying to cover is still open
+//!
+//! `POTION`/`SPLASH_POTION`/`LINGERING_POTION` (`item/items.rs`) are constructed as plain,
+//! generic `Item`s with no potion-specific `translate_to_bedrock`/`translate_to_java` override,
+//! unlike the live, working pattern already used for a structurally identical problem in
+//! `item/type/tipped_arrow_item.rs` (`TippedArrowItem` reads `DataComponentTypes::PotionContents`
+//! via `crate::inventory::item::Potion::get_by_java_id`/`.tipped_arrow_id()` to set the correct
+//! Bedrock damage value). A real `item/type/potion_item.rs` following that exact pattern (using
+//! `Potion::bedrock_id()` instead of `.tipped_arrow_id()`) still needs to be written and wired
+//! into the live item dispatch (`translator/item/item_translator.rs`) for regular
+//! potions/splash potions/lingering potions to show the correct type/color/name to Bedrock
+//! clients. Not attempted in this pass: this is squarely "item-component-data plumbing", which
+//! per this pass's task instructions was being worked on concurrently by another agent in
+//! adjacent, explicitly off-limits files (`inventory/item_stack.rs`,
+//! `translator/protocol/java/set_equipment.rs`, `container_set_slot.rs`,
+//! `container_set_content.rs`) - building this now risked directly colliding with that work.
 
 use crate::inventory::{GeyserItemStack, Potion};
 use crate::session::GeyserSession;

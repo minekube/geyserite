@@ -1671,6 +1671,25 @@ impl GeyserSession {
         self.logging_in.load(Ordering::Acquire)
     }
 
+    /// Coarse session-phase label for packet-capture debug output.
+    ///
+    /// Java Geyser's Bedrock-side session state is a proper enum
+    /// (`BedrockPeer`/`GeyserSessionState`-shaped: login handshake -> resource pack negotiation
+    /// / configuration -> in game); this port has no equivalent state machine on
+    /// `GeyserSession`, only the individual `logging_in`/`logged_in`/`spawned` flags already
+    /// used for real control flow elsewhere. This derives the closest 3-phase approximation
+    /// from those flags rather than hardcoding a single value, so captured packet JSONL (see
+    /// `record_bedrock_egress` call sites in [`Self::send_packet`]/[`Self::send_packet_async`])
+    /// carries a phase-accurate `state` field instead of always claiming `"InGame"`.
+    ///
+    /// Only used for the `packet-capture` debug/test feature - `comparator.rs` in
+    /// `geyserite-test-harness` does not compare this field, so it has no effect on
+    /// equivalence-test pass/fail, only on how readable the captured JSONL is.
+    #[cfg(feature = "packet-capture")]
+    fn debug_session_state_label(&self) -> &'static str {
+        session_state_label(self.is_spawned(), self.is_logged_in(), self.is_logging_in())
+    }
+
     /// Mark as logging in
     pub fn set_logging_in(&self, logging_in: bool) {
         self.logging_in.store(logging_in, Ordering::Release);
@@ -3646,8 +3665,13 @@ impl GeyserSession {
     /// # Arguments
     /// * `chunk_x` - Chunk X coordinate
     /// * `chunk_z` - Chunk Z coordinate
-    /// * `_force_update` - Whether to force a block update (unused for empty chunks)
-    pub fn send_empty_chunk(&self, chunk_x: i32, chunk_z: i32, _force_update: bool) {
+    /// * `force_update` - When true, also sends a single-block `UpdateBlockPacket` at
+    ///   `(chunk_x << 4, 80, chunk_z << 4)` after the chunk. Matches Java's
+    ///   `ChunkUtils.sendEmptyChunk`'s `if (forceUpdate)` branch, which works around the
+    ///   Bedrock client not always redrawing a chunk that was previously loaded - currently
+    ///   only `DimensionUtils.finalizeDimensionSwitch` passes `true` in Java (not yet ported
+    ///   to this session; every call site in this port currently passes `false`).
+    pub fn send_empty_chunk(&self, chunk_x: i32, chunk_z: i32, force_update: bool) {
         use bedrock_protocol_rs::packet::LevelChunkPacket;
 
         // For empty chunks, we need to send biome data for each vertical section.
@@ -3691,6 +3715,35 @@ impl GeyserSession {
             chunk_z,
             data_len
         );
+
+        if force_update {
+            use bedrock_protocol_rs::packet::UpdateBlockPacket;
+            use std::collections::HashSet;
+
+            let (x, y, z) = force_update_block_position(chunk_x, chunk_z);
+            // Java block state ID 1, converted through the block mappings - matches
+            // `session.getBlockMappings().getBedrockBlock(1)` exactly (an opaque Java block
+            // state ID, not specifically "stone"; see ChunkUtils.sendEmptyChunk).
+            let bedrock_runtime_id = self
+                .block_mappings()
+                .and_then(|m| m.get_by_java_id(1).map(|mapping| mapping.bedrock_runtime_id as u32))
+                .unwrap_or(0);
+
+            // No `.getFlags().addAll(...)` call in Java here - flags are left at their default
+            // (empty) `EnumSet.noneOf(Flag.class)`, unlike the `FLAG_ALL_PRIORITY` used
+            // elsewhere in this port's chest/fake-block placement code. Built directly rather
+            // than via `UpdateBlockPacket::new`/`with_flag_all_priority`, both of which
+            // pre-populate flags that Java does not set here.
+            let block_packet = UpdateBlockPacket {
+                block_position_x: x,
+                block_position_y: y,
+                block_position_z: z,
+                definition_runtime_id: bedrock_runtime_id,
+                flags: HashSet::new(),
+                data_layer: 0,
+            };
+            self.send_packet(&block_packet);
+        }
     }
 
     /// Send adventure settings to the Bedrock client
@@ -6260,11 +6313,10 @@ impl GeyserSession {
             }
             if let Some(recorder) = self.packet_recorder() {
                 let packet_name = crate::network::handler::packet_ids::packet_name(packet_id);
-                // Note: Using a placeholder state since we don't track it per-packet
                 recorder.record_bedrock_egress(
                     packet_id,
                     packet_name,
-                    "InGame", // Could be improved with actual state tracking
+                    self.debug_session_state_label(),
                     &data,
                 );
                 if packet_id == 119 {
@@ -6328,7 +6380,7 @@ impl GeyserSession {
         #[cfg(feature = "packet-capture")]
         if let Some(recorder) = self.packet_recorder() {
             let packet_name = crate::network::handler::packet_ids::packet_name(packet_id);
-            recorder.record_bedrock_egress(packet_id, packet_name, "InGame", &data);
+            recorder.record_bedrock_egress(packet_id, packet_name, self.debug_session_state_label(), &data);
         }
 
         // Get connection Arc while holding parking_lot lock briefly
@@ -8362,6 +8414,72 @@ fn build_cooldown_title(cooldown: f64) -> String {
     }
 
     builder
+}
+
+/// Position of the single forced `UpdateBlockPacket` in [`GeyserSession::send_empty_chunk`]'s
+/// `force_update` branch, split out so it's testable without a full session.
+///
+/// Matches Java: `DimensionUtils.finalizeDimensionSwitch`'s
+/// `Vector3i.from(chunkX << 4, 80, chunkZ << 4)`.
+fn force_update_block_position(chunk_x: i32, chunk_z: i32) -> (i32, i32, i32) {
+    (chunk_x << 4, 80, chunk_z << 4)
+}
+
+/// Pure logic backing [`GeyserSession::debug_session_state_label`], split out so it's testable
+/// without constructing a full session.
+#[cfg(feature = "packet-capture")]
+fn session_state_label(spawned: bool, logged_in: bool, logging_in: bool) -> &'static str {
+    if spawned {
+        "InGame"
+    } else if logged_in || logging_in {
+        "Configuration"
+    } else {
+        "Login"
+    }
+}
+
+#[cfg(test)]
+mod force_update_block_position_tests {
+    use super::force_update_block_position;
+
+    /// Regression test: before this fix, `send_empty_chunk`'s `force_update` parameter was
+    /// entirely discarded (`_force_update: bool`), so the `UpdateBlockPacket` Java sends in
+    /// `ChunkUtils.sendEmptyChunk`'s `if (forceUpdate)` branch was never sent at all. This
+    /// pins the position math for that packet.
+    #[test]
+    fn matches_java_chunk_shift_and_fixed_y() {
+        assert_eq!(force_update_block_position(0, 0), (0, 80, 0));
+        assert_eq!(force_update_block_position(1, 0), (16, 80, 0));
+        assert_eq!(force_update_block_position(0, 1), (0, 80, 16));
+        assert_eq!(force_update_block_position(-1, -1), (-16, 80, -16));
+        assert_eq!(force_update_block_position(3, -2), (48, 80, -32));
+    }
+}
+
+#[cfg(all(test, feature = "packet-capture"))]
+mod session_state_label_tests {
+    use super::session_state_label;
+
+    #[test]
+    fn pre_login_is_login() {
+        assert_eq!(session_state_label(false, false, false), "Login");
+    }
+
+    #[test]
+    fn logging_in_but_not_yet_logged_in_is_configuration() {
+        assert_eq!(session_state_label(false, false, true), "Configuration");
+    }
+
+    #[test]
+    fn logged_in_but_not_yet_spawned_is_configuration() {
+        assert_eq!(session_state_label(false, true, false), "Configuration");
+    }
+
+    #[test]
+    fn spawned_is_in_game_regardless_of_login_flags() {
+        assert_eq!(session_state_label(true, true, false), "InGame");
+        assert_eq!(session_state_label(true, false, false), "InGame");
+    }
 }
 
 #[cfg(test)]
