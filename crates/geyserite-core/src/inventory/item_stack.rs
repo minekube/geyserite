@@ -3,7 +3,7 @@
 //! Ported from: org/geysermc/geyser/inventory/GeyserItemStack.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/GeyserItemStack.java
 
-use geyserite_protocol_java::data::{DataComponents, DataComponentType, DataComponentValue};
+use geyserite_protocol_java::data::{ArmorTrim, DataComponents, DataComponentType, DataComponentValue};
 
 use crate::session::cache::bundle_cache::BundleData;
 
@@ -70,6 +70,12 @@ pub struct ItemComponents {
     /// Number of bees in the item (for beehives)
     /// Items with bees have full weight (1) in bundles
     pub bees_count: Option<i32>,
+    /// Armor trim (smithing template result) applied to this item.
+    ///
+    /// Matches Java's `DataComponentTypes.TRIM` component. Only `ArmorItem` (and subclasses)
+    /// actually read this during Bedrock translation - see
+    /// [`crate::item::types::ArmorItem::apply_trim_to_bedrock_nbt`].
+    pub trim: Option<ArmorTrim>,
 }
 
 /// Enchantment data
@@ -127,6 +133,11 @@ impl ItemComponents {
         // Lore
         if let Some(DataComponentValue::StringList(lore)) = data.get(DataComponentType::Lore) {
             components.lore = Some(lore.clone());
+        }
+
+        // Armor trim
+        if let Some(trim) = data.get_trim() {
+            components.trim = Some(trim.clone());
         }
 
         components
@@ -537,6 +548,25 @@ pub fn can_stack(item1: &GeyserItemStack, item2: &GeyserItemStack) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_from_data_components_reads_trim() {
+        use geyserite_protocol_java::data::TrimMaterialHolder;
+        use geyserite_protocol_java::packets::TrimPatternHolder;
+
+        let mut data = DataComponents::new();
+        assert!(ItemComponents::from_data_components(&data).trim.is_none());
+
+        data.set_trim(ArmorTrim {
+            material: TrimMaterialHolder::RegistryId(5),
+            pattern: TrimPatternHolder::RegistryId(3),
+        });
+
+        let components = ItemComponents::from_data_components(&data);
+        let trim = components.trim.expect("trim component should be read");
+        assert_eq!(trim.material, TrimMaterialHolder::RegistryId(5));
+        assert_eq!(trim.pattern, TrimPatternHolder::RegistryId(3));
+    }
 
     #[test]
     fn test_empty_item() {

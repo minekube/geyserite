@@ -52,7 +52,7 @@ impl ItemTranslator {
 
         // Translate components/NBT if present
         if let Some(components) = item.components() {
-            translate_components_to_bedrock(components, &mut result);
+            translate_components_to_bedrock(session, &mapping.java_identifier, components, &mut result);
         }
 
         // Handle block items - need to set block_runtime_id for placement
@@ -187,7 +187,12 @@ impl BedrockItemData {
 }
 
 /// Translate Java item components to Bedrock NBT format
-fn translate_components_to_bedrock(components: &ItemComponents, result: &mut BedrockItemData) {
+fn translate_components_to_bedrock(
+    session: &GeyserSession,
+    java_identifier: &str,
+    components: &ItemComponents,
+    result: &mut BedrockItemData,
+) {
     // Build NBT tag from components
     // Bedrock uses NBT for item metadata
 
@@ -207,20 +212,85 @@ fn translate_components_to_bedrock(components: &ItemComponents, result: &mut Bed
     }
 
     // Check if we need to build NBT compound
+    let has_trim = components.trim.is_some() && is_armor_trim_capable(java_identifier);
     let needs_nbt = components.custom_name.is_some()
         || components.lore.is_some()
         || components.enchantments.is_some()
         || components.unbreakable == Some(true)
         || components.repair_cost.is_some()
-        || components.dyed_color.is_some();
+        || components.dyed_color.is_some()
+        || has_trim;
 
     if needs_nbt {
         // Build the NBT compound
-        let nbt = build_bedrock_nbt(components);
+        let nbt = build_bedrock_nbt(session, java_identifier, components);
         if !nbt.is_empty() {
             result.nbt = Some(nbt);
         }
     }
+}
+
+/// The set of Java item identifiers that are registered as `ArmorItem` (or a subclass of it) in
+/// upstream `Items.java` - i.e. the items whose `translateComponentsToBedrock` reads
+/// `DataComponentTypes.TRIM` (see `ArmorItem.java`).
+///
+/// This is a **literal, exhaustive port** of every `register(new ArmorItem(...))` /
+/// `register(new DyeableArmorItem(...))` call in
+/// `upstream/GeyserMC/Geyser/core/src/main/java/org/geysermc/geyser/item/Items.java` - not a
+/// name/suffix heuristic. Verified against that file directly (`grep -nE
+/// "helmet|chestplate|leggings|boots|horse_armor"`) to make sure nothing was missed or wrongly
+/// included:
+/// - `turtle_helmet` and all metal-tier helmet/chestplate/leggings/boots (copper, chainmail,
+///   iron, diamond, golden, netherite) are `ArmorItem`.
+/// - `leather_{helmet,chestplate,leggings,boots}` and `leather_horse_armor` are
+///   `DyeableArmorItem`, which `extends ArmorItem` without overriding
+///   `translateComponentsToBedrock` beyond calling `super` first - so they inherit the trim
+///   behavior too.
+/// - `wolf_armor` is deliberately excluded: `WolfArmorItem extends Item` directly (not
+///   `ArmorItem`), so Java never reads a trim component for it.
+/// - `copper_horse_armor`/`iron_horse_armor`/`golden_horse_armor`/`diamond_horse_armor`/
+///   `netherite_horse_armor` are deliberately excluded: they're plain `Item`, not
+///   `DyeableArmorItem` (only the leather variant is).
+///
+/// This is a scoped-down substitute for real polymorphic `Item` dispatch (which does not exist
+/// in this codebase for any item type yet - see `ArmorItem`'s doc comment in
+/// `crate::item::types` for the full story of why). If that dispatch is ever built, this
+/// function (and its one call site here) can be deleted in favor of a real virtual
+/// `translate_components_to_bedrock` call.
+fn is_armor_trim_capable(java_identifier: &str) -> bool {
+    const ARMOR_TRIM_CAPABLE_ITEMS: &[&str] = &[
+        "minecraft:turtle_helmet",
+        "minecraft:leather_helmet",
+        "minecraft:leather_chestplate",
+        "minecraft:leather_leggings",
+        "minecraft:leather_boots",
+        "minecraft:leather_horse_armor",
+        "minecraft:copper_helmet",
+        "minecraft:copper_chestplate",
+        "minecraft:copper_leggings",
+        "minecraft:copper_boots",
+        "minecraft:chainmail_helmet",
+        "minecraft:chainmail_chestplate",
+        "minecraft:chainmail_leggings",
+        "minecraft:chainmail_boots",
+        "minecraft:iron_helmet",
+        "minecraft:iron_chestplate",
+        "minecraft:iron_leggings",
+        "minecraft:iron_boots",
+        "minecraft:diamond_helmet",
+        "minecraft:diamond_chestplate",
+        "minecraft:diamond_leggings",
+        "minecraft:diamond_boots",
+        "minecraft:golden_helmet",
+        "minecraft:golden_chestplate",
+        "minecraft:golden_leggings",
+        "minecraft:golden_boots",
+        "minecraft:netherite_helmet",
+        "minecraft:netherite_chestplate",
+        "minecraft:netherite_leggings",
+        "minecraft:netherite_boots",
+    ];
+    ARMOR_TRIM_CAPABLE_ITEMS.contains(&java_identifier)
 }
 
 /// Build Bedrock NBT from Java components
@@ -236,7 +306,12 @@ fn translate_components_to_bedrock(components: &ItemComponents, result: &mut Bed
 ///   - Byte "Unbreakable" (1 if unbreakable)
 ///   - Int "RepairCost" (anvil repair cost)
 ///   - Int "customColor" (dyed leather armor color)
-fn build_bedrock_nbt(components: &ItemComponents) -> Vec<u8> {
+///   - Compound "Trim" (armor trim material/pattern, `ArmorItem`-capable items only)
+fn build_bedrock_nbt(
+    session: &GeyserSession,
+    java_identifier: &str,
+    components: &ItemComponents,
+) -> Vec<u8> {
     use std::collections::HashMap;
 
     let mut tag: HashMap<String, nbtx::Value> = HashMap::new();
@@ -291,6 +366,13 @@ fn build_bedrock_nbt(components: &ItemComponents) -> Vec<u8> {
     // Dyed color (for leather armor)
     if let Some(color) = components.dyed_color {
         tag.insert("customColor".to_string(), nbtx::Value::Int(color));
+    }
+
+    // Armor trim (smithing template result) - only for items Java registers as `ArmorItem`
+    // (or a subclass); see `is_armor_trim_capable`'s doc comment for the exact set.
+    if is_armor_trim_capable(java_identifier) {
+        let registries = session.registry_cache().read();
+        crate::item::types::ArmorItem::apply_trim_to_bedrock_nbt(components, &registries, &mut tag);
     }
 
     if tag.is_empty() {
@@ -605,5 +687,26 @@ mod tests {
         let mappings = ItemMappings::new();
         assert!(mappings.get_mapping(1).is_none());
         assert!(mappings.get_java_id(1).is_none());
+    }
+
+    #[test]
+    fn test_is_armor_trim_capable() {
+        // ArmorItem / DyeableArmorItem in upstream Items.java.
+        assert!(is_armor_trim_capable("minecraft:turtle_helmet"));
+        assert!(is_armor_trim_capable("minecraft:leather_chestplate"));
+        assert!(is_armor_trim_capable("minecraft:leather_horse_armor"));
+        assert!(is_armor_trim_capable("minecraft:iron_helmet"));
+        assert!(is_armor_trim_capable("minecraft:netherite_boots"));
+        assert!(is_armor_trim_capable("minecraft:diamond_leggings"));
+
+        // Explicitly NOT ArmorItem: WolfArmorItem extends Item directly, and the non-leather
+        // horse armors are plain Item (only leather_horse_armor is DyeableArmorItem).
+        assert!(!is_armor_trim_capable("minecraft:wolf_armor"));
+        assert!(!is_armor_trim_capable("minecraft:iron_horse_armor"));
+        assert!(!is_armor_trim_capable("minecraft:diamond_horse_armor"));
+
+        // Unrelated items.
+        assert!(!is_armor_trim_capable("minecraft:diamond_sword"));
+        assert!(!is_armor_trim_capable("minecraft:carved_pumpkin"));
     }
 }

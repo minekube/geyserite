@@ -490,6 +490,16 @@ impl RegistryCache {
         &self.trim_patterns
     }
 
+    /// Get a trim pattern by registry (network) ID.
+    ///
+    /// Matches Java's `session.getRegistryCache().registry(JavaRegistries.TRIM_PATTERN).byId(id)`
+    /// (see `ArmorItem.translateComponentsToBedrock`).
+    pub fn trim_pattern_by_id(&self, id: i32) -> Option<&TrimPattern> {
+        self.trim_patterns_by_id
+            .get(&id)
+            .and_then(|name| self.trim_patterns.get(name))
+    }
+
     // ==================== Trim Materials ====================
 
     /// Load trim materials from registry entries
@@ -508,6 +518,16 @@ impl RegistryCache {
     /// Get all trim materials
     pub fn trim_materials(&self) -> &HashMap<String, TrimMaterial> {
         &self.trim_materials
+    }
+
+    /// Get a trim material by registry (network) ID.
+    ///
+    /// Matches Java's `session.getRegistryCache().registry(JavaRegistries.TRIM_MATERIAL).byId(id)`
+    /// (see `ArmorItem.translateComponentsToBedrock`).
+    pub fn trim_material_by_id(&self, id: i32) -> Option<&TrimMaterial> {
+        self.trim_materials_by_id
+            .get(&id)
+            .and_then(|name| self.trim_materials.get(name))
     }
 
     // ==================== Enchantments ====================

@@ -30,8 +30,9 @@ pub use component::{
     ResolvableProfile, ProfileProperty,
     Equippable, EquipmentSlot,
     PotionContents,
+    ArmorTrim, TrimMaterialHolder, TrimMaterial,
     // Component reading functions
-    ComponentReadError, skip_component_value, skip_data_component_patch,
+    ComponentReadError, skip_component_value, skip_data_component_patch, read_armor_trim,
     // Item stack skipping
     skip_optional_item_stack,
     // NBT skipping functions

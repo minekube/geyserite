@@ -270,6 +270,8 @@ pub enum DataComponentValue {
     Profile(ResolvableProfile),
     /// Equippable item data
     Equippable(Equippable),
+    /// Armor trim (smithing template result)
+    Trim(ArmorTrim),
     /// Unit type (marker component with no data)
     Unit,
     /// Raw bytes for unknown components
@@ -458,6 +460,47 @@ impl PotionContents {
     }
 }
 
+/// Armor trim (smithing template result) applied to an item.
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/ArmorTrim.java
+#[derive(Debug, Clone, PartialEq)]
+pub struct ArmorTrim {
+    pub material: TrimMaterialHolder,
+    pub pattern: crate::packets::clientbound::TrimPatternHolder,
+}
+
+/// A `Holder<ArmorTrim.TrimMaterial>` - either a reference to a server-sent
+/// `minecraft:trim_material` registry entry (by network ID), or inline custom material data
+/// that doesn't exist in any registry.
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/Holder.java
+/// (`Holder.ofId`/`Holder.ofCustom`), as read for `ArmorTrim.material()`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TrimMaterialHolder {
+    /// `Holder.isId() == true`. The registry (network) ID (already adjusted for the wire's
+    /// `0 = custom, N = id (N - 1)` convention - see [`read_trim_material_holder`]).
+    RegistryId(i32),
+    /// `Holder.isCustom() == true`. Inline material data.
+    Custom(TrimMaterial),
+}
+
+/// Ported from: `ArmorTrim.TrimMaterial` nested record in
+/// org/geysermc/mcprotocollib/protocol/data/game/item/component/ArmorTrim.java
+#[derive(Debug, Clone, PartialEq)]
+pub struct TrimMaterial {
+    /// `assetBase` - the base texture asset identifier.
+    pub asset_base: String,
+    /// `assetOverrides` - per-armor-material texture overrides, as `(key, asset name)` pairs
+    /// in wire order (Java stores this as a `Map<Key, String>`, but nothing in this codebase
+    /// currently needs key-based lookup, so the pairs are kept in read order rather than
+    /// built into a `HashMap`).
+    pub asset_overrides: Vec<(String, String)>,
+    /// Raw NBT-encoded `description` text component (unparsed - kept only so parsing stays
+    /// byte-accurate; nothing that currently consumes `TrimMaterial` needs the description,
+    /// matching the existing precedent in `packets::clientbound::TrimPattern::description`).
+    pub description: Vec<u8>,
+}
+
 impl DataComponents {
     /// Create an empty components collection
     pub fn new() -> Self {
@@ -554,6 +597,19 @@ impl DataComponents {
             DataComponentType::Equippable,
             DataComponentValue::Equippable(equippable),
         );
+    }
+
+    /// Get armor trim component
+    pub fn get_trim(&self) -> Option<&ArmorTrim> {
+        match self.get(DataComponentType::Trim)? {
+            DataComponentValue::Trim(t) => Some(t),
+            _ => None,
+        }
+    }
+
+    /// Set armor trim component
+    pub fn set_trim(&mut self, trim: ArmorTrim) {
+        self.put(DataComponentType::Trim, DataComponentValue::Trim(trim));
     }
 
     /// Set custom name
@@ -1672,39 +1728,20 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         }
 
         // Trim
-        54 => {
-            // Holder<TrimMaterial>
-            let material_id = read_varint(buf)?;
-            if material_id == 0 {
-                // Custom trim material
-                skip_resource_location(buf)?; // assetName
-                let _ = read_varint(buf)?; // ingredient
-                if buf.remaining() < 4 {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                buf.advance(4); // itemModelIndex
-                                // override armor materials map
-                let override_count = read_varint(buf)? as usize;
-                for _ in 0..override_count {
-                    let _ = read_varint(buf)?; // armor type
-                    let _ = read_string(buf)?; // asset name
-                }
-                skip_text_component(buf)?; // description
-            }
-            // Holder<TrimPattern>
-            let pattern_id = read_varint(buf)?;
-            if pattern_id == 0 {
-                // Custom trim pattern
-                skip_resource_location(buf)?; // assetId
-                let _ = read_varint(buf)?; // templateItem
-                skip_text_component(buf)?; // description
-                if !buf.has_remaining() {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                buf.advance(1); // decal
-            }
-            Ok(())
-        }
+        //
+        // Delegates to `read_armor_trim` (the real, value-producing parser used by
+        // `ItemComponents::from_data_components`) and discards the result, rather than
+        // hand-rolling a second byte-skipper here. This used to be its own hand-written skip
+        // routine that had desynced from upstream `ItemTypes.readTrimMaterial`/`readTrimPattern`
+        // (it skipped a nonexistent `ingredient` VarInt + `itemModelIndex` f32 + an
+        // "armor type -> asset name" overrides map for the material, and a nonexistent
+        // `templateItem` VarInt for the pattern - none of which the current pinned
+        // `upstream/GeyserMC/MCProtocolLib` source reads). That mismatch would have corrupted
+        // parsing of every subsequent field in a packet containing a *custom* (non-registry)
+        // trim material/pattern. Verified against the pinned source: see
+        // `ItemTypes.readTrimMaterial`/`readTrimPattern` in
+        // `upstream/GeyserMC/MCProtocolLib/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/data/game/item/component/ItemTypes.java`.
+        54 => read_armor_trim(buf).map(|_| ()),
 
         // EntityData
         56 => {
@@ -1946,6 +1983,62 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
     }
 }
 
+/// Read the `DataComponentTypes.TRIM` component value (`ArmorTrim`).
+///
+/// Ported from: `ItemTypes.readArmorTrim` in
+/// `upstream/GeyserMC/MCProtocolLib/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/data/game/item/component/ItemTypes.java`:
+/// `Holder<TrimMaterial> material = MinecraftTypes.readHolder(buf, ItemTypes::readTrimMaterial);`
+/// `Holder<TrimPattern> pattern = MinecraftTypes.readHolder(buf, ItemTypes::readTrimPattern);`
+pub fn read_armor_trim(buf: &mut Bytes) -> Result<ArmorTrim, ComponentReadError> {
+    let material = read_trim_material_holder(buf)?;
+    let pattern = crate::packets::clientbound::read_trim_pattern_holder(buf).map_err(|e| {
+        ComponentReadError::InvalidData(format!("failed to read trim pattern holder: {e}"))
+    })?;
+    Ok(ArmorTrim { material, pattern })
+}
+
+/// Read a `Holder<ArmorTrim.TrimMaterial>` from the wire.
+///
+/// Ported from: `MinecraftTypes.readHolder` (`org/geysermc/mcprotocollib/protocol/codec/MinecraftTypes.java`)
+/// with `ItemTypes::readTrimMaterial` (same file as [`read_armor_trim`]) as the custom-value
+/// reader.
+///
+/// Format:
+/// - VarInt `registryId`: `0` = custom (inline data follows), `> 0` = registry ID (value - 1)
+/// - If custom: `assetBase` (string), `assetOverrides` (VarInt-counted `(resource location,
+///   string)` pairs), `description` (NBT-encoded text component)
+fn read_trim_material_holder(buf: &mut Bytes) -> Result<TrimMaterialHolder, ComponentReadError> {
+    let registry_id = read_varint(buf)?;
+    if registry_id == 0 {
+        let asset_base = read_string(buf)?;
+
+        let override_count = read_varint(buf)? as usize;
+        let mut asset_overrides = Vec::with_capacity(override_count);
+        for _ in 0..override_count {
+            let key = read_string(buf)?; // resource location - a plain string on the wire
+            let value = read_string(buf)?;
+            asset_overrides.push((key, value));
+        }
+
+        // `description` is an NBT-encoded text component. `skip_nbt` only advances the
+        // cursor, so snapshot the buffer first and slice out exactly the bytes it consumed -
+        // mirrors `read_trim_pattern_holder`'s identical treatment of its own `description`.
+        let before_description = buf.clone();
+        let start_len = buf.len();
+        skip_nbt(buf)?;
+        let consumed = start_len - buf.len();
+        let description = before_description.slice(0..consumed).to_vec();
+
+        Ok(TrimMaterialHolder::Custom(TrimMaterial {
+            asset_base,
+            asset_overrides,
+            description,
+        }))
+    } else {
+        Ok(TrimMaterialHolder::RegistryId(registry_id - 1))
+    }
+}
+
 /// Skip a consume effect
 fn skip_consume_effect(buf: &mut Bytes) -> Result<(), ComponentReadError> {
     let effect_type = read_varint(buf)?;
@@ -2088,5 +2181,100 @@ mod tests {
         let retrieved = components.get_enchantments().unwrap();
         assert_eq!(retrieved.enchantments.len(), 2);
         assert_eq!(retrieved.enchantments[0].level, 5);
+    }
+
+    /// VarInt-length-prefixed UTF-8 string, matching `read_string`/`MinecraftTypes.writeString`
+    /// for the short ASCII strings these tests use (length always < 128, so a single length
+    /// byte is correct).
+    fn wire_string(s: &str) -> Vec<u8> {
+        let mut out = vec![s.len() as u8];
+        out.extend_from_slice(s.as_bytes());
+        out
+    }
+
+    #[test]
+    fn test_read_armor_trim_both_registry_ids() {
+        // Holder wire format: 0 = custom, N = registry id (N - 1). id=5 -> 6, id=3 -> 4.
+        let bytes = vec![6u8, 4u8];
+        let mut buf = Bytes::from(bytes.clone());
+        let trim = read_armor_trim(&mut buf).expect("parse armor trim");
+
+        match trim.material {
+            TrimMaterialHolder::RegistryId(id) => assert_eq!(id, 5),
+            TrimMaterialHolder::Custom(_) => panic!("expected registry id material"),
+        }
+        match trim.pattern {
+            crate::packets::clientbound::TrimPatternHolder::RegistryId(id) => assert_eq!(id, 3),
+            crate::packets::clientbound::TrimPatternHolder::Custom(_) => {
+                panic!("expected registry id pattern")
+            }
+        }
+        // Exactly the two bytes should have been consumed.
+        assert_eq!(buf.remaining(), 0);
+    }
+
+    #[test]
+    fn test_read_armor_trim_custom_material_registry_pattern() {
+        let mut bytes = vec![0u8]; // material: custom
+        bytes.extend(wire_string("diamond")); // assetBase
+        bytes.push(1); // one override entry
+        bytes.extend(wire_string("minecraft:iron_chestplate")); // override key (resource location)
+        bytes.extend(wire_string("iron_darker")); // override asset name
+        bytes.push(0); // description: NBT TAG_End (empty)
+        bytes.push(1); // pattern: registry id (0)
+
+        let mut buf = Bytes::from(bytes);
+        let trim = read_armor_trim(&mut buf).expect("parse armor trim");
+
+        match trim.material {
+            TrimMaterialHolder::Custom(material) => {
+                assert_eq!(material.asset_base, "diamond");
+                assert_eq!(
+                    material.asset_overrides,
+                    vec![(
+                        "minecraft:iron_chestplate".to_string(),
+                        "iron_darker".to_string()
+                    )]
+                );
+            }
+            TrimMaterialHolder::RegistryId(_) => panic!("expected custom material"),
+        }
+        match trim.pattern {
+            crate::packets::clientbound::TrimPatternHolder::RegistryId(id) => assert_eq!(id, 0),
+            crate::packets::clientbound::TrimPatternHolder::Custom(_) => {
+                panic!("expected registry id pattern")
+            }
+        }
+        assert_eq!(buf.remaining(), 0);
+    }
+
+    #[test]
+    fn test_skip_component_value_trim_matches_real_parser_byte_length() {
+        // Fully custom material + custom pattern, exercising every branch of both readers, to
+        // prove `skip_component_value(_, 54)` (the byte-skipper used on the live packet-parsing
+        // path) consumes exactly as many bytes as the real `read_armor_trim` parser - i.e. the
+        // skip path can no longer desync from the real one now that it delegates to it.
+        let mut bytes = vec![0u8]; // material: custom
+        bytes.extend(wire_string("netherite"));
+        bytes.push(0); // no overrides
+        bytes.push(0); // description: TAG_End
+        bytes.push(0); // pattern: custom
+        bytes.extend(wire_string("minecraft:coast")); // assetId
+        bytes.push(0); // description: TAG_End
+        bytes.push(1); // decal: true
+        bytes.extend_from_slice(&[9, 9, 9]); // trailing bytes from a hypothetical next field
+
+        let mut for_parse = Bytes::from(bytes.clone());
+        read_armor_trim(&mut for_parse).expect("parse armor trim");
+        let parsed_consumed = bytes.len() - for_parse.remaining();
+
+        let mut for_skip = Bytes::from(bytes.clone());
+        skip_component_value(&mut for_skip, 54).expect("skip trim component");
+        let skipped_consumed = bytes.len() - for_skip.remaining();
+
+        assert_eq!(parsed_consumed, skipped_consumed);
+        // Both should stop exactly before the trailing marker bytes.
+        assert_eq!(for_parse.remaining(), 3);
+        assert_eq!(for_skip.remaining(), 3);
     }
 }

@@ -8778,7 +8778,12 @@ pub enum SlotDisplayData {
 /// Holder for TrimPattern - either a registry reference or custom data
 ///
 /// Ported from: Holder<ArmorTrim.TrimPattern> in MCProtocolLib
-#[derive(Debug, Clone)]
+///
+/// Also reused (via [`read_trim_pattern_holder`]) by `data::component`'s parsing of the
+/// `DataComponentTypes.TRIM` item component (`ArmorTrim.pattern()`) - both call sites read the
+/// exact same Java type (`Holder<ArmorTrim.TrimPattern>`), so this is the single Rust
+/// representation of it rather than two independently-maintained copies.
+#[derive(Debug, Clone, PartialEq)]
 pub enum TrimPatternHolder {
     /// Reference to a registry entry by ID
     RegistryId(i32),
@@ -8789,7 +8794,7 @@ pub enum TrimPatternHolder {
 /// Custom trim pattern data
 ///
 /// Ported from: ArmorTrim.TrimPattern in MCProtocolLib
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TrimPattern {
     /// Asset ID (resource location like "minecraft:coast")
     pub asset_id: String,
@@ -8920,7 +8925,7 @@ fn read_slot_display(buf: &mut Bytes) -> Result<SlotDisplayData> {
 /// Format:
 /// - VarInt registryId: 0 = custom (inline data follows), >0 = registry ID (value - 1)
 /// - If custom: assetId (string), description (NBT component), decal (bool)
-fn read_trim_pattern_holder(buf: &mut Bytes) -> Result<TrimPatternHolder> {
+pub(crate) fn read_trim_pattern_holder(buf: &mut Bytes) -> Result<TrimPatternHolder> {
     let registry_id = read_varint(buf)?;
     if registry_id == 0 {
         // Custom pattern with inline data

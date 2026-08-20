@@ -14,6 +14,12 @@
 use std::collections::HashMap;
 use std::sync::RwLock;
 
+use geyserite_protocol_java::data::TrimMaterialHolder;
+use geyserite_protocol_java::packets::TrimPatternHolder;
+
+use crate::inventory::ItemComponents;
+use crate::session::cache::RegistryCache;
+
 /// Base item definition
 ///
 /// Represents a Minecraft item with its properties and translation behavior.
@@ -143,87 +149,82 @@ impl ItemBuilder {
 /// Ported from: ArmorItem.java
 /// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/item/type/ArmorItem.java
 ///
-/// TODO: smithing-trim handling (`DataComponentTypes.TRIM` -> Bedrock `"Trim"` NBT compound,
-/// upstream `ArmorItem.translateComponentsToBedrock`) is not ported. The registry-value question
-/// that previously blocked this has been resolved (traced end-to-end against upstream source,
-/// not guessed); what's left is real infrastructure work outside this file's reach, not a small
-/// fix. Details for whoever picks this up next:
+/// ## Trim NBT dispatch - how this is actually wired in (2nd investigation pass)
 ///
-/// **Registry values - resolved.** `session/cache/registry_cache.rs`'s `RegistryCache`
-/// (populated by `translator/protocol/java/registry_data.rs` from
-/// `ClientboundRegistryDataPacket`'s `minecraft:trim_material`/`minecraft:trim_pattern`
-/// entries) already stores real data: `TrimMaterial { id, asset_name, ingredient,
-/// item_model_index }` / `TrimPattern { id, asset_id, template_item, decal }`, keyed by both
-/// Java identifier and registry (network) id. `id` holds the **raw Java identifier** (e.g.
-/// `"minecraft:amethyst"`), not a Bedrock-mapped one - confirmed by reading
-/// `TrimRecipe.readTrimMaterial`/`readTrimPattern`
-/// (`core/.../inventory/recipe/TrimRecipe.java`, the readers `RegistryCache.java` registers for
-/// `JavaRegistries.TRIM_MATERIAL`/`TRIM_PATTERN`) and the Bedrock-side
-/// `org.cloudburstmc.protocol.bedrock.data.TrimMaterial`/`TrimPattern`
-/// (`CloudburstMC/Protocol`'s `bedrock-codec/.../data/TrimMaterial.java`/`TrimPattern.java` -
-/// plain Lombok `@Data` holders of whatever string was passed in, no independent Bedrock id
-/// table). Java builds `materialId`/`patternId` as `context.id().asMinimalString()` - the
-/// registry entry's own identifier, minimally stringified (confirmed against
-/// `adventure-key:4.25.0`'s `Key.asMinimalString()`: returns just `value()` when
-/// `namespace() == "minecraft"`, else the full `"namespace:value"`). `ArmorItem.java`'s
-/// Trim-NBT code then *additionally* strips everything through the first `:` from
-/// `materialId`/`patternId` if one remains. Net effect of both steps combined: the final
-/// Bedrock `"Material"`/`"Pattern"` string is always just **the path portion of the
-/// `trim_material`/`trim_pattern` registry identifier, namespace stripped regardless of what
-/// that namespace is** - so porting this needs nothing more than
-/// `RegistryCache::trim_materials()`/`trim_patterns()`'s existing `id` field with everything up
-/// to and including the first `:` removed. The `asset_name`/`ingredient`/`item_model_index` /
-/// `asset_id`/`template_item`/`decal` fields Rust already parses are irrelevant here - Java's
-/// `TrimRecipe` separately computes a `color` (from the registry entry's `description` NBT) and
-/// an `itemName` (via a `DataComponentTypes.PROVIDES_TRIM_MATERIAL` item-component provider
-/// lookup, or a `<pattern>_armor_trim_smithing_template` item-mapping lookup) for those two
-/// Bedrock objects, but `ArmorItem.java`'s Trim-NBT construction never reads either field - only
-/// `getMaterialId()`/`getPatternId()`. That `color`/`itemName` machinery only matters for
-/// `TrimRecipe`'s other consumer (the smithing-trim `CraftingDataPacket` recipe), not this TODO.
+/// A prior pass here left a lengthy deferred-work note claiming the registry-value question was resolved but
+/// the wiring was blocked on a "major, separate porting task" (a full polymorphic
+/// `Item`/`ArmorItem` translation API). Re-verified while implementing this: that specific
+/// blocker was **not actually required** for this one behavior. Java's real dispatch
+/// (`ItemTranslator.translateToBedrock` in
+/// `core/src/main/java/org/geysermc/geyser/translator/item/ItemTranslator.java`) resolves a
+/// `javaId` to a concrete `Item`/`ArmorItem` *instance* stored once in the `Items` registry and
+/// calls its virtual `translateComponentsToBedrock`. Rust's live pipeline
+/// (`registry::ItemMapping` in `registry/types.rs`, populated by
+/// `registry/populator/item.rs`) has **no such instance** reachable at all - `java_identifier`
+/// is a plain `String`, not a reference to this crate's `types::Item`/`types::ArmorItem`.
+/// Building that out for every `Item` subtype is genuinely the larger task the previous pass
+/// described, and is *not* done here.
 ///
-/// **Commits 811db3076 / 57f9beccc - verified against the actual diffs (`gh api
-/// repos/GeyserMC/Geyser/commits/<sha>`), not the paraphrase below.** Both are already present
-/// in current upstream `ArmorItem.java` (read in full above): 811db3076 ("Trim Material and
-/// Pattern ID Null Check (#6157)") added `trim.material().isId()`/`trim.pattern().isId()`
-/// checks before calling `.id()`, returning early (with a debug log) for non-id/custom holders
-/// instead of NPE'ing; 57f9beccc ("Fix: Allow custom trim patterns and materials (#6218)")
-/// replaced an earlier "discard if either identifier's namespace isn't `minecraft`" check with
-/// the unconditional first-`:`-strip described above, so non-vanilla-namespaced trims (e.g.
-/// `"civilization:frost_trim"`) now render instead of being silently dropped. Any future port
-/// must include both behaviors, not just the base lookup.
+/// What this port does instead, since Java's `ArmorItem` dispatch only ever changes one thing
+/// (whether the `TRIM` component gets read into a `"Trim"` NBT compound), and that set of
+/// items is a small, closed, enumerable list (see
+/// `crate::translator::item::item_translator::is_armor_trim_capable` - a literal port of every
+/// `new ArmorItem(...)`/`new DyeableArmorItem(...)` registration in upstream `Items.java`, not
+/// a suffix/name heuristic): `item_translator.rs`'s flat `translate_components_to_bedrock`
+/// checks that identifier set and, when it matches, calls
+/// [`ArmorItem::apply_trim_to_bedrock_nbt`] below. That method *is* the real, tested port of
+/// `ArmorItem.java`'s trim-handling body - it just isn't reached via a Rust vtable the way
+/// Java's `Item` hierarchy reaches it, because that vtable-equivalent doesn't exist for any
+/// item type in this codebase yet. Whoever eventually builds the general polymorphic
+/// `Item`/`BlockItem`/`ArmorItem` API (`crate::item::r#type`'s module doc has that scope) can
+/// delete `is_armor_trim_capable` and call this method through it instead - the logic itself
+/// won't need to change.
 ///
-/// **Why this isn't a safe single-pass port from `types.rs` alone.** Every file that would
-/// actually need to change is outside `crates/geyserite-core/src/item/` and
-/// `crates/geyserite-core/src/session/cache/registry/`:
-/// - The item-translation pipeline actually wired into packet handling is the free function
-///   `translate_components_to_bedrock(&ItemComponents, &mut BedrockItemData)` in
-///   `crates/geyserite-core/src/translator/item/item_translator.rs` - flat and
-///   non-polymorphic, with no per-item-type (`ArmorItem`/`BlockItem`/etc.) dispatch at all. This
-///   `ArmorItem` struct (just `{ base: Item, slot: ArmorSlot }`, no
-///   `translate_components_to_bedrock` method - that method has never existed here) is not in
-///   that call path and isn't reachable from it today.
-/// - `crates/geyserite-core/src/inventory/item_stack.rs`'s `ItemComponents` (the struct that
-///   flat function actually reads) has no `trim` field, and its `from_data_components`
-///   constructor never reads `DataComponentType::Trim` - even though
-///   `crates/geyserite-protocol-java/src/data/component.rs` (lines ~1512-1540) already parses
-///   `Trim`/`ProvidesTrimMaterial` component data at the protocol layer. That parsed value is
-///   silently dropped before it ever reaches item translation.
-/// - Wiring a real polymorphic `Item`/`ArmorItem` translation API onto `types::Item` that
-///   mirrors Java's per-subclass `translateComponentsToBedrock(GeyserSession, DataComponents,
-///   TooltipOptions, BedrockItemBuilder)` model is exactly the gap
-///   `crate::item::type::mod`'s own module doc documents as "a major, separate porting task,
-///   not a byproduct" (21 deferred item-type files blocked on the same missing base API).
+/// ## Registry values (unchanged from the prior pass, re-verified)
 ///
-/// Implementing `ArmorItem::translate_components_to_bedrock` here in isolation would be
-/// unreachable dead code with no caller and no input data flowing to it - exactly what this
-/// repo's TODO Policy (root `CLAUDE.md`) calls out as worse than not writing it. Real fix
-/// requires, in order: (1) add a trim field to `ItemComponents` and populate it in
-/// `from_data_components` from the already-parsed protocol component; (2) give the flat
-/// `translate_components_to_bedrock` in `item_translator.rs` (or its eventual polymorphic
-/// replacement) a way to know "this is armor" and, when so, resolve the trim id pair via
-/// `RegistryCache::trim_materials()`/`trim_patterns()` using the namespace-strip rule above and
-/// emit the `"Trim"` NBT compound. None of that fits this task's `item/` +
-/// `session/cache/registry/` scope in one pass.
+/// `session/cache/registry_cache.rs`'s `RegistryCache` (populated by
+/// `translator/protocol/java/registry_data.rs` from `ClientboundRegistryDataPacket`'s
+/// `minecraft:trim_material`/`minecraft:trim_pattern` entries) stores `TrimMaterial { id, .. }`
+/// / `TrimPattern { id, .. }` keyed by both Java identifier and registry (network) id, where
+/// `id` is the **raw Java registry identifier** (`context.id().asMinimalString()` -
+/// unprefixed for the `minecraft` namespace, `namespace:value` otherwise). `ArmorItem.java`'s
+/// Trim-NBT code additionally strips everything through the first `:` if one remains, so the
+/// final Bedrock `"Material"`/`"Pattern"` string is always the bare path, namespace stripped
+/// regardless of what that namespace was. See [`ArmorItem::apply_trim_to_bedrock_nbt`] for the
+/// port of that exact logic, including the null/custom-holder-safety
+/// (`trim.material().isId()`/`trim.pattern().isId()` checks, commit 811db3076) and
+/// unconditional-strip (commit 57f9beccc) behaviors - both confirmed present in the current
+/// pinned `upstream/GeyserMC/Geyser` source.
+///
+/// ## What is still genuinely blocked (found while wiring this, not guessed)
+///
+/// Even with the above wired, **no real gameplay armor item reaches this code with trim data
+/// today**, because the Java `DataComponentPatch` that would carry a `TRIM` component is
+/// discarded before it ever becomes an `ItemComponents`:
+/// - `geyserite-protocol-java`'s `read_optional_item_stack` (used by every clientbound
+///   item-carrying packet: `ClientboundContainerSetContentPacket`,
+///   `ClientboundContainerSetSlotPacket`, `ClientboundSetEquipmentPacket`, ...) parses only
+///   `item_id`/`count` and calls `skip_component_value` for every component in the patch,
+///   discarding the value. `ItemStackJava.component_data` is consequently always empty.
+/// - `crate::translator::protocol::java::set_equipment::convert_item_stack` (and the analogous
+///   conversions in `translator/protocol/java/inventory/container_set_slot.rs` and
+///   `container_set_content.rs`) build a `GeyserItemStack` via `GeyserItemStack::new(item_id,
+///   count)` only - no `ItemComponents` at all - already flagged in
+///   `set_equipment.rs::convert_item_stack`'s own comment ("Full implementation would also copy
+///   DataComponents... via ItemTranslator.translateToBedrock()").
+///
+/// This is not specific to armor or trim - it blocks correct Bedrock rendering of *every* data
+/// component (enchantments, custom names, lore, damage, potion effects, ...) for every item in
+/// the game, and fixing it means building a general `DataComponentPatch -> ItemComponents`
+/// reader plus rewiring three translator call sites. That is a separate, pre-existing,
+/// crate-spanning gap, not something isolable to "just trim" - so it is intentionally left
+/// untouched here (also adjacent to `inventory/click/*` and `translator/inventory/chest/*`,
+/// which this task's scope explicitly excludes as other agents' concurrent work). What *is*
+/// fully ported and tested below is everything from "a `DataComponents` containing a real
+/// `TRIM` value exists" through to "the correct `\"Trim\"` NBT compound is produced" -
+/// `ItemComponents::from_data_components` (see `inventory/item_stack.rs`) already does the
+/// first half of that (reads `DataComponentType::Trim` via the protocol layer's now-real
+/// `ArmorTrim` parser, see `geyserite-protocol-java/src/data/component.rs`).
 #[derive(Debug, Clone)]
 pub struct ArmorItem {
     /// Base item data
@@ -257,6 +258,92 @@ impl ArmorItem {
         } else {
             "minecraft"
         }
+    }
+
+    /// Resolve this item's `DataComponentTypes.TRIM` component (if any) into Bedrock's
+    /// `"Trim"` NBT compound and insert it into `tag`.
+    ///
+    /// Ported from: the `ArmorTrim trim = components.get(DataComponentTypes.TRIM); if (trim !=
+    /// null) { ... }` block of `ArmorItem.translateComponentsToBedrock` in upstream
+    /// `ArmorItem.java` (see this struct's doc comment for the full dispatch story - this
+    /// method is called directly by `item_translator.rs` rather than through a Rust vtable,
+    /// since no general polymorphic `Item` dispatch exists yet).
+    ///
+    /// Matches Java exactly, including two upstream fixes confirmed still present in the
+    /// pinned source:
+    /// - commit 811db3076 ("Trim Material and Pattern ID Null Check #6157"): a non-`id` (i.e.
+    ///   custom/inline) material or pattern holder is not resolvable via the registry cache at
+    ///   all, so this logs at debug level and returns without emitting `"Trim"` - it does not
+    ///   panic or silently emit a wrong/empty compound.
+    /// - commit 57f9beccc ("Fix: Allow custom trim patterns and materials #6218"): once a
+    ///   material/pattern *is* resolved by id, the namespace is stripped unconditionally
+    ///   (`if idx >= 0 { strip }`), not only when the namespace is `minecraft` - so a
+    ///   non-vanilla-namespaced trim (e.g. a datapack's `"civilization:frost_trim"`) still
+    ///   renders instead of being dropped.
+    pub fn apply_trim_to_bedrock_nbt(
+        components: &ItemComponents,
+        registries: &RegistryCache,
+        tag: &mut HashMap<String, nbtx::Value>,
+    ) {
+        let Some(trim) = components.trim.as_ref() else {
+            return;
+        };
+
+        // `trim.material().isId()` / `.id()` - commit 811db3076's null/custom-holder check.
+        let material_id = match &trim.material {
+            TrimMaterialHolder::RegistryId(id) => *id,
+            TrimMaterialHolder::Custom(_) => {
+                tracing::debug!("Unable to translate non-id trim material: {trim:?}");
+                return;
+            }
+        };
+        let pattern_id = match &trim.pattern {
+            TrimPatternHolder::RegistryId(id) => *id,
+            TrimPatternHolder::Custom(_) => {
+                tracing::debug!("Unable to translate non-id trim pattern: {trim:?}");
+                return;
+            }
+        };
+
+        let material = registries.trim_material_by_id(material_id);
+        let pattern = registries.trim_pattern_by_id(pattern_id);
+
+        match (material, pattern) {
+            (Some(material), Some(pattern)) => {
+                // Strip everything through the first `:` if present (commit 57f9beccc -
+                // unconditional, not gated on the namespace being `minecraft`).
+                let material_id_str = strip_first_namespace(&material.id);
+                let pattern_id_str = strip_first_namespace(&pattern.id);
+
+                let mut trim_compound: HashMap<String, nbtx::Value> = HashMap::new();
+                trim_compound.insert(
+                    "Material".to_string(),
+                    nbtx::Value::String(material_id_str.to_string()),
+                );
+                trim_compound.insert(
+                    "Pattern".to_string(),
+                    nbtx::Value::String(pattern_id_str.to_string()),
+                );
+                tag.insert("Trim".to_string(), nbtx::Value::Compound(trim_compound));
+            }
+            _ => {
+                tracing::debug!(
+                    "Unknown trim material/pattern: material_id={material_id}, pattern_id={pattern_id}"
+                );
+            }
+        }
+    }
+}
+
+/// Strip everything up to and including the first `:` from `id`, if present; otherwise return
+/// `id` unchanged.
+///
+/// Ported from: `ArmorItem.java`'s inline `materialId.substring(colonIdx + 1)` /
+/// `patternId.substring(colonIdx + 1)` (see commit 57f9beccc referenced above).
+fn strip_first_namespace(id: &str) -> &str {
+    match id.find(':') {
+        Some(idx) => &id[idx + 1..],
+        None => id,
     }
 }
 
@@ -656,5 +743,183 @@ mod tests {
     fn test_arrow_ignore_damage() {
         let arrow = ArrowItem::new("minecraft:arrow", ItemBuilder::new());
         assert!(arrow.ignore_damage());
+    }
+
+    mod armor_trim {
+        use super::*;
+        use crate::session::cache::RegistryCache;
+        use geyserite_protocol_java::data::{ArmorTrim, TrimMaterial as ProtoTrimMaterial};
+        use geyserite_protocol_java::packets::{TrimPattern as ProtoTrimPattern, TrimPatternHolder};
+
+        fn registries_with(
+            material_id: i32,
+            material_identifier: &str,
+            pattern_id: i32,
+            pattern_identifier: &str,
+        ) -> RegistryCache {
+            let mut registries = RegistryCache::new();
+            registries.load_trim_materials(vec![(
+                material_identifier.to_string(),
+                material_id,
+                crate::session::cache::TrimMaterial {
+                    id: String::new(),
+                    registry_id: 0,
+                    asset_name: String::new(),
+                    ingredient: String::new(),
+                    item_model_index: 0.0,
+                },
+            )]);
+            registries.load_trim_patterns(vec![(
+                pattern_identifier.to_string(),
+                pattern_id,
+                crate::session::cache::TrimPattern {
+                    id: String::new(),
+                    registry_id: 0,
+                    asset_id: String::new(),
+                    template_item: String::new(),
+                    decal: false,
+                },
+            )]);
+            registries
+        }
+
+        /// A real armor item with a resolvable trim produces the exact Bedrock `"Trim"` NBT
+        /// compound Java's `ArmorItem.translateComponentsToBedrock` would - proving the full
+        /// path, not just that the code compiles/runs. Also exercises commit 57f9beccc's
+        /// unconditional namespace strip: the material is vanilla (no namespace prefix stored,
+        /// per `RegistryCache`'s documented `asMinimalString()` convention) while the pattern
+        /// carries a non-vanilla namespace, and both must end up as the bare path.
+        #[test]
+        fn test_apply_trim_emits_correct_material_and_pattern() {
+            let registries = registries_with(5, "amethyst", 3, "civilization:frost_trim");
+            let mut components = ItemComponents::default();
+            components.trim = Some(ArmorTrim {
+                material: TrimMaterialHolder::RegistryId(5),
+                pattern: TrimPatternHolder::RegistryId(3),
+            });
+
+            let mut tag: HashMap<String, nbtx::Value> = HashMap::new();
+            ArmorItem::apply_trim_to_bedrock_nbt(&components, &registries, &mut tag);
+
+            let trim = match tag.get("Trim") {
+                Some(nbtx::Value::Compound(c)) => c,
+                other => panic!("expected Trim compound, got {other:?}"),
+            };
+            assert_eq!(
+                trim.get("Material"),
+                Some(&nbtx::Value::String("amethyst".to_string()))
+            );
+            assert_eq!(
+                trim.get("Pattern"),
+                Some(&nbtx::Value::String("frost_trim".to_string()))
+            );
+        }
+
+        /// No trim component at all -> no "Trim" key, and nothing else in `tag` is touched.
+        #[test]
+        fn test_apply_trim_noop_when_no_trim_component() {
+            let registries = RegistryCache::new();
+            let components = ItemComponents::default();
+            let mut tag: HashMap<String, nbtx::Value> = HashMap::new();
+            tag.insert("Unbreakable".to_string(), nbtx::Value::Byte(1));
+
+            ArmorItem::apply_trim_to_bedrock_nbt(&components, &registries, &mut tag);
+
+            assert!(!tag.contains_key("Trim"));
+            assert_eq!(tag.len(), 1);
+        }
+
+        /// A non-id (custom/inline) material holder must not resolve - matches commit
+        /// 811db3076's null-check (`trim.material().isId()`), not a panic or a bogus compound.
+        #[test]
+        fn test_apply_trim_skips_custom_material_holder() {
+            let registries = registries_with(5, "amethyst", 3, "coast");
+            let mut components = ItemComponents::default();
+            components.trim = Some(ArmorTrim {
+                material: TrimMaterialHolder::Custom(ProtoTrimMaterial {
+                    asset_base: "custom_material".to_string(),
+                    asset_overrides: vec![],
+                    description: vec![0],
+                }),
+                pattern: TrimPatternHolder::RegistryId(3),
+            });
+
+            let mut tag: HashMap<String, nbtx::Value> = HashMap::new();
+            ArmorItem::apply_trim_to_bedrock_nbt(&components, &registries, &mut tag);
+
+            assert!(!tag.contains_key("Trim"));
+        }
+
+        /// A non-id (custom/inline) pattern holder must not resolve either.
+        #[test]
+        fn test_apply_trim_skips_custom_pattern_holder() {
+            let registries = registries_with(5, "amethyst", 3, "coast");
+            let mut components = ItemComponents::default();
+            components.trim = Some(ArmorTrim {
+                material: TrimMaterialHolder::RegistryId(5),
+                pattern: TrimPatternHolder::Custom(ProtoTrimPattern {
+                    asset_id: "custom_pattern".to_string(),
+                    description: vec![0],
+                    decal: false,
+                }),
+            });
+
+            let mut tag: HashMap<String, nbtx::Value> = HashMap::new();
+            ArmorItem::apply_trim_to_bedrock_nbt(&components, &registries, &mut tag);
+
+            assert!(!tag.contains_key("Trim"));
+        }
+
+        /// A registry id that isn't actually loaded (e.g. stale/unknown) must not resolve -
+        /// matches Java's `material != null && pattern != null` guard.
+        #[test]
+        fn test_apply_trim_skips_unresolvable_id() {
+            let registries = registries_with(5, "amethyst", 3, "coast");
+            let mut components = ItemComponents::default();
+            components.trim = Some(ArmorTrim {
+                material: TrimMaterialHolder::RegistryId(999),
+                pattern: TrimPatternHolder::RegistryId(3),
+            });
+
+            let mut tag: HashMap<String, nbtx::Value> = HashMap::new();
+            ArmorItem::apply_trim_to_bedrock_nbt(&components, &registries, &mut tag);
+
+            assert!(!tag.contains_key("Trim"));
+        }
+
+        /// End-to-end from a real wire-shaped `DataComponents` (as `ItemStackJava` would
+        /// eventually feed in once the wider component pipeline is wired - see this module's
+        /// `ArmorItem` doc comment) through `ItemComponents::from_data_components` to the final
+        /// Bedrock NBT compound.
+        #[test]
+        fn test_from_data_components_to_bedrock_nbt_end_to_end() {
+            use geyserite_protocol_java::data::{DataComponents};
+
+            let mut data = DataComponents::new();
+            data.set_trim(ArmorTrim {
+                material: TrimMaterialHolder::RegistryId(5),
+                pattern: TrimPatternHolder::RegistryId(3),
+            });
+
+            let components = ItemComponents::from_data_components(&data);
+            assert!(components.trim.is_some());
+
+            let registries = registries_with(5, "netherite", 3, "silence");
+            let mut tag: HashMap<String, nbtx::Value> = HashMap::new();
+            ArmorItem::apply_trim_to_bedrock_nbt(&components, &registries, &mut tag);
+
+            let trim = match tag.get("Trim") {
+                Some(nbtx::Value::Compound(c)) => c,
+                other => panic!("expected Trim compound, got {other:?}"),
+            };
+            assert_eq!(
+                trim.get("Material"),
+                Some(&nbtx::Value::String("netherite".to_string()))
+            );
+            assert_eq!(
+                trim.get("Pattern"),
+                Some(&nbtx::Value::String("silence".to_string()))
+            );
+        }
     }
 }
