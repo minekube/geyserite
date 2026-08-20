@@ -230,7 +230,25 @@ impl PacketTranslator<ClientboundSetEntityDataPacket> for JavaSetEntityDataTrans
         // After all metadata is processed, send SetEntityDataPacket to the Bedrock client
         use bedrock_protocol_rs::packet::{SetEntityDataPacket, EntityProperties};
 
-        let metadata = entity.base().build_dirty_entity_data();
+        let mut metadata = entity.base().build_dirty_entity_data();
+
+        // Re-assert the first-person hide: a server-triggered flags refresh (any metadata
+        // update always re-includes the current flags value here - see
+        // `EntityBase::build_entity_data`) would otherwise un-hide the entity currently being
+        // spectated in first person.
+        //
+        // Ported from: Java's `Entity.updateBedrockMetadata()` special-case, added by
+        // GeyserMC/Geyser@15559c6ad ("Add support for spectating entities on Bedrock"):
+        // `if (session.getSpectatedEntity() == this && session.getSpectateMode() ==
+        // FIRST_PERSON) { entityDataPacket.getMetadata().putFlags(spectateHiddenFlags()); }`.
+        if let Some(spectated) = session.spectated_entity() {
+            if std::sync::Arc::ptr_eq(&spectated, &entity)
+                && session.spectate_mode() == crate::entity::spectate::SpectateMode::FirstPerson
+            {
+                metadata.flags = entity.spectate_hidden_flags();
+            }
+        }
+
         // Note: EntityDataMap.entries being empty and flags being 0 means no data to send
         if !metadata.entries.is_empty() || metadata.flags != 0 {
             let packet = SetEntityDataPacket {

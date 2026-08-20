@@ -989,6 +989,34 @@ impl PacketHandler {
             return PacketResult::Handled;
         }
 
+        // While spectating an entity, jump cycles the camera view (first-person /
+        // third-person back / third-person front) and all other movement/actions are
+        // suppressed - only the client tick-end keeps flowing, so the server keeps
+        // advancing the client's tick while the spectator's own inputs are otherwise ignored.
+        //
+        // Ported from: Java's `InputCache.processInputs()` (the jump-cycle bit:
+        // `if (EntitySpectateHelper.isSpectating(session) &&
+        // bedrockInput.contains(PlayerAuthInputData.JUMP_PRESSED_RAW)) { cycleMode(session); }`)
+        // and `BedrockPlayerAuthInputTranslator.translate()`'s spectating early-return
+        // (`if (EntitySpectateHelper.isSpectating(session)) { ...sendClientTickEnd...; return; }`),
+        // both added by GeyserMC/Geyser@15559c6ad ("Add support for spectating entities on
+        // Bedrock"). This port's `InputCache` (session/cache/input_cache.rs) isn't wired into
+        // the live PlayerAuthInput path - this is the real one (see that module's doc comment) -
+        // so both pieces are ported directly into this handler instead of round-tripping
+        // through the unused cache.
+        if crate::entity::spectate::EntitySpectateHelper::is_spectating(&self.session) {
+            if packet
+                .input_data
+                .contains(&bedrock_protocol_rs::packet::PlayerAuthInputData::JumpPressedRaw)
+            {
+                crate::entity::spectate::EntitySpectateHelper::cycle_mode(&self.session);
+            }
+            if self.session.is_spawned() {
+                self.session.send_client_tick_end();
+            }
+            return PacketResult::Handled;
+        }
+
         // Player is spawned - normal movement handling
         // Ported from: Java Geyser's BedrockMovePlayer.translate()
         //

@@ -27,7 +27,8 @@ use super::cache::{
     ItemFrameCache, LodestoneCache, PistonCache, PreferencesCache, RegistryCache, Scoreboard,
     SkullCache, StructureBlockCache, TagCache, WaypointCache, WorldBorder, WorldCache,
 };
-use crate::entity::SessionPlayerEntity;
+use crate::entity::spectate::SpectateMode;
+use crate::entity::{Entity, SessionPlayerEntity};
 use crate::inventory::{Inventory, InventoryHolder, PlayerInventory, RecipeCache};
 use crate::network::{DownstreamSession, UpstreamSession};
 use crate::translator::inventory::{InventoryTranslator, InventoryTranslatorRegistry};
@@ -928,6 +929,20 @@ pub struct GeyserSession {
     /// Based on Java's `private final SessionPlayerEntity playerEntity;`
     player_entity: SessionPlayerEntity,
 
+    /// The entity currently being spectated via a server-sent `ClientboundSetCameraPacket`
+    /// (`None` when not spectating). Based on Java's `GeyserSession.spectatedEntity`
+    /// (`@Nullable Entity`).
+    ///
+    /// Ported from: GeyserMC/Geyser@15559c6ad ("Add support for spectating entities on
+    /// Bedrock"). See `crate::entity::spectate::EntitySpectateHelper`.
+    spectated_entity: RwLock<Option<Arc<dyn Entity>>>,
+
+    /// Which Bedrock camera view (first-person / third-person back / third-person front) is
+    /// currently applied while spectating `spectated_entity`. Meaningless when
+    /// `spectated_entity` is `None`; reset to `FirstPerson` whenever spectating starts or stops.
+    /// Based on Java's `GeyserSession.spectateMode` (`EntitySpectateHelper.SpectateMode`).
+    spectate_mode: RwLock<SpectateMode>,
+
     /// Last chunk position (chunk coordinates, not block coordinates)
     /// Used for sending NetworkChunkPublisherUpdatePacket
     last_chunk_position: RwLock<Option<(i32, i32)>>,
@@ -1247,6 +1262,8 @@ impl GeyserSession {
             held_item_slot: AtomicI32::new(0),
             open_container_id: AtomicI32::new(-1),
             player_entity: SessionPlayerEntity::new_default(),
+            spectated_entity: RwLock::new(None),
+            spectate_mode: RwLock::new(SpectateMode::FirstPerson),
             last_chunk_position: RwLock::new(None),
             chunk_cache: RwLock::new(ChunkCache::new()),
             entity_cache: RwLock::new(EntityCache::new()),
@@ -4368,6 +4385,36 @@ impl GeyserSession {
         &self.player_entity
     }
 
+    /// Get the entity currently being spectated (via a server-sent `ClientboundSetCameraPacket`),
+    /// or `None` if not spectating.
+    ///
+    /// Based on Java's `GeyserSession.getSpectatedEntity()`.
+    pub fn spectated_entity(&self) -> Option<Arc<dyn Entity>> {
+        self.spectated_entity.read().clone()
+    }
+
+    /// Set the entity currently being spectated (`None` to clear).
+    ///
+    /// Based on Java's `GeyserSession.setSpectatedEntity()`.
+    pub fn set_spectated_entity(&self, entity: Option<Arc<dyn Entity>>) {
+        *self.spectated_entity.write() = entity;
+    }
+
+    /// Get the current spectator camera view mode. Only meaningful while
+    /// [`spectated_entity`](Self::spectated_entity) is `Some`.
+    ///
+    /// Based on Java's `GeyserSession.getSpectateMode()`.
+    pub fn spectate_mode(&self) -> SpectateMode {
+        *self.spectate_mode.read()
+    }
+
+    /// Set the current spectator camera view mode.
+    ///
+    /// Based on Java's `GeyserSession.setSpectateMode()`.
+    pub fn set_spectate_mode(&self, mode: SpectateMode) {
+        *self.spectate_mode.write() = mode;
+    }
+
     /// Update the player entity metadata on the Bedrock client
     ///
     /// This sends a SetEntityDataPacket with any dirty metadata to the Bedrock client.
@@ -4505,6 +4552,13 @@ impl GeyserSession {
         self.entity_cache()
             .read()
             .tick_entities(self, game_should_update);
+
+        // Keep the spectator camera tracking its target.
+        //
+        // Ported from: the `EntitySpectateHelper.tick(this);` call in Java's
+        // `GeyserSession.tick()`, added by GeyserMC/Geyser@15559c6ad ("Add support for
+        // spectating entities on Bedrock").
+        crate::entity::spectate::EntitySpectateHelper::tick(self);
 
         // Tick arm animation
         if game_should_update {

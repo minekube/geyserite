@@ -59,6 +59,7 @@ pub mod painting;
 pub mod player;
 pub mod properties;
 pub mod skull;
+pub mod spectate;
 pub mod variant;
 
 pub use base::{

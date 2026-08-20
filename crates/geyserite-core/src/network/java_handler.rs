@@ -90,6 +90,7 @@ use crate::translator::protocol::java::{
     JavaSetBorderSizeTranslator,
     JavaSetBorderWarningDelayTranslator,
     JavaSetBorderWarningDistanceTranslator,
+    JavaSetCameraTranslator,
     JavaSetChunkCacheCenterTranslator,
     JavaSetChunkCacheRadiusTranslator,
     JavaSetDefaultSpawnPositionTranslator,
@@ -287,6 +288,8 @@ impl JavaPacketHandler {
             self.handle_set_subtitle_text(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundSetActionBarTextPacket>() {
             self.handle_set_action_bar_text(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetCameraPacket>() {
+            self.handle_set_camera(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundSetChunkCacheCenterPacket>() {
             self.handle_set_chunk_cache_center(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundSetChunkCacheRadiusPacket>() {
@@ -851,6 +854,13 @@ impl JavaPacketHandler {
                 }
             }
             Err(e) => warn!("Failed to decode LevelChunkWithLight packet: {}", e),
+        }
+    }
+
+    fn handle_set_camera(&self, data: &mut Bytes) {
+        match ClientboundSetCameraPacket::deserialize(data) {
+            Ok(pkt) => JavaSetCameraTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode SetCamera packet: {}", e),
         }
     }
 
@@ -1762,7 +1772,9 @@ fn convert_slot_display_to_recipe(slot: &SlotDisplayData) -> crate::translator::
 
 #[cfg(test)]
 mod dispatch_tests {
-    use geyserite_protocol_java::packets::clientbound::ClientboundLowDiskSpaceWarningPacket;
+    use geyserite_protocol_java::packets::clientbound::{
+        ClientboundLowDiskSpaceWarningPacket, ClientboundSetCameraPacket,
+    };
     use geyserite_protocol_java::state::ProtocolState;
     use geyserite_protocol_java::MINECRAFT_CODEC;
 
@@ -1806,6 +1818,32 @@ mod dispatch_tests {
              registry.get_clientbound_id::<ClientboundLowDiskSpaceWarningPacket>()` branch \
              compares against. If this changes or returns None, the dispatch branch added \
              for JavaLowDiskSpaceWarningTranslator can never be reached."
+        );
+    }
+
+    /// Same regression coverage as
+    /// `low_disk_space_warning_is_registered_at_the_id_dispatch_depends_on`, for the entity
+    /// spectating feature's `JavaSetCameraTranslator` (`handle_set_camera`'s `else if Some(id)
+    /// == registry.get_clientbound_id::<ClientboundSetCameraPacket>()` branch in
+    /// `handle_packet`, added alongside `JavaSetCameraTranslator`). Pins the exact clientbound
+    /// ID (93, per the `// ID 93: SetCamera` comment in minecraft_codec.rs, replacing the
+    /// previous `skip_clientbound(1)` placeholder) that dispatch depends on resolving.
+    #[test]
+    fn set_camera_is_registered_at_the_id_dispatch_depends_on() {
+        let registry = MINECRAFT_CODEC
+            .get_registry(ProtocolState::Game)
+            .expect("GAME registry must exist");
+
+        let id = registry.get_clientbound_id::<ClientboundSetCameraPacket>();
+
+        assert_eq!(
+            id,
+            Some(93),
+            "ClientboundSetCameraPacket must resolve to clientbound ID 93 - the exact value \
+             `handle_packet`'s `else if Some(id) == \
+             registry.get_clientbound_id::<ClientboundSetCameraPacket>()` branch compares \
+             against. If this changes or returns None, the dispatch branch added for \
+             JavaSetCameraTranslator can never be reached."
         );
     }
 }

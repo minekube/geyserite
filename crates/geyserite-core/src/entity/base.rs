@@ -858,6 +858,18 @@ impl EntityBase {
         *self.flags_extended.read()
     }
 
+    /// Get all flags combined into Bedrock's wire `u128` format: regular flags (0-63) in the
+    /// low bits, extended flags (64+) shifted into the high bits.
+    ///
+    /// Factored out of `build_entity_data()`'s inline combination below so
+    /// `Entity::spectate_hidden_flags()` (entity spectating - see `entity/spectate.rs`) can
+    /// read the same current-flags value without duplicating the shift/OR.
+    pub fn combined_flags(&self) -> u128 {
+        let flags = *self.flags.read();
+        let flags_extended = *self.flags_extended.read();
+        (flags as u128) | ((flags_extended as u128) << 64)
+    }
+
     /// Check if flags are dirty (need to be sent to client)
     pub fn flags_dirty(&self) -> bool {
         self.flags_dirty.load(Ordering::Acquire)
@@ -1097,6 +1109,51 @@ pub trait Entity: Send + Sync {
     /// Is entity valid (spawned)
     fn is_valid(&self) -> bool {
         self.base().is_valid()
+    }
+
+    // ==================== Entity Spectating ====================
+    //
+    // Ported from: Java's `Entity.sendSpectateInvisible(boolean)` / `Entity.spectateHiddenFlags()`,
+    // added by GeyserMC/Geyser@15559c6ad ("Add support for spectating entities on Bedrock").
+    // Drives the "hide the spectated entity's own model while the spectator watches it in
+    // first person" part of `crate::entity::spectate::EntitySpectateHelper`.
+
+    /// The flags value to send while this entity is being hidden from the local spectating
+    /// viewer only (does not mutate the cached flags other viewers still see): the entity's
+    /// current flags with `Invisible` forced on.
+    ///
+    /// Ported from: Java's `Entity.spectateHiddenFlags()`. Java's base implementation copies
+    /// `flags` into a fresh `EnumMap` and overrides `INVISIBLE`; `ShulkerEntity`/`SpiderEntity`
+    /// additionally force `RENDER_WHEN_INVISIBLE` off there so their invisibility-surviving
+    /// shell/eyes overlay also disappears. Neither of those entity types has a dedicated Rust
+    /// type in this port yet (see `crate::entity` module docs), so there is no override to add
+    /// here - only the base behavior exists.
+    fn spectate_hidden_flags(&self) -> u128 {
+        self.base().combined_flags() | (1u128 << (EntityFlag::Invisible as u8))
+    }
+
+    /// Per-viewer invisibility toggle that doesn't mutate the cached flags: sends a
+    /// `SetEntityDataPacket` carrying either [`spectate_hidden_flags`](Self::spectate_hidden_flags)
+    /// (`hidden = true`) or the real current flags (`hidden = false`), without touching
+    /// `EntityBase`'s stored flags or clearing its dirty bit - a later real flags update still
+    /// sees the true state.
+    ///
+    /// Ported from: Java's `Entity.sendSpectateInvisible(boolean)`.
+    fn send_spectate_invisible(&self, session: &crate::session::GeyserSession, hidden: bool) {
+        if !self.is_valid() {
+            return;
+        }
+        use bedrock_protocol_rs::packet::SetEntityDataPacket;
+        use bedrock_protocol_rs::types::EntityDataMap;
+
+        let mut metadata = EntityDataMap::new();
+        metadata.flags = if hidden {
+            self.spectate_hidden_flags()
+        } else {
+            self.base().combined_flags()
+        };
+        let packet = SetEntityDataPacket::new(self.geyser_id()).with_metadata(metadata);
+        session.send_packet(&packet);
     }
 
     /// Get entity type identifier for Bedrock

@@ -25,6 +25,26 @@ impl PacketTranslator<ClientboundRemoveEntitiesPacket> for JavaRemoveEntitiesTra
             };
 
             if let Some(geyser_id) = geyser_id {
+                // If the entity being removed is the one currently being spectated, stop
+                // spectating immediately (restores the spectator's own visibility and hands the
+                // camera back) rather than waiting for the next tick's `EntitySpectateHelper::tick`
+                // self-heal (which also handles this, via the target's `is_valid()` going false
+                // below, but only up to one tick / ~50ms later).
+                //
+                // Ported from: Java's `EntityCache.removeEntity(Entity)`:
+                // `if (entity == session.getSpectatedEntity()) { EntitySpectateHelper.stop(session); }`.
+                // This port's entity removal isn't centralized through one `EntityCache` method
+                // like Java's (each removal call site duplicates the cache-remove + despawn +
+                // RemoveEntityPacket send), so this check is duplicated at this call site - the
+                // one that handles the server's normal `ClientboundRemoveEntitiesPacket` despawn
+                // path, which is what a `ClientboundSetCameraPacket` target is realistically
+                // ever removed through.
+                if let Some(spectated) = session.spectated_entity() {
+                    if spectated.entity_id() == entity_id {
+                        crate::entity::spectate::EntitySpectateHelper::stop(session);
+                    }
+                }
+
                 // Remove from cache (this also calls despawn on the entity)
                 session.entity_cache().write().remove_entity_by_java_id(entity_id);
 

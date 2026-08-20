@@ -350,8 +350,8 @@ fn game_state_registry() -> MinecraftPacketRegistryBuilder {
         .register_clientbound::<ClientboundSetBorderWarningDelayPacket>()
         // ID 92: SetBorderWarningDistance
         .register_clientbound::<ClientboundSetBorderWarningDistancePacket>()
-        // ID 93: Skip (SetCamera)
-        .skip_clientbound(1)
+        // ID 93: SetCamera
+        .register_clientbound::<ClientboundSetCameraPacket>()
         // ID 94: SetChunkCacheCenter
         .register_clientbound::<ClientboundSetChunkCacheCenterPacket>()
         // ID 95: SetChunkCacheRadius
@@ -768,6 +768,10 @@ mod tests {
         assert_eq!(
             registry.get_clientbound_id::<ClientboundSetBorderWarningDistancePacket>(),
             Some(92)
+        );
+        assert_eq!(
+            registry.get_clientbound_id::<ClientboundSetCameraPacket>(),
+            Some(93)
         );
         assert_eq!(
             registry.get_clientbound_id::<ClientboundSetChunkCacheCenterPacket>(),

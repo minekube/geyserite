@@ -27,7 +27,16 @@ function getArg(name: string, defaultVal: string): string {
 }
 
 const PORT = parseInt(getArg("port", "25565"), 10);
-const VERSION = getArg("version", "26.2"); // Must match Geyserite Java protocol (776) - requires minecraft-data >=3.113.2
+// NOTE: Geyserite's Java protocol is at 776 (26.2, see geyserite-protocol-java's
+// minecraft_codec.rs), but the installed `minecraft-data` (3.113.2, the latest published
+// version as of this fix) has no "26.2" dataset yet - only up to "26.1" - so `mcData("26.2")`
+// below throws `unsupported protocol version` before the mock server can even start. This test
+// only needs the mock Java server to get a Bedrock client through Geyserite's login/spawn
+// sequence (see e2e/CLAUDE.md: "Tier 1 (--mock) proves the Bedrock-side protocol translation is
+// correct; it does not exercise a real Java server"), so pin to the newest dataset that
+// actually exists rather than the newest protocol number Geyserite speaks. Bump this back to
+// "26.2" once `minecraft-data` publishes that dataset.
+const VERSION = getArg("version", "26.1");
 
 console.log(`[mock-java] Starting mock Java server on port ${PORT}, version ${VERSION}`);
 

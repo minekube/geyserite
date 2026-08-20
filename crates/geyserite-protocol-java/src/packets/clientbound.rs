@@ -2852,6 +2852,32 @@ impl MinecraftPacket for ClientboundSetExperiencePacket {
     }
 }
 
+/// Set camera packet - locks the client's camera to (spectate) the given entity.
+///
+/// A `camera_entity_id` equal to the receiving player's own entity ID resets the camera back
+/// to the player (matches Java's `/spectate` cancel: `JavaSetCameraTranslator` treats
+/// `target == session.getPlayerEntity()` the same as `target == null`, i.e. as a request to
+/// stop spectating).
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundSetCameraPacket.java
+/// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundSetCameraPacket.java
+#[derive(Debug, Clone, Copy)]
+pub struct ClientboundSetCameraPacket {
+    /// Java entity ID of the entity the client's camera should follow.
+    pub camera_entity_id: i32,
+}
+
+impl MinecraftPacket for ClientboundSetCameraPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        write_varint(buf, self.camera_entity_id);
+    }
+
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let camera_entity_id = read_varint(buf)?;
+        Ok(Self { camera_entity_id })
+    }
+}
+
 /// Set held slot packet - changes the player's selected hotbar slot
 ///
 /// Reference: https://wiki.vg/Protocol#Set_Held_Item_(clientbound)
