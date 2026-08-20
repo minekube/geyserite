@@ -605,6 +605,64 @@ impl<'a> InventoryHolderRef<'a> {
             }
         }
     }
+
+    /// Get the item currently in a slot (empty if out of bounds).
+    pub fn get_item(&self, slot: usize) -> crate::inventory::GeyserItemStack {
+        match self {
+            InventoryHolderRef::Player(inv) => inv.get_item(slot).clone(),
+            InventoryHolderRef::Container(guard) => guard
+                .as_ref()
+                .map(|holder| holder.get_item(slot))
+                .unwrap_or(crate::inventory::GeyserItemStack::EMPTY),
+        }
+    }
+
+    /// The crafting grid size for this inventory (-1 if it has no crafting grid).
+    ///
+    /// Ported from: `InventoryTranslator.getGridSize()` (via `holder.translator().grid_size()`
+    /// for containers; the player inventory always has a 2x2 grid, matching
+    /// `PlayerInventoryTranslator.getGridSize() = 4`).
+    pub fn grid_size(&self) -> i32 {
+        match self {
+            InventoryHolderRef::Player(_) => {
+                crate::translator::inventory::player::PlayerInventoryTranslator::grid_size() as i32
+            }
+            InventoryHolderRef::Container(guard) => {
+                guard.as_ref().map(|holder| holder.translator().grid_size()).unwrap_or(-1)
+            }
+        }
+    }
+
+    /// Whether this inventory is a smithing table (1.20+ template smithing).
+    ///
+    /// Ported from Java's `holder.translator() instanceof SmithingInventoryTranslator` check in
+    /// `JavaContainerSetSlotTranslator.translate` - see
+    /// `InventoryTranslator::is_smithing`'s doc comment for why this is a marker method rather
+    /// than a downcast.
+    pub fn is_smithing(&self) -> bool {
+        match self {
+            InventoryHolderRef::Player(_) => false,
+            InventoryHolderRef::Container(guard) => {
+                guard.as_ref().map(|holder| holder.translator().is_smithing()).unwrap_or(false)
+            }
+        }
+    }
+
+    /// Convert a Java slot index to the raw Bedrock slot number this inventory's translator
+    /// uses (see `InventoryTranslator::java_slot_to_bedrock`).
+    ///
+    /// The player inventory is never a smithing table, so this is only meaningfully called on
+    /// the `Container` variant in practice (see `is_smithing`'s callers); the `Player` arm just
+    /// passes the slot through unchanged rather than requiring callers to match on the enum.
+    pub fn java_slot_to_bedrock(&self, java_slot: i32) -> i32 {
+        match self {
+            InventoryHolderRef::Player(_) => java_slot,
+            InventoryHolderRef::Container(guard) => guard
+                .as_ref()
+                .map(|holder| holder.translator().java_slot_to_bedrock(java_slot))
+                .unwrap_or(java_slot),
+        }
+    }
 }
 
 /// Button for a simple form
@@ -962,6 +1020,17 @@ pub struct GeyserSession {
     last_recipe_net_id: AtomicI32,
     /// Whether using old smithing table (pre-1.20 style, no templates)
     old_smithing_table: AtomicBool,
+    /// Generation counter used to "cancel" a previously-scheduled container-output recipe check.
+    ///
+    /// Ported from the effect of Java's `session.getContainerOutputFuture()` field, which
+    /// `JavaContainerSetSlotTranslator.updateCraftingGrid`/`updateSmithingTableOutput` cancel
+    /// (`future.cancel(false)`) before scheduling a new delayed check, so only the most recent
+    /// slot update's check actually runs. `GeyserSession::schedule_in_event_loop` has no
+    /// cancelable handle (`tokio::spawn`'s `JoinHandle` isn't tracked), so instead each new
+    /// check increments this counter and captures the resulting value; when the check's delay
+    /// elapses, it only runs its effect if the counter still matches - i.e. no newer check has
+    /// superseded it. See [`GeyserSession::schedule_container_output_check`].
+    container_output_generation: AtomicU64,
 
     // ==================== Experimental Features ====================
     /// Whether the server is using experimental minecart logic
@@ -1202,6 +1271,7 @@ impl GeyserSession {
             // recipes start numbering from 5.
             last_recipe_net_id: AtomicI32::new(5),
             old_smithing_table: AtomicBool::new(false),
+            container_output_generation: AtomicU64::new(0),
             using_experimental_minecart_logic: AtomicBool::new(false),
             cookies: RwLock::new(HashMap::new()),
             dialog_manager: RwLock::new(DialogManager::new()),
@@ -6283,6 +6353,37 @@ impl GeyserSession {
     /// Based on Java's `getLastRecipeNetId().set()` method.
     pub fn set_last_recipe_net_id(&self, net_id: i32) {
         self.last_recipe_net_id.store(net_id, Ordering::Release);
+    }
+
+    /// Atomically increment and return the next recipe network ID.
+    ///
+    /// Based on Java's `session.getLastRecipeNetId().incrementAndGet()`, used by
+    /// `JavaContainerSetSlotTranslator` when synthesizing a recipe from live inventory contents.
+    /// This is the *same* counter `last_recipe_net_id()`/`set_last_recipe_net_id()` expose
+    /// (shared with `JavaRecipeBookAddTranslator`/`JavaUpdateRecipesTranslator`'s Rust ports) -
+    /// not `RecipeCache::next_net_id()`, which is a separate, currently-unused counter.
+    pub fn next_recipe_net_id(&self) -> i32 {
+        self.last_recipe_net_id.fetch_add(1, Ordering::AcqRel) + 1
+    }
+
+    /// Schedule a task 150ms from now, canceling (no-op'ing) any previously-scheduled
+    /// container-output check.
+    ///
+    /// Ported from the cancel-then-reschedule pattern in
+    /// `JavaContainerSetSlotTranslator.updateCraftingGrid`/`updateSmithingTableOutput`
+    /// (`session.getContainerOutputFuture().cancel(false)` followed by
+    /// `session.scheduleInEventLoop(..., 150, TimeUnit.MILLISECONDS)`). See
+    /// `container_output_generation`'s doc comment for how the "cancel" effect is achieved here.
+    pub fn schedule_container_output_check<F>(&self, task: F)
+    where
+        F: FnOnce(Arc<GeyserSession>) + Send + 'static,
+    {
+        let generation = self.container_output_generation.fetch_add(1, Ordering::AcqRel) + 1;
+        self.schedule_in_event_loop(std::time::Duration::from_millis(150), move |session| {
+            if session.container_output_generation.load(Ordering::Acquire) == generation {
+                task(session);
+            }
+        });
     }
 
     /// Check if using old smithing table (pre-1.20 style)

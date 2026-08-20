@@ -23,6 +23,7 @@ pub mod item_stack;
 pub mod player_inventory;
 pub mod potion;
 pub mod recipe;
+pub mod recipe_util;
 pub mod slot;
 pub mod updater;
 

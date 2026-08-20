@@ -103,11 +103,17 @@ impl InventoryTranslator for SmithingInventoryTranslator {
         }
     }
 
+    // Ported from: `SmithingInventoryTranslator.javaSlotToBedrock` - note these are NOT the
+    // player-facing container-relative numbers (1/2/3) previously here; Java's
+    // `javaSlotToBedrock` returns the raw Bedrock UI-container slot number (used e.g. by
+    // `JavaContainerSetSlotTranslator.updateSmithingTableOutput` to build an `InventorySlotPacket`
+    // targeting `ContainerId.UI` directly), which for the smithing table happens to match the
+    // same numbers `javaSlotToBedrockContainer` uses for its `BedrockContainerSlot.slot` field.
     fn java_slot_to_bedrock(&self, java_slot: i32) -> i32 {
         match java_slot {
-            0 => 1,  // Template
-            1 => 2,  // Base/Input
-            2 => 3,  // Addition/Material
+            0 => 53, // Template
+            1 => 51, // Input/Base
+            2 => 52, // Material/Addition
             3 => 50, // Result
             _ => self.base.java_slot_to_bedrock(java_slot),
         }
@@ -119,9 +125,9 @@ impl InventoryTranslator for SmithingInventoryTranslator {
         inventory: &Inventory,
     ) -> BedrockContainerSlot {
         match java_slot {
-            0 => BedrockContainerSlot::new(ContainerSlotType::SmithingTableTemplate, 1),
-            1 => BedrockContainerSlot::new(ContainerSlotType::SmithingTableInput, 2),
-            2 => BedrockContainerSlot::new(ContainerSlotType::SmithingTableMaterial, 3),
+            0 => BedrockContainerSlot::new(ContainerSlotType::SmithingTableTemplate, 53),
+            1 => BedrockContainerSlot::new(ContainerSlotType::SmithingTableInput, 51),
+            2 => BedrockContainerSlot::new(ContainerSlotType::SmithingTableMaterial, 52),
             3 => BedrockContainerSlot::new(ContainerSlotType::SmithingTableResult, 50),
             _ => self.base.java_slot_to_bedrock_container(java_slot, inventory),
         }
@@ -132,6 +138,12 @@ impl InventoryTranslator for SmithingInventoryTranslator {
             3 => SlotType::Output,
             _ => SlotType::Normal,
         }
+    }
+
+    /// Matches Java's `holder.translator() instanceof SmithingInventoryTranslator` check in
+    /// `JavaContainerSetSlotTranslator`.
+    fn is_smithing(&self) -> bool {
+        true
     }
 
     fn create_inventory(

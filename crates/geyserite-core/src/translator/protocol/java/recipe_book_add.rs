@@ -155,9 +155,12 @@ impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTrans
                         unlocked_recipes.push(recipe_id.clone());
                         bedrock_ids.push(recipe_id.clone());
 
+                        let cached_net_id = crafting_data_packet.crafting_data.last().unwrap().net_id as i32;
                         session.recipe_cache().add_crafting_recipe(
-                            crafting_data_packet.crafting_data.last().unwrap().net_id as i32,
+                            cached_net_id,
                             CachedRecipeData::Shaped(GeyserShapedRecipe::new(
+                                entry.id,
+                                cached_net_id,
                                 *width,
                                 *height,
                                 positions_to_slot_displays(ingredients),
@@ -200,9 +203,12 @@ impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTrans
                         unlocked_recipes.push(recipe_id.clone());
                         bedrock_ids.push(recipe_id.clone());
 
+                        let cached_net_id = crafting_data_packet.crafting_data.last().unwrap().net_id as i32;
                         session.recipe_cache().add_crafting_recipe(
-                            crafting_data_packet.crafting_data.last().unwrap().net_id as i32,
+                            cached_net_id,
                             CachedRecipeData::Shapeless(GeyserShapelessRecipe::new(
+                                entry.id,
+                                cached_net_id,
                                 positions_to_slot_displays(ingredients),
                                 java_output.clone(),
                             )),
@@ -238,6 +244,7 @@ impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTrans
                         continue;
                     }
 
+                    let smithing_recipe_net_id = net_id;
                     let mut i = 0;
                     for tmpl in &templates {
                         for b in &bases {
@@ -263,6 +270,8 @@ impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTrans
                     }
 
                     session.recipe_cache().add_smithing_recipe(GeyserSmithingRecipe::new(
+                        entry.id,
+                        smithing_recipe_net_id,
                         first_slot_display(template),
                         first_slot_display(base),
                         first_slot_display(addition),
@@ -333,7 +342,7 @@ fn java_result_slot_display(item_id: i32, count: i32) -> SlotDisplay {
         SlotDisplay::ItemStack {
             item_id,
             count,
-            nbt: None,
+            components: None,
         }
     }
 }
