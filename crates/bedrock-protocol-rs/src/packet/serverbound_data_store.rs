@@ -41,6 +41,7 @@ impl ServerboundDataStorePacket {
         path: impl Into<String>,
         data: DataStoreValue,
         update_count: i32,
+        path_update_count: i32,
     ) -> Self {
         Self {
             update: DataStoreUpdate {
@@ -49,6 +50,7 @@ impl ServerboundDataStorePacket {
                 path: path.into(),
                 data,
                 update_count,
+                path_update_count,
             },
         }
     }
@@ -71,6 +73,9 @@ impl VersionedPacket for ServerboundDataStorePacket {
         // Write update count as little-endian i32
         buf.put_i32_le(self.update.update_count);
 
+        // Write path update count (added in v924 - see ServerboundDataStoreSerializer_v924)
+        buf.put_i32_le(self.update.path_update_count);
+
         Ok(())
     }
 
@@ -82,11 +87,13 @@ impl VersionedPacket for ServerboundDataStorePacket {
         // Read value with type prefix
         let data = DataStoreValue::read_from(buf)?;
 
-        // Read update count
-        if buf.remaining() < 4 {
+        // Read update count and path update count (path update count added in v924 -
+        // see ServerboundDataStoreSerializer_v924)
+        if buf.remaining() < 8 {
             return Err(ProtocolError::BufferUnderflow);
         }
         let update_count = buf.get_i32_le();
+        let path_update_count = buf.get_i32_le();
 
         Ok(Self {
             update: DataStoreUpdate {
@@ -95,6 +102,7 @@ impl VersionedPacket for ServerboundDataStorePacket {
                 path,
                 data,
                 update_count,
+                path_update_count,
             },
         })
     }
@@ -112,6 +120,7 @@ mod tests {
             "/leaderboard/local",
             DataStoreValue::Double(12345.67),
             42,
+            3,
         );
 
         let mut buf = BytesMut::new();
@@ -125,6 +134,7 @@ mod tests {
         assert_eq!(decoded.update.path, "/leaderboard/local");
         assert_eq!(decoded.update.data, DataStoreValue::Double(12345.67));
         assert_eq!(decoded.update.update_count, 42);
+        assert_eq!(decoded.update.path_update_count, 3);
     }
 
     #[test]
@@ -135,6 +145,7 @@ mod tests {
             "",
             DataStoreValue::Boolean(true),
             1,
+            0,
         );
 
         let mut buf = BytesMut::new();
@@ -158,6 +169,7 @@ mod tests {
             "/display",
             DataStoreValue::String("Steve".to_string()),
             7,
+            0,
         );
 
         let mut buf = BytesMut::new();

@@ -1015,10 +1015,15 @@ impl Entity for PlayerEntity {
         self.username()
     }
 
-    /// Ported from: Java's `AvatarEntity.setCustomName()`: "Doesn't do anything for players".
+    /// Matches Java: intentionally empty. `AvatarEntity.setCustomName()` only forwards to
+    /// `super.setCustomName()` `if (!(this instanceof PlayerEntity))` - for a `PlayerEntity`
+    /// it "doesn't do anything for players", since a player's nametag is always their
+    /// username (see `display_name()` above), never a settable custom name.
     fn set_custom_name(&self, _name: Option<String>, _ctx: &NametagContext) {}
 
-    /// Ported from: Java's `AvatarEntity.setCustomNameVisible()`: "Doesn't do anything for players".
+    /// Matches Java: intentionally empty. `AvatarEntity.setCustomNameVisible()` only forwards
+    /// to `super.setCustomNameVisible()` `if (!(this instanceof PlayerEntity))` - "doesn't do
+    /// anything for players", for the same reason as `set_custom_name()` above.
     fn set_custom_name_visible(&self, _visible: bool, _ctx: &NametagContext) {}
 
     /// Ported from: Java's `AvatarEntity.scoreVisibility(boolean)`.

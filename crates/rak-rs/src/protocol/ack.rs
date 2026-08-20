@@ -12,15 +12,29 @@ use binary_util::{
 pub(crate) trait Ackable {
     type NackItem;
 
+    /// Default no-op body from the vendored NetrexMC/rak-rs crate (this module is not a
+    /// Geyser Java port - rak-rs replaces Netty's RakNet stack, see the project CLAUDE.md
+    /// "architecture compatibility type" exemption). Both real implementors
+    /// (`SendQueue`, `RecvQueue`) override `ack` with the real acknowledgement logic, so
+    /// this default is intentionally unused and never invoked.
+    ///
     /// When an ack packet is recieved.
     /// We should ack the queue
     fn ack(&mut self, _: Ack) {}
 
+    /// Default body from the vendored NetrexMC/rak-rs crate, intentionally left as
+    /// `todo!()` - by design, matching upstream. `SendQueue` overrides `nack` with the
+    /// real resend logic and is the only implementor whose `nack` is ever called
+    /// (see `connection/mod.rs` and `client/mod.rs`, which only call `nack` on the
+    /// send queue). `RecvQueue` deliberately does not override `nack` because nothing
+    /// calls `RecvQueue::nack` - only `RecvQueue::ack`. This trait default would panic
+    /// if that ever changed, which is the intended fail-fast behavior for an unused path.
+    ///
     /// When an NACK packet is recieved.
     /// We should nack the queue
     /// This should return the packets that need to be resent.
     fn nack(&mut self, _: Ack) -> Vec<Self::NackItem> {
-        todo!()
+        todo!("rak-rs: RecvQueue does not implement nack - only SendQueue's nack is ever called")
     }
 }
 

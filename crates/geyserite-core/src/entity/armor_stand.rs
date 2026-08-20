@@ -466,9 +466,10 @@ impl Entity for ArmorStandEntity {
         "minecraft:armor_stand"
     }
 
-    /// Ported from: Java's `ArmorStandEntity.updateNametag(Team)`: "unlike all other
-    /// LivingEntities, armor stands are not affected by team nametag visibility" - always
-    /// shows the (styled) nametag regardless of `NameTagVisibility`.
+    /// Matches Java: `ArmorStandEntity.updateNametag(Team)` always calls
+    /// `super.updateNametag(team, true)` - "unlike all other LivingEntities, armor stands are
+    /// not affected by team nametag visibility" - always shows the (styled) nametag
+    /// regardless of `NameTagVisibility`.
     fn nametag_ignores_team_visibility(&self) -> bool {
         true
     }
