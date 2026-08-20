@@ -101,6 +101,7 @@ pub mod special_animals;
 pub mod special_entities;
 pub mod remaining_animals;
 pub mod villager;
+pub mod variant;
 
 pub use ambient::{AmbientEntity, BatEntity};
 pub use area_effect_cloud::AreaEffectCloudEntity;

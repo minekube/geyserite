@@ -605,6 +605,74 @@ fn handle_session_dependent_metadata(
                 }
             }
         }
+
+        // Data-driven entity variants (cat/frog/pig/cow/chicken/zombie-nautilus appearance
+        // resolved from a Java registry ID - see `crate::entity::variant` for how Java's
+        // `VariantHolder` mechanism works and why this needs `session` to resolve the
+        // registry entry). Metadata IDs verified against `EntityDefinitions.java`'s
+        // `addTranslator()` call order for each of these entity types (each field consumes
+        // one index, including `null` placeholders, counting from the shared
+        // Entity(0-7)/LivingEntity(8-14)/MobEntity(15)/AgeableEntity(16) base).
+        //
+        // Wire type is `MetadataType::Int` for all of these: Java registers CAT_VARIANT/
+        // FROG_VARIANT/PIG_VARIANT/COW_VARIANT/CHICKEN_VARIANT/ZOMBIE_NAUTILUS_VARIANT as
+        // plain `IntMetadataType`s (MCProtocolLib's `MetadataTypes.java`), and
+        // `EntityMetadata::from_protocol` already collapses the decoded
+        // `EntityMetadataValue::Variant(v)` down to `MetadataType::Int(v)`.
+
+        // Cat variant (ID 19) - CatEntity implements VariantIntHolder: written directly to
+        // Bedrock's VARIANT metadata field, not an entity property.
+        (JavaEntityType::Cat, 19) => {
+            if let MetadataType::Int(java_id) = metadata.metadata_type {
+                crate::entity::variant::apply_cat_variant(session, entity, java_id);
+            }
+        }
+        // Frog variant (ID 17) - also VariantIntHolder.
+        (JavaEntityType::Frog, 17) => {
+            if let MetadataType::Int(java_id) = metadata.metadata_type {
+                crate::entity::variant::apply_frog_variant(session, entity, java_id);
+            }
+        }
+        // Pig variant (ID 18, after boost at 17) - TemperatureVariantAnimal: entity property.
+        (JavaEntityType::Pig, 18) => {
+            if let MetadataType::Int(java_id) = metadata.metadata_type {
+                crate::entity::variant::apply_temperature_variant(
+                    session,
+                    entity,
+                    "minecraft:pig_variant",
+                    java_id,
+                );
+            }
+        }
+        // Cow variant (ID 17) - TemperatureVariantAnimal: entity property.
+        (JavaEntityType::Cow, 17) => {
+            if let MetadataType::Int(java_id) = metadata.metadata_type {
+                crate::entity::variant::apply_temperature_variant(
+                    session,
+                    entity,
+                    "minecraft:cow_variant",
+                    java_id,
+                );
+            }
+        }
+        // Chicken variant (ID 17) - TemperatureVariantAnimal: entity property.
+        (JavaEntityType::Chicken, 17) => {
+            if let MetadataType::Int(java_id) = metadata.metadata_type {
+                crate::entity::variant::apply_temperature_variant(
+                    session,
+                    entity,
+                    "minecraft:chicken_variant",
+                    java_id,
+                );
+            }
+        }
+        // Zombie nautilus variant (ID 20, after tame flags=17, owner=18 (unregistered),
+        // dashing=19) - its own `variant` entity property (not TemperatureVariantAnimal's).
+        (JavaEntityType::ZombieNautilus, 20) => {
+            if let MetadataType::Int(java_id) = metadata.metadata_type {
+                crate::entity::variant::apply_zombie_nautilus_variant(session, entity, java_id);
+            }
+        }
         _ => {}
     }
 }

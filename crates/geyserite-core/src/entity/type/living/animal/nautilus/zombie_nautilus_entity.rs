@@ -16,62 +16,30 @@ use uuid::Uuid;
 /// it can have temperature-based variants (temperate, warm, cold). The variant
 /// is applied via the TEMPERATE_VARIANT_PROPERTY entity property.
 ///
-/// ## Status (re-checked, current `main`): still blocked, but the blocker has changed
+/// ## Status: dead code - the gap described below is now closed elsewhere
 ///
-/// Upstream commit `5b19852c915441dd1d275af67f03cb385cc5aaee` ("Fix zombie nautilus variant
-/// not displaying on Bedrock clients (#6131)") added, in Java:
-/// - `ZombieNautilusEntity.VARIANT_ENUM_PROPERTY` - its own `EnumProperty<BuiltInVariant>`
-///   (identifier `"variant"`, values `DEFAULT`="temperate"/`CORAL`="warm" - note this is its
-///   *own* nested `BuiltInVariant` enum, not `TemperatureVariantAnimal.BuiltInVariant`) and
-///   `VARIANT_READER`, replacing the old code that reused `TemperatureVariantAnimal`'s shared
-///   property/enum for this entity.
-/// - `EntityDefinitions.ZOMBIE_NAUTILUS`: `.property(VARIANT_ENUM_PROPERTY)` and
-///   `.addTranslator(MetadataTypes.ZOMBIE_NAUTILUS_VARIANT, ZombieNautilusEntity::setVariant)`.
-/// - `RegistryCache`/`JavaRegistries`: `ZOMBIE_NAUTILUS_VARIANT` now typed/read via
-///   `ZombieNautilusEntity.VARIANT_READER` instead of `TemperatureVariantAnimal.VARIANT_READER`.
+/// This struct (and the rest of the `ZombieNautilusEntity`/`AbstractNautilusEntity`/
+/// `TemperatureVariantAnimal` hierarchy under `entity/type/living/animal/...`) is still never
+/// constructed - the live spawn path
+/// (`translator/protocol/java/add_entity.rs::JavaAddEntityTranslator`) spawns every Java
+/// entity as a single generic `CachedEntityWithType`, not as species-specific structs like
+/// this one, and dispatches per-species metadata through free functions instead
+/// (`entity/metadata.rs`, `entity/variant.rs`).
 ///
-/// This session re-investigated whether `set_bedrock_variant` (below) being a stub is still
-/// the actual blocker, since a lot of entity infrastructure landed since this note was
-/// originally written (nametag/team system, entity movement dispatch, the `entity/type/` vs
-/// `entity/r#type/` sweep). Findings, with evidence:
+/// A previous pass fixed Zombie Nautilus (and Nautilus) not spawning at all (missing
+/// `JavaEntityType`/`ENTITY_DEFINITIONS` entries) and correctly identified, but left open, a
+/// systemic gap: no generic Bedrock entity-property-manager was wired into the live spawn
+/// path, and there was no Java metadata dispatch for any `BuiltInVariant`-style metadata
+/// (Cat/Frog/Pig/Cow/Chicken/ZombieNautilus all always rendered their default appearance).
 ///
-/// 1. **`EnumProperty` now exists** (`crate::entity::properties::enum_property`) - the
-///    low-level Bedrock-property primitive Java's `EnumProperty<T>` maps to is no longer
-///    missing. This part of the old blocker is resolved.
-/// 2. **But this whole `ZombieNautilusEntity`/`AbstractNautilusEntity`/
-///    `TemperatureVariantAnimal` struct hierarchy under `entity/type/living/animal/...` is
-///    dead code** - never constructed anywhere. The live spawn path
-///    (`translator/protocol/java/add_entity.rs::JavaAddEntityTranslator`) spawns every
-///    Java entity as a single generic `CachedEntityWithType`, not as species-specific structs.
-///    So even a perfect `set_bedrock_variant` port here would never run.
-/// 3. **The base mob wasn't even spawnable at all** until this fix: `JavaEntityType`
-///    (`entity/definitions.rs`) had no `Nautilus`/`ZombieNautilus` variants, and
-///    `from_id()` mapped protocol ids 88/152 to `None` with a stale "not in Bedrock yet"
-///    comment - contradicted by current upstream Java (`EntityDefinitions.java`:
-///    `NAUTILUS`/`ZOMBIE_NAUTILUS` both have real identifiers `minecraft:nautilus`/
-///    `minecraft:zombie_nautilus`). **Fixed in this pass**: both variants and their
-///    `ENTITY_DEFINITIONS` entries (width 0.95, height 0.875, matching Java's
-///    `abstractNautilusBase`) were added, so Zombie Nautilus (and Nautilus) now spawn on
-///    Bedrock clients at all - previously they were silently dropped
-///    (`ENTITY_DEFINITIONS.get_by_id` returned `None`, `JavaAddEntityTranslator` returned
-///    early without sending any `AddEntityPacket`).
-/// 4. **Still missing, and out of this fix's scope** (requires touching
-///    `translator/protocol/java/`, not `entity/`): there is no generic Bedrock
-///    entity-property-manager wired into the live spawn path at all -
-///    `JavaAddEntityTranslator` hardcodes `properties: EntityProperties::default()` on every
-///    `AddEntityPacket` (`add_entity.rs`) - and there is no Java metadata dispatch anywhere
-///    in the codebase for *any* `BuiltInVariant`-style metadata (checked: no references to
-///    `CAT_VARIANT`/`FROG_VARIANT`/`PIG_VARIANT`/`COW_VARIANT`/`CHICKEN_VARIANT` outside this
-///    same class of dead code in `entity/farm.rs` and `entity/special_animals.rs`). This is
-///    a systemic gap affecting every temperature/built-in-variant animal, not specific to
-///    Zombie Nautilus - it needs a real `EntityDefinition.properties` field plus dispatch
-///    wiring in `translator/protocol/java/set_entity_data.rs`, which is out of scope for a
-///    fix confined to `entity/`.
-///
-/// Net effect of this pass: Zombie Nautilus now renders on Bedrock (as its default/temperate
-/// look) instead of not rendering at all. It still always shows the temperate look rather
-/// than switching to coral/warm - that part of the original bug remains, blocked on the
-/// property-manager + metadata-dispatch infrastructure described in point 4 above.
+/// **That gap is now closed** by `crate::entity::variant` (the generic
+/// property-manager-plus-metadata-dispatch mechanism, wired into `add_entity.rs` and
+/// `translator/protocol/java/set_entity_data.rs`) together with
+/// `EntityBase::{init_property_manager, set_enum_property, drain_dirty_properties}` in
+/// `entity/base.rs`. Zombie Nautilus's variant (`apply_zombie_nautilus_variant`), and Cat/
+/// Frog/Pig/Cow/Chicken's, are handled there directly against `&dyn Entity` /
+/// `CachedEntityWithType`, not through this dead struct - so this file's `set_bedrock_variant`
+/// below remains unreachable and is not where to look for the live implementation.
 pub struct ZombieNautilusEntity {
     nautilus: AbstractNautilusEntity,
     /// Current temperature variant

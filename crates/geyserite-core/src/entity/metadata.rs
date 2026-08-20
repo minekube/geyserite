@@ -595,31 +595,15 @@ fn translate_bee_anger(entity: &dyn Entity, metadata: &MetadataType) {
 fn register_cat_translators(registry: &EntityMetadataRegistry) {
     // ID 17: Tamed flags (shared with wolf)
     registry.register(JavaEntityType::Cat, 17, translate_tameable_flags);
-    // ID 19: Cat variant
-    registry.register(JavaEntityType::Cat, 19, translate_cat_variant);
+    // ID 19: Cat variant - handled in `set_entity_data::handle_session_dependent_metadata`
+    // (needs `session` to resolve the `minecraft:cat_variant` registry entry - see
+    // `crate::entity::variant::apply_cat_variant`).
     // ID 20: Is lying
     registry.register(JavaEntityType::Cat, 20, translate_cat_lying);
     // ID 21: Is relaxed
     registry.register(JavaEntityType::Cat, 21, translate_cat_relaxed);
     // ID 22: Collar color
     registry.register(JavaEntityType::Cat, 22, translate_cat_collar_color);
-}
-
-/// Translate cat variant
-fn translate_cat_variant(entity: &dyn Entity, metadata: &MetadataType) {
-    use bedrock_protocol_rs::types::{EntityDataValue, entity_data_id};
-
-    if let MetadataType::CatVariant(variant) = metadata {
-        // Set VARIANT entity data for cat type
-        // Bedrock uses VARIANT (id=2) for cat type
-        entity.base().set_entity_data(entity_data_id::VARIANT, EntityDataValue::Int(*variant));
-
-        tracing::trace!(
-            "Entity {} cat variant: {}",
-            entity.entity_id(),
-            variant
-        );
-    }
 }
 
 /// Translate cat lying state

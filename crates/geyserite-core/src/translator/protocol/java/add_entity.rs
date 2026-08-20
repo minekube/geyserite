@@ -102,6 +102,13 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
             definition.offset,
         ));
 
+        // Seed this entity's Bedrock entity-property manager (e.g. the `climate_variant`
+        // property for pigs/cows/chickens, `variant` for zombie nautiluses) with its default
+        // value. No-op for entity types that register no properties.
+        //
+        // Ported from: the `this.propertyManager = ...` line in Java's `Entity()` constructor.
+        crate::entity::variant::init_entity_properties(entity.as_ref(), entity_type);
+
         // Handle HangingEntity direction (Painting - item frames handled separately)
         if entity_type == JavaEntityType::Painting {
             if let ObjectData::Direction(direction) = &packet.data {
@@ -163,6 +170,22 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
             }
         }
 
+        // Include this entity's default property values (e.g. `climate_variant` starting at
+        // "temperate"), if it has any registered - matches Java's `Entity.spawnEntity()`
+        // draining the just-constructed `propertyManager`'s defaults into the AddEntityPacket.
+        let (initial_int_props, initial_float_props) =
+            crate::entity::variant::take_initial_properties(entity.as_ref());
+        let properties = EntityProperties {
+            int_properties: initial_int_props
+                .into_iter()
+                .map(|p| bedrock_protocol_rs::packet::EntityIntProperty { index: p.index as u32, value: p.value })
+                .collect(),
+            float_properties: initial_float_props
+                .into_iter()
+                .map(|p| bedrock_protocol_rs::packet::EntityFloatProperty { index: p.index as u32, value: p.value })
+                .collect(),
+        };
+
         // Create and send Bedrock AddEntityPacket
         let bedrock_packet = AddEntityPacket {
             unique_entity_id: geyser_id as i64,
@@ -184,7 +207,7 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
             body_rotation: packet.yaw,
             attributes: Vec::new(),
             metadata,
-            properties: EntityProperties::default(),
+            properties,
             entity_links: Vec::new(),
         };
 

@@ -295,6 +295,20 @@ pub struct RegistryCache {
     jukebox_songs: HashMap<String, JukeboxSong>,
     /// Jukebox songs by registry ID
     jukebox_songs_by_id: HashMap<i32, String>,
+
+    /// Generic "variant" registries (`minecraft:cat_variant`, `minecraft:pig_variant`, etc.),
+    /// keyed by registry identifier, then by the registry entry's network ID (its position in
+    /// the `ClientboundRegistryDataPacket` entry list), storing just the entry's own
+    /// identifier (e.g. `"minecraft:black"`).
+    ///
+    /// Ported from: `org/geysermc/geyser/session/cache/RegistryCache.java`'s per-registry
+    /// `SimpleJavaRegistry` maps for `JavaRegistries.CAT_VARIANT`/`FROG_VARIANT`/
+    /// `PIG_VARIANT`/`COW_VARIANT`/`CHICKEN_VARIANT`/`ZOMBIE_NAUTILUS_VARIANT`. Java resolves
+    /// these into a typed `BuiltInVariant` immediately via a `RegistryReader`
+    /// (`VariantHolder.reader()`); we instead store just the raw identifier and let
+    /// `crate::entity::variant::resolve_variant_ordinal` do the matching, since our port
+    /// dispatches entity metadata through free functions rather than per-species objects.
+    variant_registries: HashMap<String, HashMap<i32, String>>,
 }
 
 impl RegistryCache {
@@ -321,6 +335,7 @@ impl RegistryCache {
         self.enchantments_by_id.clear();
         self.jukebox_songs.clear();
         self.jukebox_songs_by_id.clear();
+        self.variant_registries.clear();
     }
 
     // ==================== Dimension Types ====================
@@ -566,6 +581,31 @@ impl RegistryCache {
     pub fn jukebox_songs(&self) -> &HashMap<String, JukeboxSong> {
         &self.jukebox_songs
     }
+
+    // ==================== Variant Registries ====================
+    //
+    // Ported from: the per-registry `SimpleJavaRegistry` maps `RegistryCache.java` builds for
+    // `JavaRegistries.CAT_VARIANT`/`FROG_VARIANT`/`PIG_VARIANT`/`COW_VARIANT`/
+    // `CHICKEN_VARIANT`/`ZOMBIE_NAUTILUS_VARIANT`.
+
+    /// Loads a "variant" registry (e.g. `minecraft:cat_variant`) - just the network ID -> entry
+    /// identifier mapping. The network ID is the entry's position in the
+    /// `ClientboundRegistryDataPacket` entry list, matching how Java's `Entity` metadata sends
+    /// these as a plain registry index (see `RegistryCache.readRegistry`'s `entryIdMap`).
+    pub fn load_variant_registry(&mut self, registry_id: &str, entries: Vec<(String, i32)>) {
+        let map: HashMap<i32, String> = entries.into_iter().map(|(id, idx)| (idx, id)).collect();
+        tracing::debug!("Loaded {} entries for variant registry {}", map.len(), registry_id);
+        self.variant_registries.insert(registry_id.to_string(), map);
+    }
+
+    /// Gets the identifier of a variant registry entry by its network ID (e.g.
+    /// `variant_registry_entry("minecraft:cat_variant", 1)` -> `Some("minecraft:black")`).
+    pub fn variant_registry_entry(&self, registry_id: &str, java_id: i32) -> Option<&str> {
+        self.variant_registries
+            .get(registry_id)?
+            .get(&java_id)
+            .map(|s| s.as_str())
+    }
 }
 
 /// Unit type for registry loading without data
@@ -652,5 +692,41 @@ mod tests {
         assert_eq!(cache.biomes().len(), 2);
         assert!(cache.biome("minecraft:desert").is_some());
         assert_eq!(cache.biome("minecraft:desert").unwrap().temperature, 2.0);
+    }
+
+    #[test]
+    fn test_variant_registry_loading() {
+        let mut cache = RegistryCache::new();
+
+        cache.load_variant_registry(
+            "minecraft:cat_variant",
+            vec![
+                ("minecraft:black".to_string(), 0),
+                ("minecraft:red".to_string(), 1),
+            ],
+        );
+
+        assert_eq!(
+            cache.variant_registry_entry("minecraft:cat_variant", 0),
+            Some("minecraft:black")
+        );
+        assert_eq!(
+            cache.variant_registry_entry("minecraft:cat_variant", 1),
+            Some("minecraft:red")
+        );
+        // Unknown network ID
+        assert_eq!(cache.variant_registry_entry("minecraft:cat_variant", 99), None);
+        // Unknown registry
+        assert_eq!(cache.variant_registry_entry("minecraft:pig_variant", 0), None);
+    }
+
+    #[test]
+    fn test_variant_registry_cleared() {
+        let mut cache = RegistryCache::new();
+        cache.load_variant_registry("minecraft:pig_variant", vec![("minecraft:temperate".to_string(), 0)]);
+        assert!(cache.variant_registry_entry("minecraft:pig_variant", 0).is_some());
+
+        cache.clear();
+        assert!(cache.variant_registry_entry("minecraft:pig_variant", 0).is_none());
     }
 }
