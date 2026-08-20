@@ -7,7 +7,7 @@
 
 use crate::level::physics::{BoundingBox, Direction};
 use crate::session::GeyserSession;
-use crate::translator::collision::BlockCollision;
+use crate::translator::collision::{BlockCollision, CollisionRemapperConfig};
 
 /// Glass pane/iron bars facing value
 ///
@@ -70,6 +70,10 @@ impl GlassPaneAndIronBarsCollision {
     }
 
     /// Correct player position for glass pane/iron bars collision
+    ///
+    /// Routes through `correct_position_with_fix` so `correct_position_with_block` below is
+    /// actually invoked for each intersecting box - see `block_collision.rs`'s doc comment on
+    /// `correct_position_with_fix`.
     pub fn correct_position(
         &self,
         session: &GeyserSession,
@@ -78,8 +82,16 @@ impl GlassPaneAndIronBarsCollision {
         z: i32,
         player_collision: &mut BoundingBox,
     ) {
-        self.collision
-            .correct_position(session, x, y, z, player_collision);
+        self.collision.correct_position_with_fix(
+            session,
+            x,
+            y,
+            z,
+            player_collision,
+            |block_collision, player_collision, ulp_x, ulp_z| {
+                self.correct_position_with_block(block_collision, player_collision, ulp_x, ulp_z);
+            },
+        );
     }
 
     /// Block-specific correction: push opposite to connected direction
@@ -138,5 +150,96 @@ impl GlassPaneAndIronBarsCollision {
     /// Get the underlying block collision
     pub fn block_collision(&self) -> &BlockCollision {
         &self.collision
+    }
+
+    /// Collision remapper metadata, mirroring Java's `@CollisionRemapper(regex =
+    /// "glass_pane$|iron_bars$", usesParams = true, passDefaultBoxes = true)` annotation on
+    /// `GlassPaneAndIronBarsCollision.java`. Not yet wired to a live registry loader - see
+    /// `lantern_collision.rs`'s module doc comment for what remains.
+    pub fn collision_remapper() -> CollisionRemapperConfig {
+        CollisionRemapperConfig::new("glass_pane$|iron_bars$")
+            .with_params(true)
+            .with_default_boxes(true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ULP: f64 = 0.0001;
+
+    #[test]
+    fn test_east_connected_pushes_west() {
+        // Only east connected -> PaneFacing::East -> push West.
+        let pane = GlassPaneAndIronBarsCollision::new(
+            vec![BoundingBox::new(0.5, 0.5, 0.5, 1.0, 1.0, 1.0)],
+            false,
+            true,
+            false,
+            false,
+        );
+        let block_box = BoundingBox::new(0.5, 0.5, 0.5, 1.0, 1.0, 1.0); // x range [0, 1]
+        let mut player = BoundingBox::new(0.0, 0.5, 0.5, 0.1, 1.0, 1.0); // x spans [-0.05, 0.05]
+        pane.correct_position_with_block(&block_box, &mut player, ULP, ULP);
+        assert!(
+            player.max_x() <= 0.0 + 1e-9,
+            "east-connected pane should push player west, got max_x={}",
+            player.max_x()
+        );
+    }
+
+    #[test]
+    fn test_northeast_connected_pushes_west_and_south() {
+        // North+east connected -> PaneFacing::NorthEast -> push West AND South.
+        let pane = GlassPaneAndIronBarsCollision::new(
+            vec![BoundingBox::new(0.5, 0.5, 0.5, 1.0, 1.0, 1.0)],
+            true,
+            true,
+            false,
+            false,
+        );
+        let block_box = BoundingBox::new(0.5, 0.5, 0.5, 1.0, 1.0, 1.0); // [0,1] on x and z
+        let mut player = BoundingBox::new(0.0, 0.5, 1.0, 0.1, 1.0, 0.1);
+        // x spans [-0.05, 0.05], z spans [0.95, 1.05]
+        pane.correct_position_with_block(&block_box, &mut player, ULP, ULP);
+        assert!(
+            player.max_x() <= 0.0 + 1e-9,
+            "northeast pane should push player west, got max_x={}",
+            player.max_x()
+        );
+        assert!(
+            player.min_z() >= 1.0 - 1e-9,
+            "northeast pane should push player south, got min_z={}",
+            player.min_z()
+        );
+    }
+
+    #[test]
+    fn test_no_connections_does_not_push() {
+        let pane = GlassPaneAndIronBarsCollision::new(
+            vec![BoundingBox::new(0.5, 0.5, 0.5, 1.0, 1.0, 1.0)],
+            false,
+            false,
+            false,
+            false,
+        );
+        let block_box = BoundingBox::new(0.5, 0.5, 0.5, 1.0, 1.0, 1.0);
+        let mut player = BoundingBox::new(0.0, 0.5, 0.5, 0.1, 1.0, 1.0);
+        let original = player;
+        pane.correct_position_with_block(&block_box, &mut player, ULP, ULP);
+        assert_eq!(player, original, "no connected sides means no push");
+    }
+
+    #[test]
+    fn test_collision_remapper() {
+        let config = GlassPaneAndIronBarsCollision::collision_remapper();
+        let re = regex::Regex::new(&config.regex).unwrap();
+        assert!(config.uses_params);
+        assert!(config.pass_default_boxes);
+        assert!(re.is_match("glass_pane"));
+        assert!(re.is_match("white_stained_glass_pane"));
+        assert!(re.is_match("iron_bars"));
+        assert!(!re.is_match("glass"));
     }
 }

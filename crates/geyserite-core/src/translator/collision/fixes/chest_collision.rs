@@ -5,11 +5,21 @@
 //!
 //! Chests are 0.875 blocks thick on Java but 0.95 blocks thick on Bedrock.
 //! This fix corrects the Y position when the player falls onto a chest.
+//!
+//! NOTE on dispatch: unlike Lantern/Bell/Conduit/EndPortal/SeaPickle/Door/Trapdoor/GlassPane
+//! (see `lantern_collision.rs`'s module doc comment), Chest doesn't hook into
+//! `BlockCollision`'s per-box `correct_position_with_block` extension point at all - in Java,
+//! `ChestCollision` overrides the *outer* `correctPosition(session, x, y, z, playerCollision)`
+//! directly (calling `super.correctPosition(...)` first, then adding its own Y-correction
+//! logic below), which this file already mirrors correctly as a self-contained method. So
+//! there's nothing to "unbreak" here the way there was for the per-box-hook fixes - once the
+//! outer block-ID -> fix-instance registry (still unported, see `lantern_collision.rs`) calls
+//! `ChestCollision::correct_position`, this method's logic runs as-is.
 
 use crate::level::physics::{Axis, BoundingBox};
 use crate::session::GeyserSession;
 use crate::translator::collision::block_collision::COLLISION_TOLERANCE;
-use crate::translator::collision::BlockCollision;
+use crate::translator::collision::{BlockCollision, CollisionRemapperConfig};
 
 /// Chest collision fix
 ///
@@ -114,5 +124,27 @@ impl ChestCollision {
     /// Get the underlying block collision
     pub fn block_collision(&self) -> &BlockCollision {
         &self.collision
+    }
+
+    /// Collision remapper metadata, mirroring Java's `@CollisionRemapper(regex = "^chest$",
+    /// passDefaultBoxes = true)` annotation on `ChestCollision.java`. Not yet wired to a live
+    /// registry loader - see `lantern_collision.rs`'s module doc comment for what remains.
+    pub fn collision_remapper() -> CollisionRemapperConfig {
+        CollisionRemapperConfig::new("^chest$").with_default_boxes(true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_collision_remapper() {
+        let config = ChestCollision::collision_remapper();
+        let re = regex::Regex::new(&config.regex).unwrap();
+        assert!(config.pass_default_boxes);
+        assert!(re.is_match("chest"));
+        assert!(!re.is_match("trapped_chest"));
+        assert!(!re.is_match("ender_chest"));
     }
 }
