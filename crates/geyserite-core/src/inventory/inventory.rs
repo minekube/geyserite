@@ -146,6 +146,16 @@ pub struct Inventory {
     is_virtual_lectern: bool,
     /// Whether using a real block (vs a fake block spawned by Geyser)
     using_real_block: bool,
+    /// Whether the real block backing this inventory is a barrel.
+    ///
+    /// Ported from: `Generic9X3Container#isBarrel` - Bedrock uses `ContainerSlotType::BARREL`
+    /// instead of `LEVEL_ENTITY` for barrel containers; this is the only difference between a
+    /// chest and a barrel from a slot-type perspective. Only ever set true when
+    /// [`set_using_real_block`](Self::set_using_real_block) transitions to `true` for an actual
+    /// barrel block (see `SingleChestInventoryTranslator::can_use_real_block`) - matches Java,
+    /// where `Generic9X3Container#setUsingRealBlock` only sets `isBarrel` on the real-block path,
+    /// never for the fake/virtual chest block Geyser spawns as a fallback.
+    is_barrel: bool,
     /// Hash of the book item currently displayed in a lectern, 0 if none received yet.
     ///
     /// Based on Java's `LecternContainer#currentBookHash`. Used to detect book content
@@ -202,6 +212,7 @@ impl Inventory {
             lectern_page: 0,
             is_virtual_lectern: false,
             using_real_block: false,
+            is_barrel: false,
             current_book_hash: AtomicI32::new(0),
         }
     }
@@ -399,6 +410,18 @@ impl Inventory {
     /// Set whether using a real block
     pub fn set_using_real_block(&mut self, using: bool) {
         self.using_real_block = using;
+    }
+
+    /// Whether the real block backing this inventory is specifically a barrel.
+    ///
+    /// See [`is_barrel`](Inventory#structfield.is_barrel) field doc for the Java source.
+    pub fn is_barrel(&self) -> bool {
+        self.is_barrel
+    }
+
+    /// Mark this inventory's holder block as a barrel (or not).
+    pub fn set_is_barrel(&mut self, is_barrel: bool) {
+        self.is_barrel = is_barrel;
     }
 
     /// Get the hash of the book item last processed for this lectern.

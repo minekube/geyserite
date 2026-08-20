@@ -45,6 +45,7 @@ pub use beacon::BeaconInventoryTranslator;
 pub use brewing::BrewingInventoryTranslator;
 pub use bundle::{handle_bundle_request, is_bundle_item, is_bundle_slot};
 pub use cartography::CartographyInventoryTranslator;
+pub use chest::{DoubleChestInventoryTranslator, SingleChestInventoryTranslator};
 pub use crafter::CrafterInventoryTranslator;
 pub use crafting::CraftingInventoryTranslator;
 pub use enchanting::EnchantingInventoryTranslator;
@@ -71,30 +72,44 @@ pub fn init_registry() -> InventoryTranslatorRegistry {
 
     let mut registry = InventoryTranslatorRegistry::new();
 
-    // Chest translators (use generic BlockInventoryTranslator)
+    // Chest/barrel/ender-chest UIs. Matches Java's static registration table in
+    // `InventoryTranslator.java`:
+    //   put(GENERIC_9X1, new SingleChestInventoryTranslator(9));
+    //   put(GENERIC_9X2, new SingleChestInventoryTranslator(18));
+    //   put(GENERIC_9X3, new SingleChestInventoryTranslator(27));
+    //   put(GENERIC_9X4, new DoubleChestInventoryTranslator(36));
+    //   put(GENERIC_9X5, new DoubleChestInventoryTranslator(45));
+    //   put(GENERIC_9X6, new DoubleChestInventoryTranslator(54));
+    // This dispatch is purely a static, size-keyed table - not a runtime "is this actually a
+    // double chest" check. `SingleChestInventoryTranslator`/`DoubleChestInventoryTranslator`
+    // each independently attempt real-block reuse inside their own `prepare_inventory` (see
+    // `chest/single_chest_inventory_translator.rs`'s `can_use_real_block` and
+    // `chest/double_chest_inventory_translator.rs`'s `can_use_real_block`), falling back to a
+    // spawned fake block only when no valid real block is available - unlike the previous
+    // `BlockInventoryTranslator` registration here, which always spawned a fake block.
     registry.register(
         ContainerType::Generic9x1,
-        Arc::new(BlockInventoryTranslator::new(9, 0, 0)),
+        Arc::new(SingleChestInventoryTranslator::new(9)),
     );
     registry.register(
         ContainerType::Generic9x2,
-        Arc::new(BlockInventoryTranslator::new(18, 0, 0)),
+        Arc::new(SingleChestInventoryTranslator::new(18)),
     );
     registry.register(
         ContainerType::Generic9x3,
-        Arc::new(BlockInventoryTranslator::new(27, 0, 0)),
+        Arc::new(SingleChestInventoryTranslator::new(27)),
     );
     registry.register(
         ContainerType::Generic9x4,
-        Arc::new(BlockInventoryTranslator::new(36, 0, 0)),
+        Arc::new(DoubleChestInventoryTranslator::new(36)),
     );
     registry.register(
         ContainerType::Generic9x5,
-        Arc::new(BlockInventoryTranslator::new(45, 0, 0)),
+        Arc::new(DoubleChestInventoryTranslator::new(45)),
     );
     registry.register(
         ContainerType::Generic9x6,
-        Arc::new(BlockInventoryTranslator::new(54, 0, 0)),
+        Arc::new(DoubleChestInventoryTranslator::new(54)),
     );
 
     // Furnace translators (specialized for furnace slot types)
@@ -183,4 +198,131 @@ pub fn init_registry() -> InventoryTranslatorRegistry {
     );
 
     registry
+}
+
+#[cfg(test)]
+mod registry_wiring_tests {
+    //! Regression tests for the chest/barrel/ender-chest registry-wiring fix.
+    //!
+    //! Before this fix, `init_registry()` routed `ContainerType::Generic9x1`..`Generic9x6`
+    //! (chests, barrels, ender chests) to the generic `BlockInventoryTranslator`, which always
+    //! spawns a fake/virtual holder block and never attempts real-block reuse - even though
+    //! `SingleChestInventoryTranslator`/`DoubleChestInventoryTranslator` had fully-ported,
+    //! unit-tested real-block-reuse logic sitting unused. These tests exercise the actual
+    //! `init_registry()` -> `InventoryTranslatorRegistry::get()` dispatch path (not the chest
+    //! translators' own unit tests, which construct the structs directly and never touch the
+    //! registry), and assert on a behavior that provably distinguishes the real chest
+    //! translators from `BlockInventoryTranslator`: `java_slot_to_bedrock_container` returns
+    //! `ContainerSlotType::LEVEL_ENTITY`/`BARREL` for in-container slots on the chest
+    //! translators (ported from `ChestInventoryTranslator#javaSlotToBedrockContainer`), whereas
+    //! `BlockInventoryTranslator` (via its `BaseInventoryTranslator` delegate) returns the
+    //! generic `ContainerSlotType::CONTAINER` instead. `Arc<dyn InventoryTranslator>` can't be
+    //! downcast to a concrete type without extra `Any` plumbing, so this behavioral difference -
+    //! rather than a type check - is what actually proves the registry reaches the real chest
+    //! translator, not just that *some* translator with the right `size()` got registered.
+
+    use super::*;
+    use crate::inventory::{ContainerSlotType, ContainerType, Inventory};
+
+    fn container_slot_type_at(container_type: ContainerType, java_slot: i32) -> ContainerSlotType {
+        let registry = init_registry();
+        let translator = registry.get(Some(container_type));
+        let inventory = Inventory::new(1, translator.size(), Some(container_type));
+        translator
+            .java_slot_to_bedrock_container(java_slot, &inventory)
+            .container
+    }
+
+    #[test]
+    fn generic9x1_dispatches_to_single_chest_translator_not_block_inventory_translator() {
+        assert_eq!(
+            container_slot_type_at(ContainerType::Generic9x1, 0),
+            ContainerSlotType::LevelEntity
+        );
+    }
+
+    #[test]
+    fn generic9x2_dispatches_to_single_chest_translator_not_block_inventory_translator() {
+        assert_eq!(
+            container_slot_type_at(ContainerType::Generic9x2, 0),
+            ContainerSlotType::LevelEntity
+        );
+    }
+
+    #[test]
+    fn generic9x3_chest_or_ender_chest_dispatches_to_single_chest_translator() {
+        // GENERIC_9X3 is what chests, ender chests, and (non-barrel) barrels all resolve to.
+        assert_eq!(
+            container_slot_type_at(ContainerType::Generic9x3, 0),
+            ContainerSlotType::LevelEntity
+        );
+    }
+
+    #[test]
+    fn generic9x3_barrel_reports_barrel_slot_type_not_level_entity() {
+        // A real barrel reused via `SingleChestInventoryTranslator::can_use_real_block` sets
+        // `Inventory::is_barrel`, which should flip the reported Bedrock container slot type
+        // from LEVEL_ENTITY to BARREL - the one place a barrel differs from a plain chest.
+        let registry = init_registry();
+        let translator = registry.get(Some(ContainerType::Generic9x3));
+        let mut inventory = Inventory::new(1, translator.size(), Some(ContainerType::Generic9x3));
+        inventory.set_is_barrel(true);
+
+        assert_eq!(
+            translator.java_slot_to_bedrock_container(0, &inventory).container,
+            ContainerSlotType::Barrel
+        );
+    }
+
+    #[test]
+    fn generic9x4_dispatches_to_double_chest_translator_not_block_inventory_translator() {
+        assert_eq!(
+            container_slot_type_at(ContainerType::Generic9x4, 0),
+            ContainerSlotType::LevelEntity
+        );
+    }
+
+    #[test]
+    fn generic9x5_dispatches_to_double_chest_translator_not_block_inventory_translator() {
+        assert_eq!(
+            container_slot_type_at(ContainerType::Generic9x5, 0),
+            ContainerSlotType::LevelEntity
+        );
+    }
+
+    #[test]
+    fn generic9x6_double_chest_dispatches_to_double_chest_translator() {
+        assert_eq!(
+            container_slot_type_at(ContainerType::Generic9x6, 0),
+            ContainerSlotType::LevelEntity
+        );
+    }
+
+    #[test]
+    fn chest_container_types_report_the_sizes_java_registers_them_with() {
+        // Matches Java's `InventoryTranslator.java` static registration table exactly:
+        //   GENERIC_9X1 -> SingleChestInventoryTranslator(9)
+        //   GENERIC_9X2 -> SingleChestInventoryTranslator(18)
+        //   GENERIC_9X3 -> SingleChestInventoryTranslator(27)
+        //   GENERIC_9X4 -> DoubleChestInventoryTranslator(36)
+        //   GENERIC_9X5 -> DoubleChestInventoryTranslator(45)
+        //   GENERIC_9X6 -> DoubleChestInventoryTranslator(54)
+        let registry = init_registry();
+        let cases = [
+            (ContainerType::Generic9x1, 9),
+            (ContainerType::Generic9x2, 18),
+            (ContainerType::Generic9x3, 27),
+            (ContainerType::Generic9x4, 36),
+            (ContainerType::Generic9x5, 45),
+            (ContainerType::Generic9x6, 54),
+        ];
+        for (container_type, expected_size) in cases {
+            let translator = registry.get(Some(container_type));
+            assert_eq!(
+                translator.size(),
+                expected_size,
+                "unexpected size for {container_type:?}"
+            );
+        }
+    }
 }

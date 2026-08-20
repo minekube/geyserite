@@ -3,11 +3,14 @@
 //! Ported from: org/geysermc/geyser/translator/inventory/chest/DoubleChestInventoryTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/inventory/chest/DoubleChestInventoryTranslator.java
 
-use crate::inventory::Inventory;
+use crate::inventory::{
+    BedrockContainerSlot, ContainerSlotType, ContainerType as JavaContainerType, Inventory, SlotType,
+};
 use crate::level::block::property::ChestType;
 use crate::level::physics::Direction;
 use crate::registry::BlockRegistries;
 use crate::session::GeyserSession;
+use crate::translator::inventory::{BaseInventoryTranslator, InventoryTranslator, ItemStackRequestSlotData};
 use bedrock_protocol_rs::packet::{ContainerClosePacket, ContainerOpenPacket, ContainerType};
 
 use super::single_chest_inventory_translator::{
@@ -28,18 +31,21 @@ pub const DOUBLE_CHEST_SIZE: usize = 54;
 /// 2. `open_inventory` - Sends ContainerOpenPacket with CONTAINER type
 /// 3. `close_inventory` - Sends ContainerClosePacket and restores blocks
 ///
-/// # Not currently wired into the live `InventoryTranslatorRegistry`
+/// # Wired into the live `InventoryTranslatorRegistry`
 ///
 /// See the equivalent section on
 /// [`SingleChestInventoryTranslator`](super::single_chest_inventory_translator::SingleChestInventoryTranslator)'s
-/// doc comment - the same gap applies here: `translator/inventory/mod.rs::init_registry()`
-/// registers `Generic9x6` (54-slot double chests) to
-/// `translator::inventory::base::BlockInventoryTranslator`, which always spawns a fake block
-/// pair and never attempts real-block reuse. Nothing constructs a
-/// `DoubleChestInventoryTranslator` outside its own unit tests.
+/// doc comment. `translator/inventory/mod.rs::init_registry()` registers `ContainerType::Generic9x4`,
+/// `Generic9x5`, and `Generic9x6` to this translator, matching Java's static registration table
+/// (`put(ContainerType.GENERIC_9X4/5/6, new DoubleChestInventoryTranslator(...))`).
 pub struct DoubleChestInventoryTranslator {
     /// The size of inventories this translator handles
     size: usize,
+    /// Shared slot-arithmetic/update-packet logic - see the equivalent field on
+    /// [`SingleChestInventoryTranslator`](super::single_chest_inventory_translator::SingleChestInventoryTranslator)
+    /// for why (Java's `ChestInventoryTranslator` inherits these formulas from
+    /// `BaseInventoryTranslator` unchanged).
+    base: BaseInventoryTranslator,
 }
 
 impl DoubleChestInventoryTranslator {
@@ -54,7 +60,10 @@ impl DoubleChestInventoryTranslator {
     /// the fake-block path anyway, since Bedrock links a fake pair purely through the
     /// `pairx`/`pairz` block-entity NBT, not through block state.
     pub fn new(size: usize) -> Self {
-        Self { size }
+        Self {
+            size,
+            base: BaseInventoryTranslator::new(size),
+        }
     }
 
     /// Create a translator for standard 54-slot double chests
@@ -199,6 +208,138 @@ impl DoubleChestInventoryTranslator {
 impl Default for DoubleChestInventoryTranslator {
     fn default() -> Self {
         Self::standard()
+    }
+}
+
+/// Wires this translator into the live `InventoryTranslatorRegistry`. See the equivalent impl
+/// block on
+/// [`SingleChestInventoryTranslator`](super::single_chest_inventory_translator::SingleChestInventoryTranslator)
+/// for the general rationale (inherent-method-shadows-trait-method delegation for
+/// `prepare_inventory`/`open_inventory`/`close_inventory`, `self.base` delegation for the plain
+/// slot-arithmetic/update-packet formulas Java's `ChestInventoryTranslator` inherits unchanged
+/// from `BaseInventoryTranslator`).
+impl InventoryTranslator for DoubleChestInventoryTranslator {
+    fn size(&self) -> usize {
+        self.size
+    }
+
+    /// Matches Java: `ChestInventoryTranslator#requiresOpeningDelay` returns
+    /// `!container.isUsingRealBlock()` (inherited by `DoubleChestInventoryTranslator`, not
+    /// overridden).
+    fn requires_opening_delay(&self, _session: &GeyserSession, inventory: &Inventory) -> bool {
+        !inventory.is_using_real_block()
+    }
+
+    /// Matches Java: `DoubleChestInventoryTranslator#canReuseInventory` - the base
+    /// container-type/title/size/initialized checks (inlined here, since Rust traits have no
+    /// way to call an overridden default method's original body from the override), plus two
+    /// double-chest-specific guards: never reuse a previous *real* block (visual-artifact
+    /// avoidance per Java's comment - re-opening menus with different titles needs the delay a
+    /// virtual block provides), and only reuse a previous *virtual* pair if the fake-block
+    /// position Geyser would pick again is the exact same position as last time.
+    fn can_reuse_inventory(&self, session: &GeyserSession, inventory: &Inventory, previous: &Inventory) -> bool {
+        if inventory.container_type() != previous.container_type()
+            || inventory.title() != previous.title()
+            || inventory.size() != previous.size()
+        {
+            return false;
+        }
+        if !(previous.holder_id() != -1 || previous.holder_position() != (0, 0, 0)) {
+            return false;
+        }
+
+        if previous.is_using_real_block() {
+            return false;
+        }
+
+        match find_available_world_space(session) {
+            Some(position) => position == previous.holder_position(),
+            None => false,
+        }
+    }
+
+    fn prepare_inventory(&self, session: &GeyserSession, inventory: &mut Inventory) -> bool {
+        self.prepare_inventory(session, inventory)
+    }
+
+    fn open_inventory(&self, session: &GeyserSession, inventory: &mut Inventory) {
+        self.open_inventory(session, inventory)
+    }
+
+    fn close_inventory(&self, session: &GeyserSession, inventory: &mut Inventory, force: bool) {
+        self.close_inventory(session, inventory, force)
+    }
+
+    /// Matches Java: `BaseInventoryTranslator#updateProperty` is a no-op.
+    fn update_property(&self, session: &GeyserSession, inventory: &mut Inventory, key: i32, value: i32) {
+        self.base.update_property(session, inventory, key, value);
+    }
+
+    fn update_inventory(&self, session: &GeyserSession, inventory: &Inventory) {
+        self.base.update_inventory(session, inventory);
+    }
+
+    fn update_slot(&self, session: &GeyserSession, inventory: &Inventory, slot: usize) {
+        self.base.update_slot(session, inventory, slot);
+    }
+
+    fn bedrock_slot_to_java(&self, slot_data: &ItemStackRequestSlotData) -> i32 {
+        self.base.bedrock_slot_to_java(slot_data)
+    }
+
+    fn java_slot_to_bedrock(&self, java_slot: i32) -> i32 {
+        self.base.java_slot_to_bedrock(java_slot)
+    }
+
+    /// Matches Java: `ChestInventoryTranslator#javaSlotToBedrockContainer` - in-container slots
+    /// use `slotType(container)`, which `DoubleChestInventoryTranslator` doesn't override away
+    /// from the `ChestInventoryTranslator` default of `LEVEL_ENTITY` (double chests are never
+    /// barrels - see `SingleChestInventoryTranslator` for the one translator that does override
+    /// this).
+    fn java_slot_to_bedrock_container(&self, java_slot: i32, inventory: &Inventory) -> BedrockContainerSlot {
+        if java_slot < self.size as i32 {
+            BedrockContainerSlot::new(ContainerSlotType::LevelEntity, java_slot)
+        } else {
+            self.base.java_slot_to_bedrock_container(java_slot, inventory)
+        }
+    }
+
+    /// Matches Java: `BaseInventoryTranslator#getSlotType` - not overridden, every slot is
+    /// `NORMAL`.
+    fn get_slot_type(&self, java_slot: i32) -> SlotType {
+        self.base.get_slot_type(java_slot)
+    }
+
+    /// Matches Java: `DoubleChestInventoryTranslator` doesn't override `createInventory`, so it
+    /// inherits `BaseInventoryTranslator#createInventory` (`new Container(...)`) - a plain
+    /// container.
+    fn create_inventory(
+        &self,
+        session: &GeyserSession,
+        name: String,
+        window_id: i32,
+        container_type: JavaContainerType,
+    ) -> Inventory {
+        self.base.create_inventory(session, name, window_id, container_type)
+    }
+
+    /// Matches Java: `ChestInventoryTranslator#shouldRejectItemPlace` - reject any transfer
+    /// touching a container slot number `>= size` (the unusable padded space for non-standard
+    /// container sizes like `GENERIC_9x4`/`GENERIC_9x5`).
+    fn should_reject_item_place(
+        &self,
+        _session: &GeyserSession,
+        _inventory: &Inventory,
+        source_container: ContainerSlotType,
+        source_slot: i32,
+        dest_container: ContainerSlotType,
+        dest_slot: i32,
+    ) -> bool {
+        let size = self.size as i32;
+        if source_container == ContainerSlotType::LevelEntity && source_slot >= size {
+            return true;
+        }
+        dest_container == ContainerSlotType::LevelEntity && dest_slot >= size
     }
 }
 

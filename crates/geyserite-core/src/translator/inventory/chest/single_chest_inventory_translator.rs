@@ -3,9 +3,13 @@
 //! Ported from: org/geysermc/geyser/translator/inventory/chest/SingleChestInventoryTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/inventory/chest/SingleChestInventoryTranslator.java
 
-use crate::inventory::{ContainerSlotType, Generic9X3Container, Inventory};
+use crate::inventory::{
+    BedrockContainerSlot, ContainerSlotType, ContainerType as JavaContainerType,
+    Generic9X3Container, Inventory, SlotType,
+};
 use crate::level::physics::{Axis, Direction};
 use crate::session::GeyserSession;
+use crate::translator::inventory::{BaseInventoryTranslator, InventoryTranslator, ItemStackRequestSlotData};
 use bedrock_protocol_rs::packet::{ContainerClosePacket, ContainerOpenPacket, ContainerType};
 
 /// Size of a single chest inventory
@@ -25,34 +29,30 @@ pub const SINGLE_CHEST_SIZE: usize = 27;
 /// For barrels and ender chests, the same translator is used but with
 /// different block types.
 ///
-/// # Not currently wired into the live `InventoryTranslatorRegistry`
+/// # Wired into the live `InventoryTranslatorRegistry`
 ///
-/// `translator/inventory/mod.rs::init_registry()` registers `Generic9x1`..`Generic9x6`
-/// container types (which covers chests, barrels, and ender chests) to
-/// `translator::inventory::base::BlockInventoryTranslator`, not to this struct - that
-/// generic translator always spawns a fake/virtual holder block (see its
-/// `find_available_world_space`/`send_fake_block`) and never attempts real-block reuse.
-/// Nothing in the codebase constructs a `SingleChestInventoryTranslator` outside its own
-/// unit tests, and it does not implement the `InventoryTranslator` trait (only inherent
-/// methods), so the real-block-reuse logic in this file - despite being fully ported and
-/// unit-tested - currently never runs against live traffic. Every chest/barrel/ender-chest
-/// open in Geyserite today spawns a floating fake block instead of reusing the real one.
-///
-/// Wiring this in requires either (a) generalizing `BlockInventoryTranslator::prepare_inventory`
-/// to delegate to per-container real-block-reuse logic driven by data (valid block identifiers,
-/// e.g. an equivalent of this file's `is_valid_chest_holder_block`), or (b) having
-/// `init_registry()` register this translator directly for the relevant container types and
-/// implementing the remaining `InventoryTranslator` trait methods it's currently missing
-/// (`update_property`, `update_inventory`, `update_slot`, `bedrock_slot_to_java`,
-/// `java_slot_to_bedrock`, `java_slot_to_bedrock_container`, `get_slot_type`,
-/// `can_reuse_inventory`). Both `translator/inventory/mod.rs` and
-/// `translator/inventory/base.rs` were out of scope for the pass that wrote this note (see git
-/// blame / PR history around "MEDIUM-severity actionable sweep" for the pass that flagged it).
+/// `translator/inventory/mod.rs::init_registry()` registers `ContainerType::Generic9x1`,
+/// `Generic9x2`, and `Generic9x3` (which covers chests, barrels, and ender chests - the only
+/// Bedrock container types small enough to be single chests) to this translator, matching
+/// Java's static registration table in `InventoryTranslator.java`
+/// (`put(ContainerType.GENERIC_9X1/2/3, new SingleChestInventoryTranslator(...))`). This struct
+/// now implements the full `InventoryTranslator` trait (see the `impl InventoryTranslator for
+/// SingleChestInventoryTranslator` block below) so it can actually be stored as
+/// `Arc<dyn InventoryTranslator>` in the registry - previously it only had inherent methods and
+/// nothing outside its own unit tests ever constructed one. `Generic9x4`..`Generic9x6` route to
+/// [`DoubleChestInventoryTranslator`](super::double_chest_inventory_translator::DoubleChestInventoryTranslator)
+/// instead - Java's dispatch is a static, size-based table keyed by `ContainerType`, not a
+/// runtime "is this actually paired into a double chest" check.
 pub struct SingleChestInventoryTranslator {
     /// The inventory size
     size: usize,
     /// The padded size for chest inventory updates
     padded_size: usize,
+    /// Shared slot-arithmetic/update-packet logic - Java's `ChestInventoryTranslator` extends
+    /// `BaseInventoryTranslator` and doesn't override `bedrockSlotToJava`/`javaSlotToBedrock`/
+    /// `updateInventory`/`updateSlot`'s base formulas (only `javaSlotToBedrockContainer` for the
+    /// in-container slot type), so this mirrors that via composition rather than inheritance.
+    base: BaseInventoryTranslator,
 }
 
 impl SingleChestInventoryTranslator {
@@ -64,6 +64,7 @@ impl SingleChestInventoryTranslator {
         Self {
             size,
             padded_size: SINGLE_CHEST_SIZE,
+            base: BaseInventoryTranslator::new(size),
         }
     }
 
@@ -284,6 +285,136 @@ impl Default for SingleChestInventoryTranslator {
     }
 }
 
+/// Wires this translator into the live `InventoryTranslatorRegistry` (see
+/// `translator/inventory/mod.rs::init_registry()`), which stores translators as
+/// `Arc<dyn InventoryTranslator>`. Before this impl, nothing constructed
+/// `SingleChestInventoryTranslator` outside its own unit tests and it couldn't be registered at
+/// all - see the "Not currently wired" doc comment on the struct above.
+///
+/// Most methods here delegate to either the identically-signatured inherent methods above
+/// (`prepare_inventory`/`open_inventory`/`close_inventory`/`requires_opening_delay` - Rust's
+/// inherent-method-shadows-trait-method resolution means `self.foo(..)` below reaches the
+/// inherent impl, not infinite recursion into this trait impl) or to `self.base`
+/// (`BaseInventoryTranslator`) for the plain slot-arithmetic/update-packet formulas that Java's
+/// `ChestInventoryTranslator` inherits unchanged from `BaseInventoryTranslator` rather than
+/// overriding. Only `java_slot_to_bedrock_container` and `should_reject_item_place` need custom
+/// bodies here (chest-specific `ContainerSlotType::LEVEL_ENTITY`/`BARREL` handling that Java's
+/// `ChestInventoryTranslator`/`SingleChestInventoryTranslator` do override), and `create_inventory`
+/// needs one because the inherent method above returns `Generic9X3Container` (a type the rest of
+/// the live translator/session code never constructs - see its own doc comment), not the `Inventory`
+/// the trait requires; it's rebuilt here the same way `BlockInventoryTranslator::create_inventory`
+/// (in `base.rs`) already does for every other block-holder translator.
+impl InventoryTranslator for SingleChestInventoryTranslator {
+    fn size(&self) -> usize {
+        self.size
+    }
+
+    /// Matches Java: `ChestInventoryTranslator#requiresOpeningDelay` returns
+    /// `!container.isUsingRealBlock()`.
+    fn requires_opening_delay(&self, _session: &GeyserSession, inventory: &Inventory) -> bool {
+        self.requires_opening_delay(inventory)
+    }
+
+    fn prepare_inventory(&self, session: &GeyserSession, inventory: &mut Inventory) -> bool {
+        self.prepare_inventory(session, inventory)
+    }
+
+    fn open_inventory(&self, session: &GeyserSession, inventory: &mut Inventory) {
+        self.open_inventory(session, inventory)
+    }
+
+    fn close_inventory(&self, session: &GeyserSession, inventory: &mut Inventory, force: bool) {
+        self.close_inventory(session, inventory, force)
+    }
+
+    /// Matches Java: `BaseInventoryTranslator#updateProperty` is a no-op - chests have no
+    /// container properties (unlike furnaces/brewing stands).
+    fn update_property(&self, session: &GeyserSession, inventory: &mut Inventory, key: i32, value: i32) {
+        self.base.update_property(session, inventory, key, value);
+    }
+
+    fn update_inventory(&self, session: &GeyserSession, inventory: &Inventory) {
+        self.base.update_inventory(session, inventory);
+    }
+
+    fn update_slot(&self, session: &GeyserSession, inventory: &Inventory, slot: usize) {
+        self.base.update_slot(session, inventory, slot);
+    }
+
+    fn bedrock_slot_to_java(&self, slot_data: &ItemStackRequestSlotData) -> i32 {
+        self.base.bedrock_slot_to_java(slot_data)
+    }
+
+    fn java_slot_to_bedrock(&self, java_slot: i32) -> i32 {
+        self.base.java_slot_to_bedrock(java_slot)
+    }
+
+    /// Matches Java: `ChestInventoryTranslator#javaSlotToBedrockContainer` - in-container slots
+    /// use `slotType(container)` (`BARREL` for barrels, `LEVEL_ENTITY` otherwise per
+    /// `SingleChestInventoryTranslator#slotType`); everything else falls back to the base
+    /// hotbar/inventory mapping.
+    fn java_slot_to_bedrock_container(&self, java_slot: i32, inventory: &Inventory) -> BedrockContainerSlot {
+        if java_slot < self.size as i32 {
+            let slot_type = if inventory.is_barrel() {
+                ContainerSlotType::Barrel
+            } else {
+                ContainerSlotType::LevelEntity
+            };
+            BedrockContainerSlot::new(slot_type, java_slot)
+        } else {
+            self.base.java_slot_to_bedrock_container(java_slot, inventory)
+        }
+    }
+
+    /// Matches Java: `BaseInventoryTranslator#getSlotType` - not overridden by
+    /// `ChestInventoryTranslator`/`SingleChestInventoryTranslator`, so every slot is `NORMAL`.
+    fn get_slot_type(&self, java_slot: i32) -> SlotType {
+        self.base.get_slot_type(java_slot)
+    }
+
+    /// Matches Java: `SingleChestInventoryTranslator` doesn't override `createInventory`, so it
+    /// inherits `BaseInventoryTranslator#createInventory` (`new Container(...)`) - a plain
+    /// container, not a typed `Generic9X3Container`. `Generic9X3Container` only ever gets built
+    /// via the Java constructor `new Generic9X3Container(session, name, windowId, size, ...)`
+    /// used at the `AbstractBlockInventoryTranslator`/holder layer this port doesn't have; the
+    /// live `Inventory` type here already carries the `is_barrel` bit directly (see
+    /// `Inventory::is_barrel`), so no separate container type is needed.
+    fn create_inventory(
+        &self,
+        session: &GeyserSession,
+        name: String,
+        window_id: i32,
+        container_type: JavaContainerType,
+    ) -> Inventory {
+        self.base.create_inventory(session, name, window_id, container_type)
+    }
+
+    /// Matches Java: `ChestInventoryTranslator#shouldRejectItemPlace` - reject any transfer
+    /// touching a container slot number `>= size` (the unusable padded space for non-standard
+    /// container sizes like `GENERIC_9x1`/`GENERIC_9x2`).
+    fn should_reject_item_place(
+        &self,
+        _session: &GeyserSession,
+        inventory: &Inventory,
+        source_container: ContainerSlotType,
+        source_slot: i32,
+        dest_container: ContainerSlotType,
+        dest_slot: i32,
+    ) -> bool {
+        let slot_type = if inventory.is_barrel() {
+            ContainerSlotType::Barrel
+        } else {
+            ContainerSlotType::LevelEntity
+        };
+        let size = self.size as i32;
+
+        if source_container == slot_type && source_slot >= size {
+            return true;
+        }
+        dest_container == slot_type && dest_slot >= size
+    }
+}
+
 /// Check whether the player's last block-interaction position is still close to their
 /// current position.
 ///
@@ -347,6 +478,12 @@ fn can_use_real_block(session: &GeyserSession, inventory: &mut Inventory) -> boo
 
     inventory.set_holder_position(pos);
     inventory.set_using_real_block(true);
+    // Matches Java: `Generic9X3Container#setUsingRealBlock` sets `isBarrel = block ==
+    // Blocks.BARREL` only on the real-block path - never for the fake/virtual chest block
+    // spawned as a fallback (which is always a plain chest, see `prepare_inventory`'s fallback
+    // branch below). Drives `ContainerSlotType::BARREL` vs `LEVEL_ENTITY` in
+    // `InventoryTranslator::java_slot_to_bedrock_container`.
+    inventory.set_is_barrel(identifier == "minecraft:barrel");
     send_custom_name(session, pos, inventory.title());
 
     true
