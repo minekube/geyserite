@@ -828,6 +828,168 @@ pub fn skip_nbt_payload(buf: &mut Bytes, tag_type: u8) -> Result<(), ComponentRe
     }
 }
 
+/// Read NBT data from the buffer, parsed into an [`nbtx::Value`] tree.
+///
+/// Mirrors `skip_nbt`/`skip_nbt_payload` exactly (same tag-type byte, same
+/// unnamed/network NBT layout used for 1.20.2+ text components), but keeps
+/// the decoded value instead of discarding the bytes. Used where the NBT
+/// content is actually needed (e.g. advancement titles/descriptions), as
+/// opposed to `skip_nbt` which is for NBT the caller doesn't need to read.
+pub fn read_nbt(buf: &mut Bytes) -> Result<nbtx::Value, ComponentReadError> {
+    if !buf.has_remaining() {
+        return Err(ComponentReadError::BufferTooShort);
+    }
+    let tag_type = buf.get_u8();
+    read_nbt_payload(buf, tag_type)
+}
+
+/// Read an NBT payload based on tag type (does not read the tag type byte itself)
+fn read_nbt_payload(buf: &mut Bytes, tag_type: u8) -> Result<nbtx::Value, ComponentReadError> {
+    match tag_type {
+        0 => Ok(nbtx::Value::Compound(HashMap::new())), // TAG_End - shouldn't normally be read directly
+        1 => {
+            // TAG_Byte
+            if !buf.has_remaining() {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            Ok(nbtx::Value::Byte(buf.get_i8()))
+        }
+        2 => {
+            // TAG_Short
+            if buf.remaining() < 2 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            Ok(nbtx::Value::Short(buf.get_i16()))
+        }
+        3 => {
+            // TAG_Int
+            if buf.remaining() < 4 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            Ok(nbtx::Value::Int(buf.get_i32()))
+        }
+        4 => {
+            // TAG_Long
+            if buf.remaining() < 8 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            Ok(nbtx::Value::Long(buf.get_i64()))
+        }
+        5 => {
+            // TAG_Float
+            if buf.remaining() < 4 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            Ok(nbtx::Value::Float(buf.get_f32()))
+        }
+        6 => {
+            // TAG_Double
+            if buf.remaining() < 8 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            Ok(nbtx::Value::Double(buf.get_f64()))
+        }
+        7 => {
+            // TAG_Byte_Array
+            if buf.remaining() < 4 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let length = buf.get_i32() as usize;
+            if buf.remaining() < length {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let bytes = buf.copy_to_bytes(length);
+            Ok(nbtx::Value::ByteArray(bytes.to_vec()))
+        }
+        8 => {
+            // TAG_String
+            if buf.remaining() < 2 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let length = buf.get_u16() as usize;
+            if buf.remaining() < length {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let bytes = buf.copy_to_bytes(length);
+            let s = String::from_utf8(bytes.to_vec())
+                .map_err(|e| ComponentReadError::InvalidData(format!("Invalid UTF-8: {e}")))?;
+            Ok(nbtx::Value::String(s))
+        }
+        9 => {
+            // TAG_List
+            if buf.remaining() < 5 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let element_type = buf.get_u8();
+            let length = buf.get_i32() as usize;
+            let mut items = Vec::with_capacity(length.min(1024));
+            for _ in 0..length {
+                items.push(read_nbt_payload(buf, element_type)?);
+            }
+            Ok(nbtx::Value::List(items))
+        }
+        10 => {
+            // TAG_Compound
+            let mut map = HashMap::new();
+            loop {
+                if !buf.has_remaining() {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                let child_type = buf.get_u8();
+                if child_type == 0 {
+                    break; // TAG_End
+                }
+                if buf.remaining() < 2 {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                let name_length = buf.get_u16() as usize;
+                if buf.remaining() < name_length {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                let name_bytes = buf.copy_to_bytes(name_length);
+                let name = String::from_utf8(name_bytes.to_vec())
+                    .map_err(|e| ComponentReadError::InvalidData(format!("Invalid UTF-8: {e}")))?;
+                let value = read_nbt_payload(buf, child_type)?;
+                map.insert(name, value);
+            }
+            Ok(nbtx::Value::Compound(map))
+        }
+        11 => {
+            // TAG_Int_Array
+            if buf.remaining() < 4 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let length = buf.get_i32() as usize;
+            if buf.remaining() < length * 4 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let mut values = Vec::with_capacity(length);
+            for _ in 0..length {
+                values.push(buf.get_i32());
+            }
+            Ok(nbtx::Value::IntArray(values))
+        }
+        12 => {
+            // TAG_Long_Array
+            if buf.remaining() < 4 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let length = buf.get_i32() as usize;
+            if buf.remaining() < length * 8 {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let mut values = Vec::with_capacity(length);
+            for _ in 0..length {
+                values.push(buf.get_i64());
+            }
+            Ok(nbtx::Value::LongArray(values))
+        }
+        _ => Err(ComponentReadError::InvalidData(format!(
+            "Unknown NBT tag type: {tag_type}"
+        ))),
+    }
+}
+
 /// Skip a resource location (namespace:path string)
 fn skip_resource_location(buf: &mut Bytes) -> Result<(), ComponentReadError> {
     let _ = read_string(buf)?;

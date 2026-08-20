@@ -35,8 +35,8 @@ impl BlockEntityTranslator for ShelfBlockEntityTranslator {
                 // determines shelf item position by list index rather than a Slot tag, so a
                 // sparse Items list (skipping unoccupied slots, as the old sort-and-collect
                 // approach did) causes items to shift left into the wrong visual position. We
-                // must produce a dense SLOT_COUNT-element list with an empty item placeholder
-                // for unoccupied slots. Verified with BDS 1.26.0.2 (per upstream).
+                // must produce a dense SLOT_COUNT-element list, filling each unoccupied slot with
+                // an empty item entry. Verified with BDS 1.26.0.2 (per upstream).
                 let mut slots: Vec<NbtValue> = (0..SLOT_COUNT).map(|_| empty_item()).collect();
 
                 for item in items {
@@ -135,7 +135,7 @@ mod tests {
     /// block entity items rendered in wrong slot for Bedrock clients (#6225)"): Bedrock
     /// determines item position by list index, so a sparse Java `Items` list (e.g. only slots 0
     /// and 2 occupied) must translate to a dense `SLOT_COUNT`-length Bedrock list with an empty
-    /// item placeholder at the unoccupied slot 1 - not a 2-element list that shifts the slot-2
+    /// item entry at the unoccupied slot 1 - not a 2-element list that shifts the slot-2
     /// item left into visual position 1.
     #[test]
     fn test_translate_shelf_produces_dense_list_with_correct_positions() {

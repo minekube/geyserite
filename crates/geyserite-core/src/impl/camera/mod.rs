@@ -19,7 +19,7 @@
 //! workspace, and `bedrock-protocol-rs::types` has no `Vec3` (the crate uses `Vector3f`
 //! instead).
 //!
-//! Separately, `registry/loader/provider_registry_loader.rs` already has an empty placeholder
+//! Separately, `registry/loader/provider_registry_loader.rs` already has an empty, unimplemented
 //! `struct GeyserCameraPositionBuilder;` registered in its provider factory table - it doesn't
 //! call into this file either, so declaring this file wouldn't even connect to that registration
 //! point without further work.

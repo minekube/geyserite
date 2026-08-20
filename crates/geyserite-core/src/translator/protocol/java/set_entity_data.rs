@@ -611,8 +611,8 @@ fn handle_session_dependent_metadata(
         // `VariantHolder` mechanism works and why this needs `session` to resolve the
         // registry entry). Metadata IDs verified against `EntityDefinitions.java`'s
         // `addTranslator()` call order for each of these entity types (each field consumes
-        // one index, including `null` placeholders, counting from the shared
-        // Entity(0-7)/LivingEntity(8-14)/MobEntity(15)/AgeableEntity(16) base).
+        // one index, including entries registered with a `null` translator, counting from
+        // the shared Entity(0-7)/LivingEntity(8-14)/MobEntity(15)/AgeableEntity(16) base).
         //
         // Wire type is `MetadataType::Int` for all of these: Java registers CAT_VARIANT/
         // FROG_VARIANT/PIG_VARIANT/COW_VARIANT/CHICKEN_VARIANT/ZOMBIE_NAUTILUS_VARIANT as

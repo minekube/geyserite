@@ -1,47 +1,46 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-08-20T09:15:55.509Z
+Generated: 2026-08-20T09:49:22.012Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     84
-  - TODOs/FIXMEs:     29
+Total actionable:     73
+  - TODOs/FIXMEs:     31
   - Skips:            2
-  - Placeholders:     16
-  - Incomplete:       13
-  - Unused args (_):  24
+  - Placeholders:     8
+  - Incomplete:       14
+  - Unused args (_):  18
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            5
-  🟡 Medium:          55
-  🟢 Low:             24
+  🔴 High:            6
+  🟡 Medium:          42
+  🟢 Low:             25
 
 ================================================================================
-🔴 HIGH SEVERITY (5 items)
+🔴 HIGH SEVERITY (6 items)
 ================================================================================
-
-📁 crates/geyserite-core/src/inventory/click/click_plan.rs
-   L 567 [TODO      ] TODO: those session helper methods currently always send changed_slots: vec![] and
 
 📁 crates/geyserite-core/src/item/types.rs
-   L 146 [TODO      ] TODO: `translate_components_to_bedrock` does not port `ArmorItem.java`'s smithing-trim
+   L 146 [TODO      ] TODO: smithing-trim handling (`DataComponentTypes.TRIM` -> Bedrock `"Trim"` NBT compound,
+   L 182 [TODO      ] `TrimRecipe`'s other consumer (the smithing-trim `CraftingDataPacket` recipe), not this TODO.
+   L 219 [TODO      ] repo's TODO Policy (root `CLAUDE.md`) calls out as worse than not writing it. Real fix
+
+📁 crates/geyserite-core/src/session/cache/registry/java_registries.rs
+   L  14 [TODO      ] NOTE (traced while investigating `item/types.rs`'s `ArmorItem` trim TODO): these aliases,
 
 📁 crates/geyserite-core/src/translator/collision/fixes/chest_collision.rs
    L  94 [TODO      ] TODO: blocked on CollisionManager not having a correctMovementForCollisions-equivalent
-
-📁 crates/geyserite-core/src/translator/inventory/chest/single_chest_inventory_translator.rs
-   L  72 [TODO      ] TODO: step 1 is only PARTIALLY implemented - see [`can_use_real_block`] for the
 
 📁 crates/geyserite-core/src/translator/protocol/java/section_blocks_update.rs
    L  47 [TODO      ] The "hack to avoid looking up blockstates for the currently broken
 
 ================================================================================
-🟡 MEDIUM SEVERITY (55 items)
+🟡 MEDIUM SEVERITY (42 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/src/codec/v1001/mod.rs
@@ -90,65 +89,36 @@ BY SEVERITY:
    L 474 [UNUSED_ARG] Unused parameter _version in function deserialize - may indicate missing port
 
 📁 crates/geyserite-core/src/auth/chain.rs
-   L  43 [INCOMPLETE] field from `BedrockClientData`. Not ported here: the exact JWT claim key for
+   L  42 [INCOMPLETE] self-reported) `PlayFabId` field from `BedrockClientData`. Not ported here: the claim
 
-📁 crates/geyserite-core/src/entity/base.rs
-   L1566 [UNUSED_ARG] Unused parameter _health in function set_health - may indicate missing port
-   L1580 [UNUSED_ARG] Unused parameter _in_ground in function set_projectile_in_ground - may indicate missing port
-
-📁 crates/geyserite-core/src/entity/player.rs
-   L1008 [UNUSED_ARG] Unused parameter _include_standard_name in function display_name - may indicate missing port
-   L1008 [UNUSED_ARG] Unused parameter _locale in function display_name - may indicate missing port
-   L1014 [UNUSED_ARG] Unused parameter _locale in function nametag_null_fallback - may indicate missing port
-
-📁 crates/geyserite-core/src/impl/camera/mod.rs
-   L  22 [PLACEHOLDER] Separately, `registry/loader/provider_registry_loader.rs` already has an empty placeholder
-
-📁 crates/geyserite-core/src/session/cache/form_cache.rs
-   L 123 [UNUSED_ARG] Unused parameter _form_id in function mark_sent - may indicate missing port
+📁 crates/geyserite-core/src/item/types.rs
+   L 147 [INCOMPLETE] upstream `ArmorItem.translateComponentsToBedrock`) is not ported. The registry-value question
 
 📁 crates/geyserite-core/src/session/cache/world_border.rs
    L  16 [INCOMPLETE] into collision handling) are not ported. Only boundary computation
 
 📁 crates/geyserite-core/src/session/session.rs
-   L1540 [PLACEHOLDER] Based on Java's GeyserSession.bedrockUsername(). Falls back to a descriptive placeholder
-   L6141 [PLACEHOLDER] Note: Using a placeholder state since we don't track it per-packet
-   L3536 [UNUSED_ARG] Unused parameter _force_update in function send_empty_chunk - may indicate missing port
+   L1541 [PLACEHOLDER] Based on Java's GeyserSession.bedrockUsername(). Falls back to a descriptive placeholder
+   L6238 [PLACEHOLDER] Note: Using a placeholder state since we don't track it per-packet
+   L3633 [UNUSED_ARG] Unused parameter _force_update in function send_empty_chunk - may indicate missing port
 
 📁 crates/geyserite-core/src/translator/collision/fixes/lantern_collision.rs
    L  16 [INCOMPLETE] used to silently no-op this). What's still NOT ported is the *outer* dispatch: nothing yet
 
 📁 crates/geyserite-core/src/translator/inventory/chest/single_chest_inventory_translator.rs
-   L 315 [INCOMPLETE] Also not ported: Java's `CUSTOM_BLOCK_STATE_OVERRIDES` guard, which skips real-block
-
-📁 crates/geyserite-core/src/translator/inventory/lectern.rs
-   L 322 [PLACEHOLDER] The Bedrock item NBT for an empty writable book, used as the placeholder "book" compound
+   L 295 [INCOMPLETE] Not ported: Java's `CUSTOM_BLOCK_STATE_OVERRIDES` guard, which skips real-block reuse if
 
 📁 crates/geyserite-core/src/translator/level/block/entity/piston.rs
    L  26 [INCOMPLETE] map / moving-block animation it operates on) is not ported here at all yet
 
-📁 crates/geyserite-core/src/translator/level/block/entity/shelf.rs
-   L  38 [PLACEHOLDER] must produce a dense SLOT_COUNT-element list with an empty item placeholder
-   L 138 [PLACEHOLDER] item placeholder at the unoccupied slot 1 - not a 2-element list that shifts the slot-2
-
 📁 crates/geyserite-core/src/translator/protocol/java/section_blocks_update.rs
    L  50 [INCOMPLETE] map (`WorldCache#removePrediction`) are likewise not ported here, as
-
-📁 crates/geyserite-core/src/translator/protocol/java/set_entity_data.rs
-   L 614 [PLACEHOLDER] one index, including `null` placeholders, counting from the shared
 
 📁 crates/geyserite-core/src/util/cooldown_utils.rs
    L  14 [INCOMPLETE] is NOT ported here - this file still implements the pre-850d4deed self-scheduling
 
 📁 crates/geyserite-debug/src/writer.rs
    L  30 [UNUSED_ARG] Unused parameter _buffer_size in function new - may indicate missing port
-
-📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
-   L9105 [PLACEHOLDER] Placeholder - NBT was skipped
-   L9109 [PLACEHOLDER] Placeholder - NBT was skipped
-
-📁 crates/geyserite-protocol-java/src/packets/serverbound.rs
-   L1669 [PLACEHOLDER] after it at ID 57 (0x39, currently a `skip_serverbound` placeholder there
 
 📁 crates/geyserite-test-harness/src/comparator.rs
    L 357 [PLACEHOLDER] Placeholder
@@ -166,7 +136,7 @@ BY SEVERITY:
    L 317 [PLACEHOLDER] create a temporary sendq
 
 ================================================================================
-🟢 LOW SEVERITY (24 items)
+🟢 LOW SEVERITY (25 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/src/packet/start_game.rs
@@ -187,15 +157,16 @@ BY SEVERITY:
    L 322 [TODO      ] NOTE: The Connection handles concurrency internally - no outer Mutex needed.
 
 📁 crates/geyserite-core/src/session/session.rs
-   L6213 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
-   L6232 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
-   L6324 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
-   L6663 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
-   L7532 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
-   L7567 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
-   L7602 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
-   L7758 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
-   L7846 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
+   L2478 [TODO      ] NOTE: the handlers in this section translate Bedrock `ItemStackRequest` actions directly
+   L6310 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
+   L6329 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
+   L6421 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
+   L6760 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
+   L7629 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
+   L7664 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
+   L7699 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
+   L7855 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
+   L7943 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
 
 📁 crates/geyserite-core/src/translator/collision/fixes/chest_collision.rs
    L   9 [TODO      ] NOTE on dispatch: unlike Lantern/Bell/Conduit/EndPortal/SeaPickle/Door/Trapdoor/GlassPane

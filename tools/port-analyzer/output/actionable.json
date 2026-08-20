@@ -1,15 +1,15 @@
 {
-  "generated": "2026-08-20T09:15:55.509Z",
+  "generated": "2026-08-20T09:49:22.012Z",
   "stats": {
-    "total": 84,
-    "todos": 29,
+    "total": 73,
+    "todos": 31,
     "skips": 2,
-    "placeholders": 16,
-    "incomplete": 13,
-    "underscoreArgs": 24,
-    "highSeverity": 5,
-    "mediumSeverity": 55,
-    "lowSeverity": 24
+    "placeholders": 8,
+    "incomplete": 14,
+    "underscoreArgs": 18,
+    "highSeverity": 6,
+    "mediumSeverity": 42,
+    "lowSeverity": 25
   },
   "items": [
     {
@@ -57,30 +57,6 @@
       "line": 59,
       "type": "line",
       "content": "Create temporary config for Java Geyser",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/packets/serverbound.rs",
-      "line": 1669,
-      "type": "line",
-      "content": "after it at ID 57 (0x39, currently a `skip_serverbound` placeholder there",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 9105,
-      "type": "line",
-      "content": "Placeholder - NBT was skipped",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 9109,
-      "type": "line",
-      "content": "Placeholder - NBT was skipped",
       "category": "placeholder",
       "severity": "medium"
     },
@@ -301,14 +277,6 @@
       "severity": "medium"
     },
     {
-      "file": "crates/geyserite-core/src/impl/camera/mod.rs",
-      "line": 22,
-      "type": "doc",
-      "content": "Separately, `registry/loader/provider_registry_loader.rs` already has an empty placeholder",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
       "file": "crates/geyserite-core/src/util/cooldown_utils.rs",
       "line": 10,
       "type": "doc",
@@ -326,50 +294,10 @@
     },
     {
       "file": "crates/geyserite-core/src/auth/chain.rs",
-      "line": 43,
+      "line": 42,
       "type": "doc",
-      "content": "field from `BedrockClientData`. Not ported here: the exact JWT claim key for",
+      "content": "self-reported) `PlayFabId` field from `BedrockClientData`. Not ported here: the claim",
       "category": "incomplete",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/base.rs",
-      "line": 1566,
-      "type": "line",
-      "content": "Unused parameter _health in function set_health - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/base.rs",
-      "line": 1580,
-      "type": "line",
-      "content": "Unused parameter _in_ground in function set_projectile_in_ground - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/player.rs",
-      "line": 1008,
-      "type": "line",
-      "content": "Unused parameter _include_standard_name in function display_name - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/player.rs",
-      "line": 1008,
-      "type": "line",
-      "content": "Unused parameter _locale in function display_name - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/player.rs",
-      "line": 1014,
-      "type": "line",
-      "content": "Unused parameter _locale in function nametag_null_fallback - may indicate missing port",
-      "category": "underscore_arg",
       "severity": "medium"
     },
     {
@@ -445,14 +373,6 @@
       "severity": "low"
     },
     {
-      "file": "crates/geyserite-core/src/translator/protocol/java/set_entity_data.rs",
-      "line": 614,
-      "type": "line",
-      "content": "one index, including `null` placeholders, counting from the shared",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
       "file": "crates/geyserite-core/src/translator/protocol/java/finish_configuration.rs",
       "line": 66,
       "type": "line",
@@ -470,42 +390,10 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/inventory/chest/single_chest_inventory_translator.rs",
-      "line": 72,
+      "line": 295,
       "type": "doc",
-      "content": "TODO: step 1 is only PARTIALLY implemented - see [`can_use_real_block`] for the",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/inventory/chest/single_chest_inventory_translator.rs",
-      "line": 315,
-      "type": "doc",
-      "content": "Also not ported: Java's `CUSTOM_BLOCK_STATE_OVERRIDES` guard, which skips real-block",
+      "content": "Not ported: Java's `CUSTOM_BLOCK_STATE_OVERRIDES` guard, which skips real-block reuse if",
       "category": "incomplete",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/inventory/lectern.rs",
-      "line": 322,
-      "type": "doc",
-      "content": "The Bedrock item NBT for an empty writable book, used as the placeholder \"book\" compound",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/level/block/entity/shelf.rs",
-      "line": 38,
-      "type": "line",
-      "content": "must produce a dense SLOT_COUNT-element list with an empty item placeholder",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/level/block/entity/shelf.rs",
-      "line": 138,
-      "type": "doc",
-      "content": "item placeholder at the unoccupied slot 1 - not a 2-element list that shifts the slot-2",
-      "category": "placeholder",
       "severity": "medium"
     },
     {
@@ -560,21 +448,37 @@
       "file": "crates/geyserite-core/src/item/types.rs",
       "line": 146,
       "type": "doc",
-      "content": "TODO: `translate_components_to_bedrock` does not port `ArmorItem.java`'s smithing-trim",
+      "content": "TODO: smithing-trim handling (`DataComponentTypes.TRIM` -> Bedrock `\"Trim\"` NBT compound,",
       "category": "todo",
       "severity": "high"
     },
     {
-      "file": "crates/geyserite-core/src/inventory/click/click_plan.rs",
-      "line": 567,
-      "type": "line",
-      "content": "TODO: those session helper methods currently always send changed_slots: vec![] and",
+      "file": "crates/geyserite-core/src/item/types.rs",
+      "line": 147,
+      "type": "doc",
+      "content": "upstream `ArmorItem.translateComponentsToBedrock`) is not ported. The registry-value question",
+      "category": "incomplete",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/types.rs",
+      "line": 182,
+      "type": "doc",
+      "content": "`TrimRecipe`'s other consumer (the smithing-trim `CraftingDataPacket` recipe), not this TODO.",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/types.rs",
+      "line": 219,
+      "type": "doc",
+      "content": "repo's TODO Policy (root `CLAUDE.md`) calls out as worse than not writing it. Real fix",
       "category": "todo",
       "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 1540,
+      "line": 1541,
       "type": "doc",
       "content": "Based on Java's GeyserSession.bedrockUsername(). Falls back to a descriptive placeholder",
       "category": "placeholder",
@@ -582,7 +486,15 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 6141,
+      "line": 2478,
+      "type": "line",
+      "content": "NOTE: the handlers in this section translate Bedrock `ItemStackRequest` actions directly",
+      "category": "todo",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/session.rs",
+      "line": 6238,
       "type": "line",
       "content": "Note: Using a placeholder state since we don't track it per-packet",
       "category": "placeholder",
@@ -590,7 +502,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 6213,
+      "line": 6310,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -598,7 +510,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 6232,
+      "line": 6329,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -606,7 +518,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 6324,
+      "line": 6421,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -614,7 +526,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 6663,
+      "line": 6760,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -622,7 +534,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 7532,
+      "line": 7629,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -630,7 +542,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 7567,
+      "line": 7664,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -638,7 +550,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 7602,
+      "line": 7699,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -646,7 +558,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 7758,
+      "line": 7855,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -654,7 +566,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 7846,
+      "line": 7943,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -662,17 +574,9 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 3536,
+      "line": 3633,
       "type": "line",
       "content": "Unused parameter _force_update in function send_empty_chunk - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/cache/form_cache.rs",
-      "line": 123,
-      "type": "line",
-      "content": "Unused parameter _form_id in function mark_sent - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
@@ -683,6 +587,14 @@
       "content": "into collision handling) are not ported. Only boundary computation",
       "category": "incomplete",
       "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/registry/java_registries.rs",
+      "line": 14,
+      "type": "doc",
+      "content": "NOTE (traced while investigating `item/types.rs`'s `ArmorItem` trim TODO): these aliases,",
+      "category": "todo",
+      "severity": "high"
     }
   ]
 }

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-08-20T09:15:55.511Z",
+  "generated": "2026-08-20T09:49:22.013Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 22,
@@ -59,25 +59,25 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8801,
+      "line": 8804,
       "macro": "unimplemented",
       "message": "RecipeBookAdd serialize not needed for client"
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 9006,
+      "line": 9032,
       "macro": "unimplemented",
       "message": "RecipeBookRemove serialize not needed for client"
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 9085,
+      "line": 9111,
       "macro": "unimplemented",
       "message": "UpdateAdvancements serialize not needed for client"
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 9225,
+      "line": 9418,
       "macro": "unimplemented",
       "message": "UpdateRecipes serialize not needed for client"
     },

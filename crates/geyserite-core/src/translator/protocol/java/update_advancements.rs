@@ -165,7 +165,15 @@ impl JavaUpdateAdvancementsTranslator {
                         AdvancementType::Challenge => format!("{}Challenge Complete!", advancement.get_display_color()),
                     };
 
-                    let toast_packet = ToastRequestPacket::new(frame_title, advancement.display_data.title.clone());
+                    // Matches Java: `MessageTranslator.convertMessage(advancement.getDisplayData().getTitle(), session.locale())` -
+                    // the title is stored as a JSON text-component string (decoded from the
+                    // packet's NBT component) and only resolved to legacy Bedrock text here,
+                    // at send time, using the session's locale.
+                    let advancement_name = crate::translator::text::convert_message(
+                        &advancement.display_data.title,
+                        &session.locale(),
+                    );
+                    let toast_packet = ToastRequestPacket::new(frame_title, advancement_name);
                     session.send_packet(&toast_packet);
 
                     tracing::debug!(

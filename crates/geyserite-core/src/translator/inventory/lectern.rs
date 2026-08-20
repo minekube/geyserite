@@ -324,8 +324,10 @@ fn update_book(session: &GeyserSession, inventory: &Inventory, book: &GeyserItem
     block_entity_utils::update_block_entity(session, &block_entity_tag, pos);
 }
 
-/// The Bedrock item NBT for an empty writable book, used as the placeholder "book" compound
-/// whenever a lectern has a book but we can't (yet) read its real page content.
+/// The Bedrock item NBT for an empty writable book. Matches Java: `LecternBlock.EMPTY_BOOK`
+/// is used verbatim as the "book" compound whenever a lectern has a book but the real page
+/// content can't (yet) be read - this isn't a Rust-side shortcut, it's Java's own fallback
+/// value for that case.
 ///
 /// Ported from: `LecternBlock.EMPTY_BOOK`.
 fn empty_book_nbt() -> nbtx::Value {

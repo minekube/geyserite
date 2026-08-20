@@ -38,14 +38,19 @@ pub struct AuthChainData {
 ///
 /// KNOWN GAP: Upstream commit 0aa7f22b3 (API 2.9.4) adds `GeyserConnection.playFabId()`,
 /// sourced from the identity JWT's `extraData.minecraftId` claim (via CloudburstMC's
-/// `ChainValidationResult.IdentityData`, in the out-of-scope bedrock-protocol-rs crate's
-/// upstream). That commit also removes the old (unreliable, self-reported) `PlayFabId`
-/// field from `BedrockClientData`. Not ported here: the exact JWT claim key for
-/// `minecraftId` can't be verified without that CloudburstMC/Protocol source (submodule
-/// not checked out / out of scope per project rules), and `GeyserConnection` in
-/// `geyserite-api/src/connection.rs` is already a partial subset of the Java extension API
-/// (missing `switchHands()`, `requestOffhandSwap()`, etc.) - `playFabId()` is one more gap
-/// in that same already-acknowledged incomplete extension surface, not a new regression.
+/// `ChainValidationResult.IdentityData`). That commit also removes the old (unreliable,
+/// self-reported) `PlayFabId` field from `BedrockClientData`. Not ported here: the claim
+/// key has since been confirmed against `upstream/CloudburstMC/Protocol`'s
+/// `ChainValidationResult.java` - `IdentityData.minecraftId` comes from the compact JWT
+/// claim `"mid"` (`createClaims()`, the current/non-legacy claim format also used for
+/// `"xname"`/`"xid"`/`"cpk"`), and is always `null` in the older extraData-map JWT format
+/// this file's `parse_identity_chain` currently parses (`createLegacyClaims()` never reads
+/// a minecraftId claim at all - it doesn't exist in that older format). So porting this
+/// requires: (1) parsing the newer compact-claim JWT shape here, not just extraData, and
+/// (2) adding `playFabId()` to `GeyserConnection` in `geyserite-api/src/connection.rs`,
+/// which is already a partial subset of the Java extension API (missing `switchHands()`,
+/// `requestOffhandSwap()`, etc.) - `playFabId()` is one more gap in that same
+/// already-acknowledged incomplete extension surface, not a new regression.
 #[derive(Debug, Clone, Default)]
 pub struct IdentityData {
     /// Xbox User ID (XUID) - unique Xbox Live identifier

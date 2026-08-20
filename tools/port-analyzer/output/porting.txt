@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-08-20T09:15:55.510Z
+Generated: 2026-08-20T09:49:22.013Z
 
 SUMMARY:
 ----------------------------------------
@@ -56,10 +56,10 @@ Code-level markers indicating incomplete implementation:
    L8456 unimplemented RegistryData serialize not needed for client
    L8585 unimplemented ServerLinks serialize not needed for client
    L8644 unimplemented ShowDialogConfiguration serialize not needed for client
-   L8801 unimplemented RecipeBookAdd serialize not needed for client
-   L9006 unimplemented RecipeBookRemove serialize not needed for client
-   L9085 unimplemented UpdateAdvancements serialize not needed for client
-   L9225 unimplemented UpdateRecipes serialize not needed for client
+   L8804 unimplemented RecipeBookAdd serialize not needed for client
+   L9032 unimplemented RecipeBookRemove serialize not needed for client
+   L9111 unimplemented UpdateAdvancements serialize not needed for client
+   L9418 unimplemented UpdateRecipes serialize not needed for client
 
 📁 crates/rak-rs/src/protocol/ack.rs
    L  26 todo          (no message)

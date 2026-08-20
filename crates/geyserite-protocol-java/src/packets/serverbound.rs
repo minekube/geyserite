@@ -1666,9 +1666,10 @@ impl ServerboundSetStructureBlockPacket {
     // Bug fix: this previously collided with ServerboundSetCommandMinecartPacket
     // (both 0x36/54). Per the game state registry order in minecraft_codec.rs,
     // SetJigsawBlock is ID 56 (0x38) and SetStructureBlock is registered right
-    // after it at ID 57 (0x39, currently a `skip_serverbound` placeholder there
-    // since only the packet ID is needed for sending - the type itself is used
-    // directly by session.rs for structure block editing).
+    // after it at ID 57 (0x39, intentionally left as a `skip_serverbound` slot
+    // there since only the packet ID is needed for sending - the type itself is
+    // used directly by session.rs for structure block editing, not deserialized
+    // through the registry).
     pub const PACKET_ID: i32 = 0x39; // ID 57 in game state registry
 
     const FLAG_IGNORE_ENTITIES: u8 = 0x01;

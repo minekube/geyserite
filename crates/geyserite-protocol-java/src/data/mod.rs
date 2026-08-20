@@ -36,6 +36,8 @@ pub use component::{
     skip_optional_item_stack,
     // NBT skipping functions
     skip_nbt, skip_nbt_payload,
+    // NBT reading (for callers that need the decoded value, not just to advance the buffer)
+    read_nbt,
 };
 pub use effect::Effect;
 pub use level::{BlockEntityInfo, BlockEntityType, HeightmapTypes, LightUpdateData};

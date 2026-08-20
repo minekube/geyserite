@@ -6,11 +6,18 @@
  * - Skip if body is empty (intentional trait stub)
  * - Skip if body is unimplemented!("explanation")
  * - Skip if param is actually used in body
+ * - Skip if the function's doc comment already documents the param as
+ *   intentionally unused (same DEFAULT_DOC_PATTERNS/hasDocCommentPattern
+ *   convention the stub-scanner uses) - otherwise every properly-documented
+ *   "parameter intentionally unused, matches Java: ..." default trait method
+ *   gets flagged anyway, which is a false positive the docs already resolve.
  */
 
+import { DEFAULT_DOC_PATTERNS } from "../config.js";
 import type { ActionableComment } from "../types.js";
 import {
   extractFunctionBody,
+  hasDocCommentPattern,
   isIntentionallyEmptyBody,
   isIntentionalUnimplemented,
   isParamUsedInBody,
@@ -73,6 +80,14 @@ export function findUnderscoreArgs(
 
         // Skip if body is just unimplemented!/todo! with explanation
         if (isIntentionalUnimplemented(body)) {
+          i = endLine;
+          continue;
+        }
+
+        // Skip if the doc comment directly above the function already explains
+        // the unused parameter(s) are intentional (e.g. "parameter intentionally
+        // unused ... matches Java: ...").
+        if (hasDocCommentPattern(lines, i, DEFAULT_DOC_PATTERNS)) {
           i = endLine;
           continue;
         }

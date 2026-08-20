@@ -9124,15 +9124,19 @@ impl MinecraftPacket for ClientboundUpdateAdvancementsPacket {
 
             let has_display = buf.get_u8() != 0;
             let display = if has_display {
-                // Title and Description are NBT-encoded text components (not plain strings!)
-                // Skip the NBT data since we don't need to parse the full component structure
-                crate::data::skip_nbt(buf)
-                    .map_err(|e| crate::error::JavaProtocolError::Decoding(format!("Failed to skip title component: {:?}", e)))?;
-                let title = String::new(); // Placeholder - NBT was skipped
+                // Title and Description are NBT-encoded text components (not plain strings!).
+                // Parse the NBT into a value tree and convert it to the JSON text-component
+                // string representation used elsewhere in this codebase (e.g.
+                // `MessageTranslator::convert_message`) - the caller (advancement toast
+                // translator) resolves this JSON into legacy-formatted Bedrock text at send
+                // time, matching Java's `MessageTranslator.convertMessage(Component, locale)`.
+                let title_tag = crate::data::read_nbt(buf)
+                    .map_err(|e| crate::error::JavaProtocolError::Decoding(format!("Failed to read title component: {:?}", e)))?;
+                let title = crate::data::NbtComponentSerializer::tag_component_to_json(&title_tag);
 
-                crate::data::skip_nbt(buf)
-                    .map_err(|e| crate::error::JavaProtocolError::Decoding(format!("Failed to skip description component: {:?}", e)))?;
-                let description = String::new(); // Placeholder - NBT was skipped
+                let description_tag = crate::data::read_nbt(buf)
+                    .map_err(|e| crate::error::JavaProtocolError::Decoding(format!("Failed to read description component: {:?}", e)))?;
+                let description = crate::data::NbtComponentSerializer::tag_component_to_json(&description_tag);
 
                 // Icon ItemStack (1.20.5+ format with DataComponents)
                 // We skip it since we just need to advance the buffer correctly
@@ -9207,6 +9211,169 @@ impl MinecraftPacket for ClientboundUpdateAdvancementsPacket {
         }
 
         Ok(Self { reset, advancements, removed, progress })
+    }
+}
+
+#[cfg(test)]
+mod update_advancements_tests {
+    //! Regression coverage for a real bug: `ClientboundUpdateAdvancementsPacket::deserialize`
+    //! used to call `skip_nbt` on the title/description NBT text components and then
+    //! substitute `String::new()` in their place, discarding the actual content, since the
+    //! decoder only needed to advance the buffer correctly at the time. But those fields are
+    //! NOT dead - `JavaUpdateAdvancementsTranslator::send_advancement_toasts` (Rust) sends
+    //! `advancement.display_data.title` as the Bedrock `ToastRequestPacket` content, so
+    //! every advancement toast was silently blank. Confirmed against Java Geyser's
+    //! `JavaUpdateAdvancementsTranslator.sendAdvancementToasts`, which uses
+    //! `MessageTranslator.convertMessage(advancement.getDisplayData().getTitle(), locale)`.
+
+    use super::{ClientboundUpdateAdvancementsPacket, NbtValue};
+    use crate::packet::{write_string, write_varint};
+    use crate::registry::MinecraftPacket;
+    use bytes::{BufMut, Bytes, BytesMut};
+    use std::collections::HashMap;
+
+    /// Writes an anonymous/network NBT tag (tag-type byte + payload, no name) in the
+    /// big-endian format `read_nbt`/`skip_nbt` expect - i.e. the same wire format Java uses
+    /// for 1.20.3+ NBT-encoded text components.
+    fn write_nbt(buf: &mut BytesMut, value: &NbtValue) {
+        match value {
+            NbtValue::String(s) => {
+                buf.put_u8(8); // TAG_String
+                buf.put_u16(s.len() as u16);
+                buf.extend_from_slice(s.as_bytes());
+            }
+            NbtValue::Compound(map) => {
+                buf.put_u8(10); // TAG_Compound
+                for (k, v) in map {
+                    write_nbt_named(buf, k, v);
+                }
+                buf.put_u8(0); // TAG_End
+            }
+            other => panic!("write_nbt test helper doesn't support {other:?}"),
+        }
+    }
+
+    fn write_nbt_named(buf: &mut BytesMut, name: &str, value: &NbtValue) {
+        let tag_type: u8 = match value {
+            NbtValue::Byte(_) => 1,
+            NbtValue::Short(_) => 2,
+            NbtValue::Int(_) => 3,
+            NbtValue::Long(_) => 4,
+            NbtValue::Float(_) => 5,
+            NbtValue::Double(_) => 6,
+            NbtValue::ByteArray(_) => 7,
+            NbtValue::String(_) => 8,
+            NbtValue::List(_) => 9,
+            NbtValue::Compound(_) => 10,
+            NbtValue::IntArray(_) => 11,
+            NbtValue::LongArray(_) => 12,
+        };
+        buf.put_u8(tag_type);
+        buf.put_u16(name.len() as u16);
+        buf.extend_from_slice(name.as_bytes());
+        match value {
+            NbtValue::String(s) => {
+                buf.put_u16(s.len() as u16);
+                buf.extend_from_slice(s.as_bytes());
+            }
+            NbtValue::Compound(map) => {
+                for (k, v) in map {
+                    write_nbt_named(buf, k, v);
+                }
+                buf.put_u8(0); // TAG_End
+            }
+            other => panic!("write_nbt_named test helper doesn't support {other:?}"),
+        }
+    }
+
+    fn text_component(text: &str) -> NbtValue {
+        let mut map = HashMap::new();
+        map.insert("text".to_string(), NbtValue::String(text.to_string()));
+        NbtValue::Compound(map)
+    }
+
+    fn write_advancement_with_display(buf: &mut BytesMut, id: &str, title: &NbtValue, description: &NbtValue) {
+        write_string(buf, id);
+        buf.put_u8(0); // has_parent: false
+        buf.put_u8(1); // has_display: true
+        write_nbt(buf, title);
+        write_nbt(buf, description);
+        write_varint(buf, 0); // icon item stack: empty (count <= 0)
+        write_varint(buf, 0); // frame_type: task
+        buf.put_i32(0); // flags: no background, no toast, not hidden
+        buf.put_f32(0.0); // x
+        buf.put_f32(0.0); // y
+        write_varint(buf, 0); // 0 requirement groups
+        buf.put_u8(0); // sends_telemetry: false
+    }
+
+    #[test]
+    fn title_and_description_are_decoded_not_blanked() {
+        let mut buf = BytesMut::new();
+        buf.put_u8(0); // reset: false
+        write_varint(&mut buf, 1); // 1 advancement
+        write_advancement_with_display(
+            &mut buf,
+            "minecraft:test",
+            &text_component("Hello"),
+            &text_component("World"),
+        );
+        write_varint(&mut buf, 0); // 0 removed
+        write_varint(&mut buf, 0); // 0 progress entries
+
+        let mut frozen: Bytes = buf.freeze();
+        let packet = ClientboundUpdateAdvancementsPacket::deserialize(&mut frozen)
+            .expect("should decode advancement with display data");
+
+        let display = packet.advancements[0]
+            .display
+            .as_ref()
+            .expect("display data should be present");
+
+        // Before the fix, both of these were `String::new()` regardless of the wire content.
+        assert_ne!(display.title, "", "title must not be blanked to an empty placeholder");
+        assert_ne!(display.description, "", "description must not be blanked to an empty placeholder");
+        assert!(
+            display.title.contains("Hello"),
+            "title JSON should carry the decoded text component content, got: {}",
+            display.title
+        );
+        assert!(
+            display.description.contains("World"),
+            "description JSON should carry the decoded text component content, got: {}",
+            display.description
+        );
+
+        // And it should specifically be the JSON text-component form the rest of the
+        // codebase (MessageTranslator::convert_message) expects to parse.
+        assert_eq!(display.title, r#"{"text":"Hello"}"#);
+        assert_eq!(display.description, r#"{"text":"World"}"#);
+    }
+
+    #[test]
+    fn bare_string_nbt_root_is_also_decoded() {
+        // NbtComponentSerializer.tagComponentToJson (MCProtocolLib) can legitimately
+        // produce a bare JSON string for a component whose NBT root is a raw TAG_String
+        // rather than a compound - make sure that round-trips too, not just the common
+        // compound case.
+        let mut buf = BytesMut::new();
+        buf.put_u8(0); // reset: false
+        write_varint(&mut buf, 1); // 1 advancement
+        write_advancement_with_display(
+            &mut buf,
+            "minecraft:test",
+            &NbtValue::String("Plain".to_string()),
+            &NbtValue::String("Text".to_string()),
+        );
+        write_varint(&mut buf, 0);
+        write_varint(&mut buf, 0);
+
+        let mut frozen: Bytes = buf.freeze();
+        let packet = ClientboundUpdateAdvancementsPacket::deserialize(&mut frozen)
+            .expect("should decode advancement with bare-string display data");
+        let display = packet.advancements[0].display.as_ref().unwrap();
+        assert_eq!(display.title, "\"Plain\"");
+        assert_eq!(display.description, "\"Text\"");
     }
 }
 

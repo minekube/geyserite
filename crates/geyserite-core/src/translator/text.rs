@@ -39,8 +39,14 @@ pub fn convert_message(message: &str, locale: &str) -> String {
         return " ".to_string();
     }
 
-    // If it looks like JSON, try to parse it
-    if message.starts_with('{') || message.starts_with('[') {
+    // If it looks like JSON, try to parse it. A leading `"` is included alongside
+    // `{`/`[` because `NbtComponentSerializer.tagComponentToJson` (MCProtocolLib) can
+    // legitimately produce a bare JSON string literal for a component whose NBT root
+    // is a raw TAG_String rather than a compound (e.g. some legacy-format text
+    // components) - without this, that quoted literal would fall through to the
+    // "plain text" branch below and display with its surrounding quote characters
+    // still attached.
+    if message.starts_with('{') || message.starts_with('[') || message.starts_with('"') {
         if let Some(parsed) = parse_json_component(message, locale) {
             return parsed;
         }
@@ -796,6 +802,18 @@ mod tests {
         let result = convert_message(r#"{"text":"Bold","bold":true}"#, "en_US");
         assert!(result.contains("Bold"));
         assert!(result.contains("§l")); // Bold code
+    }
+
+    #[test]
+    fn test_convert_message_bare_json_string_literal() {
+        // Regression: `NbtComponentSerializer.tagComponentToJson` (MCProtocolLib) can
+        // legitimately produce a bare JSON string (not wrapped in `{"text": ...}`) for a
+        // component whose NBT root is a raw TAG_String - e.g. advancement titles/descriptions
+        // decoded via `crate::data::read_nbt` + `NbtComponentSerializer::tag_component_to_json`
+        // in geyserite-protocol-java. Before this fix, `convert_message` only attempted JSON
+        // parsing when the message started with `{`/`[`, so a bare `"Hello"` literal fell
+        // through to the plain-text branch and displayed with its quote characters intact.
+        assert_eq!(convert_message(r#""Hello""#, "en_US"), "Hello");
     }
 
     #[test]

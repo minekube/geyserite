@@ -1002,15 +1002,19 @@ impl Entity for PlayerEntity {
         self.username()
     }
 
-    /// Ported from: Java's `AvatarEntity.getDisplayName(boolean)`: `this instanceof
+    /// Matches Java: `AvatarEntity.getDisplayName(boolean)` - `this instanceof
     /// PlayerEntity` always returns the username, regardless of `include_standard_name` (a
-    /// player's displayed name is never their custom name or entity type fallback).
+    /// player's displayed name is never their custom name or entity type fallback). Both
+    /// parameters are intentionally unused here - `include_standard_name` and `locale` only
+    /// matter for the base `Entity::display_name()` fallback (translated mob-type names),
+    /// which players never fall back to.
     fn display_name(&self, _include_standard_name: bool, _locale: &str) -> Option<String> {
         self.username()
     }
 
-    /// Ported from: Java's `PlayerEntity.setNametag()`: "nametag = null means reset, so reset
-    /// it back to username".
+    /// Matches Java: `PlayerEntity.setNametag()` - "nametag = null means reset, so reset
+    /// it back to username". The `locale` parameter is intentionally unused here - it only
+    /// matters for the base `Entity::nametag_null_fallback()`, which players never fall back to.
     fn nametag_null_fallback(&self, _locale: &str) -> Option<String> {
         self.username()
     }
