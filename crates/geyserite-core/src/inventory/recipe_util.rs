@@ -44,10 +44,24 @@
 //! re-resolving the same tag's item list to descriptors repeatedly within one thread) with no
 //! observable behavioral effect, and Java's `ThreadLocal`-per-OS-thread model doesn't map onto how
 //! `GeyserSession` is used here.
+//!
+//! ## Protocol 775 (26.1): `Dyed`/`OnlyWithComponent`/`WithAnyPotion`
+//!
+//! [`translate_to_input`]/[`translate_to_output`] both handle [`SlotDisplay::Dyed`],
+//! [`SlotDisplay::OnlyWithComponent`], and [`SlotDisplay::WithAnyPotion`] (matching Java's
+//! `RecipeUtil.translateToInput`/`translateToOutput`, including Java's own gaps - see each
+//! branch's doc comment). Same as `Composite`/`Tag` above, these are currently unreachable from
+//! this module's actual callers (`GeyserItemStack::as_ingredient`/`as_result_display` never
+//! construct them - only a full wire-format `SlotDisplayData` -> [`SlotDisplay`] conversion for
+//! *server-declared* recipes would, which this port doesn't have yet), but are ported faithfully
+//! for the same reason: Java's `RecipeUtil` doesn't know its only caller here happens to never
+//! hit these branches either, and leaving them unhandled would silently diverge from Java the
+//! moment a caller does start producing them.
 
 use bedrock_protocol_rs::packet::{ItemDescriptor, ItemDescriptorWithCount};
 
 use crate::inventory::item_stack::GeyserItemStack;
+use crate::inventory::potion::Potion;
 use crate::inventory::recipe::SlotDisplay;
 use crate::registry::Registries;
 use crate::session::GeyserSession;
@@ -137,6 +151,31 @@ pub fn translate_to_input(
                 Some(out)
             }
         }
+        SlotDisplay::OnlyWithComponent { source, component_id: _ } => {
+            // FIXME I don't think there's a proper way to do this? How do we tell bedrock that
+            // the item has to have a certain component? (Matches Java's comment verbatim - the
+            // component is deliberately ignored here, unlike `GeyserItemStack::from_slot_display`'s
+            // `OnlyWithComponent` handling, which does check it.)
+            translate_to_input(session, source)
+        }
+        SlotDisplay::WithAnyPotion(display) => {
+            // Not sure how I feel about this... (matches Java's comment verbatim)
+            let mut stack = GeyserItemStack::from_slot_display(session.tag_cache(), session.item_mappings(), display);
+            let mut item_descriptors = Vec::with_capacity(Potion::VALUES.len());
+            for potion in Potion::VALUES {
+                stack.set_potion_contents(potion.to_component());
+                let bedrock = ItemTranslator::translate_to_bedrock(session, &stack);
+                item_descriptors.push(descriptor_from_bedrock_item(&bedrock));
+            }
+            Some(item_descriptors)
+        }
+        // Java's `RecipeUtil.translateToInput` has no branch for `DyedSlotDisplay` either -
+        // it falls straight through to the trailing `session.getGeyser().getLogger().warning(...);
+        // return null;`, same as any other unrecognized display.
+        SlotDisplay::Dyed { .. } => {
+            tracing::warn!("Unimplemented slot display type for input: {slot_display:?}");
+            None
+        }
     }
 }
 
@@ -162,6 +201,14 @@ pub fn translate_to_output(
         } => {
             let stack = live_stack(*item_id, *count, components);
             Some((*item_id, ItemTranslator::translate_to_bedrock(session, &stack)))
+        }
+        SlotDisplay::Dyed { .. } | SlotDisplay::OnlyWithComponent { .. } | SlotDisplay::WithAnyPotion(_) => {
+            let stack = GeyserItemStack::from_slot_display(session.tag_cache(), session.item_mappings(), slot_display);
+            if stack.is_empty() {
+                None
+            } else {
+                Some((stack.java_id(), ItemTranslator::translate_to_bedrock(session, &stack)))
+            }
         }
         _ => {
             tracing::warn!("Unimplemented slot display type for output: {slot_display:?}");

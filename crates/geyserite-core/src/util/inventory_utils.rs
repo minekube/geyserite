@@ -263,6 +263,20 @@ pub fn accepts_as_input(tag_cache: &TagCache, slot_display: &SlotDisplay, item_s
             let key = ResourceKey::parse(tag);
             tag_cache.is_item_in_tag(&key, item_stack.java_id())
         }
+        SlotDisplay::OnlyWithComponent { source, component_id } => {
+            let has_component = geyserite_protocol_java::data::DataComponentType::from_id(*component_id)
+                .is_some_and(|component| item_stack.has_component(component));
+            has_component && accepts_as_input(tag_cache, source, item_stack)
+        }
+        // Matches Java's `InventoryUtils.acceptsAsInput`: it has no branch for `DyedSlotDisplay`
+        // OR `WithAnyPotionSlotDisplay` (the latter has an explicit `// TODO WithAnyPotion?`
+        // comment in Java itself) - both fall straight through to the trailing
+        // `session.getGeyser().getLogger().warning(...); return false;`. This is Java's own
+        // documented incompleteness, not a gap introduced by this port - do not "fix" it here.
+        SlotDisplay::Dyed { .. } | SlotDisplay::WithAnyPotion(_) => {
+            tracing::warn!("Unknown slot display type: {slot_display:?}");
+            false
+        }
     }
 }
 
@@ -527,6 +541,59 @@ mod tests {
         let display = SlotDisplay::Tag("minecraft:planks".to_string());
         assert!(accepts_as_input(&tags, &display, &GeyserItemStack::new(11, 1)));
         assert!(!accepts_as_input(&tags, &display, &GeyserItemStack::new(99, 1)));
+    }
+
+    #[test]
+    fn test_accepts_only_with_component_requires_component_and_source_match() {
+        let tags = TagCache::new();
+        let display = SlotDisplay::OnlyWithComponent {
+            source: Box::new(SlotDisplay::Item(5)),
+            component_id: geyserite_protocol_java::data::DataComponentType::CustomName as i32,
+        };
+
+        // Right item id, but the component isn't present.
+        assert!(!accepts_as_input(&tags, &display, &GeyserItemStack::new(5, 1)));
+
+        // Component present, but wrong item id (source doesn't match).
+        let mut components = crate::inventory::ItemComponents::default();
+        components.custom_name = Some("Named".to_string());
+        let named_other_item = GeyserItemStack::with_components(6, 1, components.clone());
+        assert!(!accepts_as_input(&tags, &display, &named_other_item));
+
+        // Both the component and the source item id match.
+        let named_stack = GeyserItemStack::with_components(5, 1, components);
+        assert!(accepts_as_input(&tags, &display, &named_stack));
+    }
+
+    #[test]
+    fn test_accepts_only_with_component_unknown_id_never_matches() {
+        let tags = TagCache::new();
+        let display = SlotDisplay::OnlyWithComponent {
+            source: Box::new(SlotDisplay::Item(5)),
+            component_id: 999_999,
+        };
+        let mut components = crate::inventory::ItemComponents::default();
+        components.custom_name = Some("Named".to_string());
+        let stack = GeyserItemStack::with_components(5, 1, components);
+        assert!(!accepts_as_input(&tags, &display, &stack));
+    }
+
+    /// Regression coverage for Java's own documented incompleteness: `InventoryUtils
+    /// .acceptsAsInput` has no branch for `DyedSlotDisplay` or `WithAnyPotionSlotDisplay`
+    /// (`// TODO WithAnyPotion?`) - both fall through to the trailing warning + `false`. This
+    /// port must match that exactly, not "fix" it.
+    #[test]
+    fn test_accepts_dyed_and_with_any_potion_are_unhandled_matching_java() {
+        let tags = TagCache::new();
+
+        let dyed = SlotDisplay::Dyed {
+            dye: Box::new(SlotDisplay::Item(1)),
+            target: Box::new(SlotDisplay::Item(2)),
+        };
+        assert!(!accepts_as_input(&tags, &dyed, &GeyserItemStack::new(2, 1)));
+
+        let with_any_potion = SlotDisplay::WithAnyPotion(Box::new(SlotDisplay::Item(3)));
+        assert!(!accepts_as_input(&tags, &with_any_potion, &GeyserItemStack::new(3, 1)));
     }
 
     // ==================== get_valid_recipe ====================

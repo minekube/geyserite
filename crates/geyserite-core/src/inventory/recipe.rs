@@ -42,6 +42,32 @@ pub enum SlotDisplay {
         input: Box<SlotDisplay>,
         remainder: Box<SlotDisplay>,
     },
+    /// Dyes the target display with the given dye. New in protocol 775 (26.1).
+    ///
+    /// Ported from: `DyedSlotDisplay.java` (MCProtocolLib), consumed by
+    /// [`crate::inventory::GeyserItemStack::from_slot_display`]'s `Dyed` handling.
+    Dyed {
+        dye: Box<SlotDisplay>,
+        target: Box<SlotDisplay>,
+    },
+    /// Only valid if the resolved item stack has the given data component present. New in
+    /// protocol 775 (26.1).
+    ///
+    /// `component_id` is the raw `DataComponentType<?>` registry ID - matches
+    /// `geyserite_protocol_java::data::SlotDisplayData::OnlyWithComponent`'s wire
+    /// representation (this codebase doesn't model every `DataComponentType` variant as a
+    /// dedicated field, see that type's own doc comment).
+    ///
+    /// Ported from: `OnlyWithComponentSlotDisplay.java` (MCProtocolLib).
+    OnlyWithComponent {
+        source: Box<SlotDisplay>,
+        component_id: i32,
+    },
+    /// Any potion variant of the wrapped display (e.g. any tipped arrow). New in protocol 775
+    /// (26.1).
+    ///
+    /// Ported from: `WithAnyPotionSlotDisplay.java` (MCProtocolLib).
+    WithAnyPotion(Box<SlotDisplay>),
 }
 
 impl SlotDisplay {
@@ -591,6 +617,29 @@ impl Default for RecipeCache {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_new_slot_display_variants_are_not_empty_and_have_no_simple_item_id() {
+        // Sanity check that the protocol-775 (26.1) variants fall through `is_empty`/`item_id`'s
+        // wildcard arms rather than being mistaken for `Empty`/`Item`/`ItemStack`.
+        let dyed = SlotDisplay::Dyed {
+            dye: Box::new(SlotDisplay::Item(1)),
+            target: Box::new(SlotDisplay::Item(2)),
+        };
+        assert!(!dyed.is_empty());
+        assert_eq!(dyed.item_id(), None);
+
+        let only_with_component = SlotDisplay::OnlyWithComponent {
+            source: Box::new(SlotDisplay::Item(1)),
+            component_id: 6,
+        };
+        assert!(!only_with_component.is_empty());
+        assert_eq!(only_with_component.item_id(), None);
+
+        let with_any_potion = SlotDisplay::WithAnyPotion(Box::new(SlotDisplay::Item(1)));
+        assert!(!with_any_potion.is_empty());
+        assert_eq!(with_any_potion.item_id(), None);
+    }
 
     #[test]
     fn test_shaped_recipe() {
