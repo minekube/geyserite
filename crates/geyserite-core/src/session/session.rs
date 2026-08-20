@@ -1196,7 +1196,11 @@ impl GeyserSession {
             waiting_for_statistics: AtomicBool::new(false),
             accepted_code_of_conduct: AtomicBool::new(false),
             ping: AtomicI64::new(0),
-            last_recipe_net_id: AtomicI32::new(1),
+            // Java: `new AtomicInteger(InventoryUtils.LAST_RECIPE_NET_ID + 1)`. Net IDs 1-4 are
+            // reserved for the fixed `CARTOGRAPHY_RECIPES` set (see
+            // `translator/protocol/java/finish_configuration.rs`), so per-session dynamic
+            // recipes start numbering from 5.
+            last_recipe_net_id: AtomicI32::new(5),
             old_smithing_table: AtomicBool::new(false),
             using_experimental_minecart_logic: AtomicBool::new(false),
             cookies: RwLock::new(HashMap::new()),

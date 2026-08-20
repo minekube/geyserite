@@ -8,7 +8,7 @@ import { extractPortedFromHeaders, buildJavaRefSet, normalizeJavaRef } from "./p
 // Import new modular scanners with false positive fixes
 import { findUnderscoreArgs } from "./src/scanner/underscore-scanner.js";
 import { findStubFunctions, calculateStubStats } from "./src/scanner/stub-scanner.js";
-import { ACTIONABLE_PATTERNS, SKIP_COMMENT_EXCLUSIONS } from "./src/config.js";
+import { ACTIONABLE_PATTERNS, SKIP_COMMENT_EXCLUSIONS, TODO_COMMENT_EXCLUSIONS } from "./src/config.js";
 
 // =============================================================================
 // Types
@@ -830,6 +830,17 @@ function classifyComment(comment: CommentEntry): ActionableComment | null {
       // Check exclusion patterns for "skip" category to reduce false positives
       if (category === "skip") {
         const isExcluded = SKIP_COMMENT_EXCLUSIONS.some((excl) =>
+          excl.test(comment.content)
+        );
+        if (isExcluded) {
+          continue;
+        }
+      }
+      // Check exclusion patterns for "todo" category (TODO/FIXME/HACK) to avoid flagging
+      // citations of an upstream codebase's own TODO, or prose that merely names an
+      // already-documented intentional `todo!()`/HACK (see TODO_COMMENT_EXCLUSIONS doc).
+      if (category === "todo") {
+        const isExcluded = TODO_COMMENT_EXCLUSIONS.some((excl) =>
           excl.test(comment.content)
         );
         if (isExcluded) {
