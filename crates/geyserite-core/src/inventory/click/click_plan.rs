@@ -560,14 +560,19 @@ impl<'a> ClickPlan<'a> {
         );
 
         // Packet sending is handled by the session's internal methods
-        // which construct ServerboundContainerClickPacket with:
-        // - container_id, state_id, slot, action_type, button
-        // - changed_slots (slots that changed during this action)
-        // - carried_item (cursor item after action)
+        // (send_container_click_left/_right/_drop_one/_drop_stack/_swap_hotbar/_shift in
+        // session.rs), called from the inventory translation layer rather than directly from
+        // here. ClickPlan simulates the actions to update Geyser's internal state.
         //
-        // The session's internal inventory click methods (send_container_click_left, etc.)
-        // are called from the inventory translation layer, not directly from ClickPlan.
-        // ClickPlan simulates the actions to update Geyser's internal state.
+        // TODO: those session helper methods currently always send changed_slots: vec![] and
+        // carried_item: None (see ServerboundContainerClickPacket::left_click etc. in
+        // geyserite-protocol-java), unlike Java's ClickPlan.execute() which always populates
+        // both via DataComponentHashers.hashStack(session, ...) using this ClickPlan's
+        // simulated_cursor/simulated_items. Blocked on threading this ClickPlan's simulated
+        // item state through execute_click_plan into those helpers (a signature change
+        // spanning ClickPlan -> GeyserSession::execute_click_plan -> the six send_container_
+        // click_* methods) so they can call crate::item::hashing::hash_stack() on the
+        // simulated cursor/changed slots instead of sending an always-empty patch.
     }
 
     /// Send a creative mode slot packet

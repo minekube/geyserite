@@ -1972,35 +1972,84 @@ pub struct ServerboundContainerClickPacket {
     /// Action parameter (meaning depends on action_type)
     pub action_param: u8,
     /// Changed slots: map of slot -> new item state
-    /// In 1.21.4, items are sent as "hashed stacks" but we simplify here
     pub changed_slots: Vec<(i16, Option<HashedStack>)>,
     /// Carried item (cursor) state after action
     pub carried_item: Option<HashedStack>,
 }
 
-/// Simplified hashed stack representation
-/// In full implementation, this would include item hash for validation
-#[derive(Debug, Clone)]
+/// Hashed representation of an item stack, as sent since Java 1.21.5.
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/HashedStack.java
+/// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/data/game/item/HashedStack.java
+///
+/// Unlike a full `ItemStack`, this does not carry component *values* - only a
+/// per-component `crc32c` hash (see `geyserite-core`'s `item::hashing` module,
+/// which ports `org/geysermc/geyser/item/hashing/DataComponentHashers.java`),
+/// plus the set of default components explicitly removed from this stack. The
+/// server uses this to validate the client's predicted item state.
+#[derive(Debug, Clone, Default)]
 pub struct HashedStack {
-    /// Item ID
+    /// Item (registry) ID
     pub item_id: i32,
     /// Item count
     pub count: i32,
-    /// Hash for validation (can be 0 for simple cases)
-    pub hash: i32,
+    /// Components patched onto the default item: (component type ID, crc32c hash of the value)
+    pub added_components: Vec<(i32, i32)>,
+    /// Default components explicitly removed from this stack (component type IDs)
+    pub removed_components: Vec<i32>,
 }
 
 impl HashedStack {
-    pub fn new(item_id: i32, count: i32) -> Self {
+    /// A stack with no data component patch (matches vanilla's un-patched item stacks).
+    pub fn unpatched(item_id: i32, count: i32) -> Self {
         Self {
             item_id,
             count,
-            hash: 0,
+            added_components: Vec::new(),
+            removed_components: Vec::new(),
         }
     }
 
-    pub fn empty() -> Option<Self> {
-        None
+    fn read(buf: &mut Bytes) -> Result<Self> {
+        let item_id = read_varint(buf)?;
+        let count = read_varint(buf)?;
+
+        let added_len = read_varint(buf)?;
+        let mut added_components = Vec::with_capacity(added_len.max(0) as usize);
+        for _ in 0..added_len {
+            let component_id = read_varint(buf)?;
+            let hash = buf.get_i32();
+            added_components.push((component_id, hash));
+        }
+
+        let removed_len = read_varint(buf)?;
+        let mut removed_components = Vec::with_capacity(removed_len.max(0) as usize);
+        for _ in 0..removed_len {
+            removed_components.push(read_varint(buf)?);
+        }
+
+        Ok(Self {
+            item_id,
+            count,
+            added_components,
+            removed_components,
+        })
+    }
+
+    fn write(&self, buf: &mut BytesMut) {
+        write_varint(buf, self.item_id);
+        write_varint(buf, self.count);
+
+        write_varint(buf, self.added_components.len() as i32);
+        for (component_id, hash) in &self.added_components {
+            write_varint(buf, *component_id);
+            buf.put_i32(*hash);
+        }
+
+        write_varint(buf, self.removed_components.len() as i32);
+        for component_id in &self.removed_components {
+            write_varint(buf, *component_id);
+        }
     }
 }
 
@@ -2109,9 +2158,7 @@ impl ServerboundContainerClickPacket {
             match item {
                 Some(stack) => {
                     buf.put_u8(1); // present
-                    write_varint(buf, stack.item_id);
-                    buf.put_i32(stack.count);
-                    buf.put_i32(stack.hash);
+                    stack.write(buf);
                 }
                 None => {
                     buf.put_u8(0); // not present
@@ -2123,9 +2170,7 @@ impl ServerboundContainerClickPacket {
         match &self.carried_item {
             Some(stack) => {
                 buf.put_u8(1);
-                write_varint(buf, stack.item_id);
-                buf.put_i32(stack.count);
-                buf.put_i32(stack.hash);
+                stack.write(buf);
             }
             None => {
                 buf.put_u8(0);
@@ -2923,14 +2968,7 @@ impl MinecraftPacket for ServerboundContainerClickPacket {
             let s = buf.get_i16();
             let present = buf.get_u8() != 0;
             let item = if present {
-                let item_id = read_varint(buf)?;
-                let count = buf.get_i32();
-                let hash = buf.get_i32();
-                Some(HashedStack {
-                    item_id,
-                    count,
-                    hash,
-                })
+                Some(HashedStack::read(buf)?)
             } else {
                 None
             };
@@ -2938,14 +2976,7 @@ impl MinecraftPacket for ServerboundContainerClickPacket {
         }
         let carried_present = buf.get_u8() != 0;
         let carried_item = if carried_present {
-            let item_id = read_varint(buf)?;
-            let count = buf.get_i32();
-            let hash = buf.get_i32();
-            Some(HashedStack {
-                item_id,
-                count,
-                hash,
-            })
+            Some(HashedStack::read(buf)?)
         } else {
             None
         };
@@ -2958,6 +2989,81 @@ impl MinecraftPacket for ServerboundContainerClickPacket {
             changed_slots,
             carried_item,
         })
+    }
+}
+
+#[cfg(test)]
+mod container_click_hashed_stack_tests {
+    use super::*;
+
+    /// Regression test: `HashedStack` must serialize per MCProtocolLib's
+    /// `MinecraftTypes.writeHashedStack`/`readHashedStack` (id: VarInt, count: VarInt,
+    /// addedComponents: VarInt-prefixed list of (VarInt id, i32 hash), removedComponents:
+    /// VarInt-prefixed list of VarInt ids). A previous version of this struct encoded
+    /// `count` as a fixed 4-byte int and had no concept of a component patch at all,
+    /// which would desync any real Java server on the first non-empty click.
+    #[test]
+    fn hashed_stack_round_trips_with_patch() {
+        let stack = HashedStack {
+            item_id: 5,
+            count: 3,
+            added_components: vec![(3, 1211405277), (4, -982207288)],
+            removed_components: vec![19],
+        };
+        let mut buf = BytesMut::new();
+        stack.write(&mut buf);
+        let mut bytes = buf.freeze();
+        let decoded = HashedStack::read(&mut bytes).unwrap();
+        assert_eq!(decoded.item_id, stack.item_id);
+        assert_eq!(decoded.count, stack.count);
+        assert_eq!(decoded.added_components, stack.added_components);
+        assert_eq!(decoded.removed_components, stack.removed_components);
+        assert!(!bytes.has_remaining());
+    }
+
+    #[test]
+    fn hashed_stack_round_trips_unpatched() {
+        let stack = HashedStack::unpatched(1, 64);
+        let mut buf = BytesMut::new();
+        stack.write(&mut buf);
+        let mut bytes = buf.freeze();
+        let decoded = HashedStack::read(&mut bytes).unwrap();
+        assert_eq!(decoded.item_id, 1);
+        assert_eq!(decoded.count, 64);
+        assert!(decoded.added_components.is_empty());
+        assert!(decoded.removed_components.is_empty());
+    }
+
+    #[test]
+    fn container_click_packet_round_trips_with_carried_item() {
+        let packet = ServerboundContainerClickPacket {
+            container_id: 0,
+            state_id: 7,
+            slot: 36,
+            action_type: ContainerActionType::ClickItem,
+            action_param: ClickItemAction::LeftClick as u8,
+            changed_slots: vec![(36, Some(HashedStack::unpatched(1, 64)))],
+            carried_item: Some(HashedStack {
+                item_id: 5,
+                count: 1,
+                added_components: vec![(3, 1211405277)],
+                removed_components: vec![],
+            }),
+        };
+
+        let mut buf = BytesMut::new();
+        packet.encode(&mut buf);
+        let mut bytes = buf.freeze();
+        let decoded = ServerboundContainerClickPacket::deserialize(&mut bytes).unwrap();
+
+        assert_eq!(decoded.container_id, packet.container_id);
+        assert_eq!(decoded.state_id, packet.state_id);
+        assert_eq!(decoded.slot, packet.slot);
+        assert_eq!(decoded.changed_slots.len(), 1);
+        let carried = decoded.carried_item.unwrap();
+        assert_eq!(carried.item_id, 5);
+        assert_eq!(carried.added_components, vec![(3, 1211405277)]);
+        assert!(!bytes.has_remaining());
     }
 }
 
