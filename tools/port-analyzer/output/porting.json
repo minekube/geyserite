@@ -1,5 +1,5 @@
 {
-  "generated": "2026-08-20T01:47:24.187Z",
+  "generated": "2026-08-20T07:52:37.039Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 23,
@@ -35,49 +35,49 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8104,
+      "line": 8302,
       "macro": "unimplemented",
       "message": "ShowDialogGame serialize not needed for client"
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8258,
+      "line": 8456,
       "macro": "unimplemented",
       "message": "RegistryData serialize not needed for client"
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8387,
+      "line": 8585,
       "macro": "unimplemented",
       "message": "ServerLinks serialize not needed for client"
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8446,
+      "line": 8644,
       "macro": "unimplemented",
       "message": "ShowDialogConfiguration serialize not needed for client"
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8603,
+      "line": 8801,
       "macro": "unimplemented",
       "message": "RecipeBookAdd serialize not needed for client"
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8808,
+      "line": 9006,
       "macro": "unimplemented",
       "message": "RecipeBookRemove serialize not needed for client"
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8887,
+      "line": 9085,
       "macro": "unimplemented",
       "message": "UpdateAdvancements serialize not needed for client"
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 9027,
+      "line": 9225,
       "macro": "unimplemented",
       "message": "UpdateRecipes serialize not needed for client"
     },
@@ -2009,7 +2009,7 @@
       "javaFile": "AvatarEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/player/AvatarEntity.java",
       "rustFile": "avatar_entity",
-      "rustPath": "crates/geyserite-core/src/entity/r#type/player/avatar_entity.rs",
+      "rustPath": "crates/geyserite-core/src/entity/type/player/avatar_entity.rs",
       "ported": true
     },
     {
@@ -2344,8 +2344,8 @@
     {
       "javaFile": "BoatItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/BoatItem.java",
-      "rustFile": "boat_item",
-      "rustPath": "crates/geyserite-core/src/item/type/boat_item.rs",
+      "rustFile": "types",
+      "rustPath": "crates/geyserite-core/src/item/types.rs",
       "ported": true
     },
     {
@@ -2695,7 +2695,7 @@
       "javaFile": "CompassItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/CompassItem.java",
       "rustFile": "compass_item",
-      "rustPath": "crates/geyserite-core/src/item/r#type/compass_item.rs",
+      "rustPath": "crates/geyserite-core/src/item/type/compass_item.rs",
       "ported": true
     },
     {
@@ -2807,7 +2807,7 @@
       "javaFile": "CrossbowItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/CrossbowItem.java",
       "rustFile": "crossbow_item",
-      "rustPath": "crates/geyserite-core/src/item/r#type/crossbow_item.rs",
+      "rustPath": "crates/geyserite-core/src/item/type/crossbow_item.rs",
       "ported": true
     },
     {
@@ -2926,7 +2926,7 @@
       "javaFile": "DecoratedPotItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/DecoratedPotItem.java",
       "rustFile": "decorated_pot_item",
-      "rustPath": "crates/geyserite-core/src/item/r#type/decorated_pot_item.rs",
+      "rustPath": "crates/geyserite-core/src/item/type/decorated_pot_item.rs",
       "ported": true
     },
     {
@@ -3052,7 +3052,7 @@
       "javaFile": "DyeableArmorItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/DyeableArmorItem.java",
       "rustFile": "dyeable_armor_item",
-      "rustPath": "crates/geyserite-core/src/item/r#type/dyeable_armor_item.rs",
+      "rustPath": "crates/geyserite-core/src/item/type/dyeable_armor_item.rs",
       "ported": true
     },
     {
@@ -3065,8 +3065,8 @@
     {
       "javaFile": "DyeItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/DyeItem.java",
-      "rustFile": "dye_item",
-      "rustPath": "crates/geyserite-core/src/item/type/dye_item.rs",
+      "rustFile": "types",
+      "rustPath": "crates/geyserite-core/src/item/types.rs",
       "ported": true
     },
     {
@@ -3094,7 +3094,7 @@
       "javaFile": "EnchantedBookItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/EnchantedBookItem.java",
       "rustFile": "enchanted_book_item",
-      "rustPath": "crates/geyserite-core/src/item/r#type/enchanted_book_item.rs",
+      "rustPath": "crates/geyserite-core/src/item/type/enchanted_book_item.rs",
       "ported": true
     },
     {
@@ -3325,7 +3325,7 @@
       "javaFile": "FilledMapItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/FilledMapItem.java",
       "rustFile": "filled_map_item",
-      "rustPath": "crates/geyserite-core/src/item/r#type/filled_map_item.rs",
+      "rustPath": "crates/geyserite-core/src/item/type/filled_map_item.rs",
       "ported": true
     },
     {
@@ -3353,14 +3353,14 @@
       "javaFile": "FireworkRocketItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/FireworkRocketItem.java",
       "rustFile": "firework_rocket_item",
-      "rustPath": "crates/geyserite-core/src/item/r#type/firework_rocket_item.rs",
+      "rustPath": "crates/geyserite-core/src/item/type/firework_rocket_item.rs",
       "ported": true
     },
     {
       "javaFile": "FireworkStarItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/FireworkStarItem.java",
       "rustFile": "firework_star_item",
-      "rustPath": "crates/geyserite-core/src/item/r#type/firework_star_item.rs",
+      "rustPath": "crates/geyserite-core/src/item/type/firework_star_item.rs",
       "ported": true
     },
     {
@@ -4172,7 +4172,7 @@
       "javaFile": "GoatHornItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/GoatHornItem.java",
       "rustFile": "goat_horn_item",
-      "rustPath": "crates/geyserite-core/src/item/r#type/goat_horn_item.rs",
+      "rustPath": "crates/geyserite-core/src/item/type/goat_horn_item.rs",
       "ported": true
     },
     {
@@ -4522,7 +4522,7 @@
       "javaFile": "Leashable",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/Leashable.java",
       "rustFile": "leashable",
-      "rustPath": "crates/geyserite-core/src/entity/r#type/leashable.rs",
+      "rustPath": "crates/geyserite-core/src/entity/type/leashable.rs",
       "ported": true
     },
     {
@@ -4557,7 +4557,7 @@
       "javaFile": "LightItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/LightItem.java",
       "rustFile": "light_item",
-      "rustPath": "crates/geyserite-core/src/item/r#type/light_item.rs",
+      "rustPath": "crates/geyserite-core/src/item/type/light_item.rs",
       "ported": true
     },
     {
@@ -4634,7 +4634,7 @@
       "javaFile": "MapItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/MapItem.java",
       "rustFile": "map_item",
-      "rustPath": "crates/geyserite-core/src/item/r#type/map_item.rs",
+      "rustPath": "crates/geyserite-core/src/item/type/map_item.rs",
       "ported": true
     },
     {
@@ -4830,7 +4830,7 @@
       "javaFile": "OminousBottleItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/OminousBottleItem.java",
       "rustFile": "ominous_bottle_item",
-      "rustPath": "crates/geyserite-core/src/item/r#type/ominous_bottle_item.rs",
+      "rustPath": "crates/geyserite-core/src/item/type/ominous_bottle_item.rs",
       "ported": true
     },
     {
@@ -5033,14 +5033,14 @@
       "javaFile": "PlayerEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/player/PlayerEntity.java",
       "rustFile": "player_entity",
-      "rustPath": "crates/geyserite-core/src/entity/r#type/player/player_entity.rs",
+      "rustPath": "crates/geyserite-core/src/entity/type/player/player_entity.rs",
       "ported": true
     },
     {
       "javaFile": "PlayerHeadItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/PlayerHeadItem.java",
       "rustFile": "player_head_item",
-      "rustPath": "crates/geyserite-core/src/item/r#type/player_head_item.rs",
+      "rustPath": "crates/geyserite-core/src/item/type/player_head_item.rs",
       "ported": true
     },
     {
@@ -5488,14 +5488,14 @@
       "javaFile": "ShieldItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/ShieldItem.java",
       "rustFile": "shield_item",
-      "rustPath": "crates/geyserite-core/src/item/r#type/shield_item.rs",
+      "rustPath": "crates/geyserite-core/src/item/type/shield_item.rs",
       "ported": true
     },
     {
       "javaFile": "ShulkerBoxItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/ShulkerBoxItem.java",
       "rustFile": "shulker_box_item",
-      "rustPath": "crates/geyserite-core/src/item/r#type/shulker_box_item.rs",
+      "rustPath": "crates/geyserite-core/src/item/type/shulker_box_item.rs",
       "ported": true
     },
     {
@@ -5732,8 +5732,8 @@
     {
       "javaFile": "SpawnEggItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/SpawnEggItem.java",
-      "rustFile": "spawn_egg_item",
-      "rustPath": "crates/geyserite-core/src/item/type/spawn_egg_item.rs",
+      "rustFile": "types",
+      "rustPath": "crates/geyserite-core/src/item/types.rs",
       "ported": true
     },
     {
@@ -5915,7 +5915,7 @@
       "javaFile": "TippedArrowItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/TippedArrowItem.java",
       "rustFile": "tipped_arrow_item",
-      "rustPath": "crates/geyserite-core/src/item/r#type/tipped_arrow_item.rs",
+      "rustPath": "crates/geyserite-core/src/item/type/tipped_arrow_item.rs",
       "ported": true
     },
     {
@@ -5985,7 +5985,7 @@
       "javaFile": "TropicalFishBucketItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/TropicalFishBucketItem.java",
       "rustFile": "tropical_fish_bucket_item",
-      "rustPath": "crates/geyserite-core/src/item/r#type/tropical_fish_bucket_item.rs",
+      "rustPath": "crates/geyserite-core/src/item/type/tropical_fish_bucket_item.rs",
       "ported": true
     },
     {
@@ -6146,7 +6146,7 @@
       "javaFile": "WolfArmorItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/WolfArmorItem.java",
       "rustFile": "wolf_armor_item",
-      "rustPath": "crates/geyserite-core/src/item/r#type/wolf_armor_item.rs",
+      "rustPath": "crates/geyserite-core/src/item/type/wolf_armor_item.rs",
       "ported": true
     },
     {
@@ -6181,14 +6181,14 @@
       "javaFile": "WritableBookItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/WritableBookItem.java",
       "rustFile": "writable_book_item",
-      "rustPath": "crates/geyserite-core/src/item/r#type/writable_book_item.rs",
+      "rustPath": "crates/geyserite-core/src/item/type/writable_book_item.rs",
       "ported": true
     },
     {
       "javaFile": "WrittenBookItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/WrittenBookItem.java",
       "rustFile": "written_book_item",
-      "rustPath": "crates/geyserite-core/src/item/r#type/written_book_item.rs",
+      "rustPath": "crates/geyserite-core/src/item/type/written_book_item.rs",
       "ported": true
     },
     {

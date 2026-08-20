@@ -1,5 +1,5 @@
 {
-  "generated": "2026-08-20T01:47:24.188Z",
+  "generated": "2026-08-20T07:52:37.040Z",
   "stats": {
     "totalFiles": 718,
     "ported": 629,
@@ -28241,13 +28241,13 @@
           "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/level/waypoint/WaypointOperation.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         },
         {
           "javaPath": "org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundTrackedWaypointPacket.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         }
       ],
       "importedBy": [

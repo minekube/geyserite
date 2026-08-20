@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-08-20T01:47:24.186Z
+Generated: 2026-08-20T07:52:37.038Z
 
 SUMMARY:
 ----------------------------------------
@@ -55,14 +55,14 @@ Code-level markers indicating incomplete implementation:
 
 📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
    L7993 unimplemented MerchantOffers serialize not needed for client
-   L8104 unimplemented ShowDialogGame serialize not needed for client
-   L8258 unimplemented RegistryData serialize not needed for client
-   L8387 unimplemented ServerLinks serialize not needed for client
-   L8446 unimplemented ShowDialogConfiguration serialize not needed for client
-   L8603 unimplemented RecipeBookAdd serialize not needed for client
-   L8808 unimplemented RecipeBookRemove serialize not needed for client
-   L8887 unimplemented UpdateAdvancements serialize not needed for client
-   L9027 unimplemented UpdateRecipes serialize not needed for client
+   L8302 unimplemented ShowDialogGame serialize not needed for client
+   L8456 unimplemented RegistryData serialize not needed for client
+   L8585 unimplemented ServerLinks serialize not needed for client
+   L8644 unimplemented ShowDialogConfiguration serialize not needed for client
+   L8801 unimplemented RecipeBookAdd serialize not needed for client
+   L9006 unimplemented RecipeBookRemove serialize not needed for client
+   L9085 unimplemented UpdateAdvancements serialize not needed for client
+   L9225 unimplemented UpdateRecipes serialize not needed for client
 
 📁 crates/rak-rs/src/protocol/ack.rs
    L  26 todo          (no message)
@@ -377,7 +377,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   AttributeUtils.java → crates/geyserite-core/src/util/attribute.rs
   AuthData.java → crates/geyserite-core/src/session/auth/auth_data.rs
   AuthType.java → crates/geyserite-core/src/network/remote_server.rs
-  AvatarEntity.java → crates/geyserite-core/src/entity/r#type/player/avatar_entity.rs
+  AvatarEntity.java → crates/geyserite-core/src/entity/type/player/avatar_entity.rs
   Axis.java → crates/geyserite-core/src/level/physics/axis.rs
   AxolotlBucketItem.java → crates/geyserite-core/src/item/types.rs
   AxolotlEntity.java → crates/geyserite-core/src/entity/special_animals.rs
@@ -425,7 +425,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   BlockTag.java → crates/geyserite-core/src/session/cache/tags/block_tag.rs
   BlockUtils.java → crates/geyserite-core/src/util/block_utils.rs
   BoatEntity.java → crates/geyserite-core/src/entity/boat_entity.rs
-  BoatItem.java → crates/geyserite-core/src/item/type/boat_item.rs
+  BoatItem.java → crates/geyserite-core/src/item/types.rs
   BoatVehicleComponent.java → crates/geyserite-core/src/entity/vehicle/boat_vehicle_component.rs
   BoggedEntity.java → crates/geyserite-core/src/entity/skeleton.rs
   BookEditCache.java → crates/geyserite-core/src/session/cache/book_edit.rs
@@ -475,7 +475,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   CommandExecutor.java → crates/geyserite-core/src/command/api.rs
   CommandRegistry.java → crates/geyserite-core/src/command/registry.rs
   CommandSource.java → crates/geyserite-core/src/command/api.rs
-  CompassItem.java → crates/geyserite-core/src/item/r#type/compass_item.rs
+  CompassItem.java → crates/geyserite-core/src/item/type/compass_item.rs
   ConfigLoader.java → crates/geyserite-core/src/configuration/config_loader.rs
   ConnectionEvent.java → crates/geyserite-core/src/event/connection.rs
   ConnectionRequestEvent.java → crates/geyserite-core/src/event/connection.rs
@@ -491,7 +491,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   CreativeCategory.java → crates/geyserite-core/src/util/creative_category.rs
   CreatureEntity.java → crates/geyserite-core/src/entity/monster.rs
   CreeperEntity.java → crates/geyserite-core/src/entity/monster.rs
-  CrossbowItem.java → crates/geyserite-core/src/item/r#type/crossbow_item.rs
+  CrossbowItem.java → crates/geyserite-core/src/item/type/crossbow_item.rs
   CustomBlockComponents.java → crates/geyserite-core/src/block/custom/data.rs
   CustomBlockData.java → crates/geyserite-core/src/block/custom/data.rs
   CustomBlockMapping.java → crates/geyserite-core/src/registry/mappings/custom_block_mapping.rs
@@ -508,7 +508,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   CustomSkullRegistryPopulator.java → crates/geyserite-core/src/registry/populator/custom_skull.rs
   DataComponentHashers.java → crates/geyserite-core/src/item/hashing/data_component_hashers.rs
   DataComponentRegistryPopulator.java → crates/geyserite-core/src/registry/populator/data_component_registry_populator.rs
-  DecoratedPotItem.java → crates/geyserite-core/src/item/r#type/decorated_pot_item.rs
+  DecoratedPotItem.java → crates/geyserite-core/src/item/type/decorated_pot_item.rs
   Dialog.java → crates/geyserite-core/src/session/dialog/dialog.rs
   DialogAction.java → crates/geyserite-core/src/session/dialog/action.rs
   DialogHolder.java → crates/geyserite-core/src/session/dialog/holder.rs
@@ -526,13 +526,13 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   DummyLegacyHoverEventSerializer.java → crates/geyserite-core/src/text/legacy_hover.rs
   DumpCommand.java → crates/geyserite-core/src/command/defaults/dump_command.rs
   DumpInfo.java → crates/geyserite-core/src/dump/info.rs
-  DyeableArmorItem.java → crates/geyserite-core/src/item/r#type/dyeable_armor_item.rs
+  DyeableArmorItem.java → crates/geyserite-core/src/item/type/dyeable_armor_item.rs
   DyeColor.java → crates/geyserite-core/src/inventory/banner.rs
-  DyeItem.java → crates/geyserite-core/src/item/type/dye_item.rs
+  DyeItem.java → crates/geyserite-core/src/item/types.rs
   EffectType.java → crates/geyserite-core/src/level/effect_type.rs
   ElderGuardianEntity.java → crates/geyserite-core/src/entity/guardian.rs
   EmptyBlockEntityTranslator.java → crates/geyserite-core/src/translator/level/block/entity/empty_block_entity_translator.rs
-  EnchantedBookItem.java → crates/geyserite-core/src/item/r#type/enchanted_book_item.rs
+  EnchantedBookItem.java → crates/geyserite-core/src/item/type/enchanted_book_item.rs
   Enchantment.java → crates/geyserite-core/src/item/enchantment/enchantment.rs
   EnchantmentComponent.java → crates/geyserite-core/src/item/enchantment_component.rs
   EnderCrystalEntity.java → crates/geyserite-core/src/entity/ender_crystal.rs
@@ -565,12 +565,12 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   FakeHeadProvider.java → crates/geyserite-core/src/skin/fake_head_provider.rs
   FallingBlockEntity.java → crates/geyserite-core/src/entity/falling_block.rs
   FileUtils.java → crates/geyserite-core/src/util/file_utils.rs
-  FilledMapItem.java → crates/geyserite-core/src/item/r#type/filled_map_item.rs
+  FilledMapItem.java → crates/geyserite-core/src/item/type/filled_map_item.rs
   FireballEntity.java → crates/geyserite-core/src/entity/fireball.rs
   FireworkColor.java → crates/geyserite-core/src/level/firework_color.rs
   FireworkEntity.java → crates/geyserite-core/src/entity/firework.rs
-  FireworkRocketItem.java → crates/geyserite-core/src/item/r#type/firework_rocket_item.rs
-  FireworkStarItem.java → crates/geyserite-core/src/item/r#type/firework_star_item.rs
+  FireworkRocketItem.java → crates/geyserite-core/src/item/type/firework_rocket_item.rs
+  FireworkStarItem.java → crates/geyserite-core/src/item/type/firework_star_item.rs
   FishingHookEntity.java → crates/geyserite-core/src/entity/throwable.rs
   FishingRodItem.java → crates/geyserite-core/src/item/type/fishing_rod_item.rs
   FloatProperty.java → crates/geyserite-core/src/entity/properties/float_property.rs
@@ -686,7 +686,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   GiantEntity.java → crates/geyserite-core/src/entity/giant.rs
   GlowSquidEntity.java → crates/geyserite-core/src/entity/type/living/glow_squid_entity.rs
   GoatEntity.java → crates/geyserite-core/src/entity/more_animals.rs
-  GoatHornItem.java → crates/geyserite-core/src/item/r#type/goat_horn_item.rs
+  GoatHornItem.java → crates/geyserite-core/src/item/type/goat_horn_item.rs
   GolemEntity.java → crates/geyserite-core/src/entity/type/living/golem_entity.rs
   GuardianEntity.java → crates/geyserite-core/src/entity/guardian.rs
   GuiElement.java → crates/geyserite-api/src/bedrock/camera.rs
@@ -736,12 +736,12 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   JavaRegistryProvider.java → crates/geyserite-core/src/session/cache/registry/java_registry_provider.rs
   JsonUtils.java → crates/geyserite-core/src/util/json_utils.rs
   JukeboxSong.java → crates/geyserite-core/src/session/cache/registry_cache.rs
-  Leashable.java → crates/geyserite-core/src/entity/r#type/leashable.rs
+  Leashable.java → crates/geyserite-core/src/entity/type/leashable.rs
   LeashKnotEntity.java → crates/geyserite-core/src/entity/leash_knot.rs
   LecternBlock.java → crates/geyserite-core/src/level/block/type/lectern_block.rs
   LecternContainer.java → crates/geyserite-core/src/inventory/container.rs
   LevelEventTranslator.java → crates/geyserite-core/src/translator/level/level_event.rs
-  LightItem.java → crates/geyserite-core/src/item/r#type/light_item.rs
+  LightItem.java → crates/geyserite-core/src/item/type/light_item.rs
   LightningEntity.java → crates/geyserite-core/src/entity/lightning.rs
   ListCommand.java → crates/geyserite-core/src/command/defaults/list_command.rs
   ListRegistry.java → crates/geyserite-core/src/registry/list_registry.rs
@@ -752,7 +752,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   LoginEncryptionUtils.java → crates/geyserite-core/src/util/login_encryption.rs
   MagmaCubeEntity.java → crates/geyserite-core/src/entity/slime.rs
   MannequinEntity.java → crates/geyserite-core/src/entity/type/player/mannequin_entity.rs
-  MapItem.java → crates/geyserite-core/src/item/r#type/map_item.rs
+  MapItem.java → crates/geyserite-core/src/item/type/map_item.rs
   MappingsConfigReader.java → crates/geyserite-core/src/registry/mappings/mappings_config_reader.rs
   MappingsReader.java → crates/geyserite-core/src/registry/mappings/versions/mappings_reader.rs
   MappingsReader_v1.java → crates/geyserite-core/src/registry/mappings/versions/mappings_reader_v1.rs
@@ -780,7 +780,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   Objective.java → crates/geyserite-core/src/scoreboard/objective.rs
   OcelotEntity.java → crates/geyserite-core/src/entity/remaining_animals.rs
   OffhandCommand.java → crates/geyserite-core/src/command/defaults/offhand.rs
-  OminousBottleItem.java → crates/geyserite-core/src/item/r#type/ominous_bottle_item.rs
+  OminousBottleItem.java → crates/geyserite-core/src/item/type/ominous_bottle_item.rs
   OptionHolder.java → crates/geyserite-core/src/pack/option/option_holder.rs
   OtherCollision.java → crates/geyserite-core/src/translator/collision/block_collision.rs
   PackCodec.java → crates/geyserite-core/src/pack/codec.rs
@@ -809,8 +809,8 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   PistonCache.java → crates/geyserite-core/src/session/cache/piston_cache.rs
   PlacementConditions.java → crates/geyserite-api/src/block/custom/component/placement_conditions.rs
   PlatformType.java → crates/geyserite-core/src/util/platform_type.rs
-  PlayerEntity.java → crates/geyserite-core/src/entity/r#type/player/player_entity.rs
-  PlayerHeadItem.java → crates/geyserite-core/src/item/r#type/player_head_item.rs
+  PlayerEntity.java → crates/geyserite-core/src/entity/type/player/player_entity.rs
+  PlayerHeadItem.java → crates/geyserite-core/src/item/type/player_head_item.rs
   PlayerInventory.java → crates/geyserite-core/src/inventory/player_inventory.rs
   PlayerlistDisplayScore.java → crates/geyserite-core/src/scoreboard/display/score/playerlist_display_score.rs
   PlayerlistDisplaySlot.java → crates/geyserite-core/src/scoreboard/display/slot/playerlist_display_slot.rs
@@ -874,8 +874,8 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   SettingsCommand.java → crates/geyserite-core/src/command/defaults/settings.rs
   SettingsUtils.java → crates/geyserite-core/src/util/settings_utils.rs
   SheepEntity.java → crates/geyserite-core/src/entity/more_animals.rs
-  ShieldItem.java → crates/geyserite-core/src/item/r#type/shield_item.rs
-  ShulkerBoxItem.java → crates/geyserite-core/src/item/r#type/shulker_box_item.rs
+  ShieldItem.java → crates/geyserite-core/src/item/type/shield_item.rs
+  ShulkerBoxItem.java → crates/geyserite-core/src/item/type/shulker_box_item.rs
   ShulkerEntity.java → crates/geyserite-core/src/entity/shulker.rs
   SidebarDisplayScore.java → crates/geyserite-core/src/scoreboard/display/score/sidebar_display_score.rs
   SidebarDisplaySlot.java → crates/geyserite-core/src/scoreboard/display/slot/sidebar_display_slot.rs
@@ -909,7 +909,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   SoundTranslator.java → crates/geyserite-core/src/translator/sound/mod.rs
   SoundTranslatorRegistryLoader.java → crates/geyserite-core/src/registry/loader/sound_translator_registry_loader.rs
   SoundUtils.java → crates/geyserite-core/src/util/sound.rs
-  SpawnEggItem.java → crates/geyserite-core/src/item/type/spawn_egg_item.rs
+  SpawnEggItem.java → crates/geyserite-core/src/item/types.rs
   SpawnerMinecartEntity.java → crates/geyserite-core/src/entity/minecart_entities.rs
   SpellcasterIllagerEntity.java → crates/geyserite-core/src/entity/raid.rs
   SpiderEntity.java → crates/geyserite-core/src/entity/monster.rs
@@ -935,7 +935,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   ThrowableItemEntity.java → crates/geyserite-core/src/entity/projectile_entities.rs
   ThrownPotionEntity.java → crates/geyserite-core/src/entity/projectile_entities.rs
   Tickable.java → crates/geyserite-core/src/entity/throwable.rs
-  TippedArrowItem.java → crates/geyserite-core/src/item/r#type/tipped_arrow_item.rs
+  TippedArrowItem.java → crates/geyserite-core/src/item/type/tipped_arrow_item.rs
   TNTEntity.java → crates/geyserite-core/src/entity/misc_entities.rs
   TooltipOptions.java → crates/geyserite-core/src/item/tooltip_options.rs
   TraderLlamaEntity.java → crates/geyserite-core/src/entity/horse.rs
@@ -945,7 +945,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   TridentEntity.java → crates/geyserite-core/src/entity/type/trident_entity.rs
   TrimRecipe.java → crates/geyserite-core/src/registry/type/trim_recipe.rs
   TriState.java → crates/geyserite-core/src/util/tri_state.rs
-  TropicalFishBucketItem.java → crates/geyserite-core/src/item/r#type/tropical_fish_bucket_item.rs
+  TropicalFishBucketItem.java → crates/geyserite-core/src/item/type/tropical_fish_bucket_item.rs
   TropicalFishEntity.java → crates/geyserite-core/src/entity/water.rs
   TurtleEntity.java → crates/geyserite-core/src/entity/special_animals.rs
   UIInventoryUpdater.java → crates/geyserite-core/src/inventory/updater/ui_inventory_updater.rs
@@ -968,13 +968,13 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   WebUtils.java → crates/geyserite-core/src/util/web_utils.rs
   WitherEntity.java → crates/geyserite-core/src/entity/wither.rs
   WitherSkullEntity.java → crates/geyserite-core/src/entity/wither_skull.rs
-  WolfArmorItem.java → crates/geyserite-core/src/item/r#type/wolf_armor_item.rs
+  WolfArmorItem.java → crates/geyserite-core/src/item/type/wolf_armor_item.rs
   WolfEntity.java → crates/geyserite-core/src/entity/tameable_animals.rs
   WorldBorder.java → crates/geyserite-core/src/session/cache/world_border.rs
   WorldCache.java → crates/geyserite-core/src/session/cache/world_cache.rs
   WorldManager.java → crates/geyserite-core/src/level/world_manager.rs
-  WritableBookItem.java → crates/geyserite-core/src/item/r#type/writable_book_item.rs
-  WrittenBookItem.java → crates/geyserite-core/src/item/r#type/written_book_item.rs
+  WritableBookItem.java → crates/geyserite-core/src/item/type/writable_book_item.rs
+  WrittenBookItem.java → crates/geyserite-core/src/item/type/written_book_item.rs
   ZoglinEntity.java → crates/geyserite-core/src/entity/zoglin.rs
   ZombieEntity.java → crates/geyserite-core/src/entity/zombie.rs
   ZombieHorseEntity.java → crates/geyserite-core/src/entity/horse.rs

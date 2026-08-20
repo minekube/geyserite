@@ -1,31 +1,34 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-08-20T01:47:24.190Z
+Generated: 2026-08-20T07:52:37.042Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     5
+Total stub functions:     6
   - Empty bodies:         0
-  - Default returns:      5
+  - Default returns:      6
   - panic!/todo!:         0
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:                0
-  🟡 Medium:              2
+  🟡 Medium:              3
   🟢 Low:                 3
 
 ================================================================================
-🟡 MEDIUM SEVERITY (2 stubs)
+🟡 MEDIUM SEVERITY (3 stubs)
 ================================================================================
 
 📁 crates/geyserite-core/src/item/potion_item.rs
    L 172 fn potion_id() → RETURNS 0
    L 226 fn damage() → RETURNS 0
+
+📁 crates/geyserite-core/src/translator/inventory/base.rs
+   L 132 fn is_smithing() → RETURNS false
 
 ================================================================================
 🟢 LOW SEVERITY (3 stubs)

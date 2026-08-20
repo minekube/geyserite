@@ -1,16 +1,25 @@
 {
-  "generated": "2026-08-20T01:47:24.190Z",
+  "generated": "2026-08-20T07:52:37.042Z",
   "stats": {
-    "total": 5,
+    "total": 6,
     "emptyBodies": 0,
-    "defaultReturns": 5,
+    "defaultReturns": 6,
     "panicUnimplemented": 0,
     "singleLineTrivial": 0,
     "highSeverity": 0,
-    "mediumSeverity": 2,
+    "mediumSeverity": 3,
     "lowSeverity": 3
   },
   "stubs": [
+    {
+      "file": "crates/geyserite-core/src/translator/inventory/base.rs",
+      "line": 132,
+      "name": "is_smithing",
+      "signature": "fn is_smithing(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
     {
       "file": "crates/geyserite-core/src/item/potion_item.rs",
       "line": 172,

@@ -155,6 +155,13 @@ pub enum JavaEntityType {
     ZombifiedPiglin = 131,
     Allay = 132,
     Armadillo = 133,
+    /// Nautilus - see `EntityDefinitions.NAUTILUS` (`.identifier("minecraft:nautilus")`) in
+    /// upstream Java. Previously unmapped here ("not in Bedrock yet"), which was stale: the
+    /// Bedrock identifier has existed since before upstream commit 5b19852c9.
+    Nautilus = 134,
+    /// Zombie Nautilus - see `EntityDefinitions.ZOMBIE_NAUTILUS` in upstream Java. Same
+    /// staleness as `Nautilus` above.
+    ZombieNautilus = 135,
 }
 
 impl JavaEntityType {
@@ -255,7 +262,7 @@ impl JavaEntityType {
             85 => Some(Self::Minecart),
             86 => Some(Self::Mooshroom),
             87 => Some(Self::Mule),
-            88 => None,                      // Nautilus (not in Bedrock yet)
+            88 => Some(Self::Nautilus),
             89 => Some(Self::Boat),          // OakBoat
             90 => Some(Self::ChestBoat),     // OakChestBoat
             91 => Some(Self::Ocelot),
@@ -319,7 +326,7 @@ impl JavaEntityType {
             149 => Some(Self::Zoglin),
             150 => Some(Self::Zombie),
             151 => Some(Self::ZombieHorse),
-            152 => None,                     // ZombieNautilus (not in Bedrock yet)
+            152 => Some(Self::ZombieNautilus),
             153 => Some(Self::ZombieVillager),
             154 => Some(Self::ZombifiedPiglin),
             155 => Some(Self::Player),
@@ -924,6 +931,18 @@ impl EntityDefinitions {
             JavaEntityType::Turtle,
             EntityDefinition::new(JavaEntityType::Turtle, "minecraft:turtle", 1.2, 0.4, 0.0),
         );
+        // Nautilus/ZombieNautilus: width/height from Java's `abstractNautilusBase`
+        // (`.width(0.95f).height(0.875f)`, EntityDefinitions.java). See
+        // `entity/type/living/animal/nautilus/zombie_nautilus_entity.rs` for the still-open
+        // gap in applying the Bedrock temperature-variant entity property for ZombieNautilus.
+        definitions.insert(
+            JavaEntityType::Nautilus,
+            EntityDefinition::new(JavaEntityType::Nautilus, "minecraft:nautilus", 0.95, 0.875, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::ZombieNautilus,
+            EntityDefinition::new(JavaEntityType::ZombieNautilus, "minecraft:zombie_nautilus", 0.95, 0.875, 0.0),
+        );
 
         // Villagers
         definitions.insert(
@@ -1055,3 +1074,60 @@ impl Default for EntityDefinitions {
 
 /// Global entity definitions instance
 pub static ENTITY_DEFINITIONS: Lazy<EntityDefinitions> = Lazy::new(EntityDefinitions::new);
+
+#[cfg(test)]
+mod nautilus_tests {
+    //! Covers the Nautilus/ZombieNautilus entity registration fix: previously both protocol
+    //! ids (88 for Nautilus, 152 for ZombieNautilus) mapped to `None` with a stale "not in
+    //! Bedrock yet" comment, so `JavaAddEntityTranslator`
+    //! (`translator/protocol/java/add_entity.rs`) silently dropped every Nautilus/Zombie
+    //! Nautilus spawn packet instead of sending an `AddEntityPacket`. Upstream Java
+    //! (`EntityDefinitions.java`) has always mapped both to real Bedrock identifiers
+    //! (`minecraft:nautilus` / `minecraft:zombie_nautilus`).
+
+    use super::*;
+
+    #[test]
+    fn nautilus_protocol_id_maps_to_bedrock_entity() {
+        assert_eq!(JavaEntityType::from_id(88), Some(JavaEntityType::Nautilus));
+    }
+
+    #[test]
+    fn zombie_nautilus_protocol_id_maps_to_bedrock_entity() {
+        assert_eq!(JavaEntityType::from_id(152), Some(JavaEntityType::ZombieNautilus));
+    }
+
+    #[test]
+    fn nautilus_has_entity_definition_with_correct_identifier() {
+        let def = ENTITY_DEFINITIONS
+            .get(JavaEntityType::Nautilus)
+            .expect("Nautilus must have an entity definition");
+        assert_eq!(def.identifier, "minecraft:nautilus");
+        assert_eq!(def.width, 0.95);
+        assert_eq!(def.height, 0.875);
+    }
+
+    #[test]
+    fn zombie_nautilus_has_entity_definition_with_correct_identifier() {
+        let def = ENTITY_DEFINITIONS
+            .get(JavaEntityType::ZombieNautilus)
+            .expect("ZombieNautilus must have an entity definition");
+        assert_eq!(def.identifier, "minecraft:zombie_nautilus");
+        assert_eq!(def.width, 0.95);
+        assert_eq!(def.height, 0.875);
+    }
+
+    #[test]
+    fn get_by_id_resolves_nautilus_and_zombie_nautilus() {
+        // This is the exact call path `JavaAddEntityTranslator::translate` uses to decide
+        // whether to spawn an entity at all - previously returned `None` for both ids.
+        assert!(ENTITY_DEFINITIONS.get_by_id(88).is_some());
+        assert!(ENTITY_DEFINITIONS.get_by_id(152).is_some());
+    }
+
+    #[test]
+    fn zombie_nautilus_is_a_living_entity() {
+        assert!(JavaEntityType::ZombieNautilus.is_living());
+        assert!(JavaEntityType::Nautilus.is_living());
+    }
+}
