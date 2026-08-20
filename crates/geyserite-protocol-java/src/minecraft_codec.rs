@@ -424,8 +424,10 @@ fn game_state_registry() -> MinecraftPacketRegistryBuilder {
         .register_clientbound::<ClientboundUpdateRecipesPacket>()
         // ID 132: UpdateTags
         .register_clientbound::<ClientboundUpdateTagsPacket>()
-        // IDs 133-136: Skip (ProjectilePower, CustomReportDetails, ServerLinks, TrackedWaypoint)
-        .skip_clientbound(4)
+        // IDs 133-135: Skip (ProjectilePower, CustomReportDetails, ServerLinks)
+        .skip_clientbound(3)
+        // ID 136: TrackedWaypoint
+        .register_clientbound::<ClientboundTrackedWaypointPacket>()
         // ID 137: ClearDialog
         .register_clientbound::<ClientboundClearDialogPacket>()
         // ID 138: ShowDialogGame

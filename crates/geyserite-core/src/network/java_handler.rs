@@ -16,15 +16,20 @@ use std::sync::Arc;
 use bytes::Bytes;
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::clientbound::*;
+use geyserite_protocol_java::packets::clientbound::ClientboundTrackedWaypointPacket as JavaWireTrackedWaypointPacket;
+use geyserite_protocol_java::packets::clientbound::WaypointData as JavaWireWaypointData;
+use geyserite_protocol_java::packets::clientbound::WaypointOperation as JavaWireWaypointOperation;
 use geyserite_protocol_java::registry::MinecraftPacket;
 use geyserite_protocol_java::state::ProtocolState;
 use geyserite_protocol_java::MINECRAFT_CODEC;
 use tracing::{debug, warn};
 
+use crate::session::cache::WaypointOperation;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::translator::protocol::java::{
     GameEvent, GameEventPacket, JavaGameMode, WinGameValue,
+    ClientboundTrackedWaypointPacket, WaypointData, WaypointIcon, WaypointIdentity, WaypointPayload,
     JavaAddEntityTranslator,
     JavaAnimateTranslator,
     JavaAwardStatsTranslator,
@@ -106,6 +111,7 @@ use crate::translator::protocol::java::{
     JavaTeleportEntityTranslator,
     JavaTickingStateTranslator,
     JavaTickingStepTranslator,
+    JavaTrackedWaypointTranslator,
     JavaTransferPacketTranslator,
     JavaUpdateAttributesTranslator,
     JavaUpdateMobEffectTranslator,
@@ -410,6 +416,8 @@ impl JavaPacketHandler {
             self.handle_clear_dialog(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundShowDialogGamePacket>() {
             self.handle_show_dialog_game(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<JavaWireTrackedWaypointPacket>() {
+            self.handle_tracked_waypoint(&mut data);
         } else {
             // Unknown or unhandled packet
             tracing::debug!("[JAVA HANDLER] Unhandled Java packet ID: 0x{:02X} ({})", id, id);
@@ -988,6 +996,56 @@ impl JavaPacketHandler {
         match ClientboundUpdateTagsPacket::deserialize(data) {
             Ok(pkt) => JavaUpdateTagsTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode UpdateTags packet: {}", e),
+        }
+    }
+
+    /// Decode `ClientboundTrackedWaypointPacket` off the wire and convert it into the
+    /// `geyserite-core`-domain waypoint types before handing off to
+    /// `JavaTrackedWaypointTranslator`.
+    ///
+    /// Ported from: JavaTrackedWaypointTranslator.translate() -
+    /// MCProtocolLib decodes directly into `TrackedWaypoint`/`WaypointData` records; here the
+    /// wire-level struct (`geyserite_protocol_java`) is decoded first, then mapped 1:1 onto the
+    /// translator's input types (`crate::translator::protocol::java::tracked_waypoint`).
+    fn handle_tracked_waypoint(&self, data: &mut Bytes) {
+        match JavaWireTrackedWaypointPacket::deserialize(data) {
+            Ok(pkt) => {
+                let identity = match pkt.uuid {
+                    Some(uuid) => WaypointIdentity::Uuid(uuid),
+                    None => WaypointIdentity::Id(pkt.id.unwrap_or_default()),
+                };
+
+                let payload = match pkt.data {
+                    JavaWireWaypointData::Empty => None,
+                    JavaWireWaypointData::Vec3i { x, y, z } => {
+                        Some(WaypointPayload::Vec3i { x, y, z })
+                    }
+                    JavaWireWaypointData::Chunk { chunk_x, chunk_z } => {
+                        Some(WaypointPayload::Chunk { chunk_x, chunk_z })
+                    }
+                    JavaWireWaypointData::Azimuth { angle } => {
+                        Some(WaypointPayload::Azimuth { angle })
+                    }
+                };
+
+                let operation = match pkt.operation {
+                    JavaWireWaypointOperation::Track => WaypointOperation::Track,
+                    JavaWireWaypointOperation::Untrack => WaypointOperation::Untrack,
+                    JavaWireWaypointOperation::Update => WaypointOperation::Update,
+                };
+
+                let core_packet = ClientboundTrackedWaypointPacket {
+                    operation,
+                    waypoint: WaypointData {
+                        identity,
+                        icon: WaypointIcon { color: pkt.icon.color },
+                        payload,
+                    },
+                };
+
+                JavaTrackedWaypointTranslator.translate(&self.session, core_packet);
+            }
+            Err(e) => warn!("Failed to decode TrackedWaypoint packet: {}", e),
         }
     }
 

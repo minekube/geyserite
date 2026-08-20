@@ -11,14 +11,11 @@
 //! string `id`, never both, carries an optional icon color, and carries positional
 //! `data` that is `None` only for the `EMPTY` type.
 //!
-//! Note: decoding `ClientboundTrackedWaypointPacket` off the wire in
-//! `geyserite-protocol-java` (and dispatching it to `JavaTrackedWaypointTranslator`)
-//! is not yet wired up - see `crates/geyserite-protocol-java/src/minecraft_codec.rs`
-//! ("IDs 133-136: Skip"). This module/translator is therefore not reachable from a
-//! live session yet; that decode/dispatch wiring is out of scope here (touching
-//! `geyserite-protocol-java` is out of scope for this change) and is left as a
-//! follow-up. What *is* ported here is the full cache + Bedrock packet-sending
-//! behavior this translator hands off to (`GeyserSession::handle_waypoint`).
+//! Decoding `ClientboundTrackedWaypointPacket` off the wire is implemented in
+//! `geyserite-protocol-java` (`crates/geyserite-protocol-java/src/packets/clientbound.rs`,
+//! registered at ID 136 in `minecraft_codec.rs`) and dispatched to this translator from
+//! `geyserite-core/src/network/java_handler.rs::handle_tracked_waypoint`, which converts the
+//! wire-level struct into the types below before calling `JavaTrackedWaypointTranslator`.
 
 use uuid::Uuid;
 
