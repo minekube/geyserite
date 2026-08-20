@@ -28,17 +28,105 @@ function getArg(name: string, defaultVal: string): string {
 
 const PORT = parseInt(getArg("port", "25565"), 10);
 // NOTE: Geyserite's Java protocol is at 776 (26.2, see geyserite-protocol-java's
-// minecraft_codec.rs), but the installed `minecraft-data` (3.113.2, the latest published
-// version as of this fix) has no "26.2" dataset yet - only up to "26.1" - so `mcData("26.2")`
-// below throws `unsupported protocol version` before the mock server can even start. This test
+// minecraft_codec.rs). As of this fix, `minecraft-data` (pinned to 3.113.2, still the latest
+// version published to npm - verified via `npm view minecraft-data versions`) knows protocol
+// 776/"26.2" *exists* (it's listed in protocolVersions.json, alongside newer 26.3 snapshots)
+// but has NOT generated a full data/pc/26.2/ dataset for it yet (missing from dataPaths.json -
+// only up to "26.1"/775 has real protocol.json data). So `mcData("26.2")` resolves to `null`
+// rather than throwing, and the mock server can't speak wire-format 776 wholesale. This test
 // only needs the mock Java server to get a Bedrock client through Geyserite's login/spawn
 // sequence (see e2e/CLAUDE.md: "Tier 1 (--mock) proves the Bedrock-side protocol translation is
 // correct; it does not exercise a real Java server"), so pin to the newest dataset that
 // actually exists rather than the newest protocol number Geyserite speaks. Bump this back to
-// "26.2" once `minecraft-data` publishes that dataset.
+// "26.2" once `minecraft-data` publishes that dataset (`dataPaths.json` will have a "26.2" key).
 const VERSION = getArg("version", "26.1");
 
 console.log(`[mock-java] Starting mock Java server on port ${PORT}, version ${VERSION}`);
+
+// Geyserite's ClientboundLoginFinishedPacket decoder (crates/geyserite-protocol-java/src/
+// packets/login.rs) requires a `session_id` UUID appended after the game profile - added for
+// real protocol 776 (26.2) servers per MCProtocolLib's `ClientboundLoginFinishedPacket`
+// (upstream/GeyserMC/MCProtocolLib), matching `MinecraftTypes.writeStaticGameProfile` +
+// trailing sessionId UUID. The pinned 26.1 dataset's `packet_success` schema predates this
+// field, so `minecraft-protocol`'s automatic login-success write (in its own
+// `src/server/login.js`, not code we own) would silently omit it and Geyserite would reject
+// the packet as truncated. Rather than have this test double claim protocol 775 while actually
+// sending 776-shaped bytes on the wire, we widen just this one packet's schema via
+// `customPackets` (a first-class minecraft-protocol extension point for exactly this) to add
+// the field, and pair it with a small patch-package patch
+// (patches/minecraft-protocol+1.66.0.patch) that makes the library's login-success write
+// actually include a `sessionId` - synthesized here as a random UUID with `client.sessionId`,
+// set via the `beforeLogin` hook below. This keeps the mock server internally consistent: it
+// negotiates 26.1 wire format everywhere else, but explicitly documents and adds the one field
+// Geyserite additionally needs to complete login.
+// Same reasoning applies to the Game-state "login" (Join Game) packet: protocol 776 (26.2)
+// inserted a new `online_mode` bool between `worldState` (SpawnInfo) and `enforcesSecureChat` -
+// see ClientboundLoginPacket::deserialize in crates/geyserite-protocol-java/src/packets/
+// clientbound.rs, which errors with "Login packet too short for online_mode/secure_chat" if
+// that field is missing. The 26.1 dataset's `packet_login` schema predates it too, so it gets
+// the same customPackets treatment: widen the schema, then send a value for it (see the
+// `client.write("login", ...)` call below).
+const customPackets = {
+  "26.1": {
+    login: {
+      toClient: {
+        types: {
+          packet_success: [
+            "container",
+            [
+              { name: "uuid", type: "UUID" },
+              { name: "username", type: "string" },
+              {
+                name: "properties",
+                type: [
+                  "array",
+                  {
+                    countType: "varint",
+                    type: [
+                      "container",
+                      [
+                        { name: "name", type: "string" },
+                        { name: "value", type: "string" },
+                        { name: "signature", type: ["option", "string"] },
+                      ],
+                    ],
+                  },
+                ],
+              },
+              { name: "sessionId", type: "UUID" },
+            ],
+          ],
+        },
+      },
+    },
+    play: {
+      toClient: {
+        types: {
+          packet_login: [
+            "container",
+            [
+              { name: "entityId", type: "i32" },
+              { name: "isHardcore", type: "bool" },
+              {
+                name: "worldNames",
+                type: ["array", { countType: "varint", type: "string" }],
+              },
+              { name: "maxPlayers", type: "varint" },
+              { name: "viewDistance", type: "varint" },
+              { name: "simulationDistance", type: "varint" },
+              { name: "reducedDebugInfo", type: "bool" },
+              { name: "enableRespawnScreen", type: "bool" },
+              { name: "doLimitedCrafting", type: "bool" },
+              { name: "worldState", type: "SpawnInfo" },
+              { name: "onlineMode", type: "bool" },
+              { name: "enforcesSecureChat", type: "bool" },
+            ],
+          ],
+        },
+      },
+    },
+  },
+};
 
 const server = mc.createServer({
   "online-mode": false,
@@ -47,6 +135,10 @@ const server = mc.createServer({
   motd: "Geyserite Mock Java Server",
   "max-players": 20,
   keepAlive: true,
+  customPackets,
+  beforeLogin: (client: mc.Client) => {
+    (client as any).sessionId = crypto.randomUUID();
+  },
 });
 
 const data = mcData(VERSION);
@@ -79,7 +171,10 @@ server.on("playerJoin", (client: mc.Client) => {
     doLimitedCrafting: false,
     isDebug: false,
     isFlat: true,
-    enforceSecureChat: false,
+    // Protocol 776 (26.2) field - see the packet_login customPackets override above.
+    // Offline-mode mock server, so false matches the mock's own online-mode: false.
+    onlineMode: false,
+    enforcesSecureChat: false,
   });
 
   // Send spawn position

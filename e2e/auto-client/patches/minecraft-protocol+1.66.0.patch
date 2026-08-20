@@ -1,0 +1,24 @@
+diff --git a/node_modules/minecraft-protocol/src/server/login.js b/node_modules/minecraft-protocol/src/server/login.js
+index ec40ed9..01405ec 100644
+--- a/node_modules/minecraft-protocol/src/server/login.js
++++ b/node_modules/minecraft-protocol/src/server/login.js
+@@ -181,10 +181,18 @@ module.exports = function (client, server, options) {
+       client.compressionThreshold = 256
+     }
+     // TODO: find out what properties are on 'success' packet
++    // Geyserite (Java protocol 776 / 26.2) requires a `sessionId` UUID appended
++    // after the game profile in ClientboundLoginFinishedPacket - see
++    // e2e/auto-client/mock-java-server.ts for the customPackets schema that adds
++    // this field to the wire format for the pinned minecraft-data version, which
++    // does not yet know about protocol 776. `client.sessionId` is set via the
++    // `beforeLogin` server option; falls back to the nil UUID if unset so this
++    // patch is a no-op for callers that don't provide one.
+     client.write('success', {
+       uuid: client.uuid,
+       username: client.username,
+-      properties: []
++      properties: [],
++      sessionId: client.sessionId || '00000000-0000-0000-0000-000000000000'
+     })
+     if (client.supportFeature('hasConfigurationState')) {
+       client.once('login_acknowledged', onClientLoginAck)
