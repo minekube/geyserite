@@ -8695,6 +8695,9 @@ pub struct RecipeBookEntry {
     pub group: Option<i32>,
     /// Category in the recipe book
     pub category: i32,
+    /// Crafting requirements (tags/item-sets a player must have unlocked to see this recipe),
+    /// `None` if the server didn't send any (matches Java's `Optional<List<HolderSet>>`).
+    pub crafting_requirements: Option<Vec<HolderSet>>,
     /// Whether to show a toast notification
     pub notify: bool,
     /// Whether to highlight the recipe
@@ -8807,9 +8810,26 @@ impl MinecraftPacket for ClientboundRecipeBookAddPacket {
         for _ in 0..count {
             let id = read_varint(buf)?;
             let display = read_recipe_display(buf)?;
-            let has_group = buf.get_u8() != 0;
-            let group = if has_group { Some(read_varint(buf)?) } else { None };
+            // Ported from: `ClientboundRecipeBookAddPacket(ByteBuf)` - `group` is a single VarInt
+            // (0 = `OptionalInt.empty()`, otherwise the value minus 1), NOT a separate
+            // presence-boolean-then-VarInt pair.
+            let group_raw = read_varint(buf)?;
+            let group = if group_raw == 0 { None } else { Some(group_raw - 1) };
             let category = read_varint(buf)?;
+            // `craftingRequirements`: `MinecraftTypes.readNullable(in, buf1 ->
+            // MinecraftTypes.readList(buf1, MinecraftTypes::readHolderSet))` - a presence
+            // boolean, then (if present) a VarInt-counted list of `HolderSet`s.
+            let has_crafting_requirements = buf.get_u8() != 0;
+            let crafting_requirements = if has_crafting_requirements {
+                let req_count = read_varint(buf)? as usize;
+                let mut reqs = Vec::with_capacity(req_count);
+                for _ in 0..req_count {
+                    reqs.push(read_holder_set(buf)?);
+                }
+                Some(reqs)
+            } else {
+                None
+            };
             let flags = buf.get_u8();
             let notify = (flags & 0x01) != 0;
             let highlight = (flags & 0x02) != 0;
@@ -8818,6 +8838,7 @@ impl MinecraftPacket for ClientboundRecipeBookAddPacket {
                 display,
                 group,
                 category,
+                crafting_requirements,
                 notify,
                 highlight,
             });
@@ -8935,10 +8956,26 @@ fn read_trim_pattern_holder(buf: &mut Bytes) -> Result<TrimPatternHolder> {
 }
 
 /// Read a recipe display from the wire
+///
+/// Ported from: `MinecraftTypes.readRecipeDisplay()`. Ordinals match `RecipeDisplayType`:
+/// CRAFTING_SHAPELESS(0), CRAFTING_SHAPED(1), FURNACE(2), STONECUTTER(3), SMITHING(4) - note
+/// SHAPELESS is 0 and SHAPED is 1 (previously swapped here, causing every `ClientboundRecipeBookAddPacket`
+/// entry using either type to desync on ingredient count / width-height parsing).
 fn read_recipe_display(buf: &mut Bytes) -> Result<RecipeDisplayData> {
     let display_type = read_varint(buf)?;
     match display_type {
         0 => {
+            // Shapeless
+            let ingredient_count = read_varint(buf)? as usize;
+            let mut ingredients = Vec::with_capacity(ingredient_count);
+            for _ in 0..ingredient_count {
+                ingredients.push(read_slot_display(buf)?);
+            }
+            let result = read_slot_display(buf)?;
+            let crafting_station = read_slot_display(buf)?;
+            Ok(RecipeDisplayData::Shapeless { ingredients, result, crafting_station })
+        }
+        1 => {
             // Shaped
             let width = read_varint(buf)?;
             let height = read_varint(buf)?;
@@ -8950,17 +8987,6 @@ fn read_recipe_display(buf: &mut Bytes) -> Result<RecipeDisplayData> {
             let result = read_slot_display(buf)?;
             let crafting_station = read_slot_display(buf)?;
             Ok(RecipeDisplayData::Shaped { width, height, ingredients, result, crafting_station })
-        }
-        1 => {
-            // Shapeless
-            let ingredient_count = read_varint(buf)? as usize;
-            let mut ingredients = Vec::with_capacity(ingredient_count);
-            for _ in 0..ingredient_count {
-                ingredients.push(read_slot_display(buf)?);
-            }
-            let result = read_slot_display(buf)?;
-            let crafting_station = read_slot_display(buf)?;
-            Ok(RecipeDisplayData::Shapeless { ingredients, result, crafting_station })
         }
         2 => {
             // Furnace
@@ -9212,7 +9238,7 @@ pub struct StonecutterRecipeEntry {
 }
 
 /// Holder set (items or tag)
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum HolderSet {
     /// Direct list of item IDs
     Direct(Vec<i32>),
@@ -9435,5 +9461,125 @@ mod tracked_waypoint_tests {
         assert_eq!(WaypointOperation::from_ordinal(2), WaypointOperation::Update);
         assert_eq!(WaypointOperation::from_ordinal(3), WaypointOperation::Track);
         assert_eq!(WaypointOperation::from_ordinal(-1), WaypointOperation::Update);
+    }
+}
+
+#[cfg(test)]
+mod recipe_book_add_tests {
+    //! Regression coverage for two real bugs found via golden-file replay while investigating
+    //! (and ultimately reverting) an unrelated attempt to port MCProtocolLib's newer
+    //! `SlotDisplay` format: `RecipeDisplayType`'s ordinals were swapped (Shapeless/Shaped), and
+    //! `ClientboundRecipeBookAddPacket` was missing the `craftingRequirements` field / used the
+    //! wrong wire format for `group` - both confirmed against MCProtocolLib at the exact commit
+    //! (576bb981) matching Geyser's actual pinned dependency version, and both directly caused
+    //! `test_java_packet_deserialization` to fail on real captured recipe-book packets before
+    //! being fixed here.
+
+    use super::{read_recipe_display, ClientboundRecipeBookAddPacket, RecipeDisplayData};
+    use crate::packet::{write_string, write_varint};
+    use crate::registry::MinecraftPacket;
+    use bytes::{Bytes, BytesMut};
+
+    fn empty_slot_display(buf: &mut BytesMut) {
+        write_varint(buf, 0); // EMPTY
+    }
+
+    fn item_slot_display(buf: &mut BytesMut, item_id: i32) {
+        write_varint(buf, 2); // ITEM (old 8-variant `RecipeSlotType` ordinal - see module doc)
+        write_varint(buf, item_id);
+    }
+
+    #[test]
+    fn recipe_display_type_0_is_shapeless_not_shaped() {
+        let mut buf = BytesMut::new();
+        write_varint(&mut buf, 0); // CRAFTING_SHAPELESS
+        write_varint(&mut buf, 1); // 1 ingredient
+        item_slot_display(&mut buf, 5);
+        empty_slot_display(&mut buf); // result
+        empty_slot_display(&mut buf); // crafting_station
+        let mut frozen: Bytes = buf.freeze();
+        let display = read_recipe_display(&mut frozen).expect("should decode");
+        assert!(
+            matches!(display, RecipeDisplayData::Shapeless { .. }),
+            "ordinal 0 should decode as Shapeless (RecipeDisplayType.CRAFTING_SHAPELESS), got {display:?}"
+        );
+    }
+
+    #[test]
+    fn recipe_display_type_1_is_shaped_not_shapeless() {
+        let mut buf = BytesMut::new();
+        write_varint(&mut buf, 1); // CRAFTING_SHAPED
+        write_varint(&mut buf, 2); // width
+        write_varint(&mut buf, 2); // height
+        write_varint(&mut buf, 1); // 1 ingredient (out of 4 grid slots, rest implied elsewhere)
+        item_slot_display(&mut buf, 5);
+        empty_slot_display(&mut buf); // result
+        empty_slot_display(&mut buf); // crafting_station
+        let mut frozen: Bytes = buf.freeze();
+        let display = read_recipe_display(&mut frozen).expect("should decode");
+        match display {
+            RecipeDisplayData::Shaped { width, height, .. } => {
+                assert_eq!(width, 2);
+                assert_eq!(height, 2);
+            }
+            other => panic!("ordinal 1 should decode as Shaped (RecipeDisplayType.CRAFTING_SHAPED), got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn group_is_a_single_offset_varint_not_a_bool_prefixed_pair() {
+        let mut buf = BytesMut::new();
+        write_varint(&mut buf, 1); // 1 entry
+        write_varint(&mut buf, 42); // recipe id
+        write_varint(&mut buf, 0); // CRAFTING_SHAPELESS
+        write_varint(&mut buf, 0); // 0 ingredients
+        empty_slot_display(&mut buf); // result
+        empty_slot_display(&mut buf); // crafting_station
+        write_varint(&mut buf, 7); // group: OptionalInt.of(6) (value - 1)
+        write_varint(&mut buf, 3); // category
+        buf.extend_from_slice(&[0]); // craftingRequirements: not present
+        buf.extend_from_slice(&[0]); // flags: no notify/highlight
+        buf.extend_from_slice(&[0]); // replace: false
+
+        let mut frozen: Bytes = buf.freeze();
+        let packet = ClientboundRecipeBookAddPacket::deserialize(&mut frozen)
+            .expect("should decode with the current MCProtocolLib packet structure");
+        assert_eq!(packet.entries.len(), 1);
+        assert_eq!(packet.entries[0].group, Some(6));
+        assert_eq!(packet.entries[0].category, 3);
+        assert_eq!(packet.entries[0].crafting_requirements, None);
+        assert!(!packet.replace);
+    }
+
+    #[test]
+    fn crafting_requirements_present_is_read_as_holder_set_list() {
+        let mut buf = BytesMut::new();
+        write_varint(&mut buf, 1); // 1 entry
+        write_varint(&mut buf, 99); // recipe id
+        write_varint(&mut buf, 0); // CRAFTING_SHAPELESS
+        write_varint(&mut buf, 0); // 0 ingredients
+        empty_slot_display(&mut buf); // result
+        empty_slot_display(&mut buf); // crafting_station
+        write_varint(&mut buf, 0); // group: none
+        write_varint(&mut buf, 1); // category
+        buf.extend_from_slice(&[1]); // craftingRequirements: present
+        write_varint(&mut buf, 1); // 1 HolderSet
+        write_varint(&mut buf, 0); // HolderSet: tag reference (size=0)
+        write_string(&mut buf, "minecraft:planks");
+        buf.extend_from_slice(&[0]); // flags
+        buf.extend_from_slice(&[0]); // replace
+
+        let mut frozen: Bytes = buf.freeze();
+        let packet = ClientboundRecipeBookAddPacket::deserialize(&mut frozen)
+            .expect("should decode craftingRequirements");
+        let reqs = packet.entries[0]
+            .crafting_requirements
+            .as_ref()
+            .expect("craftingRequirements should be Some");
+        assert_eq!(reqs.len(), 1);
+        match &reqs[0] {
+            super::HolderSet::Tag(tag) => assert_eq!(tag, "minecraft:planks"),
+            other => panic!("expected HolderSet::Tag, got {other:?}"),
+        }
     }
 }
