@@ -9,6 +9,7 @@
 //! Contains item type definitions and translation utilities.
 
 pub mod builder;
+pub mod components;
 pub mod custom;
 pub mod custom_mapping_data;
 pub mod enchantment;

@@ -30,6 +30,7 @@ pub mod minecraft_version;
 pub mod news_handler;
 pub mod platform_type;
 pub mod player_list_utils;
+pub mod processor;
 pub mod plugin_message_utils;
 pub mod settings_utils;
 pub mod sign;

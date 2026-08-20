@@ -84,6 +84,7 @@ pub mod slime;
 pub mod tameable_animals;
 pub mod throwable;
 pub mod tnt;
+pub mod r#type;
 pub mod vex;
 pub mod vehicle;
 pub mod warden;
