@@ -132,6 +132,10 @@ impl PacketTranslator<ClientboundRespawnPacket> for JavaRespawnTranslator {
             // Update session dimension tracking
             session.set_dimension(packet.dimension_name.clone());
 
+            // So the time doesn't accelerate while chunks are loading in the new dimension.
+            // Ported from: JavaRespawnTranslator.java - session.resetTimeParameters()
+            session.world_cache().reset_time_parameters(session);
+
             // Reset chunk cache for new dimension
             {
                 let mut chunk_cache = session.chunk_cache().write();

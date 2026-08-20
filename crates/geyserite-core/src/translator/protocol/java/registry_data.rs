@@ -158,6 +158,25 @@ impl PacketTranslator<ClientboundRegistryDataPacket> for JavaRegistryDataTransla
                 let mut cache = session.registry_cache().write();
                 cache.load_jukebox_songs(songs);
             }
+            "minecraft:world_clock" => {
+                // Registered in Java as `register(JavaRegistries.WORLD_CLOCK,
+                // RegistryReader.UNIT)` - a "unit" registry (see `RegistryUnit`): only the
+                // network ID <-> resource key mapping is needed, no per-entry data. Stored via
+                // the same id<->identifier map used for the variant-holder registries below
+                // (this isn't a "variant" registry, but the storage shape is identical).
+                // `JavaSetTimeTranslator` looks entries up by key via
+                // `RegistryCache::variant_registry_id` to resolve a dimension's `default_clock`
+                // to the clock ID keying `ClientboundSetTimePacket.clock_updates`.
+                let entries: Vec<_> = packet
+                    .entries
+                    .iter()
+                    .enumerate()
+                    .map(|(idx, entry)| (entry.id.clone(), idx as i32))
+                    .collect();
+
+                let mut cache = session.registry_cache().write();
+                cache.load_variant_registry(&packet.registry_id, entries);
+            }
             "minecraft:cat_variant"
             | "minecraft:frog_variant"
             | "minecraft:pig_variant"
@@ -294,6 +313,18 @@ fn get_bool(data: &Option<NbtValue>, key: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// Helper to get an optional string from NBT data (`None` when the key is absent or not a
+/// string, matching Java's `NbtMap.getString(key, null)` for the fields that use it - e.g.
+/// `JavaDimension`'s `default_clock`).
+fn get_string_opt(data: &Option<NbtValue>, key: &str) -> Option<String> {
+    data.as_ref()
+        .and_then(|v| v.as_compound())
+        .and_then(|c| c.get(key))
+        .and_then(|v| v.as_string())
+        .filter(|s| !s.is_empty())
+        .cloned()
+}
+
 /// Helper to get a long from NBT data
 fn get_long(data: &Option<NbtValue>, key: &str) -> Option<i64> {
     data.as_ref()
@@ -343,6 +374,7 @@ fn parse_dimension_type(data: &Option<NbtValue>) -> DimensionType {
         respawn_anchor_works: get_bool(data, "respawn_anchor_works"),
         monster_spawn_light_level: get_int(data, "monster_spawn_light_level"),
         monster_spawn_block_light_limit: get_int(data, "monster_spawn_block_light_limit"),
+        default_clock: get_string_opt(data, "default_clock"),
     }
 }
 
@@ -590,6 +622,63 @@ mod tests {
             }],
         };
         assert_eq!(packet.entries.len(), 1);
+    }
+
+    #[test]
+    fn test_parse_dimension_type_default_clock_present() {
+        let mut compound = HashMap::new();
+        compound.insert(
+            "default_clock".to_string(),
+            NbtValue::String("minecraft:overworld".to_string()),
+        );
+        let data = Some(NbtValue::Compound(compound));
+
+        let dim = parse_dimension_type(&data);
+        assert_eq!(dim.default_clock, Some("minecraft:overworld".to_string()));
+    }
+
+    #[test]
+    fn test_parse_dimension_type_default_clock_absent() {
+        // No "default_clock" key in the NBT compound at all.
+        let data = Some(NbtValue::Compound(HashMap::new()));
+
+        let dim = parse_dimension_type(&data);
+        assert_eq!(dim.default_clock, None);
+    }
+
+    #[test]
+    fn test_parse_dimension_type_no_data_at_all() {
+        // A `null` entry (server telling the client to use its built-in default).
+        let dim = parse_dimension_type(&None);
+        assert_eq!(dim.default_clock, None);
+    }
+
+    #[test]
+    fn test_world_clock_registry_entries_loaded_via_variant_registry() {
+        // Exercises the same storage path `JavaRegistryDataTranslator::translate` uses for the
+        // `"minecraft:world_clock"` match arm (a "unit" registry - id<->key only, no data),
+        // without needing a live `GeyserSession`.
+        let entries = vec![
+            RegistryEntry { id: "minecraft:overworld".to_string(), data: None },
+            RegistryEntry { id: "minecraft:the_nether".to_string(), data: None },
+        ];
+        let mapped: Vec<_> = entries
+            .iter()
+            .enumerate()
+            .map(|(idx, entry)| (entry.id.clone(), idx as i32))
+            .collect();
+
+        let mut cache = RegistryCache::new();
+        cache.load_variant_registry("minecraft:world_clock", mapped);
+
+        assert_eq!(
+            cache.variant_registry_id("minecraft:world_clock", "minecraft:overworld"),
+            Some(0)
+        );
+        assert_eq!(
+            cache.variant_registry_id("minecraft:world_clock", "minecraft:the_nether"),
+            Some(1)
+        );
     }
 
     /// Builds a `minecraft:enchantment` registry entry with the same NBT shape a real server

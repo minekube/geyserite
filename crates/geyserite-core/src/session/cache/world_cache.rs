@@ -57,12 +57,35 @@ pub struct WorldCache {
     /// having arrived (`end_predictions_up_to()`).
     unverified_predictions: RwLock<HashMap<BlockPos, i32>>,
 
-    /// Current world age in ticks (total ticks since world creation)
+    /// The game ticks counter according to the server (Java's renamed `gameTicks`, formerly
+    /// `worldTicks`). Set from `ClientboundSetTimePacket.getGameTime()`; no longer incremented
+    /// locally every session tick as of upstream commit ee8e3d5c0 (26.1) - see `GeyserSession
+    /// .tick()`'s diff, which replaced the old unconditional `worldTicks++` with the
+    /// `day_time_ticks`/`partial_time_tick`/`clock_rate` simulation below.
     world_ticks: AtomicI64,
 
-    /// Whether the daylight cycle gamerule is enabled
-    /// Derived from whether time_of_day is negative
-    daylight_cycle: AtomicBool,
+    /// The day time in ticks according to the server, for the current dimension's default
+    /// clock. Based on Java's `GeyserSession.dayTimeTicks` (`long`), added in upstream commit
+    /// ee8e3d5c0 (26.1) replacing the old single `dayTime`/`tickDayTime` pair.
+    day_time_ticks: AtomicI64,
+
+    /// The partial day time tick according to the server, for the current dimension's default
+    /// clock. Based on Java's `GeyserSession.partialTimeTick` (`double`).
+    partial_time_tick: RwLock<f64>,
+
+    /// How fast the day-time clock should pass according to the server. Starts at 0 (frozen);
+    /// the server tells us the real rate via the first `ClientboundSetTimePacket` clock update
+    /// for the current dimension's default clock. Based on Java's `GeyserSession.clockRate`
+    /// (`float`).
+    clock_rate: RwLock<f32>,
+
+    /// Whether the client should tick its own daylight cycle clock locally (the
+    /// `dodaylightcycle` gamerule, as last sent to the client). True whenever `clock_rate ==
+    /// 1.0` (normal speed); false otherwise, in which case Geyser keeps the client's displayed
+    /// time in sync itself via periodic `SetTimePacket`s (see `tick_clock`).
+    /// Based on Java's `GeyserSession.shouldClientTickClock` (renamed from `daylightCycle` in
+    /// upstream commit ee8e3d5c0 / 26.1 - same boolean semantics, clarified name).
+    should_client_tick_clock: AtomicBool,
 
     /// Game rule values (boolean rules)
     game_rules_bool: RwLock<HashMap<GameRule, bool>>,
@@ -131,7 +154,10 @@ impl WorldCache {
             prediction_sequence: AtomicI64::new(0),
             unverified_predictions: RwLock::new(HashMap::new()),
             world_ticks: AtomicI64::new(0),
-            daylight_cycle: AtomicBool::new(true),
+            day_time_ticks: AtomicI64::new(0),
+            partial_time_tick: RwLock::new(0.0),
+            clock_rate: RwLock::new(0.0),
+            should_client_tick_clock: AtomicBool::new(true),
             game_rules_bool: RwLock::new(game_rules_bool),
             game_rules_int: RwLock::new(game_rules_int),
             scoreboard_session: RwLock::new(None),
@@ -378,24 +404,171 @@ impl WorldCache {
         }
     }
 
-    /// Get the current world age in ticks
+    /// Get the current world age in ticks (Java's `gameTicks`, formerly `worldTicks`)
     pub fn world_ticks(&self) -> i64 {
         self.world_ticks.load(Ordering::Acquire)
     }
 
-    /// Set the current world age in ticks
+    /// Set the current world age in ticks (Java's `setGameTicks`, formerly `setWorldTicks`)
     pub fn set_world_ticks(&self, ticks: i64) {
         self.world_ticks.store(ticks, Ordering::Release);
     }
 
-    /// Check if the daylight cycle gamerule is enabled
-    pub fn is_daylight_cycle(&self) -> bool {
-        self.daylight_cycle.load(Ordering::Acquire)
+    // ==================== Day-time clock ====================
+    //
+    // Ported from: the clock-related fields/methods added to `GeyserSession` in upstream
+    // commit ee8e3d5c0 (26.1) - `dayTimeTicks`, `partialTimeTick`, `clockRate`,
+    // `shouldClientTickClock`, `synchronizeTime()`, `setTimeTicks()`, `setClockRate()`,
+    // `setShouldClientTickClock()`, `resetTimeParameters()`, and the day-time simulation tail
+    // of `GeyserSession.tick()`. Kept on `WorldCache` (rather than directly on `GeyserSession`
+    // as in Java) to match this port's existing placement of `world_ticks`/`daylight_cycle`
+    // here (see this struct's Java source link) and because
+    // `crate::translator::protocol::java::set_time::JavaSetTimeTranslator` and
+    // `crate::util::login_encryption` already reach these fields via
+    // `session.world_cache()`.
+
+    /// Get the current day time ticks (for the dimension's default clock)
+    pub fn day_time_ticks(&self) -> i64 {
+        self.day_time_ticks.load(Ordering::Acquire)
     }
 
-    /// Set whether the daylight cycle gamerule is enabled
-    pub fn set_daylight_cycle(&self, enabled: bool) {
-        self.daylight_cycle.store(enabled, Ordering::Release);
+    /// Get the current partial day time tick
+    pub fn partial_time_tick(&self) -> f64 {
+        *self.partial_time_tick.read()
+    }
+
+    /// Get the current day-time clock rate (day-time ticks progressed per game tick)
+    pub fn clock_rate(&self) -> f32 {
+        *self.clock_rate.read()
+    }
+
+    /// Check whether the client is currently ticking its own daylight cycle clock (i.e. the
+    /// `dodaylightcycle` gamerule, as last sent to the client).
+    ///
+    /// Ported from: `GeyserSession.isShouldClientTickClock()` (Lombok-generated).
+    pub fn is_should_client_tick_clock(&self) -> bool {
+        self.should_client_tick_clock.load(Ordering::Acquire)
+    }
+
+    /// Changes the daylight cycle gamerule on the client.
+    ///
+    /// The gamerule is true whenever the clock rate is normal (1.0), and false otherwise
+    /// (because then we keep track of time ourselves and resync the client via `tick_clock`).
+    ///
+    /// Ported from: `GeyserSession.setShouldClientTickClock(boolean)`:
+    /// ```java
+    /// public void setShouldClientTickClock(boolean shouldTick) {
+    ///     if (this.shouldClientTickClock == shouldTick) {
+    ///         return;
+    ///     }
+    ///     sendGameRule("dodaylightcycle", shouldTick);
+    ///     this.shouldClientTickClock = shouldTick;
+    /// }
+    /// ```
+    pub fn set_should_client_tick_clock(&self, session: &GeyserSession, should_tick: bool) {
+        if self.should_client_tick_clock.load(Ordering::Acquire) == should_tick {
+            return;
+        }
+        session.send_bedrock_game_rule("dodaylightcycle", should_tick);
+        // Save the value so we don't have to constantly send a daylight cycle gamerule update
+        self.should_client_tick_clock.store(should_tick, Ordering::Release);
+    }
+
+    /// Sets the current Java day-time tick counters and immediately resyncs the Bedrock
+    /// client's displayed time.
+    ///
+    /// Ported from: `GeyserSession.setTimeTicks(long, float)`.
+    ///
+    /// # Parameters
+    /// * `time_ticks` - the current day time ticks according to the server (the dimension's
+    ///   default clock)
+    /// * `partial_tick` - the current partial day time tick according to the server
+    pub fn set_time_ticks(&self, session: &GeyserSession, time_ticks: i64, partial_tick: f64) {
+        self.day_time_ticks.store(time_ticks, Ordering::Release);
+        *self.partial_time_tick.write() = partial_tick;
+        self.synchronize_time(session);
+    }
+
+    /// Sets the rate at which the day-time clock advances, updating the `dodaylightcycle`
+    /// gamerule to match (true only when the rate is exactly normal speed).
+    ///
+    /// Ported from: `GeyserSession.setClockRate(float)`:
+    /// ```java
+    /// public void setClockRate(float rate) {
+    ///     this.clockRate = rate;
+    ///     setShouldClientTickClock(this.clockRate == 1.0f);
+    /// }
+    /// ```
+    pub fn set_clock_rate(&self, session: &GeyserSession, rate: f32) {
+        *self.clock_rate.write() = rate;
+        self.set_should_client_tick_clock(session, rate == 1.0);
+    }
+
+    /// Sends a `SetTimePacket` to the Bedrock client with the current day time ticks.
+    ///
+    /// Ported from: `GeyserSession.synchronizeTime()`.
+    pub fn synchronize_time(&self, session: &GeyserSession) {
+        use bedrock_protocol_rs::packet::SetTimePacket;
+
+        let time = self.day_time_ticks.load(Ordering::Acquire);
+        let packet = SetTimePacket::new(bedrock_time_from_day_time_ticks(time));
+        session.send_packet(&packet);
+    }
+
+    /// Advances the local day-time clock simulation by one game tick, and (when the client
+    /// isn't ticking its own clock) resyncs the Bedrock client's displayed time every time a
+    /// whole day-time tick has accumulated.
+    ///
+    /// Ported from the tail of `GeyserSession.tick()`:
+    /// ```java
+    /// partialTimeTick += clockRate;
+    /// if (partialTimeTick >= 1.0F) {
+    ///     long flooredPartialTick = (long) Math.floor(partialTimeTick);
+    ///     dayTimeTicks += flooredPartialTick;
+    ///     partialTimeTick -= flooredPartialTick;
+    ///
+    ///     if (!isShouldClientTickClock()) {
+    ///         synchronizeTime();
+    ///     }
+    /// }
+    /// ```
+    pub fn tick_clock(&self, session: &GeyserSession) {
+        let rate = *self.clock_rate.read() as f64;
+        let (new_partial, floored_ticks) = {
+            let partial = *self.partial_time_tick.read();
+            accumulate_clock_tick(partial, rate)
+        };
+        *self.partial_time_tick.write() = new_partial;
+
+        if floored_ticks == 0 {
+            return;
+        }
+        self.day_time_ticks.fetch_add(floored_ticks, Ordering::AcqRel);
+
+        if !self.is_should_client_tick_clock() {
+            self.synchronize_time(session);
+        }
+    }
+
+    /// Resets the Java game tick and day-time tick (time tick, partial tick, clock rate)
+    /// counters to their initial values.
+    ///
+    /// Please note that this also freezes time, as the initial clock rate value is 0 - the
+    /// client won't see the clock advance again until a `ClientboundSetTimePacket` clock update
+    /// for the current dimension's default clock arrives.
+    ///
+    /// Ported from: `GeyserSession.resetTimeParameters()`:
+    /// ```java
+    /// public void resetTimeParameters() {
+    ///     setGameTicks(0L);
+    ///     setTimeTicks(0L, 0.0F);
+    ///     setClockRate(0.0F);
+    /// }
+    /// ```
+    pub fn reset_time_parameters(&self, session: &GeyserSession) {
+        self.set_world_ticks(0);
+        self.set_time_ticks(session, 0, 0.0);
+        self.set_clock_rate(session, 0.0);
     }
 
     // ==================== Game Rules ====================
@@ -486,6 +659,49 @@ impl Default for WorldCache {
 /// without a full `GeyserSession`/`BlockBreakHandler`.
 pub(crate) fn block_break_hack_matches(client_break_pos: Option<BlockPos>, position: BlockPos) -> bool {
     client_break_pos == Some(position)
+}
+
+/// Pure day-time clock accumulation step for [`WorldCache::tick_clock`]: given the current
+/// partial-tick accumulator and clock rate, returns the new partial-tick accumulator and how
+/// many whole day-time ticks should be added to `day_time_ticks` this call (0 if less than a
+/// full tick has accumulated yet).
+///
+/// Ported from the accumulation math in `GeyserSession.tick()`:
+/// ```java
+/// partialTimeTick += clockRate;
+/// if (partialTimeTick >= 1.0F) {
+///     long flooredPartialTick = (long) Math.floor(partialTimeTick);
+///     dayTimeTicks += flooredPartialTick;
+///     partialTimeTick -= flooredPartialTick;
+///     ...
+/// }
+/// ```
+/// Split out (matching the pattern used for [`block_break_hack_matches`] above and
+/// [`positions_to_roll_back`] below) so the floor/subtract math is directly testable without a
+/// `GeyserSession`.
+fn accumulate_clock_tick(partial_time_tick: f64, clock_rate: f64) -> (f64, i64) {
+    let partial = partial_time_tick + clock_rate;
+    if partial < 1.0 {
+        (partial, 0)
+    } else {
+        let floored = partial.floor();
+        (partial - floored, floored as i64)
+    }
+}
+
+/// Pure conversion from Java day-time ticks to the Bedrock `SetTimePacket` time value.
+///
+/// Ported from: `GeyserSession.synchronizeTime()`:
+/// ```java
+/// // https://minecraft.wiki/w/Day-night_cycle#24-hour_Minecraft_day
+/// // We use modulus to prevent an integer overflow
+/// // 24000 is the range of ticks that a Minecraft day can be; we times by 8 so all moon
+/// // phases are visible (Last verified behavior: Bedrock 1.18.12 / Java 1.18.2)
+/// setTimePacket.setTime((int) (Math.abs(dayTimeTicks) % (24000 * 8)));
+/// ```
+/// Split out for testability - see [`WorldCache::synchronize_time`].
+fn bedrock_time_from_day_time_ticks(day_time_ticks: i64) -> i32 {
+    (day_time_ticks.abs() % (24000 * 8)) as i32
 }
 
 /// Pure decision logic for [`WorldCache::end_predictions_up_to`]: which positions have a
@@ -587,5 +803,71 @@ mod tests {
         let mut predictions = HashMap::new();
         predictions.insert((0, 0, 0), 100);
         assert!(positions_to_roll_back(&predictions, 5).is_empty());
+    }
+
+    // ==================== Day-time clock ====================
+
+    #[test]
+    fn test_accumulate_clock_tick_below_one_tick_no_carry() {
+        // Normal speed (rate 1.0), starting from 0: after one call, less than a whole tick
+        // hasn't happened here (1.0 total *is* >= 1.0) - use a fractional rate to check the
+        // "hasn't accumulated a whole tick yet" branch.
+        let (partial, floored) = accumulate_clock_tick(0.25, 0.5);
+        assert_eq!(floored, 0);
+        assert!((partial - 0.75).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn test_accumulate_clock_tick_normal_rate_advances_one_tick_per_call() {
+        // Matches Java: at clockRate == 1.0F, partialTimeTick reaches exactly 1.0 every call,
+        // carrying exactly one day-time tick and resetting the partial accumulator to 0.
+        let (partial, floored) = accumulate_clock_tick(0.0, 1.0);
+        assert_eq!(floored, 1);
+        assert_eq!(partial, 0.0);
+    }
+
+    #[test]
+    fn test_accumulate_clock_tick_fast_rate_carries_multiple_ticks() {
+        let (partial, floored) = accumulate_clock_tick(0.5, 3.0);
+        assert_eq!(floored, 3);
+        assert!((partial - 0.5).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn test_accumulate_clock_tick_frozen_rate_never_carries() {
+        // clock_rate == 0.0 (the `resetTimeParameters()` default) - partial accumulator never
+        // grows, so a whole tick never carries and the client-visible clock stays frozen.
+        let (partial, floored) = accumulate_clock_tick(0.0, 0.0);
+        assert_eq!(floored, 0);
+        assert_eq!(partial, 0.0);
+    }
+
+    #[test]
+    fn test_bedrock_time_from_day_time_ticks_matches_java_formula() {
+        assert_eq!(bedrock_time_from_day_time_ticks(0), 0);
+        assert_eq!(bedrock_time_from_day_time_ticks(6000), 6000);
+        // Wraps via modulus at 24000 * 8 to avoid overflow while keeping all moon phases visible.
+        assert_eq!(bedrock_time_from_day_time_ticks(24000 * 8), 0);
+        assert_eq!(bedrock_time_from_day_time_ticks(24000 * 8 + 100), 100);
+    }
+
+    #[test]
+    fn test_bedrock_time_from_day_time_ticks_takes_absolute_value() {
+        // Matches Java's `Math.abs(dayTimeTicks)` - negative day time ticks (e.g. immediately
+        // after a `resetTimeParameters()` underflow edge case) must not produce a negative
+        // Bedrock time.
+        assert_eq!(bedrock_time_from_day_time_ticks(-500), 500);
+    }
+
+    #[test]
+    fn test_world_cache_clock_defaults_match_reset_state() {
+        // A fresh WorldCache should start in the same state `resetTimeParameters()` produces:
+        // frozen clock (rate 0), zeroed ticks, and the client ticking its own clock by default
+        // (Java's `shouldClientTickClock` starts `true`).
+        let cache = WorldCache::new();
+        assert_eq!(cache.day_time_ticks(), 0);
+        assert_eq!(cache.partial_time_tick(), 0.0);
+        assert_eq!(cache.clock_rate(), 0.0);
+        assert!(cache.is_should_client_tick_clock());
     }
 }

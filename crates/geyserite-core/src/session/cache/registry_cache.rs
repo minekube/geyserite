@@ -50,6 +50,16 @@ pub struct DimensionType {
     pub monster_spawn_light_level: i32,
     /// Monster spawn block light limit
     pub monster_spawn_block_light_limit: i32,
+    /// The resource key (e.g. `"minecraft:overworld"`) of this dimension's default clock, or
+    /// `None` if the dimension doesn't declare one.
+    ///
+    /// Added in upstream commit ee8e3d5c0 (26.1) as part of Minecraft's client-side clock
+    /// rework (arbitrary server-defined per-dimension clocks, not just the day-night cycle).
+    /// Matches Java's `JavaDimension.defaultClock()` (`RegistryCache.register(
+    /// JavaRegistries.DIMENSION_TYPE, JavaDimension::read)`). `JavaSetTimeTranslator` uses this
+    /// to pick which entry of `ClientboundSetTimePacket.getClockUpdates()` applies to the
+    /// player's current dimension - see `crate::translator::protocol::java::set_time`.
+    pub default_clock: Option<String>,
 }
 
 impl Default for DimensionType {
@@ -73,6 +83,7 @@ impl Default for DimensionType {
             respawn_anchor_works: false,
             monster_spawn_light_level: 0,
             monster_spawn_block_light_limit: 0,
+            default_clock: None,
         }
     }
 }
@@ -615,6 +626,23 @@ impl RegistryCache {
             .get(&java_id)
             .map(|s| s.as_str())
     }
+
+    /// Gets the network ID of a variant registry entry by its identifier (the reverse of
+    /// [`Self::variant_registry_entry`]), e.g.
+    /// `variant_registry_id("minecraft:world_clock", "minecraft:overworld")` -> `Some(0)`.
+    ///
+    /// Ported from: `JavaRegistryKey.networkId(GeyserSession, Key)`
+    /// (`org/geysermc/geyser/session/cache/registry/JavaRegistryKey.java`), as used by
+    /// `JavaSetTimeTranslator` for `JavaRegistries.WORLD_CLOCK.networkId(session, defaultClock)`.
+    /// Java builds a `Map<Key, Integer>` once per registry load for this; this port does a
+    /// linear scan instead since these "unit" registries (currently just `minecraft:world_clock`)
+    /// have very few entries.
+    pub fn variant_registry_id(&self, registry_id: &str, key: &str) -> Option<i32> {
+        self.variant_registries
+            .get(registry_id)?
+            .iter()
+            .find_map(|(id, entry_key)| (entry_key == key).then_some(*id))
+    }
 }
 
 /// Unit type for registry loading without data
@@ -701,6 +729,51 @@ mod tests {
         assert_eq!(cache.biomes().len(), 2);
         assert!(cache.biome("minecraft:desert").is_some());
         assert_eq!(cache.biome("minecraft:desert").unwrap().temperature, 2.0);
+    }
+
+    #[test]
+    fn test_dimension_default_clock() {
+        let mut cache = RegistryCache::new();
+
+        let dims = vec![
+            (
+                "minecraft:overworld".to_string(),
+                0,
+                DimensionType {
+                    default_clock: Some("minecraft:overworld".to_string()),
+                    ..Default::default()
+                },
+            ),
+            ("minecraft:the_end".to_string(), 1, DimensionType::default()),
+        ];
+        cache.load_dimensions(dims);
+
+        assert_eq!(
+            cache.dimension("minecraft:overworld").unwrap().default_clock,
+            Some("minecraft:overworld".to_string())
+        );
+        // No default_clock declared for this dimension.
+        assert_eq!(cache.dimension("minecraft:the_end").unwrap().default_clock, None);
+    }
+
+    #[test]
+    fn test_variant_registry_id_reverse_lookup() {
+        let mut cache = RegistryCache::new();
+
+        cache.load_variant_registry(
+            "minecraft:world_clock",
+            vec![
+                ("minecraft:overworld".to_string(), 0),
+                ("minecraft:the_nether".to_string(), 1),
+            ],
+        );
+
+        assert_eq!(cache.variant_registry_id("minecraft:world_clock", "minecraft:overworld"), Some(0));
+        assert_eq!(cache.variant_registry_id("minecraft:world_clock", "minecraft:the_nether"), Some(1));
+        // Unknown key
+        assert_eq!(cache.variant_registry_id("minecraft:world_clock", "minecraft:the_end"), None);
+        // Unknown registry
+        assert_eq!(cache.variant_registry_id("minecraft:unknown_registry", "minecraft:overworld"), None);
     }
 
     #[test]

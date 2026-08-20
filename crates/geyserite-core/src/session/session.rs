@@ -3581,6 +3581,11 @@ impl GeyserSession {
         };
         self.send_packet(&game_rules_packet);
 
+        // Ported from: GeyserSession.java's connect()/startGame() flow - resetTimeParameters()
+        // is called once initial game rules have been sent, freezing the day-time clock until
+        // the first ClientboundSetTimePacket for the current dimension's default clock arrives.
+        self.world_cache().reset_time_parameters(self);
+
         tracing::info!("Sent StartGame and initialization packets");
     }
 
@@ -4523,6 +4528,12 @@ impl GeyserSession {
 
         // Increment tick counter
         self.increment_ticks();
+
+        // Advance the day-time clock simulation (dayTimeTicks/partialTimeTick/clockRate) and
+        // resync the Bedrock client's displayed time when it isn't ticking its own clock.
+        // Ported from: the tail of `GeyserSession.tick()`, added in upstream commit ee8e3d5c0
+        // (26.1) replacing the old unconditional `worldTicks++`.
+        self.world_cache().tick_clock(self);
     }
 
     /// Update the ticking state (tick rate and frozen state)
@@ -7148,6 +7159,20 @@ impl GeyserSession {
     /// Based on Java's `setDimensionType()` method
     pub fn set_dimension(&self, dimension: String) {
         *self.dimension.write() = dimension;
+    }
+
+    /// Get the current dimension's default clock, if any.
+    ///
+    /// Based on Java's `session.getDimensionType().defaultClock()`
+    /// (`JavaDimension.defaultClock()`), as read by `JavaSetTimeTranslator`. `None` if there is
+    /// no current dimension, or the current dimension's registry entry didn't declare one.
+    pub fn dimension_default_clock(&self) -> Option<String> {
+        let dimension = self.dimension()?;
+        self.registry_cache
+            .read()
+            .dimension(&dimension)?
+            .default_clock
+            .clone()
     }
 
     /// Get the current world name

@@ -41,8 +41,10 @@ pub fn build_and_show_login_window(session: &GeyserSession) {
         return;
     }
 
-    // Pause day/night cycle while showing login form
-    session.world_cache().set_daylight_cycle(false);
+    // So the time doesn't accelerate while we're here
+    // Ported from: LoginEncryptionUtils.java - session.resetTimeParameters()
+    // (was session.setDaylightCycle(false) pre-26.1)
+    session.world_cache().reset_time_parameters(session);
 
     let locale = session.locale();
 
