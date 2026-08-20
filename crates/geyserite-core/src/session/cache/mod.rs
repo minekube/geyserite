@@ -34,6 +34,7 @@ pub mod world_cache;
 pub use advancements::{
     AdvancementDisplayData, AdvancementType, AdvancementsCache, GeyserAdvancement,
 };
+pub use block_break::{BlockBreakHandler, BlockBreakStage, Direction as BlockBreakDirection};
 pub use book_edit::{BookEditAction, BookEditCache, PendingBookEdit};
 pub use boss_bar::{BossBar, BossBarCache};
 pub use chunk_cache::{CachedChunk, ChunkCache, ChunkPosition, ChunkSection, AIR_BLOCK_STATE};

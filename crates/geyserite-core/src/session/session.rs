@@ -22,10 +22,10 @@ use geyserite_api::{EventBus, GeyserConnection};
 use geyserite_protocol_java::packets::serverbound::HashedStack;
 
 use super::cache::{
-    AdvancementsCache, BlockEntityCache, BookEditCache, BossBarCache, BundleCache, ChunkCache,
-    DialogManager, EntityCache, EntityEffectCache, FormCache, ItemFrameCache, LodestoneCache,
-    PistonCache, PreferencesCache, RegistryCache, Scoreboard, SkullCache, StructureBlockCache,
-    TagCache, WaypointCache, WorldBorder, WorldCache,
+    AdvancementsCache, BlockBreakHandler, BlockEntityCache, BookEditCache, BossBarCache,
+    BundleCache, ChunkCache, DialogManager, EntityCache, EntityEffectCache, FormCache,
+    ItemFrameCache, LodestoneCache, PistonCache, PreferencesCache, RegistryCache, Scoreboard,
+    SkullCache, StructureBlockCache, TagCache, WaypointCache, WorldBorder, WorldCache,
 };
 use crate::entity::SessionPlayerEntity;
 use crate::inventory::{Inventory, InventoryHolder, PlayerInventory, RecipeCache};
@@ -942,6 +942,18 @@ pub struct GeyserSession {
     effect_cache: RwLock<EntityEffectCache>,
     /// World cache (title times, difficulty, etc.)
     world_cache: WorldCache,
+    /// Block break handler - tracks the position/state of the block currently being broken.
+    ///
+    /// Ported from Java's `private final BlockBreakHandler blockBreakHandler;`. Only the
+    /// getter/setter "hack" fields (`current_block_pos` / `updated_server_block_state_id`) used
+    /// by `WorldCache::update_server_correct_block_state` and
+    /// `JavaSectionBlocksUpdateTranslator` are wired to anything right now; nothing in this port
+    /// yet feeds this handler real Bedrock `PERFORM_BLOCK_ACTIONS` data (see
+    /// `crate::session::cache::block_break` and `crate::translator::inventory::lectern` for the
+    /// pre-existing, much larger gap that is), so `current_block_pos()` is always `None` in
+    /// practice today and the hack is consequently a no-op - exactly matching Java's behavior on
+    /// a session where no block breaking is currently in progress.
+    block_break_handler: BlockBreakHandler,
     /// World border cache
     world_border: WorldBorder,
     /// Tag cache (block/item tags from server)
@@ -1236,6 +1248,7 @@ impl GeyserSession {
             entity_cache: RwLock::new(EntityCache::new()),
             effect_cache: RwLock::new(EntityEffectCache::new()),
             world_cache: WorldCache::new(),
+            block_break_handler: BlockBreakHandler::new(),
             world_border: WorldBorder::new(),
             tag_cache: TagCache::new(),
             boss_bar_cache: RwLock::new(BossBarCache::new()),
@@ -4009,6 +4022,14 @@ impl GeyserSession {
     /// Contains title timing, difficulty, sign editing state, etc.
     pub fn world_cache(&self) -> &WorldCache {
         &self.world_cache
+    }
+
+    /// Get access to the block break handler
+    ///
+    /// Based on Java's `getBlockBreakHandler()` method. See the field doc comment above for
+    /// what is (and isn't) wired to this yet in this port.
+    pub fn block_break_handler(&self) -> &BlockBreakHandler {
+        &self.block_break_handler
     }
 
     /// Get the world border cache

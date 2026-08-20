@@ -17,7 +17,7 @@ pub struct JavaBlockChangedAckTranslator;
 impl PacketTranslator<ClientboundBlockChangedAckPacket> for JavaBlockChangedAckTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundBlockChangedAckPacket) {
         // End block predictions up to this sequence number
-        session.world_cache().end_predictions_up_to(packet.sequence);
+        session.world_cache().end_predictions_up_to(session, packet.sequence);
 
         tracing::trace!("Block change ack for sequence {}", packet.sequence);
     }

@@ -44,21 +44,29 @@
 //! `standard_blocks` path, same as before this port; only the *transport*
 //! (batched vs. per-block packets) changed, not this pre-existing limitation.
 //!
-//! The "hack to avoid looking up blockstates for the currently broken
-//! position each tick" (Java's `BlockBreakHandler#getCurrentBlockPos` /
-//! `#setUpdatedServerBlockStateId`) and the unverified-prediction rollback
-//! map (`WorldCache#removePrediction`) are likewise not ported here, as
-//! neither `BlockBreakHandler` nor `WorldCache`'s prediction map is wired
-//! into `GeyserSession` yet in this port (see the pre-existing gap noted in
-//! `crate::translator::inventory::lectern` and on
-//! `WorldCache::end_predictions_up_to`).
+//! The "hack to avoid looking up blockstates for the currently broken position each tick"
+//! (Java's `BlockBreakHandler#getCurrentBlockPos` / `#setUpdatedServerBlockStateId`) and the
+//! unverified-prediction rollback map (`WorldCache#removePrediction`) *are* now ported and
+//! wired here, matching Java's `translate()` exactly: `session.getWorldCache().removePrediction()`
+//! and the break-position hack both run for every entry, before the "skip unchanged blocks"
+//! check. `GeyserSession::block_break_handler()` and `WorldCache`'s prediction map
+//! (`WorldCache::update_server_correct_block_state` / `remove_prediction` /
+//! `end_predictions_up_to`) are the session-level wiring this depends on - see those for
+//! details. Note that `BlockBreakHandler` itself is still not fed real Bedrock
+//! `PERFORM_BLOCK_ACTIONS` data by anything in this port (see the much larger, separate gap
+//! documented in `crate::translator::inventory::lectern`), so `current_block_pos()` is always
+//! `None` today and this hack is consequently a no-op in practice - but it is now honestly
+//! wired for when that pipeline does get ported, exactly matching Java's behavior on a session
+//! with no block currently being broken.
 
 use crate::registry::BlockRegistries;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
 use crate::entity::item_frame::BlockPos as ItemFrameBlockPos;
+use crate::session::cache::block_break::BlockPos as BreakBlockPos;
 use crate::session::cache::skull_cache::BlockPos as SkullBlockPos;
+use crate::session::cache::world_cache::block_break_hack_matches;
 
 // Re-export protocol types for use by java_handler
 pub use geyserite_protocol_java::packets::ClientboundSectionBlocksUpdatePacket;
@@ -103,6 +111,10 @@ impl PacketTranslator<ClientboundSectionBlocksUpdatePacket> for JavaSectionBlock
         // Fetched once for the whole packet rather than per-entry.
         let mappings = session.block_mappings();
 
+        // Matches Java's `Vector3i clientBreakPos = session.getBlockBreakHandler().getCurrentBlockPos();`,
+        // computed once before the loop.
+        let client_break_pos: Option<BreakBlockPos> = session.block_break_handler().current_block_pos();
+
         let mut standard_blocks = Vec::new();
         let mut extra_blocks = Vec::new();
 
@@ -110,6 +122,20 @@ impl PacketTranslator<ClientboundSectionBlocksUpdatePacket> for JavaSectionBlock
 
         for entry in &packet.entries {
             let pos = entry.position;
+            let pos_tuple: BreakBlockPos = (pos.x, pos.y, pos.z);
+
+            // Matches Java's `session.getWorldCache().removePrediction(entry.getPosition());`
+            // and the immediately following break-position hack - both run for *every* entry,
+            // even ones the "skip unchanged blocks" check below will later ignore.
+            session.world_cache().remove_prediction(pos_tuple);
+
+            // Hack to avoid looking up blockstates for the currently broken position each tick.
+            if block_break_hack_matches(client_break_pos, pos_tuple) {
+                session
+                    .block_break_handler()
+                    .set_updated_server_block_state_id(Some(entry.block));
+            }
+
             let local_x = (pos.x & 0xF) as usize;
             let local_y = (pos.y & 0xF) as usize;
             let local_z = (pos.z & 0xF) as usize;

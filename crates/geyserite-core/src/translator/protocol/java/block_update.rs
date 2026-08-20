@@ -61,8 +61,14 @@ impl PacketTranslator<ClientboundBlockUpdatePacket> for JavaBlockUpdateTranslato
             pos.x, pos.y, pos.z, java_block_state
         );
 
-        // Update block using shared logic
-        update_block(session, &pos, java_block_state);
+        // Matches Java's `session.getWorldCache().updateServerCorrectBlockState(pos, packet.getEntry().getBlock());`
+        // - clears any unverified prediction for this position, applies the "currently broken
+        // position" hack, then updates the block via the shared `update_block()` logic below.
+        session.world_cache().update_server_correct_block_state(
+            session,
+            (pos.x, pos.y, pos.z),
+            java_block_state,
+        );
 
         // Check for block place sound
         // This is needed because Bedrock expects the client to play sounds
@@ -76,13 +82,17 @@ impl PacketTranslator<ClientboundBlockUpdatePacket> for JavaBlockUpdateTranslato
 
 /// Update a block at the given position
 ///
-/// This is the core block update logic shared between single block updates
-/// and section block updates. It:
+/// This is the core block update logic shared between single block updates, section block
+/// updates, `WorldCache::update_server_correct_block_state`'s prediction rollback, and
+/// `WorldCache::end_predictions_up_to`'s rollback. It:
 /// 1. Updates the chunk cache with the new block state
 /// 2. Sends the main block layer update to Bedrock
 /// 3. Sends the waterlogged layer update if applicable
 ///
-/// Based on Java Geyser's WorldCache.updateServerCorrectBlockState() -> ChunkUtils.updateBlock()
+/// Based on Java Geyser's `ChunkUtils.updateBlock()`. Callers that go through
+/// `WorldCache::update_server_correct_block_state` (the single-block-update path) additionally
+/// get `WorldCache`'s prediction-map bookkeeping and the `BlockBreakHandler` "currently broken
+/// position" hack applied first - see that method's doc comment.
 ///
 /// Also ports the per-block-type dispatch from Java's `BlockState#block()#updateBlock()`
 /// virtual call (see

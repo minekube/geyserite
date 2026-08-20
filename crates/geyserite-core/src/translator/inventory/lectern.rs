@@ -20,8 +20,13 @@
 //! - Java's `BlockBreakHandler#testForLectern` is the single, unified trigger point (from
 //!   Bedrock `PlayerAuthInputPacket` block actions) for taking a book out of a lectern, shared
 //!   between survival and creative mode. This Rust port doesn't have `BlockBreakHandler`
-//!   wired to real block-break actions yet (see `crate::session::cache::block_break` - the
-//!   struct exists but nothing feeds it Bedrock `PERFORM_BLOCK_ACTIONS` data). Instead, this
+//!   wired to real block-break actions yet (see `crate::session::cache::block_break` and
+//!   `GeyserSession::block_break_handler()` - the handler now lives on the session and its
+//!   `current_block_pos()`/`set_updated_server_block_state_id()` "hack" fields are wired into
+//!   `WorldCache::update_server_correct_block_state` and `JavaSectionBlocksUpdateTranslator`,
+//!   but nothing yet feeds it Bedrock `PERFORM_BLOCK_ACTIONS` data - `handlePlayerAuthInputPacket`
+//!   /`handleBlockBreakActions`/`testForLectern` itself are not ported, so `current_block_pos()`
+//!   is always `None` in practice). Instead, this
 //!   port still uses the *older* Geyser mechanism Java had before `BlockBreakHandler` existed:
 //!   `BedrockLevelSoundEventTranslator`'s `HIT` sound (survival) and
 //!   `PlayerActionType::DimensionChangeRequestOrCreativeDestroyBlock` (creative, 1.20.70+), see
