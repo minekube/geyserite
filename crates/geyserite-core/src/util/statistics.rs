@@ -659,8 +659,12 @@ mod tests {
             Some("entity.minecraft.skeleton".to_string())
         );
 
-        // Unsupported protocol entity: ZombieNautilus (not in Bedrock yet)
-        assert_eq!(get_entity_name(152), None);
+        // ZombieNautilus (protocol ID 152) is now mapped to a real Bedrock entity
+        // (minecraft:zombie_nautilus) - see entity/definitions.rs.
+        assert_eq!(
+            get_entity_name(152),
+            Some("entity.minecraft.zombie_nautilus".to_string())
+        );
 
         // Unknown entity
         assert_eq!(get_entity_name(9999), None);

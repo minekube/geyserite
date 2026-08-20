@@ -1,15 +1,15 @@
 {
-  "generated": "2026-08-20T01:47:24.186Z",
+  "generated": "2026-08-20T07:52:37.037Z",
   "stats": {
-    "total": 90,
-    "todos": 37,
+    "total": 85,
+    "todos": 32,
     "skips": 2,
     "placeholders": 15,
     "incomplete": 12,
     "underscoreArgs": 24,
-    "highSeverity": 17,
+    "highSeverity": 9,
     "mediumSeverity": 53,
-    "lowSeverity": 20
+    "lowSeverity": 23
   },
   "items": [
     {
@@ -70,7 +70,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8907,
+      "line": 9105,
       "type": "line",
       "content": "Placeholder - NBT was skipped",
       "category": "placeholder",
@@ -78,7 +78,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8911,
+      "line": 9109,
       "type": "line",
       "content": "Placeholder - NBT was skipped",
       "category": "placeholder",
@@ -301,6 +301,14 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/impl/camera/mod.rs",
+      "line": 22,
+      "type": "doc",
+      "content": "Separately, `registry/loader/provider_registry_loader.rs` already has an empty placeholder",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/util/cooldown_utils.rs",
       "line": 10,
       "type": "doc",
@@ -347,14 +355,6 @@
       "content": "Unused parameter _in_ground in function set_projectile_in_ground - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/type/living/animal/nautilus/zombie_nautilus_entity.rs",
-      "line": 19,
-      "type": "doc",
-      "content": "TODO: upstream commit 5b19852c915441dd1d275af67f03cb385cc5aaee \"Fix zombie nautilus variant",
-      "category": "todo",
-      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/entity/player.rs",
@@ -422,7 +422,7 @@
     },
     {
       "file": "crates/geyserite-core/src/network/java_handler.rs",
-      "line": 836,
+      "line": 844,
       "type": "line",
       "content": "NOTE: Do NOT send ChunkBatchReceived here - wait for ChunkBatchFinished from server",
       "category": "todo",
@@ -453,14 +453,6 @@
       "severity": "low"
     },
     {
-      "file": "crates/geyserite-core/src/translator/protocol/java/block_update.rs",
-      "line": 87,
-      "type": "doc",
-      "content": "TODO: Blocked on a generic `BedrockChunkWantsBlockEntityTag` dispatch not existing yet for",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
       "file": "crates/geyserite-core/src/translator/protocol/java/finish_configuration.rs",
       "line": 66,
       "type": "line",
@@ -477,26 +469,18 @@
       "severity": "high"
     },
     {
-      "file": "crates/geyserite-core/src/translator/protocol/java/inventory/container_set_slot.rs",
-      "line": 6,
-      "type": "doc",
-      "content": "TODO: this translator does not yet port `JavaContainerSetSlotTranslator`'s",
+      "file": "crates/geyserite-core/src/translator/protocol/bedrock/player_auth_input.rs",
+      "line": 146,
+      "type": "line",
+      "content": "NOTE: `BedrockPlayerAuthInputTranslator::translate` below is currently DEAD CODE. Real",
       "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/protocol/java/inventory/container_set_slot.rs",
-      "line": 19,
-      "type": "doc",
-      "content": "not yet added), `InventoryUtils.getValidRecipe`/`acceptsAsInput` grid-matching (not ported),",
-      "category": "incomplete",
-      "severity": "medium"
+      "severity": "low"
     },
     {
       "file": "crates/geyserite-core/src/translator/protocol/bedrock/player_auth_input.rs",
-      "line": 147,
+      "line": 153,
       "type": "line",
-      "content": "TODO: GeyserMC/Geyser@be91861ca (BedrockMovePlayer.java) fixed an on-ground detection",
+      "content": "This was previously flagged with a TODO citing an on-ground detection timing bug fixed by",
       "category": "todo",
       "severity": "high"
     },
@@ -510,27 +494,11 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/inventory/lectern.rs",
-      "line": 46,
-      "type": "doc",
-      "content": "doesn't exist yet for any block type. See the `TODO` comment in `block_update.rs`.",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/inventory/lectern.rs",
-      "line": 320,
+      "line": 322,
       "type": "doc",
       "content": "The Bedrock item NBT for an empty writable book, used as the placeholder \"book\" compound",
       "category": "placeholder",
       "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/text.rs",
-      "line": 224,
-      "type": "doc",
-      "content": "TODO: this only covers the 16 standard `§0`-`§f` colors. Java's `MessageTranslator` also",
-      "category": "todo",
-      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/translator/level/block/entity/shelf.rs",
@@ -558,15 +526,31 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/collision/fixes/lantern_collision.rs",
-      "line": 8,
+      "line": 12,
       "type": "doc",
-      "content": "TODO: upstream commit e7a41c951 (\"Fix: Copper lantern collisions\") extends Java's",
+      "content": "NOTE on dispatch: this file's `correct_position_with_block` (the block-specific push logic",
       "category": "todo",
-      "severity": "high"
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/collision/fixes/lantern_collision.rs",
+      "line": 16,
+      "type": "doc",
+      "content": "used to silently no-op this). What's still NOT ported is the *outer* dispatch: nothing yet",
+      "category": "incomplete",
+      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/translator/collision/fixes/chest_collision.rs",
-      "line": 84,
+      "line": 9,
+      "type": "doc",
+      "content": "NOTE on dispatch: unlike Lantern/Bell/Conduit/EndPortal/SeaPickle/Door/Trapdoor/GlassPane",
+      "category": "todo",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/collision/fixes/chest_collision.rs",
+      "line": 94,
       "type": "line",
       "content": "TODO: blocked on CollisionManager not having a correctMovementForCollisions-equivalent",
       "category": "todo",
@@ -589,14 +573,6 @@
       "severity": "high"
     },
     {
-      "file": "crates/geyserite-core/src/inventory/recipe.rs",
-      "line": 160,
-      "type": "doc",
-      "content": "TODO: (Re-checked against the recipe infrastructure added since this TODO was first written",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
       "file": "crates/geyserite-core/src/registry/populator/item.rs",
       "line": 409,
       "type": "line",
@@ -606,7 +582,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 1470,
+      "line": 1540,
       "type": "doc",
       "content": "Based on Java's GeyserSession.bedrockUsername(). Falls back to a descriptive placeholder",
       "category": "placeholder",
@@ -614,7 +590,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 6071,
+      "line": 6141,
       "type": "line",
       "content": "Note: Using a placeholder state since we don't track it per-packet",
       "category": "placeholder",
@@ -622,7 +598,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 6143,
+      "line": 6213,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -630,7 +606,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 6162,
+      "line": 6232,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -638,7 +614,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 6254,
+      "line": 6324,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -646,7 +622,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 6562,
+      "line": 6663,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -654,7 +630,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 7438,
+      "line": 7532,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -662,7 +638,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 7473,
+      "line": 7567,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -670,7 +646,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 7508,
+      "line": 7602,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -678,7 +654,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 7664,
+      "line": 7758,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -686,7 +662,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 7752,
+      "line": 7846,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -694,7 +670,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 3466,
+      "line": 3536,
       "type": "line",
       "content": "Unused parameter _force_update in function send_empty_chunk - may indicate missing port",
       "category": "underscore_arg",
@@ -714,22 +690,6 @@
       "type": "doc",
       "content": "into collision handling) are not ported. Only boundary computation",
       "category": "incomplete",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/cache/waypoint_cache.rs",
-      "line": 8,
-      "type": "doc",
-      "content": "TODO: Blocked on PlayerListPacket/PlayerLocationPacket sending for waypoints.",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/cache/waypoint_cache.rs",
-      "line": 14,
-      "type": "doc",
-      "content": "placeholder skin via `SkinProvider.EMPTY_SERIALIZED_SKIN` so Bedrock doesn't",
-      "category": "placeholder",
       "severity": "medium"
     }
   ]
