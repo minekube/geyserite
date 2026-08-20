@@ -140,25 +140,21 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
         // Java also adds `Registries.POTION_MIXES.forVersion(...)` to this packet so the
         // Bedrock client accepts placing brewing ingredients into the brewing stand.
         //
-        // TODO: `POTION_MIXES` is still unported here. `PotionMixRegistryLoader::load()`
-        // (`registry/loader/potion_mix_registry_loader.rs`) is itself blocked - not on missing
-        // per-version `ItemMappings` iteration (that now exists: `Registries::items().versions()`
-        // + `.get(v)` covers Java's `Registries.items().entries()`) but on a real gap one layer
-        // down: it needs each ingredient's Bedrock *aux/data value* (Java's
-        // `ItemMapping.getBedrockData()`, used to distinguish e.g. which potion a
-        // `minecraft:potion` item stack represents), and the `ItemMapping` type
-        // `Registries::items()`/`session.item_mappings()` actually returns
-        // (`registry/types.rs::ItemMapping`) has no such field - only
-        // `registry/type/item_mapping.rs::ItemMapping` (the richer type
-        // `translator/item.rs::ItemTranslator` uses for real Bedrock item translation) carries
-        // `bedrock_data`. `recipe_book_add.rs::from_item()` documents this same gap (aux value
-        // hardcoded to 0). Needs those two item-mapping representations reconciled - or the
-        // richer one plumbed into `Registries::items()` - before potion mixes can be built.
-        // `bedrock_protocol_rs::packet::CraftingDataPacket::potion_mix_data` is ready to receive
-        // the data once it exists. Brewing-stand potion mixing is currently non-functional for
-        // Bedrock players as a result; tracked separately, pre-existing gap.
+        // Ported from: `PotionMixRegistryLoader` (`registry/loader/potion_mix_registry_loader.rs`).
+        // That loader was previously blocked on `registry/types.rs::ItemMapping` (the type
+        // `Registries::items()`/`session.item_mappings()` returns) having no Bedrock aux/data
+        // value field (Java's `ItemMapping.getBedrockData()`) - that field has since been added
+        // (populated from `items.json`'s `bedrock_data`, matching Java's
+        // `GeyserMappingItem.getBedrockData()` source), so the loader is unblocked. This port
+        // only ever populates a single global `ItemMappings` rather than one per Bedrock
+        // protocol version (see the loader's doc comment), so unlike Java's
+        // `Int2ObjectMap<Set<PotionMixData>>` keyed by codec version, `load()` just returns one
+        // `Vec<PotionMixData>` computed once at first use.
+        static POTION_MIXES: once_cell::sync::Lazy<Vec<bedrock_protocol_rs::packet::PotionMixData>> =
+            once_cell::sync::Lazy::new(crate::registry::loader::PotionMixRegistryLoader::load);
         let mut crafting_packet = CraftingDataPacket::with_clean(true);
         crafting_packet.crafting_data.extend(CARTOGRAPHY_RECIPES.iter().cloned());
+        crafting_packet.potion_mix_data.extend(POTION_MIXES.iter().cloned());
         session.queue_post_start_game_packet(&crafting_packet);
 
         // Ported from: JavaFinishConfigurationTranslator (upstream commit

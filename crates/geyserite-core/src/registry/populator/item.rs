@@ -339,6 +339,7 @@ impl ItemMappingsBuilder {
                     stack_size,
                     is_block,
                     default_block_state_id: entry.first_block_runtime_id,
+                    bedrock_data: entry.bedrock_data,
                 };
 
                 mappings.add(mapping);
@@ -362,6 +363,9 @@ impl ItemMappingsBuilder {
                     stack_size: get_stack_size(java_identifier),
                     is_block: is_block_item(java_identifier),
                     default_block_state_id: 0,
+                    // Fallback list has no source JSON entry to read a data value from;
+                    // matches Java's default of 0 for items without an explicit bedrock_data.
+                    bedrock_data: 0,
                 };
 
                 mappings.add(mapping);
