@@ -8,6 +8,7 @@ pub mod cauldron_block;
 pub mod chest_block;
 pub mod custom_block_components;
 pub mod door_block;
+pub mod entity;
 pub mod skull_block;
 pub mod fluid;
 pub mod geyser_custom_block_data;

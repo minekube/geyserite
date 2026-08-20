@@ -24,6 +24,7 @@ pub mod furnace;
 pub mod generic3x3;
 pub mod grindstone;
 pub mod hopper;
+pub mod horse;
 pub mod lectern;
 pub mod loom;
 pub mod merchant;

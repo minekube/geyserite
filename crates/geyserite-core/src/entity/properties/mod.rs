@@ -23,6 +23,7 @@ pub mod geyser_entity_property_manager;
 pub mod int_property;
 pub mod property_type;
 pub mod string_enum_property;
+pub mod r#type;
 pub mod types;
 
 pub use abstract_enum_property::{AbstractEnumProperty, AbstractEnumPropertyDefaults};

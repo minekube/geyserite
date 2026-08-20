@@ -6,6 +6,7 @@
 pub mod auth;
 pub mod cache;
 pub mod dialog;
+pub mod event;
 mod manager;
 pub mod pending_auth;
 mod session;
