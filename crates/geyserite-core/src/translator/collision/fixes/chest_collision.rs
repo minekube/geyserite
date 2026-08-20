@@ -15,8 +15,23 @@
 //! there's nothing to "unbreak" here the way there was for the per-box-hook fixes - once the
 //! outer block-ID -> fix-instance registry (still unported, see `lantern_collision.rs`) calls
 //! `ChestCollision::correct_position`, this method's logic runs as-is.
+//!
+//! `correct_position`'s fall-through check now calls
+//! [`crate::level::physics::CollisionManager::correct_movement_for_collisions`], matching
+//! Java's `session.getCollisionManager().correctMovementForCollisions(...)` (see that method's
+//! doc comment for the world-querying block-ID dispatch it performs). That call is only
+//! *effective* once `BlockRegistries::collisions()` is populated with real per-block-state
+//! collision data (still unported - see the doc comment inside `correct_position` below and
+//! `lantern_collision.rs`'s module doc comment) and once something actually constructs
+//! `ChestCollision` for real chest block states (also still unported, same registry gap) -
+//! until both land, this file is not reachable from the live movement pipeline at all: nothing
+//! in this port currently calls `BlockCollision::correct_position`/`correct_position_with_fix`
+//! from player movement handling (no `GeyserSession` field holds a `CollisionManager`, and no
+//! Bedrock movement translator invokes one), so none of the fix types in `fixes/` execute in
+//! production yet regardless of the registry. That wiring is a separate, broader gap outside
+//! this file's scope.
 
-use crate::level::physics::{Axis, BoundingBox};
+use crate::level::physics::{Axis, BoundingBox, CollisionManager};
 use crate::session::GeyserSession;
 use crate::translator::collision::block_collision::COLLISION_TOLERANCE;
 use crate::translator::collision::{BlockCollision, CollisionRemapperConfig};
@@ -91,37 +106,38 @@ impl ChestCollision {
         // Check for chest bug: grab the player velocity from last tick then apply collision on it,
         // if the player can still fall then correct their position to fall down.
         //
-        // TODO: blocked on CollisionManager not having a correctMovementForCollisions-equivalent
-        // (upstream commit within be91861ca..b29a87a64ca63df2284a5458c8c38c6e6876a400, touches
-        // ChestCollision.java). Java now calls
+        // Ported from upstream commit range be91861ca..b29a87a64ca63df2284a5458c8c38c6e6876a400
+        // (touches ChestCollision.java): Java calls
         // `session.getCollisionManager().correctMovementForCollisions(Vector3d.from(0, beforeYVelocity, 0), previous, true, false)`
         // instead of computing the offset from just this chest's own collision boxes - that
         // checks ALL surrounding block collisions at `previous`, not only this block's, which
-        // is a broader/more correct fix (resolves GeyserMC/Geyser#3277 and #4955 more fully).
-        // The current Rust `CollisionManager::correct_movement` (level/physics/collision_manager.rs)
-        // takes pre-gathered boxes rather than querying the world around a position, so this
-        // can't be ported as a drop-in replacement yet - needs that broader querying capability
-        // first (session-aware iteration over collidable blocks, dispatch through a block-ID ->
-        // BlockCollision-fix registry - the latter is also unported, see `lantern_collision.rs`'s
-        // module doc comment).
+        // is the broader/more correct fix (resolves GeyserMC/Geyser#3277 and #4955 more fully).
+        // `CollisionManager::correct_movement_for_collisions` (level/physics/collision_manager.rs)
+        // now provides that world-querying capability (session-aware iteration over collidable
+        // blocks via `session.chunk_cache()`/`session.piston_cache()`, dispatched per block ID
+        // through `BlockUtils::get_collision` / `BlockRegistries::collisions()`).
         //
-        // NOTE: this is a *different* blocker from `SingleChestInventoryTranslator::prepare_inventory`'s
-        // real-block-reuse gap (`translator/inventory/chest/single_chest_inventory_translator.rs`),
-        // which needs a generic per-Java-block-state property decoder. That decoder wouldn't help
-        // here - this fix needs a movement/collision *query* capability over the world, not a
-        // block-state *property* decoder. Both stem from the same general immaturity of the
-        // world-querying/collision subsystem in this port, but are independent, unrelated pieces
-        // of missing infrastructure that live outside `translator/collision/`
-        // (`level/physics/collision_manager.rs`) and outside `translator/inventory/chest/`
-        // (`registry/populator/block.rs`) respectively - neither is fixable from within this file.
-        let y_velocity = before_y_velocity.max(self.collision.compute_collision_offset(
-            x as f64,
-            y as f64,
-            z as f64,
-            &previous,
-            Axis::Y,
-            before_y_velocity,
-        ));
+        // NOTE: `BlockRegistries::collisions()` (see `registry/block.rs`) is not yet populated
+        // in production - there is no `collisions.nbt` loader wired up, and even once one
+        // exists, its value type (`BlockCollision`) can only hold the generic/base collision
+        // shape, not fix-specific subtypes like `ChestCollision` itself (Rust has no runtime
+        // type identity the way Java's `instanceof` does for `CollisionRegistryLoader`'s
+        // per-block-state dispatch - see `lantern_collision.rs`'s module doc comment for the
+        // full picture). Until that's built, this call queries a registry that returns `None`
+        // for every block, which - like Java's own `blockCollision != null` guard - means no
+        // world blocks are found to correct against; the broader query below is nonetheless
+        // wired correctly and becomes fully live the moment that registry is populated, with no
+        // further changes needed in this file.
+        let y_velocity = before_y_velocity.max(
+            CollisionManager::correct_movement_for_collisions(
+                session,
+                (0.0, before_y_velocity, 0.0),
+                &previous,
+                true,
+                false,
+            )
+            .1,
+        );
         // Player velocity is close enough, no need to correct. Avoid moving player position silently
         // if possible. Also don't move the player upwards.
         if (before_y_velocity - y_velocity).abs() <= COLLISION_TOLERANCE
