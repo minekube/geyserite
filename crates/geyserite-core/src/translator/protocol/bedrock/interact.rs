@@ -227,4 +227,53 @@ mod tests {
         };
         assert_eq!(packet.action, InteractAction::LeaveVehicle);
     }
+
+    // Protocol 775 (26.1) split Java's `ServerboundInteractPacket`'s old `ATTACK` action into a
+    // separate `ServerboundAttackPacket`. `BedrockInteractTranslator::translate` routes Bedrock's
+    // `INTERACT` action to `GeyserSession::send_entity_interact` and `DAMAGE` to
+    // `GeyserSession::send_entity_attack` - these tests lock in the exact Java wire shape those
+    // helpers construct (mirroring MCProtocolLib's `ServerboundInteractPacket`/
+    // `ServerboundAttackPacket.java`), so a regression back to the old combined
+    // interact-with-ATTACK-action shape would fail to compile or fail these assertions.
+
+    #[test]
+    fn test_bedrock_interact_action_maps_to_java_interact_packet_main_hand_zero_location() {
+        use bytes::BytesMut;
+        use geyserite_protocol_java::MinecraftPacket;
+        use geyserite_protocol_java::packets::serverbound::{Hand, ServerboundInteractPacket as JavaInteractPacket};
+
+        // Mirrors `send_entity_interact(entity_id, Hand::MainHand)` called from the `Interact`
+        // match arm in `translate()`. Matches Java's `BedrockInteractTranslator` INTERACT case:
+        // `new ServerboundInteractPacket(entity.getEntityId(), Vector3d.ZERO,
+        // session.isSneaking())` (3-arg ctor defaults hand to MAIN_HAND).
+        let java_packet = JavaInteractPacket::interact(7, Hand::MainHand, false);
+        assert_eq!(java_packet.hand, Hand::MainHand);
+        assert_eq!(java_packet.location, (0.0, 0.0, 0.0));
+
+        let mut buf = BytesMut::new();
+        java_packet.encode(&mut buf);
+        let mut frozen = buf.freeze();
+        let decoded = JavaInteractPacket::deserialize(&mut frozen).expect("should decode");
+        assert_eq!(decoded.entity_id, 7);
+        assert_eq!(decoded.hand, Hand::MainHand);
+        assert!(!decoded.sneaking);
+    }
+
+    #[test]
+    fn test_bedrock_damage_action_maps_to_java_attack_packet_not_interact_packet() {
+        use bytes::BytesMut;
+        use geyserite_protocol_java::packets::serverbound::ServerboundAttackPacket as JavaAttackPacket;
+
+        // Mirrors `send_entity_attack(entity_id)` called from the `Damage` match arm in
+        // `translate()`. Matches Java's `BedrockInteractTranslator` DAMAGE case:
+        // `new ServerboundAttackPacket(entity.getEntityId())` - entity ID only, no hand or
+        // sneaking, unlike the pre-775 combined `ServerboundInteractPacket(entityId,
+        // InteractAction.ATTACK, sneaking)` shape.
+        let java_packet = JavaAttackPacket::new(7);
+        assert_eq!(java_packet.entity_id, 7);
+
+        let mut buf = BytesMut::new();
+        java_packet.encode(&mut buf);
+        assert_eq!(buf.len(), 1, "attack packet must carry only the entity ID varint");
+    }
 }

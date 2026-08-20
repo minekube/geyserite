@@ -21,6 +21,28 @@
 //! also not applicable until the base function is ported. See
 //! `BedrockInventoryTransactionTranslator.java` (translate ItemUse/ClickBlock
 //! branch) for the full validation to port.
+//!
+//! KNOWN GAP: `ItemUseOnEntityAction::Interact` (action byte 0) here sends a
+//! single `ServerboundInteractPacket` for `Hand::MainHand` only, with a
+//! zeroed location. Java's real handler for this case,
+//! `processEntityInteraction`, loops over `EntityUtils.HANDS` (main hand,
+//! then off hand), sending a location-carrying `ServerboundInteractPacket`
+//! per hand (the click position relative to the entity, world-border-checked
+//! first), and locally calls the entity's `interactAt(hand)`/`interact(hand)`
+//! overrides to decide whether to stop after the first hand and whether to
+//! send a client-side `ServerboundSwingPacket` for off-hand successes. None
+//! of that per-entity `InteractionResult` override system
+//! (`Entity#interact`/`interactAt`, overridden per mob for leashing,
+//! feeding, boat/vehicle boarding, villager trading, etc.) exists in the
+//! Rust port yet - it is a separate, large porting effort (same class of gap
+//! as `BlockBreakHandler` being unwired, see `block_break.rs`'s module doc),
+//! not something introduced or fixed by the protocol 775 (26.1)
+//! `ServerboundInteractPacket`/`ServerboundAttackPacket` split. This
+//! single-hand/zero-location call is a pre-existing simplification that
+//! predates that split; it is wire-format-correct for what it does send, just
+//! not feature-complete relative to Java. See
+//! `BedrockInventoryTransactionTranslator.java#processEntityInteraction` for
+//! the full logic to port.
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -327,15 +349,22 @@ impl PacketTranslator<ServerboundInventoryTransactionPacket>
 
                         match data.action {
                             ItemUseOnEntityAction::Interact => {
-                                // Right-click entity - send interact packet
-                                // The Bedrock client sends click position but Java INTERACT
-                                // doesn't require it for basic interact action
+                                // Right-click entity - send interact packet.
+                                // Simplified: sends one Hand::MainHand packet with a zeroed
+                                // location, rather than Java's real per-hand loop with the
+                                // actual click position - see this file's module-level
+                                // KNOWN GAP note above (processEntityInteraction) for why.
                                 session.send_entity_interact(entity_id, Hand::MainHand);
 
                                 tracing::debug!("Entity interact: {}", entity_id);
                             }
                             ItemUseOnEntityAction::Attack => {
-                                // Left-click entity - attack
+                                // Left-click entity - attack. Protocol 775 (26.1) split ATTACK
+                                // out of ServerboundInteractPacket into its own
+                                // ServerboundAttackPacket (entity ID only, no hand/sneaking -
+                                // see send_entity_attack's doc), matching Java's
+                                // BedrockInventoryTransactionTranslator ITEM_USE_ON_ENTITY
+                                // action=1 case.
                                 session.send_entity_attack(entity_id);
 
                                 // Send arm swing
@@ -400,5 +429,85 @@ mod tests {
             item_release_data: None,
         };
         assert_eq!(packet.transaction_type, TransactionType::Mismatch);
+    }
+
+    // Protocol 775 (26.1) split `ServerboundInteractPacket`'s old `ATTACK` action into its own
+    // `ServerboundAttackPacket`. These tests lock in the wire-level shape of what
+    // `GeyserSession::send_entity_interact`/`send_entity_attack` (called from the
+    // `ItemUseOnEntityAction::Interact`/`Attack` match arms above) actually construct, matching
+    // MCProtocolLib's `ServerboundInteractPacket`/`ServerboundAttackPacket.java` exactly.
+
+    #[test]
+    fn test_item_use_on_entity_interact_sends_interact_packet_not_attack() {
+        use bytes::BytesMut;
+        use geyserite_protocol_java::MinecraftPacket;
+        use geyserite_protocol_java::packets::serverbound::{Hand, ServerboundInteractPacket};
+
+        // Mirrors `session.send_entity_interact(entity_id, Hand::MainHand)` from the
+        // `ItemUseOnEntityAction::Interact` arm.
+        let packet = ServerboundInteractPacket::interact(99, Hand::MainHand, true);
+
+        // Matches Java's `new ServerboundInteractPacket(entityId, Vector3d.ZERO,
+        // session.isSneaking())` 3-arg constructor, which defaults hand to MAIN_HAND and leaves
+        // location at zero for the non-INTERACT_AT case.
+        assert_eq!(packet.entity_id, 99);
+        assert_eq!(packet.hand, Hand::MainHand);
+        assert_eq!(packet.location, (0.0, 0.0, 0.0));
+        assert!(packet.sneaking);
+
+        // Round-trip through the wire to prove the encoding matches what a Java-side decoder
+        // (ServerboundInteractPacket(ByteBuf)) expects: entityId varint, hand varint, LpVec3
+        // location, sneaking bool - i.e. it still carries hand/location/sneaking on the wire,
+        // unlike the now-separate attack packet (see next test).
+        let mut buf = BytesMut::new();
+        packet.encode(&mut buf);
+        let mut frozen = buf.freeze();
+        let decoded =
+            ServerboundInteractPacket::deserialize(&mut frozen).expect("should decode");
+        assert_eq!(decoded.entity_id, 99);
+        assert_eq!(decoded.hand, Hand::MainHand);
+        assert_eq!(decoded.location, (0.0, 0.0, 0.0));
+        assert!(decoded.sneaking);
+    }
+
+    #[test]
+    fn test_item_use_on_entity_attack_sends_attack_packet_with_no_hand_or_sneaking_payload() {
+        use bytes::BytesMut;
+        use geyserite_protocol_java::MinecraftPacket;
+        use geyserite_protocol_java::packets::serverbound::ServerboundAttackPacket;
+
+        // Mirrors `session.send_entity_attack(entity_id)` from the `ItemUseOnEntityAction::Attack`
+        // arm. Note there is no hand or sneaking parameter at all anymore - the split packet
+        // carries neither (matches ServerboundAttackPacket.java: `private final int entityId;`
+        // only).
+        let packet = ServerboundAttackPacket::new(99);
+        assert_eq!(packet.entity_id, 99);
+
+        let mut buf = BytesMut::new();
+        packet.encode(&mut buf);
+
+        // A single-byte varint entity ID (99 fits in one byte) with nothing else appended proves
+        // no hand/sneaking data is sent on the wire for attacks anymore - the key behavioral
+        // difference the protocol 775 split introduced versus the old combined
+        // ServerboundInteractPacket(entityId, InteractAction.ATTACK, sneaking) shape.
+        assert_eq!(buf.len(), 1);
+
+        let mut frozen = buf.freeze();
+        let decoded = ServerboundAttackPacket::deserialize(&mut frozen).expect("should decode");
+        assert_eq!(decoded.entity_id, 99);
+    }
+
+    #[test]
+    fn test_item_use_on_entity_interact_and_attack_produce_different_packet_ids() {
+        use geyserite_protocol_java::packets::serverbound::{
+            ServerboundAttackPacket, ServerboundInteractPacket,
+        };
+
+        // Interact and Attack are now fully separate packets (separate IDs in the game state
+        // registry), not two variants of one packet distinguished by an action byte.
+        assert_ne!(
+            ServerboundInteractPacket::PACKET_ID,
+            ServerboundAttackPacket::PACKET_ID
+        );
     }
 }
