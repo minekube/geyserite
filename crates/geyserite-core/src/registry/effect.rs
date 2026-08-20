@@ -179,3 +179,76 @@ impl EffectRegistries {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Once;
+
+    static INIT: Once = Once::new();
+
+    /// Loads the real effects.json into the real `EffectRegistries::sound_level_events()`
+    /// registry exactly once per test binary (the registry is a process-wide `Lazy` static).
+    fn ensure_loaded() {
+        INIT.call_once(EffectRegistries::load);
+    }
+
+    #[test]
+    fn test_load_effects() {
+        ensure_loaded();
+        let effects = EffectRegistries::sound_level_events();
+
+        // Check a soundLevel type
+        match effects.get(&"SOUND_DISPENSER_DISPENSE".to_string()) {
+            Some(LevelEventTranslator::SoundLevel { level_event_type, data }) => {
+                assert_eq!(level_event_type, "SOUND_CLICK");
+                assert_eq!(data, 1000);
+            }
+            other => panic!("SOUND_DISPENSER_DISPENSE should be SoundLevel, got {other:?}"),
+        }
+
+        // Check a soundEvent type with no identifier
+        match effects.get(&"SOUND_CRAFTER_CRAFT".to_string()) {
+            Some(LevelEventTranslator::SoundEvent { sound_event, identifier, .. }) => {
+                assert_eq!(sound_event, "CRAFTER_CRAFT");
+                assert!(identifier.is_empty());
+            }
+            other => panic!("SOUND_CRAFTER_CRAFT should be SoundEvent, got {other:?}"),
+        }
+
+        // Check a soundEvent type with an identifier
+        match effects.get(&"SOUND_WITHER_BOSS_SPAWN".to_string()) {
+            Some(LevelEventTranslator::SoundEvent { sound_event, identifier, .. }) => {
+                assert_eq!(sound_event, "SPAWN");
+                assert_eq!(identifier, "minecraft:wither");
+            }
+            other => panic!("SOUND_WITHER_BOSS_SPAWN should be SoundEvent, got {other:?}"),
+        }
+
+        // Check a playSound type
+        match effects.get(&"ANIMATION_DRAGON_SUMMON_ROAR".to_string()) {
+            Some(LevelEventTranslator::PlaySound {
+                name,
+                volume,
+                pitch_sub,
+                pitch_mul,
+                pitch_add,
+                relative,
+            }) => {
+                assert_eq!(name, "mob.enderdragon.growl");
+                assert_eq!(volume, 64.0);
+                assert!(!pitch_sub);
+                assert!((pitch_mul - 0.3).abs() < 0.01);
+                assert!((pitch_add - 0.8).abs() < 0.01);
+                assert!(relative);
+            }
+            other => panic!("ANIMATION_DRAGON_SUMMON_ROAR should be PlaySound, got {other:?}"),
+        }
+
+        // Check a record type
+        match effects.get(&"SOUND_PLAY_JUKEBOX_SONG".to_string()) {
+            Some(LevelEventTranslator::Record) => {}
+            other => panic!("SOUND_PLAY_JUKEBOX_SONG should be Record, got {other:?}"),
+        }
+    }
+}

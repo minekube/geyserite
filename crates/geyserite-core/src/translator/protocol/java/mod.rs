@@ -73,7 +73,6 @@ pub mod set_subtitle_text;
 pub mod set_time;
 pub mod sound;
 pub mod stop_sound;
-pub mod set_title;
 pub mod set_title_text;
 pub mod set_titles_animation;
 pub mod system_chat;
@@ -94,7 +93,6 @@ pub mod entity_position_sync;
 pub mod open_sign_editor;
 pub mod cooldown;
 pub mod custom_payload;
-pub mod custom_query;
 pub mod finish_configuration;
 pub mod login_finished;
 pub mod recipe_book_add;
@@ -186,7 +184,6 @@ pub use set_subtitle_text::JavaSetSubtitleTextTranslator;
 pub use set_time::JavaSetTimeTranslator;
 pub use sound::JavaSoundTranslator;
 pub use stop_sound::JavaStopSoundTranslator;
-pub use set_title::{JavaSetTitleTranslator, TitleKind, TitlePacket};
 pub use set_title_text::JavaSetTitleTextTranslator;
 pub use set_titles_animation::JavaSetTitlesAnimationTranslator;
 pub use system_chat::JavaSystemChatTranslator;
@@ -242,7 +239,6 @@ pub use finish_configuration::{
 pub use start_configuration::{
     ClientboundStartConfigurationPacket, JavaStartConfigurationTranslator,
 };
-pub use custom_query::{ClientboundCustomQueryPacket, JavaCustomQueryTranslator};
 pub use login_finished::{
     ClientboundLoginFinishedPacket, GameProfile, JavaLoginFinishedTranslator,
 };

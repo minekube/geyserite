@@ -78,3 +78,46 @@ impl ParticleRegistries {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Once;
+
+    static INIT: Once = Once::new();
+
+    /// Loads the real particles.json into the real `ParticleRegistries::particles()` registry
+    /// exactly once per test binary (the registry is a process-wide `Lazy` static).
+    fn ensure_loaded() {
+        INIT.call_once(ParticleRegistries::load);
+    }
+
+    #[test]
+    fn test_load_particles() {
+        ensure_loaded();
+        let particles = ParticleRegistries::particles();
+
+        // Check a specific particle mapping with both an event type and a bedrock id
+        let angry_villager = particles
+            .get(&"ANGRY_VILLAGER".to_string())
+            .expect("ANGRY_VILLAGER should exist");
+        assert_eq!(angry_villager.level_event_type, Some("VILLAGER_ANGRY".to_string()));
+        assert_eq!(
+            angry_villager.bedrock_identifier,
+            Some("minecraft:villager_angry".to_string())
+        );
+
+        // Check a particle with only a bedrock id
+        let ash = particles.get(&"ASH".to_string()).expect("ASH should exist");
+        assert_eq!(ash.level_event_type, None);
+        assert_eq!(ash.bedrock_identifier, Some("geyseropt:ash".to_string()));
+
+        // Check a particle with only an event type
+        let dust = particles.get(&"DUST".to_string()).expect("DUST should exist");
+        assert_eq!(dust.level_event_type, Some("RED_DUST".to_string()));
+        assert_eq!(dust.bedrock_identifier, None);
+
+        // Particles with no Bedrock equivalent should be skipped entirely
+        assert!(particles.get(&"BLOCK_MARKER".to_string()).is_none());
+    }
+}

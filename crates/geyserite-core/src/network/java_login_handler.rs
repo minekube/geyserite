@@ -228,16 +228,21 @@ impl JavaLoginHandler {
         }
     }
 
-    /// Handle custom query (mod loader etc.)
+    /// Handle custom query (mod loader login-phase plugin messages, e.g. Forge/Fabric).
     ///
-    /// These are typically from mod loaders like Forge/Fabric.
-    /// We respond with "no data" to indicate we don't support the query.
+    /// Ported from: org/geysermc/geyser/translator/protocol/java/JavaCustomQueryTranslator.java
+    /// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaCustomQueryTranslator.java
+    ///
+    /// A vanilla client doesn't know any plugin messages in the Login state, so we don't know
+    /// any either - we always respond with null data via `ServerboundCustomQueryAnswerPacket`.
+    /// Note: Fabric Networking API v1 will not let the client log in without this response, so
+    /// silently ignoring the query (rather than answering it) leaves such servers unable to
+    /// complete login through Geyserite.
     fn handle_custom_query(&self, data: &mut Bytes) {
         match ClientboundCustomQueryPacket::deserialize(data) {
             Ok(pkt) => {
-                debug!("Received custom query on channel: {} (id: {})", pkt.channel, pkt.transaction_id);
-                // We could respond with ServerboundCustomQueryAnswerPacket here
-                // For now, just log it - most servers don't require a response
+                debug!("Received custom query on channel: {} (id: {}), responding with null", pkt.channel, pkt.transaction_id);
+                self.session.send_custom_query_answer(pkt.transaction_id, None);
             }
             Err(e) => warn!("Failed to decode CustomQuery packet: {}", e),
         }
