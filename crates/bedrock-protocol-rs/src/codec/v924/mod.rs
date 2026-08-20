@@ -29,6 +29,25 @@
 //!   `VoxelShapesPacket`, `CameraSplinePacket`, `CameraAimAssistActorPriorityPacket` -
 //!   none of these Rust types exist yet.
 //!
+//! ## Update 2026-08-20 (Geyser 26.2 diamond merge, `ee8e3d5c0..fac896ef3`)
+//!
+//! That range's `GameProtocol.java` diff (commit `95ef427cb`, "Indicate recent
+//! Minecraft version support in Geyser (#6433)") removes the
+//! `register(Bedrock_v898.CODEC, "1.21.130", "1.21.131", "1.21.132");` line
+//! entirely - Geyser drops `Bedrock_v898` as a connectable protocol. Checked
+//! whether that implies a removal here: this crate has never had a
+//! `codec::v898` module. The `codec/mod.rs` lazy_static chain goes straight
+//! from `CODEC_V859` to `CODEC_V924` (see `create_codec` below, which inherits
+//! from `v859`, not `v898`); v898 was never built as its own codec-identity
+//! stepping stone in this port. Every `898`-tagged reference elsewhere in the
+//! crate (`#[serializer_override(since = 898, ...)]` in `packet/text.rs`,
+//! the `version >= 898` branch in `packet/command_request.rs`, etc.) is a
+//! wire-format version gate *inside* packet definitions that every codec this
+//! crate does register (924 and up, all > 898) inherits unchanged - not a
+//! negotiable-protocol identity of its own. So there is nothing to drop:
+//! this port's negotiable-protocol floor was already v924, and v898 was never
+//! independently reachable through it. No code change made.
+//!
 //! Ported from: org/cloudburstmc/protocol/bedrock/codec/v924/Bedrock_v924.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/v924/Bedrock_v924.java
 

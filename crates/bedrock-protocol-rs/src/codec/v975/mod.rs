@@ -63,6 +63,23 @@
 //! stack wire format tweak) - not ported, only takes effect once a v975 codec
 //! is actually built and used.
 //!
+//! ## Update 2026-08-20 (Geyser 26.2 diamond merge, `ee8e3d5c0..fac896ef3`)
+//!
+//! That range's `GameProtocol.java` diff (commit `95ef427cb`, "Indicate recent
+//! Minecraft version support in Geyser (#6433)") extends the alias list this
+//! codec is registered under from `register(Bedrock_v975.CODEC, "26.20");` to
+//! `register(Bedrock_v975.CODEC, "26.20", "26.21", "26.22", "26.23");`.
+//! Checked whether this crate has an equivalent alias list to extend: it does
+//! not. `BedrockCodec` (`codec/bedrock_codec.rs`) carries a single
+//! `minecraft_version: String` field per codec, not a list of accepted
+//! version strings - there is no per-codec alias collection anywhere in this
+//! crate to update. Geyser's multi-version-string registration is a
+//! `GameProtocol.register()`-level (Geyser-side) concept; this port's
+//! equivalent is `SUPPORTED_PROTOCOLS` in
+//! `geyserite-core/src/network/protocol.rs`, which is out of scope for this
+//! crate and, per the task this note originates from, deliberately not
+//! touched here. No code change made in `bedrock-protocol-rs`.
+//!
 //! Ported from: org/cloudburstmc/protocol/bedrock/codec/v975/Bedrock_v975.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/v975/Bedrock_v975.java
 
