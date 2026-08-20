@@ -1559,6 +1559,11 @@ pub struct ClientboundLoginPacket {
     pub do_limited_crafting: bool,
     /// Common spawn info (dimension, game mode, etc.)
     pub spawn_info: PlayerSpawnInfo,
+    /// Whether the server is running in online (Mojang-authenticated) mode.
+    ///
+    /// New in protocol 776 (26.2) - read/written between `spawn_info` and
+    /// `enforces_secure_chat`.
+    pub online_mode: bool,
     /// Whether server enforces secure chat
     pub enforces_secure_chat: bool,
 }
@@ -1578,6 +1583,7 @@ impl MinecraftPacket for ClientboundLoginPacket {
         buf.put_u8(if self.enable_respawn_screen { 1 } else { 0 });
         buf.put_u8(if self.do_limited_crafting { 1 } else { 0 });
         // spawn_info serialization would go here
+        buf.put_u8(if self.online_mode { 1 } else { 0 });
         buf.put_u8(if self.enforces_secure_chat { 1 } else { 0 });
     }
 
@@ -1614,11 +1620,14 @@ impl MinecraftPacket for ClientboundLoginPacket {
         // Read player spawn info
         let spawn_info = PlayerSpawnInfo::deserialize(buf)?;
 
-        if buf.remaining() < 1 {
+        if buf.remaining() < 2 {
             return Err(crate::error::JavaProtocolError::Decoding(
-                "Login packet too short for secure_chat".to_string(),
+                "Login packet too short for online_mode/secure_chat".to_string(),
             ));
         }
+        // New in protocol 776 (26.2): online_mode was inserted between spawn_info and
+        // enforces_secure_chat.
+        let online_mode = buf.get_u8() != 0;
         let enforces_secure_chat = buf.get_u8() != 0;
 
         Ok(Self {
@@ -1632,8 +1641,81 @@ impl MinecraftPacket for ClientboundLoginPacket {
             enable_respawn_screen,
             do_limited_crafting,
             spawn_info,
+            online_mode,
             enforces_secure_chat,
         })
+    }
+}
+
+#[cfg(test)]
+mod login_online_mode_tests {
+    use super::*;
+
+    /// Builds a minimal wire-valid `PlayerSpawnInfo` payload.
+    fn write_minimal_spawn_info(buf: &mut BytesMut) {
+        write_varint(buf, 0); // dimension
+        write_string(buf, "minecraft:overworld"); // world_name
+        buf.put_i64(0); // hashed_seed
+        buf.put_i8(0); // game_mode = Survival
+        buf.put_i8(-1); // previous_gamemode = None
+        buf.put_u8(0); // is_debug
+        buf.put_u8(0); // is_flat
+        buf.put_u8(0); // has_death_pos = false
+        write_varint(buf, 0); // portal_cooldown
+        write_varint(buf, 63); // sea_level
+    }
+
+    /// New in protocol 776 (26.2): `online_mode` sits between `spawn_info` and
+    /// `enforces_secure_chat` on the wire. Uses distinct true/false values for the two flags
+    /// so a field-order swap would be caught.
+    #[test]
+    fn login_packet_reads_online_mode_before_enforces_secure_chat() {
+        let mut buf = BytesMut::new();
+        buf.put_i32(42); // entity_id
+        buf.put_u8(0); // is_hardcore = false
+        write_varint(&mut buf, 0); // world_names count
+        write_varint(&mut buf, 20); // max_players
+        write_varint(&mut buf, 10); // view_distance
+        write_varint(&mut buf, 10); // simulation_distance
+        buf.put_u8(0); // reduced_debug_info
+        buf.put_u8(1); // enable_respawn_screen
+        buf.put_u8(0); // do_limited_crafting
+        write_minimal_spawn_info(&mut buf);
+        buf.put_u8(1); // online_mode = true
+        buf.put_u8(0); // enforces_secure_chat = false
+
+        let mut frozen: Bytes = buf.freeze();
+        let packet =
+            ClientboundLoginPacket::deserialize(&mut frozen).expect("should decode Login packet");
+
+        assert_eq!(packet.entity_id, 42);
+        assert!(packet.online_mode);
+        assert!(!packet.enforces_secure_chat);
+        assert_eq!(frozen.remaining(), 0);
+    }
+
+    #[test]
+    fn login_packet_reads_online_mode_false() {
+        let mut buf = BytesMut::new();
+        buf.put_i32(1);
+        buf.put_u8(0);
+        write_varint(&mut buf, 0);
+        write_varint(&mut buf, 20);
+        write_varint(&mut buf, 10);
+        write_varint(&mut buf, 10);
+        buf.put_u8(0);
+        buf.put_u8(1);
+        buf.put_u8(0);
+        write_minimal_spawn_info(&mut buf);
+        buf.put_u8(0); // online_mode = false
+        buf.put_u8(1); // enforces_secure_chat = true
+
+        let mut frozen: Bytes = buf.freeze();
+        let packet =
+            ClientboundLoginPacket::deserialize(&mut frozen).expect("should decode Login packet");
+
+        assert!(!packet.online_mode);
+        assert!(packet.enforces_secure_chat);
     }
 }
 
@@ -6562,6 +6644,15 @@ impl MinecraftPacket for ClientboundUpdateAttributesPacket {
         let entity_id = read_varint(buf)?;
         let attr_count = read_varint(buf)?;
 
+        // New in protocol 776 (26.2): matches
+        // `ClientboundUpdateAttributesPacket`'s max-size guard against oversized/malicious
+        // payloads (`length > 128` throws `IllegalArgumentException` in Java).
+        if attr_count > 128 {
+            return Err(crate::error::JavaProtocolError::Decoding(format!(
+                "{attr_count} attributes exceeds max size of: 128"
+            )));
+        }
+
         let mut attributes = Vec::with_capacity(attr_count as usize);
         for _ in 0..attr_count {
             let attribute_id = read_varint(buf)?;
@@ -6605,6 +6696,60 @@ impl MinecraftPacket for ClientboundUpdateAttributesPacket {
             entity_id,
             attributes,
         })
+    }
+}
+
+#[cfg(test)]
+mod update_attributes_tests {
+    use super::*;
+
+    fn encode_attributes_packet(entity_id: i32, attr_count: i32) -> BytesMut {
+        let mut buf = BytesMut::new();
+        write_varint(&mut buf, entity_id);
+        write_varint(&mut buf, attr_count);
+        for i in 0..attr_count {
+            write_varint(&mut buf, i); // attribute_id
+            buf.put_f64(1.0); // value
+            write_varint(&mut buf, 0); // 0 modifiers
+        }
+        buf
+    }
+
+    #[test]
+    fn round_trips_normal_attribute_list() {
+        let mut buf = BytesMut::new();
+        write_varint(&mut buf, 7); // entity_id
+        write_varint(&mut buf, 1); // 1 attribute
+        write_varint(&mut buf, 5); // attribute_id
+        buf.put_f64(20.0); // value
+        write_varint(&mut buf, 0); // 0 modifiers
+
+        let mut frozen: Bytes = buf.freeze();
+        let packet = ClientboundUpdateAttributesPacket::deserialize(&mut frozen)
+            .expect("should decode");
+        assert_eq!(packet.entity_id, 7);
+        assert_eq!(packet.attributes.len(), 1);
+        assert_eq!(packet.attributes[0].attribute_id, 5);
+        assert_eq!(packet.attributes[0].value, 20.0);
+    }
+
+    /// New in protocol 776 (26.2): matches Java's `length > 128` guard
+    /// (`ClientboundUpdateAttributesPacket` throws `IllegalArgumentException`).
+    #[test]
+    fn rejects_more_than_128_attributes() {
+        let buf = encode_attributes_packet(1, 129);
+        let mut frozen: Bytes = buf.freeze();
+        let result = ClientboundUpdateAttributesPacket::deserialize(&mut frozen);
+        assert!(result.is_err(), "129 attributes should be rejected");
+    }
+
+    #[test]
+    fn accepts_exactly_128_attributes() {
+        let buf = encode_attributes_packet(1, 128);
+        let mut frozen: Bytes = buf.freeze();
+        let packet = ClientboundUpdateAttributesPacket::deserialize(&mut frozen)
+            .expect("128 attributes should be accepted");
+        assert_eq!(packet.attributes.len(), 128);
     }
 }
 
@@ -7164,18 +7309,28 @@ impl CollisionRule {
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/scoreboard/ClientboundSetPlayerTeamPacket.java
 ///
 /// Game state packet ID: 107 (0x6B)
+///
+/// Wire shape as of protocol 776 (26.2, MCProtocolLib commits `5b6f7a1c`/`3105a782`):
+/// `displayName`, `playerPrefix`, `playerSuffix`, `nameTagVisibility`, `collisionRule`,
+/// `color` (now an *optional* value: a leading bool, then the VarInt only if `true`),
+/// then the `friendlyFire`/`seeFriendlyInvisibles` flags byte. This reorders and reshapes
+/// the pre-26.2 layout, which had the flags byte first, an always-present `color`, and
+/// `prefix`/`suffix` last.
 #[derive(Debug, Clone)]
 pub struct ClientboundSetPlayerTeamPacket {
     /// Team name (unique identifier)
     pub team_name: String,
     /// Action to perform
     pub action: TeamAction,
-    /// Display name (for Create/Update)
+    /// Display name (for Create/Update) - JSON text-component string (NBT-decoded), matching
+    /// `MinecraftTypes.readComponent`/`writeComponent`.
     pub display_name: Option<String>,
-    /// Prefix for player names (for Create/Update)
-    pub prefix: Option<String>,
-    /// Suffix for player names (for Create/Update)
-    pub suffix: Option<String>,
+    /// Prefix for player names (for Create/Update) - JSON text-component string. Renamed from
+    /// `prefix` to `player_prefix` in 26.2 (`ClientboundSetPlayerTeamPacket.getPlayerPrefix()`).
+    pub player_prefix: Option<String>,
+    /// Suffix for player names (for Create/Update) - JSON text-component string. Renamed from
+    /// `suffix` to `player_suffix` in 26.2 (`ClientboundSetPlayerTeamPacket.getPlayerSuffix()`).
+    pub player_suffix: Option<String>,
     /// Whether friendly fire is allowed (for Create/Update)
     pub friendly_fire: bool,
     /// Whether team members can see invisible teammates (for Create/Update)
@@ -7184,40 +7339,22 @@ pub struct ClientboundSetPlayerTeamPacket {
     pub name_tag_visibility: Option<NameTagVisibility>,
     /// Collision rule (for Create/Update)
     pub collision_rule: Option<CollisionRule>,
-    /// Team color (for Create/Update)
+    /// Team color (for Create/Update). Became `@Nullable` in 26.2 - `None` is now a distinct
+    /// wire value (leading bool `false`), not just "absent because action != Create/Update".
     pub color: Option<TeamColor>,
     /// Players to add/remove (for Create/AddPlayer/RemovePlayer)
     pub players: Vec<String>,
 }
 
 impl MinecraftPacket for ClientboundSetPlayerTeamPacket {
-    fn serialize(&self, buf: &mut BytesMut) {
-        write_string(buf, &self.team_name);
-        buf.put_u8(self.action as u8);
-
-        // For Create and Update, write team properties
-        if self.action == TeamAction::Create || self.action == TeamAction::Update {
-            write_string(buf, self.display_name.as_deref().unwrap_or(""));
-            let flags = (if self.friendly_fire { 0x01 } else { 0x00 })
-                | (if self.see_friendly_invisibles { 0x02 } else { 0x00 });
-            buf.put_u8(flags);
-            write_varint(buf, self.name_tag_visibility.map(|v| v as i32).unwrap_or(0));
-            write_varint(buf, self.collision_rule.map(|v| v as i32).unwrap_or(0));
-            write_varint(buf, self.color.map(|c| c as i32).unwrap_or(21)); // 21 = Reset
-            write_string(buf, self.prefix.as_deref().unwrap_or(""));
-            write_string(buf, self.suffix.as_deref().unwrap_or(""));
-        }
-
-        // For Create, AddPlayer, RemovePlayer, write player list
-        if self.action == TeamAction::Create
-            || self.action == TeamAction::AddPlayer
-            || self.action == TeamAction::RemovePlayer
-        {
-            write_varint(buf, self.players.len() as i32);
-            for player in &self.players {
-                write_string(buf, player);
-            }
-        }
+    fn serialize(&self, _buf: &mut BytesMut) {
+        // Geyser only ever receives this packet from the Java server - it never needs to
+        // construct/send a ClientboundSetPlayerTeamPacket itself, and there's no JSON text
+        // component -> NBT encoder in this crate to round-trip `display_name`/`player_prefix`/
+        // `player_suffix` (see `crate::data::NbtComponentSerializer`, which is decode-only).
+        // Matches the established pattern for other client-only clientbound packets (e.g.
+        // `ClientboundUpdateAdvancementsPacket`).
+        unimplemented!("SetPlayerTeam serialize not needed for client")
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
@@ -7231,15 +7368,55 @@ impl MinecraftPacket for ClientboundSetPlayerTeamPacket {
 
         let (
             display_name,
-            prefix,
-            suffix,
-            friendly_fire,
-            see_friendly_invisibles,
+            player_prefix,
+            player_suffix,
             name_tag_visibility,
             collision_rule,
             color,
+            friendly_fire,
+            see_friendly_invisibles,
         ) = if action == TeamAction::Create || action == TeamAction::Update {
-            let display = read_string(buf)?;
+            // displayName/playerPrefix/playerSuffix are NBT-encoded text components
+            // (`MinecraftTypes.readComponent`), not plain strings.
+            let display_tag = crate::data::read_nbt(buf).map_err(|e| {
+                crate::error::JavaProtocolError::Decoding(format!(
+                    "Failed to read team display_name component: {:?}",
+                    e
+                ))
+            })?;
+            let display = crate::data::NbtComponentSerializer::tag_component_to_json(&display_tag);
+
+            let prefix_tag = crate::data::read_nbt(buf).map_err(|e| {
+                crate::error::JavaProtocolError::Decoding(format!(
+                    "Failed to read team player_prefix component: {:?}",
+                    e
+                ))
+            })?;
+            let prefix = crate::data::NbtComponentSerializer::tag_component_to_json(&prefix_tag);
+
+            let suffix_tag = crate::data::read_nbt(buf).map_err(|e| {
+                crate::error::JavaProtocolError::Decoding(format!(
+                    "Failed to read team player_suffix component: {:?}",
+                    e
+                ))
+            })?;
+            let suffix = crate::data::NbtComponentSerializer::tag_component_to_json(&suffix_tag);
+
+            let ntv = NameTagVisibility::from_id(read_varint(buf)?);
+            let cr = CollisionRule::from_id(read_varint(buf)?);
+
+            if buf.remaining() < 1 {
+                return Err(crate::error::JavaProtocolError::Decoding(
+                    "SetPlayerTeam packet too short for color presence".to_string(),
+                ));
+            }
+            let has_color = buf.get_u8() != 0;
+            let col = if has_color {
+                Some(TeamColor::from_id(read_varint(buf)?))
+            } else {
+                None
+            };
+
             if buf.remaining() < 1 {
                 return Err(crate::error::JavaProtocolError::Decoding(
                     "SetPlayerTeam packet too short for flags".to_string(),
@@ -7248,23 +7425,19 @@ impl MinecraftPacket for ClientboundSetPlayerTeamPacket {
             let flags = buf.get_u8();
             let ff = (flags & 0x01) != 0;
             let sfi = (flags & 0x02) != 0;
-            let ntv = NameTagVisibility::from_id(read_varint(buf)?);
-            let cr = CollisionRule::from_id(read_varint(buf)?);
-            let col = TeamColor::from_id(read_varint(buf)?);
-            let pref = read_string(buf)?;
-            let suf = read_string(buf)?;
+
             (
                 Some(display),
-                Some(pref),
-                Some(suf),
-                ff,
-                sfi,
+                Some(prefix),
+                Some(suffix),
                 Some(ntv),
                 Some(cr),
-                Some(col),
+                col,
+                ff,
+                sfi,
             )
         } else {
-            (None, None, None, false, false, None, None, None)
+            (None, None, None, None, None, None, false, false)
         };
 
         let players = if action == TeamAction::Create
@@ -7285,8 +7458,8 @@ impl MinecraftPacket for ClientboundSetPlayerTeamPacket {
             team_name,
             action,
             display_name,
-            prefix,
-            suffix,
+            player_prefix,
+            player_suffix,
             friendly_fire,
             see_friendly_invisibles,
             name_tag_visibility,
@@ -7294,6 +7467,105 @@ impl MinecraftPacket for ClientboundSetPlayerTeamPacket {
             color,
             players,
         })
+    }
+}
+
+#[cfg(test)]
+mod set_player_team_tests {
+    use super::*;
+
+    /// Unnamed NBT TAG_String, matching `MinecraftTypes.readComponent`'s wire format (tag type
+    /// byte + payload, no name field) - see the equivalent helper in
+    /// `data::component::tests::test_read_data_component_patch_custom_name_and_lore`.
+    fn nbt_unnamed_string(s: &str) -> Vec<u8> {
+        let mut out = vec![8u8]; // TAG_String
+        out.extend_from_slice(&(s.len() as u16).to_be_bytes());
+        out.extend_from_slice(s.as_bytes());
+        out
+    }
+
+    /// Wire layout as of protocol 776 (26.2): displayName, playerPrefix, playerSuffix (all NBT
+    /// components), nameTagVisibility, collisionRule, color (bool-then-optional-VarInt),
+    /// friendlyFire/seeFriendlyInvisibles flags byte - then the player list.
+    #[test]
+    fn create_action_round_trips_26_2_layout_with_color() {
+        let mut buf = BytesMut::new();
+        write_string(&mut buf, "red");
+        buf.put_u8(TeamAction::Create as u8);
+        buf.extend_from_slice(&nbt_unnamed_string("Red Team"));
+        buf.extend_from_slice(&nbt_unnamed_string("[R] "));
+        buf.extend_from_slice(&nbt_unnamed_string(""));
+        write_varint(&mut buf, NameTagVisibility::Always as i32);
+        write_varint(&mut buf, CollisionRule::Always as i32);
+        buf.put_u8(1); // color present
+        write_varint(&mut buf, TeamColor::Red as i32);
+        buf.put_u8(0x03); // friendlyFire | seeFriendlyInvisibles
+        write_varint(&mut buf, 2);
+        write_string(&mut buf, "Player1");
+        write_string(&mut buf, "Player2");
+
+        let mut frozen: Bytes = buf.freeze();
+        let packet =
+            ClientboundSetPlayerTeamPacket::deserialize(&mut frozen).expect("should decode");
+
+        assert_eq!(packet.team_name, "red");
+        assert_eq!(packet.action, TeamAction::Create);
+        assert_eq!(packet.display_name.as_deref(), Some("\"Red Team\""));
+        assert_eq!(packet.player_prefix.as_deref(), Some("\"[R] \""));
+        assert_eq!(packet.player_suffix.as_deref(), Some("\"\""));
+        assert_eq!(packet.name_tag_visibility, Some(NameTagVisibility::Always));
+        assert_eq!(packet.collision_rule, Some(CollisionRule::Always));
+        assert_eq!(packet.color, Some(TeamColor::Red));
+        assert!(packet.friendly_fire);
+        assert!(packet.see_friendly_invisibles);
+        assert_eq!(
+            packet.players,
+            vec!["Player1".to_string(), "Player2".to_string()]
+        );
+        assert_eq!(frozen.remaining(), 0);
+    }
+
+    /// New in 26.2: `color` became `@Nullable` - a leading `false` byte means no color value
+    /// follows on the wire at all (distinct from "action doesn't carry a color").
+    #[test]
+    fn update_action_with_null_color_round_trips() {
+        let mut buf = BytesMut::new();
+        write_string(&mut buf, "blue");
+        buf.put_u8(TeamAction::Update as u8);
+        buf.extend_from_slice(&nbt_unnamed_string("Blue Team"));
+        buf.extend_from_slice(&nbt_unnamed_string(""));
+        buf.extend_from_slice(&nbt_unnamed_string(""));
+        write_varint(&mut buf, NameTagVisibility::Never as i32);
+        write_varint(&mut buf, CollisionRule::Never as i32);
+        buf.put_u8(0); // color NOT present
+        buf.put_u8(0x00);
+
+        let mut frozen: Bytes = buf.freeze();
+        let packet =
+            ClientboundSetPlayerTeamPacket::deserialize(&mut frozen).expect("should decode");
+
+        assert_eq!(packet.action, TeamAction::Update);
+        assert_eq!(packet.color, None);
+        assert!(!packet.friendly_fire);
+        assert!(!packet.see_friendly_invisibles);
+        assert_eq!(frozen.remaining(), 0);
+    }
+
+    #[test]
+    fn remove_action_has_no_properties() {
+        let mut buf = BytesMut::new();
+        write_string(&mut buf, "gone");
+        buf.put_u8(TeamAction::Remove as u8);
+
+        let mut frozen: Bytes = buf.freeze();
+        let packet =
+            ClientboundSetPlayerTeamPacket::deserialize(&mut frozen).expect("should decode");
+
+        assert_eq!(packet.action, TeamAction::Remove);
+        assert_eq!(packet.display_name, None);
+        assert_eq!(packet.color, None);
+        assert!(packet.players.is_empty());
+        assert_eq!(frozen.remaining(), 0);
     }
 }
 

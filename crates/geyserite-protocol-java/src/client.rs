@@ -25,11 +25,11 @@ use crate::error::{JavaProtocolError, Result};
 use crate::packet::RawPacket;
 use crate::state::ProtocolState;
 
-/// Java Edition protocol version (26.1 = protocol 775)
-pub const PROTOCOL_VERSION: i32 = 775;
+/// Java Edition protocol version (26.2 = protocol 776)
+pub const PROTOCOL_VERSION: i32 = 776;
 
 /// Default Java Edition version string
-pub const VERSION_STRING: &str = "26.1";
+pub const VERSION_STRING: &str = "26.2";
 
 /// Cloneable handle for sending packets to the Java server.
 ///

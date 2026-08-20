@@ -3,7 +3,7 @@
 //! Ported from: org/geysermc/mcprotocollib/protocol/codec/MinecraftCodec.java
 //! Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/codec/MinecraftCodec.java
 //!
-//! This module defines the protocol codec for Minecraft 26.1 (protocol version 775).
+//! This module defines the protocol codec for Minecraft 26.2 (protocol version 776).
 //! Packet IDs are determined by registration order, matching MCProtocolLib exactly.
 
 use once_cell::sync::Lazy;
@@ -16,13 +16,13 @@ use crate::protocol_codec::ProtocolCodec;
 use crate::registry::MinecraftPacketRegistryBuilder;
 use crate::state::ProtocolState;
 
-/// Protocol version for Minecraft 26.1
-pub const PROTOCOL_VERSION: i32 = 775;
+/// Protocol version for Minecraft 26.2
+pub const PROTOCOL_VERSION: i32 = 776;
 
 /// Minecraft version string
-pub const MINECRAFT_VERSION: &str = "26.1";
+pub const MINECRAFT_VERSION: &str = "26.2";
 
-/// The global Minecraft codec for protocol version 775 (26.1)
+/// The global Minecraft codec for protocol version 776 (26.2)
 ///
 /// Packet IDs are assigned by registration order, matching MCProtocolLib.
 /// Use `skip_clientbound(n)` to maintain correct ID ordering for unimplemented packets.
@@ -446,7 +446,8 @@ fn game_state_registry() -> MinecraftPacketRegistryBuilder {
         // Two new serverbound packets were inserted vs. protocol 774, shifting every subsequent
         // ID: `ServerboundAttackPacket` (after AcceptTeleportation - split out of Interact) and
         // `ServerboundSetGameRulePacket` (after SetCreativeModeSlot). `ServerboundSpectateEntityPacket`
-        // was also newly added (after SignUpdate).
+        // (renamed to `ServerboundSpectatorActionPacket` in 776/26.2, entityId became
+        // OPTIONAL_VAR_INT) was also newly added (after SignUpdate).
         //
         // ID 0: AcceptTeleportation
         .register_serverbound::<ServerboundAcceptTeleportationPacket>()
@@ -572,8 +573,9 @@ fn game_state_registry() -> MinecraftPacketRegistryBuilder {
         .skip_serverbound(1)
         // ID 61: SignUpdate
         .register_serverbound::<ServerboundSignUpdatePacket>()
-        // ID 62: SpectateEntity (NEW in 775)
-        .register_serverbound::<ServerboundSpectateEntityPacket>()
+        // ID 62: SpectatorAction (NEW in 775 as SpectateEntity; renamed + entityId became
+        // OPTIONAL_VAR_INT in 776/26.2 - see ServerboundSpectatorActionPacket)
+        .register_serverbound::<ServerboundSpectatorActionPacket>()
         // ID 63: Swing
         .register_serverbound::<ServerboundSwingPacket>()
         // ID 64: Skip (TeleportToEntity)
@@ -594,8 +596,8 @@ mod tests {
 
     #[test]
     fn test_codec_version() {
-        assert_eq!(MINECRAFT_CODEC.protocol_version(), 775);
-        assert_eq!(MINECRAFT_CODEC.minecraft_version(), "26.1");
+        assert_eq!(MINECRAFT_CODEC.protocol_version(), 776);
+        assert_eq!(MINECRAFT_CODEC.minecraft_version(), "26.2");
     }
 
     #[test]

@@ -3340,34 +3340,38 @@ impl MinecraftPacket for ServerboundAttackPacket {
     }
 }
 
-/// Spectate entity packet - teleport the spectator's camera to an entity
+/// Spectator action packet - teleport the spectator's camera to an entity, or stop spectating.
 ///
-/// New in protocol 775 (26.1).
+/// New in protocol 775 (26.1) as `ServerboundSpectateEntityPacket` with a required `entityId`.
+/// Renamed to `ServerboundSpectatorActionPacket` in protocol 776 (26.2), and `entityId` became
+/// an `OPTIONAL_VAR_INT` (MCProtocolLib commits `5b6f7a1c` + fixup `e1b1f39f`): wire value `0`
+/// means "no entity" (`OptionalInt.empty()`), any other value `N` means entity ID `N - 1`.
 ///
-/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/player/ServerboundSpectateEntityPacket.java
-/// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/player/ServerboundSpectateEntityPacket.java
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/player/ServerboundSpectatorActionPacket.java
+/// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/player/ServerboundSpectatorActionPacket.java
 #[derive(Debug, Clone, Copy)]
-pub struct ServerboundSpectateEntityPacket {
-    /// Entity ID to spectate
-    pub entity_id: i32,
+pub struct ServerboundSpectatorActionPacket {
+    /// Entity ID to spectate, or `None` to stop spectating an entity.
+    pub entity_id: Option<i32>,
 }
 
-impl ServerboundSpectateEntityPacket {
-    pub fn new(entity_id: i32) -> Self {
+impl ServerboundSpectatorActionPacket {
+    pub fn new(entity_id: Option<i32>) -> Self {
         Self { entity_id }
     }
 
     pub fn encode(&self, buf: &mut BytesMut) {
-        write_varint(buf, self.entity_id);
+        write_varint(buf, self.entity_id.map(|id| id + 1).unwrap_or(0));
     }
 }
 
-impl MinecraftPacket for ServerboundSpectateEntityPacket {
+impl MinecraftPacket for ServerboundSpectatorActionPacket {
     fn serialize(&self, buf: &mut BytesMut) {
         self.encode(buf);
     }
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        let entity_id = read_varint(buf)?;
+        let raw = read_varint(buf)?;
+        let entity_id = if raw == 0 { None } else { Some(raw - 1) };
         Ok(Self { entity_id })
     }
 }
@@ -3419,13 +3423,37 @@ mod interact_attack_spectate_tests {
     }
 
     #[test]
-    fn spectate_entity_packet_round_trips() {
-        let packet = ServerboundSpectateEntityPacket::new(123);
+    fn spectator_action_packet_round_trips_with_entity() {
+        let packet = ServerboundSpectatorActionPacket::new(Some(123));
         let mut buf = BytesMut::new();
         packet.serialize(&mut buf);
         let mut frozen: Bytes = buf.freeze();
-        let decoded = ServerboundSpectateEntityPacket::deserialize(&mut frozen).expect("should decode");
-        assert_eq!(decoded.entity_id, 123);
+        let decoded =
+            ServerboundSpectatorActionPacket::deserialize(&mut frozen).expect("should decode");
+        assert_eq!(decoded.entity_id, Some(123));
+    }
+
+    #[test]
+    fn spectator_action_packet_round_trips_none() {
+        let packet = ServerboundSpectatorActionPacket::new(None);
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf);
+        let mut frozen: Bytes = buf.freeze();
+        let decoded =
+            ServerboundSpectatorActionPacket::deserialize(&mut frozen).expect("should decode");
+        assert_eq!(decoded.entity_id, None);
+    }
+
+    #[test]
+    fn spectator_action_packet_wire_uses_optional_var_int_offset() {
+        // entity_id=0 must be distinguishable from "no entity" on the wire: it encodes as
+        // VarInt(1), not VarInt(0) (which is reserved for `None`).
+        let packet = ServerboundSpectatorActionPacket::new(Some(0));
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf);
+        let mut frozen: Bytes = buf.freeze();
+        let raw = read_varint(&mut frozen).expect("should decode varint");
+        assert_eq!(raw, 1);
     }
 }
 

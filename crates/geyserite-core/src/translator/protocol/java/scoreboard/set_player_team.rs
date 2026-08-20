@@ -79,10 +79,10 @@ impl PacketTranslator<ClientboundSetPlayerTeamPacket> for JavaSetPlayerTeamTrans
                     if let Some(ref display_name) = packet.display_name {
                         team.display_name = display_name.clone();
                     }
-                    if let Some(ref prefix) = packet.prefix {
+                    if let Some(ref prefix) = packet.player_prefix {
                         team.prefix = prefix.clone();
                     }
-                    if let Some(ref suffix) = packet.suffix {
+                    if let Some(ref suffix) = packet.player_suffix {
                         team.suffix = suffix.clone();
                     }
                     if let Some(visibility) = packet.name_tag_visibility {
@@ -115,10 +115,10 @@ impl PacketTranslator<ClientboundSetPlayerTeamPacket> for JavaSetPlayerTeamTrans
                     if let Some(ref display_name) = packet.display_name {
                         team.display_name = display_name.clone();
                     }
-                    if let Some(ref prefix) = packet.prefix {
+                    if let Some(ref prefix) = packet.player_prefix {
                         team.prefix = prefix.clone();
                     }
-                    if let Some(ref suffix) = packet.suffix {
+                    if let Some(ref suffix) = packet.player_suffix {
                         team.suffix = suffix.clone();
                     }
                     if let Some(visibility) = packet.name_tag_visibility {
@@ -281,8 +281,8 @@ mod tests {
             team_name: "red".to_string(),
             action: TeamAction::Create,
             display_name: Some("Red Team".to_string()),
-            prefix: Some("§c".to_string()),
-            suffix: Some("§r".to_string()),
+            player_prefix: Some("§c".to_string()),
+            player_suffix: Some("§r".to_string()),
             friendly_fire: false,
             see_friendly_invisibles: true,
             name_tag_visibility: Some(NameTagVisibility::Always),
@@ -302,8 +302,8 @@ mod tests {
             team_name: "red".to_string(),
             action: TeamAction::AddPlayer,
             display_name: None,
-            prefix: None,
-            suffix: None,
+            player_prefix: None,
+            player_suffix: None,
             friendly_fire: false,
             see_friendly_invisibles: false,
             name_tag_visibility: None,

@@ -206,6 +206,9 @@ impl MinecraftPacket for ClientboundLoginHelloPacket {
 ///
 /// Ported from: ClientboundLoginFinishedPacket.java
 /// Sent by the server to indicate successful login.
+///
+/// New in protocol 776 (26.2): a `sessionId` UUID is appended after the game profile
+/// (`MinecraftTypes.readStaticGameProfile`/`writeStaticGameProfile`).
 #[derive(Debug, Clone)]
 pub struct ClientboundLoginFinishedPacket {
     /// Player UUID
@@ -214,6 +217,8 @@ pub struct ClientboundLoginFinishedPacket {
     pub username: String,
     /// Profile properties (skin, cape, etc.)
     pub properties: Vec<ProfileProperty>,
+    /// Session UUID. New in protocol 776 (26.2).
+    pub session_id: Uuid,
 }
 
 /// Profile property for login
@@ -225,8 +230,18 @@ pub struct ProfileProperty {
 }
 
 impl ClientboundLoginFinishedPacket {
-    pub fn new(profile_id: Uuid, username: String, properties: Vec<ProfileProperty>) -> Self {
-        Self { profile_id, username, properties }
+    pub fn new(
+        profile_id: Uuid,
+        username: String,
+        properties: Vec<ProfileProperty>,
+        session_id: Uuid,
+    ) -> Self {
+        Self {
+            profile_id,
+            username,
+            properties,
+            session_id,
+        }
     }
 }
 
@@ -246,6 +261,8 @@ impl MinecraftPacket for ClientboundLoginFinishedPacket {
                 buf.put_u8(0);
             }
         }
+        buf.put_u64(self.session_id.as_u128().wrapping_shr(64) as u64);
+        buf.put_u64(self.session_id.as_u128() as u64);
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
@@ -266,7 +283,22 @@ impl MinecraftPacket for ClientboundLoginFinishedPacket {
             };
             properties.push(ProfileProperty { name, value, signature });
         }
-        Ok(Self { profile_id, username, properties })
+
+        if buf.remaining() < 16 {
+            return Err(crate::error::JavaProtocolError::Decoding(
+                "LoginFinished packet too short for session_id".to_string(),
+            ));
+        }
+        let session_hi = buf.get_u64();
+        let session_lo = buf.get_u64();
+        let session_id = Uuid::from_u128(((session_hi as u128) << 64) | (session_lo as u128));
+
+        Ok(Self {
+            profile_id,
+            username,
+            properties,
+            session_id,
+        })
     }
 }
 
@@ -330,5 +362,62 @@ impl MinecraftPacket for ClientboundCustomQueryPacket {
         let channel = read_string(buf)?;
         let data = buf.to_vec();
         Ok(Self { transaction_id, channel, data })
+    }
+}
+
+#[cfg(test)]
+mod login_finished_tests {
+    use super::*;
+
+    #[test]
+    fn login_finished_round_trips_with_session_id() {
+        let profile_id = Uuid::from_u128(0x0102_0304_0506_0708_090a_0b0c_0d0e_0f10);
+        let session_id = Uuid::from_u128(0x1112_1314_1516_1718_191a_1b1c_1d1e_1f20);
+        let packet = ClientboundLoginFinishedPacket::new(
+            profile_id,
+            "Notch".to_string(),
+            vec![ProfileProperty {
+                name: "textures".to_string(),
+                value: "base64data".to_string(),
+                signature: Some("sig".to_string()),
+            }],
+            session_id,
+        );
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf);
+        let mut frozen: Bytes = buf.freeze();
+        let decoded = ClientboundLoginFinishedPacket::deserialize(&mut frozen)
+            .expect("should decode");
+
+        assert_eq!(decoded.profile_id, profile_id);
+        assert_eq!(decoded.username, "Notch");
+        assert_eq!(decoded.properties.len(), 1);
+        assert_eq!(decoded.properties[0].name, "textures");
+        assert_eq!(decoded.session_id, session_id);
+        assert_eq!(frozen.remaining(), 0);
+    }
+
+    #[test]
+    fn login_finished_session_id_is_distinct_from_profile_id() {
+        let profile_id = Uuid::from_u128(1);
+        let session_id = Uuid::from_u128(2);
+        let packet = ClientboundLoginFinishedPacket::new(
+            profile_id,
+            "Steve".to_string(),
+            vec![],
+            session_id,
+        );
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf);
+        // 16 (profile UUID) + 6 ("Steve" string: 1 varint len + 5 bytes) + 1 (0 properties
+        // varint) + 16 (session UUID) = 39 bytes.
+        assert_eq!(buf.len(), 39);
+
+        let mut frozen: Bytes = buf.freeze();
+        let decoded = ClientboundLoginFinishedPacket::deserialize(&mut frozen)
+            .expect("should decode");
+        assert_ne!(decoded.profile_id, decoded.session_id);
     }
 }

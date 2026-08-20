@@ -27,7 +27,7 @@ function getArg(name: string, defaultVal: string): string {
 }
 
 const PORT = parseInt(getArg("port", "25565"), 10);
-const VERSION = getArg("version", "26.1"); // Must match Geyserite Java protocol (775) - requires minecraft-data >=3.113.2
+const VERSION = getArg("version", "26.2"); // Must match Geyserite Java protocol (776) - requires minecraft-data >=3.113.2
 
 console.log(`[mock-java] Starting mock Java server on port ${PORT}, version ${VERSION}`);
 
