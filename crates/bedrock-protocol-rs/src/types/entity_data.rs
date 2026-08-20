@@ -398,6 +398,15 @@ pub mod entity_data_id {
     pub const NEARBY_CURED_TRADE_DISCOUNT: u32 = 112;
     /// Nearby cured discount time stamp (Int)
     pub const NEARBY_CURED_TRADE_DISCOUNT_TIME_STAMP: u32 = 113;
+    /// Custom hitbox override (NBT compound) - overrides the collision box implied by
+    /// WIDTH/HEIGHT for entities that need a differently-shaped or offset collision volume.
+    /// Registered at id 117 in `Bedrock_v407.java`
+    /// (`.insert(EntityDataTypes.HITBOX, 117, EntityDataFormat.NBT)`); no later CloudburstMC
+    /// codec version re-registers or shifts it, so this id is assumed stable through the
+    /// current target protocol. Used by `WorldBorder`'s invisible collision placeholder
+    /// entities (an empty compound just opts an entity into hitbox-based collision without
+    /// overriding its dimensions).
+    pub const HITBOX: u32 = 117;
     /// Seat third person camera radius (Float) - added in v800
     pub const SEAT_THIRD_PERSON_CAMERA_RADIUS: u32 = 134;
     /// Seat camera relax distance smoothing (Float) - added in v800

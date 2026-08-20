@@ -145,6 +145,13 @@ impl PacketTranslator<ClientboundRespawnPacket> for JavaRespawnTranslator {
             // Clear active jukebox records for the old dimension
             session.world_cache().clear_active_records();
 
+            // Drop the world border's collision placeholder entity references before removing
+            // entities - matches Java's `EntityCache.removeAllEntities()` (called from
+            // `DimensionUtils.switchDimension()`), which calls
+            // `session.getWorldBorder().clearCollision()` first. See `WorldBorder::clear_collision`
+            // for why no explicit despawn packet is needed here.
+            session.world_border().clear_collision();
+
             // Remove all entities except the player
             {
                 let mut entity_cache = session.entity_cache().write();

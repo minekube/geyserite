@@ -56,9 +56,13 @@
 //!   2. **`session.isHandsBusy()`** (boat-steering lock) - missing entirely. Only the raw
 //!      `steering_left`/`steering_right` flags exist on `GeyserSession` (set from boat paddle
 //!      input), with no combining "hands busy" check anywhere.
-//!   3. **World border push-back** - `crate::session::cache::world_border::WorldBorder` only has
-//!      boundary *computation* (`is_inside_boundaries`); Java's `isPassingIntoBorderBoundaries`/
-//!      movement correction is a documented gap in that module's own doc comment.
+//!   3. **World border vehicle clamping** - `crate::session::cache::world_border::WorldBorder`
+//!      has boundary *computation* and (since this repo's port of upstream b84ab9cb4) the
+//!      player-facing collision-placeholder-entity mechanism, but Java's single-argument
+//!      `isPassingIntoBorderBoundaries(Vector3f)`/`correctMovement`/`limitMovement` (vehicle-only
+//!      border detection and movement clamping - the old server-side player push-back these
+//!      names might suggest no longer exists in Java at all) remain a documented gap in that
+//!      module's own doc comment.
 //!   4. **Real break-speed calculation** (`BlockUtils.getBlockMiningProgressPerTick(session,
 //!      Block, GeyserItemStack)`) - only the bottom-level formula is ported
 //!      (`crate::util::block_utils::get_block_mining_progress_per_tick(destroy_time,

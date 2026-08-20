@@ -1020,6 +1020,26 @@ impl PacketHandler {
             .base()
             .set_rotation(packet.rotation.2, packet.rotation.0, packet.rotation.2);
 
+        // Spawn/move/despawn the invisible collision placeholder entities that let the
+        // Bedrock client's own physics collide with the world border. Called unconditionally
+        // on every PlayerAuthInput packet, independent of whether the position actually
+        // changed, using the raw packet-reported (eye-level) position - not the delta-corrected
+        // Java-space position computed below, which is for a different purpose (precise
+        // server-side sync).
+        //
+        // Ported from: Java Geyser's `BedrockMovePlayer.translate()` -
+        // `session.getWorldBorder().spawnOrMoveBorderCollision(packet.getPosition().down(VanillaEntities.PLAYER_ENTITY_OFFSET))`
+        // (upstream commit b84ab9cb4, "Proper world border collision and minor visual fixes
+        // (#6385)").
+        let border_feet_position = crate::entity::Vec3f {
+            x: new_pos.0,
+            y: new_pos.1 - entity_offset,
+            z: new_pos.2,
+        };
+        self.session
+            .world_border()
+            .spawn_or_move_border_collision(&self.session, border_feet_position);
+
         // Forward to Java server if position actually changed.
         // Use delta-based forwarding to avoid f32→f64 precision loss.
         if actual_position_changed {
