@@ -18,21 +18,38 @@
 //! path - matching upstream Java, where `JavaRecipeBookAddTranslator`/`JavaUpdateRecipesTranslator`
 //! and this module's callers are also two independent (if similar) translation pipelines.
 //!
-//! ## Known simplification vs. Java
+//! ## Bedrock tag lookup (`RecipeUtil.lookupBedrockTag`)
 //!
-//! Like `recipe_book_add.rs`, [`translate_to_input`]'s [`SlotDisplay::Composite`] and
-//! [`SlotDisplay::Tag`] branches always fall back to expanding into multiple concrete
-//! `DefaultDescriptor`s instead of trying to collapse them into a single Bedrock `ItemTagDescriptor`
-//! (Java's `RecipeUtil.lookupBedrockTag`, which needs a ported `Registries.TAGS` per-Bedrock-version
-//! tag registry Geyserite doesn't have yet). Functionally correct, just less compact - and, as with
-//! `recipe_book_add.rs`, unreachable in practice for this module's actual callers since a live
-//! `GeyserItemStack::as_ingredient()` never produces a `Composite` or `Tag` `SlotDisplay` (those only
-//! come from server-declared recipe ingredient trees, which this module never receives).
+//! [`translate_to_input`]'s [`SlotDisplay::Composite`] and [`SlotDisplay::Tag`] branches first
+//! try to collapse their resolved Java item ID set into a single Bedrock `ItemTagDescriptor` via
+//! [`lookup_bedrock_tag`], backed by `Registries::tags()` (populated by
+//! `registry::populator::tag_registry_populator::TagRegistryPopulator::populate`). Only when no
+//! exact match exists do they fall back to expanding into multiple concrete `DefaultDescriptor`s
+//! (Java's `fallbackCompositeMapping`/per-item `Set<ItemDescriptorWithCount>` construction) -
+//! functionally equivalent either way (`lookupBedrockTag` requires an *exact* sorted-array match,
+//! and Java itself falls back to the same per-item expansion when it doesn't find one), just less
+//! compact on the wire when the fallback triggers.
+//!
+//! As with `recipe_book_add.rs`, this collapsing is currently unreachable in practice for this
+//! module's actual callers: a live `GeyserItemStack::as_ingredient()` never produces a
+//! `Composite` or `Tag` `SlotDisplay` (those only come from server-declared recipe ingredient
+//! trees, which this module never receives) - but it's still ported faithfully, both because
+//! `RecipeUtil.lookupBedrockTag` is unconditional in Java (it doesn't know its only caller here
+//! happens to never hit these branches) and because `Registries::tags()` now has a second,
+//! reachable consumer via [`lookup_bedrock_tag`]'s own unit tests.
+//!
+//! One piece of Java's `RecipeUtil` is deliberately *not* ported: the per-Bedrock-protocol-version
+//! `ThreadLocal<Map<int[], List<ItemDescriptorWithCount>>>` memoization cache around the
+//! `SlotDisplay::Tag` branch's `lookupBedrockTag` call. It's a pure performance optimization (avoid
+//! re-resolving the same tag's item list to descriptors repeatedly within one thread) with no
+//! observable behavioral effect, and Java's `ThreadLocal`-per-OS-thread model doesn't map onto how
+//! `GeyserSession` is used here.
 
 use bedrock_protocol_rs::packet::{ItemDescriptor, ItemDescriptorWithCount};
 
 use crate::inventory::item_stack::GeyserItemStack;
 use crate::inventory::recipe::SlotDisplay;
+use crate::registry::Registries;
 use crate::session::GeyserSession;
 use crate::session::cache::tag_cache::registry as tag_registry;
 use crate::translator::item::{BedrockItemData, ItemTranslator};
@@ -52,8 +69,19 @@ pub fn translate_to_input(
             if contents.len() == 1 {
                 return translate_to_input(session, &contents[0]);
             }
-            // See module doc "Known simplification": always falls back to per-item expansion,
-            // matching Java's `fallbackCompositeMapping` (the tag-lookup fast path is skipped).
+
+            // Try and see if the contents match a tag. ViaVersion maps pre-1.21.2 ingredient
+            // lists to CompositeSlotDisplays, so this recovers the original tag-based ingredient
+            // when possible (matches Java's fast path in `translateToInput`'s
+            // `CompositeSlotDisplay` branch).
+            if let Some(items) = composite_to_sorted_item_ids(contents) {
+                if let Some(tag_descriptor) = lookup_bedrock_tag(session, &items) {
+                    return Some(tag_descriptor);
+                }
+            }
+
+            // No matching Bedrock tag (or a sub-display we couldn't reduce to a plain item ID) -
+            // fall back to per-item expansion, matching Java's `fallbackCompositeMapping`.
             let mut result = Vec::new();
             for sub in contents {
                 if let Some(translated) = translate_to_input(session, sub) {
@@ -75,12 +103,27 @@ pub fn translate_to_input(
         }
         SlotDisplay::Tag(tag) => {
             let key = ResourceKey::parse(tag);
-            let items = session.tag_cache().get_raw(&tag_registry::item(), &key);
+            let mut items = session.tag_cache().get_raw(&tag_registry::item(), &key);
             if items.is_empty() {
                 Some(vec![ItemDescriptorWithCount::empty()])
             } else if items.len() == 1 {
                 Some(vec![from_item(session, items[0])])
             } else {
+                // Java's `TagCache.loadTags` pre-sorts item-registry tag arrays at load time
+                // specifically so this lookup can compare them directly against `Registries.TAGS`'
+                // sorted keys (see `TagCache.loadTags(..., sort=true)` for the item registry).
+                // This port's `tag_cache` doesn't pre-sort, so sort locally here instead - same
+                // result, just deferred to point of use.
+                items.sort_unstable();
+                if let Some(tag_descriptor) = lookup_bedrock_tag(session, &items) {
+                    return Some(tag_descriptor);
+                }
+
+                // In the future, we can probably search through and use subsets of tags as well.
+                // I.E. if a Bedrock tag contains [stone stone_brick] and the Java tag uses
+                // [stone stone_brick bricks] we can still use that Bedrock tag alongside plain
+                // item descriptors for "bricks".
+                //
                 // Matches Java's `Set<ItemDescriptorWithCount>` dedup - `ItemDescriptorWithCount`
                 // has no `Hash` impl here, so dedup with a linear `contains` scan instead (tag
                 // sizes are small).
@@ -214,6 +257,45 @@ fn live_stack(item_id: i32, count: i32, components: &Option<crate::inventory::It
     }
 }
 
+/// Reduces a `CompositeSlotDisplay`'s contents to a sorted array of plain Java item IDs, for
+/// [`lookup_bedrock_tag`], or `None` if any sub-display isn't a "normal" single item (matches
+/// Java's `id == -1` -> early-return-to-fallback logic in `translateToInput`'s
+/// `CompositeSlotDisplay` branch). A sub-display counts as a plain item if it's a bare
+/// `SlotDisplay::Item`, or a `SlotDisplay::ItemStack` with count 1 and no component patch
+/// (matches Java's `itemStack.getAmount() == 1 && itemStack.getDataComponentsPatch() == null`).
+fn composite_to_sorted_item_ids(contents: &[SlotDisplay]) -> Option<Vec<i32>> {
+    let mut items: Vec<i32> = Vec::with_capacity(contents.len());
+    for sub in contents {
+        let id = match sub {
+            SlotDisplay::Item(item_id) => Some(*item_id),
+            SlotDisplay::ItemStack { item_id, count, components } if *count == 1 && components.is_none() => {
+                Some(*item_id)
+            }
+            _ => None,
+        };
+        match id {
+            Some(id) => items.push(id),
+            // We couldn't guarantee a "normal" item from this stack.
+            None => return None,
+        }
+    }
+    items.sort_unstable();
+    Some(items)
+}
+
+/// Port of `RecipeUtil.lookupBedrockTag`: checks whether this session's negotiated Bedrock
+/// protocol version has a known tag whose Java item ID set exactly matches `items`. `items` must
+/// already be sorted (callers are responsible for sorting - matches Java, which relies on
+/// `Registries.TAGS`' keys and the lookup key both being pre-sorted rather than sorting here).
+///
+/// Returns `Some` with a single collapsed `ItemTagDescriptor` on an exact match, `None` otherwise
+/// (matches Java's `@Nullable` return - callers fall back to per-item expansion).
+fn lookup_bedrock_tag(session: &GeyserSession, items: &[i32]) -> Option<Vec<ItemDescriptorWithCount>> {
+    let bedrock_tags = Registries::tags().get(session.protocol_version())?;
+    let bedrock_tag = bedrock_tags.get(items)?;
+    Some(vec![ItemDescriptorWithCount::item_tag(bedrock_tag, 1)])
+}
+
 /// Matches Java's `RecipeUtil.fromItem`: item ID 0 (air) becomes the EMPTY sentinel, otherwise a
 /// `DefaultDescriptor` built directly from the item mapping.
 ///
@@ -337,5 +419,81 @@ mod tests {
         let default = ItemDescriptorWithCount::default_item(5, 0, 1);
         assert_eq!(descriptor_cmp(&tag, &default), std::cmp::Ordering::Less);
         assert_eq!(descriptor_cmp(&default, &tag), std::cmp::Ordering::Greater);
+    }
+
+    #[test]
+    fn test_composite_to_sorted_item_ids_plain_items() {
+        let contents = vec![SlotDisplay::Item(30), SlotDisplay::Item(10), SlotDisplay::Item(20)];
+        assert_eq!(composite_to_sorted_item_ids(&contents), Some(vec![10, 20, 30]));
+    }
+
+    #[test]
+    fn test_composite_to_sorted_item_ids_accepts_componentless_single_item_stacks() {
+        let contents = vec![
+            SlotDisplay::Item(5),
+            SlotDisplay::ItemStack { item_id: 1, count: 1, components: None },
+        ];
+        assert_eq!(composite_to_sorted_item_ids(&contents), Some(vec![1, 5]));
+    }
+
+    #[test]
+    fn test_composite_to_sorted_item_ids_rejects_stack_with_components() {
+        // Matches Java's `itemStack.getDataComponentsPatch() != null` -> id = -1 -> bail out.
+        let contents = vec![
+            SlotDisplay::Item(1),
+            SlotDisplay::ItemStack {
+                item_id: 2,
+                count: 1,
+                components: Some(crate::inventory::ItemComponents::default()),
+            },
+        ];
+        assert_eq!(composite_to_sorted_item_ids(&contents), None);
+    }
+
+    #[test]
+    fn test_composite_to_sorted_item_ids_rejects_stack_with_count_other_than_one() {
+        // Matches Java's `itemStack.getAmount() == 1` check.
+        let contents = vec![SlotDisplay::Item(1), SlotDisplay::ItemStack { item_id: 2, count: 2, components: None }];
+        assert_eq!(composite_to_sorted_item_ids(&contents), None);
+    }
+
+    #[test]
+    fn test_composite_to_sorted_item_ids_rejects_nested_composite() {
+        let contents = vec![SlotDisplay::Item(1), SlotDisplay::Composite(vec![SlotDisplay::Item(2)])];
+        assert_eq!(composite_to_sorted_item_ids(&contents), None);
+    }
+
+    /// Exercises the same `Registries::tags()` map lookup [`lookup_bedrock_tag`] performs
+    /// (`&GeyserSession`-taking wrapper isn't independently unit-tested here - this codebase has
+    /// no lightweight `GeyserSession` test constructor, see `recipe.rs`'s own tests, which for
+    /// the same reason never exercise `as_recipe_data`/its `GeyserSession`-taking callees either
+    /// - but the real map contents and lookup semantics it depends on are covered here and in
+    /// `registry::populator::tag_registry_populator`'s tests, against the real
+    /// `item_tags.1_26_0.json` resource file).
+    #[test]
+    fn test_bedrock_tag_lookup_against_real_registry_data() {
+        use crate::registry::{DEFAULT_BEDROCK_PROTOCOL, ItemRegistries, Registries};
+        use crate::registry::populator::TagRegistryPopulator;
+
+        ItemRegistries::load();
+        TagRegistryPopulator::populate();
+
+        let mappings = ItemRegistries::get_populated_mappings().expect("item mappings loaded");
+        let bedrock_tags = Registries::tags()
+            .get(DEFAULT_BEDROCK_PROTOCOL)
+            .expect("tag registry populated for default protocol version");
+
+        let mut planks: Vec<i32> = mappings
+            .iter()
+            .filter(|m| m.java_identifier.ends_with("_planks"))
+            .map(|m| m.java_id)
+            .collect();
+        planks.sort_unstable();
+
+        // Matches `lookup_bedrock_tag`'s exact logic: `bedrock_tags.get(items)`.
+        assert_eq!(bedrock_tags.get(planks.as_slice()).map(String::as_str), Some("minecraft:planks"));
+
+        // An arbitrary, definitely-not-a-tag item ID set must miss.
+        assert_eq!(bedrock_tags.get([i32::MAX - 1, i32::MAX].as_slice()), None);
     }
 }

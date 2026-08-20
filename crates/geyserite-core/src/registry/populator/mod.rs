@@ -20,21 +20,34 @@
 //!   statically instead of through a discovered registry), not missing functionality, so wiring
 //!   the call site was safe and free of behavioral risk. Now called from
 //!   `Registries::populate()`, matching Java's `Registries.populate()` call order. See that
-//!   file's own doc comment for the reasoning distinguishing it from the four below.
-//! - `custom_block_registry_populator`, `custom_skull`, `data_component_registry_populator`,
-//!   `tag_registry_populator` - each declared/compiled/exported but never called, and each is a
-//!   **real, currently-unfixed functional gap** (not a dead duplicate): custom blocks, custom
-//!   skulls, default item data components, and the Bedrock-tag-to-Java-item reverse map are all
-//!   genuinely absent from the live registry population path. Each file's own doc comment now
-//!   has a corrected, evidence-based assessment of exactly what infrastructure already exists
-//!   vs. what's still missing (in each case, more of the *supporting* infra exists than an
+//!   file's own doc comment for the reasoning distinguishing it from the others.
+//! - `tag_registry_populator` (`TagRegistryPopulator::populate`) - was declared/compiled/exported
+//!   but never called; a follow-up pass to the round-2 audit found this one *was* tractable to
+//!   wire for real (unlike the three below). All the infrastructure it needed already existed
+//!   under different names in this port (`ItemRegistries::get_populated_mappings()` for the
+//!   single-protocol-version item table, `ItemMapping::bedrock_identifier`/`java_identifier` for
+//!   the identifier lookups) or was a small, self-contained addition (`Registries::tags()`, a
+//!   `VersionedRegistry<Arc<HashMap<Vec<i32>, String>>>` mirroring the existing
+//!   `BlockRegistries`/`ItemRegistries` versioned-registry pattern; the `item_tags.1_26_0.json`
+//!   resource file, copied verbatim from upstream). Now called from `Registries::populate()`,
+//!   and `inventory::recipe_util::translate_to_input`'s `Composite`/`Tag` branches were updated
+//!   to actually attempt the Bedrock-tag lookup before falling back to per-item expansion,
+//!   matching Java's `RecipeUtil.lookupBedrockTag`. See that file's own doc comment and
+//!   `tag_registry_populator`'s doc comment for the full picture, including the one deliberately
+//!   *not* ported piece (Java's per-tag `ThreadLocal` memoization cache - a pure performance
+//!   optimization with no behavioral effect, skipped as not fitting this port's session model).
+//! - `custom_block_registry_populator`, `custom_skull`, `data_component_registry_populator` -
+//!   each declared/compiled/exported but never called, and each is a **real, currently-unfixed
+//!   functional gap** (not a dead duplicate): custom blocks, custom skulls, and default item data
+//!   components are all genuinely absent from the live registry population path. Each file's own
+//!   doc comment now has a corrected, evidence-based assessment of exactly what infrastructure
+//!   already exists vs. what's still missing (more of the *supporting* infra exists than an
 //!   earlier pass's doc comments claimed - but the actual populate-time orchestration logic
-//!   itself is still real, substantial, unported work in every case except `tag_registry_populator`,
-//!   whose one real consumer already has a documented, functionally-equivalent fallback that
-//!   doesn't need it). Left declared and uncalled rather than force-wired with no-op call sites,
-//!   since - unlike `packet_registry_populator` - calling these into the real path today would
-//!   produce zero behavioral change while potentially reading as "audited and wired" when the
-//!   actual end-user-visible features are still entirely absent.
+//!   itself is still real, substantial, unported work in all three cases). Left declared and
+//!   uncalled rather than force-wired with no-op call sites, since - unlike
+//!   `packet_registry_populator`/`tag_registry_populator` - calling these into the real path
+//!   today would produce zero behavioral change while potentially reading as "audited and wired"
+//!   when the actual end-user-visible features are still entirely absent.
 
 pub mod block;
 pub mod custom_block_registry_populator;

@@ -660,6 +660,15 @@ impl ItemMappings {
         self.java_to_bedrock.len()
     }
 
+    /// Iterate over all item mappings.
+    ///
+    /// Matches Java's linear scan over `mappings.getItems()` in
+    /// `TagRegistryPopulator.populate()`'s "search the long way around" fallback (used when a
+    /// Bedrock tag entry's identifier string doesn't match any known Java identifier directly).
+    pub fn iter(&self) -> impl Iterator<Item = &ItemMapping> {
+        self.java_to_bedrock.values()
+    }
+
     /// Add a mapping
     pub fn add(&mut self, mapping: ItemMapping) {
         let java_id = mapping.java_id;

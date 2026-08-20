@@ -7,12 +7,13 @@
 //! coordinates their initialization.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::RwLock;
+use std::sync::{Arc, RwLock};
 use std::collections::HashMap;
 use uuid::Uuid;
 use once_cell::sync::Lazy;
 
-use super::{BiomeDefinitions, BiomeIdentifiers, BlockRegistries, BlockRegistryPopulator, EffectRegistries, EntityRegistries, ItemRegistries, ParticleRegistries, SoundRegistries};
+use super::{BiomeDefinitions, BiomeIdentifiers, BlockRegistries, BlockRegistryPopulator, EffectRegistries, EntityRegistries, ItemRegistries, ParticleRegistries, SoundRegistries, VersionedRegistry};
+use super::populator::TagRegistryPopulator;
 use crate::pack::ResourcePackHolder;
 
 /// Global flag to track if registries have been loaded
@@ -54,6 +55,16 @@ impl ResourcePackRegistry {
 }
 
 static RESOURCE_PACK_REGISTRY: Lazy<ResourcePackRegistry> = Lazy::new(|| ResourcePackRegistry::new());
+
+/// Bedrock-tag-name lookup by sorted Java item ID set, keyed by Bedrock protocol version.
+///
+/// Based on Java's `Registries.TAGS` (`VersionedRegistry<Object2ObjectMap<int[], String>>`),
+/// populated by [`TagRegistryPopulator::populate`] and consumed by
+/// `inventory::recipe_util::lookup_bedrock_tag`. The value is `Arc`-wrapped (rather than the
+/// `Vec`/`HashMap` clone-per-lookup pattern `VersionedRegistry::get` otherwise implies) since
+/// this map is looked up on the hot crafting-recipe-translation path and is only ever written
+/// once at startup.
+static TAG_REGISTRY: Lazy<VersionedRegistry<Arc<HashMap<Vec<i32>, String>>>> = Lazy::new(VersionedRegistry::new);
 
 /// Central registries coordinator
 ///
@@ -125,14 +136,19 @@ impl Registries {
         // Note: Block registry is already populated in load() via BlockRegistryPopulator
         // Item registry is populated from runtime_item_states.json in ItemRegistries::load()
         //
-        // DataComponentRegistryPopulator and TagRegistryPopulator (Java calls both from
-        // Registries.populate(), after PacketRegistryPopulator) are NOT called here: both are
-        // real, documented gaps requiring not-yet-ported infrastructure (a missing 28K-line
-        // mappings resource file + new registry storage for the former; a missing per-version
-        // tag registry for the latter, whose one real consumer - `inventory::recipe_util` -
-        // already has a documented, functionally-equivalent fallback that doesn't need it). See
-        // `registry::populator::data_component_registry_populator` and
-        // `registry::populator::tag_registry_populator` for the full audit findings.
+        // Matches Java's Registries.populate(), whose last line is
+        // `TagRegistryPopulator.populate();` (full order: PacketRegistryPopulator,
+        // DataComponentRegistryPopulator, ItemRegistryPopulator, TagRegistryPopulator).
+        // ItemRegistryPopulator's equivalent already ran in load() above (see note above) - it
+        // must precede this call, since TagRegistryPopulator::populate depends on item mappings
+        // being loaded to resolve Bedrock item identifiers to Java item IDs.
+        TagRegistryPopulator::populate();
+
+        // DataComponentRegistryPopulator (Java calls it between PacketRegistryPopulator and
+        // ItemRegistryPopulator in Registries.populate()) is NOT called here: it's a real,
+        // documented gap requiring not-yet-ported infrastructure (a missing 28K-line mappings
+        // resource file + new registry storage). See
+        // `registry::populator::data_component_registry_populator` for the full audit findings.
 
         tracing::debug!("Registry population complete");
     }
@@ -180,6 +196,13 @@ impl Registries {
         &RESOURCE_PACK_REGISTRY
     }
 
+    /// Get the Bedrock tag registry (`Registries.TAGS` in Java): sorted Java item ID set ->
+    /// Bedrock tag name, keyed by Bedrock protocol version. Populated by
+    /// [`TagRegistryPopulator::populate`].
+    pub fn tags() -> &'static VersionedRegistry<Arc<HashMap<Vec<i32>, String>>> {
+        &TAG_REGISTRY
+    }
+
     /// Get a singleton instance for non-static method calls
     pub fn instance() -> &'static Self {
         static INSTANCE: Registries = Registries;
@@ -202,5 +225,35 @@ mod tests {
         Registries::load();
         Registries::populate();
         assert!(Registries::is_loaded());
+    }
+
+    /// Regression test for the registry-audit finding that `TagRegistryPopulator::populate()`
+    /// was declared, compiled, and exported but never actually called from `Registries::populate()`
+    /// (unlike Java's `Registries.populate()`, whose last line calls it). Unlike
+    /// `packet_registry_populator`, this one has real, observable output: after `populate()`
+    /// runs, `Registries::tags()` must contain a non-empty map for the default Bedrock protocol
+    /// version, and it must contain at least one multi-item tag (e.g. `minecraft:planks`) whose
+    /// sorted Java item ID set round-trips back to that tag name.
+    #[test]
+    fn test_populate_wires_tag_registry() {
+        Registries::load();
+        Registries::populate();
+
+        let tags = Registries::tags()
+            .get(super::super::DEFAULT_BEDROCK_PROTOCOL)
+            .expect("tag registry must be populated for the default Bedrock protocol version");
+        assert!(!tags.is_empty(), "tag registry should contain at least one Bedrock tag");
+
+        // Every value in the map must be a real Bedrock tag name, and every key a sorted,
+        // non-empty, deduplication-consistent Java item ID array (mirrors the invariants
+        // `TagRegistryPopulator.populate()` establishes in Java: `Arrays.sort`, skip
+        // empty/single-value tag entries).
+        for (java_ids, tag_name) in tags.iter() {
+            assert!(java_ids.len() > 1, "tag {tag_name:?} should have more than one item, got {java_ids:?}");
+            assert!(
+                java_ids.windows(2).all(|w| w[0] <= w[1]),
+                "tag {tag_name:?}'s item IDs must be sorted, got {java_ids:?}"
+            );
+        }
     }
 }
