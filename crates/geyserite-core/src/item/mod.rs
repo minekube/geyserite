@@ -36,7 +36,7 @@ pub use exception::InvalidCustomMappingsFileException;
 pub use geyser_custom_item_data::GeyserCustomItemData;
 pub use geyser_custom_item_options::GeyserCustomItemOptions;
 pub use geyser_non_vanilla_custom_item_data::GeyserNonVanillaCustomItemData;
-pub use hashing::FireworkExplosionShape;
+pub use hashing::{hash_stack, FireworkExplosionShape};
 pub use items::{
     all_items, builder, get_by_id, get_by_name, ItemDefinition, AIR, BARRIER, BLAZE_POWDER,
     BREEZE_ROD, COBWEB, COMPASS, DRAGON_BREATH, FERMENTED_SPIDER_EYE, GHAST_TEAR, GLASS_BOTTLE,
