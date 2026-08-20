@@ -130,19 +130,42 @@ export function findImplBlockType(lines: string[], fnLineIndex: number): string 
 }
 
 /**
- * Check if preceding lines contain doc comments with specific patterns
+ * Check if preceding lines contain doc comments with specific patterns.
+ *
+ * Scans the full contiguous doc-comment block directly above the function (walking
+ * upward through `///`/`//!` lines, blank lines, and attributes like `#[...]` until
+ * hitting a non-comment/non-attribute/non-blank line), not just a fixed lookback
+ * window. A fixed small window (previously 5 lines) produces false positives on
+ * legitimately long, well-cited doc comments - common in this codebase's
+ * "Ported from: Java's X.method(), which does Y" style documentation - where the
+ * recognized phrase (e.g. "matches Java") sits further up the block than a short
+ * window would reach.
  */
 export function hasDocCommentPattern(lines: string[], fnLineIndex: number, patterns: RegExp[]): boolean {
-  for (let j = Math.max(0, fnLineIndex - 5); j < fnLineIndex; j++) {
+  let j = fnLineIndex - 1;
+  while (j >= 0) {
     const prevLine = lines[j];
-    if (prevLine.includes("///") || prevLine.includes("//!")) {
+    const trimmed = prevLine.trim();
+
+    if (trimmed.length === 0 || trimmed.startsWith("#[") || trimmed.startsWith("#![")) {
+      // Blank line or attribute (e.g. #[allow(...)]) - keep walking up through the block.
+      j--;
+      continue;
+    }
+
+    if (trimmed.startsWith("///") || trimmed.startsWith("//!")) {
       const docLower = prevLine.toLowerCase();
       for (const pattern of patterns) {
         if (pattern.test(docLower)) {
           return true;
         }
       }
+      j--;
+      continue;
     }
+
+    // Hit a non-comment, non-attribute, non-blank line - the doc block ends here.
+    break;
   }
   return false;
 }

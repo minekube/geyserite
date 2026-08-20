@@ -70,13 +70,21 @@ impl SingletonPalette {
         self.state
     }
 
+    /// Matches Java: `SingletonPalette.size()` always returns 1 - by definition a
+    /// singleton palette holds exactly one state.
     pub fn size(&self) -> usize {
         1
     }
 
-    pub fn id_to_state(&self, _: usize) -> i32 {
-        // Singleton palette always returns the same state regardless of ID
-        self.state
+    pub fn id_to_state(&self, id: usize) -> i32 {
+        // Matches Java: SingletonPalette.idToState() - `id == 0 ? this.state : 0`.
+        // Only ID 0 is valid for a singleton palette; any other ID returns 0 (air),
+        // same as the ListPalette/MapPalette out-of-range fallback below.
+        if id == 0 {
+            self.state
+        } else {
+            0
+        }
     }
 
     pub fn state_to_id(&self, state: i32) -> i32 {

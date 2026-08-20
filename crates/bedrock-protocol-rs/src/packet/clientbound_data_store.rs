@@ -76,7 +76,9 @@ impl VersionedPacket for ClientboundDataStorePacket {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::types::{DataStoreChange, DataStoreRemoval, DataStoreUpdate, DataStoreValue};
+    use crate::types::{
+        DataStoreChange, DataStoreDynamicValue, DataStoreRemoval, DataStoreUpdate, DataStoreValue,
+    };
 
     #[test]
     fn test_empty_packet_roundtrip() {
@@ -100,11 +102,12 @@ mod tests {
                 path: "/stats".to_string(),
                 data: DataStoreValue::Double(20.0),
                 update_count: 1,
+                path_update_count: 0,
             }),
             DataStoreActionType::Change(DataStoreChange {
                 data_store_name: "world".to_string(),
                 property: "time".to_string(),
-                new_value: DataStoreValue::String("day".to_string()),
+                new_value: DataStoreDynamicValue::String("day".to_string()),
                 update_count: 100,
             }),
             DataStoreActionType::Removal(DataStoreRemoval {
@@ -127,6 +130,7 @@ mod tests {
             assert_eq!(update.path, "/stats");
             assert_eq!(update.data, DataStoreValue::Double(20.0));
             assert_eq!(update.update_count, 1);
+            assert_eq!(update.path_update_count, 0);
         } else {
             panic!("Expected Update action");
         }
@@ -135,7 +139,10 @@ mod tests {
         if let DataStoreActionType::Change(change) = &decoded.updates[1] {
             assert_eq!(change.data_store_name, "world");
             assert_eq!(change.property, "time");
-            assert_eq!(change.new_value, DataStoreValue::String("day".to_string()));
+            assert_eq!(
+                change.new_value,
+                DataStoreDynamicValue::String("day".to_string())
+            );
             assert_eq!(change.update_count, 100);
         } else {
             panic!("Expected Change action");

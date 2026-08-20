@@ -1101,6 +1101,9 @@ pub trait Entity: Send + Sync {
     /// Whether this entity's nametag should ignore team-based visibility rules (always shown
     /// regardless of `HideForOtherTeams`/`HideForOwnTeam`/`Never`).
     ///
+    /// Matches Java: the base `Entity`/`LivingEntity` classes have no such override, so this
+    /// defaults to `false` for every entity type except `ArmorStandEntity`.
+    ///
     /// Ported from: Java's `ArmorStandEntity.updateNametag(Team)`, which always calls
     /// `super.updateNametag(team, true)` - "unlike all other LivingEntities, armor stands are
     /// not affected by team nametag visibility".
