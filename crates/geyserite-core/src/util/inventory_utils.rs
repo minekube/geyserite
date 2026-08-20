@@ -8,8 +8,11 @@
 
 use std::sync::atomic::Ordering;
 
+use crate::inventory::recipe::{RecipeCache, RecipeData, SlotDisplay};
 use crate::inventory::{InventoryHolder, GeyserItemStack};
 use crate::session::GeyserSession;
+use crate::session::cache::tag_cache::TagCache;
+use geyserite_protocol_java::data::ResourceKey;
 
 /// Stores the last used recipe network ID.
 ///
@@ -229,9 +232,195 @@ pub fn reset_recipe_net_id() {
     LAST_RECIPE_NET_ID.store(1, Ordering::SeqCst);
 }
 
+/// Returns whether the given item stack would be accepted by the slot display (i.e. whether
+/// `item_stack` satisfies the ingredient/result pattern described by `slot_display`).
+///
+/// Ported from: `InventoryUtils.acceptsAsInput(GeyserSession, SlotDisplay, GeyserItemStack)`.
+///
+/// Takes `&TagCache` rather than the full `&GeyserSession` Java's signature uses - the only
+/// session state this needs is tag membership lookups (the `Tag` branch), and narrowing the
+/// dependency lets this run in plain unit tests without constructing a full session (which
+/// needs a live network `Connection` - not practical to mock in this crate; see
+/// `crates/bedrock-protocol-rs/CLAUDE.md`).
+pub fn accepts_as_input(tag_cache: &TagCache, slot_display: &SlotDisplay, item_stack: &GeyserItemStack) -> bool {
+    match slot_display {
+        SlotDisplay::Empty => item_stack.is_empty(),
+        SlotDisplay::Composite(contents) => {
+            if contents.len() == 1 {
+                return accepts_as_input(tag_cache, &contents[0], item_stack);
+            }
+            contents.iter().any(|display| accepts_as_input(tag_cache, display, item_stack))
+        }
+        SlotDisplay::WithRemainder { input, .. } => accepts_as_input(tag_cache, input, item_stack),
+        SlotDisplay::Item(item_id) => item_stack.java_id() == *item_id,
+        SlotDisplay::ItemStack { item_id, count, components } => {
+            // Amount check might be flimsy? (matches Java's own comment)
+            item_stack.java_id() == *item_id
+                && item_stack.amount() >= *count
+                && item_stack.components() == components.as_ref()
+        }
+        SlotDisplay::Tag(tag) => {
+            let key = ResourceKey::parse(tag);
+            tag_cache.is_item_in_tag(&key, item_stack.java_id())
+        }
+    }
+}
+
+/// Test all known recipes to find one that matches the player's current crafting-grid contents.
+///
+/// Ported from: `InventoryUtils.getValidRecipe`.
+///
+/// `output`, if present, is matched against each candidate recipe's declared result (matches
+/// Java's `output != null` check). `inventory_getter` maps a 1-indexed crafting-grid slot number
+/// to the item currently in it (matches Java's `IntFunction<GeyserItemStack> inventoryGetter`,
+/// which in practice is `holder.inventory()::getItem`). Takes `&RecipeCache`/`&TagCache` instead
+/// of `&GeyserSession` for the same testability reason as [`accepts_as_input`].
+pub fn get_valid_recipe(
+    recipe_cache: &RecipeCache,
+    tag_cache: &TagCache,
+    output: Option<&GeyserItemStack>,
+    inventory_getter: impl Fn(i32) -> GeyserItemStack,
+    grid_dimensions: i32,
+    first_row: i32,
+    height: i32,
+    first_col: i32,
+    width: i32,
+) -> Option<RecipeData> {
+    // Used for shapeless recipes for amount of items needed in recipe
+    let mut non_air_count = 0i32;
+    for row in first_row..(height + first_row) {
+        for col in first_col..(width + first_col) {
+            if !inventory_getter(col + (row * grid_dimensions) + 1).is_empty() {
+                non_air_count += 1;
+            }
+        }
+    }
+
+    'recipes: for recipe in recipe_cache.crafting_recipes() {
+        match &recipe {
+            RecipeData::Shaped(shaped) => {
+                if let Some(output_item) = output {
+                    if !accepts_as_input(tag_cache, &shaped.output, output_item) {
+                        continue;
+                    }
+                }
+                let ingredients = &shaped.ingredients;
+                if shaped.width != width || shaped.height != height || (width * height) as usize != ingredients.len() {
+                    continue;
+                }
+
+                if !test_shaped_recipe(
+                    tag_cache,
+                    ingredients,
+                    &inventory_getter,
+                    grid_dimensions,
+                    first_row,
+                    height,
+                    first_col,
+                    width,
+                ) {
+                    let mut mirrored_ingredients: Vec<SlotDisplay> = ingredients.clone();
+                    for row in 0..height {
+                        for col in 0..width {
+                            let index = (col + (row * width)) as usize;
+                            let mirrored_index = ((width - 1 - col) + (row * width)) as usize;
+                            mirrored_ingredients[index] = ingredients[mirrored_index].clone();
+                        }
+                    }
+
+                    if *ingredients == mirrored_ingredients
+                        || !test_shaped_recipe(
+                            tag_cache,
+                            &mirrored_ingredients,
+                            &inventory_getter,
+                            grid_dimensions,
+                            first_row,
+                            height,
+                            first_col,
+                            width,
+                        )
+                    {
+                        continue;
+                    }
+                }
+            }
+            RecipeData::Shapeless(shapeless) => {
+                if let Some(output_item) = output {
+                    if !accepts_as_input(tag_cache, &shapeless.output, output_item) {
+                        continue;
+                    }
+                }
+                if non_air_count != shapeless.ingredients.len() as i32 {
+                    // There is an amount of items on the crafting table that is not the same as
+                    // the ingredient count so this is invalid
+                    continue;
+                }
+                for slot_display in &shapeless.ingredients {
+                    let mut inventory_has_item = false;
+                    // Iterate only over the crafting table to find this item
+                    'find_item: for row in first_row..(height + first_row) {
+                        for col in first_col..(width + first_col) {
+                            let stack = inventory_getter(col + (row * grid_dimensions) + 1);
+                            if accepts_as_input(tag_cache, slot_display, &stack) {
+                                inventory_has_item = true;
+                                break 'find_item;
+                            }
+                        }
+                    }
+                    if !inventory_has_item {
+                        continue 'recipes;
+                    }
+                }
+            }
+            RecipeData::Smithing(_) => {
+                // `session.getCraftingRecipes()` (and therefore `RecipeCache::crafting_recipes`)
+                // never contains smithing recipes in upstream Java either - those live in the
+                // separate `session.getSmithingRecipes()` list (`RecipeCache::smithing_recipes`),
+                // matched directly by `updateSmithingTableOutput` rather than through this
+                // function. Kept defensive rather than unreachable!() in case that invariant
+                // ever changes.
+                continue;
+            }
+        }
+        return Some(recipe);
+    }
+    None
+}
+
+/// Test whether every position of a shaped recipe's ingredient list accepts what's currently in
+/// the corresponding crafting-grid slot.
+///
+/// Ported from: `InventoryUtils.testShapedRecipe`.
+fn test_shaped_recipe(
+    tag_cache: &TagCache,
+    ingredients: &[SlotDisplay],
+    inventory_getter: &impl Fn(i32) -> GeyserItemStack,
+    grid_dimensions: i32,
+    first_row: i32,
+    height: i32,
+    first_col: i32,
+    width: i32,
+) -> bool {
+    let mut ingredient_index = 0usize;
+    for row in first_row..(height + first_row) {
+        for col in first_col..(width + first_col) {
+            let stack = inventory_getter(col + (row * grid_dimensions) + 1);
+            let slot_display = &ingredients[ingredient_index];
+            ingredient_index += 1;
+            if !accepts_as_input(tag_cache, slot_display, &stack) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
     use super::*;
+    use crate::inventory::recipe::{GeyserShapedRecipe, GeyserShapelessRecipe, GeyserSmithingRecipe};
 
     #[test]
     fn test_magic_constant() {
@@ -245,5 +434,277 @@ mod tests {
         assert_eq!(next_recipe_net_id(), 1);
         assert_eq!(next_recipe_net_id(), 2);
         assert_eq!(next_recipe_net_id(), 3);
+    }
+
+    // ==================== accepts_as_input ====================
+
+    #[test]
+    fn test_accepts_empty_slot_display() {
+        let tags = TagCache::new();
+        assert!(accepts_as_input(&tags, &SlotDisplay::Empty, &GeyserItemStack::EMPTY));
+        assert!(!accepts_as_input(&tags, &SlotDisplay::Empty, &GeyserItemStack::new(1, 1)));
+    }
+
+    #[test]
+    fn test_accepts_item_matches_by_id_only() {
+        let tags = TagCache::new();
+        let display = SlotDisplay::Item(5);
+        assert!(accepts_as_input(&tags, &display, &GeyserItemStack::new(5, 1)));
+        assert!(accepts_as_input(&tags, &display, &GeyserItemStack::new(5, 64)));
+        assert!(!accepts_as_input(&tags, &display, &GeyserItemStack::new(6, 1)));
+    }
+
+    #[test]
+    fn test_accepts_item_stack_checks_id_count_and_components() {
+        let tags = TagCache::new();
+        let display = SlotDisplay::ItemStack {
+            item_id: 5,
+            count: 2,
+            components: None,
+        };
+        // Same id, enough count, matching (absent) components.
+        assert!(accepts_as_input(&tags, &display, &GeyserItemStack::new(5, 2)));
+        assert!(accepts_as_input(&tags, &display, &GeyserItemStack::new(5, 3)));
+        // Not enough count.
+        assert!(!accepts_as_input(&tags, &display, &GeyserItemStack::new(5, 1)));
+        // Wrong id.
+        assert!(!accepts_as_input(&tags, &display, &GeyserItemStack::new(6, 2)));
+
+        // Components must match too.
+        let mut components = crate::inventory::ItemComponents::default();
+        components.custom_name = Some("Named".to_string());
+        let named_stack = GeyserItemStack::with_components(5, 2, components.clone());
+        assert!(!accepts_as_input(&tags, &display, &named_stack));
+
+        let display_with_components = SlotDisplay::ItemStack {
+            item_id: 5,
+            count: 2,
+            components: Some(components),
+        };
+        assert!(accepts_as_input(&tags, &display_with_components, &named_stack));
+    }
+
+    #[test]
+    fn test_accepts_composite_any_match() {
+        let tags = TagCache::new();
+        let display = SlotDisplay::Composite(vec![SlotDisplay::Item(1), SlotDisplay::Item(2)]);
+        assert!(accepts_as_input(&tags, &display, &GeyserItemStack::new(2, 1)));
+        assert!(!accepts_as_input(&tags, &display, &GeyserItemStack::new(3, 1)));
+    }
+
+    #[test]
+    fn test_accepts_composite_single_content_unwraps() {
+        let tags = TagCache::new();
+        let display = SlotDisplay::Composite(vec![SlotDisplay::Item(1)]);
+        assert!(accepts_as_input(&tags, &display, &GeyserItemStack::new(1, 1)));
+    }
+
+    #[test]
+    fn test_accepts_with_remainder_delegates_to_input() {
+        let tags = TagCache::new();
+        let display = SlotDisplay::WithRemainder {
+            input: Box::new(SlotDisplay::Item(1)),
+            remainder: Box::new(SlotDisplay::Item(999)),
+        };
+        assert!(accepts_as_input(&tags, &display, &GeyserItemStack::new(1, 1)));
+        assert!(!accepts_as_input(&tags, &display, &GeyserItemStack::new(999, 1)));
+    }
+
+    #[test]
+    fn test_accepts_tag_checks_membership() {
+        let tags = TagCache::new();
+        let mut item_tags = HashMap::new();
+        item_tags.insert(
+            crate::session::cache::tag_registry::item(),
+            {
+                let mut m = HashMap::new();
+                m.insert(ResourceKey::minecraft("planks"), vec![10, 11, 12]);
+                m
+            },
+        );
+        tags.load_tags(item_tags);
+
+        let display = SlotDisplay::Tag("minecraft:planks".to_string());
+        assert!(accepts_as_input(&tags, &display, &GeyserItemStack::new(11, 1)));
+        assert!(!accepts_as_input(&tags, &display, &GeyserItemStack::new(99, 1)));
+    }
+
+    // ==================== get_valid_recipe ====================
+
+    /// Build an `inventory_getter` closure backed by a fixed slot->item map (missing slots
+    /// report empty, matching `Inventory::get_item`'s out-of-bounds behavior).
+    fn grid(items: Vec<(i32, GeyserItemStack)>) -> impl Fn(i32) -> GeyserItemStack {
+        move |slot: i32| {
+            items
+                .iter()
+                .find(|(s, _)| *s == slot)
+                .map(|(_, item)| item.clone())
+                .unwrap_or(GeyserItemStack::EMPTY)
+        }
+    }
+
+    #[test]
+    fn test_get_valid_recipe_no_recipes_returns_none() {
+        let cache = RecipeCache::new();
+        let tags = TagCache::new();
+        let inv = grid(vec![(1, GeyserItemStack::new(1, 1))]);
+        let result = get_valid_recipe(&cache, &tags, None, inv, 2, 0, 1, 0, 1);
+        assert!(result.is_none());
+    }
+
+    #[test]
+    fn test_get_valid_recipe_shaped_exact_match() {
+        let cache = RecipeCache::new();
+        let tags = TagCache::new();
+        let recipe = GeyserShapedRecipe::new(
+            0,
+            0,
+            2,
+            1,
+            vec![SlotDisplay::Item(1), SlotDisplay::Item(2)],
+            SlotDisplay::Item(100),
+        );
+        cache.add_crafting_recipe(1, RecipeData::Shaped(recipe));
+
+        // 2x2 grid (grid_dimensions=2), only row 0 populated: slot1=item1, slot2=item2.
+        let inv = grid(vec![
+            (1, GeyserItemStack::new(1, 1)),
+            (2, GeyserItemStack::new(2, 1)),
+        ]);
+        let result = get_valid_recipe(&cache, &tags, None, inv, 2, 0, 1, 0, 2);
+        assert!(matches!(result, Some(RecipeData::Shaped(_))));
+    }
+
+    #[test]
+    fn test_get_valid_recipe_shaped_matches_via_mirroring() {
+        let cache = RecipeCache::new();
+        let tags = TagCache::new();
+        // Asymmetric recipe: [Item(1), Item(2)] != its mirror [Item(2), Item(1)].
+        let recipe = GeyserShapedRecipe::new(
+            0,
+            0,
+            2,
+            1,
+            vec![SlotDisplay::Item(1), SlotDisplay::Item(2)],
+            SlotDisplay::Item(100),
+        );
+        cache.add_crafting_recipe(1, RecipeData::Shaped(recipe));
+
+        // Grid holds the *mirrored* placement: slot1=item2, slot2=item1.
+        let inv = grid(vec![
+            (1, GeyserItemStack::new(2, 1)),
+            (2, GeyserItemStack::new(1, 1)),
+        ]);
+        let result = get_valid_recipe(&cache, &tags, None, inv, 2, 0, 1, 0, 2);
+        assert!(result.is_some(), "mirrored placement should still match");
+    }
+
+    #[test]
+    fn test_get_valid_recipe_shaped_rejects_wrong_shape() {
+        let cache = RecipeCache::new();
+        let tags = TagCache::new();
+        let recipe = GeyserShapedRecipe::new(
+            0,
+            0,
+            2,
+            1,
+            vec![SlotDisplay::Item(1), SlotDisplay::Item(2)],
+            SlotDisplay::Item(100),
+        );
+        cache.add_crafting_recipe(1, RecipeData::Shaped(recipe));
+
+        // Only one item placed - grid bounding box is 1x1, recipe needs 2x1.
+        let inv = grid(vec![(1, GeyserItemStack::new(1, 1))]);
+        let result = get_valid_recipe(&cache, &tags, None, inv, 2, 0, 1, 0, 1);
+        assert!(result.is_none());
+    }
+
+    #[test]
+    fn test_get_valid_recipe_shapeless_matches_any_position() {
+        let cache = RecipeCache::new();
+        let tags = TagCache::new();
+        let recipe = GeyserShapelessRecipe::new(
+            0,
+            0,
+            vec![SlotDisplay::Item(1), SlotDisplay::Item(2)],
+            SlotDisplay::Item(100),
+        );
+        cache.add_crafting_recipe(1, RecipeData::Shapeless(recipe));
+
+        // Swapped placement relative to ingredient declaration order - still valid, shapeless.
+        let inv = grid(vec![
+            (1, GeyserItemStack::new(2, 1)),
+            (2, GeyserItemStack::new(1, 1)),
+        ]);
+        let result = get_valid_recipe(&cache, &tags, None, inv, 2, 0, 1, 0, 2);
+        assert!(matches!(result, Some(RecipeData::Shapeless(_))));
+    }
+
+    #[test]
+    fn test_get_valid_recipe_shapeless_rejects_wrong_item_count() {
+        let cache = RecipeCache::new();
+        let tags = TagCache::new();
+        let recipe = GeyserShapelessRecipe::new(
+            0,
+            0,
+            vec![SlotDisplay::Item(1), SlotDisplay::Item(2)],
+            SlotDisplay::Item(100),
+        );
+        cache.add_crafting_recipe(1, RecipeData::Shapeless(recipe));
+
+        // Only one non-empty slot, but the recipe requires 2 ingredients.
+        let inv = grid(vec![(1, GeyserItemStack::new(1, 1))]);
+        let result = get_valid_recipe(&cache, &tags, None, inv, 2, 0, 1, 0, 2);
+        assert!(result.is_none());
+    }
+
+    #[test]
+    fn test_get_valid_recipe_filters_by_output() {
+        let cache = RecipeCache::new();
+        let tags = TagCache::new();
+        let recipe = GeyserShapedRecipe::new(
+            0,
+            0,
+            2,
+            1,
+            vec![SlotDisplay::Item(1), SlotDisplay::Item(2)],
+            SlotDisplay::Item(100),
+        );
+        cache.add_crafting_recipe(1, RecipeData::Shaped(recipe));
+
+        let inv = grid(vec![
+            (1, GeyserItemStack::new(1, 1)),
+            (2, GeyserItemStack::new(2, 1)),
+        ]);
+
+        // Output matches the recipe's declared result (item 100).
+        let matching_output = GeyserItemStack::new(100, 1);
+        assert!(get_valid_recipe(&cache, &tags, Some(&matching_output), &inv, 2, 0, 1, 0, 2).is_some());
+
+        // Output does not match - should not report this recipe as already known.
+        let other_output = GeyserItemStack::new(200, 1);
+        assert!(get_valid_recipe(&cache, &tags, Some(&other_output), &inv, 2, 0, 1, 0, 2).is_none());
+    }
+
+    #[test]
+    fn test_get_valid_recipe_ignores_smithing_recipes_in_crafting_cache() {
+        // Defensive: even if a `Smithing` variant somehow ended up in the crafting-recipe
+        // cache (it never should - see the doc comment on `get_valid_recipe`), matching must
+        // skip it rather than panic.
+        let cache = RecipeCache::new();
+        let tags = TagCache::new();
+        let recipe = GeyserSmithingRecipe::new(
+            0,
+            0,
+            SlotDisplay::Item(1),
+            SlotDisplay::Item(2),
+            SlotDisplay::Item(3),
+            SlotDisplay::Item(100),
+        );
+        cache.add_crafting_recipe(1, RecipeData::Smithing(recipe));
+
+        let inv = grid(vec![(1, GeyserItemStack::new(1, 1))]);
+        let result = get_valid_recipe(&cache, &tags, None, inv, 2, 0, 1, 0, 1);
+        assert!(result.is_none());
     }
 }

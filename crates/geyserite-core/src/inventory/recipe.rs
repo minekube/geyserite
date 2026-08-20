@@ -10,21 +10,28 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
 use parking_lot::RwLock;
+use uuid::Uuid;
+
+use super::item_stack::ItemComponents;
+use super::recipe_util;
+use crate::session::GeyserSession;
 
 /// Slot display - represents an ingredient or result slot
 ///
 /// Ported from: MCProtocolLib's SlotDisplay types
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum SlotDisplay {
     /// Empty slot (no ingredient required)
     Empty,
     /// Single item by ID
     Item(i32),
-    /// ItemStack with count and NBT
+    /// ItemStack with count and real item components (built from a *live* `GeyserItemStack`,
+    /// e.g. via [`crate::inventory::GeyserItemStack::as_ingredient`] - as opposed to `Item`,
+    /// which is used when the stack has no non-base components to preserve).
     ItemStack {
         item_id: i32,
         count: i32,
-        nbt: Option<Vec<u8>>,
+        components: Option<ItemComponents>,
     },
     /// Tag-based ingredient (e.g., "minecraft:planks")
     Tag(String),
@@ -75,6 +82,13 @@ pub trait GeyserRecipe: Send + Sync {
 /// Ported from: GeyserShapedRecipe.java
 #[derive(Debug, Clone)]
 pub struct GeyserShapedRecipe {
+    /// Recipe book / synthesized-recipe ID (Java `id`). Used only as the Bedrock recipe-id
+    /// string prefix in [`Self::as_recipe_data`]; unrelated to the [`RecipeCache`] hashmap key
+    /// (that's the Bedrock net ID, tracked separately - see `net_id`).
+    pub id: i32,
+    /// The first Bedrock network ID assigned to this recipe (Java `netId`). If
+    /// [`Self::as_recipe_data`] expands into multiple combos, combo `i` gets `net_id + i`.
+    pub net_id: i32,
     /// Recipe grid width (1-3)
     pub width: i32,
     /// Recipe grid height (1-3)
@@ -88,12 +102,16 @@ pub struct GeyserShapedRecipe {
 impl GeyserShapedRecipe {
     /// Create a new shaped recipe
     pub fn new(
+        id: i32,
+        net_id: i32,
         width: i32,
         height: i32,
         ingredients: Vec<SlotDisplay>,
         output: SlotDisplay,
     ) -> Self {
         Self {
+            id,
+            net_id,
             width,
             height,
             ingredients,
@@ -109,6 +127,33 @@ impl GeyserShapedRecipe {
         } else {
             None
         }
+    }
+
+    /// Convert to Bedrock `RecipeData`, expanding ambiguous ingredient positions into one or
+    /// more concrete recipes (see [`recipe_util::combinations`]).
+    ///
+    /// Ported from: `GeyserShapedRecipe.asRecipeData(GeyserSession)`.
+    pub fn as_recipe_data(&self, session: &GeyserSession) -> Vec<bedrock_protocol_rs::packet::RecipeData> {
+        use bedrock_protocol_rs::packet::{RecipeData as BedrockRecipeData, RecipeUnlockingRequirement};
+
+        let Some((combos, output)) = recipe_util::combinations(session, &self.output, &self.ingredients) else {
+            return Vec::new();
+        };
+
+        combos
+            .into_iter()
+            .enumerate()
+            .map(|(i, inputs)| {
+                let mut recipe =
+                    BedrockRecipeData::shaped(self.width, self.height, inputs, vec![output.clone()], Uuid::new_v4());
+                recipe.recipe_id = format!("{}_{}", self.id, i);
+                recipe.tag = "crafting_table".to_string();
+                recipe.priority = 0;
+                recipe.net_id = (self.net_id + i as i32) as u32;
+                recipe.requirement = RecipeUnlockingRequirement::invalid();
+                recipe
+            })
+            .collect()
     }
 }
 
@@ -127,6 +172,10 @@ impl GeyserRecipe for GeyserShapedRecipe {
 /// Ported from: GeyserShapelessRecipe.java
 #[derive(Debug, Clone)]
 pub struct GeyserShapelessRecipe {
+    /// Recipe book / synthesized-recipe ID (Java `id`). See [`GeyserShapedRecipe::id`].
+    pub id: i32,
+    /// The first Bedrock network ID assigned to this recipe. See [`GeyserShapedRecipe::net_id`].
+    pub net_id: i32,
     /// Required ingredients (any position)
     pub ingredients: Vec<SlotDisplay>,
     /// Recipe output
@@ -135,11 +184,39 @@ pub struct GeyserShapelessRecipe {
 
 impl GeyserShapelessRecipe {
     /// Create a new shapeless recipe
-    pub fn new(ingredients: Vec<SlotDisplay>, output: SlotDisplay) -> Self {
+    pub fn new(id: i32, net_id: i32, ingredients: Vec<SlotDisplay>, output: SlotDisplay) -> Self {
         Self {
+            id,
+            net_id,
             ingredients,
             output,
         }
+    }
+
+    /// Convert to Bedrock `RecipeData`, expanding ambiguous ingredient positions into one or
+    /// more concrete recipes (see [`recipe_util::combinations`]).
+    ///
+    /// Ported from: `GeyserShapelessRecipe.asRecipeData(GeyserSession)`.
+    pub fn as_recipe_data(&self, session: &GeyserSession) -> Vec<bedrock_protocol_rs::packet::RecipeData> {
+        use bedrock_protocol_rs::packet::{RecipeData as BedrockRecipeData, RecipeUnlockingRequirement};
+
+        let Some((combos, output)) = recipe_util::combinations(session, &self.output, &self.ingredients) else {
+            return Vec::new();
+        };
+
+        combos
+            .into_iter()
+            .enumerate()
+            .map(|(i, inputs)| {
+                let mut recipe = BedrockRecipeData::shapeless(inputs, vec![output.clone()], Uuid::new_v4());
+                recipe.recipe_id = format!("{}_{}", self.id, i);
+                recipe.tag = "crafting_table".to_string();
+                recipe.priority = 0;
+                recipe.net_id = (self.net_id + i as i32) as u32;
+                recipe.requirement = RecipeUnlockingRequirement::invalid();
+                recipe
+            })
+            .collect()
     }
 }
 
@@ -156,28 +233,12 @@ impl GeyserRecipe for GeyserShapelessRecipe {
 /// Smithing table recipe (1.20+)
 ///
 /// Ported from: GeyserSmithingRecipe.java
-///
-/// TODO: (Re-checked against the recipe infrastructure added since this TODO was first written
-/// - `ItemDescriptorWithCount`/`RecipeUnlockingRequirement` in bedrock-protocol-rs and the real
-/// item translation in `recipe_book_add.rs`/`update_recipes.rs` - still blocked, for a bigger
-/// reason than originally scoped here.) `GeyserItemStack::as_ingredient()` itself (Java's
-/// `GeyserItemStack.asIngredient()`, upstream commit b641d78923d2a02a9daf3598226668659f043127
-/// "Fix dynamic recipe input ingredient matching (#6165)": return a plain `SlotDisplay::Item(id)`
-/// for stacks with no non-base components, else `SlotDisplay::ItemStack{..}`) would be a small,
-/// self-contained addition. The real blocker is everything downstream of it that
-/// `JavaContainerSetSlotTranslator::updateCraftingGrid`/`updateSmithingTableOutput` needs and
-/// none of which exists yet for *live-inventory-derived* recipes (as opposed to the
-/// static-recipe-list path `recipe_book_add.rs`/`update_recipes.rs` already handle, which works
-/// from `Vec<i32>` Java item IDs, not `GeyserItemStack`s with real component data):
-/// `InventoryUtils.getValidRecipe`/`acceptsAsInput` grid-matching (including shaped-recipe
-/// mirroring), a `GeyserRecipe -> Bedrock RecipeData` conversion for a recipe built from live
-/// items (nothing today converts `crafting_recipes`/`smithing_recipes` in `RecipeCache` to wire
-/// format - those maps are populated accessors with no caller), and a cancelable delayed-task
-/// primitive matching Java's `session.getContainerOutputFuture()` (`GeyserSession::
-/// schedule_in_event_loop` exists but returns no handle to cancel a superseded task). This is a
-/// full standalone feature port, not a one-line fix once `as_ingredient()` lands.
 #[derive(Debug, Clone)]
 pub struct GeyserSmithingRecipe {
+    /// Recipe book / synthesized-recipe ID (Java `id`). See [`GeyserShapedRecipe::id`].
+    pub id: i32,
+    /// The first Bedrock network ID assigned to this recipe. See [`GeyserShapedRecipe::net_id`].
+    pub net_id: i32,
     /// Template slot (smithing template item)
     pub template: SlotDisplay,
     /// Base item slot (e.g., diamond armor)
@@ -191,17 +252,69 @@ pub struct GeyserSmithingRecipe {
 impl GeyserSmithingRecipe {
     /// Create a new smithing recipe
     pub fn new(
+        id: i32,
+        net_id: i32,
         template: SlotDisplay,
         base: SlotDisplay,
         addition: SlotDisplay,
         output: SlotDisplay,
     ) -> Self {
         Self {
+            id,
+            net_id,
             template,
             base,
             addition,
             output,
         }
+    }
+
+    /// Convert to Bedrock `RecipeData` - one entry per (template, base, addition) candidate
+    /// combination.
+    ///
+    /// Ported from: `GeyserSmithingRecipe.asRecipeData(GeyserSession)`.
+    pub fn as_recipe_data(&self, session: &GeyserSession) -> Vec<bedrock_protocol_rs::packet::RecipeData> {
+        use bedrock_protocol_rs::packet::RecipeData as BedrockRecipeData;
+
+        let Some((_, output)) = recipe_util::translate_to_output(session, &self.output) else {
+            return Vec::new();
+        };
+        let Some(templates) = recipe_util::translate_to_input(session, &self.template) else {
+            return Vec::new();
+        };
+        let Some(bases) = recipe_util::translate_to_input(session, &self.base) else {
+            return Vec::new();
+        };
+        let Some(additions) = recipe_util::translate_to_input(session, &self.addition) else {
+            return Vec::new();
+        };
+
+        let output = output.to_item_data();
+        let mut recipe_data = Vec::new();
+        let mut i = 0i32;
+        for template in &templates {
+            for base in &bases {
+                for addition in &additions {
+                    // Note: vanilla inputs use aux value of Short.MAX_VALUE - matches Java's
+                    // comment; not replicated here as the aux value already comes straight
+                    // through from the live item's real translated damage/aux (see
+                    // `recipe_util::descriptor_from_bedrock_item`), same simplification already
+                    // accepted elsewhere in this codebase for aux-value fidelity.
+                    recipe_data.push(BedrockRecipeData {
+                        recipe_type: bedrock_protocol_rs::packet::CraftingDataType::SmithingTransform,
+                        recipe_id: format!("{}_{}", self.id, i),
+                        tag: "smithing_table".to_string(),
+                        net_id: (self.net_id + i) as u32,
+                        inputs: vec![template.clone(), base.clone(), addition.clone()],
+                        outputs: vec![output.clone()],
+                        priority: 0,
+                        ..Default::default()
+                    });
+                    i += 1;
+                }
+            }
+        }
+        recipe_data
     }
 }
 
@@ -386,6 +499,15 @@ impl RecipeCache {
         self.crafting_recipes.read().get(&net_id).cloned()
     }
 
+    /// Get a snapshot of all currently-known crafting recipes.
+    ///
+    /// Ported from: `session.getCraftingRecipes().values()`, iterated by
+    /// `InventoryUtils.getValidRecipe` to find a recipe matching the player's current
+    /// crafting-grid contents.
+    pub fn crafting_recipes(&self) -> Vec<RecipeData> {
+        self.crafting_recipes.read().values().cloned().collect()
+    }
+
     /// Add a stonecutter recipe
     pub fn add_stonecutter_recipe(&self, net_id: i32, data: GeyserStonecutterData) {
         self.stonecutter_recipes.write().insert(net_id, data);
@@ -480,7 +602,7 @@ mod tests {
             SlotDisplay::Item(2),
             SlotDisplay::Empty,
         ];
-        let recipe = GeyserShapedRecipe::new(3, 2, ingredients, SlotDisplay::Item(10));
+        let recipe = GeyserShapedRecipe::new(0, 0, 3, 2, ingredients, SlotDisplay::Item(10));
 
         assert!(recipe.is_shaped());
         assert_eq!(recipe.width, 3);
@@ -491,7 +613,7 @@ mod tests {
     #[test]
     fn test_shapeless_recipe() {
         let ingredients = vec![SlotDisplay::Item(1), SlotDisplay::Item(2)];
-        let recipe = GeyserShapelessRecipe::new(ingredients, SlotDisplay::Item(10));
+        let recipe = GeyserShapelessRecipe::new(0, 0, ingredients, SlotDisplay::Item(10));
 
         assert!(!recipe.is_shaped());
         assert_eq!(recipe.ingredients.len(), 2);
@@ -513,6 +635,8 @@ mod tests {
 
         // Test crafting recipe storage
         let recipe = GeyserShapelessRecipe::new(
+            0,
+            0,
             vec![SlotDisplay::Item(1)],
             SlotDisplay::Item(2),
         );

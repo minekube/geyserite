@@ -120,6 +120,18 @@ pub trait InventoryTranslator: Send + Sync {
     ) -> bool {
         false
     }
+
+    /// Whether this is the smithing-table translator (1.20+ template smithing).
+    ///
+    /// Ported from Java's `holder.translator() instanceof SmithingInventoryTranslator` check in
+    /// `JavaContainerSetSlotTranslator.translate`. Rust trait objects (`Arc<dyn
+    /// InventoryTranslator>`) can't be downcast to a concrete type by identity the way Java's
+    /// `instanceof` can without extra machinery (`Any` + explicit `as_any()` plumbing on every
+    /// implementor), so this is a small marker method overridden by `SmithingInventoryTranslator`
+    /// instead - functionally equivalent for this one check.
+    fn is_smithing(&self) -> bool {
+        false
+    }
 }
 
 /// Base inventory translator implementation for simple containers

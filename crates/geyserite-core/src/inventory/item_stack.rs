@@ -290,6 +290,50 @@ impl GeyserItemStack {
         self.components.is_some()
     }
 
+    /// Convert this stack into a recipe ingredient descriptor, for matching against/declaring
+    /// live-inventory-derived recipes.
+    ///
+    /// Ported from: `GeyserItemStack.asIngredient()` (upstream commit
+    /// b641d78923d2a02a9daf3598226668659f043127, "Fix dynamic recipe input ingredient matching
+    /// (#6165)"). Java forces the resulting `ItemStack`'s amount to 1 (`getItemStack(1)`) since
+    /// an ingredient descriptor only needs to identify *what* is required, not how many are
+    /// currently stacked; this matters for [`crate::inventory::recipe_util::translate_to_input`],
+    /// which reads the descriptor's count back out.
+    pub fn as_ingredient(&self) -> crate::inventory::recipe::SlotDisplay {
+        use crate::inventory::recipe::SlotDisplay;
+
+        if self.is_empty() {
+            return SlotDisplay::Empty;
+        }
+        if !self.has_non_base_components() {
+            SlotDisplay::Item(self.java_id())
+        } else {
+            SlotDisplay::ItemStack {
+                item_id: self.java_id(),
+                count: 1,
+                components: self.components().cloned(),
+            }
+        }
+    }
+
+    /// Convert this stack into a recipe *result* slot display - always the full item
+    /// representation (never the `Item(id)` shorthand `as_ingredient` uses), preserving the
+    /// real count and components so Bedrock displays the exact crafted item.
+    ///
+    /// Ported from: the unconditional `new ItemStackSlotDisplay(item)` construction in
+    /// `JavaContainerSetSlotTranslator.updateCraftingGrid`/`updateSmithingTableOutput` - notably
+    /// *not* `asIngredient()`, which only those methods' *ingredient* positions use.
+    pub fn as_result_display(&self) -> crate::inventory::recipe::SlotDisplay {
+        use crate::inventory::recipe::SlotDisplay;
+
+        debug_assert!(!self.is_empty(), "recipe result slot must not be empty");
+        SlotDisplay::ItemStack {
+            item_id: self.java_id(),
+            count: self.amount(),
+            components: self.components().cloned(),
+        }
+    }
+
     /// A deterministic content hash used to detect whether this item stack changed.
     ///
     /// Mirrors the purpose of Java's `ItemStack#hashCode()`, which
@@ -531,6 +575,48 @@ mod tests {
         assert_eq!(item.amount(), 42);
         item.sub(5);
         assert_eq!(item.amount(), 37);
+    }
+
+    #[test]
+    fn test_as_ingredient_empty() {
+        assert_eq!(GeyserItemStack::EMPTY.as_ingredient(), crate::inventory::recipe::SlotDisplay::Empty);
+    }
+
+    #[test]
+    fn test_as_ingredient_no_components_is_plain_item() {
+        let item = GeyserItemStack::new(5, 64);
+        assert_eq!(
+            item.as_ingredient(),
+            crate::inventory::recipe::SlotDisplay::Item(5)
+        );
+    }
+
+    #[test]
+    fn test_as_ingredient_with_components_forces_count_one() {
+        let mut components = ItemComponents::default();
+        components.custom_name = Some("Fancy".to_string());
+        let item = GeyserItemStack::with_components(5, 64, components.clone());
+        assert_eq!(
+            item.as_ingredient(),
+            crate::inventory::recipe::SlotDisplay::ItemStack {
+                item_id: 5,
+                count: 1,
+                components: Some(components),
+            }
+        );
+    }
+
+    #[test]
+    fn test_as_result_display_preserves_count() {
+        let item = GeyserItemStack::new(5, 3);
+        assert_eq!(
+            item.as_result_display(),
+            crate::inventory::recipe::SlotDisplay::ItemStack {
+                item_id: 5,
+                count: 3,
+                components: None,
+            }
+        );
     }
 
     #[test]
