@@ -1,6 +1,7 @@
 //! Packet types and traits for the Java protocol
 //!
-//! Based on MCProtocolLib's packet system.
+//! Ported from: org/geysermc/mcprotocollib/network/packet/Packet.java
+//! Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/network/packet/Packet.java
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 

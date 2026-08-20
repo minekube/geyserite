@@ -1,7 +1,11 @@
 //! Resource key (namespaced identifier)
 //!
-//! Minecraft uses namespaced identifiers in the format "namespace:path".
-//! Default namespace is "minecraft".
+//! No single corresponding Java file: MCProtocolLib packets read/write namespaced identifiers
+//! as plain `String`s inline (VarInt length + UTF-8, "namespace:path" format, default namespace
+//! "minecraft") rather than through a dedicated wrapper type - see e.g. how
+//! `org/geysermc/mcprotocollib/protocol/data/game/RegistryEntry.java` handles registry keys.
+//! This type exists on the Rust side purely to give that string convention a typed, reusable
+//! home instead of repeating the parse/format logic at every call site.
 
 use std::fmt;
 use std::hash::{Hash, Hasher};

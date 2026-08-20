@@ -1,6 +1,9 @@
 //! Java protocol client for connecting to Java Edition servers
 //!
-//! Based on MCProtocolLib's ClientSession.
+//! Ported from:
+//! - org/geysermc/mcprotocollib/network/ClientSession.java
+//! - org/geysermc/mcprotocollib/network/session/ClientNetworkSession.java
+//! Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/network/ClientSession.java
 //!
 //! This module handles:
 //! - TCP connection to Java servers

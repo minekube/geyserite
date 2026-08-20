@@ -1,9 +1,10 @@
 //! Java Edition protocol implementation
 //!
 //! This crate implements the Java Edition protocol for connecting
-//! to Java servers. The implementation is based on MCProtocolLib.
+//! to Java servers, following MCProtocolLib's codec architecture.
 //!
-//! Reference: https://github.com/GeyserMC/MCProtocolLib
+//! Ported from: org/geysermc/mcprotocollib/
+//! Link: https://github.com/GeyserMC/MCProtocolLib/tree/master/protocol/src/main/java/org/geysermc/mcprotocollib
 //!
 //! ## Architecture
 //!

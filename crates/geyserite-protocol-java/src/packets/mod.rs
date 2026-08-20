@@ -1,7 +1,7 @@
 //! Java Edition packet definitions
 //!
-//! Based on MCProtocolLib packet definitions.
-//! Reference: https://github.com/GeyserMC/MCProtocolLib
+//! Ported from: org/geysermc/mcprotocollib/protocol/packet/
+//! Link: https://github.com/GeyserMC/MCProtocolLib/tree/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet
 //!
 //! Packets are organized by protocol state and direction:
 //! - clientbound: Server → Client (Game state)
