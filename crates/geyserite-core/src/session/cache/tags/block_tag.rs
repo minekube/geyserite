@@ -4,6 +4,14 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/tags/BlockTag.java
 //!
 //! Lists vanilla block tags used for block categorization.
+//!
+//! Scope note: this catalog is a curated subset of Java's full `BlockTag.java` (which lists
+//! ~230+ constants), not a 1:1 port of every entry - that predates this file's most recent
+//! sync and is a pre-existing gap unrelated to any specific commit. This sync (from
+//! GeyserMC/Geyser@7ccf9d3a0..ee8e3d5c0, the 26.1 diamond merge) adds exactly the tag
+//! identifiers that diff introduced, and confirms the tags that diff *removed* from Java were
+//! never present here to begin with (see `test_removed_tags_were_never_present`). It does not
+//! attempt to backfill the rest of the pre-existing gap - that's a separate, larger task.
 
 /// Block tag reference
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -56,6 +64,7 @@ impl BlockTag {
     pub fn anvil() -> Self { Self::new("anvil") }
     pub fn rails() -> Self { Self::new("rails") }
     pub fn leaves() -> Self { Self::new("leaves") }
+    pub fn prevents_nearby_leaf_decay() -> Self { Self::new("prevents_nearby_leaf_decay") }
     pub fn trapdoors() -> Self { Self::new("trapdoors") }
     pub fn small_flowers() -> Self { Self::new("small_flowers") }
     pub fn flowers() -> Self { Self::new("flowers") }
@@ -68,6 +77,9 @@ impl BlockTag {
     pub fn coal_ores() -> Self { Self::new("coal_ores") }
     pub fn copper_ores() -> Self { Self::new("copper_ores") }
     pub fn dirt() -> Self { Self::new("dirt") }
+    pub fn mud() -> Self { Self::new("mud") }
+    pub fn moss_blocks() -> Self { Self::new("moss_blocks") }
+    pub fn grass_blocks() -> Self { Self::new("grass_blocks") }
     pub fn terracotta() -> Self { Self::new("terracotta") }
     pub fn shulker_boxes() -> Self { Self::new("shulker_boxes") }
     pub fn signs() -> Self { Self::new("signs") }
@@ -113,6 +125,60 @@ impl BlockTag {
     pub fn strider_warm_blocks() -> Self { Self::new("strider_warm_blocks") }
     pub fn fall_damage_resetting() -> Self { Self::new("fall_damage_resetting") }
     pub fn enchantment_power_provider() -> Self { Self::new("enchantment_power_provider") }
+
+    // Substrate / placement-support tags
+    // Added in GeyserMC/Geyser@7ccf9d3a0..ee8e3d5c0 (26.1 diamond merge). Java's diff also
+    // removed a handful of older tags this port never had (`bamboo_plantable_on`,
+    // `mushroom_grow_block`, `small_dripleaf_placeable`, `big_dripleaf_placeable`,
+    // `dry_vegetation_may_place_on`, `snow_layer_cannot_survive_on`,
+    // `snow_layer_can_survive_on`) - those are no-ops here since this catalog never listed them.
+    pub fn substrate_overworld() -> Self { Self::new("substrate_overworld") }
+    pub fn beneath_tree_podzol_replaceable() -> Self { Self::new("beneath_tree_podzol_replaceable") }
+    pub fn beneath_bamboo_podzol_replaceable() -> Self { Self::new("beneath_bamboo_podzol_replaceable") }
+    pub fn cannot_replace_below_tree_trunk() -> Self { Self::new("cannot_replace_below_tree_trunk") }
+    pub fn ice_spike_replaceable() -> Self { Self::new("ice_spike_replaceable") }
+    pub fn forest_rock_can_place_on() -> Self { Self::new("forest_rock_can_place_on") }
+    pub fn huge_brown_mushroom_can_place_on() -> Self { Self::new("huge_brown_mushroom_can_place_on") }
+    pub fn huge_red_mushroom_can_place_on() -> Self { Self::new("huge_red_mushroom_can_place_on") }
+    pub fn enables_bubble_column_drag_down() -> Self { Self::new("enables_bubble_column_drag_down") }
+    pub fn enables_bubble_column_push_up() -> Self { Self::new("enables_bubble_column_push_up") }
+    pub fn supports_vegetation() -> Self { Self::new("supports_vegetation") }
+    pub fn supports_dry_vegetation() -> Self { Self::new("supports_dry_vegetation") }
+    pub fn supports_crops() -> Self { Self::new("supports_crops") }
+    pub fn supports_stem_crops() -> Self { Self::new("supports_stem_crops") }
+    pub fn supports_stem_fruit() -> Self { Self::new("supports_stem_fruit") }
+    pub fn supports_pumpkin_stem() -> Self { Self::new("supports_pumpkin_stem") }
+    pub fn supports_melon_stem() -> Self { Self::new("supports_melon_stem") }
+    pub fn supports_pumpkin_stem_fruit() -> Self { Self::new("supports_pumpkin_stem_fruit") }
+    pub fn supports_melon_stem_fruit() -> Self { Self::new("supports_melon_stem_fruit") }
+    pub fn supports_sugar_cane() -> Self { Self::new("supports_sugar_cane") }
+    pub fn supports_sugar_cane_adjacently() -> Self { Self::new("supports_sugar_cane_adjacently") }
+    pub fn supports_bamboo() -> Self { Self::new("supports_bamboo") }
+    pub fn supports_small_dripleaf() -> Self { Self::new("supports_small_dripleaf") }
+    pub fn supports_big_dripleaf() -> Self { Self::new("supports_big_dripleaf") }
+    pub fn supports_cactus() -> Self { Self::new("supports_cactus") }
+    pub fn supports_chorus_plant() -> Self { Self::new("supports_chorus_plant") }
+    pub fn supports_chorus_flower() -> Self { Self::new("supports_chorus_flower") }
+    pub fn supports_nether_sprouts() -> Self { Self::new("supports_nether_sprouts") }
+    pub fn supports_azalea() -> Self { Self::new("supports_azalea") }
+    pub fn supports_warped_fungus() -> Self { Self::new("supports_warped_fungus") }
+    pub fn supports_crimson_fungus() -> Self { Self::new("supports_crimson_fungus") }
+    pub fn supports_mangrove_propagule() -> Self { Self::new("supports_mangrove_propagule") }
+    pub fn supports_hanging_mangrove_propagule() -> Self { Self::new("supports_hanging_mangrove_propagule") }
+    pub fn supports_nether_wart() -> Self { Self::new("supports_nether_wart") }
+    pub fn supports_crimson_roots() -> Self { Self::new("supports_crimson_roots") }
+    pub fn supports_warped_roots() -> Self { Self::new("supports_warped_roots") }
+    pub fn supports_wither_rose() -> Self { Self::new("supports_wither_rose") }
+    pub fn supports_cocoa() -> Self { Self::new("supports_cocoa") }
+    pub fn supports_lily_pad() -> Self { Self::new("supports_lily_pad") }
+    pub fn supports_frogspawn() -> Self { Self::new("supports_frogspawn") }
+    pub fn support_override_cactus_flower() -> Self { Self::new("support_override_cactus_flower") }
+    pub fn support_override_snow_layer() -> Self { Self::new("support_override_snow_layer") }
+    pub fn cannot_support_snow_layer() -> Self { Self::new("cannot_support_snow_layer") }
+    pub fn cannot_support_seagrass() -> Self { Self::new("cannot_support_seagrass") }
+    pub fn cannot_support_kelp() -> Self { Self::new("cannot_support_kelp") }
+    pub fn overrides_mushroom_light_requirement() -> Self { Self::new("overrides_mushroom_light_requirement") }
+    pub fn grows_crops() -> Self { Self::new("grows_crops") }
 }
 
 /// List of all standard block tag names
@@ -120,9 +186,11 @@ pub const ALL_BLOCK_TAGS: &[&str] = &[
     "wool", "planks", "stone_bricks", "wooden_buttons", "stone_buttons",
     "buttons", "wool_carpets", "wooden_doors", "wooden_stairs", "wooden_slabs",
     "wooden_fences", "fence_gates", "doors", "saplings", "logs", "logs_that_burn",
-    "sand", "slabs", "walls", "stairs", "anvil", "rails", "leaves", "trapdoors",
+    "sand", "slabs", "walls", "stairs", "anvil", "rails", "leaves", "prevents_nearby_leaf_decay",
+    "trapdoors",
     "small_flowers", "flowers", "beds", "fences", "candles", "gold_ores",
-    "iron_ores", "diamond_ores", "coal_ores", "copper_ores", "dirt", "terracotta",
+    "iron_ores", "diamond_ores", "coal_ores", "copper_ores", "dirt", "mud", "moss_blocks",
+    "grass_blocks", "terracotta",
     "shulker_boxes", "signs", "all_signs", "banners", "flower_pots", "ice",
     "valid_spawn", "coral_blocks", "dragon_immune", "wither_immune", "beehives",
     "crops", "fire", "beacon_base_blocks", "climbable", "campfires", "snow",
@@ -132,6 +200,22 @@ pub const ALL_BLOCK_TAGS: &[&str] = &[
     "replaceable", "air", "dampens_vibrations", "soul_fire_base_blocks",
     "piglin_repellents", "hoglin_repellents", "strider_warm_blocks",
     "fall_damage_resetting", "enchantment_power_provider",
+    // Substrate / placement-support tags added in the 26.1 diamond merge
+    "substrate_overworld", "beneath_tree_podzol_replaceable", "beneath_bamboo_podzol_replaceable",
+    "cannot_replace_below_tree_trunk", "ice_spike_replaceable", "forest_rock_can_place_on",
+    "huge_brown_mushroom_can_place_on", "huge_red_mushroom_can_place_on",
+    "enables_bubble_column_drag_down", "enables_bubble_column_push_up", "supports_vegetation",
+    "supports_dry_vegetation", "supports_crops", "supports_stem_crops", "supports_stem_fruit",
+    "supports_pumpkin_stem", "supports_melon_stem", "supports_pumpkin_stem_fruit",
+    "supports_melon_stem_fruit", "supports_sugar_cane", "supports_sugar_cane_adjacently",
+    "supports_bamboo", "supports_small_dripleaf", "supports_big_dripleaf", "supports_cactus",
+    "supports_chorus_plant", "supports_chorus_flower", "supports_nether_sprouts",
+    "supports_azalea", "supports_warped_fungus", "supports_crimson_fungus",
+    "supports_mangrove_propagule", "supports_hanging_mangrove_propagule", "supports_nether_wart",
+    "supports_crimson_roots", "supports_warped_roots", "supports_wither_rose", "supports_cocoa",
+    "supports_lily_pad", "supports_frogspawn", "support_override_cactus_flower",
+    "support_override_snow_layer", "cannot_support_snow_layer", "cannot_support_seagrass",
+    "cannot_support_kelp", "overrides_mushroom_light_requirement", "grows_crops",
 ];
 
 #[cfg(test)]
@@ -155,5 +239,55 @@ mod tests {
     fn test_all_tags_list() {
         assert!(ALL_BLOCK_TAGS.contains(&"wool"));
         assert!(ALL_BLOCK_TAGS.contains(&"mineable/axe"));
+    }
+
+    /// New tag identifiers introduced by GeyserMC/Geyser@7ccf9d3a0..ee8e3d5c0's `BlockTag.java`
+    /// diff (the 26.1 diamond merge).
+    #[test]
+    fn test_26_1_diamond_merge_tags() {
+        assert_eq!(BlockTag::prevents_nearby_leaf_decay().identifier(), "minecraft:prevents_nearby_leaf_decay");
+        assert_eq!(BlockTag::mud().identifier(), "minecraft:mud");
+        assert_eq!(BlockTag::moss_blocks().identifier(), "minecraft:moss_blocks");
+        assert_eq!(BlockTag::grass_blocks().identifier(), "minecraft:grass_blocks");
+        assert_eq!(BlockTag::substrate_overworld().identifier(), "minecraft:substrate_overworld");
+        assert_eq!(BlockTag::grows_crops().identifier(), "minecraft:grows_crops");
+        assert_eq!(BlockTag::supports_lily_pad().identifier(), "minecraft:supports_lily_pad");
+
+        for name in [
+            "prevents_nearby_leaf_decay", "mud", "moss_blocks", "grass_blocks",
+            "substrate_overworld", "beneath_tree_podzol_replaceable",
+            "beneath_bamboo_podzol_replaceable", "cannot_replace_below_tree_trunk",
+            "ice_spike_replaceable", "forest_rock_can_place_on",
+            "huge_brown_mushroom_can_place_on", "huge_red_mushroom_can_place_on",
+            "enables_bubble_column_drag_down", "enables_bubble_column_push_up",
+            "supports_vegetation", "supports_dry_vegetation", "supports_crops",
+            "supports_stem_crops", "supports_stem_fruit", "supports_pumpkin_stem",
+            "supports_melon_stem", "supports_pumpkin_stem_fruit", "supports_melon_stem_fruit",
+            "supports_sugar_cane", "supports_sugar_cane_adjacently", "supports_bamboo",
+            "supports_small_dripleaf", "supports_big_dripleaf", "supports_cactus",
+            "supports_chorus_plant", "supports_chorus_flower", "supports_nether_sprouts",
+            "supports_azalea", "supports_warped_fungus", "supports_crimson_fungus",
+            "supports_mangrove_propagule", "supports_hanging_mangrove_propagule",
+            "supports_nether_wart", "supports_crimson_roots", "supports_warped_roots",
+            "supports_wither_rose", "supports_cocoa", "supports_lily_pad", "supports_frogspawn",
+            "support_override_cactus_flower", "support_override_snow_layer",
+            "cannot_support_snow_layer", "cannot_support_seagrass", "cannot_support_kelp",
+            "overrides_mushroom_light_requirement", "grows_crops",
+        ] {
+            assert!(ALL_BLOCK_TAGS.contains(&name), "missing tag: {name}");
+        }
+    }
+
+    /// Tags removed by the same Java diff that this port never had in its (pre-existing, partial)
+    /// catalog - confirms removing them from Java is a no-op here, not a regression.
+    #[test]
+    fn test_removed_tags_were_never_present() {
+        for name in [
+            "bamboo_plantable_on", "mushroom_grow_block", "small_dripleaf_placeable",
+            "big_dripleaf_placeable", "dry_vegetation_may_place_on",
+            "snow_layer_cannot_survive_on", "snow_layer_can_survive_on",
+        ] {
+            assert!(!ALL_BLOCK_TAGS.contains(&name), "unexpectedly present: {name}");
+        }
     }
 }

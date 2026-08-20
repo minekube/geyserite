@@ -148,7 +148,7 @@ pub static RAIL_SHAPE_STRAIGHT: Lazy<BasicEnumProperty> = Lazy::new(|| BasicEnum
 pub static BED_PART: Lazy<BasicEnumProperty> = Lazy::new(|| BasicEnumProperty::create("part", &["head", "foot"]));
 pub static MODE_COMPARATOR: Lazy<BasicEnumProperty> = Lazy::new(|| BasicEnumProperty::create("mode", &["compare", "subtract"]));
 pub static DOOR_HINGE: Lazy<BasicEnumProperty> = Lazy::new(|| BasicEnumProperty::create("hinge", &["left", "right"]));
-pub static NOTEBLOCK_INSTRUMENT: Lazy<BasicEnumProperty> = Lazy::new(|| BasicEnumProperty::create("instrument", &["harp", "basedrum", "snare", "hat", "bass", "flute", "bell", "guitar", "chime", "xylophone", "iron_xylophone", "cow_bell", "didgeridoo", "bit", "banjo", "pling", "zombie", "skeleton", "creeper", "dragon", "wither_skeleton", "piglin", "custom_head"]));
+pub static NOTEBLOCK_INSTRUMENT: Lazy<BasicEnumProperty> = Lazy::new(|| BasicEnumProperty::create("instrument", &["harp", "basedrum", "snare", "hat", "bass", "flute", "bell", "guitar", "chime", "xylophone", "iron_xylophone", "cow_bell", "didgeridoo", "bit", "banjo", "pling", "trumpet", "trumpet_exposed", "trumpet_oxidized", "trumpet_weathered", "zombie", "skeleton", "creeper", "dragon", "wither_skeleton", "piglin", "custom_head"]));
 pub static PISTON_TYPE: Lazy<BasicEnumProperty> = Lazy::new(|| BasicEnumProperty::create("type", &["normal", "sticky"]));
 pub static SLAB_TYPE: Lazy<BasicEnumProperty> = Lazy::new(|| BasicEnumProperty::create("type", &["top", "bottom", "double"]));
 pub static STAIRS_SHAPE: Lazy<BasicEnumProperty> = Lazy::new(|| BasicEnumProperty::create("shape", &["straight", "inner_left", "inner_right", "outer_left", "outer_right"]));
@@ -194,3 +194,24 @@ pub static RESPAWN_ANCHOR_CHARGES: Lazy<IntegerProperty> = Lazy::new(|| IntegerP
 pub static DRIED_GHAST_HYDRATION_LEVELS: Lazy<IntegerProperty> = Lazy::new(|| IntegerProperty::create("hydration", 0, 3));
 pub static ROTATION_16: Lazy<IntegerProperty> = Lazy::new(|| IntegerProperty::create("rotation", 0, 15));
 pub static DUSTED: Lazy<IntegerProperty> = Lazy::new(|| IntegerProperty::create("dusted", 0, 3));
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Ported from: `Properties.NOTEBLOCK_INSTRUMENT`'s diff between GeyserMC/Geyser@7ccf9d3a0
+    /// and @ee8e3d5c0, which inserted `trumpet`/`trumpet_exposed`/`trumpet_oxidized`/
+    /// `trumpet_weathered` between `pling` and `zombie`.
+    #[test]
+    fn test_noteblock_instrument_includes_trumpet_variants() {
+        let values = NOTEBLOCK_INSTRUMENT.values();
+        assert_eq!(values.len(), 27);
+
+        let pling_index = values.iter().position(|v| v == "pling").unwrap();
+        let zombie_index = values.iter().position(|v| v == "zombie").unwrap();
+        assert_eq!(
+            &values[pling_index + 1..zombie_index],
+            &["trumpet", "trumpet_exposed", "trumpet_oxidized", "trumpet_weathered"]
+        );
+    }
+}

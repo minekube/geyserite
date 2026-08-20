@@ -9,6 +9,7 @@ pub mod block_entity_utils;
 pub mod block_utils;
 pub mod chunk;
 pub mod code_of_conduct;
+pub mod color_utils;
 pub mod cpu_utils;
 pub mod cidr;
 pub mod cooldown_utils;
@@ -46,6 +47,7 @@ pub mod web_utils;
 
 pub use attribute::{calculate_value as calculate_attribute_value, Attribute, AttributeModifier, ModifierOperation};
 pub use chunk::{index_yzx_to_xzy, index_xzy_to_yzx, block_position, square_to_circle, EMPTY_BIOME_DATA, EMPTY_CHUNK_SECTION_SIZE};
+pub use color_utils::{Hsv, argb_alpha, argb_blue, argb_color, argb_green, argb_opaque, argb_red, distance as color_distance, mix_dyes, to_hsv};
 pub use cooldown_utils::send_cooldown;
 pub use creative_category::CreativeCategory;
 pub use dimension::{java_to_bedrock, get_temporary_dimension, BEDROCK_FOG_HELL};

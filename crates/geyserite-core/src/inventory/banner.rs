@@ -406,6 +406,46 @@ impl DyeColor {
             _ => None,
         }
     }
+
+    /// Get a DyeColor by ID, falling back to `default_value` if `id` is `None` or out of range.
+    ///
+    /// Ported from: `DyeColor.getOrDefault(Integer, DyeColor)`.
+    pub fn get_or_default(id: Option<i32>, default_value: DyeColor) -> DyeColor {
+        match id {
+            None => default_value,
+            Some(id) => u8::try_from(id)
+                .ok()
+                .and_then(Self::from_id)
+                .unwrap_or(default_value),
+        }
+    }
+
+    /// The RGB color this dye tints when mixed (e.g. leather armor), taken from Mojang's own
+    /// `DyeColor.TEXTURE_DIFFUSE_COLOR` and forced fully opaque, matching Java exactly.
+    ///
+    /// Ported from: `DyeColor.getTextureDiffuseColor()` (the `textureDiffuseColor` field, set in
+    /// the constructor via `ColorUtils.argbOpaque(textureDiffuseColor)`).
+    pub fn texture_diffuse_color(&self) -> i32 {
+        let rgb: i32 = match self {
+            Self::White => 0xf9fffe,
+            Self::Orange => 0xf9801d,
+            Self::Magenta => 0xc74ebd,
+            Self::LightBlue => 0x3ab3da,
+            Self::Yellow => 0xfed83d,
+            Self::Lime => 0x80c71f,
+            Self::Pink => 0xf38baa,
+            Self::Gray => 0x474f52,
+            Self::LightGray => 0x9d9d97,
+            Self::Cyan => 0x169c9c,
+            Self::Purple => 0x8932b8,
+            Self::Blue => 0x3c44aa,
+            Self::Brown => 0x835432,
+            Self::Green => 0x5e7c16,
+            Self::Red => 0xb02e26,
+            Self::Black => 0x1d1d21,
+        };
+        crate::util::color_utils::argb_opaque(rgb)
+    }
 }
 
 // =============================================================================
@@ -685,6 +725,40 @@ mod tests {
             Some(DyeColor::Cyan)
         );
         assert_eq!(DyeColor::from_java_identifier("invalid"), None);
+    }
+
+    #[test]
+    fn test_dye_color_get_or_default() {
+        assert_eq!(
+            DyeColor::get_or_default(Some(0), DyeColor::Black),
+            DyeColor::White
+        );
+        assert_eq!(
+            DyeColor::get_or_default(Some(15), DyeColor::Black),
+            DyeColor::Black
+        );
+        // Out of range falls back to the default, matching Java's getById returning null.
+        assert_eq!(
+            DyeColor::get_or_default(Some(16), DyeColor::Red),
+            DyeColor::Red
+        );
+        assert_eq!(
+            DyeColor::get_or_default(Some(-1), DyeColor::Red),
+            DyeColor::Red
+        );
+        // None (Java's null Integer) falls back to the default.
+        assert_eq!(DyeColor::get_or_default(None, DyeColor::Cyan), DyeColor::Cyan);
+    }
+
+    #[test]
+    fn test_dye_color_texture_diffuse_color_is_opaque() {
+        // Matches Java: constructor applies ColorUtils.argbOpaque(textureDiffuseColor).
+        let color = DyeColor::White.texture_diffuse_color();
+        assert_eq!((color >> 24) & 0xFF, 0xFF);
+        assert_eq!(color & 0x00FFFFFF, 0xf9fffe);
+
+        let black = DyeColor::Black.texture_diffuse_color();
+        assert_eq!(black & 0x00FFFFFF, 0x1d1d21);
     }
 
     #[test]

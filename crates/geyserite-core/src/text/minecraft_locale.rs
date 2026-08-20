@@ -24,6 +24,17 @@ use once_cell::sync::Lazy;
 static LOCALE_MAPPINGS: Lazy<RwLock<HashMap<String, HashMap<String, String>>>> =
     Lazy::new(|| RwLock::new(HashMap::new()));
 
+/// Locale keys removed by Mojang since the current version's `deprecated.json` was generated.
+///
+/// Ported from: `MinecraftLocale.REMOVED_KEYS`.
+static REMOVED_KEYS: Lazy<RwLock<Vec<String>>> = Lazy::new(|| RwLock::new(Vec::new()));
+
+/// Locale keys renamed by Mojang since the current version's `deprecated.json` was generated
+/// (old key -> new key).
+///
+/// Ported from: `MinecraftLocale.REPLACED_KEYS`.
+static REPLACED_KEYS: Lazy<RwLock<HashMap<String, String>>> = Lazy::new(|| RwLock::new(HashMap::new()));
+
 /// Default locale to use when requested locale isn't available
 const DEFAULT_LOCALE: &str = "en_us";
 
@@ -49,21 +60,7 @@ impl MinecraftLocale {
     /// Load a locale from a JSON string
     pub fn load_locale_from_string(locale: &str, json: &str) -> std::io::Result<()> {
         let locale = Self::normalize_locale(locale);
-
-        let parsed: serde_json::Value = serde_json::from_str(json).map_err(|e| {
-            std::io::Error::new(std::io::ErrorKind::InvalidData, format!("Invalid JSON: {}", e))
-        })?;
-
-        let obj = parsed.as_object().ok_or_else(|| {
-            std::io::Error::new(std::io::ErrorKind::InvalidData, "Expected JSON object")
-        })?;
-
-        let mut translations = HashMap::new();
-        for (key, value) in obj {
-            if let Some(s) = value.as_str() {
-                translations.insert(key.clone(), s.to_string());
-            }
-        }
+        let translations = Self::parse_lang_json(json)?;
 
         if !translations.is_empty() {
             LOCALE_MAPPINGS
@@ -80,8 +77,23 @@ impl MinecraftLocale {
     pub fn load_locale_override<P: AsRef<Path>>(locale: &str, path: P) -> std::io::Result<()> {
         let locale = Self::normalize_locale(locale);
         let content = fs::read_to_string(path)?;
+        let parsed = Self::parse_lang_json(&content)?;
 
-        let parsed: serde_json::Value = serde_json::from_str(&content).map_err(|e| {
+        let mut mappings = LOCALE_MAPPINGS.write().unwrap();
+        let translations = mappings.entry(locale).or_insert_with(HashMap::new);
+        translations.extend(parsed);
+
+        Ok(())
+    }
+
+    /// Parse a Minecraft lang JSON object into a translation-key map, applying the
+    /// removed/renamed key remapping loaded via [`Self::load_deprecations_from_str`] /
+    /// [`Self::load_deprecations_from_path`].
+    ///
+    /// Ported from: `MinecraftLocale.parseLangFile(Path, String)` (the JSON-entry loop; the file
+    /// I/O itself is handled by callers per this port's existing convention).
+    fn parse_lang_json(json: &str) -> std::io::Result<HashMap<String, String>> {
+        let parsed: serde_json::Value = serde_json::from_str(json).map_err(|e| {
             std::io::Error::new(std::io::ErrorKind::InvalidData, format!("Invalid JSON: {}", e))
         })?;
 
@@ -89,16 +101,86 @@ impl MinecraftLocale {
             std::io::Error::new(std::io::ErrorKind::InvalidData, "Expected JSON object")
         })?;
 
-        let mut mappings = LOCALE_MAPPINGS.write().unwrap();
-        let translations = mappings.entry(locale).or_insert_with(HashMap::new);
+        let removed_keys = REMOVED_KEYS.read().unwrap();
+        let replaced_keys = REPLACED_KEYS.read().unwrap();
 
+        let mut translations = HashMap::new();
         for (key, value) in obj {
+            if removed_keys.iter().any(|removed| removed == key) {
+                continue;
+            }
             if let Some(s) = value.as_str() {
-                translations.insert(key.clone(), s.to_string());
+                let final_key = replaced_keys.get(key).cloned().unwrap_or_else(|| key.clone());
+                translations.insert(final_key, s.to_string());
+            }
+        }
+
+        Ok(translations)
+    }
+
+    /// Parse Mojang's `assets/minecraft/lang/deprecated.json` format (a `removed` string array
+    /// and a `renamed` object of old-key -> new-key) and populate the removed/renamed key tables
+    /// used by [`Self::parse_lang_json`].
+    ///
+    /// Ported from: `MinecraftLocale.loadDeprecations()` - only the JSON-parsing half. Java's
+    /// method also owns *downloading* `deprecated.json` via `AssetUtils.ClientJarTask`/`addTask`
+    /// (see `downloadDeprecations()` in the same diamond-merge). That download-orchestration
+    /// machinery has no equivalent in this port yet: this port's `AssetUtils` (`util::asset_utils`)
+    /// is a data-only asset-manifest reader, not the async client-jar-download task queue Java's
+    /// `AssetUtils.addTask`/`ClientJarTask` provide. `downloadDeprecations()` is also not called
+    /// from anywhere else in Java at this commit (dead code upstream too - confirmed via
+    /// `git grep downloadDeprecations` on the target commit), so there is no live call site this
+    /// port is missing by not porting the download half. This function covers the load-and-parse
+    /// half, which is real, reachable logic (used by `parse_lang_json` above) and needs no
+    /// network machinery.
+    pub fn load_deprecations_from_str(json: &str) -> std::io::Result<()> {
+        let parsed: serde_json::Value = serde_json::from_str(json).map_err(|e| {
+            std::io::Error::new(std::io::ErrorKind::InvalidData, format!("Invalid JSON: {}", e))
+        })?;
+
+        if let Some(removed) = parsed.get("removed").and_then(|v| v.as_array()) {
+            let mut removed_keys = REMOVED_KEYS.write().unwrap();
+            for entry in removed {
+                if let Some(s) = entry.as_str() {
+                    removed_keys.push(s.to_string());
+                }
+            }
+        }
+
+        if let Some(renamed) = parsed.get("renamed").and_then(|v| v.as_object()) {
+            let mut replaced_keys = REPLACED_KEYS.write().unwrap();
+            for (key, value) in renamed {
+                if let Some(s) = value.as_str() {
+                    replaced_keys.insert(key.clone(), s.to_string());
+                }
             }
         }
 
         Ok(())
+    }
+
+    /// Load `deprecated.json` from `path` if it exists and is readable.
+    ///
+    /// Returns `Ok(true)` if the file existed and was loaded, `Ok(false)` if it doesn't exist yet
+    /// (matches Java's `loadDeprecations()` boolean return - a missing file is not an error, it
+    /// just means the caller should fall back to downloading it).
+    ///
+    /// Ported from: `MinecraftLocale.loadDeprecations()` (the file-existence-checking half).
+    pub fn load_deprecations_from_path<P: AsRef<Path>>(path: P) -> std::io::Result<bool> {
+        let path = path.as_ref();
+        if path.exists() {
+            let content = fs::read_to_string(path)?;
+            Self::load_deprecations_from_str(&content)?;
+            Ok(true)
+        } else {
+            Ok(false)
+        }
+    }
+
+    /// Clear loaded deprecation data (removed/renamed key tables). Useful for tests.
+    pub fn clear_deprecations() {
+        REMOVED_KEYS.write().unwrap().clear();
+        REPLACED_KEYS.write().unwrap().clear();
     }
 
     /// Get a translated string for a given key and locale
@@ -304,5 +386,92 @@ mod tests {
             MinecraftLocale::get_locale_string_if_present("unknown.key", "en_us"),
             None
         );
+    }
+
+    #[test]
+    #[serial]
+    fn test_load_deprecations_from_str_populates_tables() {
+        MinecraftLocale::clear_deprecations();
+
+        let deprecated = r#"{
+            "removed": ["block.minecraft.old_removed_key"],
+            "renamed": {"block.minecraft.old_renamed_key": "block.minecraft.new_key"}
+        }"#;
+        MinecraftLocale::load_deprecations_from_str(deprecated).unwrap();
+
+        assert!(REMOVED_KEYS
+            .read()
+            .unwrap()
+            .contains(&"block.minecraft.old_removed_key".to_string()));
+        assert_eq!(
+            REPLACED_KEYS.read().unwrap().get("block.minecraft.old_renamed_key"),
+            Some(&"block.minecraft.new_key".to_string())
+        );
+
+        MinecraftLocale::clear_deprecations();
+    }
+
+    #[test]
+    #[serial]
+    fn test_removed_keys_are_dropped_while_parsing_a_locale() {
+        MinecraftLocale::clear();
+        MinecraftLocale::clear_deprecations();
+
+        let deprecated = r#"{"removed": ["block.minecraft.old_removed_key"], "renamed": {}}"#;
+        MinecraftLocale::load_deprecations_from_str(deprecated).unwrap();
+
+        let json = r#"{
+            "block.minecraft.old_removed_key": "Should be dropped",
+            "block.minecraft.stone": "Stone"
+        }"#;
+        MinecraftLocale::load_locale_from_string("en_us", json).unwrap();
+
+        assert_eq!(
+            MinecraftLocale::get_locale_string_if_present("block.minecraft.old_removed_key", "en_us"),
+            None
+        );
+        assert_eq!(
+            MinecraftLocale::get_locale_string("block.minecraft.stone", "en_us"),
+            "Stone"
+        );
+
+        MinecraftLocale::clear_deprecations();
+    }
+
+    #[test]
+    #[serial]
+    fn test_renamed_keys_are_remapped_while_parsing_a_locale() {
+        MinecraftLocale::clear();
+        MinecraftLocale::clear_deprecations();
+
+        let deprecated = r#"{"removed": [], "renamed": {"block.minecraft.old_renamed_key": "block.minecraft.new_key"}}"#;
+        MinecraftLocale::load_deprecations_from_str(deprecated).unwrap();
+
+        let json = r#"{"block.minecraft.old_renamed_key": "Renamed value"}"#;
+        MinecraftLocale::load_locale_from_string("en_us", json).unwrap();
+
+        // The old key must not be present under its old name...
+        assert_eq!(
+            MinecraftLocale::get_locale_string_if_present("block.minecraft.old_renamed_key", "en_us"),
+            None
+        );
+        // ...only under the new, renamed key.
+        assert_eq!(
+            MinecraftLocale::get_locale_string("block.minecraft.new_key", "en_us"),
+            "Renamed value"
+        );
+
+        MinecraftLocale::clear_deprecations();
+    }
+
+    #[test]
+    #[serial]
+    fn test_load_deprecations_from_path_missing_file_returns_false() {
+        MinecraftLocale::clear_deprecations();
+
+        let missing = std::env::temp_dir().join("geyserite_test_nonexistent_deprecated.json");
+        let _ = fs::remove_file(&missing);
+
+        assert_eq!(MinecraftLocale::load_deprecations_from_path(&missing).unwrap(), false);
     }
 }

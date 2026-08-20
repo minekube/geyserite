@@ -4,6 +4,16 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/FireworkColor.java
 //!
 //! Maps between Java RGB firework colors and Bedrock's limited palette.
+//!
+//! The HSV-distance color-matching math (`to_hsv`/`distance`) lives in
+//! [`crate::util::color_utils`], shared with dye mixing. Java made the equivalent move in the
+//! same diamond-merge this was ported from: `FireworkColor` used to have its own private
+//! `toHSV`/`distance` copies, which were extracted into the new `util/ColorUtils.java` and are
+//! now called via `ColorUtils.toHSV`/`ColorUtils.distance` (pure refactor, no behavior change -
+//! see `level/FireworkColor.java`'s diff between GeyserMC/Geyser@7ccf9d3a0 and @ee8e3d5c0). This
+//! port previously had its own independent `rgb_to_hsv`/`hsv_distance` implementation here too;
+//! it has been replaced with calls into `color_utils` for the same reason Java consolidated -
+//! avoiding two copies of the same formula drifting apart.
 
 /// Firework colors available in Bedrock Edition
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -86,18 +96,18 @@ impl FireworkColor {
     ///
     /// Uses HSV-based distance to find the closest match.
     pub fn from_java_rgb(rgb_value: i32) -> u8 {
-        let target = rgb_to_hsv(rgb_value);
-        
+        let target = crate::util::color_utils::to_hsv(rgb_value);
+
         let mut best_match = 0u8;
         let mut best_distance = f32::MAX;
-        
+
         for i in 0..16 {
-            let color_rgb = ((Self::RGB_VALUES[i].0 as i32) << 16) 
-                | ((Self::RGB_VALUES[i].1 as i32) << 8) 
+            let color_rgb = ((Self::RGB_VALUES[i].0 as i32) << 16)
+                | ((Self::RGB_VALUES[i].1 as i32) << 8)
                 | (Self::RGB_VALUES[i].2 as i32);
-            let color_hsv = rgb_to_hsv(color_rgb);
-            let dist = hsv_distance(target, color_hsv);
-            
+            let color_hsv = crate::util::color_utils::to_hsv(color_rgb);
+            let dist = crate::util::color_utils::distance(&target, &color_hsv);
+
             if dist < best_distance {
                 best_distance = dist;
                 best_match = i as u8;
@@ -106,7 +116,7 @@ impl FireworkColor {
                 }
             }
         }
-        
+
         best_match
     }
 
@@ -114,51 +124,6 @@ impl FireworkColor {
     pub fn bedrock_id_to_rgb(id: i32) -> i32 {
         Self::from_bedrock_id(id).rgb_value()
     }
-}
-
-/// HSV color representation
-#[derive(Clone, Copy)]
-struct Hsv {
-    h: f32, // 0-1
-    s: f32, // 0-1
-    v: f32, // 0-1
-}
-
-/// Convert RGB to HSV
-fn rgb_to_hsv(rgb: i32) -> Hsv {
-    let r = ((rgb >> 16) & 0xFF) as f32 / 255.0;
-    let g = ((rgb >> 8) & 0xFF) as f32 / 255.0;
-    let b = (rgb & 0xFF) as f32 / 255.0;
-    
-    let max = r.max(g).max(b);
-    let min = r.min(g).min(b);
-    let delta = max - min;
-    
-    let v = max;
-    let s = if max == 0.0 { 0.0 } else { delta / max };
-    
-    let h = if delta == 0.0 {
-        0.0
-    } else if max == r {
-        ((g - b) / delta).rem_euclid(6.0) / 6.0
-    } else if max == g {
-        ((b - r) / delta + 2.0) / 6.0
-    } else {
-        ((r - g) / delta + 4.0) / 6.0
-    };
-    
-    Hsv { h, s, v }
-}
-
-/// Calculate HSV distance (weighted towards hue)
-fn hsv_distance(a: Hsv, b: Hsv) -> f32 {
-    // Weight hue more heavily
-    let hue_diff = (a.h - b.h).abs();
-    let hue_distance = 3.0 * hue_diff.min(1.0 - hue_diff);
-    let sat_diff = a.s - b.s;
-    let val_diff = a.v - b.v;
-    
-    hue_distance * hue_distance + sat_diff * sat_diff + val_diff * val_diff
 }
 
 #[cfg(test)]
