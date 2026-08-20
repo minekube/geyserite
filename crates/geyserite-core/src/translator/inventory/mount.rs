@@ -8,6 +8,19 @@
 //! - Slot layout depends on entity type and whether it has chests
 //! - Use HORSE_EQUIP and LEVEL_ENTITY slot types
 //! - Sent via UpdateEquipPacket, not standard container packets
+//!
+//! # Wired into the live dispatch path (but NOT through `InventoryTranslatorRegistry`)
+//!
+//! Unlike block-based containers (chests, furnaces, ...), mount inventories are never looked up
+//! by `ContainerType` through `translator/inventory/mod.rs::init_registry()`. Java's own
+//! `InventoryTranslator.java` static registration table (`INVENTORY_TRANSLATORS`) has no `HORSE`
+//! entry at all - mount screens arrive via a dedicated
+//! `ClientboundMountScreenOpenPacket`/`JavaMountScreenOpenTranslator`, which always constructs
+//! the right translator variant (`MountInventoryTranslator`/`DonkeyInventoryTranslator`/
+//! `LlamaInventoryTranslator`) directly based on entity type and opens it without ever touching
+//! the `ContainerType`-keyed registry. See
+//! `translator/protocol/java/inventory/mount_screen_open.rs`, which is the real construction
+//! site (mirroring `JavaMountScreenOpenTranslator#translate`).
 
 use crate::inventory::{
     BedrockContainerSlot, ContainerSlotType, ContainerType, Inventory, SlotType,
@@ -16,6 +29,113 @@ use crate::session::GeyserSession;
 use crate::translator::inventory::base::{
     BaseInventoryTranslator, InventoryTranslator, ItemStackRequestSlotData,
 };
+
+/// Compute the `PlayerInventory`-local slot index for a Bedrock-ordered player-inventory content
+/// index (`0..36`, hotbar first then main inventory).
+///
+/// Ported from the index arithmetic Java inlines in two places that both need this exact
+/// mapping: `InventoryUpdater#updateInventory`'s loop (`this.size + i + offset`, always resolving
+/// to `Container#getItem`'s `>= this.size` branch, which delegates to
+/// `playerInventory.getItem(slot - this.size + PLAYER_INVENTORY_OFFSET)`) and
+/// `ChestedHorseInventoryTranslator#updateInventory`'s own inlined copy of the same loop. Pulled
+/// out as pure arithmetic (no `&GeyserSession` needed) so it's unit-testable - constructing a
+/// live `GeyserSession` in a unit test isn't practical (needs a real network `Connection`).
+fn mount_player_inventory_local_slot(bedrock_order_index: usize) -> usize {
+    // Bedrock orders: hotbar first (0-8), then main inventory (9-35).
+    // Java orders (PlayerInventory's own local numbering): main inventory first (9-35), then
+    // hotbar (36-44).
+    if bedrock_order_index < 9 {
+        bedrock_order_index + Inventory::PLAYER_INVENTORY_OFFSET + 27
+    } else {
+        bedrock_order_index
+    }
+}
+
+/// Compute the `PlayerInventory`-local slot index for a combined Java container+player slot
+/// number (`java_slot >= translator_size`) on a mount inventory.
+///
+/// Ported from: `Container#getItem`'s `slot - this.size + PLAYER_INVENTORY_OFFSET` delegation,
+/// as used by `InventoryUpdater#updateSlot`'s `javaSlot >= translator.size` branch (reached via
+/// `MountInventoryUpdater#updateSlot`'s `super.updateSlot(...)` call).
+fn mount_player_inventory_local_slot_for_java_slot(java_slot: usize, translator_size: usize) -> usize {
+    java_slot - translator_size + Inventory::PLAYER_INVENTORY_OFFSET
+}
+
+/// Build the 36-slot Bedrock player-inventory content list (hotbar first, then main inventory),
+/// reading live values from `session`'s own `PlayerInventory`.
+///
+/// This reads from `session.player_inventory()` rather than the mount's own `Inventory` because,
+/// unlike Java's `Container` (which overrides `getItem` to transparently delegate to
+/// `PlayerInventory` for any slot `>= size`), this port's plain `Inventory` type has no such
+/// delegation and never stores player-inventory slots at all - `Inventory::get_item` just returns
+/// `GeyserItemStack::EMPTY` for any out-of-bounds slot. Calling `inventory.get_item(size + i)`
+/// here (as this function used to, before this fix) would therefore always report the player's
+/// own inventory as empty.
+///
+/// Ported from: the player-inventory loop shared by
+/// `org/geysermc/geyser/inventory/updater/InventoryUpdater#updateInventory` (reached by
+/// `MountInventoryTranslator` via `MountInventoryUpdater#updateInventory`'s `super` call) and
+/// `ChestedHorseInventoryTranslator#updateInventory`'s own inlined copy of the same loop.
+fn mount_player_inventory_contents(
+    session: &GeyserSession,
+) -> Vec<bedrock_protocol_rs::packet::ItemData> {
+    use crate::translator::item::ItemTranslator;
+
+    let player_inv = session.player_inventory().read();
+    (0..36usize)
+        .map(|i| {
+            let local_slot = mount_player_inventory_local_slot(i);
+            let item = player_inv.get_item(local_slot);
+            ItemTranslator::translate_to_bedrock(session, item).to_item_data()
+        })
+        .collect()
+}
+
+/// Update a single Java slot for a mount-style inventory (horse, chested horse, llama, ...).
+///
+/// `size` is the translator's own container-local size (`InventoryTranslator::size()`), not
+/// `inventory.size()` - matches Java, where this uses `translator.size`, and both
+/// `MountInventoryTranslator`/`ChestedHorseInventoryTranslator` reach this exact behavior
+/// unchanged, since neither overrides `updateSlot` in Java (both only reach it via
+/// `AbstractMountInventoryTranslator#updateSlot` -> `MountInventoryUpdater#updateSlot`).
+///
+/// Ported from: `org/geysermc/geyser/inventory/updater/MountInventoryUpdater#updateSlot` (and
+/// the `InventoryUpdater#updateSlot` base-class branch it calls via `super`).
+fn mount_update_slot(
+    session: &GeyserSession,
+    inventory: &Inventory,
+    size: usize,
+    bedrock_slot: i32,
+    java_slot: usize,
+) {
+    use bedrock_protocol_rs::packet::InventorySlotPacket;
+    use crate::translator::item::ItemTranslator;
+
+    if java_slot >= size {
+        // Player-inventory-backed slot: matches `InventoryUpdater#updateSlot`'s
+        // `javaSlot >= translator.size` branch, which sends to the persistent Bedrock
+        // `ContainerId.INVENTORY` (0) container, reading from `PlayerInventory` (via
+        // `Container#getItem`'s delegation in Java) rather than the mount's own storage.
+        let local_slot = mount_player_inventory_local_slot_for_java_slot(java_slot, size);
+        let player_inv = session.player_inventory().read();
+        let item = player_inv.get_item(local_slot);
+        let bedrock_item = ItemTranslator::translate_to_bedrock(session, item);
+        let packet = InventorySlotPacket::new(0, bedrock_slot as u32, bedrock_item.to_item_data());
+        session.send_packet(&packet);
+    } else {
+        // Container-local slot: matches `MountInventoryUpdater#updateSlot`'s own body (reached
+        // when `super.updateSlot(...)` returns false), sending to the mount's own Bedrock
+        // container id.
+        let item = inventory.get_item(java_slot);
+        let bedrock_item = ItemTranslator::translate_to_bedrock(session, item);
+        let packet = InventorySlotPacket::new(
+            inventory.bedrock_id() as u32,
+            bedrock_slot as u32,
+            bedrock_item.to_item_data(),
+        );
+        session.send_packet(&packet);
+    }
+}
 
 /// Horse/mount inventory translator
 ///
@@ -74,12 +194,44 @@ impl InventoryTranslator for MountInventoryTranslator {
         // Mounts don't have properties - all parameters unused.
     }
 
+    /// Matches Java: `AbstractMountInventoryTranslator#updateInventory` delegates to
+    /// `MountInventoryUpdater#updateInventory`, which first calls `super.updateInventory(...)`
+    /// (resends the player's own 36-slot inventory - see [`mount_player_inventory_contents`])
+    /// and then sends the mount's own container-local contents, reindexed through
+    /// `javaSlotToBedrock` (identity for this translator, since it doesn't override
+    /// `java_slot_to_bedrock` away from `BaseInventoryTranslator`'s passthrough for
+    /// `slot < size`).
+    ///
+    /// Before this fix this delegated straight to `self.base.update_inventory`, which never
+    /// resent the player inventory at all - `BaseInventoryTranslator::update_inventory` is only
+    /// correct for block containers, where Bedrock's persistent inventory pane stays in sync on
+    /// its own.
     fn update_inventory(&self, session: &GeyserSession, inventory: &Inventory) {
-        self.base.update_inventory(session, inventory);
+        use bedrock_protocol_rs::packet::{InventoryContentPacket, ItemData as BedrockItemData};
+        use crate::translator::item::ItemTranslator;
+
+        let player_items = mount_player_inventory_contents(session);
+        let player_packet = InventoryContentPacket::with_contents(0, player_items);
+        session.send_packet(&player_packet);
+
+        let size = self.size();
+        let mut bedrock_items = vec![BedrockItemData::default(); size];
+        for java_slot in 0..size {
+            let bedrock_slot = self.java_slot_to_bedrock(java_slot as i32);
+            if bedrock_slot >= 0 && (bedrock_slot as usize) < size {
+                let item = inventory.get_item(java_slot);
+                bedrock_items[bedrock_slot as usize] = ItemTranslator::translate_to_bedrock(session, item).to_item_data();
+            }
+        }
+        let horse_packet = InventoryContentPacket::with_contents(inventory.bedrock_id() as u32, bedrock_items);
+        session.send_packet(&horse_packet);
     }
 
+    /// Ported from: `MountInventoryUpdater#updateSlot` (via
+    /// `AbstractMountInventoryTranslator#updateSlot`) - see [`mount_update_slot`].
     fn update_slot(&self, session: &GeyserSession, inventory: &Inventory, slot: usize) {
-        self.base.update_slot(session, inventory, slot);
+        let bedrock_slot = self.java_slot_to_bedrock(slot as i32);
+        mount_update_slot(session, inventory, self.size(), bedrock_slot, slot);
     }
 
     fn bedrock_slot_to_java(&self, slot_data: &ItemStackRequestSlotData) -> i32 {
@@ -185,17 +337,11 @@ impl InventoryTranslator for ChestedHorseInventoryTranslator {
         use bedrock_protocol_rs::packet::{InventoryContentPacket, ItemData as BedrockItemData};
         use crate::translator::item::ItemTranslator;
 
-        // First, send player inventory (required for mount screens)
-        let mut player_items: Vec<BedrockItemData> = Vec::with_capacity(36);
-        for i in 0..36 {
-            // Bedrock orders: hotbar first (0-8), then main inventory (9-35)
-            // Java orders: main inventory first (9-35), then hotbar (36-44)
-            let offset = if i < 9 { 27 } else { -9 };
-            let java_slot = (self.size() as i32 + i + offset) as usize;
-            let item = inventory.get_item(java_slot);
-            let bedrock_item = ItemTranslator::translate_to_bedrock(session, item);
-            player_items.push(bedrock_item.to_item_data());
-        }
+        // First, send player inventory (required for mount screens). Reads from
+        // `session.player_inventory()`, not `inventory` - see `mount_player_inventory_contents`'s
+        // doc comment for why `inventory.get_item(size + i)` (this loop's shape before this fix)
+        // always reported the player's own inventory as empty.
+        let player_items = mount_player_inventory_contents(session);
 
         // Container ID 0 is player inventory
         let content_packet = InventoryContentPacket::with_contents(0, player_items);
@@ -224,8 +370,15 @@ impl InventoryTranslator for ChestedHorseInventoryTranslator {
         session.send_packet(&horse_packet);
     }
 
+    /// Matches Java: `ChestedHorseInventoryTranslator` doesn't override `updateSlot`, so it
+    /// reaches the same `MountInventoryUpdater#updateSlot` behavior as
+    /// [`MountInventoryTranslator`] unchanged - see [`mount_update_slot`]. Before this fix this
+    /// delegated to `self.base.update_slot`, which always routed to the mount's own Bedrock
+    /// container id, never the player-inventory-backed `ContainerId.INVENTORY` (0) container
+    /// for `slot >= size`.
     fn update_slot(&self, session: &GeyserSession, inventory: &Inventory, slot: usize) {
-        self.base.update_slot(session, inventory, slot);
+        let bedrock_slot = self.java_slot_to_bedrock(slot as i32);
+        mount_update_slot(session, inventory, self.size(), bedrock_slot, slot);
     }
 
     fn bedrock_slot_to_java(&self, slot_data: &ItemStackRequestSlotData) -> i32 {
@@ -281,6 +434,39 @@ pub type LlamaInventoryTranslator = ChestedHorseInventoryTranslator;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // ==================== Player-inventory addressing (update_inventory/update_slot fix) ====================
+
+    #[test]
+    fn player_inventory_local_slot_maps_bedrock_hotbar_to_java_hotbar_range() {
+        // Bedrock content-order indices 0-8 (hotbar) -> PlayerInventory local slots 36-44,
+        // matching Java's `InventoryUpdater#updateInventory` offset arithmetic
+        // (`this.size + i + 27`, which - once delegated through `Container#getItem` - resolves
+        // to `playerInventory.getItem(i + 36)`).
+        assert_eq!(mount_player_inventory_local_slot(0), 36);
+        assert_eq!(mount_player_inventory_local_slot(8), 44);
+    }
+
+    #[test]
+    fn player_inventory_local_slot_maps_bedrock_main_inv_to_java_main_inv_range() {
+        // Bedrock content-order indices 9-35 (main inventory) -> PlayerInventory local slots
+        // 9-35 unchanged.
+        assert_eq!(mount_player_inventory_local_slot(9), 9);
+        assert_eq!(mount_player_inventory_local_slot(35), 35);
+    }
+
+    #[test]
+    fn player_inventory_local_slot_for_java_slot_matches_containers_getitem_delegation() {
+        // Matches Java's `Container#getItem`: `playerInventory.getItem(slot - size +
+        // PLAYER_INVENTORY_OFFSET)`. A donkey with 15 chest slots has translator size 17
+        // (2 equip + 15 chest); java_slot 17 is the first combined "player inventory" slot,
+        // which must map to PlayerInventory's own local slot 9 (start of main inventory).
+        assert_eq!(mount_player_inventory_local_slot_for_java_slot(17, 17), 9);
+        // java_slot 17 + 35 = 52 is the last main-inventory slot -> local slot 44 (end of
+        // hotbar, since Java's PlayerInventory local numbering runs main-inv 9-35 then hotbar
+        // 36-44, 27 slots + 9 hotbar slots = 36 total... concretely: 52 - 17 + 9 = 44.
+        assert_eq!(mount_player_inventory_local_slot_for_java_slot(52, 17), 44);
+    }
 
     #[test]
     fn test_mount_slot_mapping() {

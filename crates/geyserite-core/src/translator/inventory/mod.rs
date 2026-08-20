@@ -66,6 +66,18 @@ pub use smithing::SmithingInventoryTranslator;
 pub use stonecutter::StonecutterInventoryTranslator;
 
 /// Initialize the inventory translator registry with all translators
+///
+/// # Mount inventories (horse/donkey/llama/camel) are NOT registered here - by design
+///
+/// Java's own static registration table (`InventoryTranslator.java`'s `INVENTORY_TRANSLATORS`
+/// map) has no `ContainerType.HORSE` entry - mount screens never arrive via
+/// `ClientboundOpenScreenPacket`/this `ContainerType`-keyed registry at all. They arrive via a
+/// dedicated `ClientboundMountScreenOpenPacket`, handled by
+/// `translator/protocol/java/inventory/mount_screen_open.rs::JavaMountScreenOpenTranslator`,
+/// which constructs the right `mount::MountInventoryTranslator`/`DonkeyInventoryTranslator`/
+/// `LlamaInventoryTranslator` directly based on entity type and opens it without ever touching
+/// this function. Do not add a `ContainerType::Horse` (or similar) variant/registration here to
+/// "wire mounts in" - that would diverge from Java, which has no such registry entry.
 pub fn init_registry() -> InventoryTranslatorRegistry {
     use std::sync::Arc;
     use crate::inventory::ContainerType;
