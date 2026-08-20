@@ -9,6 +9,41 @@
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
+/// Recipes required to use the Bedrock cartography table (map extending/cloning/upgrading/
+/// locking). Bedrock has no server-driven cartography recipe system of its own, so these four
+/// `MultiRecipeData` entries - referencing fixed UUIDs from Bedrock's vanilla recipe list that
+/// the client already ships with - must always be present in every `CraftingDataPacket` for the
+/// cartography table UI to accept those actions at all.
+///
+/// Ported from: org/geysermc/geyser/inventory/recipe/RecipeUtil.java (`CARTOGRAPHY_RECIPES`
+/// constant). Java computes these net IDs once, at class-load time, via
+/// `MultiRecipeData.of(uuid, ++LAST_RECIPE_NET_ID)` starting from `LAST_RECIPE_NET_ID == 0`,
+/// which deterministically yields net IDs 1-4 in list order (map extending, map cloning, map
+/// upgrading, map locking) - hardcoded here to match that fixed, always-reproduced outcome
+/// rather than threading a shared global counter through for a value that never changes.
+static CARTOGRAPHY_RECIPES: once_cell::sync::Lazy<Vec<bedrock_protocol_rs::packet::RecipeData>> =
+    once_cell::sync::Lazy::new(|| {
+        use bedrock_protocol_rs::packet::RecipeData;
+        use uuid::Uuid;
+
+        [
+            // Map extending
+            ("8b36268c-1829-483c-a0f1-993b7156a8f2", 1u32),
+            // Map cloning
+            ("442d85ed-8272-4543-a6f1-418f90ded05d", 2),
+            // Map upgrading
+            ("98c84b38-1085-46bd-b1ce-dd38c159e6cc", 3),
+            // Map locking
+            ("602234e4-cac1-4353-8bb7-b1ebff70024b", 4),
+        ]
+        .into_iter()
+        .map(|(uuid, net_id)| RecipeData {
+            net_id,
+            ..RecipeData::multi(Uuid::parse_str(uuid).expect("hardcoded cartography recipe UUID"))
+        })
+        .collect()
+    });
+
 /// Java finish configuration packet
 ///
 /// Sent when the server finishes the configuration phase and is ready
@@ -102,18 +137,28 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
         // StartGame has been sent (see its doc), matching Java's
         // `if (session.isSentSpawnPacket()) { sendPacket(...) } else { queuePostStartGamePacket(...) }`.
         //
-        // TODO: Java also adds `CARTOGRAPHY_RECIPES` (4 `MultiRecipeData` UUIDs required to
-        // unlock the Bedrock cartography table's map-extending/cloning/upgrading/locking UI)
-        // and `Registries.POTION_MIXES.forVersion(...)` to this packet
-        // (JavaFinishConfigurationTranslator / JavaUpdateRecipesTranslator, both currently
-        // unported here - `POTION_MIXES` registry data already exists in
-        // `registry/loader/potion_mix_registry_loader.rs` but nothing sends it, and
-        // `bedrock_protocol_rs::packet::CraftingDataPacket::potion_mix_data` /
-        // `CraftingDataType::Multi` are never populated). This is a pre-existing gap that
-        // predates upstream commit ba8eabb91 - not introduced by it - so cartography-table
-        // crafting and brewing-stand potion mixing are currently non-functional for Bedrock
-        // players. Tracked separately; out of scope for the ba8eabb91 recipe-duplication fix.
-        let crafting_packet = CraftingDataPacket::with_clean(true);
+        // Java also adds `Registries.POTION_MIXES.forVersion(...)` to this packet so the
+        // Bedrock client accepts placing brewing ingredients into the brewing stand.
+        //
+        // TODO: `POTION_MIXES` is still unported here. `PotionMixRegistryLoader::load()`
+        // (`registry/loader/potion_mix_registry_loader.rs`) is itself blocked - not on missing
+        // per-version `ItemMappings` iteration (that now exists: `Registries::items().versions()`
+        // + `.get(v)` covers Java's `Registries.items().entries()`) but on a real gap one layer
+        // down: it needs each ingredient's Bedrock *aux/data value* (Java's
+        // `ItemMapping.getBedrockData()`, used to distinguish e.g. which potion a
+        // `minecraft:potion` item stack represents), and the `ItemMapping` type
+        // `Registries::items()`/`session.item_mappings()` actually returns
+        // (`registry/types.rs::ItemMapping`) has no such field - only
+        // `registry/type/item_mapping.rs::ItemMapping` (the richer type
+        // `translator/item.rs::ItemTranslator` uses for real Bedrock item translation) carries
+        // `bedrock_data`. `recipe_book_add.rs::from_item()` documents this same gap (aux value
+        // hardcoded to 0). Needs those two item-mapping representations reconciled - or the
+        // richer one plumbed into `Registries::items()` - before potion mixes can be built.
+        // `bedrock_protocol_rs::packet::CraftingDataPacket::potion_mix_data` is ready to receive
+        // the data once it exists. Brewing-stand potion mixing is currently non-functional for
+        // Bedrock players as a result; tracked separately, pre-existing gap.
+        let mut crafting_packet = CraftingDataPacket::with_clean(true);
+        crafting_packet.crafting_data.extend(CARTOGRAPHY_RECIPES.iter().cloned());
         session.queue_post_start_game_packet(&crafting_packet);
 
         // Ported from: JavaFinishConfigurationTranslator (upstream commit
@@ -129,11 +174,10 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
         // Matches Java's `if (session.getStonecutterRecipes() != null)` guard: only clear if
         // recipes were actually received before (see `has_received_recipes` doc comment).
         if session.sent_spawn_packet() && session.recipe_cache().has_received_recipes() {
-            // Java resets to `InventoryUtils.LAST_RECIPE_NET_ID + 1`, a constant reserving IDs
-            // 1-4 for the always-sent `CARTOGRAPHY_RECIPES` (map extending/cloning/upgrading/
-            // locking `MultiRecipeData`, not yet ported - see recipe_book_add.rs module docs).
-            // We reserve nothing, so our equivalent baseline is 1.
-            session.set_last_recipe_net_id(1);
+            // Java resets to `InventoryUtils.LAST_RECIPE_NET_ID + 1` = 5, reserving IDs 1-4 for
+            // the always-sent `CARTOGRAPHY_RECIPES` above. Matches the session's initial value
+            // (see `session.rs`'s `last_recipe_net_id` field init).
+            session.set_last_recipe_net_id(5);
             session.recipe_cache().clear_registered_recipes();
         }
 
@@ -163,5 +207,38 @@ mod tests {
     #[test]
     fn test_packet_creation() {
         let _packet = ClientboundFinishConfigurationPacket;
+    }
+
+    #[test]
+    fn test_cartography_recipes_match_java_recipe_util() {
+        use bedrock_protocol_rs::packet::CraftingDataType;
+        use uuid::Uuid;
+
+        // Ported from: org/geysermc/geyser/inventory/recipe/RecipeUtil.java's
+        // `CARTOGRAPHY_RECIPES` constant - exact UUIDs and net ID order.
+        let expected = [
+            ("8b36268c-1829-483c-a0f1-993b7156a8f2", 1u32),
+            ("442d85ed-8272-4543-a6f1-418f90ded05d", 2),
+            ("98c84b38-1085-46bd-b1ce-dd38c159e6cc", 3),
+            ("602234e4-cac1-4353-8bb7-b1ebff70024b", 4),
+        ];
+
+        assert_eq!(CARTOGRAPHY_RECIPES.len(), expected.len());
+        for (recipe, (uuid_str, net_id)) in CARTOGRAPHY_RECIPES.iter().zip(expected.iter()) {
+            assert_eq!(recipe.recipe_type, CraftingDataType::Multi);
+            assert_eq!(recipe.uuid, Uuid::parse_str(uuid_str).unwrap());
+            assert_eq!(recipe.net_id, *net_id);
+        }
+    }
+
+    #[test]
+    fn test_cartography_recipe_net_ids_are_contiguous_from_one() {
+        // The session's dynamic recipe net ID counter (`session.rs`'s `last_recipe_net_id` field
+        // init, and the reset in this file's `translate()`) must start at
+        // `CARTOGRAPHY_RECIPES.len() + 1` = 5, matching Java's
+        // `new AtomicInteger(InventoryUtils.LAST_RECIPE_NET_ID + 1)`. This test pins the
+        // invariant those two hardcoded `5`s depend on: exactly 4 entries, numbered 1-4.
+        let net_ids: Vec<u32> = CARTOGRAPHY_RECIPES.iter().map(|r| r.net_id).collect();
+        assert_eq!(net_ids, vec![1, 2, 3, 4]);
     }
 }

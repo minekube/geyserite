@@ -157,15 +157,25 @@ impl GeyserRecipe for GeyserShapelessRecipe {
 ///
 /// Ported from: GeyserSmithingRecipe.java
 ///
-/// TODO: blocked on `GeyserItemStack::as_ingredient()` (Java's `GeyserItemStack.asIngredient()`,
-/// upstream commit b641d78923d2a02a9daf3598226668659f043127 "Fix dynamic recipe input ingredient
-/// matching (#6165)") not existing yet, and `JavaContainerSetSlotTranslator`'s equivalent
-/// smithing-recipe population logic not being wired up to build `GeyserSmithingRecipe` from live
-/// item stacks. Java's fix: `asIngredient()` takes a stack of size 1 and returns a plain
-/// `ItemSlotDisplay(id)` (no components) when the stack has no data-component patch, instead of
-/// always wrapping in a full `ItemStackSlotDisplay` - this avoids false ingredient mismatches on
-/// Bedrock's recipe-matching logic for otherwise-vanilla items. Port this once the ingredient
-/// population pipeline for smithing/crafting recipes exists.
+/// TODO: (Re-checked against the recipe infrastructure added since this TODO was first written
+/// - `ItemDescriptorWithCount`/`RecipeUnlockingRequirement` in bedrock-protocol-rs and the real
+/// item translation in `recipe_book_add.rs`/`update_recipes.rs` - still blocked, for a bigger
+/// reason than originally scoped here.) `GeyserItemStack::as_ingredient()` itself (Java's
+/// `GeyserItemStack.asIngredient()`, upstream commit b641d78923d2a02a9daf3598226668659f043127
+/// "Fix dynamic recipe input ingredient matching (#6165)": return a plain `SlotDisplay::Item(id)`
+/// for stacks with no non-base components, else `SlotDisplay::ItemStack{..}`) would be a small,
+/// self-contained addition. The real blocker is everything downstream of it that
+/// `JavaContainerSetSlotTranslator::updateCraftingGrid`/`updateSmithingTableOutput` needs and
+/// none of which exists yet for *live-inventory-derived* recipes (as opposed to the
+/// static-recipe-list path `recipe_book_add.rs`/`update_recipes.rs` already handle, which works
+/// from `Vec<i32>` Java item IDs, not `GeyserItemStack`s with real component data):
+/// `InventoryUtils.getValidRecipe`/`acceptsAsInput` grid-matching (including shaped-recipe
+/// mirroring), a `GeyserRecipe -> Bedrock RecipeData` conversion for a recipe built from live
+/// items (nothing today converts `crafting_recipes`/`smithing_recipes` in `RecipeCache` to wire
+/// format - those maps are populated accessors with no caller), and a cancelable delayed-task
+/// primitive matching Java's `session.getContainerOutputFuture()` (`GeyserSession::
+/// schedule_in_event_loop` exists but returns no handle to cancel a superseded task). This is a
+/// full standalone feature port, not a one-line fix once `as_ingredient()` lands.
 #[derive(Debug, Clone)]
 pub struct GeyserSmithingRecipe {
     /// Template slot (smithing template item)

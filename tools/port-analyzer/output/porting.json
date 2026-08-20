@@ -1,25 +1,31 @@
 {
-  "generated": "2026-08-19T15:07:50.187Z",
+  "generated": "2026-08-20T01:47:24.187Z",
   "stats": {
     "missingHeaders": 0,
-    "macroCallsTotal": 22,
+    "macroCallsTotal": 23,
     "unimplementedMacros": 18,
-    "todoMacros": 4,
+    "todoMacros": 5,
     "panicMacros": 0,
-    "javaTranslators": 151,
-    "portedTranslators": 151,
+    "javaTranslators": 150,
+    "portedTranslators": 150,
     "missingTranslators": 0,
-    "javaFilesTotal": 634,
-    "javaFilesPorted": 634,
-    "javaFilesMissing": 0
+    "javaFilesTotal": 718,
+    "javaFilesPorted": 629,
+    "javaFilesMissing": 89
   },
   "missingHeaders": [],
   "macroCalls": [
     {
       "file": "crates/rak-rs/src/protocol/ack.rs",
-      "line": 23,
+      "line": 26,
       "macro": "todo",
       "message": "(no message)"
+    },
+    {
+      "file": "crates/rak-rs/src/protocol/ack.rs",
+      "line": 37,
+      "macro": "todo",
+      "message": "rak-rs: RecvQueue does not implement nack - only SendQueue's nack is ever called"
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
@@ -196,13 +202,6 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/BedrockContainerCloseTranslator.java",
       "rustName": "container_close",
       "rustPath": "crates/geyserite-core/src/translator/protocol/bedrock/container_close.rs",
-      "ported": true
-    },
-    {
-      "javaName": "BedrockEmoteListTranslator",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/BedrockEmoteListTranslator.java",
-      "rustName": "emote_list",
-      "rustPath": "crates/geyserite-core/src/translator/protocol/bedrock/emote_list.rs",
       "ported": true
     },
     {
@@ -1209,6 +1208,629 @@
   ],
   "javaFileCoverage": [
     {
+      "javaFile": "AnnotationUtils",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/util/AnnotationUtils.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "BlockShapeRegistryLoader",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/BlockShapeRegistryLoader.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "ChargedProjectile",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/predicate/context/item/ChargedProjectile.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "ChargeTypePredicate",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/predicate/item/ChargeTypePredicate.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "ComponentCache",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/ComponentCache.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "ComponentConverters",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/ComponentConverters.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "CustomItemBedrockOptions",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/v2/CustomItemBedrockOptions.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "CustomItemContext",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/custom/CustomItemContext.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "CustomItemDefinition",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/v2/CustomItemDefinition.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "CustomItemDefinitionRegisterException",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/v2/CustomItemDefinitionRegisterException.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "CustomItemRegistryPopulator",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/CustomItemRegistryPopulator.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "CustomModelDataPredicate",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/predicate/item/CustomModelDataPredicate.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "DimensionPredicate",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/predicate/DimensionPredicate.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "GenericBuilder",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/util/GenericBuilder.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "GeyserBlockPlacer",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/v2/component/geyser/GeyserBlockPlacer.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "GeyserBlockPlacerImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/impl/GeyserBlockPlacerImpl.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "GeyserChargeable",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/v2/component/geyser/GeyserChargeable.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "GeyserChargeableImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/impl/GeyserChargeableImpl.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "GeyserChargedProjectile",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/impl/predicates/GeyserChargedProjectile.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "GeyserChargeTypePredicate",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/impl/predicates/GeyserChargeTypePredicate.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "GeyserCoreProvided",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/impl/GeyserCoreProvided.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "GeyserCustomItemBedrockOptions",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/GeyserCustomItemBedrockOptions.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "GeyserCustomItemDefinition",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/GeyserCustomItemDefinition.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "GeyserCustomModelDataPredicate",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/impl/predicates/GeyserCustomModelDataPredicate.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "GeyserDefineCustomItemsEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineCustomItemsEvent.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "GeyserDefineCustomItemsEventImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineCustomItemsEventImpl.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "GeyserDimensionPredicate",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/impl/GeyserDimensionPredicate.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "GeyserHasComponentPredicate",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/impl/predicates/GeyserHasComponentPredicate.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "GeyserItemDataComponents",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/v2/component/geyser/GeyserItemDataComponents.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "GeyserItemPredicateContext",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/GeyserItemPredicateContext.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "GeyserNonVanillaCustomItemDefinition",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/GeyserNonVanillaCustomItemDefinition.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "GeyserProvided",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/util/GeyserProvided.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "GeyserRangeDispatchPredicate",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/impl/predicates/GeyserRangeDispatchPredicate.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "GeyserThrowableComponent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/v2/component/geyser/GeyserThrowableComponent.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "GeyserThrowableComponentImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/impl/GeyserThrowableComponentImpl.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "GeyserTrimMaterialPredicate",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/impl/predicates/GeyserTrimMaterialPredicate.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "HasComponentPredicate",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/predicate/item/HasComponentPredicate.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "Holders",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/util/Holders.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "HoldersImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/impl/HoldersImpl.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "InvalidItemComponentsException",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/exception/InvalidItemComponentsException.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "ItemConditionPredicate",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/predicate/item/ItemConditionPredicate.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "ItemConditionProperty",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/predicate/ItemConditionProperty.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "ItemDataComponent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/v2/component/ItemDataComponent.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "ItemDataComponentImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/impl/ItemDataComponentImpl.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "ItemDataComponentMap",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/v2/component/ItemDataComponentMap.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "ItemDefinitionReaders",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/definition/ItemDefinitionReaders.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "ItemMatchPredicate",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/predicate/item/ItemMatchPredicate.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "ItemMatchProperty",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/predicate/ItemMatchProperty.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "ItemPredicateContext",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/predicate/context/item/ItemPredicateContext.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "ItemRangeDispatchPredicate",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/predicate/item/ItemRangeDispatchPredicate.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "ItemRangeDispatchProperty",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/predicate/ItemRangeDispatchProperty.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "JavaAttackRange",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/v2/component/java/JavaAttackRange.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "JavaAttackRangeImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/impl/JavaAttackRangeImpl.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "JavaConsumable",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/v2/component/java/JavaConsumable.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "JavaConsumableImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/impl/JavaConsumableImpl.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "JavaEquippable",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/v2/component/java/JavaEquippable.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "JavaEquippableImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/impl/JavaEquippableImpl.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "JavaFoodProperties",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/v2/component/java/JavaFoodProperties.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "JavaFoodPropertiesImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/impl/JavaFoodPropertiesImpl.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "JavaItemDataComponents",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/v2/component/java/JavaItemDataComponents.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "JavaKineticWeapon",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/v2/component/java/JavaKineticWeapon.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "JavaKineticWeaponImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/impl/JavaKineticWeaponImpl.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "JavaPiercingWeapon",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/v2/component/java/JavaPiercingWeapon.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "JavaPiercingWeaponImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/impl/JavaPiercingWeaponImpl.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "JavaRepairable",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/v2/component/java/JavaRepairable.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "JavaRepairableImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/impl/JavaRepairableImpl.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "JavaSwingAnimation",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/v2/component/java/JavaSwingAnimation.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "JavaSwingAnimationImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/impl/JavaSwingAnimationImpl.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "JavaTool",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/v2/component/java/JavaTool.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "JavaToolImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/impl/JavaToolImpl.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "JavaUseCooldown",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/v2/component/java/JavaUseCooldown.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "JavaUseCooldownImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/impl/JavaUseCooldownImpl.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "JavaUseEffects",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/v2/component/java/JavaUseEffects.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "JavaUseEffectsImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/impl/JavaUseEffectsImpl.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "MappingsReader_v2",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/MappingsReader_v2.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "MappingsUtil",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/util/MappingsUtil.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "MatchPredicate",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/predicate/MatchPredicate.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "MinecraftPredicate",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/predicate/MinecraftPredicate.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "MinecraftPredicateContext",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/predicate/context/MinecraftPredicateContext.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "NodeReader",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/util/NodeReader.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "NonVanillaCustomItemDefinition",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/v2/NonVanillaCustomItemDefinition.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "NonVanillaItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/NonVanillaItem.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "PredicateStrategy",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/predicate/PredicateStrategy.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "RangeDispatchPredicate",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/predicate/item/RangeDispatchPredicate.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "ResolvableComponent",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/components/resolvable/ResolvableComponent.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "ResolvableRepairable",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/components/resolvable/ResolvableRepairable.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "ResolvableToolProperties",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/components/resolvable/ResolvableToolProperties.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "TrimMaterialPredicate",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/predicate/item/TrimMaterialPredicate.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "Unit",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/util/Unit.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
       "javaFile": "AbstractArrowEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/AbstractArrowEntity.java",
       "rustFile": "arrow",
@@ -2196,13 +2818,6 @@
       "ported": true
     },
     {
-      "javaFile": "CustomBlockComponentsMapping",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/util/CustomBlockComponentsMapping.java",
-      "rustFile": "custom_block_components_mapping",
-      "rustPath": "crates/geyserite-core/src/registry/mappings/util/custom_block_components_mapping.rs",
-      "ported": true
-    },
-    {
       "javaFile": "CustomBlockData",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/CustomBlockData.java",
       "rustFile": "data",
@@ -2242,20 +2857,6 @@
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/CustomBlockState.java",
       "rustFile": "data",
       "rustPath": "crates/geyserite-core/src/block/custom/data.rs",
-      "ported": true
-    },
-    {
-      "javaFile": "CustomBlockStateBuilderMapping",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/util/CustomBlockStateBuilderMapping.java",
-      "rustFile": "custom_block_state_builder",
-      "rustPath": "crates/geyserite-core/src/registry/mappings/custom_block_state_builder.rs",
-      "ported": true
-    },
-    {
-      "javaFile": "CustomBlockStateMapping",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/util/CustomBlockStateMapping.java",
-      "rustFile": "custom_block_state",
-      "rustPath": "crates/geyserite-core/src/registry/mappings/custom_block_state.rs",
       "ported": true
     },
     {
@@ -3388,8 +3989,8 @@
     {
       "javaFile": "GeyserRecipe",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/recipe/GeyserRecipe.java",
-      "rustFile": "geyser_recipe",
-      "rustPath": "crates/geyserite-core/src/inventory/recipe/geyser_recipe.rs",
+      "rustFile": "recipe",
+      "rustPath": "crates/geyserite-core/src/inventory/recipe.rs",
       "ported": true
     },
     {
@@ -3500,8 +4101,8 @@
     {
       "javaFile": "GeyserStonecutterData",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/recipe/GeyserStonecutterData.java",
-      "rustFile": "geyser_stonecutter_data",
-      "rustPath": "crates/geyserite-core/src/inventory/recipe/geyser_stonecutter_data.rs",
+      "rustFile": "recipe",
+      "rustPath": "crates/geyserite-core/src/inventory/recipe.rs",
       "ported": true
     },
     {
@@ -4016,13 +4617,6 @@
       "ported": true
     },
     {
-      "javaFile": "LoopbackUtil",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/util/LoopbackUtil.java",
-      "rustFile": "loopback_util",
-      "rustPath": "crates/geyserite-core/src/util/loopback_util.rs",
-      "ported": true
-    },
-    {
       "javaFile": "MagmaCubeEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/MagmaCubeEntity.java",
       "rustFile": "slime",
@@ -4534,6 +5128,13 @@
       "ported": true
     },
     {
+      "javaFile": "ProjectileEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/ProjectileEntity.java",
+      "rustFile": "add_entity",
+      "rustPath": "crates/geyserite-core/src/translator/protocol/java/add_entity.rs",
+      "ported": true
+    },
+    {
       "javaFile": "Properties",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/Properties.java",
       "rustFile": "properties",
@@ -4766,7 +5367,7 @@
     },
     {
       "javaFile": "ScaffoldingCollision",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/collision/ScaffoldingCollision.java",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/collision/fixes/ScaffoldingCollision.java",
       "rustFile": "scaffolding_collision",
       "rustPath": "crates/geyserite-core/src/translator/collision/fixes/scaffolding_collision.rs",
       "ported": true
@@ -5290,13 +5891,6 @@
       "ported": true
     },
     {
-      "javaFile": "ThrowableEntity",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/ThrowableEntity.java",
-      "rustFile": "throwable",
-      "rustPath": "crates/geyserite-core/src/entity/throwable.rs",
-      "ported": true
-    },
-    {
       "javaFile": "ThrowableItemEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/ThrowableItemEntity.java",
       "rustFile": "projectile_entities",
@@ -5518,13 +6112,6 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/WardenEntity.java",
       "rustFile": "warden",
       "rustPath": "crates/geyserite-core/src/entity/warden.rs",
-      "ported": true
-    },
-    {
-      "javaFile": "WaterBlock",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/WaterBlock.java",
-      "rustFile": "water_block",
-      "rustPath": "crates/geyserite-core/src/level/block/type/water_block.rs",
       "ported": true
     },
     {

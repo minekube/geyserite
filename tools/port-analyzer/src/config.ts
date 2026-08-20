@@ -59,6 +59,25 @@ export const ACTIONABLE_PATTERNS: ActionablePattern[] = [
 ];
 
 /**
+ * Exclusion patterns for "todo" category comments (TODO/FIXME/HACK)
+ *
+ * These are legitimate docs that happen to contain the word "TODO"/"HACK" without
+ * documenting our own unresolved work:
+ * - Citing an upstream (Java) codebase's own TODO comment as context, not ours to resolve
+ * - Explaining an already-documented, intentional `todo!()`/`` `HACK` `` by referencing the
+ *   literal macro/term next to "by design"/"matching upstream"/"intentionally" (that intent is
+ *   already captured by MACRO_PATTERNS + INTENTIONAL_UNIMPLEMENTED_PATTERNS; this avoids
+ *   double-flagging the same intentional line as a second, separate "TODO" actionable item)
+ */
+export const TODO_COMMENT_EXCLUSIONS: RegExp[] = [
+  /upstream'?s?\s+(?:own\s+)?todo/i,   // "(see upstream TODO)", "upstream's own TODO note"
+  /java'?s?\s+(?:own\s+)?todo/i,       // "Java's TODO", "Java's own TODO comment"
+  /`?todo!\(\)`?.*(?:by\s+design|matching\s+upstream|intentionally)/i,
+  /(?:by\s+design|matching\s+upstream|intentionally).*`?todo!\(\)`?/i,
+  /`?hack`?.*(?:matches?\s+java|by\s+design|intentionally)/i, // e.g. "Hack ... matches Java's X"
+];
+
+/**
  * Exclusion patterns for "skip" category comments
  * These are legitimate docs about skip behavior, not actionable items
  */
