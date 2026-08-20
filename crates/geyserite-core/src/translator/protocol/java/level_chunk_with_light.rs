@@ -15,9 +15,12 @@ use bytes::BytesMut;
 use std::collections::HashSet;
 
 use crate::level::bedrock_dimension::BedrockDimension;
+use crate::level::block::types::{BlockBuilder, BlockState};
+use crate::level::block::{BedrockChunkWantsBlockEntityTag, CauldronBlock};
 use crate::level::chunk::bitarray::BitArrayVersion;
 use crate::level::chunk::{BlockStorage, GeyserChunkSection, BLOCK_STORAGE_SIZE};
-use crate::registry::BlockMappings;
+use crate::registry::{BlockMappings, BlockRegistries};
+use crate::translator::inventory::lectern::get_base_lectern_tag;
 use crate::translator::level::block::entity::{
     from_java_block_entity_type, get_block_entity_translator, BlockEntityNbtBuilder,
 };
@@ -98,6 +101,22 @@ impl JavaLevelChunkWithLightTranslator {
         // Store Java block palettes for block entity lookups
         let mut block_palettes: Vec<Option<DataPalette>> = vec![None; chunk_height];
 
+        // Absolute block coordinates of this chunk's origin corner, used both for the
+        // Bedrock-only block-entity tag scan below and the packet block-entity loop further
+        // down. Matches Java's `packet.getX() << 4` / `packet.getZ() << 4`.
+        let chunk_block_x = chunk_x << 4;
+        let chunk_block_z = chunk_z << 4;
+
+        // Bedrock-only block-entity tags synthesized during the section scan below (cauldrons,
+        // lecterns - see `wants_bedrock_block_entity_tag`/`build_bedrock_block_entity_tag`).
+        // Pre-serialized to network NBT bytes and written into `output` ahead of the packet's
+        // own block entities, matching Java's `bedrockBlockEntities` list which is populated by
+        // this same per-section scan before the block-entity-info loop appends to it.
+        //
+        // Ported from: `JavaLevelChunkWithLightTranslator#translate` - the `state.block()
+        // instanceof BedrockChunkWantsBlockEntityTag` checks inside the per-section loop.
+        let mut bedrock_only_entities: Vec<u8> = Vec::new();
+
         // Parse Java chunk data
         let mut cursor = std::io::Cursor::new(chunk_data);
         let total_data_len = chunk_data.len();
@@ -154,6 +173,9 @@ impl JavaLevelChunkWithLightTranslator {
                 sub_chunk_index,
                 block_mappings,
                 waterlogged_blocks,
+                chunk_block_x,
+                chunk_block_z,
+                &mut bedrock_only_entities,
             );
 
             // Store the block palette for block entity lookups
@@ -227,8 +249,11 @@ impl JavaLevelChunkWithLightTranslator {
         output.extend_from_slice(&[0]);
 
         // Encode block entities
-        let chunk_block_x = chunk_x << 4;
-        let chunk_block_z = chunk_z << 4;
+
+        // Write the Bedrock-only tags synthesized during the section scan first, matching
+        // Java's `bedrockBlockEntities` ordering (populated by the per-section scan before the
+        // block-entity-info loop below appends to it).
+        output.extend_from_slice(&bedrock_only_entities);
 
         for block_entity in block_entities {
             // Get the block entity type
@@ -443,11 +468,15 @@ impl JavaLevelChunkWithLightTranslator {
     }
 
     /// Convert a Java chunk section to Bedrock format
+    #[allow(clippy::too_many_arguments)]
     fn convert_section(
         java_data: &DataPalette,
         sub_chunk_index: u8,
         block_mappings: &BlockMappings,
         waterlogged_blocks: &HashSet<i32>,
+        chunk_block_x: i32,
+        chunk_block_z: i32,
+        bedrock_only_entities: &mut Vec<u8>,
     ) -> GeyserChunkSection {
         let palette = java_data.palette();
 
@@ -458,6 +487,11 @@ impl JavaLevelChunkWithLightTranslator {
                 let bedrock_id = block_mappings.get_bedrock_block_id(java_id);
                 let storage = BlockStorage::with_version(bedrock_id, BitArrayVersion::V0);
 
+                // Note: matches Java exactly - `JavaLevelChunkWithLightTranslator` does not
+                // check `BedrockChunkWantsBlockEntityTag` for the `SingletonPalette` case at
+                // all ("If a chunk contains all of the same piston or flower pot then god help
+                // us"). This is a known, documented gap in Java itself, not something this port
+                // adds coverage for or is missing relative to Java.
                 if waterlogged_blocks.contains(&java_id) {
                     // Add waterlogged layer
                     let water_storage = BlockStorage::with_version(
@@ -476,6 +510,9 @@ impl JavaLevelChunkWithLightTranslator {
                     sub_chunk_index,
                     block_mappings,
                     waterlogged_blocks,
+                    chunk_block_x,
+                    chunk_block_z,
+                    bedrock_only_entities,
                 )
             }
             Palette::List(p) => {
@@ -486,6 +523,9 @@ impl JavaLevelChunkWithLightTranslator {
                     sub_chunk_index,
                     block_mappings,
                     waterlogged_blocks,
+                    chunk_block_x,
+                    chunk_block_z,
+                    bedrock_only_entities,
                 )
             }
             Palette::Map(p) => {
@@ -496,17 +536,24 @@ impl JavaLevelChunkWithLightTranslator {
                     sub_chunk_index,
                     block_mappings,
                     waterlogged_blocks,
+                    chunk_block_x,
+                    chunk_block_z,
+                    bedrock_only_entities,
                 )
             }
         }
     }
 
     /// Convert a section with global palette
+    #[allow(clippy::too_many_arguments)]
     fn convert_global_section(
         java_data: &DataPalette,
         sub_chunk_index: u8,
         block_mappings: &BlockMappings,
         waterlogged_blocks: &HashSet<i32>,
+        chunk_block_x: i32,
+        chunk_block_z: i32,
+        bedrock_only_entities: &mut Vec<u8>,
     ) -> GeyserChunkSection {
         let air_id = block_mappings.bedrock_air.runtime_id;
         let mut section = GeyserChunkSection::new(air_id, sub_chunk_index);
@@ -527,6 +574,23 @@ impl JavaLevelChunkWithLightTranslator {
                 has_water = true;
                 section.storage_mut()[1].set_full_block(xzy, block_mappings.bedrock_water_id);
             }
+
+            // As this is the global palette, simply check every block in the section once
+            // (there's no smaller palette to pre-scan, unlike the local-palette case below).
+            // Ported from: `JavaLevelChunkWithLightTranslator#translate`'s `GlobalPalette`
+            // branch - `state.block() instanceof BedrockChunkWantsBlockEntityTag`.
+            if Self::wants_bedrock_block_entity_tag(java_id, block_mappings) {
+                let position = (
+                    chunk_block_x + x as i32,
+                    (sub_chunk_index as i32) * 16 + y as i32,
+                    chunk_block_z + z as i32,
+                );
+                if let Some(bytes) =
+                    Self::build_bedrock_block_entity_tag(java_id, position, block_mappings)
+                {
+                    bedrock_only_entities.extend_from_slice(&bytes);
+                }
+            }
         }
 
         // If no waterlogged blocks, remove the water layer
@@ -540,26 +604,69 @@ impl JavaLevelChunkWithLightTranslator {
     }
 
     /// Convert a section with local palette
+    #[allow(clippy::too_many_arguments)]
     fn convert_palette_section(
         java_data: &DataPalette,
         java_palette: &[i32],
         sub_chunk_index: u8,
         block_mappings: &BlockMappings,
         waterlogged_blocks: &HashSet<i32>,
+        chunk_block_x: i32,
+        chunk_block_z: i32,
+        bedrock_only_entities: &mut Vec<u8>,
     ) -> GeyserChunkSection {
         // Convert Java palette to Bedrock palette
         let mut bedrock_palette: Vec<i32> = Vec::with_capacity(java_palette.len());
         let mut waterlogged_indices = HashSet::new();
+        // Palette indices whose Java block wants a synthesized Bedrock-only block-entity tag.
+        // Checked once per palette entry (small - typically far fewer than the 4096 blocks in
+        // a section), matching Java's `bedrockOnlyBlockEntityIds` `BitSet`: this avoids a full
+        // per-block scan for the (overwhelmingly common) case where nothing in the section
+        // needs one.
+        let mut bedrock_only_indices: HashSet<usize> = HashSet::new();
 
         for (i, &java_id) in java_palette.iter().enumerate() {
             bedrock_palette.push(block_mappings.get_bedrock_block_id(java_id));
             if waterlogged_blocks.contains(&java_id) {
                 waterlogged_indices.insert(i);
             }
+            if Self::wants_bedrock_block_entity_tag(java_id, block_mappings) {
+                bedrock_only_indices.insert(i);
+            }
         }
 
         // Get Java storage
         let storage = java_data.storage();
+
+        // Add Bedrock-exclusive block entities. Only do the full per-block scan if the palette
+        // actually contained a block that wants one - most sections contain no cauldrons or
+        // lecterns at all.
+        //
+        // Ported from: `JavaLevelChunkWithLightTranslator#translate`'s
+        // `if (!bedrockOnlyBlockEntityIds.isEmpty())` block (local-palette branch).
+        if !bedrock_only_indices.is_empty() {
+            if let Some(java_storage) = storage {
+                for yzx in 0..BLOCK_STORAGE_SIZE {
+                    let palette_index = java_storage.get(yzx) as usize;
+                    if bedrock_only_indices.contains(&palette_index) {
+                        let x = yzx & 0xF;
+                        let z = (yzx >> 4) & 0xF;
+                        let y = (yzx >> 8) & 0xF;
+                        let java_id = java_palette[palette_index];
+                        let position = (
+                            chunk_block_x + x as i32,
+                            (sub_chunk_index as i32) * 16 + y as i32,
+                            chunk_block_z + z as i32,
+                        );
+                        if let Some(bytes) =
+                            Self::build_bedrock_block_entity_tag(java_id, position, block_mappings)
+                        {
+                            bedrock_only_entities.extend_from_slice(&bytes);
+                        }
+                    }
+                }
+            }
+        }
 
         // Determine bit array version based on Java storage's bits_per_entry
         // This ensures we can hold any palette index that Java might return
@@ -616,11 +723,111 @@ impl JavaLevelChunkWithLightTranslator {
 
         GeyserChunkSection::with_storage(vec![layer0], sub_chunk_index)
     }
+
+    /// Whether a Java block state ID needs a synthesized Bedrock-only block-entity tag added to
+    /// the chunk packet.
+    ///
+    /// Ported from: `state.block() instanceof BedrockChunkWantsBlockEntityTag` in
+    /// `JavaLevelChunkWithLightTranslator#translate`.
+    ///
+    /// Java's real implementors are `LecternBlock`, `PistonBlock`, `CauldronBlock`, and
+    /// `FlowerPotBlock`. This port currently recognizes:
+    /// - Cauldrons (`minecraft:cauldron`/`water_cauldron`/`lava_cauldron`/
+    ///   `powder_snow_cauldron` - all four Java identifiers, and only these four, contain the
+    ///   substring `"cauldron"`; see `upstream/GeyserMC/Geyser/.../level/block/Blocks.java`'s
+    ///   `CauldronBlock` registrations).
+    /// - Lecterns, via the existing `BlockRegistries::lectern_has_book` registry (populated in
+    ///   `registry/populator/block.rs`), which is only ever populated for `minecraft:lectern`
+    ///   Java block states.
+    ///
+    /// Not yet recognized (documented gaps, not silently missing coverage):
+    /// - Pistons (`minecraft:piston`/`minecraft:sticky_piston`): `PistonBlock#createTag` needs
+    ///   `blockState.getValue(Properties.EXTENDED)`, a per-Java-block-state boolean this port
+    ///   has no decoder for yet. Unlike `lectern_has_book`/`chest_type` (which this port derives
+    ///   from the deterministic Java block-state combinatorial ordering, cross-checked against
+    ///   `upstream/GeyserMC/mappings/interactions.json`), piston states have no entry in
+    ///   `interactions.json` to cross-check against, so deriving `EXTENDED` the same way here
+    ///   would be an unverified guess - exactly what this repo's porting rules forbid. Guessing
+    ///   wrong would render pistons in a visually incorrect extended/retracted state, which is
+    ///   worse than the current (no synthesized tag) behavior. Add a
+    ///   `BlockRegistries::piston_extended()` registry (same derivation pattern as
+    ///   `lectern_has_book`, using the property order documented in `Blocks.java`'s
+    ///   `STICKY_PISTON`/`PISTON` registrations: `.booleanState(EXTENDED)` then
+    ///   `.enumState(FACING, ...)`, 12 states per piston block) once that ordering has been
+    ///   independently verified, then wire it in here the same way as lecterns.
+    /// - Flower pots (`minecraft:*_flower_pot`/`minecraft:flower_pot`): `FlowerPotBlock#createTag`
+    ///   needs `session.getBlockMappings().getFlowerPotBlocks()`, a Java-flower-identifier ->
+    ///   Bedrock NBT compound map that doesn't exist anywhere in this port's actually-used
+    ///   `BlockMappings` (`registry::types::BlockMappings`; there is an unused,
+    ///   `#[allow(dead_code)]`, orphaned `flower_pot_blocks` field on a *different*, unreferenced
+    ///   `registry::type::block_mappings::BlockMappings` struct, but nothing populates it or
+    ///   wires it to the real mappings). Also needs a way to know which flower a given
+    ///   `minecraft:*_flower_pot` Java block state holds - Java stores this on the `FlowerPotBlock`
+    ///   instance itself (`Blocks.java`'s `new FlowerPotBlock("potted_oak_sapling", OAK_SAPLING,
+    ///   ...)`), which this port has no equivalent registry for either. Both pieces of missing
+    ///   data need to be ported from `blocks.json`/mapping resources before this can be wired up.
+    fn wants_bedrock_block_entity_tag(java_id: i32, block_mappings: &BlockMappings) -> bool {
+        if BlockRegistries::lectern_has_book().get(&java_id).is_some() {
+            return true;
+        }
+        if let Some(mapping) = block_mappings.get_by_java_id(java_id) {
+            if mapping.identifier.contains("cauldron") {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Builds the network-NBT-encoded Bedrock-only block-entity tag for a Java block state ID
+    /// that [`Self::wants_bedrock_block_entity_tag`] returned `true` for.
+    ///
+    /// `position` is the absolute Bedrock block position, matching Java's
+    /// `Vector3i.from((packet.getX() << 4) + ..., ((sectionY + yOffset) << 4) + ..., ...)`.
+    fn build_bedrock_block_entity_tag(
+        java_id: i32,
+        position: (i32, i32, i32),
+        block_mappings: &BlockMappings,
+    ) -> Option<Vec<u8>> {
+        if let Some(has_book) = BlockRegistries::lectern_has_book().get(&java_id) {
+            // Ported from: `LecternBlock#createTag` -> `LecternBlock#getBaseLecternTag`.
+            let value = get_base_lectern_tag(position, has_book);
+            return Self::serialize_bedrock_only_tag(&value);
+        }
+
+        if let Some(mapping) = block_mappings.get_by_java_id(java_id) {
+            if mapping.identifier.contains("cauldron") {
+                // Ported from: `CauldronBlock#createTag`.
+                let cauldron = CauldronBlock::new(mapping.identifier.clone(), BlockBuilder::new());
+                let block_state = BlockState::from_java_id(java_id);
+                let tag =
+                    BedrockChunkWantsBlockEntityTag::create_tag(&cauldron, position, &block_state);
+                let value = nbtx::Value::Compound(tag.into_map());
+                return Self::serialize_bedrock_only_tag(&value);
+            }
+        }
+
+        None
+    }
+
+    /// Serializes an in-memory NBT value to Bedrock's network-little-endian-varint NBT byte
+    /// format, ready to append directly to a `LevelChunkPacket`'s block-entity section. Matches
+    /// the exact encoding `BlockEntityNbtBuilder::to_bytes` uses for the packet's own block
+    /// entities further down in `translate_chunk` (both funnel through `nbtx::to_net_bytes`).
+    fn serialize_bedrock_only_tag(value: &nbtx::Value) -> Option<Vec<u8>> {
+        match nbtx::to_net_bytes(value) {
+            Ok(bytes) => Some(bytes),
+            Err(e) => {
+                tracing::warn!("Failed to serialize bedrock-only block entity tag: {}", e);
+                None
+            }
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::registry::BlockMapping;
 
     #[test]
     fn test_index_conversion() {
@@ -640,5 +847,289 @@ mod tests {
             assert_eq!(y_yzx, y_xzy, "Y mismatch at yzx={}", yzx);
             assert_eq!(z_yzx, z_xzy, "Z mismatch at yzx={}", yzx);
         }
+    }
+
+    /// Reads back exactly one NBT compound from `bytes`, returning the number of bytes
+    /// consumed. Used to inspect the actual bedrock-only-block-entity output bytes rather than
+    /// just checking they're non-empty.
+    fn read_one_nbt_compound(bytes: &[u8]) -> (nbtx::Value, usize) {
+        let mut remaining: &[u8] = bytes;
+        let value: nbtx::Value = nbtx::from_net_bytes(&mut remaining).expect("valid network NBT");
+        let consumed = bytes.len() - remaining.len();
+        (value, consumed)
+    }
+
+    fn nbt_string(value: &nbtx::Value, key: &str) -> String {
+        match value {
+            nbtx::Value::Compound(map) => match map.get(key) {
+                Some(nbtx::Value::String(s)) => s.clone(),
+                other => panic!("expected string field {key:?}, got {other:?}"),
+            },
+            other => panic!("expected compound, got {other:?}"),
+        }
+    }
+
+    fn nbt_int(value: &nbtx::Value, key: &str) -> i32 {
+        match value {
+            nbtx::Value::Compound(map) => match map.get(key) {
+                Some(nbtx::Value::Int(i)) => *i,
+                other => panic!("expected int field {key:?}, got {other:?}"),
+            },
+            other => panic!("expected compound, got {other:?}"),
+        }
+    }
+
+    fn test_block_mappings_with(java_id: i32, identifier: &str) -> BlockMappings {
+        let mut blocks = std::collections::HashMap::new();
+        blocks.insert(
+            java_id,
+            BlockMapping {
+                java_id,
+                bedrock_runtime_id: 0,
+                identifier: identifier.to_string(),
+                waterlogged: false,
+            },
+        );
+        BlockMappings {
+            blocks,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn test_wants_bedrock_block_entity_tag_cauldron_variants() {
+        // Matches Java's four `CauldronBlock` registrations in `Blocks.java`
+        // (CAULDRON, WATER_CAULDRON, LAVA_CAULDRON, POWDER_SNOW_CAULDRON) - all four contain the
+        // substring "cauldron" and only they do.
+        for identifier in [
+            "minecraft:cauldron",
+            "minecraft:water_cauldron",
+            "minecraft:lava_cauldron",
+            "minecraft:powder_snow_cauldron",
+        ] {
+            let mappings = test_block_mappings_with(42, identifier);
+            assert!(
+                JavaLevelChunkWithLightTranslator::wants_bedrock_block_entity_tag(42, &mappings),
+                "{identifier} should be recognized as wanting a block entity tag"
+            );
+        }
+
+        // A non-cauldron, non-lectern block should not be recognized.
+        let mappings = test_block_mappings_with(42, "minecraft:stone");
+        assert!(!JavaLevelChunkWithLightTranslator::wants_bedrock_block_entity_tag(42, &mappings));
+    }
+
+    #[test]
+    fn test_build_bedrock_block_entity_tag_cauldron() {
+        let java_id = 100_001; // Unused elsewhere in the crate's test suite.
+        let mappings = test_block_mappings_with(java_id, "minecraft:lava_cauldron");
+        let position = (160 + 3, 5 * 16 + 7, 64 + 9);
+
+        let bytes = JavaLevelChunkWithLightTranslator::build_bedrock_block_entity_tag(
+            java_id, position, &mappings,
+        )
+        .expect("cauldron should produce a tag");
+
+        let (value, consumed) = read_one_nbt_compound(&bytes);
+        assert_eq!(
+            consumed,
+            bytes.len(),
+            "exactly one compound should be written"
+        );
+        assert_eq!(nbt_string(&value, "id"), "Cauldron");
+        assert_eq!(nbt_int(&value, "x"), position.0);
+        assert_eq!(nbt_int(&value, "y"), position.1);
+        assert_eq!(nbt_int(&value, "z"), position.2);
+    }
+
+    #[test]
+    fn test_build_bedrock_block_entity_tag_lectern() {
+        // `BlockRegistries::lectern_has_book` is a shared global registry across this crate's
+        // whole test suite (see e.g. `block_update.rs`'s tests) - use IDs unlikely to collide
+        // with any other test.
+        let has_book_id = 100_101;
+        let no_book_id = 100_102;
+        BlockRegistries::lectern_has_book().insert(has_book_id, true);
+        BlockRegistries::lectern_has_book().insert(no_book_id, false);
+
+        let mappings = BlockMappings::default();
+        let position = (5, 70, -5);
+
+        assert!(
+            JavaLevelChunkWithLightTranslator::wants_bedrock_block_entity_tag(
+                has_book_id,
+                &mappings
+            )
+        );
+
+        let bytes_with_book = JavaLevelChunkWithLightTranslator::build_bedrock_block_entity_tag(
+            has_book_id,
+            position,
+            &mappings,
+        )
+        .expect("lectern with book should produce a tag");
+        let (value, _) = read_one_nbt_compound(&bytes_with_book);
+        assert_eq!(nbt_string(&value, "id"), "Lectern");
+        assert_eq!(nbt_int(&value, "x"), position.0);
+        if let nbtx::Value::Compound(map) = &value {
+            assert!(
+                map.contains_key("book"),
+                "lectern with a book should include a book tag"
+            );
+        }
+
+        let bytes_no_book = JavaLevelChunkWithLightTranslator::build_bedrock_block_entity_tag(
+            no_book_id, position, &mappings,
+        )
+        .expect("lectern without book should still produce a tag");
+        let (value, _) = read_one_nbt_compound(&bytes_no_book);
+        assert_eq!(nbt_string(&value, "id"), "Lectern");
+        if let nbtx::Value::Compound(map) = &value {
+            assert!(
+                !map.contains_key("book"),
+                "lectern without a book should have no book tag"
+            );
+        }
+    }
+
+    #[test]
+    fn test_convert_palette_section_emits_cauldron_and_lectern_tags_in_output() {
+        // Reproduces the initial-chunk-load gap this change fixes: a section using a small
+        // local palette (the common case for real chunks) containing a cauldron and a lectern
+        // must synthesize both blocks' Bedrock-only block-entity tags, not just the ones Java
+        // explicitly listed in the packet's block-entity-info array.
+        let cauldron_id = 100_201;
+        let lectern_id = 100_202;
+        BlockRegistries::lectern_has_book().insert(lectern_id, true);
+
+        let mappings = test_block_mappings_with(cauldron_id, "minecraft:water_cauldron");
+
+        // Local palette: [air, cauldron, lectern]. Place the cauldron at local (1,0,0) and the
+        // lectern at local (2,0,0) - i.e. storage indices (yzx) 1 and 2.
+        let java_palette = vec![0, cauldron_id, lectern_id];
+        let mut storage = BitStorage::new(4, BLOCK_STORAGE_SIZE);
+        storage.set(1, 1); // palette index 1 = cauldron
+        storage.set(2, 2); // palette index 2 = lectern
+        let data_palette = DataPalette::new(
+            Palette::List(ListPalette::with_states(4, java_palette.clone())),
+            Some(storage),
+            PaletteType::BlockState,
+            BLOCK_STORAGE_SIZE,
+        );
+
+        let sub_chunk_index: u8 = 5; // absolute Bedrock section Y = 5 -> base Y = 80
+        let chunk_block_x = 160; // chunk X = 10
+        let chunk_block_z = 64; // chunk Z = 4
+        let mut bedrock_only_entities: Vec<u8> = Vec::new();
+
+        let _section = JavaLevelChunkWithLightTranslator::convert_palette_section(
+            &data_palette,
+            &java_palette,
+            sub_chunk_index,
+            &mappings,
+            &HashSet::new(),
+            chunk_block_x,
+            chunk_block_z,
+            &mut bedrock_only_entities,
+        );
+
+        assert!(
+            !bedrock_only_entities.is_empty(),
+            "expected synthesized block entity tags"
+        );
+
+        let (first, consumed1) = read_one_nbt_compound(&bedrock_only_entities);
+        let (second, consumed2) = read_one_nbt_compound(&bedrock_only_entities[consumed1..]);
+        assert_eq!(
+            consumed1 + consumed2,
+            bedrock_only_entities.len(),
+            "expected exactly two synthesized tags"
+        );
+
+        // Position at storage index 1: local (x=1,y=0,z=0) -> absolute (chunk_block_x+1, 80, chunk_block_z)
+        assert_eq!(nbt_string(&first, "id"), "Cauldron");
+        assert_eq!(nbt_int(&first, "x"), chunk_block_x + 1);
+        assert_eq!(nbt_int(&first, "y"), 80);
+        assert_eq!(nbt_int(&first, "z"), chunk_block_z);
+
+        // Position at storage index 2: local (x=2,y=0,z=0) -> absolute (chunk_block_x+2, 80, chunk_block_z)
+        assert_eq!(nbt_string(&second, "id"), "Lectern");
+        assert_eq!(nbt_int(&second, "x"), chunk_block_x + 2);
+        assert_eq!(nbt_int(&second, "y"), 80);
+        assert_eq!(nbt_int(&second, "z"), chunk_block_z);
+    }
+
+    #[test]
+    fn test_convert_palette_section_skips_full_scan_when_nothing_wants_a_tag() {
+        // The common case: no cauldrons/lecterns in the palette at all. Must not emit anything,
+        // and (implicitly, since this doesn't panic/loop) must take the cheap palette-only path.
+        let mappings = test_block_mappings_with(999, "minecraft:stone");
+        let java_palette = vec![0, 999];
+        let storage = BitStorage::new(4, BLOCK_STORAGE_SIZE);
+        let data_palette = DataPalette::new(
+            Palette::List(ListPalette::with_states(4, java_palette.clone())),
+            Some(storage),
+            PaletteType::BlockState,
+            BLOCK_STORAGE_SIZE,
+        );
+
+        let mut bedrock_only_entities: Vec<u8> = Vec::new();
+        let _section = JavaLevelChunkWithLightTranslator::convert_palette_section(
+            &data_palette,
+            &java_palette,
+            0,
+            &mappings,
+            &HashSet::new(),
+            0,
+            0,
+            &mut bedrock_only_entities,
+        );
+
+        assert!(bedrock_only_entities.is_empty());
+    }
+
+    #[test]
+    fn test_convert_global_section_emits_cauldron_tag_in_output() {
+        // Global-palette sections (used when a section's palette has grown too large for a
+        // local palette) have no small palette to pre-scan, so Java checks every block
+        // directly - reproduced here.
+        let cauldron_id = 30_301; // must fit in the 16-bit storage below
+        let mappings = test_block_mappings_with(cauldron_id, "minecraft:cauldron");
+
+        let mut storage = BitStorage::new(16, BLOCK_STORAGE_SIZE);
+        let yzx = 5usize; // local (x=5, y=0, z=0)
+        storage.set(yzx, cauldron_id);
+        let data_palette = DataPalette::new(
+            Palette::Global(GlobalPalette::new()),
+            Some(storage),
+            PaletteType::BlockState,
+            BLOCK_STORAGE_SIZE,
+        );
+
+        let sub_chunk_index: u8 = 2; // base Y = 32
+        let chunk_block_x = 0;
+        let chunk_block_z = 0;
+        let mut bedrock_only_entities: Vec<u8> = Vec::new();
+
+        let _section = JavaLevelChunkWithLightTranslator::convert_global_section(
+            &data_palette,
+            sub_chunk_index,
+            &mappings,
+            &HashSet::new(),
+            chunk_block_x,
+            chunk_block_z,
+            &mut bedrock_only_entities,
+        );
+
+        let (value, consumed) = read_one_nbt_compound(&bedrock_only_entities);
+        assert_eq!(
+            consumed,
+            bedrock_only_entities.len(),
+            "expected exactly one synthesized tag"
+        );
+        assert_eq!(nbt_string(&value, "id"), "Cauldron");
+        assert_eq!(nbt_int(&value, "x"), 5);
+        assert_eq!(nbt_int(&value, "y"), 32);
+        assert_eq!(nbt_int(&value, "z"), 0);
     }
 }

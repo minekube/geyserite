@@ -210,3 +210,20 @@ fn read_write_player() {
     let value_encoded = to_be_bytes(&decoded2).unwrap();
     let _value_decoded: Value = from_be_bytes(&mut value_encoded.as_slice()).unwrap();
 }
+
+/// Regression test for a bug where serializing a `Value::List`/`Value::Compound` field containing
+/// a zero-length list wrote no header at all for it (not even a zero count), desyncing every
+/// subsequent field. Reproduced via a `Cauldron` block-entity NBT tag, which - matching Java
+/// Geyser's `CauldronBlock#createTag` - always includes an empty `Items` list
+/// (`crates/geyserite-core/src/level/block/cauldron_block.rs`).
+#[test]
+fn read_write_empty_list_field() {
+    let value = Value::Compound(HashMap::from([
+        ("Items".to_owned(), Value::List(vec![])),
+        ("after".to_owned(), Value::Int(42)),
+    ]));
+    let bytes = to_net_bytes(&value).unwrap();
+    let mut slice = bytes.as_slice();
+    let back: Value = from_net_bytes(&mut slice).unwrap();
+    assert_eq!(back, value);
+}

@@ -312,6 +312,24 @@ where
     pub fn into_inner(self) -> W {
         self.writer
     }
+
+    /// Writes the element-type + count header for a zero-length NBT list/tuple.
+    ///
+    /// `SerializeSeq`/`SerializeTuple::serialize_element` normally write this header lazily,
+    /// right before serializing the first element (since the element type isn't known until
+    /// then) - but that means it's never written at all for a sequence with no elements. NBT
+    /// still requires *some* element-type byte followed by a zero count in that case; `TAG_End`
+    /// is the conventional element type vanilla Minecraft/CloudburstMC use for empty lists.
+    #[inline]
+    fn write_empty_seq_header(&mut self) -> Result<(), NbtError> {
+        self.writer.write_u8(FieldType::End as u8)?;
+        match E::AS_ENUM {
+            Variant::BigEndian => self.writer.write_i32::<BigEndian>(0),
+            Variant::LittleEndian => self.writer.write_i32::<LittleEndian>(0),
+            Variant::NetworkEndian => self.writer.write_i32_varint(0),
+        }?;
+        Ok(())
+    }
 }
 
 impl<W, E> ser::Serializer for &mut Serializer<W, E>
@@ -485,6 +503,17 @@ where
     fn serialize_seq(self, len: Option<usize>) -> Result<Self::SerializeSeq, Self::Error> {
         if let Some(len) = len {
             self.len = len;
+            if len == 0 {
+                // `SerializeSeq::serialize_element` (below) writes the list's element-type
+                // byte + count lazily, right before the *first* element - but for an empty
+                // sequence, `serialize_element` is never called, so that header would
+                // otherwise never be written at all, leaving a `TAG_List` field with no
+                // payload at all (not even a zero count), which desyncs every reader from
+                // that point on. NBT still requires the header for an empty list; match
+                // vanilla Minecraft/CloudburstMC's convention of writing `TAG_End` as the
+                // (unused) element type.
+                self.write_empty_seq_header()?;
+            }
             Ok(self)
         } else {
             Err(NbtError::Unsupported("Dynamically sized sequences is not supported. If you are trying to serialize an iterator, call `Iterator::collect` to create a sequence with known size."))
@@ -494,6 +523,10 @@ where
     #[inline]
     fn serialize_tuple(self, len: usize) -> Result<Self::SerializeTuple, Self::Error> {
         self.len = len;
+        if len == 0 {
+            // Same empty-sequence header gap as `serialize_seq` above.
+            self.write_empty_seq_header()?;
+        }
         Ok(self)
     }
 
