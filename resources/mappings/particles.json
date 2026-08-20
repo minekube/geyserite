@@ -97,7 +97,10 @@
 	"DUST_COLOR_TRANSITION": {
 		"eventType": "RED_DUST"
 	},
-	"DUST_PILLAR": {},
+	"DUST_PILLAR": {
+		"eventType": "PARTICLE_SMASH_ATTACK_GROUND_DUST",
+		"bedrockId": "minecraft:smash_ground_particle"
+	},
 	"DUST_PLUME": {
 		"eventType": "DUST_PLUME",
 		"bedrockId": "minecraft:dust_plume"
@@ -184,16 +187,31 @@
 	"FLASH": {
 		"bedrockId": "geyseropt:flash"
 	},
+	"GEYSER": {},
+	"GEYSER_BASE": {
+    "bedrockId": "minecraft:geyser_base"
+  },
+	"GEYSER_PLUME": {
+    "bedrockId": "minecraft:geyser_plume"
+  },
+	"GEYSER_POOF": {
+    "bedrockId": "minecraft:geyser_poof"
+  },
 	"GLOW": {
 		"bedrockId": "minecraft:glow_particle"
 	},
 	"GLOW_SQUID_INK": {
 		"eventType": "INK"
 	},
-	"GUST": {},
-	"GUST_EMITTER_LARGE": {},
+	"GUST": {
+		"bedrockId": "minecraft:breeze_wind_explosion_emitter"
+	},
+	"GUST_EMITTER_LARGE": {
+		"bedrockId": "minecraft:wind_explosion_emitter"
+	},
 	"GUST_EMITTER_SMALL": {
-		"eventType": "PARTICLE_WIND_EXPLOSION"
+		"eventType": "PARTICLE_BREEZE_WIND_EXPLOSION",
+		"bedrockId": "minecraft:breeze_wind_explosion_emitter"
 	},
 	"HAPPY_VILLAGER": {
 		"eventType": "VILLAGER_HAPPY",
@@ -250,11 +268,18 @@
 		"eventType": "NOTE",
 		"bedrockId": "minecraft:note_particle"
 	},
+	"NOXIOUS_GAS": {
+    "bedrockId": "minecraft:noxious_gas_particle"
+  },
+	"NOXIOUS_GAS_CLOUD": {},
 	"OMINOUS_SPAWNING": {
 		"bedrockId": "minecraft:ominous_spawning_particle"
 	},
 	"PALE_OAK_LEAVES": {
 		"eventType": "PALE_OAK_LEAVES"
+	},
+	"PAUSE_MOB_GROWTH": {
+		"eventType": "PAUSE_MOB_GROWTH"
 	},
 	"POOF": {
 		"eventType": "EXPLODE",
@@ -269,6 +294,9 @@
 	},
 	"RAIN": {
 		"eventType": "RAIN_SPLASH"
+	},
+	"RESET_MOB_GROWTH": {
+		"eventType": "RESET_MOB_GROWTH"
 	},
 	"REVERSE_PORTAL": {
 		"bedrockId": "minecraft:portal_reverse_particle"
@@ -293,7 +321,9 @@
 	"SMALL_FLAME": {
 		"bedrockId": "minecraft:candle_flame_particle"
 	},
-	"SMALL_GUST": {},
+	"SMALL_GUST": {
+		"bedrockId": "minecraft:wind_charged_emitter"
+	},
 	"SMOKE": {
 		"eventType": "SMOKE"
 	},
@@ -328,6 +358,13 @@
 	"SQUID_INK": {
 		"eventType": "INK"
 	},
+	"SULFUR_BUBBLES": {
+    "bedrockId": "minecraft:sulfur_bubble_particle"
+  },
+	"SULFUR_CUBE_GOO": {
+    "eventType": "SULFUR_CUBE",
+    "bedrockId": "minecraft:sulfur_cube_goo"
+  },
 	"SWEEP_ATTACK": {
 		"bedrockId": "geyseropt:sweep_attack"
 	},

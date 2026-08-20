@@ -1057,14 +1057,18 @@ mod tests {
         BlockRegistryPopulator::load_all();
 
         // `minecraft:lectern`'s Java block state range per resources/mappings/items.json
-        // ("firstBlockRuntimeId": 20582, "lastBlockRuntimeId": 20597 - 16 states: 4 facings x
-        // has_book x powered).
-        let lectern_states: Vec<(i32, bool)> = (20582..=20597)
+        // ("firstBlockRuntimeId": 20784, "lastBlockRuntimeId": 20799 - 16 states: 4 facings x
+        // has_book x powered). Base shifted from the pre-`upstream/GeyserMC/mappings@efe0f2c`
+        // value of 20582 because that pin (Java 26.1/26.2 mappings) inserts new block states
+        // earlier in the global Java block-state ID space (e.g. the copper-block family
+        // reorganization and new Sulfur/Cinnabar block states) - expected, version-correct
+        // movement, not a bug; re-derived directly from the new pin's items.json.
+        let lectern_states: Vec<(i32, bool)> = (20784..=20799)
             .map(|id| (id, BlockRegistries::lectern_has_book().get(&id).unwrap_or(false)))
             .collect();
 
         // Every lectern state must have been registered.
-        for id in 20582..=20597 {
+        for id in 20784..=20799 {
             assert!(
                 BlockRegistries::lectern_has_book().get(&id).is_some(),
                 "expected java block state {id} to be registered as a lectern"
@@ -1103,16 +1107,21 @@ mod tests {
         // Verify against `resources/mappings/items.json`'s exact `firstBlockRuntimeId`/
         // `lastBlockRuntimeId` ranges (24 states each: 4 facings x 3 chest types x 2
         // waterlogged) for a representative sample: plain chest, trapped chest, and one
-        // copper variant.
+        // copper variant. Bases below are re-derived from `upstream/GeyserMC/mappings@efe0f2c`
+        // (Java 26.1/26.2 mappings) - they shifted from the pre-bump values (3786/11005/26893)
+        // because that pin inserts new block states earlier in the global Java block-state ID
+        // space (copper-block family reorganization, new Sulfur/Cinnabar states); each range's
+        // width (24) is unchanged, confirming this is a pure base-offset shift, not a
+        // structural change to these blocks.
         let ranges: &[(&str, std::ops::RangeInclusive<i32>)] = &[
-            ("minecraft:chest", 3786..=3809),
-            ("minecraft:trapped_chest", 11005..=11028),
+            ("minecraft:chest", 3987..=4010),
+            ("minecraft:trapped_chest", 11207..=11230),
             // Copper chest uses the identical `Blocks.java` `ChestBlock` builder chain as
             // chest/trapped_chest, but (per the derivation comment's cross-check note) isn't
             // independently listed in `interactions.json` - confirming its range width is 24
             // and the formula holds is the best available confirmation for this block short
             // of a second literal source.
-            ("minecraft:copper_chest", 26893..=26916),
+            ("minecraft:copper_chest", 29568..=29591),
         ];
 
         for (identifier, range) in ranges {
@@ -1164,7 +1173,7 @@ mod tests {
             (Direction::East, ChestType::Right),
         ];
         for (offset, (facing, chest_type)) in expected_chest_sequence.iter().enumerate() {
-            let id = 3786 + offset as i32;
+            let id = 3987 + offset as i32;
             assert_eq!(BlockRegistries::chest_horizontal_facing().get(&id), Some(*facing));
             assert_eq!(BlockRegistries::chest_type().get(&id), Some(*chest_type));
         }
@@ -1174,8 +1183,10 @@ mod tests {
         assert!(BlockRegistries::chest_type().get(&1).is_none());
         assert!(BlockRegistries::chest_horizontal_facing().get(&1).is_none());
         // `minecraft:ender_chest` is a plain `Block`, not a `ChestBlock` - it must not appear
-        // either, even though it's adjacent to chest concerns.
-        for id in 9374..=9381 {
+        // either, even though it's adjacent to chest concerns. Base re-derived from
+        // `upstream/GeyserMC/mappings@efe0f2c` items.json (shifted from 9374 pre-bump; width
+        // unchanged at 8 states).
+        for id in 9575..=9582 {
             assert!(
                 BlockRegistries::chest_type().get(&id).is_none(),
                 "ender_chest state {id} must not have CHEST_TYPE"
@@ -1336,14 +1347,21 @@ mod tests {
     /// `has_book`/`chest_type` above. Ranges below were confirmed against this port's actual
     /// populated data (contiguous, correctly sized per the `Blocks.java` combinatorial math in
     /// the derivation comment) before being hardcoded here as expected values.
+    ///
+    /// Bases re-derived from `upstream/GeyserMC/mappings@efe0f2c` (Java 26.1/26.2 mappings)
+    /// after the submodule pin bump - each shifted from its pre-bump value because that pin
+    /// inserts new block states earlier in the global Java block-state ID space (copper-block
+    /// family reorganization, new Sulfur/Cinnabar states), but every range's width is unchanged,
+    /// confirming these are pure base-offset shifts, not structural changes to these blocks.
     #[test]
     fn test_door_trapdoor_button_lever_comparator_derivation() {
         BlockRegistryPopulator::load_all();
 
         // `minecraft:iron_door`: 64 contiguous states (facing x half x hinge x open x powered),
         // POWERED fastest (period 1), OPEN next (period 2) - so `open` alternates every 2 states.
-        for id in 6596..=6659 {
-            let offset = id - 6596;
+        // (was 6596..=6659 pre-bump)
+        for id in 6797..=6860 {
+            let offset = id - 6797;
             let expected_open = (offset / 2) % 2 == 0;
             assert_eq!(
                 BlockRegistries::open().get(&id),
@@ -1353,9 +1371,9 @@ mod tests {
         }
 
         // `minecraft:iron_trapdoor`: 64 contiguous states, WATERLOGGED fastest (period 1),
-        // POWERED next (period 2), OPEN next (period 4).
-        for id in 12365..=12428 {
-            let offset = id - 12365;
+        // POWERED next (period 2), OPEN next (period 4). (was 12365..=12428 pre-bump)
+        for id in 12567..=12630 {
+            let offset = id - 12567;
             let expected_open = (offset / 4) % 2 == 0;
             assert_eq!(
                 BlockRegistries::open().get(&id),
@@ -1365,9 +1383,9 @@ mod tests {
         }
 
         // `minecraft:lever`: 24 contiguous states (attach_face x facing x powered), POWERED
-        // fastest (period 1).
-        for id in 6570..=6593 {
-            let offset = id - 6570;
+        // fastest (period 1). (was 6570..=6593 pre-bump)
+        for id in 6771..=6794 {
+            let offset = id - 6771;
             let expected_powered = offset % 2 == 0;
             assert_eq!(
                 BlockRegistries::powered().get(&id),
@@ -1377,8 +1395,9 @@ mod tests {
         }
 
         // `minecraft:stone_button`: 24 contiguous states, same structure as lever.
-        for id in 6694..=6717 {
-            let offset = id - 6694;
+        // (was 6694..=6717 pre-bump)
+        for id in 6895..=6918 {
+            let offset = id - 6895;
             let expected_powered = offset % 2 == 0;
             assert_eq!(
                 BlockRegistries::powered().get(&id),
@@ -1391,9 +1410,9 @@ mod tests {
         // MODE_COMPARATOR next (period 2, values ["compare","subtract"] - index 0 = compare).
         // Also cross-checks that both `bedrock_identifier`-split halves
         // ("powered_comparator"/"unpowered_comparator") resolve through the same base, since
-        // POWERED alternates every single ID within this range.
-        for id in 11061..=11076 {
-            let offset = id - 11061;
+        // POWERED alternates every single ID within this range. (was 11061..=11076 pre-bump)
+        for id in 11263..=11278 {
+            let offset = id - 11263;
             let expected_compare = (offset / 2) % 2 == 0;
             assert_eq!(
                 BlockRegistries::comparator_compare_mode().get(&id),

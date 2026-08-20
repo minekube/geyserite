@@ -813,6 +813,63 @@ mod tests {
         println!("Item mappings populated successfully");
     }
 
+    /// Regression test for the `upstream/GeyserMC/mappings` submodule pin bump to `efe0f2c`
+    /// (Java 26.1/26.2 mappings, adding Sulfur/Cinnabar block families). `resources/mappings/
+    /// items.json` was regenerated as an order-preserving merge - the 1505 pre-existing keys
+    /// keep their original (pre-bump) relative order so every existing item keeps the exact
+    /// same `java_id` (see `test_populate_item_mappings`'s "dirt must be java_id=28" assertion
+    /// above, which is the existing invariant this merge was built to preserve), while the 32
+    /// newly-added keys (including the 28 Sulfur/Cinnabar block/item entries) are appended
+    /// after all pre-existing ones. This test confirms the new data actually made it through
+    /// that merge and is reachable via the real populated registry, not just present in the
+    /// raw JSON file.
+    #[test]
+    fn test_sulfur_cinnabar_appended_after_mappings_bump() {
+        let mappings = populate_item_mappings().expect("Failed to populate item mappings");
+
+        let sulfur = mappings
+            .get_by_identifier("minecraft:sulfur")
+            .expect("minecraft:sulfur should be in item mappings after the mappings pin bump");
+        assert!(sulfur.is_block, "minecraft:sulfur is a block");
+        assert!(
+            sulfur.java_id >= 1505,
+            "minecraft:sulfur must be appended after all 1505 pre-existing items, got java_id={}",
+            sulfur.java_id
+        );
+
+        let cinnabar = mappings
+            .get_by_identifier("minecraft:cinnabar")
+            .expect("minecraft:cinnabar should be in item mappings after the mappings pin bump");
+        assert!(cinnabar.is_block, "minecraft:cinnabar is a block");
+        assert!(
+            cinnabar.java_id >= 1505,
+            "minecraft:cinnabar must be appended after all 1505 pre-existing items, got java_id={}",
+            cinnabar.java_id
+        );
+
+        // Chiseled/polished/bricks/slab/stairs/wall variants must all be present too (28 total
+        // Sulfur/Cinnabar block entries per the upstream mappings PR).
+        for id in [
+            "minecraft:chiseled_sulfur",
+            "minecraft:chiseled_cinnabar",
+            "minecraft:polished_sulfur",
+            "minecraft:polished_cinnabar",
+            "minecraft:sulfur_bricks",
+            "minecraft:cinnabar_bricks",
+            "minecraft:sulfur_slab",
+            "minecraft:cinnabar_slab",
+            "minecraft:sulfur_stairs",
+            "minecraft:cinnabar_stairs",
+            "minecraft:sulfur_wall",
+            "minecraft:cinnabar_wall",
+        ] {
+            assert!(
+                mappings.get_by_identifier(id).is_some(),
+                "{id} should be in item mappings after the mappings pin bump"
+            );
+        }
+    }
+
     /// Load a builder with just Bedrock item states loaded (no Java items), matching the
     /// prerequisite `load_creative_items` documents needing.
     fn builder_with_bedrock_states() -> ItemMappingsBuilder {
