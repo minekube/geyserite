@@ -286,6 +286,8 @@ impl BlockRegistryPopulator {
             let mut blocks_map: HashMap<i32, BlockMapping> = HashMap::new();
             let mut bedrock_to_java: HashMap<i32, i32> = HashMap::new();
             let mut java_id_to_identifier: HashMap<String, i32> = HashMap::new();
+            // First `minecraft:lectern` Java block state ID seen, used to derive `has_book` below.
+            let mut lectern_base_id: Option<i32> = None;
 
             for (java_runtime_id, nbt_entry) in blocks_nbt_data.iter().enumerate() {
                 // Get bedrock_identifier override from NBT, or fall back to Java identifier from items.json
@@ -368,6 +370,33 @@ impl BlockRegistryPopulator {
                 // Register waterlogged state if detected
                 if waterlogged {
                     BlockRegistries::waterlogged_states().insert(java_runtime_id as i32, true);
+                }
+
+                // Derive `Properties.HAS_BOOK` for lecterns.
+                //
+                // `blocks.nbt`'s per-state "state" compound holds *Bedrock* palette properties
+                // (used above purely to look up `bedrock_runtime_id`), not Java's - there's no
+                // per-property Java block state decoder in this port to read `HAS_BOOK` off
+                // directly (see `BlockRegistries::lectern_has_book` docs). Instead, derive it
+                // from the Java block state ID ordering directly, per
+                // `org/geysermc/geyser/level/block/type/Block.java`'s `Builder#build()`: Java
+                // `Blocks.LECTERN` registers properties in this order (see `Blocks.java`):
+                //   .enumState(HORIZONTAL_FACING, NORTH, SOUTH, WEST, EAST)  // 4 values
+                //   .booleanState(HAS_BOOK)                                  // 2 values: [true, false]
+                //   .booleanState(POWERED)                                   // 2 values: [true, false]
+                // `Builder#build()`'s combinatorial expansion makes the *last* registered
+                // property vary fastest, so consecutive Java state IDs (relative to the first
+                // lectern state) cycle as: [north,true,true], [north,true,false],
+                // [north,false,true], [north,false,false], [south,true,true], ... - i.e. every
+                // group of 4 states is one `facing` value, and `has_book` is `true` for the
+                // first 2 of each group of 4. Cross-checked against the literal state order in
+                // `upstream/GeyserMC/mappings/interactions.json`'s `minecraft:lectern[...]`
+                // entries, which lists the exact same sequence.
+                if identifier == "minecraft:lectern" {
+                    let base = *lectern_base_id.get_or_insert(java_runtime_id as i32);
+                    let offset_in_facing_group = (java_runtime_id as i32 - base).rem_euclid(4);
+                    let has_book = offset_in_facing_group < 2;
+                    BlockRegistries::lectern_has_book().insert(java_runtime_id as i32, has_book);
                 }
 
                 // Detect water/lava level from block state properties
@@ -873,6 +902,42 @@ mod tests {
             let stone_bedrock = mappings.get_bedrock_block(1);
             println!("Java ID 1 -> Bedrock: {}", stone_bedrock.identifier);
         }
+    }
+
+    #[test]
+    fn test_lectern_has_book_derivation() {
+        // Initialize the registries (idempotent - other tests in this module do the same).
+        BlockRegistryPopulator::load_all();
+
+        // `minecraft:lectern`'s Java block state range per resources/mappings/items.json
+        // ("firstBlockRuntimeId": 20582, "lastBlockRuntimeId": 20597 - 16 states: 4 facings x
+        // has_book x powered).
+        let lectern_states: Vec<(i32, bool)> = (20582..=20597)
+            .map(|id| (id, BlockRegistries::lectern_has_book().get(&id).unwrap_or(false)))
+            .collect();
+
+        // Every lectern state must have been registered.
+        for id in 20582..=20597 {
+            assert!(
+                BlockRegistries::lectern_has_book().get(&id).is_some(),
+                "expected java block state {id} to be registered as a lectern"
+            );
+        }
+
+        // Expected has_book sequence, derived directly from Java's
+        // `Blocks.LECTERN`/`Block.Builder#build()` combinatorial ordering (facing outermost,
+        // then has_book, then powered - see the derivation comment in
+        // `register_java_blocks` above) and cross-checked against the literal state list in
+        // `upstream/GeyserMC/mappings/interactions.json`'s `minecraft:lectern[...]` entries:
+        // per facing value, the first two states (powered=true/false) have has_book=true, the
+        // next two have has_book=false.
+        let expected: Vec<bool> = (0..16).map(|offset: i32| offset % 4 < 2).collect();
+        let actual: Vec<bool> = lectern_states.iter().map(|(_, has_book)| *has_book).collect();
+        assert_eq!(actual, expected, "has_book pattern must repeat [true,true,false,false] per facing group of 4 states");
+
+        // A non-lectern block state must never appear in this registry.
+        // Java ID 1 is stone in vanilla's block state list (used by other tests in this file).
+        assert!(BlockRegistries::lectern_has_book().get(&1).is_none());
     }
 
     #[test]

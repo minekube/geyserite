@@ -80,6 +80,20 @@ impl BlockRegistries {
         &REGISTRY
     }
 
+    /// Lectern `has_book` block state property (Java block state ID -> `Properties.HAS_BOOK`)
+    ///
+    /// Presence of a Java block state ID in this map means that state is a `minecraft:lectern`
+    /// block. There's no per-property Java block state decoder in this port (see
+    /// `crate::level::block::chest_block::BlockState::get_chest_type` for the same gap on
+    /// chests), so this is populated directly from the raw state ordering during block registry
+    /// load - see `BlockRegistryPopulator::register_java_blocks` for the derivation.
+    ///
+    /// Based on `Properties.HAS_BOOK`, read via `LecternBlock#updateBlock`/`#createTag` in Java.
+    pub fn lectern_has_book() -> &'static MappedRegistry<i32, bool> {
+        static REGISTRY: Lazy<MappedRegistry<i32, bool>> = Lazy::new(MappedRegistry::new);
+        &REGISTRY
+    }
+
     /// Java block state identifier to ID mapping
     ///
     /// Maps block state strings like "minecraft:stone[variant=granite]" to Java IDs.
