@@ -98,9 +98,22 @@ impl ChestCollision {
         // instead of computing the offset from just this chest's own collision boxes - that
         // checks ALL surrounding block collisions at `previous`, not only this block's, which
         // is a broader/more correct fix (resolves GeyserMC/Geyser#3277 and #4955 more fully).
-        // The current Rust `CollisionManager::correct_movement` takes pre-gathered boxes rather
-        // than querying the world around a position, so this can't be ported as a drop-in
-        // replacement yet - needs that broader querying capability first.
+        // The current Rust `CollisionManager::correct_movement` (level/physics/collision_manager.rs)
+        // takes pre-gathered boxes rather than querying the world around a position, so this
+        // can't be ported as a drop-in replacement yet - needs that broader querying capability
+        // first (session-aware iteration over collidable blocks, dispatch through a block-ID ->
+        // BlockCollision-fix registry - the latter is also unported, see `lantern_collision.rs`'s
+        // module doc comment).
+        //
+        // NOTE: this is a *different* blocker from `SingleChestInventoryTranslator::prepare_inventory`'s
+        // real-block-reuse gap (`translator/inventory/chest/single_chest_inventory_translator.rs`),
+        // which needs a generic per-Java-block-state property decoder. That decoder wouldn't help
+        // here - this fix needs a movement/collision *query* capability over the world, not a
+        // block-state *property* decoder. Both stem from the same general immaturity of the
+        // world-querying/collision subsystem in this port, but are independent, unrelated pieces
+        // of missing infrastructure that live outside `translator/collision/`
+        // (`level/physics/collision_manager.rs`) and outside `translator/inventory/chest/`
+        // (`registry/populator/block.rs`) respectively - neither is fixable from within this file.
         let y_velocity = before_y_velocity.max(self.collision.compute_collision_offset(
             x as f64,
             y as f64,
