@@ -5,7 +5,10 @@
 
 use std::collections::{HashMap, HashSet};
 
+use geyserite_protocol_java::packets::serverbound::HashedStack;
+
 use crate::inventory::{can_stack, GeyserItemStack, Inventory, SlotType};
+use crate::item::hashing::hash_stack;
 use crate::session::GeyserSession;
 use crate::translator::inventory::base::InventoryTranslator;
 
@@ -21,6 +24,15 @@ pub struct ClickPlan<'a> {
     simulated_items: HashMap<i32, GeyserItemStack>,
     /// Simulated cursor state
     simulated_cursor: GeyserItemStack,
+    /// Slots changed by the action currently being simulated inside `execute()`'s loop, used
+    /// to populate `ServerboundContainerClickPacket::changed_slots` for that one action.
+    ///
+    /// `None` outside of `execute()`'s per-action loop (e.g. during `add()`'s exploratory
+    /// simulation, or in `execute_for_creative_mode()`, which tracks changes via
+    /// `simulated_items` for the whole plan instead) - matches Java's `ClickPlan.changedItems`,
+    /// which is `null` until `execute()` assigns it fresh for each action and whose write side,
+    /// `onSlotItemChange`, is a no-op while it's null.
+    action_changed_slots: Option<HashMap<i32, GeyserItemStack>>,
     /// Desired bundle slot for bundle operations
     desired_bundle_slot: i32,
     /// Whether execution has begun (no more actions can be added)
@@ -50,6 +62,7 @@ impl<'a> ClickPlan<'a> {
             actions: Vec::new(),
             simulated_items: HashMap::new(),
             simulated_cursor: cursor,
+            action_changed_slots: None,
             desired_bundle_slot: 0,
             execution_began: false,
             session,
@@ -109,11 +122,23 @@ impl<'a> ClickPlan<'a> {
                 needs_refresh = true;
             }
 
-            // Simulate the action
+            // Fresh per-action changed-slots map, mirroring Java's `ClickPlan.execute()`
+            // assigning `changedItems`/`changedHashedItems` fresh at the top of each loop
+            // iteration (so only slots touched by *this* action end up in its packet).
+            self.action_changed_slots = Some(HashMap::new());
+
+            // Simulate the action. This is Java's `emulatePost1_16Logic` branch (the only one
+            // this port implements - see the doc comment on `action_changed_slots`): the
+            // action must be simulated *before* reading the resulting cursor/changed-slot
+            // state, since Java expects the new (post-click) contents in the packet.
             self.simulate_action(action);
 
+            let carried_item = hash_stack(&self.simulated_cursor);
+            let changed_slots =
+                hash_changed_slots(self.action_changed_slots.take().unwrap_or_default());
+
             // Send the click packet to the Java server
-            self.send_click_packet(action);
+            self.send_click_packet(action, changed_slots, carried_item);
         }
 
         // Update the actual inventory state
@@ -124,8 +149,9 @@ impl<'a> ClickPlan<'a> {
 
         // Note: Simulated slot updates would normally be applied to the inventory here.
         // The Java server will send set slot packets that update our inventory state,
-        // so we don't need to proactively update here - we track changes in simulated_items
-        // for the click packet's changed_slots field.
+        // so we don't need to proactively update here - the per-action changed slots sent
+        // above (via `action_changed_slots`) already give the server the predicted-item
+        // hashes it needs to validate this plan without a full NBT round-trip.
 
         if needs_refresh {
             // Trigger inventory refresh
@@ -227,7 +253,15 @@ impl<'a> ClickPlan<'a> {
     }
 
     /// Set an item in the simulated inventory
+    ///
+    /// Ported from: `ClickPlan.setItem` + `ClickPlan.onSlotItemChange` (the latter is inlined
+    /// here rather than kept as a separate method, since every Java call site that mutates a
+    /// slot - `setItem`/`add`/`sub`/`setAmount` - routes through it, and every one of those
+    /// Rust-side ends up calling this single `set_item`).
     fn set_item(&mut self, slot: i32, item: GeyserItemStack) {
+        if let Some(changed) = self.action_changed_slots.as_mut() {
+            changed.insert(slot, item.copy());
+        }
         self.simulated_items.insert(slot, item);
     }
 
@@ -538,41 +572,43 @@ impl<'a> ClickPlan<'a> {
 
     /// Send a click packet to the Java server
     ///
-    /// Constructs and sends ServerboundContainerClickPacket to the Java server.
-    /// The packet includes container ID, state ID, slot, action type, changed slots map,
-    /// and the cursor item (hashed).
-    fn send_click_packet(&self, action: &ClickAction) {
+    /// Constructs and sends a `ServerboundContainerClickPacket` via
+    /// `GeyserSession::execute_click_plan`, which dispatches to the appropriate one of the six
+    /// `send_container_click_*` helpers in `session.rs` based on `action.click`. `changed_slots`
+    /// and `carried_item` are this action's hashed simulation results (see `execute()`, the
+    /// only caller of this method), matching what Java's `ClickPlan.execute()` sends via
+    /// `DataComponentHashers.hashStack(session, ...)`.
+    fn send_click_packet(
+        &self,
+        action: &ClickAction,
+        changed_slots: Vec<(i16, Option<HashedStack>)>,
+        carried_item: Option<HashedStack>,
+    ) {
         let state_id = self.inventory.state_id();
         let container_id = self.inventory.java_id();
-        let slot = action.slot as i16;
-        let (action_type, button) = action.click.to_java_action();
 
-        // Log the click action for tracing
         tracing::trace!(
-            "Container click: window={}, state={}, slot={}, button={}, action={:?}, \
-             changed_slots={}",
+            "Container click: window={}, state={}, slot={}, click={:?}, changed_slots={}, \
+             carried_item={}",
             container_id,
             state_id,
-            slot,
-            button,
-            action_type,
-            self.simulated_items.len()
+            action.slot,
+            action.click,
+            changed_slots.len(),
+            carried_item.is_some(),
         );
 
-        // Packet sending is handled by the session's internal methods
-        // (send_container_click_left/_right/_drop_one/_drop_stack/_swap_hotbar/_shift in
-        // session.rs), called from the inventory translation layer rather than directly from
-        // here. ClickPlan simulates the actions to update Geyser's internal state.
-        //
-        // TODO: those session helper methods currently always send changed_slots: vec![] and
-        // carried_item: None (see ServerboundContainerClickPacket::left_click etc. in
-        // geyserite-protocol-java), unlike Java's ClickPlan.execute() which always populates
-        // both via DataComponentHashers.hashStack(session, ...) using this ClickPlan's
-        // simulated_cursor/simulated_items. Blocked on threading this ClickPlan's simulated
-        // item state through execute_click_plan into those helpers (a signature change
-        // spanning ClickPlan -> GeyserSession::execute_click_plan -> the six send_container_
-        // click_* methods) so they can call crate::item::hashing::hash_stack() on the
-        // simulated cursor/changed slots instead of sending an always-empty patch.
+        self.session.execute_click_plan(
+            container_id,
+            state_id,
+            &[HashedClickAction {
+                click: action.click,
+                slot: action.slot,
+                changed_slots,
+                carried_item,
+            }],
+            Some(self.desired_bundle_slot as usize),
+        );
     }
 
     /// Send a creative mode slot packet
@@ -608,12 +644,49 @@ fn left_shift_player_inventory_ranges(hotbar_offset: i32) -> (i32, i32, i32, i32
     (main_start, main_end, hotbar_offset, hotbar_end)
 }
 
+/// Converts one action's accumulated changed-slot items (`ClickPlan::action_changed_slots`)
+/// into the `(slot, hashed item)` pairs `ServerboundContainerClickPacket::changed_slots` wants.
+///
+/// Ported from: the per-slot `changedHashedItems.put(slot, DataComponentHashers.hashStack
+/// (session, itemStack.getItemStack()))` call in `ClickPlan.onSlotItemChange` - here batched
+/// into one conversion of the whole map instead of hashing at insert time, since Rust's
+/// `set_item` (this port's single mutation point - see its doc comment) stores the plain
+/// `GeyserItemStack`, not a pre-hashed one. Pulled out as a pure function, taking the map by
+/// value instead of `&mut self`, so this conversion - the part that decides what
+/// `changed_slots` actually contains - is unit-testable without a `ClickPlan`/`GeyserSession`
+/// fixture (see the module docs for why the rest of `execute()` is not).
+fn hash_changed_slots(changed: HashMap<i32, GeyserItemStack>) -> Vec<(i16, Option<HashedStack>)> {
+    changed
+        .into_iter()
+        .map(|(slot, item)| (slot as i16, hash_stack(&item)))
+        .collect()
+}
+
 /// A single click action in the plan
 #[derive(Debug, Clone)]
 pub struct ClickAction {
     pub click: Click,
     pub slot: i32,
     pub force: bool,
+}
+
+/// A single click action bundled with its already-simulated, hashed wire state.
+///
+/// This is what `ClickPlan::execute` hands off to `GeyserSession::execute_click_plan`: unlike
+/// `ClickAction` (a planning-time record with no wire data), `changed_slots`/`carried_item`
+/// here are the exact values Java's `ClickPlan.execute()` computes per action via
+/// `DataComponentHashers.hashStack(session, ...)` - see the doc comment on
+/// `ClickPlan::action_changed_slots` for how they're derived from the plan's simulation.
+#[derive(Debug, Clone)]
+pub struct HashedClickAction {
+    pub click: Click,
+    pub slot: i32,
+    /// Slot -> hashed item, for slots this action changed (a `None` value means the slot
+    /// became empty). Matches `ServerboundContainerClickPacket::changed_slots`.
+    pub changed_slots: Vec<(i16, Option<HashedStack>)>,
+    /// The hashed cursor state after this action was simulated. Matches
+    /// `ServerboundContainerClickPacket::carried_item`.
+    pub carried_item: Option<HashedStack>,
 }
 
 /// Java container action type for inventory clicks
@@ -723,6 +796,54 @@ impl Click {
             Click::SwapToHotbar8 => (JavaContainerActionType::MoveToHotbarSlot, 7),
             Click::SwapToHotbar9 => (JavaContainerActionType::MoveToHotbarSlot, 8),
         }
+    }
+}
+
+/// Which of `GeyserSession`'s six `send_container_click_*` wire helpers a given [`Click`]
+/// dispatches to, plus any click-kind-specific argument (currently only the hotbar index for
+/// `MOVE_TO_HOTBAR_SLOT` clicks).
+///
+/// This mirrors [`Click::to_java_action`]'s `(ContainerActionType, button)` pairs, but grouped
+/// by which of the six low-level packet-sending methods in `session.rs` actually handles that
+/// `(action_type, button)` combination (there are six methods because `MOVE_TO_HOTBAR_SLOT`'s
+/// `action_param` is a hotbar index rather than a fixed 0/1 button, unlike the others).
+///
+/// Pulled out of `GeyserSession::execute_click_plan`'s dispatch as a pure function so this
+/// mapping - which of the six wire actions a given click produces - is unit-testable without a
+/// `GeyserSession` fixture. The actual packet send (and the `changed_slots`/`carried_item`
+/// *values*, which come from `ClickPlan`'s live simulation) are not independently testable this
+/// way; see the module-level test notes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClickDispatch {
+    Left,
+    Right,
+    Shift,
+    DropOne,
+    DropStack,
+    SwapHotbar(u8),
+}
+
+/// Ported from: the `switch (click)` in `ClickPlan.execute()` that picks which
+/// `ContainerActionType`/`ContainerAction` to build the packet with (see [`ClickDispatch`]'s
+/// doc comment for how that maps onto this port's six-method split).
+pub fn click_dispatch(click: Click) -> ClickDispatch {
+    match click {
+        Click::Left | Click::LeftBundle | Click::LeftBundleFromCursor | Click::LeftOutside => {
+            ClickDispatch::Left
+        }
+        Click::Right | Click::RightBundle | Click::RightOutside => ClickDispatch::Right,
+        Click::LeftShift => ClickDispatch::Shift,
+        Click::DropOne => ClickDispatch::DropOne,
+        Click::DropAll => ClickDispatch::DropStack,
+        Click::SwapToHotbar1 => ClickDispatch::SwapHotbar(0),
+        Click::SwapToHotbar2 => ClickDispatch::SwapHotbar(1),
+        Click::SwapToHotbar3 => ClickDispatch::SwapHotbar(2),
+        Click::SwapToHotbar4 => ClickDispatch::SwapHotbar(3),
+        Click::SwapToHotbar5 => ClickDispatch::SwapHotbar(4),
+        Click::SwapToHotbar6 => ClickDispatch::SwapHotbar(5),
+        Click::SwapToHotbar7 => ClickDispatch::SwapHotbar(6),
+        Click::SwapToHotbar8 => ClickDispatch::SwapHotbar(7),
+        Click::SwapToHotbar9 => ClickDispatch::SwapHotbar(8),
     }
 }
 
@@ -857,5 +978,151 @@ mod left_shift_tests {
         assert_eq!(main_end, 53);
         assert_eq!(hotbar_start, 54);
         assert_eq!(hotbar_end, 62);
+    }
+}
+
+#[cfg(test)]
+mod click_dispatch_tests {
+    use super::{click_dispatch, Click, ClickDispatch};
+
+    /// Every [`Click`] variant that produces a `CLICK_ITEM` action with the left-click button in
+    /// Java (`Click.java`: `LEFT`, `LEFT_BUNDLE`, `LEFT_BUNDLE_FROM_CURSOR`, `LEFT_OUTSIDE` all
+    /// pair with `ClickItemAction.LEFT_CLICK`) must dispatch to the same one of the six
+    /// `send_container_click_*` wire methods (`send_container_click_left`).
+    #[test]
+    fn left_click_variants_dispatch_to_left() {
+        for click in [
+            Click::Left,
+            Click::LeftBundle,
+            Click::LeftBundleFromCursor,
+            Click::LeftOutside,
+        ] {
+            assert_eq!(
+                click_dispatch(click),
+                ClickDispatch::Left,
+                "{click:?} must dispatch to Left"
+            );
+        }
+    }
+
+    /// Same as above for the `CLICK_ITEM` + right-click button group (`RIGHT`, `RIGHT_BUNDLE`,
+    /// `RIGHT_OUTSIDE` in Java).
+    #[test]
+    fn right_click_variants_dispatch_to_right() {
+        for click in [Click::Right, Click::RightBundle, Click::RightOutside] {
+            assert_eq!(
+                click_dispatch(click),
+                ClickDispatch::Right,
+                "{click:?} must dispatch to Right"
+            );
+        }
+    }
+
+    /// `LEFT_SHIFT` is the only `SHIFT_CLICK_ITEM` click Java models (no right-shift variant).
+    #[test]
+    fn left_shift_dispatches_to_shift() {
+        assert_eq!(click_dispatch(Click::LeftShift), ClickDispatch::Shift);
+    }
+
+    /// `DROP_ONE`/`DROP_ALL` are Java's two `DROP_ITEM` actions
+    /// (`DropItemAction.DROP_FROM_SELECTED` / `DROP_SELECTED_STACK`) and must map to distinct
+    /// dispatch kinds - conflating them would send the wrong `action_param` on the wire.
+    #[test]
+    fn drop_one_and_drop_all_dispatch_differently() {
+        assert_eq!(click_dispatch(Click::DropOne), ClickDispatch::DropOne);
+        assert_eq!(click_dispatch(Click::DropAll), ClickDispatch::DropStack);
+    }
+
+    /// Each `SWAP_TO_HOTBAR_n` click must carry the correct zero-based hotbar index (Java:
+    /// `MoveToHotbarAction.SLOT_1..SLOT_9`, ordinal 0-8).
+    #[test]
+    fn swap_to_hotbar_variants_carry_correct_zero_based_index() {
+        let cases = [
+            (Click::SwapToHotbar1, 0),
+            (Click::SwapToHotbar2, 1),
+            (Click::SwapToHotbar3, 2),
+            (Click::SwapToHotbar4, 3),
+            (Click::SwapToHotbar5, 4),
+            (Click::SwapToHotbar6, 5),
+            (Click::SwapToHotbar7, 6),
+            (Click::SwapToHotbar8, 7),
+            (Click::SwapToHotbar9, 8),
+        ];
+        for (click, expected_index) in cases {
+            assert_eq!(
+                click_dispatch(click),
+                ClickDispatch::SwapHotbar(expected_index),
+                "{click:?} must carry hotbar index {expected_index}"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod hash_changed_slots_tests {
+    use super::{hash_changed_slots, GeyserItemStack, HashMap};
+    use crate::item::hashing::hash_stack;
+
+    /// No changed slots (e.g. an action that only moved the cursor, like `LEFT_OUTSIDE`)
+    /// produces an empty `changed_slots` list - Java sends an empty `changedHashedItems` map in
+    /// that case too, not a list of `null`s.
+    #[test]
+    fn empty_map_produces_empty_changed_slots() {
+        assert!(hash_changed_slots(HashMap::new()).is_empty());
+    }
+
+    /// A slot that changed to a real item hashes to `Some(HashedStack)` matching
+    /// `crate::item::hashing::hash_stack` directly - `hash_changed_slots` must not reinterpret
+    /// or drop that value.
+    #[test]
+    fn non_empty_item_hashes_to_some() {
+        let item = GeyserItemStack::new(5, 3);
+        let mut changed = HashMap::new();
+        changed.insert(7, item.copy());
+
+        let result = hash_changed_slots(changed);
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].0, 7i16);
+        let hashed = result[0].1.as_ref().expect("non-empty item hashes to Some");
+        let expected = hash_stack(&item).expect("non-empty item hashes to Some");
+        assert_eq!(hashed.item_id, expected.item_id);
+        assert_eq!(hashed.count, expected.count);
+    }
+
+    /// A slot that became empty (e.g. `DROP_ALL`'s `setItem(slot, GeyserItemStack.EMPTY)`) must
+    /// still appear in `changed_slots` as `(slot, None)` - the *key* being present is what
+    /// tells the Java server the slot changed at all; `None` is what says it's now empty.
+    /// Matches Java: `DataComponentHashers.hashStack(session, null) -> null`, and
+    /// `changedHashedItems.put(slot, null)` (the key is still inserted).
+    #[test]
+    fn emptied_slot_is_present_with_none_value() {
+        let mut changed = HashMap::new();
+        changed.insert(3, GeyserItemStack::EMPTY);
+
+        let result = hash_changed_slots(changed);
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].0, 3i16);
+        assert!(result[0].1.is_none());
+    }
+
+    /// Multiple changed slots (e.g. a `LEFT_SHIFT` that fills several stacks) all come through,
+    /// each keyed by its own slot.
+    #[test]
+    fn multiple_changed_slots_all_present() {
+        let mut changed = HashMap::new();
+        changed.insert(1, GeyserItemStack::new(10, 64));
+        changed.insert(2, GeyserItemStack::EMPTY);
+        changed.insert(3, GeyserItemStack::new(20, 1));
+
+        let mut result = hash_changed_slots(changed);
+        result.sort_by_key(|(slot, _)| *slot);
+
+        assert_eq!(result.len(), 3);
+        assert_eq!(result[0].0, 1i16);
+        assert!(result[0].1.is_some());
+        assert_eq!(result[1].0, 2i16);
+        assert!(result[1].1.is_none());
+        assert_eq!(result[2].0, 3i16);
+        assert!(result[2].1.is_some());
     }
 }

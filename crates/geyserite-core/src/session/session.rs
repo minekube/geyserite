@@ -19,6 +19,7 @@ use tokio::task::AbortHandle;
 use uuid::Uuid;
 
 use geyserite_api::{EventBus, GeyserConnection};
+use geyserite_protocol_java::packets::serverbound::HashedStack;
 
 use super::cache::{
     AdvancementsCache, BlockEntityCache, BookEditCache, BossBarCache, BundleCache, ChunkCache,
@@ -2473,6 +2474,19 @@ impl GeyserSession {
     }
 
     // ==================== ItemStackRequest Actions ====================
+    //
+    // NOTE: the handlers in this section translate Bedrock `ItemStackRequest` actions directly
+    // into single `send_container_click_*` calls, without going through `ClickPlan`'s
+    // simulation. Java Geyser's real `InventoryTranslator.translateRequests()` builds a
+    // `ClickPlan` for these actions instead, which is what makes `changed_slots`/`carried_item`
+    // (see `ClickPlan.execute()`) meaningful: those fields are derived from the plan's own
+    // simulated cursor/item state as it replays each action. These handlers have no such
+    // simulation to draw from, so they pass `vec![]`/`None` - identical to the bytes these
+    // call sites already sent on the wire before `changed_slots`/`carried_item` existed as
+    // parameters. Porting `InventoryTranslator.translateRequests()` so these handlers build and
+    // execute a real `ClickPlan` (like `ClickPlan::execute` now does via
+    // `GeyserSession::execute_click_plan`, below) is a separate, much larger port; it is not
+    // part of this change.
 
     /// Handle inventory take action (pick up items from slot)
     ///
@@ -2511,11 +2525,11 @@ impl GeyserSession {
 
         // If destination is cursor, left-click on source
         if dest_name == Some(BedrockContainerName::Cursor) {
-            self.send_container_click_left(0, 0, java_source.slot as i16);
+            self.send_container_click_left(0, 0, java_source.slot as i16, vec![], None);
         } else if let Some(dn) = dest_name {
             let java_dest = bedrock_to_java_player_slot(dn, dest_slot);
-            self.send_container_click_left(0, 0, java_source.slot as i16);
-            self.send_container_click_left(0, 1, java_dest.slot as i16);
+            self.send_container_click_left(0, 0, java_source.slot as i16, vec![], None);
+            self.send_container_click_left(0, 1, java_dest.slot as i16, vec![], None);
         }
     }
 
@@ -2555,9 +2569,9 @@ impl GeyserSession {
 
         // If placing one item from cursor, use right-click
         if amount == 1 && source_name == Some(BedrockContainerName::Cursor) {
-            self.send_container_click_right(0, 0, java_dest.slot as i16);
+            self.send_container_click_right(0, 0, java_dest.slot as i16, vec![], None);
         } else {
-            self.send_container_click_left(0, 0, java_dest.slot as i16);
+            self.send_container_click_left(0, 0, java_dest.slot as i16, vec![], None);
         }
     }
 
@@ -2594,12 +2608,19 @@ impl GeyserSession {
 
         // Check if this is a hotbar swap
         if let Some(BedrockContainerName::Hotbar) = dest_name {
-            self.send_container_click_swap_hotbar(0, 0, java_source.slot as i16, dest_slot as u8);
+            self.send_container_click_swap_hotbar(
+                0,
+                0,
+                java_source.slot as i16,
+                dest_slot as u8,
+                vec![],
+                None,
+            );
         } else {
             // Manual swap: pick up source, click dest, click source
-            self.send_container_click_left(0, 0, java_source.slot as i16);
-            self.send_container_click_left(0, 1, java_dest.slot as i16);
-            self.send_container_click_left(0, 2, java_source.slot as i16);
+            self.send_container_click_left(0, 0, java_source.slot as i16, vec![], None);
+            self.send_container_click_left(0, 1, java_dest.slot as i16, vec![], None);
+            self.send_container_click_left(0, 2, java_source.slot as i16, vec![], None);
         }
     }
 
@@ -2629,16 +2650,29 @@ impl GeyserSession {
 
         // Determine if dropping entire stack or single item
         if amount > 1 {
-            self.send_container_click_drop_stack(0, 0, java_slot.slot as i16);
+            self.send_container_click_drop_stack(0, 0, java_slot.slot as i16, vec![], None);
         } else {
-            self.send_container_click_drop_one(0, 0, java_slot.slot as i16);
+            self.send_container_click_drop_one(0, 0, java_slot.slot as i16, vec![], None);
         }
     }
 
     // ==================== Container Click Helper Methods ====================
 
     /// Send a left-click container action to Java
-    fn send_container_click_left(&self, container_id: i32, state_id: i32, slot: i16) {
+    ///
+    /// `changed_slots`/`carried_item` are the hashed item states Java's
+    /// `ClickPlan.execute()` sends alongside the click (see `DataComponentHashers.hashStack`) -
+    /// callers that don't simulate the click (see the `ItemStackRequest Actions` note above)
+    /// pass `vec![]`/`None`, matching what this method always sent before these parameters
+    /// existed.
+    fn send_container_click_left(
+        &self,
+        container_id: i32,
+        state_id: i32,
+        slot: i16,
+        changed_slots: Vec<(i16, Option<HashedStack>)>,
+        carried_item: Option<HashedStack>,
+    ) {
         let downstream = self.downstream.read();
         if let Some(ref ds) = *downstream {
             let client = ds.client();
@@ -2649,8 +2683,10 @@ impl GeyserSession {
 
                 let mut client_guard = client.lock().await;
                 if client_guard.is_connected() {
-                    let packet =
+                    let mut packet =
                         ServerboundContainerClickPacket::left_click(container_id, state_id, slot);
+                    packet.changed_slots = changed_slots;
+                    packet.carried_item = carried_item;
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw =
@@ -2664,7 +2700,16 @@ impl GeyserSession {
     }
 
     /// Send a right-click container action to Java
-    fn send_container_click_right(&self, container_id: i32, state_id: i32, slot: i16) {
+    ///
+    /// See `send_container_click_left` for what `changed_slots`/`carried_item` represent.
+    fn send_container_click_right(
+        &self,
+        container_id: i32,
+        state_id: i32,
+        slot: i16,
+        changed_slots: Vec<(i16, Option<HashedStack>)>,
+        carried_item: Option<HashedStack>,
+    ) {
         let downstream = self.downstream.read();
         if let Some(ref ds) = *downstream {
             let client = ds.client();
@@ -2675,8 +2720,10 @@ impl GeyserSession {
 
                 let mut client_guard = client.lock().await;
                 if client_guard.is_connected() {
-                    let packet =
+                    let mut packet =
                         ServerboundContainerClickPacket::right_click(container_id, state_id, slot);
+                    packet.changed_slots = changed_slots;
+                    packet.carried_item = carried_item;
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw =
@@ -2690,7 +2737,16 @@ impl GeyserSession {
     }
 
     /// Send a drop-one container action to Java
-    fn send_container_click_drop_one(&self, container_id: i32, state_id: i32, slot: i16) {
+    ///
+    /// See `send_container_click_left` for what `changed_slots`/`carried_item` represent.
+    fn send_container_click_drop_one(
+        &self,
+        container_id: i32,
+        state_id: i32,
+        slot: i16,
+        changed_slots: Vec<(i16, Option<HashedStack>)>,
+        carried_item: Option<HashedStack>,
+    ) {
         let downstream = self.downstream.read();
         if let Some(ref ds) = *downstream {
             let client = ds.client();
@@ -2701,8 +2757,10 @@ impl GeyserSession {
 
                 let mut client_guard = client.lock().await;
                 if client_guard.is_connected() {
-                    let packet =
+                    let mut packet =
                         ServerboundContainerClickPacket::drop_one(container_id, state_id, slot);
+                    packet.changed_slots = changed_slots;
+                    packet.carried_item = carried_item;
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw =
@@ -2716,7 +2774,16 @@ impl GeyserSession {
     }
 
     /// Send a drop-stack container action to Java
-    fn send_container_click_drop_stack(&self, container_id: i32, state_id: i32, slot: i16) {
+    ///
+    /// See `send_container_click_left` for what `changed_slots`/`carried_item` represent.
+    fn send_container_click_drop_stack(
+        &self,
+        container_id: i32,
+        state_id: i32,
+        slot: i16,
+        changed_slots: Vec<(i16, Option<HashedStack>)>,
+        carried_item: Option<HashedStack>,
+    ) {
         let downstream = self.downstream.read();
         if let Some(ref ds) = *downstream {
             let client = ds.client();
@@ -2727,8 +2794,10 @@ impl GeyserSession {
 
                 let mut client_guard = client.lock().await;
                 if client_guard.is_connected() {
-                    let packet =
+                    let mut packet =
                         ServerboundContainerClickPacket::drop_stack(container_id, state_id, slot);
+                    packet.changed_slots = changed_slots;
+                    packet.carried_item = carried_item;
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw =
@@ -2742,12 +2811,16 @@ impl GeyserSession {
     }
 
     /// Send a swap-to-hotbar container action to Java
+    ///
+    /// See `send_container_click_left` for what `changed_slots`/`carried_item` represent.
     fn send_container_click_swap_hotbar(
         &self,
         container_id: i32,
         state_id: i32,
         slot: i16,
         hotbar_slot: u8,
+        changed_slots: Vec<(i16, Option<HashedStack>)>,
+        carried_item: Option<HashedStack>,
     ) {
         let downstream = self.downstream.read();
         if let Some(ref ds) = *downstream {
@@ -2767,8 +2840,8 @@ impl GeyserSession {
                         slot,
                         action_type: ContainerActionType::MoveToHotbarSlot,
                         action_param: hotbar_slot,
-                        changed_slots: vec![],
-                        carried_item: None,
+                        changed_slots,
+                        carried_item,
                     };
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
@@ -2814,73 +2887,88 @@ impl GeyserSession {
     ///
     /// This translates the planned click actions into ServerboundContainerClickPacket
     /// and ServerboundSelectBundleItemPacket as needed.
+    ///
+    /// `clicks` carries each action's already-simulated `changed_slots`/`carried_item` (see
+    /// `ClickPlan::execute`, the only current caller of this method - it computes these from
+    /// its own simulation state per action, mirroring Java's `ClickPlan.execute()` /
+    /// `DataComponentHashers.hashStack`).
     pub fn execute_click_plan(
         &self,
         container_id: i32,
         state_id: i32,
-        clicks: &[(crate::inventory::click::Click, i32)],
+        clicks: &[crate::inventory::click::HashedClickAction],
         desired_bundle_slot: Option<usize>,
     ) {
-        use crate::inventory::click::Click;
+        use crate::inventory::click::{click_dispatch, Click, ClickDispatch};
 
-        for &(click, slot) in clicks {
-            match click {
-                Click::Left | Click::LeftBundle | Click::LeftBundleFromCursor => {
-                    self.send_container_click_left(container_id, state_id, slot as i16);
+        for action in clicks {
+            let changed_slots = action.changed_slots.clone();
+            let carried_item = action.carried_item.clone();
+
+            // RIGHT_BUNDLE needs an extra "which item in the bundle" selection packet before
+            // the click itself. Ported from: the `case RIGHT_BUNDLE` comment in
+            // `ClickPlan.simulateAction` / `sendSelectedBundleSlot`.
+            if action.click == Click::RightBundle {
+                if let Some(bundle_slot) = desired_bundle_slot {
+                    self.send_bundle_select(action.slot, bundle_slot as i32);
                 }
-                Click::Right => {
-                    self.send_container_click_right(container_id, state_id, slot as i16);
-                }
-                Click::RightBundle => {
-                    // For bundle extraction, first send the selection, then the click
-                    if let Some(bundle_slot) = desired_bundle_slot {
-                        self.send_bundle_select(slot, bundle_slot as i32);
-                    }
-                    self.send_container_click_right(container_id, state_id, slot as i16);
-                }
-                Click::LeftOutside => {
-                    self.send_container_click_left(container_id, state_id, -999);
-                }
-                Click::RightOutside => {
-                    self.send_container_click_right(container_id, state_id, -999);
-                }
-                Click::LeftShift => {
-                    // Shift-click uses action_type = ShiftClickItem
-                    self.send_container_click_shift(container_id, state_id, slot as i16);
-                }
-                Click::DropOne => {
-                    self.send_container_click_drop_one(container_id, state_id, slot as i16);
-                }
-                Click::DropAll => {
-                    self.send_container_click_drop_stack(container_id, state_id, slot as i16);
-                }
-                Click::SwapToHotbar1 => {
-                    self.send_container_click_swap_hotbar(container_id, state_id, slot as i16, 0)
-                }
-                Click::SwapToHotbar2 => {
-                    self.send_container_click_swap_hotbar(container_id, state_id, slot as i16, 1)
-                }
-                Click::SwapToHotbar3 => {
-                    self.send_container_click_swap_hotbar(container_id, state_id, slot as i16, 2)
-                }
-                Click::SwapToHotbar4 => {
-                    self.send_container_click_swap_hotbar(container_id, state_id, slot as i16, 3)
-                }
-                Click::SwapToHotbar5 => {
-                    self.send_container_click_swap_hotbar(container_id, state_id, slot as i16, 4)
-                }
-                Click::SwapToHotbar6 => {
-                    self.send_container_click_swap_hotbar(container_id, state_id, slot as i16, 5)
-                }
-                Click::SwapToHotbar7 => {
-                    self.send_container_click_swap_hotbar(container_id, state_id, slot as i16, 6)
-                }
-                Click::SwapToHotbar8 => {
-                    self.send_container_click_swap_hotbar(container_id, state_id, slot as i16, 7)
-                }
-                Click::SwapToHotbar9 => {
-                    self.send_container_click_swap_hotbar(container_id, state_id, slot as i16, 8)
-                }
+            }
+
+            // LEFT_OUTSIDE/RIGHT_OUTSIDE always target the special "outside, not holding" slot
+            // rather than whatever slot value is recorded on the action (which `ClickPlan.add`
+            // already forces to `Click::OUTSIDE_SLOT` = -999, so this is just making that
+            // explicit at the send site too, matching `ServerboundContainerClickPacket
+            // ::CLICK_OUTSIDE_SLOT`).
+            let wire_slot = if matches!(action.click, Click::LeftOutside | Click::RightOutside) {
+                -999
+            } else {
+                action.slot as i16
+            };
+
+            match click_dispatch(action.click) {
+                ClickDispatch::Left => self.send_container_click_left(
+                    container_id,
+                    state_id,
+                    wire_slot,
+                    changed_slots,
+                    carried_item,
+                ),
+                ClickDispatch::Right => self.send_container_click_right(
+                    container_id,
+                    state_id,
+                    wire_slot,
+                    changed_slots,
+                    carried_item,
+                ),
+                ClickDispatch::Shift => self.send_container_click_shift(
+                    container_id,
+                    state_id,
+                    wire_slot,
+                    changed_slots,
+                    carried_item,
+                ),
+                ClickDispatch::DropOne => self.send_container_click_drop_one(
+                    container_id,
+                    state_id,
+                    wire_slot,
+                    changed_slots,
+                    carried_item,
+                ),
+                ClickDispatch::DropStack => self.send_container_click_drop_stack(
+                    container_id,
+                    state_id,
+                    wire_slot,
+                    changed_slots,
+                    carried_item,
+                ),
+                ClickDispatch::SwapHotbar(hotbar_index) => self.send_container_click_swap_hotbar(
+                    container_id,
+                    state_id,
+                    wire_slot,
+                    hotbar_index,
+                    changed_slots,
+                    carried_item,
+                ),
             }
         }
 
@@ -2892,7 +2980,16 @@ impl GeyserSession {
     }
 
     /// Send a shift-click container action to Java
-    fn send_container_click_shift(&self, container_id: i32, state_id: i32, slot: i16) {
+    ///
+    /// See `send_container_click_left` for what `changed_slots`/`carried_item` represent.
+    fn send_container_click_shift(
+        &self,
+        container_id: i32,
+        state_id: i32,
+        slot: i16,
+        changed_slots: Vec<(i16, Option<HashedStack>)>,
+        carried_item: Option<HashedStack>,
+    ) {
         let downstream = self.downstream.read();
         if let Some(ref ds) = *downstream {
             let client = ds.client();
@@ -2911,8 +3008,8 @@ impl GeyserSession {
                         slot,
                         action_type: ContainerActionType::ShiftClickItem,
                         action_param: 0, // Left shift-click
-                        changed_slots: vec![],
-                        carried_item: None,
+                        changed_slots,
+                        carried_item,
                     };
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
@@ -8034,14 +8131,39 @@ impl GeyserSession {
         }
 
         // Send the container click packet
+        //
+        // Unlike the ItemStackRequest handlers above, this method already commits the
+        // post-drop slot contents to the local inventory (clear_slot/decrement_slot above), so
+        // - unlike those handlers - we have real post-action state to hash: matches
+        // `ClickPlan.simulateAction`'s DROP_ONE/DROP_ALL branch (`sub`/`setItem` on the dropped
+        // slot, which is what populates Java's `changedHashedItems` for a drop action) and the
+        // emulatePost1_16Logic `carriedItem = simulatedCursor` (the cursor is untouched by a
+        // drop, so this is just its current hash).
         let inv = self.player_inventory().read();
         let state_id = inv.state_id();
+        let changed_slots = vec![(
+            java_slot as i16,
+            crate::item::hashing::hash_stack(inv.get_item(java_slot)),
+        )];
+        let carried_item = crate::item::hashing::hash_stack(inv.cursor());
         drop(inv);
 
         if drop_all {
-            self.send_container_click_drop_stack(0, state_id, java_slot as i16);
+            self.send_container_click_drop_stack(
+                0,
+                state_id,
+                java_slot as i16,
+                changed_slots,
+                carried_item,
+            );
         } else {
-            self.send_container_click_drop_one(0, state_id, java_slot as i16);
+            self.send_container_click_drop_one(
+                0,
+                state_id,
+                java_slot as i16,
+                changed_slots,
+                carried_item,
+            );
         }
     }
 

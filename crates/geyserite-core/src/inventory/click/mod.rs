@@ -6,7 +6,7 @@
 pub mod click_plan;
 
 pub use click_plan::{
-    calculate_bundle_weight, capacity_for_item_stack, get_click_for_hotbar_swap,
-    Click, ClickAction, ClickPlan, ContainerAction, ContainerActionType,
-    JavaContainerActionType,
+    calculate_bundle_weight, capacity_for_item_stack, click_dispatch, get_click_for_hotbar_swap,
+    Click, ClickAction, ClickDispatch, ClickPlan, ContainerAction, ContainerActionType,
+    HashedClickAction, JavaContainerActionType,
 };
