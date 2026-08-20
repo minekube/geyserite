@@ -450,6 +450,16 @@ mod tests {
         assert_eq!(bb.center(), (1.0, 2.0, 3.0));
     }
 
+    /// Ported from the (now-deleted) dead-duplicate `registry::loader::collision::BoundingBox`'s
+    /// `test_bounding_box`: `contains()` had no coverage on the real, wired `BoundingBox` before
+    /// this - `intersects()` already did (`test_intersects`, above).
+    #[test]
+    fn test_contains() {
+        let bb = BoundingBox::from_min_max(0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
+        assert!(bb.contains(0.5, 0.5, 0.5));
+        assert!(!bb.contains(1.5, 0.5, 0.5));
+    }
+
     #[test]
     fn test_for_block() {
         let bb = BoundingBox::for_block(5, 10, 15);

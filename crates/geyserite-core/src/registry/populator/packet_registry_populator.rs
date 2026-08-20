@@ -12,6 +12,20 @@
 //!
 //! This module is kept for compatibility but the actual translator dispatch happens
 //! directly in the packet handling code.
+//!
+//! # Wiring note (registry-audit pass)
+//!
+//! Unlike `CustomBlockRegistryPopulator`/`CustomSkullRegistryPopulator`/
+//! `DataComponentRegistryPopulator`/`TagRegistryPopulator` (each a documented no-op blocked on
+//! real, currently-unported functionality and deliberately left uncalled - see their own doc
+//! comments), this `populate()` is not a placeholder for missing logic: the job it does in Java
+//! (discover and register translators) is already fully and permanently done in this port by
+//! static dispatch throughout `translator::protocol::java`/`translator::protocol::bedrock`. Its
+//! body doing nothing but log two debug lines *is* the completed Rust equivalent, not an
+//! unfinished stub. Calling it from `Registries::populate()` (matching Java's
+//! `Registries.populate()`, whose first line is `PacketRegistryPopulator.populate();`) costs
+//! nothing behaviorally and closes the "declared but never called" audit finding honestly, since
+//! there is no missing functionality being masked by doing so.
 
 /// Populates the packet translator registries
 ///

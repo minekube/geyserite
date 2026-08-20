@@ -46,18 +46,74 @@
 //! duplicate-of-already-correct-code situation like the three files above, and is out of scope
 //! for this pass (not one of the three files this audit named).
 //!
-//! # Also noticed, also out of scope: five further undeclared files in this directory
+//! # Follow-up: the five files flagged above have now been triaged and removed
 //!
 //! `biome.rs`, `collision.rs`, `multi_resource_registry_loader.rs`,
-//! `sound_translator_registry_loader.rs`, and `sound.rs` exist on disk in this directory but are
-//! not declared with `pub mod` anywhere (not here, not in any other `mod.rs`) - the same
-//! silent-orphan pattern documented at `crate::item::r#type`, `crate::level::block::r#type`,
-//! `crate::entity::r#type`, and `crate::level::block::entity`. This was noticed while
-//! investigating the three files removed above but was not part of this audit's named scope, so
-//! it was left as-is rather than triaged here; a follow-up pass should read each of those five
-//! files in full (the way this doc comment's history section did for the three above) to
-//! determine whether each is a real missing port or another dead duplicate before deciding
-//! whether to wire it in, document it as intentionally unwired, or delete it.
+//! `sound_translator_registry_loader.rs`, and `sound.rs` were all confirmed dead - either a
+//! duplicate of an already-wired real implementation, or dead scaffolding for a Java
+//! reflection/annotation pattern this Rust port doesn't use. All five are now deleted:
+//!
+//! - `biome.rs` (`load_biome_identifiers`/`load_default_biome_identifiers`) duplicated the
+//!   already-wired `registry::biome::BiomeIdentifiers::load()` (called from
+//!   `registries.rs::load()`), which parses the same `resources/mappings/biomes.json` into the
+//!   same `HashMap<String, i32>` shape. `load_default_biome_identifiers()` was additionally a
+//!   `CLAUDE.md`-violating placeholder ("In a real implementation, this would load from
+//!   resources/mappings/biomes.json. For now, return common biome mappings") hardcoding ~70
+//!   biome IDs - moot since dead, but confirms this file was never a real port. Its own header
+//!   also claimed `BiomeIdentifierRegistryLoader.java`, which does not exist anywhere in
+//!   upstream Geyser (confirmed: `registry/loader/` isn't even a directory that exists in
+//!   current upstream `core/src/main/java/org/geysermc/geyser/registry/`, aside from the handful
+//!   of real loader classes covered elsewhere in this file). Coverage already exists on the real
+//!   implementation (`registry::biome::tests`: `test_load_biomes`, `test_get_plains`,
+//!   `test_unknown_biome`); nothing further to port.
+//! - `collision.rs` (`BoundingBox`/`BlockCollision`/`load_default_collisions`) duplicated the
+//!   already-wired, far more complete `level::physics::BoundingBox` +
+//!   `translator::collision::block_collision::BlockCollision` +
+//!   `level::physics::CollisionManager` (all reachable from real session movement-correction
+//!   code). `load_default_collisions()` was the same kind of placeholder as above ("In a real
+//!   implementation, this would load from embedded NBT resource" - returned an empty `Vec`).
+//!   `contains()` coverage that the real `BoundingBox` lacked was ported onto
+//!   `level::physics::bounding_box::tests` as `test_contains`; `intersects()` coverage already
+//!   existed there (`test_intersects`) and the enum-shaped `BlockCollision::is_solid`/
+//!   `is_empty()` tests didn't translate meaningfully onto the real, geometry-based
+//!   `BlockCollision` API.
+//! - `multi_resource_registry_loader.rs` (`trait MultiResourceRegistryLoader<I, V>`) is a direct
+//!   port of Java's `MultiResourceRegistryLoader<I, V>` - but in upstream Geyser that abstract
+//!   base class has exactly one subclass, `CollisionRegistryLoader`, which is the same dead
+//!   duplicate deleted above. With `CollisionRegistryLoader`/`collision.rs` gone and zero other
+//!   Rust implementors of this trait anywhere in the workspace, it has no remaining reason to
+//!   exist either. Deleted rather than left as a now-purposeless trait.
+//! - `sound_translator_registry_loader.rs` (`SoundTranslatorRegistryLoader::load() -> Vec<Box<dyn
+//!   Any>>`, always empty) ported Java's reflection-based `@SoundTranslator`-annotation scanner
+//!   (`AnnotatedRegistryLoader<SoundTranslator, SoundTranslator, SoundInteractionTranslator<?>>`)
+//!   - a discovery mechanism with no Rust equivalent (no reflection). The real, live port of the
+//!   underlying Java sound-interaction logic (`BlockSoundInteractionTranslator` and its
+//!   `Openable`/`Lever`/`Button` subclasses) is inline pattern-matching in
+//!   `translator::protocol::java::block_update::get_interaction_sound()`/`check_interact_sound()`
+//!   - already wired into real block-update handling, and does not use the
+//!   `crate::translator::sound::SoundInteractionTranslator` trait this file imported. That trait
+//!   itself has zero implementations anywhere in the workspace (confirmed via
+//!   `grep -rn "impl.*SoundInteractionTranslator"`) and is a second, related but distinct orphan
+//!   - out of scope for this pass (outside `registry/loader/`), left untouched.
+//! - `sound.rs` (`load_sounds`/`load_default_sounds`) duplicated the already-wired
+//!   `registry::sound::SoundRegistries::load()` - but comparing the two surfaced a real bug in
+//!   the wired version, not just a duplicate: `SoundRegistries`'s `SoundMappingJson::extra_data`
+//!   was a plain `#[serde(default)] i32`, defaulting a missing `extra_data` JSON key to `0`.
+//!   Java's `SoundRegistryLoader.load()` (and this now-deleted file's `Option<i32>` +
+//!   `.unwrap_or(-1)`) default it to `-1` instead. That distinction is load-bearing:
+//!   `SoundUtils.playSound()` explicitly branches on `soundMapping.extraData() == -1` for
+//!   `PLACE` sounds to look up a block-specific extra-data value; with the `0` default that
+//!   branch could never fire for the 122 `*.place` sounds in `sounds.json` (all of which omit
+//!   `extra_data`). Fixed in `registry::sound::SoundMappingJson` directly (now `Option<i32>` +
+//!   `.unwrap_or(-1)`, matching Java exactly), with regression tests added to
+//!   `registry::sound::tests` (which previously had none at all). Note: this fix only corrects
+//!   the *mapping default*; the `PLACE`-sound block-ID lookup branch itself
+//!   (`util::sound::send_level_sound_event_packet`) still doesn't implement the
+//!   `BlockRegistries.JAVA_BLOCK_STATE_IDENTIFIER_TO_ID` lookup Java performs when
+//!   `extraData() == -1` - that is a separate, real gap in `util/sound.rs` (outside
+//!   `registry/loader/` and `registry/populator/`), left unfixed and undocumented in code (per
+//!   this repo's TODO policy: it's unstarted work, not a blocking dependency, so no `TODO`
+//!   comment was added) - noted here for whoever picks it up next.
 
 pub mod potion_mix_registry_loader;
 pub mod provider_registry_loader;

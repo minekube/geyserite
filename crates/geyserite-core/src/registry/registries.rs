@@ -115,9 +115,24 @@ impl Registries {
 
         tracing::debug!("Populating registries with version-specific data...");
 
+        // Matches Java's Registries.populate(), whose first line is
+        // `PacketRegistryPopulator.populate();`. In this port that function is a documented
+        // no-op (translators are dispatched statically instead of via a discovered registry -
+        // see `registry::populator::packet_registry_populator`'s module doc comment), so calling
+        // it here is behaviorally a no-op too, but keeps the call site matching Java's structure.
+        super::populator::packet_registry_populator::populate();
+
         // Note: Block registry is already populated in load() via BlockRegistryPopulator
         // Item registry is populated from runtime_item_states.json in ItemRegistries::load()
-        // Additional version-specific population (packet, tags) can be added here when needed
+        //
+        // DataComponentRegistryPopulator and TagRegistryPopulator (Java calls both from
+        // Registries.populate(), after PacketRegistryPopulator) are NOT called here: both are
+        // real, documented gaps requiring not-yet-ported infrastructure (a missing 28K-line
+        // mappings resource file + new registry storage for the former; a missing per-version
+        // tag registry for the latter, whose one real consumer - `inventory::recipe_util` -
+        // already has a documented, functionally-equivalent fallback that doesn't need it). See
+        // `registry::populator::data_component_registry_populator` and
+        // `registry::populator::tag_registry_populator` for the full audit findings.
 
         tracing::debug!("Registry population complete");
     }
@@ -169,5 +184,23 @@ impl Registries {
     pub fn instance() -> &'static Self {
         static INSTANCE: Registries = Registries;
         &INSTANCE
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Regression test for the registry-audit finding that `packet_registry_populator::populate()`
+    /// was declared, compiled, and exported but never actually called from `Registries::populate()`
+    /// (unlike Java's `Registries.populate()`, whose first line calls it). Doesn't assert any
+    /// observable side effect - `populate()` is a documented no-op by design in this port (see its
+    /// module doc comment) - just that `Registries::populate()` runs it without panicking, closing
+    /// the "implemented but never invoked" gap structurally.
+    #[test]
+    fn test_populate_does_not_panic() {
+        Registries::load();
+        Registries::populate();
+        assert!(Registries::is_loaded());
     }
 }
