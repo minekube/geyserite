@@ -304,7 +304,19 @@ fn send_level_event_packet(
     tracing::trace!("[LevelEvent] Sent event {} at {:?}", event_name, position);
 }
 
+/// Java block state ID for air.
+///
+/// Matches `Block.JAVA_AIR_ID` (`org/geysermc/geyser/level/block/type/Block.java`), used below
+/// as the fallback when a `PLACE` sound mapping's `identifier` doesn't resolve to a known Java
+/// block state identifier.
+const JAVA_AIR_ID: i32 = 0;
+
 /// Send a LevelSoundEventPacket to the Bedrock client
+///
+/// `identifier` here is `SoundMapping.identifier()` - see [`SoundMapping`](crate::registry::SoundMapping)
+/// - which for a `PLACE` sound mapping holds a *Java block state identifier* (e.g.
+/// `"minecraft:grass_block"`), not the Bedrock entity/block "identifier" field the
+/// `LevelSoundEventPacket` itself carries.
 fn send_level_sound_event_packet(
     session: &GeyserSession,
     event: u32,
@@ -316,22 +328,125 @@ fn send_level_sound_event_packet(
     use bedrock_protocol_rs::packet::{LevelSoundEventPacket, sound_events};
     use bedrock_protocol_rs::types::Vector3f;
 
+    // The packet's own "identifier" field (distinct from the `identifier` parameter above once
+    // the PLACE branch below fires) - defaults to passthrough, overridden to ":" for PLACE.
+    let mut packet_identifier = identifier.to_string();
+
     // Special handling for note block sounds
     if event == sound_events::NOTE {
         // Minecraft Wiki: 2^(x/12) = Java pitch where x is -12 to 12
         // Convert Java pitch to Bedrock note value
         let note_offset = ((pitch.log2() * 12.0).round() as i32) + 12;
         extra_data += note_offset;
+    } else if event == sound_events::PLACE && extra_data == -1 {
+        // Ported from `SoundUtils.playSound()`'s `sound == SoundEvent.PLACE && soundMapping.extraData() == -1`
+        // branch: PLACE sound mappings that omit `extra_data` in sounds.json (defaulted to -1 by
+        // `SoundRegistries::load()` - see that function's doc comment) need their extra data (the
+        // Bedrock block runtime ID) resolved at runtime from the mapping's `identifier` field,
+        // which for these entries holds a Java block state identifier rather than the usual
+        // Bedrock entity-sound "identifier".
+        use crate::registry::BlockRegistries;
+
+        match resolve_place_extra_data(
+            identifier,
+            |id| {
+                BlockRegistries::java_block_state_identifier_to_id()
+                    .get()
+                    .and_then(|map| map.get(id).copied())
+            },
+            |java_id| {
+                session
+                    .block_mappings()
+                    .map(|mappings| mappings.get_bedrock_block_id(java_id))
+                    .unwrap_or(0)
+            },
+        ) {
+            Some(resolved) => extra_data = resolved,
+            None => tracing::debug!(
+                "PLACE sound mapping identifier was invalid! Please report: identifier={}, event={}",
+                identifier,
+                event
+            ),
+        }
+        packet_identifier = ":".to_string();
     }
 
     let pos = Vector3f::new(position.x, position.y, position.z);
     let mut packet = LevelSoundEventPacket::new(event, pos)
         .with_extra_data(extra_data)
-        .with_identifier(identifier);
+        .with_identifier(&packet_identifier);
 
     // Set baby mob and global flags
     packet.baby_sound = false;
     packet.relative_volume_disabled = false;
 
     session.send_packet(&packet);
+}
+
+/// Pure decision logic for the `PLACE` sound extra-data branch in [`send_level_sound_event_packet`],
+/// split out so it's testable without a full `GeyserSession`. Mirrors `SoundUtils.playSound()`'s:
+/// ```java
+/// if (!soundMapping.identifier().equals(":")) {
+///     int javaId = BlockRegistries.JAVA_BLOCK_STATE_IDENTIFIER_TO_ID.get().getOrDefault(soundMapping.identifier(), Block.JAVA_AIR_ID);
+///     soundPacket.setExtraData(session.getBlockMappings().getBedrockBlockId(javaId));
+/// } else {
+///     session.getGeyser().getLogger().debug("PLACE sound mapping identifier was invalid! Please report: " + soundMapping);
+/// }
+/// ```
+/// Returns `Some(extra_data)` (the resolved Bedrock block runtime ID) on the normal path, or
+/// `None` when `identifier` is literally `":"` - matching Java's invalid-mapping debug-log branch,
+/// which leaves `extraData` untouched (callers should keep whatever value they already had).
+fn resolve_place_extra_data(
+    identifier: &str,
+    java_id_for_identifier: impl FnOnce(&str) -> Option<i32>,
+    bedrock_block_id_for_java_id: impl FnOnce(i32) -> i32,
+) -> Option<i32> {
+    if identifier == ":" {
+        return None;
+    }
+    let java_id = java_id_for_identifier(identifier).unwrap_or(JAVA_AIR_ID);
+    Some(bedrock_block_id_for_java_id(java_id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_place_extra_data_invalid_identifier_returns_none() {
+        let result = resolve_place_extra_data(":", |_| None, |_| panic!("should not be called"));
+        assert_eq!(result, None);
+    }
+
+    #[test]
+    fn resolve_place_extra_data_known_identifier_resolves_bedrock_block_id() {
+        let result = resolve_place_extra_data(
+            "minecraft:grass_block",
+            |id| {
+                assert_eq!(id, "minecraft:grass_block");
+                Some(42)
+            },
+            |java_id| {
+                assert_eq!(java_id, 42);
+                7777
+            },
+        );
+        assert_eq!(result, Some(7777));
+    }
+
+    #[test]
+    fn resolve_place_extra_data_unknown_identifier_falls_back_to_java_air_id() {
+        // Matches Java's `.getOrDefault(soundMapping.identifier(), Block.JAVA_AIR_ID)` - an
+        // identifier with no entry in JAVA_BLOCK_STATE_IDENTIFIER_TO_ID resolves via air (id 0),
+        // not a lookup failure.
+        let result = resolve_place_extra_data(
+            "minecraft:some_untracked_block",
+            |_| None,
+            |java_id| {
+                assert_eq!(java_id, JAVA_AIR_ID);
+                999
+            },
+        );
+        assert_eq!(result, Some(999));
+    }
 }

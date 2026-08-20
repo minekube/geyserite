@@ -299,6 +299,16 @@ impl BlockRegistryPopulator {
             // First Java block state ID seen per `ChestBlock`-family identifier (there are ten -
             // see `CHEST_BLOCK_IDENTIFIERS`), used to derive `CHEST_TYPE`/`HORIZONTAL_FACING` below.
             let mut chest_family_base_ids: HashMap<String, i32> = HashMap::new();
+            // First Java block state ID seen per identifier, used to derive `OPEN`/`POWERED` for
+            // each door/trapdoor/fence_gate/button block *instance* (e.g. "minecraft:oak_door" and
+            // "minecraft:iron_door" each get their own base) below.
+            let mut door_family_base_ids: HashMap<String, i32> = HashMap::new();
+            let mut trapdoor_family_base_ids: HashMap<String, i32> = HashMap::new();
+            let mut fence_gate_family_base_ids: HashMap<String, i32> = HashMap::new();
+            let mut button_family_base_ids: HashMap<String, i32> = HashMap::new();
+            // `minecraft:lever` and comparator are each a single block (no per-material variants).
+            let mut lever_base_id: Option<i32> = None;
+            let mut comparator_base_id: Option<i32> = None;
 
             for (java_runtime_id, nbt_entry) in blocks_nbt_data.iter().enumerate() {
                 // Get bedrock_identifier override from NBT, or fall back to Java identifier from items.json
@@ -452,6 +462,88 @@ impl BlockRegistryPopulator {
                         .insert(java_runtime_id as i32, ChestType::VALUES[chest_type_idx]);
                     BlockRegistries::chest_horizontal_facing()
                         .insert(java_runtime_id as i32, CHEST_FACING_ORDER[facing_idx]);
+                }
+
+                // Derive `Properties.OPEN`/`Properties.POWERED`/`Properties.MODE_COMPARATOR` for
+                // door/trapdoor/fence_gate/lever/button/comparator blocks.
+                //
+                // Same gap and same derivation approach as `has_book`/`chest_type` above: there's
+                // no generic per-property Java block state decoder in this port, so these are
+                // populated directly from the raw combinatorial state ordering during block
+                // registry load, per each block family's exact builder chain in
+                // `upstream/GeyserMC/Geyser/core/src/main/java/org/geysermc/geyser/level/block/Blocks.java`
+                // and the ordering rule in `Block.Builder#build()` (last-declared property varies
+                // fastest - confirmed by reading that method directly, not assumed):
+                //   DoorBlock (all wood + iron + copper variants):
+                //     .enumState(HORIZONTAL_FACING, ...4)  .enumState(DOUBLE_BLOCK_HALF)  (2)
+                //     .enumState(DOOR_HINGE)  (2)  .booleanState(OPEN)  (2)  .booleanState(POWERED)  (2)
+                //     -> 64 states/instance; POWERED fastest (period 1), OPEN next (period 2).
+                //   TrapDoorBlock (all wood + iron + copper variants):
+                //     .enumState(HORIZONTAL_FACING, ...4)  .enumState(HALF)  (2)
+                //     .booleanState(OPEN)  (2)  .booleanState(POWERED)  (2)  .booleanState(WATERLOGGED)  (2)
+                //     -> 64 states/instance; WATERLOGGED fastest (period 1), POWERED (period 2), OPEN (period 4).
+                //   FenceGateBlock (all wood variants):
+                //     .enumState(HORIZONTAL_FACING, ...4)  .booleanState(IN_WALL)  (2)
+                //     .booleanState(OPEN)  (2)  .booleanState(POWERED)  (2)
+                //     -> 32 states/instance; POWERED fastest (period 1), OPEN next (period 2).
+                //   ButtonBlock (all wood + stone + polished_blackstone variants) and the singleton
+                //   LEVER block:
+                //     .enumState(ATTACH_FACE)  (3)  .enumState(HORIZONTAL_FACING, ...4)  .booleanState(POWERED)  (2)
+                //     -> 24 states/instance; POWERED fastest (period 1).
+                //   COMPARATOR (singleton, `Properties.MODE_COMPARATOR` values `["compare", "subtract"]`
+                //   per `Properties.java`):
+                //     .enumState(HORIZONTAL_FACING, ...4)  .enumState(MODE_COMPARATOR)  (2)  .booleanState(POWERED)  (2)
+                //     -> 16 states; POWERED fastest (period 1), MODE_COMPARATOR next (period 2).
+                // Every family/instance's state range was verified contiguous (one base Java ID
+                // per identifier, no interleaving) against this port's actual populated data,
+                // *except* `comparator`: `blocks.nbt`'s `bedrock_identifier` override splits Java's
+                // single 16-state `minecraft:comparator` block into two different `identifier`
+                // groups ("minecraft:powered_comparator"/"minecraft:unpowered_comparator", Bedrock's
+                // legacy naming for the POWERED state) that interleave every other Java ID - so
+                // comparator can't use the same "first occurrence of this identifier" base-tracking
+                // as the other families; it tracks its base by `identifier.contains("comparator")`
+                // instead, which spans both groups and lands on the true first state of the whole
+                // 16-state run either way (POWERED varies fastest, so java_runtime_id 0 of the run
+                // is always seen first regardless of which of the two identifiers it carries).
+                if identifier.ends_with("_door") {
+                    let base = *door_family_base_ids
+                        .entry(identifier.clone())
+                        .or_insert(java_runtime_id as i32);
+                    let offset = java_runtime_id as i32 - base;
+                    let is_open = (offset / 2).rem_euclid(2) == 0;
+                    BlockRegistries::open().insert(java_runtime_id as i32, is_open);
+                } else if identifier.ends_with("_trapdoor") {
+                    let base = *trapdoor_family_base_ids
+                        .entry(identifier.clone())
+                        .or_insert(java_runtime_id as i32);
+                    let offset = java_runtime_id as i32 - base;
+                    let is_open = (offset / 4).rem_euclid(2) == 0;
+                    BlockRegistries::open().insert(java_runtime_id as i32, is_open);
+                } else if identifier.ends_with("_fence_gate") {
+                    let base = *fence_gate_family_base_ids
+                        .entry(identifier.clone())
+                        .or_insert(java_runtime_id as i32);
+                    let offset = java_runtime_id as i32 - base;
+                    let is_open = (offset / 2).rem_euclid(2) == 0;
+                    BlockRegistries::open().insert(java_runtime_id as i32, is_open);
+                } else if identifier.ends_with("_button") {
+                    let base = *button_family_base_ids
+                        .entry(identifier.clone())
+                        .or_insert(java_runtime_id as i32);
+                    let offset = java_runtime_id as i32 - base;
+                    let is_powered = offset.rem_euclid(2) == 0;
+                    BlockRegistries::powered().insert(java_runtime_id as i32, is_powered);
+                } else if identifier == "minecraft:lever" {
+                    let base = *lever_base_id.get_or_insert(java_runtime_id as i32);
+                    let offset = java_runtime_id as i32 - base;
+                    let is_powered = offset.rem_euclid(2) == 0;
+                    BlockRegistries::powered().insert(java_runtime_id as i32, is_powered);
+                } else if identifier.contains("comparator") {
+                    let base = *comparator_base_id.get_or_insert(java_runtime_id as i32);
+                    let offset = java_runtime_id as i32 - base;
+                    let is_compare_mode = (offset / 2).rem_euclid(2) == 0;
+                    BlockRegistries::comparator_compare_mode()
+                        .insert(java_runtime_id as i32, is_compare_mode);
                 }
 
                 // Detect water/lava level from block state properties
@@ -1238,5 +1330,81 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Verifies the `OPEN`/`POWERED`/`comparator_compare_mode` derivation added alongside
+    /// `has_book`/`chest_type` above. Ranges below were confirmed against this port's actual
+    /// populated data (contiguous, correctly sized per the `Blocks.java` combinatorial math in
+    /// the derivation comment) before being hardcoded here as expected values.
+    #[test]
+    fn test_door_trapdoor_button_lever_comparator_derivation() {
+        BlockRegistryPopulator::load_all();
+
+        // `minecraft:iron_door`: 64 contiguous states (facing x half x hinge x open x powered),
+        // POWERED fastest (period 1), OPEN next (period 2) - so `open` alternates every 2 states.
+        for id in 6596..=6659 {
+            let offset = id - 6596;
+            let expected_open = (offset / 2) % 2 == 0;
+            assert_eq!(
+                BlockRegistries::open().get(&id),
+                Some(expected_open),
+                "iron_door state {id} (offset {offset}) open mismatch"
+            );
+        }
+
+        // `minecraft:iron_trapdoor`: 64 contiguous states, WATERLOGGED fastest (period 1),
+        // POWERED next (period 2), OPEN next (period 4).
+        for id in 12365..=12428 {
+            let offset = id - 12365;
+            let expected_open = (offset / 4) % 2 == 0;
+            assert_eq!(
+                BlockRegistries::open().get(&id),
+                Some(expected_open),
+                "iron_trapdoor state {id} (offset {offset}) open mismatch"
+            );
+        }
+
+        // `minecraft:lever`: 24 contiguous states (attach_face x facing x powered), POWERED
+        // fastest (period 1).
+        for id in 6570..=6593 {
+            let offset = id - 6570;
+            let expected_powered = offset % 2 == 0;
+            assert_eq!(
+                BlockRegistries::powered().get(&id),
+                Some(expected_powered),
+                "lever state {id} (offset {offset}) powered mismatch"
+            );
+        }
+
+        // `minecraft:stone_button`: 24 contiguous states, same structure as lever.
+        for id in 6694..=6717 {
+            let offset = id - 6694;
+            let expected_powered = offset % 2 == 0;
+            assert_eq!(
+                BlockRegistries::powered().get(&id),
+                Some(expected_powered),
+                "stone_button state {id} (offset {offset}) powered mismatch"
+            );
+        }
+
+        // Comparator: 16 contiguous states (facing x mode x powered), POWERED fastest (period 1),
+        // MODE_COMPARATOR next (period 2, values ["compare","subtract"] - index 0 = compare).
+        // Also cross-checks that both `bedrock_identifier`-split halves
+        // ("powered_comparator"/"unpowered_comparator") resolve through the same base, since
+        // POWERED alternates every single ID within this range.
+        for id in 11061..=11076 {
+            let offset = id - 11061;
+            let expected_compare = (offset / 2) % 2 == 0;
+            assert_eq!(
+                BlockRegistries::comparator_compare_mode().get(&id),
+                Some(expected_compare),
+                "comparator state {id} (offset {offset}) compare-mode mismatch"
+            );
+        }
+
+        // A block with none of these properties must never appear in any of the three registries.
+        assert!(BlockRegistries::open().get(&1).is_none());
+        assert!(BlockRegistries::powered().get(&1).is_none());
+        assert!(BlockRegistries::comparator_compare_mode().get(&1).is_none());
     }
 }

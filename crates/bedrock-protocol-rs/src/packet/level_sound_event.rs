@@ -255,12 +255,18 @@ pub mod sound_events {
     pub const BUCKET_FILL_LAVA: u32 = 91;
     pub const BUCKET_EMPTY_WATER: u32 = 92;
     pub const BUCKET_EMPTY_LAVA: u32 = 93;
-    pub const DOOR_OPEN: u32 = 94;
-    pub const DOOR_CLOSE: u32 = 95;
-    pub const TRAPDOOR_OPEN: u32 = 96;
-    pub const TRAPDOOR_CLOSE: u32 = 97;
-    pub const FENCE_GATE_OPEN: u32 = 98;
-    pub const FENCE_GATE_CLOSE: u32 = 99;
+    // NOTE: DOOR_OPEN/DOOR_CLOSE/TRAPDOOR_OPEN/TRAPDOOR_CLOSE/FENCE_GATE_OPEN/FENCE_GATE_CLOSE
+    // are intentionally NOT assigned IDs 94-99 here (as a prior version of this file guessed by
+    // extrapolating the sequential 0..93 run above). Verified against
+    // `upstream/CloudburstMC/Protocol/bedrock-codec/.../codec/v291/Bedrock_v291.java`: v291's
+    // `SOUND_EVENTS` TypeMap has NO entry at all for these six sounds (doors/trapdoors/fence
+    // gates used the separate `LevelEvent.SOUND_DOOR_OPEN` mechanism instead - see
+    // `level_events::SOUND_DOOR_OPEN` in `level_event.rs`). They were only added as
+    // `LevelSoundEvent`s in `.../codec/v560/Bedrock_v560.java`, at IDs 452-457 (grouped with
+    // `PRESSURE_PLATE_CLICK_OFF`/`_ON` at 448/449 and `BUTTON_CLICK_OFF`/`_ON` at 450/451, all
+    // newly introduced in that same version bump), and are unchanged by any later version file up
+    // to and including v924 (this crate's `DEFAULT_BEDROCK_PROTOCOL` target) - see the real
+    // constants defined further down.
     pub const INSERT: u32 = 100;
     pub const PICKUP: u32 = 101;
     pub const INSERT_ENCHANTED: u32 = 102;
@@ -350,8 +356,13 @@ pub mod sound_events {
     pub const GLOWSTICK_USE: u32 = 184;
     pub const SPARKLER_ACTIVE: u32 = 185;
     pub const CONVERT_TO_DROWNED: u32 = 186;
-    pub const BUCKET_FILL_FISH: u32 = 187;
-    pub const BUCKET_EMPTY_FISH: u32 = 188;
+    /// Corrected from a previously-fabricated `187` (this file's `104..` run continues the
+    /// "Additional sounds" block as sequential guesses, not verified TypeMap IDs). Verified
+    /// against `.../codec/v291/Bedrock_v291.java`'s `SOUND_EVENTS` TypeMap:
+    /// `.insert(212, SoundEvent.BUCKET_FILL_FISH)`, unchanged through v924.
+    pub const BUCKET_FILL_FISH: u32 = 212;
+    /// See `BUCKET_FILL_FISH` above. Verified: `.insert(213, SoundEvent.BUCKET_EMPTY_FISH)`.
+    pub const BUCKET_EMPTY_FISH: u32 = 213;
     pub const BUBBLE_UP: u32 = 189;
     pub const BUBBLE_DOWN: u32 = 190;
     pub const BUBBLE_POP: u32 = 191;
@@ -468,8 +479,13 @@ pub mod sound_events {
     pub const AMBIENT_ADDITION_CRIMSON_FOREST: u32 = 302;
     pub const SCULK_SENSOR_POWER_ON: u32 = 303;
     pub const SCULK_SENSOR_POWER_OFF: u32 = 304;
-    pub const BUCKET_FILL_POWDER_SNOW: u32 = 305;
-    pub const BUCKET_EMPTY_POWDER_SNOW: u32 = 306;
+    /// Corrected from a previously-fabricated `305`. Verified against
+    /// `.../codec/v428/Bedrock_v428.java`'s `SOUND_EVENTS` TypeMap:
+    /// `.insert(330, SoundEvent.BUCKET_FILL_POWDER_SNOW)`, unchanged through v924.
+    pub const BUCKET_FILL_POWDER_SNOW: u32 = 330;
+    /// See `BUCKET_FILL_POWDER_SNOW` above. Verified:
+    /// `.insert(331, SoundEvent.BUCKET_EMPTY_POWDER_SNOW)`.
+    pub const BUCKET_EMPTY_POWDER_SNOW: u32 = 331;
     pub const POINTED_DRIPSTONE_CAULDRON_DRIP_WATER: u32 = 307;
     pub const POINTED_DRIPSTONE_CAULDRON_DRIP_LAVA: u32 = 308;
     pub const POINTED_DRIPSTONE_DRIP_WATER: u32 = 309;
@@ -612,6 +628,27 @@ pub mod sound_events {
 
     // Legacy UNDEFINED ID for v898 (before v924 shifted it)
     pub const UNDEFINED_V898: u32 = 578;
+
+    // Door/trapdoor/fence gate/button interaction sounds.
+    //
+    // Verified against `upstream/CloudburstMC/Protocol/bedrock-codec/.../codec/v560/Bedrock_v560.java`'s
+    // `SOUND_EVENTS` TypeMap (these six sounds - plus PRESSURE_PLATE_CLICK_OFF/_ON, not needed
+    // here - were introduced together in that version, extending v557's table) and confirmed
+    // unchanged by every later version file up to and including v924 (this crate's
+    // `DEFAULT_BEDROCK_PROTOCOL`). Do NOT assume these continue the sequential 0..93 run near the
+    // top of this module - v291 has no `LevelSoundEvent` entry for any of them at all (doors used
+    // `LevelEvent.SOUND_DOOR_OPEN` instead, see `level_events::SOUND_DOOR_OPEN`); that sequential
+    // numbering was a prior guess that this comment corrects.
+    pub const PRESSURE_PLATE_CLICK_OFF: u32 = 448;
+    pub const PRESSURE_PLATE_CLICK_ON: u32 = 449;
+    pub const BUTTON_CLICK_OFF: u32 = 450;
+    pub const BUTTON_CLICK_ON: u32 = 451;
+    pub const DOOR_OPEN: u32 = 452;
+    pub const DOOR_CLOSE: u32 = 453;
+    pub const TRAPDOOR_OPEN: u32 = 454;
+    pub const TRAPDOOR_CLOSE: u32 = 455;
+    pub const FENCE_GATE_OPEN: u32 = 456;
+    pub const FENCE_GATE_CLOSE: u32 = 457;
 }
 
 #[cfg(test)]

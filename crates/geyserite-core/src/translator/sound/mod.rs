@@ -14,8 +14,17 @@
 //! - items: identifier(s) that the player's hand item must contain
 //! - ignoreSneakingWhileHolding: whether interaction continues when player is holding something
 //!
-//! In Rust, these parameters are handled through the translator registration system.
+//! In Rust, these parameters are the [`SoundTranslatorConstraints`] struct, declared per-translator
+//! in `block_sound_interaction_translator`'s registration list - see that module for the dispatch
+//! mechanism (`BlockSoundInteractionTranslator.java`'s `handleBlockInteraction`) and `block/` for
+//! the eight concrete translators.
 
+pub mod block;
+pub mod block_sound_interaction_translator;
 pub mod sound_interaction_translator;
 
+pub use block_sound_interaction_translator::{
+    handle_block_interaction, BlockSoundInteractionTranslator, InteractionBlockState,
+    SoundTranslatorConstraints,
+};
 pub use sound_interaction_translator::SoundInteractionTranslator;

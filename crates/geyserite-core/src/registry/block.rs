@@ -96,6 +96,52 @@ impl BlockRegistries {
         &REGISTRY
     }
 
+    /// `OPEN` block state property (Java block state ID -> `Properties.OPEN`), populated for
+    /// every door/trapdoor/fence_gate block state.
+    ///
+    /// Same gap and same derivation approach as [`BlockRegistries::lectern_has_book`] - see
+    /// `BlockRegistryPopulator::register_bedrock_blocks`'s door/trapdoor/fence_gate derivation
+    /// comment for the exact per-family combinatorial math. Consumed by
+    /// [`crate::translator::sound::block::OpenableSoundInteractionTranslator`].
+    ///
+    /// Based on `Properties.OPEN`, read via `OpenableSoundInteractionTranslator#translate` in Java.
+    pub fn open() -> &'static MappedRegistry<i32, bool> {
+        static REGISTRY: Lazy<MappedRegistry<i32, bool>> = Lazy::new(MappedRegistry::new);
+        &REGISTRY
+    }
+
+    /// `POWERED` block state property (Java block state ID -> `Properties.POWERED`), populated
+    /// for `minecraft:lever` and every button block state.
+    ///
+    /// Same gap and same derivation approach as [`BlockRegistries::lectern_has_book`]. Doors,
+    /// trapdoors, fence gates, and comparators also have a `POWERED` property in Java, but nothing
+    /// in this port reads it for those block types (only [`BlockRegistries::open`] /
+    /// [`BlockRegistries::comparator_compare_mode`] are needed there), so it's intentionally only
+    /// populated for lever/button here. Consumed by
+    /// [`crate::translator::sound::block::LeverSoundInteractionTranslator`] and
+    /// [`crate::translator::sound::block::ButtonSoundInteractionTranslator`].
+    ///
+    /// Based on `Properties.POWERED`, read via `LeverSoundInteractionTranslator#translate` /
+    /// `ButtonSoundInteractionTranslator#translate` in Java.
+    pub fn powered() -> &'static MappedRegistry<i32, bool> {
+        static REGISTRY: Lazy<MappedRegistry<i32, bool>> = Lazy::new(MappedRegistry::new);
+        &REGISTRY
+    }
+
+    /// Comparator `MODE_COMPARATOR` block state property (Java block state ID -> `true` when
+    /// `Properties.MODE_COMPARATOR` is `"compare"`, `false` when `"subtract"`), populated for
+    /// every `minecraft:comparator` block state.
+    ///
+    /// Same gap and same derivation approach as [`BlockRegistries::lectern_has_book`]. Consumed by
+    /// [`crate::translator::sound::block::ComparatorSoundInteractionTranslator`].
+    ///
+    /// Based on `Properties.MODE_COMPARATOR.equals("compare")`, read via
+    /// `ComparatorSoundInteractionTranslator#translate` in Java.
+    pub fn comparator_compare_mode() -> &'static MappedRegistry<i32, bool> {
+        static REGISTRY: Lazy<MappedRegistry<i32, bool>> = Lazy::new(MappedRegistry::new);
+        &REGISTRY
+    }
+
     /// Chest `CHEST_TYPE` block state property (Java block state ID -> `Properties.CHEST_TYPE`)
     ///
     /// Populated only for Java block states belonging to a `ChestBlock`-family block - see

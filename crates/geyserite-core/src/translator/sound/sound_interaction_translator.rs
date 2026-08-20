@@ -20,5 +20,9 @@ pub trait SoundInteractionTranslator<T>: Send + Sync {
     /// * `session` - The session interacting with the block
     /// * `position` - The position of the block (x, y, z)
     /// * `value` - The value
-    fn translate(&self, session: &mut GeyserSession, position: (f32, f32, f32), value: T);
+    ///
+    /// Takes `&GeyserSession` (not `&mut`), matching every other translator in this codebase
+    /// (e.g. `PacketTranslator::translate`) - `GeyserSession` uses interior mutability
+    /// throughout (atomics, `RwLock`, etc.), so translators never hold an exclusive reference.
+    fn translate(&self, session: &GeyserSession, position: (f32, f32, f32), value: T);
 }

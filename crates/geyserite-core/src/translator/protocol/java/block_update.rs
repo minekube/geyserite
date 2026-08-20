@@ -382,10 +382,24 @@ fn check_place_sound(session: &GeyserSession, pos: &BlockPosition, java_block_st
 ///
 /// Some blocks (like doors, trapdoors, buttons) make sounds when interacted with.
 ///
-/// Based on JavaBlockUpdateTranslator.checkInteract() and BlockSoundInteractionTranslator
+/// Based on `JavaBlockUpdateTranslator#checkInteract`:
+/// ```java
+/// private void checkInteract(GeyserSession session, ClientboundBlockUpdatePacket packet) {
+///     Vector3i lastInteractPos = session.getLastInteractionBlockPosition();
+///     if (lastInteractPos == null || !session.isInteracting()) {
+///         return;
+///     }
+///     if (lastInteractPos does not match packet position) {
+///         return;
+///     }
+///     BlockState state = BlockState.of(packet.getEntry().getBlock());
+///     session.setInteracting(false);
+///     BlockSoundInteractionTranslator.handleBlockInteraction(session, lastInteractPos.toFloat(), state);
+/// }
+/// ```
 fn check_interact_sound(session: &GeyserSession, pos: &BlockPosition, java_block_state: i32) {
-    use bedrock_protocol_rs::packet::LevelSoundEventPacket;
-    use bedrock_protocol_rs::types::Vector3f;
+    use crate::registry::BlockRegistries;
+    use crate::translator::sound::{handle_block_interaction, InteractionBlockState};
 
     // Check if player is interacting
     if !session.is_interacting() {
@@ -403,131 +417,20 @@ fn check_interact_sound(session: &GeyserSession, pos: &BlockPosition, java_block
     // Clear interaction state
     session.set_interacting(false);
 
-    // Get the sound to play based on the block type
-    // In Java, this is handled by BlockSoundInteractionTranslator implementations
-    // We parse block state properties (open, powered) from the block identifier
-    let sound = get_interaction_sound(java_block_state);
+    // Matches Java's `BlockState.of(packet.getEntry().getBlock())` - see
+    // `InteractionBlockState`'s doc comment for why this port uses the block's base Java
+    // identifier rather than a fully property-annotated `state.toString()`.
+    let identifier = BlockRegistries::java_blocks()
+        .get(&java_block_state)
+        .map(|mapping| mapping.identifier.clone())
+        .unwrap_or_default();
 
-    if let Some(sound_id) = sound {
-        let sound_packet = LevelSoundEventPacket {
-            sound: sound_id,
-            position: Vector3f::new(pos.x as f32 + 0.5, pos.y as f32 + 0.5, pos.z as f32 + 0.5),
-            extra_data: java_to_bedrock_block(java_block_state) as i32,
-            identifier: ":".to_string(),
-            baby_sound: false,
-            relative_volume_disabled: false,
-            entity_unique_id: 0,
-        };
-
-        session.send_packet(&sound_packet);
-
-        tracing::trace!(
-            "Played interaction sound {} at ({}, {}, {})",
-            sound_id,
-            pos.x,
-            pos.y,
-            pos.z
-        );
-    }
-}
-
-/// Parse block state properties from a block identifier
-///
-/// Block identifiers can contain properties in brackets, e.g.:
-/// "minecraft:oak_door[facing=north,half=upper,hinge=left,open=true,powered=false]"
-///
-/// Returns a HashMap of property name -> value pairs.
-fn parse_block_properties(identifier: &str) -> std::collections::HashMap<&str, &str> {
-    let mut properties = std::collections::HashMap::new();
-
-    // Find the properties section in brackets
-    if let Some(start) = identifier.find('[') {
-        if let Some(end) = identifier.find(']') {
-            let props_str = &identifier[start + 1..end];
-            for prop in props_str.split(',') {
-                if let Some((key, value)) = prop.split_once('=') {
-                    properties.insert(key.trim(), value.trim());
-                }
-            }
-        }
-    }
-
-    properties
-}
-
-/// Get the interaction sound for a block state
-///
-/// Returns the sound event ID to play, or None if no sound should be played.
-///
-/// Based on Geyser's BlockSoundInteractionTranslator implementations:
-/// - OpenableSoundInteractionTranslator (doors, trapdoors, fence gates)
-/// - LeverSoundInteractionTranslator
-/// - ButtonSoundInteractionTranslator
-/// - ComparatorSoundInteractionTranslator
-fn get_interaction_sound(java_block_state: i32) -> Option<u32> {
-    use bedrock_protocol_rs::packet::sound_events;
-    use crate::registry::BlockRegistries;
-
-    // Try to get block identifier from registry
-    let block_identifier = if let Some(mappings) = BlockRegistries::get_default_mappings() {
-        let bedrock_block = mappings.get_bedrock_block(java_block_state);
-        Some(bedrock_block.identifier.clone())
-    } else {
-        None
+    let state = InteractionBlockState {
+        java_block_state,
+        identifier,
     };
 
-    // If we have a block identifier, check what sound to play
-    if let Some(ref id) = block_identifier {
-        // Skip iron doors/trapdoors - they don't make these sounds
-        if id.contains("iron_door") || id.contains("iron_trapdoor") {
-            return None;
-        }
-
-        // Parse block properties to check "open" state
-        let properties = parse_block_properties(id);
-        let is_open = properties.get("open").map(|v| *v == "true").unwrap_or(false);
-
-        // Check for openable blocks (doors, trapdoors, fence gates)
-        // Based on OpenableSoundInteractionTranslator
-        if id.contains("_door") && !id.contains("trapdoor") {
-            // Regular doors
-            return Some(if is_open {
-                sound_events::DOOR_OPEN
-            } else {
-                sound_events::DOOR_CLOSE
-            });
-        }
-        if id.contains("trapdoor") {
-            return Some(if is_open {
-                sound_events::TRAPDOOR_OPEN
-            } else {
-                sound_events::TRAPDOOR_CLOSE
-            });
-        }
-        if id.contains("fence_gate") {
-            return Some(if is_open {
-                sound_events::FENCE_GATE_OPEN
-            } else {
-                sound_events::FENCE_GATE_CLOSE
-            });
-        }
-
-        // Parse "powered" property for levers and buttons
-        let is_powered = properties.get("powered").map(|v| *v == "true").unwrap_or(false);
-
-        // Levers and buttons use POWER_ON/POWER_OFF
-        // Based on LeverSoundInteractionTranslator and ButtonSoundInteractionTranslator
-        if id.contains("lever") || id.contains("button") {
-            return Some(if is_powered {
-                sound_events::POWER_ON
-            } else {
-                sound_events::POWER_OFF
-            });
-        }
-    }
-
-    // No sound for this block type
-    None
+    handle_block_interaction(session, (pos.x as f32, pos.y as f32, pos.z as f32), &state);
 }
 
 impl JavaBlockUpdateTranslator {
@@ -557,36 +460,6 @@ mod tests {
     #[test]
     fn test_java_to_bedrock_air() {
         assert_eq!(java_to_bedrock_block(0), 0);
-    }
-
-    #[test]
-    fn test_parse_block_properties_empty() {
-        let props = parse_block_properties("minecraft:stone");
-        assert!(props.is_empty());
-    }
-
-    #[test]
-    fn test_parse_block_properties_single() {
-        let props = parse_block_properties("minecraft:lever[powered=true]");
-        assert_eq!(props.get("powered"), Some(&"true"));
-    }
-
-    #[test]
-    fn test_parse_block_properties_multiple() {
-        let props = parse_block_properties(
-            "minecraft:oak_door[facing=north,half=upper,hinge=left,open=true,powered=false]"
-        );
-        assert_eq!(props.get("facing"), Some(&"north"));
-        assert_eq!(props.get("half"), Some(&"upper"));
-        assert_eq!(props.get("hinge"), Some(&"left"));
-        assert_eq!(props.get("open"), Some(&"true"));
-        assert_eq!(props.get("powered"), Some(&"false"));
-    }
-
-    #[test]
-    fn test_parse_block_properties_open_false() {
-        let props = parse_block_properties("minecraft:iron_trapdoor[open=false]");
-        assert_eq!(props.get("open"), Some(&"false"));
     }
 
     // --- lectern block-entity tag dispatch (BedrockChunkWantsBlockEntityTag) ---
