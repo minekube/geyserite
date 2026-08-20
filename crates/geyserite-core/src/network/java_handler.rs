@@ -59,6 +59,7 @@ use crate::translator::protocol::java::{
     JavaInitializeBorderTranslator,
     JavaKeepAliveTranslator,
     JavaLoginTranslator,
+    JavaLowDiskSpaceWarningTranslator,
     JavaMapItemDataTranslator,
     JavaMoveEntityPosRotTranslator,
     JavaMoveEntityPosTranslator,
@@ -418,6 +419,8 @@ impl JavaPacketHandler {
             self.handle_show_dialog_game(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<JavaWireTrackedWaypointPacket>() {
             self.handle_tracked_waypoint(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundLowDiskSpaceWarningPacket>() {
+            self.handle_low_disk_space_warning(&mut data);
         } else {
             // Unknown or unhandled packet
             tracing::debug!("[JAVA HANDLER] Unhandled Java packet ID: 0x{:02X} ({})", id, id);
@@ -1200,6 +1203,13 @@ impl JavaPacketHandler {
         }
     }
 
+    fn handle_low_disk_space_warning(&self, data: &mut Bytes) {
+        match ClientboundLowDiskSpaceWarningPacket::deserialize(data) {
+            Ok(pkt) => JavaLowDiskSpaceWarningTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode LowDiskSpaceWarning packet: {}", e),
+        }
+    }
+
     fn handle_custom_payload(&self, data: &mut Bytes) {
         match ClientboundCustomPayloadPacket::deserialize(data) {
             Ok(pkt) => JavaCustomPayloadTranslator.translate(&self.session, pkt),
@@ -1747,5 +1757,55 @@ fn convert_slot_display_to_recipe(slot: &SlotDisplayData) -> crate::translator::
             }
         }
         _ => RecipeSlotDisplay::Empty,
+    }
+}
+
+#[cfg(test)]
+mod dispatch_tests {
+    use geyserite_protocol_java::packets::clientbound::ClientboundLowDiskSpaceWarningPacket;
+    use geyserite_protocol_java::state::ProtocolState;
+    use geyserite_protocol_java::MINECRAFT_CODEC;
+
+    /// Regression test for the "ported but never wired" bug class documented in this
+    /// project's CLAUDE.md: a translator can be fully implemented (see
+    /// `translator/protocol/java/low_disk_space_warning.rs`) yet never actually reach
+    /// its packet, because `JavaPacketHandler::handle_packet`'s `if`/`else if` chain is
+    /// hand-written per packet type and dispatches by comparing the wire packet ID
+    /// against `registry.get_clientbound_id::<P>()` for that exact type. If that
+    /// `else if` branch is missing, the packet silently falls through to the trailing
+    /// `else` ("Unhandled Java packet") and is dropped.
+    ///
+    /// A full end-to-end test that proves `handle_packet` routes a live
+    /// `ClientboundLowDiskSpaceWarningPacket` all the way to
+    /// `JavaLowDiskSpaceWarningTranslator::translate` (and out as a Bedrock
+    /// `ToastRequestPacket`) would require a real `GeyserSession`, which requires a
+    /// live `bedrock_protocol_rs::network::Connection` - that type's only constructor
+    /// (`Connection::from_rak`) is `pub(crate)` to `bedrock-protocol-rs`, and
+    /// `GeyserSession::new` (session/session.rs) is out of scope for this change. So
+    /// instead this pins the one fact `handle_packet`'s new branch actually depends on
+    /// at runtime: that `ClientboundLowDiskSpaceWarningPacket` is registered in the
+    /// live GAME registry and resolves to a concrete, stable clientbound ID (50, per
+    /// the `// ID 50: LowDiskSpaceWarning (NEW in 775)` comment in minecraft_codec.rs).
+    /// `handle_packet`'s dispatch branch calls this exact same
+    /// `registry.get_clientbound_id::<ClientboundLowDiskSpaceWarningPacket>()`
+    /// expression (not a separately hand-maintained constant), so this test failing
+    /// would mean the dispatch condition can never match any incoming packet either.
+    #[test]
+    fn low_disk_space_warning_is_registered_at_the_id_dispatch_depends_on() {
+        let registry = MINECRAFT_CODEC
+            .get_registry(ProtocolState::Game)
+            .expect("GAME registry must exist");
+
+        let id = registry.get_clientbound_id::<ClientboundLowDiskSpaceWarningPacket>();
+
+        assert_eq!(
+            id,
+            Some(50),
+            "ClientboundLowDiskSpaceWarningPacket must resolve to clientbound ID 50 - the \
+             exact value `handle_packet`'s `else if Some(id) == \
+             registry.get_clientbound_id::<ClientboundLowDiskSpaceWarningPacket>()` branch \
+             compares against. If this changes or returns None, the dispatch branch added \
+             for JavaLowDiskSpaceWarningTranslator can never be reached."
+        );
     }
 }
