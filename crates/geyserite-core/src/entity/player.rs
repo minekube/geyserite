@@ -1046,6 +1046,146 @@ impl Entity for PlayerEntity {
     fn set_health(&self, health: f32) -> bool {
         PlayerEntity::set_health(self, health)
     }
+
+    /// The player entity already lerps client-side on Bedrock.
+    ///
+    /// Ported from: Java's `AvatarEntity.shouldLerp()` ("The player entity already lerps
+    /// client-sided on bedrock"). Not consulted by `move_absolute`/`move_relative` below
+    /// (those unconditionally send `MovePlayerPacket`, matching Java's `moveAbsoluteRaw`/
+    /// `moveRelativeRaw` - the methods `AvatarEntity` actually overrides), kept for
+    /// documentation parity with Java and in case a future caller checks it directly.
+    fn should_lerp(&self) -> bool {
+        false
+    }
+
+    /// Sends `MovePlayerPacket` for another player's absolute position/rotation update,
+    /// instead of falling back to the base `Entity::move_absolute` default (which only
+    /// updates internal state and sends nothing to the Bedrock client).
+    ///
+    /// This is a real, live dispatch bug fix: `PlayerEntity` (this type) is what
+    /// `JavaAddEntityTranslator::handle_player_spawn` / `JavaPlayerInfoUpdateTranslator`
+    /// insert into `EntityCache` as `Arc<dyn Entity>` for other players, and the
+    /// `JavaMoveEntityPos(Rot)?`/`JavaEntityPositionSyncTranslator` etc. translators
+    /// (`crate::translator::protocol::java::{move_entity_pos, move_entity_pos_rot,
+    /// entity_position_sync}`) look entities up from that cache and call
+    /// `entity.move_absolute(...)`/`move_relative(...)` through `&dyn Entity` generically,
+    /// the same as for any mob. Without this override, every other player's position
+    /// update after their initial spawn packet silently updated only this struct's stored
+    /// position with no packet ever reaching the client, so other players appeared frozen
+    /// in place.
+    ///
+    /// Ported from: Java's `AvatarEntity.moveAbsoluteRaw(Vector3f, float, float, float,
+    /// boolean, boolean)`. Java's `this instanceof SessionPlayerEntity` checks are always
+    /// `false` here - `SessionPlayerEntity` is a separate Rust type with its own `Entity`
+    /// impl (the session's own player's movement is driven client-side, see
+    /// `EntityRef::SessionPlayer` in `session.rs`, which never reaches this method).
+    fn move_absolute(
+        &self,
+        position: Vec3f,
+        yaw: f32,
+        pitch: f32,
+        head_yaw: f32,
+        on_ground: bool,
+        teleported: bool,
+        session: &crate::session::GeyserSession,
+    ) {
+        self.base.set_position(position);
+        self.base.set_yaw(yaw);
+        self.base.set_pitch(pitch);
+        self.base.set_head_yaw(head_yaw);
+        self.base.set_on_ground(on_ground);
+
+        let packet = build_move_player_packet(
+            self.geyser_id(),
+            position,
+            pitch,
+            yaw,
+            head_yaw,
+            on_ground,
+            teleported,
+        );
+        session.send_packet(&packet);
+
+        if teleported {
+            // As of 1.19.0, head yaw seems to be ignored during teleports.
+            self.base.update_head_look_rotation(head_yaw);
+        }
+    }
+
+    /// Sends `MovePlayerPacket` for another player's relative position/rotation update.
+    /// See `move_absolute` above for why this override is necessary - same dead-dispatch
+    /// gap, same fix.
+    ///
+    /// Ported from: Java's `AvatarEntity.moveRelativeRaw(double, double, double, float,
+    /// float, float, boolean)`.
+    fn move_relative(
+        &self,
+        delta_x: f64,
+        delta_y: f64,
+        delta_z: f64,
+        yaw: f32,
+        pitch: f32,
+        head_yaw: f32,
+        on_ground: bool,
+        session: &crate::session::GeyserSession,
+    ) {
+        // Matches the /4096 short-delta convention used by `EntityBase::move_relative_raw`
+        // and `CachedEntityWithType::move_relative` elsewhere in this port.
+        let pos = self.base.position();
+        let new_pos = Vec3f::new(
+            pos.x + (delta_x / 4096.0) as f32,
+            pos.y + (delta_y / 4096.0) as f32,
+            pos.z + (delta_z / 4096.0) as f32,
+        );
+        self.base.set_position(new_pos);
+        self.base.set_yaw(yaw);
+        self.base.set_pitch(pitch);
+        self.base.set_head_yaw(head_yaw);
+        self.base.set_on_ground(on_ground);
+
+        // Relative moves are never teleports (matches Java's `moveRelativeRaw`, which
+        // always uses `MovePlayerPacket.Mode.NORMAL` for `PlayerEntity`).
+        let packet = build_move_player_packet(self.geyser_id(), new_pos, pitch, yaw, head_yaw, on_ground, false);
+        session.send_packet(&packet);
+    }
+}
+
+/// Builds the `MovePlayerPacket` sent by `PlayerEntity`'s `move_absolute`/`move_relative`
+/// overrides above. Split out as a pure function (no `&GeyserSession` dependency) so the
+/// mode/teleportation-cause selection logic - the part most likely to regress - is directly
+/// unit-testable; see `move_player_packet_tests` below.
+///
+/// Ported from: the `MovePlayerPacket` construction shared by Java's
+/// `AvatarEntity.moveAbsoluteRaw`/`moveRelativeRaw`. `this instanceof SessionPlayerEntity`
+/// is always `false` for callers of this function (only `PlayerEntity` calls it), so the
+/// mode simplifies to `teleported ? TELEPORT : NORMAL`.
+fn build_move_player_packet(
+    geyser_id: u64,
+    position: Vec3f,
+    pitch: f32,
+    yaw: f32,
+    head_yaw: f32,
+    on_ground: bool,
+    teleported: bool,
+) -> bedrock_protocol_rs::packet::MovePlayerPacket {
+    use bedrock_protocol_rs::packet::{MoveMode, MovePlayerPacket, TeleportationCause};
+    use bedrock_protocol_rs::types::Vector3f;
+
+    MovePlayerPacket {
+        runtime_entity_id: geyser_id,
+        position: Vector3f::new(position.x, position.y, position.z),
+        rotation: Vector3f::new(pitch, yaw, head_yaw),
+        mode: if teleported { MoveMode::Teleport } else { MoveMode::Normal },
+        on_ground,
+        riding_runtime_entity_id: 0,
+        teleportation_cause: if teleported {
+            TeleportationCause::Behavior
+        } else {
+            TeleportationCause::Unknown
+        },
+        entity_type: 0,
+        tick: 0,
+    }
 }
 
 #[cfg(test)]
@@ -1094,6 +1234,80 @@ mod player_health_tests {
         assert_eq!(player.max_health(), 1.0);
         player.set_max_health(-5.0);
         assert_eq!(player.max_health(), 1.0);
+    }
+}
+
+#[cfg(test)]
+mod player_movement_tests {
+    //! Regression tests for the dead-dispatch bug fixed alongside these tests:
+    //! `PlayerEntity` (other players) previously had no `move_absolute`/`move_relative`/
+    //! `should_lerp` overrides at all, so calls through `&dyn Entity` (the only way the
+    //! live translators in `crate::translator::protocol::java::{move_entity_pos,
+    //! move_entity_pos_rot, entity_position_sync}` ever reach an entity) silently used the
+    //! base `Entity` trait's defaults - which only mutate stored position/rotation and send
+    //! no packet at all - instead of Java's `AvatarEntity.moveAbsoluteRaw`/`moveRelativeRaw`
+    //! (which send `MovePlayerPacket`). Other players would stop moving on the Bedrock
+    //! client after their initial spawn packet. Same architectural gap PR #71 fixed for
+    //! `BlockCollision`'s per-box hook, here manifesting as a missing per-type override on
+    //! a composed-into-nothing leaf `Entity` impl rather than a composition delegation bug.
+    use super::*;
+    use crate::entity::base::Entity;
+    use bedrock_protocol_rs::packet::{MoveMode, TeleportationCause};
+
+    /// Proves `PlayerEntity`'s `should_lerp` override is actually reached via `&dyn Entity`
+    /// dispatch, not the base `Entity` trait default (`true`) - the same dispatch mechanism
+    /// `move_absolute`/`move_relative` rely on below.
+    #[test]
+    fn test_other_player_should_lerp_overrides_dyn_entity_default() {
+        let player = PlayerEntity::new(1, uuid::Uuid::nil(), Some("Alex".to_string()), None);
+        let as_dyn: &dyn Entity = &player;
+        assert!(
+            !as_dyn.should_lerp(),
+            "PlayerEntity must override should_lerp() to false via &dyn Entity dispatch, \
+             matching Java's AvatarEntity.shouldLerp() - the base Entity trait default is true"
+        );
+    }
+
+    /// A teleporting absolute move must use `MoveMode::Teleport` with
+    /// `TeleportationCause::Behavior`, matching Java's `moveAbsoluteRaw`:
+    /// `this instanceof SessionPlayerEntity || teleported ? TELEPORT : NORMAL`
+    /// (always the `teleported` branch here, since `PlayerEntity` is never
+    /// `SessionPlayerEntity`).
+    #[test]
+    fn test_move_player_packet_absolute_teleport() {
+        let packet = build_move_player_packet(42, Vec3f::new(1.0, 65.0, -2.0), 10.0, 90.0, 90.0, true, true);
+        assert_eq!(packet.runtime_entity_id, 42);
+        assert_eq!(packet.position.x, 1.0);
+        assert_eq!(packet.position.y, 65.0);
+        assert_eq!(packet.position.z, -2.0);
+        // rotation is (pitch, yaw, head_yaw)
+        assert_eq!(packet.rotation.x, 10.0);
+        assert_eq!(packet.rotation.y, 90.0);
+        assert_eq!(packet.rotation.z, 90.0);
+        assert_eq!(packet.mode, MoveMode::Teleport);
+        assert_eq!(packet.teleportation_cause, TeleportationCause::Behavior);
+        assert!(packet.on_ground);
+    }
+
+    /// A non-teleporting absolute move must use `MoveMode::Normal` /
+    /// `TeleportationCause::Unknown` (Java only sets `TELEPORT` mode/`BEHAVIOR` cause when
+    /// the move is actually a teleport).
+    #[test]
+    fn test_move_player_packet_absolute_normal() {
+        let packet = build_move_player_packet(42, Vec3f::new(0.0, 64.0, 0.0), 0.0, 0.0, 0.0, false, false);
+        assert_eq!(packet.mode, MoveMode::Normal);
+        assert_eq!(packet.teleportation_cause, TeleportationCause::Unknown);
+        assert!(!packet.on_ground);
+    }
+
+    /// Relative moves are never teleports, matching Java's `moveRelativeRaw` (which always
+    /// uses `MovePlayerPacket.Mode.NORMAL` for a `PlayerEntity` - `this instanceof
+    /// SessionPlayerEntity` is always false here).
+    #[test]
+    fn test_move_player_packet_relative_is_never_teleport() {
+        let packet = build_move_player_packet(7, Vec3f::new(5.0, 70.0, 5.0), 0.0, 180.0, 180.0, true, false);
+        assert_eq!(packet.mode, MoveMode::Normal);
+        assert_eq!(packet.teleportation_cause, TeleportationCause::Unknown);
     }
 }
 
