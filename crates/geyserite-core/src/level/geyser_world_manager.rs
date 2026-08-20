@@ -7,10 +7,8 @@
 //! Erosion handler support (for plugin integration) can be added when erosion
 //! infrastructure is implemented.
 
-use crate::level::GameRule;
 use crate::session::GeyserSession;
 use geyserite_protocol_java::packets::common::GameMode;
-use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 
@@ -19,17 +17,19 @@ use std::pin::Pin;
 /// This is the default world manager implementation that reads block data
 /// from the session's chunk cache. When erosion handler support is needed
 /// (for plugin-based world access), the erosion path can be added.
-pub struct GeyserWorldManager {
-    /// Cache of gamerule values (key: gamerule java ID, value: string representation)
-    gamerule_cache: HashMap<String, String>,
-}
+///
+/// Note: gamerule get/set methods were removed here to match upstream's
+/// `GeyserWorldManager.java`, which dropped `setGameRule`/`getGameRuleBool`/
+/// `getGameRuleInt` entirely. They were dead code in this port too (nothing
+/// called them once `settings_utils.rs`'s broken gamerule display/edit form
+/// was removed - see that file for details on why, and why the real
+/// replacement is deferred).
+pub struct GeyserWorldManager;
 
 impl GeyserWorldManager {
     /// Creates a new Geyser world manager
     pub fn new() -> Self {
-        Self {
-            gamerule_cache: HashMap::new(),
-        }
+        Self
     }
 
     /// Gets the block at the given position
@@ -82,35 +82,6 @@ impl GeyserWorldManager {
     /// session's chunk cache.
     pub fn has_own_chunk_cache(&self) -> bool {
         false
-    }
-
-    /// Sets a gamerule value
-    ///
-    /// Caches the value for later retrieval.
-    pub fn set_game_rule(&mut self, _: &mut GeyserSession, name: String, value: String) {
-        self.gamerule_cache.insert(name, value);
-    }
-
-    /// Gets a boolean gamerule value
-    ///
-    /// Returns the cached value if present, otherwise the default.
-    pub fn get_game_rule_bool(&self, game_rule: &GameRule) -> bool {
-        if let Some(value) = self.gamerule_cache.get(game_rule.java_id()) {
-            value.parse().unwrap_or(game_rule.default_bool())
-        } else {
-            game_rule.default_bool()
-        }
-    }
-
-    /// Gets an integer gamerule value
-    ///
-    /// Returns the cached value if present, otherwise the default.
-    pub fn get_game_rule_int(&self, game_rule: &GameRule) -> i32 {
-        if let Some(value) = self.gamerule_cache.get(game_rule.java_id()) {
-            value.parse().unwrap_or(game_rule.default_int())
-        } else {
-            game_rule.default_int()
-        }
     }
 
     /// Gets the default game mode

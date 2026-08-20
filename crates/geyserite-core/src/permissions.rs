@@ -17,17 +17,21 @@ impl Permissions {
     /// Permission to access server settings
     pub const SERVER_SETTINGS: &'static str = "geyser.settings.server";
 
-    /// Permission to access game rules settings
-    pub const SETTINGS_GAMERULES: &'static str = "geyser.settings.gamerules";
-
     /// Get all registered permissions with their defaults
+    ///
+    /// Note: `geyser.settings.gamerules` was removed upstream when the gamerule
+    /// editing UI moved from the general settings form (which never actually
+    /// applied edits - see `crate::util::settings_utils` for why) to a
+    /// dedicated `/geyser gamerule` command backed by new Java protocol
+    /// packets. Porting that replacement is deferred (see that same comment),
+    /// so this permission is removed here too rather than left pointing at a
+    /// feature that no longer exists.
     pub fn all_permissions() -> &'static HashMap<String, TriState> {
         static PERMISSIONS: OnceLock<HashMap<String, TriState>> = OnceLock::new();
         PERMISSIONS.get_or_init(|| {
             let mut perms = HashMap::new();
             perms.insert(Self::CHECK_UPDATE.to_string(), TriState::NotSet);
             perms.insert(Self::SERVER_SETTINGS.to_string(), TriState::NotSet);
-            perms.insert(Self::SETTINGS_GAMERULES.to_string(), TriState::NotSet);
             perms
         })
     }
@@ -46,16 +50,14 @@ mod tests {
     fn test_permissions_defined() {
         assert_eq!(Permissions::CHECK_UPDATE, "geyser.update");
         assert_eq!(Permissions::SERVER_SETTINGS, "geyser.settings.server");
-        assert_eq!(Permissions::SETTINGS_GAMERULES, "geyser.settings.gamerules");
     }
 
     #[test]
     fn test_all_permissions() {
         let perms = Permissions::all_permissions();
-        assert_eq!(perms.len(), 3);
+        assert_eq!(perms.len(), 2);
         assert!(perms.contains_key(Permissions::CHECK_UPDATE));
         assert!(perms.contains_key(Permissions::SERVER_SETTINGS));
-        assert!(perms.contains_key(Permissions::SETTINGS_GAMERULES));
     }
 
     #[test]
@@ -66,10 +68,6 @@ mod tests {
         );
         assert_eq!(
             Permissions::get_default(Permissions::SERVER_SETTINGS),
-            Some(TriState::NotSet)
-        );
-        assert_eq!(
-            Permissions::get_default(Permissions::SETTINGS_GAMERULES),
             Some(TriState::NotSet)
         );
         assert_eq!(Permissions::get_default("unknown.permission"), None);
