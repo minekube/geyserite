@@ -38,12 +38,14 @@
 //!   this port; not a regression). Once those components are ported, `update_book` below is the
 //!   place to build the real per-page NBT the way Java's `hasNonBaseComponents()` branch does.
 //! - `LecternBlock#updateBlock`'s "don't resend the block entity tag while this lectern is the
-//!   open inventory" guard (the actual fix for the "visual bugs with lectern closing" report)
-//!   has no live call site to attach to yet: this port's `JavaBlockUpdateTranslator`
-//!   (`crate::translator::protocol::java::block_update`) sends a generic `UpdateBlockPacket`
-//!   for every block state change and never resends block-entity NBT for
-//!   `BedrockChunkWantsBlockEntityTag` blocks (lecterns included) at all - that generic dispatch
-//!   doesn't exist yet for any block type. See the `TODO` comment in `block_update.rs`.
+//!   open inventory" guard (the actual fix for the "visual bugs with lectern closing" report) is
+//!   now wired up in `crate::translator::protocol::java::block_update` (`lectern_update_guard` /
+//!   `resend_bedrock_only_block_entity_tag`), which calls back into `get_base_lectern_tag` below
+//!   for the actual tag content. `Properties.HAS_BOOK` itself is derived from the Java block
+//!   state ID ordering (`BlockRegistries::lectern_has_book`, populated in
+//!   `BlockRegistryPopulator::register_java_blocks`) rather than a real per-property Java block
+//!   state decoder, since that infrastructure doesn't exist in this port yet (see the same gap
+//!   noted on `crate::level::block::chest_block::BlockState::get_chest_type`).
 
 use crate::inventory::{
     BedrockContainerSlot, ContainerSlotType, ContainerType, GeyserItemStack, Inventory, SlotType,

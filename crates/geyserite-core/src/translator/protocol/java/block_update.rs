@@ -84,22 +84,30 @@ impl PacketTranslator<ClientboundBlockUpdatePacket> for JavaBlockUpdateTranslato
 ///
 /// Based on Java Geyser's WorldCache.updateServerCorrectBlockState() -> ChunkUtils.updateBlock()
 ///
-/// TODO: Blocked on a generic `BedrockChunkWantsBlockEntityTag` dispatch not existing yet for
-/// any block type in this port (Java's per-block `Block#updateBlock` overrides, see
-/// `upstream/GeyserMC/Geyser/core/src/main/java/org/geysermc/geyser/level/block/type/Block.java`
-/// and its subclasses). Blocks that are block entities on Bedrock but not on Java (lecterns,
-/// some others) need their Bedrock block-entity NBT resent whenever their Java block state
-/// changes - this function currently only sends the generic `UpdateBlockPacket`. When that
-/// dispatch is added, `Lectern` must skip resending its tag while
-/// `session.open_inventory()` holds a `Lectern`-typed container at this same position (see
-/// `LecternBlock#updateBlock` in Java, ported partially in
-/// `crate::translator::inventory::lectern`) - that's the actual fix for the "visual bugs with
-/// lectern closing" issue from GeyserMC/Geyser@95d5b390b.
+/// Also ports the per-block-type dispatch from Java's `BlockState#block()#updateBlock()`
+/// virtual call (see
+/// `upstream/GeyserMC/Geyser/core/src/main/java/org/geysermc/geyser/level/block/type/Block.java`):
+/// base `Block#updateBlock` just sends the generic packets this function always sends, but
+/// specific block types can override it. Currently only `LecternBlock`'s override is ported
+/// (see `lectern_update_guard` / `resend_bedrock_only_block_entity_tag` below) since it's the
+/// only one anything in this port depends on; see those functions' docs for exact scope.
 pub fn update_block(session: &GeyserSession, pos: &BlockPosition, java_block_state: i32) {
-    // Update the chunk cache with the new block state
+    // Update the chunk cache with the new block state.
+    //
+    // Matches Java's `ChunkUtils.updateBlock()`, which does this *after* the client-side
+    // dispatch below (`updateBlockClientSide`) unconditionally - i.e. even when that dispatch
+    // decides to skip sending anything to the client, the chunk cache still gets the new state.
     {
         let mut chunk_cache = session.chunk_cache().write();
         chunk_cache.set_block_at(pos.x, pos.y, pos.z, java_block_state);
+    }
+
+    if lectern_update_guard(session, pos, java_block_state) {
+        // Matches `LecternBlock#updateBlock`'s early return: while this lectern is the open
+        // inventory, skip the client-side update entirely (both the generic block update and
+        // the block-entity tag resend below) - it'll be sent once the lectern is closed instead
+        // (see `crate::translator::inventory::lectern::LecternInventoryTranslator::close_inventory`).
+        return;
     }
 
     // Convert Java block state to Bedrock block ID
@@ -111,6 +119,85 @@ pub fn update_block(session: &GeyserSession, pos: &BlockPosition, java_block_sta
     // Send waterlogged layer update (layer 1 - liquid)
     // This handles waterlogged blocks by placing water in the liquid layer
     send_waterlogged_update(session, pos, java_block_state);
+
+    // Matches Java's `BedrockChunkWantsBlockEntityTag` block types (see
+    // `org/geysermc/geyser/translator/level/block/entity/BedrockChunkWantsBlockEntityTag.java`)
+    // that override `updateBlock` to resend their Bedrock-only block-entity NBT after every
+    // Java state change, since Bedrock treats them as block entities but Java (mostly) doesn't.
+    resend_bedrock_only_block_entity_tag(session, pos, java_block_state);
+}
+
+/// Guard against sending a client-side update for a lectern that's currently the open inventory.
+///
+/// Ported from the early-return in `LecternBlock#updateBlock`:
+/// ```java
+/// if (session.getOpenInventory() instanceof LecternContainer container) {
+///     if (Objects.equals(container.getHolderPosition(), position)) {
+///         // We'll update the block once we close the lectern
+///         return;
+///     }
+/// }
+/// ```
+/// This is the actual fix for the "visual bugs with lectern closing" issue from
+/// GeyserMC/Geyser@95d5b390b: without it, a block update arriving while the lectern GUI is open
+/// would stomp the fake "closing" tag Geyser is displaying.
+///
+/// Returns `false` for any block state that isn't a lectern (i.e. every other block type keeps
+/// going through the normal generic-update path).
+fn lectern_update_guard(session: &GeyserSession, pos: &BlockPosition, java_block_state: i32) -> bool {
+    use crate::registry::BlockRegistries;
+
+    if BlockRegistries::lectern_has_book().get(&java_block_state).is_none() {
+        return false;
+    }
+
+    let open_inventory = session.open_inventory();
+    match open_inventory.as_ref() {
+        Some(holder) => {
+            let inventory = holder.inventory();
+            lectern_guard_matches(
+                inventory.is_lectern(),
+                inventory.holder_position(),
+                (pos.x, pos.y, pos.z),
+            )
+        }
+        None => false,
+    }
+}
+
+/// Pure decision logic for [`lectern_update_guard`], split out so it's testable without a full
+/// `GeyserSession`/`Inventory`. Matches Java's `session.getOpenInventory() instanceof
+/// LecternContainer container && Objects.equals(container.getHolderPosition(), position)`.
+fn lectern_guard_matches(
+    open_inventory_is_lectern: bool,
+    open_inventory_holder_pos: (i32, i32, i32),
+    update_pos: (i32, i32, i32),
+) -> bool {
+    open_inventory_is_lectern && open_inventory_holder_pos == update_pos
+}
+
+/// Resends the Bedrock-only block-entity NBT for block types that need it after every Java
+/// state change.
+///
+/// Ported from `LecternBlock#updateBlock`'s call to `BlockEntityUtils.updateBlockEntity` after
+/// `super.updateBlock(...)`. Java also has `FlowerPotBlock#updateBlock` doing the same thing for
+/// flower pots, but nothing in this port depends on that yet (flower pot tag building isn't
+/// ported - see `crate::level::block::types::FlowerPotBlock`), so it's intentionally not wired
+/// up here; add it the same way as lecterns below if/when something needs it.
+fn resend_bedrock_only_block_entity_tag(
+    session: &GeyserSession,
+    pos: &BlockPosition,
+    java_block_state: i32,
+) {
+    use crate::registry::BlockRegistries;
+    use crate::translator::inventory::lectern::get_base_lectern_tag;
+    use crate::util::block_entity_utils::update_block_entity;
+
+    if let Some(has_book) = BlockRegistries::lectern_has_book().get(&java_block_state) {
+        let pos_tuple = (pos.x, pos.y, pos.z);
+        let tag = get_base_lectern_tag(pos_tuple, has_book);
+        update_block_entity(session, &tag, pos_tuple);
+    }
 }
 
 /// Convert Java block state ID to Bedrock block runtime ID
@@ -490,5 +577,63 @@ mod tests {
     fn test_parse_block_properties_open_false() {
         let props = parse_block_properties("minecraft:iron_trapdoor[open=false]");
         assert_eq!(props.get("open"), Some(&"false"));
+    }
+
+    // --- lectern block-entity tag dispatch (BedrockChunkWantsBlockEntityTag) ---
+
+    #[test]
+    fn test_lectern_guard_matches_same_position() {
+        assert!(lectern_guard_matches(true, (10, 64, -20), (10, 64, -20)));
+    }
+
+    #[test]
+    fn test_lectern_guard_ignores_non_lectern_inventory() {
+        // Some other container happens to be open at this exact position - Java's guard is an
+        // `instanceof LecternContainer` check first, so a non-lectern container never blocks
+        // the update even if positions match.
+        assert!(!lectern_guard_matches(false, (10, 64, -20), (10, 64, -20)));
+    }
+
+    #[test]
+    fn test_lectern_guard_ignores_different_position() {
+        // A lectern GUI is open, but for a *different* lectern than the one being updated -
+        // Java's `Objects.equals(container.getHolderPosition(), position)` must not match.
+        assert!(!lectern_guard_matches(true, (10, 64, -20), (11, 64, -20)));
+    }
+
+    #[test]
+    fn test_lectern_has_book_dispatch_end_to_end() {
+        // Exercises the actual registry-backed dispatch used by `lectern_update_guard` and
+        // `resend_bedrock_only_block_entity_tag`, without needing a full `GeyserSession`.
+        use crate::registry::BlockRegistries;
+        use crate::translator::inventory::lectern::get_base_lectern_tag;
+
+        // A non-lectern Java block state must never be treated as a lectern.
+        assert!(BlockRegistries::lectern_has_book().get(&1).is_none());
+
+        // Simulate what `BlockRegistryPopulator::register_java_blocks` derives for two
+        // lectern states (facing=north, has_book=true and facing=north, has_book=false -
+        // see the derivation comment there), then confirm the tag built from that lookup
+        // matches `LecternBlock#getBaseLecternTag`'s two branches (already covered in detail
+        // by `crate::translator::inventory::lectern`'s own tests; this only checks the
+        // has_book plumbing connects correctly end to end).
+        BlockRegistries::lectern_has_book().insert(900_001, true);
+        BlockRegistries::lectern_has_book().insert(900_002, false);
+
+        let has_book = BlockRegistries::lectern_has_book().get(&900_001).unwrap();
+        assert!(has_book);
+        let tag = get_base_lectern_tag((1, 2, 3), has_book);
+        match tag {
+            nbtx::Value::Compound(ref c) => assert_eq!(c.get("hasBook"), Some(&nbtx::Value::Byte(1))),
+            _ => panic!("expected compound tag"),
+        }
+
+        let has_book = BlockRegistries::lectern_has_book().get(&900_002).unwrap();
+        assert!(!has_book);
+        let tag = get_base_lectern_tag((1, 2, 3), has_book);
+        match tag {
+            nbtx::Value::Compound(ref c) => assert!(c.get("hasBook").is_none()),
+            _ => panic!("expected compound tag"),
+        }
     }
 }
