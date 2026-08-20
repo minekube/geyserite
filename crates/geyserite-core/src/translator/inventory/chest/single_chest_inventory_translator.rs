@@ -69,10 +69,12 @@ impl SingleChestInventoryTranslator {
     ///
     /// Returns true if preparation was successful.
     ///
-    /// TODO: steps 1-3 (real-block reuse, double-chest check, adjacent-chest
-    /// merge-avoidance) are NOT implemented below - this always creates a fake
-    /// block at an available world position, matching Java's fallback path only.
-    /// Java's real logic lives in `SingleChestInventoryTranslator#prepareInventory`
+    /// TODO: step 1 is only PARTIALLY implemented - see [`can_use_real_block`] for the
+    /// exact scope (ender_chest/barrel reuse only; plain chests always fall through to
+    /// the fake-block path below). Steps 2-3 (double-chest check, adjacent-chest
+    /// merge-avoidance) are NOT implemented for plain `minecraft:chest` blocks - this
+    /// still matches Java's fallback path only for that one block type. Java's real logic
+    /// lives in `SingleChestInventoryTranslator#prepareInventory`
     /// (`isValidBlock`/adjacency check against `Properties.CHEST_TYPE` and
     /// `Properties.HORIZONTAL_FACING`). As of Geyser commit `b4e95b921`
     /// ("Support: Bedrock version 26.0"), the merge-avoidance check (step 3) is
@@ -80,9 +82,17 @@ impl SingleChestInventoryTranslator {
     /// behind `GameProtocol.is1_21_110orHigher`, which was removed as dead code
     /// once 1.21.110 became the effective floor) - so when this gets implemented,
     /// no version gate is needed, just the always-on check.
+    ///
+    /// Both steps 2 and 3 need `BlockState.getValue(Properties.CHEST_TYPE)` /
+    /// `getValue(Properties.HORIZONTAL_FACING)` - i.e. a generic per-Java-block-state
+    /// property decoder keyed off a raw Java block state ID, which does not exist in this
+    /// port (see `crate::level::block::chest_block::BlockState::get_chest_type` and
+    /// `BlockRegistries::lectern_has_book`'s doc comment in `registry/block.rs` for the
+    /// same gap elsewhere, and `registry/populator/block.rs` for where such ad-hoc
+    /// single-property derivations are added when needed - out of scope here since it
+    /// lives outside `translator/inventory/chest/`).
     pub fn prepare_inventory(&self, session: &GeyserSession, inventory: &mut Inventory) -> bool {
-        use bedrock_protocol_rs::packet::{BlockEntityDataPacket, BlockPosition, UpdateBlockPacket};
-        use std::collections::HashMap;
+        use bedrock_protocol_rs::packet::UpdateBlockPacket;
 
         tracing::debug!(
             "Preparing single chest inventory: java_id={}, size={}",
@@ -90,7 +100,19 @@ impl SingleChestInventoryTranslator {
             self.size()
         );
 
-        // Find an available world space for the fake block
+        // Step 1 (partial): try to reuse a real ender_chest/barrel block the player just
+        // interacted with, avoiding the need for a fake block entirely. See
+        // `can_use_real_block`'s doc comment for exactly what this does and does not cover.
+        if can_use_real_block(session, inventory) {
+            tracing::debug!(
+                "Reusing real block at {:?} for '{}'",
+                inventory.holder_position(),
+                inventory.title()
+            );
+            return true;
+        }
+
+        // Fallback: find an available world space for the fake block
         let position = match find_available_world_space(session) {
             Some(pos) => pos,
             None => {
@@ -116,23 +138,7 @@ impl SingleChestInventoryTranslator {
         session.send_packet(&block_packet);
 
         // Send custom name for the block
-        let mut nbt_data: HashMap<String, nbtx::Value> = HashMap::new();
-        nbt_data.insert("x".to_string(), nbtx::Value::Int(position.0));
-        nbt_data.insert("y".to_string(), nbtx::Value::Int(position.1));
-        nbt_data.insert("z".to_string(), nbtx::Value::Int(position.2));
-        nbt_data.insert(
-            "CustomName".to_string(),
-            nbtx::Value::String(inventory.title().to_string()),
-        );
-
-        let compound = nbtx::Value::Compound(nbt_data);
-        if let Ok(nbt_bytes) = nbtx::to_net_bytes(&compound) {
-            let entity_packet = BlockEntityDataPacket {
-                block_position: BlockPosition::new(position.0, position.1 as u32, position.2),
-                data: nbt_bytes,
-            };
-            session.send_packet(&entity_packet);
-        }
+        send_custom_name(session, position, inventory.title());
 
         // Store the position in the inventory
         inventory.set_holder_position(position);
@@ -267,6 +273,113 @@ impl Default for SingleChestInventoryTranslator {
     }
 }
 
+/// Check whether the player's last block-interaction position is still close to their
+/// current position.
+///
+/// Ported from: `BlockInventoryHolder#checkInteractionPosition` - guards against selecting
+/// a block to hold the inventory that's wildly out of range (e.g. a virtual inventory the
+/// player is opening that has nothing to do with a block they clicked a while ago).
+fn check_interaction_position(session: &GeyserSession) -> bool {
+    let last = session.last_interaction_player_position();
+    let current = session.player_entity().base().position();
+    is_within_interaction_range((current.x, current.y, current.z), last)
+}
+
+/// Pure distance check backing [`check_interaction_position`], split out so it's testable
+/// without a full `GeyserSession`.
+///
+/// Mirrors `Vector3d#distance` compared against `BlockInventoryHolder#checkInteractionPosition`'s
+/// `< 2` threshold.
+fn is_within_interaction_range(current: (f32, f32, f32), last: (f32, f32, f32)) -> bool {
+    let dx = current.0 - last.0;
+    let dy = current.1 - last.1;
+    let dz = current.2 - last.2;
+    ((dx * dx + dy * dy + dz * dz) as f64).sqrt() < 2.0
+}
+
+/// Try to reuse a real block the player just interacted with as this inventory's holder,
+/// instead of spawning a fake block.
+///
+/// Ported from: `BlockInventoryHolder#canUseRealBlock` and the anonymous
+/// `BlockInventoryHolder#isValidBlock` override in
+/// `SingleChestInventoryTranslator`'s Java constructor.
+///
+/// Only the `ender_chest`/`barrel` branch of Java's `isValidBlock` is implemented - Java
+/// returns valid unconditionally for those two block types ("Can't have double ender chests
+/// or barrels"), which needs no block-state property inspection at all. The plain-chest
+/// branch (double-chest / adjacent-chest merge-avoidance, via
+/// `Properties.CHEST_TYPE`/`Properties.HORIZONTAL_FACING`) is NOT implemented - see
+/// `prepare_inventory`'s doc comment for why (no per-Java-block-state property decoder
+/// exists in this port yet).
+///
+/// Also not ported: Java's `CUSTOM_BLOCK_STATE_OVERRIDES` guard, which skips real-block
+/// reuse if the player has a custom-block resource-pack override active at this position.
+/// That registry (`registry/populator/custom_block_registry_populator.rs`) has no
+/// accessible query API in this port yet, and populating one is out of scope for this file.
+fn can_use_real_block(session: &GeyserSession, inventory: &mut Inventory) -> bool {
+    if !check_interaction_position(session) {
+        return false;
+    }
+
+    let pos = session.last_interaction_block_position();
+    let java_id = session.chunk_cache().read().get_block_at(pos.0, pos.1, pos.2);
+
+    let identifier = match session
+        .block_mappings()
+        .and_then(|m| m.get_by_java_id(java_id).map(|b| b.identifier.clone()))
+    {
+        Some(identifier) => identifier,
+        None => return false,
+    };
+
+    if !is_reusable_block_identifier(&identifier) {
+        // Plain chests (and anything that isn't a chest/barrel/ender_chest at all) fall
+        // through to the fake-block fallback - see `prepare_inventory`'s doc comment.
+        return false;
+    }
+
+    inventory.set_holder_position(pos);
+    inventory.set_using_real_block(true);
+    send_custom_name(session, pos, inventory.title());
+
+    true
+}
+
+/// Pure identity check backing [`can_use_real_block`]'s block-identity branch, split out so
+/// it's testable without a full `GeyserSession`.
+///
+/// Matches Java's `isValidBlock`'s `blockState.is(Blocks.ENDER_CHEST) ||
+/// blockState.is(Blocks.BARREL)` - an exact identifier match, deliberately NOT the
+/// substring match `BlockMappings::get_chest_bedrock_runtime_id` uses elsewhere in this
+/// file (which would incorrectly also match `minecraft:trapped_chest`).
+fn is_reusable_block_identifier(identifier: &str) -> bool {
+    identifier == "minecraft:ender_chest" || identifier == "minecraft:barrel"
+}
+
+/// Send a `BlockEntityDataPacket` giving the holder block a custom name matching the
+/// inventory's title.
+///
+/// Ported from: `BlockInventoryHolder#setCustomName`
+fn send_custom_name(session: &GeyserSession, position: (i32, i32, i32), title: &str) {
+    use bedrock_protocol_rs::packet::{BlockEntityDataPacket, BlockPosition};
+    use std::collections::HashMap;
+
+    let mut nbt_data: HashMap<String, nbtx::Value> = HashMap::new();
+    nbt_data.insert("x".to_string(), nbtx::Value::Int(position.0));
+    nbt_data.insert("y".to_string(), nbtx::Value::Int(position.1));
+    nbt_data.insert("z".to_string(), nbtx::Value::Int(position.2));
+    nbt_data.insert("CustomName".to_string(), nbtx::Value::String(title.to_string()));
+
+    let compound = nbtx::Value::Compound(nbt_data);
+    if let Ok(nbt_bytes) = nbtx::to_net_bytes(&compound) {
+        let entity_packet = BlockEntityDataPacket {
+            block_position: BlockPosition::new(position.0, position.1 as u32, position.2),
+            data: nbt_bytes,
+        };
+        session.send_packet(&entity_packet);
+    }
+}
+
 /// Find an available world space for a fake block
 ///
 /// Tries to place above the player first, then below.
@@ -396,5 +509,35 @@ mod tests {
             ContainerSlotType::Inventory,
             0
         ));
+    }
+
+    #[test]
+    fn test_reusable_block_identifier_ender_chest_and_barrel() {
+        assert!(is_reusable_block_identifier("minecraft:ender_chest"));
+        assert!(is_reusable_block_identifier("minecraft:barrel"));
+    }
+
+    #[test]
+    fn test_reusable_block_identifier_rejects_plain_and_trapped_chest() {
+        // Plain chests fall through to the fake-block fallback until the merge-check
+        // (double-chest / adjacent-chest) logic can be ported - see this module's TODOs.
+        assert!(!is_reusable_block_identifier("minecraft:chest"));
+        // Must be an exact match, not a substring match (unlike
+        // `BlockMappings::get_chest_bedrock_runtime_id`'s `.contains("chest")`).
+        assert!(!is_reusable_block_identifier("minecraft:trapped_chest"));
+        assert!(!is_reusable_block_identifier("minecraft:stone"));
+    }
+
+    #[test]
+    fn test_within_interaction_range_close_position() {
+        assert!(is_within_interaction_range((10.0, 64.0, 10.0), (10.5, 64.0, 10.0)));
+        assert!(is_within_interaction_range((0.0, 0.0, 0.0), (0.0, 0.0, 0.0)));
+    }
+
+    #[test]
+    fn test_within_interaction_range_far_position() {
+        // Player has moved far from where they interacted with the block - this could be
+        // a virtual inventory unrelated to that earlier interaction.
+        assert!(!is_within_interaction_range((10.0, 64.0, 10.0), (20.0, 64.0, 10.0)));
     }
 }
