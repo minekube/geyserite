@@ -39,6 +39,13 @@ pub struct ItemMapping {
     pub is_block: bool,
     /// Default block state ID for block items (Java block state)
     pub default_block_state_id: i32,
+    /// Bedrock item data/damage value (pre-flattening aux value).
+    ///
+    /// Matches Java's `ItemMapping.getBedrockData()` - sourced from the `bedrock_data` field
+    /// in `items.json` (`JavaItemEntry::bedrock_data`). Used e.g. to distinguish which of
+    /// several legacy block-item variants a single Bedrock identifier represents. Almost
+    /// always `0` for modern (post-flattening) items.
+    pub bedrock_data: i32,
 }
 
 /// Sound mapping between Java and Bedrock

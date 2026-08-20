@@ -14,7 +14,7 @@ pub mod sound_events_registry_loader;
 
 pub use block_entity_registry_loader::BlockEntityRegistryLoader;
 pub use particle_types_registry_loader::{ParticleMapping, ParticleTypesRegistryLoader};
-pub use potion_mix_registry_loader::{PotionMixData, PotionMixRegistryLoader};
+pub use potion_mix_registry_loader::PotionMixRegistryLoader;
 pub use provider_registry_loader::ProviderRegistryLoader;
 pub use registry_loader::{load_registry, RegistryLoader};
 pub use registry_loaders::RegistryLoaders;

@@ -3,12 +3,15 @@
 //! Ported from: org/geysermc/geyser/registry/loader/PotionMixRegistryLoader.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/loader/PotionMixRegistryLoader.java
 
-use crate::item::Item;
-use crate::registry::ItemMapping;
-use crate::registry::types::ItemMappings;
-use std::collections::{HashMap, HashSet};
+use bedrock_protocol_rs::packet::PotionMixData;
 
-/// Generates a collection of PotionMixData that enables the
+use crate::inventory::Potion;
+use crate::item::items;
+use crate::item::types::Item;
+use crate::registry::{ItemMapping, ItemRegistries};
+use crate::translator::item::ItemMappings;
+
+/// Generates a collection of `PotionMixData` that enables the
 /// Bedrock client to place brewing items into the brewing stand.
 /// (Does not contain actual potion mixes.)
 ///
@@ -18,125 +21,225 @@ use std::collections::{HashMap, HashSet};
 pub struct PotionMixRegistryLoader;
 
 impl PotionMixRegistryLoader {
-    /// Loads potion mix data for all item versions
+    /// Loads potion mix data from the globally-populated item mappings.
     ///
-    /// # Returns
-    /// Map of protocol version to set of potion mix data
-    pub fn load() -> HashMap<i32, HashSet<PotionMixData>> {
-        // Blocked on: Registries::items().entries() method and full item mapping system
-        // The implementation below is ready but requires ItemRegistries to support
-        // iterating over version-specific item mappings.
-        todo!("Blocked on Registries::items().entries() - need version-specific ItemMappings iteration");
-
-        /* Implementation ready - blocked on ItemMappings and Registries being fully implemented:
-        let mut all_potion_mixes = HashMap::new();
-
-        for (version, mappings) in Registries::items().entries() {
-            let mut ingredients = Vec::new();
-            ingredients.push(Self::get_non_null(mappings, Items::NETHER_WART));
-            ingredients.push(Self::get_non_null(mappings, Items::REDSTONE));
-            ingredients.push(Self::get_non_null(mappings, Items::GLOWSTONE_DUST));
-            ingredients.push(Self::get_non_null(mappings, Items::FERMENTED_SPIDER_EYE));
-            ingredients.push(Self::get_non_null(mappings, Items::GUNPOWDER));
-            ingredients.push(Self::get_non_null(mappings, Items::DRAGON_BREATH));
-            ingredients.push(Self::get_non_null(mappings, Items::SUGAR));
-            ingredients.push(Self::get_non_null(mappings, Items::RABBIT_FOOT));
-            ingredients.push(Self::get_non_null(mappings, Items::GLISTERING_MELON_SLICE));
-            ingredients.push(Self::get_non_null(mappings, Items::SPIDER_EYE));
-            ingredients.push(Self::get_non_null(mappings, Items::PUFFERFISH));
-            ingredients.push(Self::get_non_null(mappings, Items::MAGMA_CREAM));
-            ingredients.push(Self::get_non_null(mappings, Items::GOLDEN_CARROT));
-            ingredients.push(Self::get_non_null(mappings, Items::BLAZE_POWDER));
-            ingredients.push(Self::get_non_null(mappings, Items::GHAST_TEAR));
-            ingredients.push(Self::get_non_null(mappings, Items::TURTLE_HELMET));
-            ingredients.push(Self::get_non_null(mappings, Items::PHANTOM_MEMBRANE));
-            // 1.21
-            ingredients.push(Self::get_non_null(mappings, Items::STONE));
-            ingredients.push(Self::get_non_null(mappings, Items::SLIME_BLOCK));
-            ingredients.push(Self::get_non_null(mappings, Items::COBWEB));
-            ingredients.push(Self::get_non_null(mappings, Items::BREEZE_ROD));
-
-            let inputs = vec![
-                Self::get_non_null(mappings, Items::POTION),
-                Self::get_non_null(mappings, Items::SPLASH_POTION),
-                Self::get_non_null(mappings, Items::LINGERING_POTION),
-            ];
-
-            let glass_bottle = Self::get_non_null(mappings, Items::GLASS_BOTTLE);
-
-            let mut potion_mixes = HashSet::new();
-
-            // Add all types of potions as inputs
-            let filler_ingredient = &ingredients[0];
-            for entry_input in &inputs {
-                for potion in Potion::values() {
-                    potion_mixes.insert(PotionMixData {
-                        input_id: entry_input.bedrock_definition().runtime_id(),
-                        input_meta: potion.bedrock_id(),
-                        reagent_id: filler_ingredient.bedrock_definition().runtime_id(),
-                        reagent_meta: filler_ingredient.bedrock_data(),
-                        output_id: glass_bottle.bedrock_definition().runtime_id(),
-                        output_meta: glass_bottle.bedrock_data(),
-                    });
-                }
+    /// Java keys this by Bedrock protocol version (`Int2ObjectMap<Set<PotionMixData>>`,
+    /// one entry per entry in `Registries.ITEMS.get()`), because Java tracks a distinct
+    /// `ItemMappings` per supported Bedrock codec. This port only ever populates a single,
+    /// global `ItemMappings` (see the "Two `ItemMappings` types" doc comment on
+    /// `translator::item::item_translator::ItemMappings`) rather than one per protocol
+    /// version, so there is only ever one potion-mix set to compute - the per-version `Map`
+    /// wrapper Java uses would be dead weight here.
+    ///
+    /// Returns an empty `Vec` (with a warning logged) if item mappings have not been
+    /// populated yet - this should not happen in practice since `ItemRegistries::load()`
+    /// runs during startup, well before any session reaches the finish-configuration phase
+    /// that consumes this data.
+    pub fn load() -> Vec<PotionMixData> {
+        match ItemRegistries::get_populated_mappings() {
+            Some(mappings) => Self::build(mappings),
+            None => {
+                tracing::warn!(
+                    "PotionMixRegistryLoader::load() called before item mappings were populated; \
+                     brewing stand potion mixing will not work for Bedrock players this session."
+                );
+                Vec::new()
             }
-
-            // Add all brewing ingredients
-            // Also adds glass bottle as input
-            for ingredient in &ingredients {
-                potion_mixes.insert(PotionMixData {
-                    input_id: glass_bottle.bedrock_definition().runtime_id(),
-                    input_meta: glass_bottle.bedrock_data(),
-                    reagent_id: ingredient.bedrock_definition().runtime_id(),
-                    reagent_meta: ingredient.bedrock_data(),
-                    output_id: glass_bottle.bedrock_definition().runtime_id(),
-                    output_meta: glass_bottle.bedrock_data(),
-                });
-            }
-
-            all_potion_mixes.insert(*version, potion_mixes);
         }
-
-        all_potion_mixes
-        */
     }
 
-    /// Gets a non-null item mapping, panicking if not found
+    fn build(mappings: &ItemMappings) -> Vec<PotionMixData> {
+        let ingredients: Vec<&ItemMapping> = [
+            &*items::NETHER_WART,
+            &*items::REDSTONE,
+            &*items::GLOWSTONE_DUST,
+            &*items::FERMENTED_SPIDER_EYE,
+            &*items::GUNPOWDER,
+            &*items::DRAGON_BREATH,
+            &*items::SUGAR,
+            &*items::RABBIT_FOOT,
+            &*items::GLISTERING_MELON_SLICE,
+            &*items::SPIDER_EYE,
+            &*items::PUFFERFISH,
+            &*items::MAGMA_CREAM,
+            &*items::GOLDEN_CARROT,
+            &*items::BLAZE_POWDER,
+            &*items::GHAST_TEAR,
+            &*items::TURTLE_HELMET,
+            &*items::PHANTOM_MEMBRANE,
+            // 1.21
+            &*items::STONE,
+            &*items::SLIME_BLOCK,
+            &*items::COBWEB,
+            &*items::BREEZE_ROD,
+        ]
+        .into_iter()
+        .map(|item| Self::get_non_null(mappings, item))
+        .collect();
+
+        let inputs: [&ItemMapping; 3] = [
+            Self::get_non_null(mappings, &items::POTION),
+            Self::get_non_null(mappings, &items::SPLASH_POTION),
+            Self::get_non_null(mappings, &items::LINGERING_POTION),
+        ];
+
+        let glass_bottle = Self::get_non_null(mappings, &items::GLASS_BOTTLE);
+
+        let mut potion_mixes = Vec::new();
+
+        // Add all types of potions as inputs
+        let filler_ingredient = ingredients[0];
+        for entry_input in &inputs {
+            for potion in Potion::VALUES {
+                potion_mixes.push(PotionMixData::with_meta(
+                    entry_input.bedrock_runtime_id,
+                    potion.bedrock_id() as i32,
+                    filler_ingredient.bedrock_runtime_id,
+                    filler_ingredient.bedrock_data,
+                    glass_bottle.bedrock_runtime_id,
+                    glass_bottle.bedrock_data,
+                ));
+            }
+        }
+
+        // Add all brewing ingredients
+        // Also adds glass bottle as input
+        for ingredient in &ingredients {
+            potion_mixes.push(PotionMixData::with_meta(
+                glass_bottle.bedrock_runtime_id,
+                glass_bottle.bedrock_data,
+                ingredient.bedrock_runtime_id,
+                ingredient.bedrock_data,
+                glass_bottle.bedrock_runtime_id,
+                glass_bottle.bedrock_data,
+            ));
+        }
+
+        potion_mixes
+    }
+
+    /// Gets a non-null item mapping, panicking if not found.
     ///
-    /// # Arguments
-    /// * `mappings` - The item mappings
-    /// * `java_item` - The Java item
-    ///
-    /// # Returns
-    /// The item mapping
-    ///
-    /// # Panics
-    /// Panics if the item mapping is not found
-    ///
-    /// Note: This helper is ready for use when the load() method is unblocked.
-    #[allow(dead_code)]
-    fn get_non_null(mappings: &ItemMappings, java_item: Item) -> ItemMapping {
-        let java_id = java_item.java_id().unwrap_or(-1);
+    /// Matches Java's `getNonNull()`, which throws an uncaught `NullPointerException` for the
+    /// same condition - this is a "must never happen" invariant (every item referenced above is
+    /// a vanilla item that must exist in `items.json`), not a recoverable runtime error.
+    fn get_non_null<'a>(mappings: &'a ItemMappings, java_item: &Item) -> &'a ItemMapping {
         mappings
-            .get_by_java_id(java_id)
+            .get_by_identifier(&java_item.java_identifier)
             .unwrap_or_else(|| {
                 panic!(
                     "No item entry exists for java identifier: {}",
                     java_item.java_identifier
                 )
             })
-            .clone()
     }
 }
 
-/// Potion mix data for brewing stand
-#[derive(Debug, Clone, Hash, PartialEq, Eq)]
-pub struct PotionMixData {
-    pub input_id: i32,
-    pub input_meta: i32,
-    pub reagent_id: i32,
-    pub reagent_meta: i32,
-    pub output_id: i32,
-    pub output_meta: i32,
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::inventory::Potion;
 
+    /// All Java identifiers `PotionMixRegistryLoader::build()` looks up, in the same order
+    /// used to compute the expected count below (21 brewing ingredients + potion/splash/
+    /// lingering potion inputs + glass bottle).
+    const REQUIRED_IDENTIFIERS: &[&str] = &[
+        "minecraft:nether_wart",
+        "minecraft:redstone",
+        "minecraft:glowstone_dust",
+        "minecraft:fermented_spider_eye",
+        "minecraft:gunpowder",
+        "minecraft:dragon_breath",
+        "minecraft:sugar",
+        "minecraft:rabbit_foot",
+        "minecraft:glistering_melon_slice",
+        "minecraft:spider_eye",
+        "minecraft:pufferfish",
+        "minecraft:magma_cream",
+        "minecraft:golden_carrot",
+        "minecraft:blaze_powder",
+        "minecraft:ghast_tear",
+        "minecraft:turtle_helmet",
+        "minecraft:phantom_membrane",
+        "minecraft:stone",
+        "minecraft:slime_block",
+        "minecraft:cobweb",
+        "minecraft:breeze_rod",
+        "minecraft:potion",
+        "minecraft:splash_potion",
+        "minecraft:lingering_potion",
+        "minecraft:glass_bottle",
+    ];
+
+    /// Builds a minimal `ItemMappings` with every identifier `build()` needs, giving each a
+    /// distinct `bedrock_runtime_id` (index-based) and a distinct non-zero `bedrock_data` so
+    /// tests can tell entries apart and confirm both fields flow through.
+    fn test_mappings() -> ItemMappings {
+        let mut mappings = ItemMappings::new();
+        for (i, identifier) in REQUIRED_IDENTIFIERS.iter().enumerate() {
+            mappings.add(ItemMapping {
+                java_id: i as i32,
+                bedrock_runtime_id: 1000 + i as i32,
+                bedrock_identifier: identifier.to_string(),
+                java_identifier: identifier.to_string(),
+                stack_size: 64,
+                is_block: false,
+                default_block_state_id: 0,
+                bedrock_data: 2000 + i as i32,
+            });
+        }
+        mappings
+    }
+
+    #[test]
+    fn test_build_count_matches_java_formula() {
+        // Java: 3 potion-type inputs * Potion.VALUES.length, plus one entry per brewing
+        // ingredient (glass bottle + ingredient). `Potion::VALUES` here has 44 entries (see
+        // module doc on `inventory::potion::Potion::VALUES`); 3 inputs and 21 ingredients are
+        // the fixed lists ported from `PotionMixRegistryLoader.java`.
+        let mappings = test_mappings();
+        let potion_mixes = PotionMixRegistryLoader::build(&mappings);
+
+        let expected = 3 * Potion::VALUES.len() + 21;
+        assert_eq!(potion_mixes.len(), expected);
+    }
+
+    #[test]
+    fn test_build_uses_bedrock_runtime_id_and_data_from_mappings() {
+        let mappings = test_mappings();
+        let potion_mixes = PotionMixRegistryLoader::build(&mappings);
+
+        let nether_wart = mappings.get_by_identifier("minecraft:nether_wart").unwrap();
+        let glass_bottle = mappings.get_by_identifier("minecraft:glass_bottle").unwrap();
+        let potion = mappings.get_by_identifier("minecraft:potion").unwrap();
+
+        // First entry: minecraft:potion as input, Potion::VALUES[0] as meta, nether_wart (the
+        // first ingredient) as reagent, glass_bottle as output.
+        let first = &potion_mixes[0];
+        assert_eq!(first.input_id, potion.bedrock_runtime_id);
+        assert_eq!(first.input_meta, Potion::VALUES[0].bedrock_id() as i32);
+        assert_eq!(first.reagent_id, nether_wart.bedrock_runtime_id);
+        assert_eq!(first.reagent_meta, nether_wart.bedrock_data);
+        assert_eq!(first.output_id, glass_bottle.bedrock_runtime_id);
+        assert_eq!(first.output_meta, glass_bottle.bedrock_data);
+
+        // Last entry: glass_bottle -> breeze_rod (final ingredient) -> glass_bottle.
+        let breeze_rod = mappings.get_by_identifier("minecraft:breeze_rod").unwrap();
+        let last = potion_mixes.last().unwrap();
+        assert_eq!(last.input_id, glass_bottle.bedrock_runtime_id);
+        assert_eq!(last.input_meta, glass_bottle.bedrock_data);
+        assert_eq!(last.reagent_id, breeze_rod.bedrock_runtime_id);
+        assert_eq!(last.reagent_meta, breeze_rod.bedrock_data);
+        assert_eq!(last.output_id, glass_bottle.bedrock_runtime_id);
+        assert_eq!(last.output_meta, glass_bottle.bedrock_data);
+    }
+
+    #[test]
+    #[should_panic(expected = "No item entry exists for java identifier: minecraft:nether_wart")]
+    fn test_build_panics_on_missing_ingredient() {
+        // Matches Java's `getNonNull()` throwing an uncaught NullPointerException for the same
+        // condition - a missing vanilla item mapping is a "must never happen" invariant.
+        let empty = ItemMappings::new();
+        PotionMixRegistryLoader::build(&empty);
+    }
+}
