@@ -13,7 +13,7 @@ use uuid::Uuid;
 use once_cell::sync::Lazy;
 
 use super::{BiomeDefinitions, BiomeIdentifiers, BlockRegistries, BlockRegistryPopulator, EffectRegistries, EntityRegistries, ItemRegistries, ParticleRegistries, SoundRegistries, VersionedRegistry};
-use super::populator::TagRegistryPopulator;
+use super::populator::{DataComponentRegistryPopulator, TagRegistryPopulator};
 use crate::pack::ResourcePackHolder;
 
 /// Global flag to track if registries have been loaded
@@ -111,6 +111,17 @@ impl Registries {
         ParticleRegistries::load();
         EffectRegistries::load();
 
+        // Load resolvable default item data components (`mappings/resolvable_item_data_components.json`
+        // - Java 26.2's generalized `ResolvableComponent` system, see
+        // `crate::item::resolvable_component`'s doc comment). This is a plain static-file parse
+        // with no version-negotiation dependency, so - unlike `TagRegistryPopulator::populate()`
+        // and `packet_registry_populator::populate()` below in `populate()`, which really do need
+        // to run after item mappings are loaded/protocol negotiation completes - it belongs here
+        // in `load()` rather than `populate()`. This also matters concretely: `populate()` is
+        // never actually called from production startup (only `load()` is, from `Geyser::start()`/
+        // `reload_geyser()`) - putting it there would make it unreachable in a real server.
+        DataComponentRegistryPopulator::load_resolvable_components();
+
         tracing::info!("Registries loaded successfully");
     }
 
@@ -144,11 +155,14 @@ impl Registries {
         // being loaded to resolve Bedrock item identifiers to Java item IDs.
         TagRegistryPopulator::populate();
 
-        // DataComponentRegistryPopulator (Java calls it between PacketRegistryPopulator and
-        // ItemRegistryPopulator in Registries.populate()) is NOT called here: it's a real,
-        // documented gap requiring not-yet-ported infrastructure (a missing 28K-line mappings
-        // resource file + new registry storage). See
-        // `registry::populator::data_component_registry_populator` for the full audit findings.
+        // DataComponentRegistryPopulator's *static default component* loading (Java calls this
+        // between PacketRegistryPopulator and ItemRegistryPopulator in Registries.populate()) is
+        // NOT called here: it's a real, documented gap requiring not-yet-ported infrastructure (a
+        // missing 28K-line mappings resource file + new registry storage + `Item` struct changes
+        // to consume it). See `registry::populator::data_component_registry_populator`'s module
+        // doc comment for the full audit findings. Its *resolvable* component loading is ported
+        // and wired - see `DataComponentRegistryPopulator::load_resolvable_components()`'s call
+        // in `load()` above.
 
         tracing::debug!("Registry population complete");
     }

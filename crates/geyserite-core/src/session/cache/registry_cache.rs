@@ -711,6 +711,72 @@ impl RegistryCache {
             .iter()
             .find_map(|(id, entry_key)| (entry_key == key).then_some(*id))
     }
+
+    // ==================== Resolvable component registry dispatch ====================
+
+    /// Resolves `reference_key`'s network (registry) ID within the Java registry identified by
+    /// `registry_key` (e.g. `resolvable_network_id("minecraft:trim_material",
+    /// "minecraft:redstone")`), or `-1` if the registry isn't one this port stores data-driven
+    /// entries for, or the reference isn't found in it.
+    ///
+    /// Ported from: `JavaRegistryKey.networkId(JavaRegistryProvider, Key)`
+    /// (`org/geysermc/geyser/session/cache/registry/JavaRegistryKey.java`), which Java reaches by
+    /// first resolving `registry_key` to a `JavaRegistryKey<?>` via `JavaRegistries.fromKey(...)`
+    /// and then calling `.networkId(registries, key)` on it. This port has no generic
+    /// `JavaRegistryKey<T>`/registry-of-registries abstraction (`java_registries.rs`'s constants
+    /// are documented unused scaffolding), so the dispatch is a `match` on the registry key
+    /// string instead, covering every Java registry this `RegistryCache` actually stores
+    /// data-driven entries for.
+    ///
+    /// `minecraft:trim_material`/`minecraft:trim_pattern` are looked up via
+    /// [`crate::inventory::trim_recipe::as_minimal_string`] first, since (unlike every other
+    /// registry here) those two are stored keyed by `Key.asMinimalString()` rather than the full
+    /// key - see their struct doc comments.
+    ///
+    /// Used by [`crate::item::resolvable_component::ResolvableComponent::resolve`] to resolve
+    /// `resolvable_item_data_components.json` entries (Java 26.2's generalized
+    /// `ResolvableComponent` system - see that module's doc comment) once a session's registry
+    /// data is available.
+    ///
+    /// Registries this port doesn't (yet) store data-driven entries for - e.g.
+    /// `minecraft:banner_pattern`, `minecraft:painting_variant`, `minecraft:dialog` - fall
+    /// through to `-1`, matching how an unresolved/empty `JavaRegistryProvider` entry lookup
+    /// behaves in Java, rather than guessing at a value.
+    pub fn resolvable_network_id(&self, registry_key: &str, reference_key: &str) -> i32 {
+        use crate::inventory::trim_recipe::as_minimal_string;
+
+        let id = match registry_key {
+            "minecraft:trim_material" => self
+                .trim_materials
+                .get(&as_minimal_string(reference_key))
+                .map(|m| m.registry_id),
+            "minecraft:trim_pattern" => self
+                .trim_patterns
+                .get(&as_minimal_string(reference_key))
+                .map(|p| p.registry_id),
+            "minecraft:damage_type" => self.damage_types.get(reference_key).map(|d| d.registry_id),
+            "minecraft:chat_type" => self.chat_types.get(reference_key).map(|c| c.registry_id),
+            "minecraft:dimension_type" => self.dimensions.get(reference_key).map(|d| d.registry_id),
+            "minecraft:worldgen/biome" => self.biomes.get(reference_key).map(|b| b.registry_id),
+            "minecraft:jukebox_song" => self.jukebox_songs.get(reference_key).map(|s| s.registry_id),
+            // Enchantments/instruments don't store their own registry ID on the value struct
+            // (see their struct doc comments), so reverse-scan the by-id map - same convention
+            // `variant_registry_id` above already uses for "unit" registries.
+            "minecraft:enchantment" => self
+                .enchantments_by_id
+                .iter()
+                .find_map(|(id, key)| (key == reference_key).then_some(*id)),
+            "minecraft:instrument" => self
+                .instruments_by_id
+                .iter()
+                .find_map(|(id, key)| (key == reference_key).then_some(*id)),
+            // Every other data-driven registry this port supports (cat/frog/wolf/pig/cow/
+            // chicken/zombie_nautilus variant, world_clock, ...) is stored in the generic
+            // "variant registry" bucket, keyed by the full registry key string.
+            _ => self.variant_registry_id(registry_key, reference_key),
+        };
+        id.unwrap_or(-1)
+    }
 }
 
 /// Unit type for registry loading without data
@@ -878,5 +944,74 @@ mod tests {
 
         cache.clear();
         assert!(cache.variant_registry_entry("minecraft:pig_variant", 0).is_none());
+    }
+
+    #[test]
+    fn test_resolvable_network_id_trim_material_strips_minecraft_namespace() {
+        let mut cache = RegistryCache::new();
+        cache.load_trim_materials(vec![(
+            "redstone".to_string(),
+            7,
+            TrimMaterial {
+                id: String::new(),
+                registry_id: 0,
+                color: String::new(),
+                trim_item: String::new(),
+            },
+        )]);
+
+        // trim_materials is keyed by `Key.asMinimalString()` ("redstone"), but resolvable
+        // component JSON references carry the full key ("minecraft:redstone") - this must still
+        // resolve.
+        assert_eq!(
+            cache.resolvable_network_id("minecraft:trim_material", "minecraft:redstone"),
+            7
+        );
+    }
+
+    #[test]
+    fn test_resolvable_network_id_damage_type() {
+        let mut cache = RegistryCache::new();
+        cache.load_damage_types(vec![(
+            "minecraft:spear".to_string(),
+            3,
+            DamageType {
+                id: String::new(),
+                registry_id: 0,
+                scaling: String::new(),
+                exhaustion: 0.0,
+                message_id: String::new(),
+            },
+        )]);
+
+        assert_eq!(
+            cache.resolvable_network_id("minecraft:damage_type", "minecraft:spear"),
+            3
+        );
+    }
+
+    #[test]
+    fn test_resolvable_network_id_variant_registry_fallback() {
+        let mut cache = RegistryCache::new();
+        cache.load_variant_registry("minecraft:chicken_variant", vec![("minecraft:cold".to_string(), 1)]);
+
+        assert_eq!(
+            cache.resolvable_network_id("minecraft:chicken_variant", "minecraft:cold"),
+            1
+        );
+    }
+
+    #[test]
+    fn test_resolvable_network_id_unresolvable_returns_negative_one() {
+        let cache = RegistryCache::new();
+        assert_eq!(
+            cache.resolvable_network_id("minecraft:trim_material", "minecraft:unknown"),
+            -1
+        );
+        // A registry this port doesn't back with data-driven entries at all.
+        assert_eq!(
+            cache.resolvable_network_id("minecraft:banner_pattern", "minecraft:whatever"),
+            -1
+        );
     }
 }

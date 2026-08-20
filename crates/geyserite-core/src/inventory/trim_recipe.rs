@@ -36,7 +36,13 @@ pub struct ResolvedTrimPattern {
 /// Strip the default `minecraft` namespace from an identifier, matching Java's
 /// `Key.asMinimalString()` (used throughout `RegistryEntryContext::id()` callers in this repo -
 /// see `RegistryCache`'s existing `TrimMaterial`/`TrimPattern` doc comments).
-fn as_minimal_string(id: &str) -> String {
+///
+/// `pub(crate)` (rather than private) so `RegistryCache::resolvable_network_id` can reuse it when
+/// looking up `minecraft:trim_material`/`minecraft:trim_pattern` references from
+/// `resolvable_item_data_components.json` - those registries are the only ones this port stores
+/// keyed by minimal string rather than full key, so the lookup needs the same normalization this
+/// module already applies when populating them.
+pub(crate) fn as_minimal_string(id: &str) -> String {
     match Identifier::parse(id) {
         Ok(identifier) if identifier.is_vanilla() => identifier.path().to_string(),
         Ok(identifier) => identifier.as_string(),

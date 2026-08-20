@@ -23,9 +23,9 @@ use geyserite_protocol_java::packets::serverbound::HashedStack;
 
 use super::cache::{
     AdvancementsCache, BlockBreakHandler, BlockEntityCache, BookEditCache, BossBarCache,
-    BundleCache, ChunkCache, DialogManager, EntityCache, EntityEffectCache, FormCache,
-    ItemFrameCache, LodestoneCache, PistonCache, PreferencesCache, RegistryCache, Scoreboard,
-    SkullCache, StructureBlockCache, TagCache, WaypointCache, WorldBorder, WorldCache,
+    BundleCache, ChunkCache, ComponentCache, DialogManager, EntityCache, EntityEffectCache,
+    FormCache, ItemFrameCache, LodestoneCache, PistonCache, PreferencesCache, RegistryCache,
+    Scoreboard, SkullCache, StructureBlockCache, TagCache, WaypointCache, WorldBorder, WorldCache,
 };
 use crate::entity::spectate::SpectateMode;
 use crate::entity::{Entity, SessionPlayerEntity};
@@ -991,6 +991,8 @@ pub struct GeyserSession {
     preferences_cache: RwLock<PreferencesCache>,
     /// Registry cache for server-sent registries (dimensions, biomes, etc.)
     registry_cache: RwLock<RegistryCache>,
+    /// Resolved default item data components cache (Java 26.2's `ResolvableComponent` system)
+    component_cache: RwLock<ComponentCache>,
     /// Skull cache for custom player head entities
     skull_cache: RwLock<SkullCache>,
     /// Bundle cache for managing bundle item contents
@@ -1279,6 +1281,7 @@ impl GeyserSession {
             book_edit_cache: RwLock::new(BookEditCache::new()),
             preferences_cache: RwLock::new(PreferencesCache::new()),
             registry_cache: RwLock::new(RegistryCache::new()),
+            component_cache: RwLock::new(ComponentCache::new()),
             skull_cache: RwLock::new(SkullCache::default()),
             bundle_cache: RwLock::new(BundleCache::new()),
             piston_cache: RwLock::new(PistonCache::new()),
@@ -4291,6 +4294,15 @@ impl GeyserSession {
     /// Stores server-sent registry data (dimensions, biomes, damage types, etc.)
     pub fn registry_cache(&self) -> &RwLock<RegistryCache> {
         &self.registry_cache
+    }
+
+    /// Get access to the resolved default item data components cache.
+    ///
+    /// Based on Java's `getComponentCache()` method. See
+    /// [`crate::session::cache::component_cache::ComponentCache`]'s doc comment for what it's
+    /// used for and its resolution lifecycle.
+    pub fn component_cache(&self) -> &RwLock<ComponentCache> {
+        &self.component_cache
     }
 
     /// Get the skull cache

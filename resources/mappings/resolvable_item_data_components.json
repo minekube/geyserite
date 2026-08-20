@@ -1,0 +1,398 @@
+{
+  "minecraft:amethyst_shard": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:provides_trim_material",
+      "reference": "minecraft:amethyst",
+      "registry": "minecraft:trim_material",
+      "type": "holder"
+    }
+  ],
+  "minecraft:blue_egg": [
+    {
+      "allows_direct_over_network": false,
+      "component": "minecraft:chicken/variant",
+      "reference": "minecraft:cold",
+      "registry": "minecraft:chicken_variant",
+      "type": "holder"
+    }
+  ],
+  "minecraft:brown_egg": [
+    {
+      "allows_direct_over_network": false,
+      "component": "minecraft:chicken/variant",
+      "reference": "minecraft:warm",
+      "registry": "minecraft:chicken_variant",
+      "type": "holder"
+    }
+  ],
+  "minecraft:copper_ingot": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:provides_trim_material",
+      "reference": "minecraft:copper",
+      "registry": "minecraft:trim_material",
+      "type": "holder"
+    }
+  ],
+  "minecraft:copper_spear": [
+    {
+      "allows_direct_over_network": false,
+      "component": "minecraft:damage_type",
+      "reference": "minecraft:spear",
+      "registry": "minecraft:damage_type",
+      "type": "holder"
+    }
+  ],
+  "minecraft:diamond": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:provides_trim_material",
+      "reference": "minecraft:diamond",
+      "registry": "minecraft:trim_material",
+      "type": "holder"
+    }
+  ],
+  "minecraft:diamond_spear": [
+    {
+      "allows_direct_over_network": false,
+      "component": "minecraft:damage_type",
+      "reference": "minecraft:spear",
+      "registry": "minecraft:damage_type",
+      "type": "holder"
+    }
+  ],
+  "minecraft:egg": [
+    {
+      "allows_direct_over_network": false,
+      "component": "minecraft:chicken/variant",
+      "reference": "minecraft:temperate",
+      "registry": "minecraft:chicken_variant",
+      "type": "holder"
+    }
+  ],
+  "minecraft:emerald": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:provides_trim_material",
+      "reference": "minecraft:emerald",
+      "registry": "minecraft:trim_material",
+      "type": "holder"
+    }
+  ],
+  "minecraft:goat_horn": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:instrument",
+      "reference": "minecraft:ponder_goat_horn",
+      "registry": "minecraft:instrument",
+      "type": "holder"
+    }
+  ],
+  "minecraft:gold_ingot": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:provides_trim_material",
+      "reference": "minecraft:gold",
+      "registry": "minecraft:trim_material",
+      "type": "holder"
+    }
+  ],
+  "minecraft:golden_spear": [
+    {
+      "allows_direct_over_network": false,
+      "component": "minecraft:damage_type",
+      "reference": "minecraft:spear",
+      "registry": "minecraft:damage_type",
+      "type": "holder"
+    }
+  ],
+  "minecraft:iron_ingot": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:provides_trim_material",
+      "reference": "minecraft:iron",
+      "registry": "minecraft:trim_material",
+      "type": "holder"
+    }
+  ],
+  "minecraft:iron_spear": [
+    {
+      "allows_direct_over_network": false,
+      "component": "minecraft:damage_type",
+      "reference": "minecraft:spear",
+      "registry": "minecraft:damage_type",
+      "type": "holder"
+    }
+  ],
+  "minecraft:lapis_lazuli": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:provides_trim_material",
+      "reference": "minecraft:lapis",
+      "registry": "minecraft:trim_material",
+      "type": "holder"
+    }
+  ],
+  "minecraft:music_disc_11": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:jukebox_playable",
+      "reference": "minecraft:11",
+      "registry": "minecraft:jukebox_song",
+      "type": "holder"
+    }
+  ],
+  "minecraft:music_disc_13": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:jukebox_playable",
+      "reference": "minecraft:13",
+      "registry": "minecraft:jukebox_song",
+      "type": "holder"
+    }
+  ],
+  "minecraft:music_disc_5": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:jukebox_playable",
+      "reference": "minecraft:5",
+      "registry": "minecraft:jukebox_song",
+      "type": "holder"
+    }
+  ],
+  "minecraft:music_disc_blocks": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:jukebox_playable",
+      "reference": "minecraft:blocks",
+      "registry": "minecraft:jukebox_song",
+      "type": "holder"
+    }
+  ],
+  "minecraft:music_disc_bounce": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:jukebox_playable",
+      "reference": "minecraft:bounce",
+      "registry": "minecraft:jukebox_song",
+      "type": "holder"
+    }
+  ],
+  "minecraft:music_disc_cat": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:jukebox_playable",
+      "reference": "minecraft:cat",
+      "registry": "minecraft:jukebox_song",
+      "type": "holder"
+    }
+  ],
+  "minecraft:music_disc_chirp": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:jukebox_playable",
+      "reference": "minecraft:chirp",
+      "registry": "minecraft:jukebox_song",
+      "type": "holder"
+    }
+  ],
+  "minecraft:music_disc_creator": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:jukebox_playable",
+      "reference": "minecraft:creator",
+      "registry": "minecraft:jukebox_song",
+      "type": "holder"
+    }
+  ],
+  "minecraft:music_disc_creator_music_box": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:jukebox_playable",
+      "reference": "minecraft:creator_music_box",
+      "registry": "minecraft:jukebox_song",
+      "type": "holder"
+    }
+  ],
+  "minecraft:music_disc_far": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:jukebox_playable",
+      "reference": "minecraft:far",
+      "registry": "minecraft:jukebox_song",
+      "type": "holder"
+    }
+  ],
+  "minecraft:music_disc_lava_chicken": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:jukebox_playable",
+      "reference": "minecraft:lava_chicken",
+      "registry": "minecraft:jukebox_song",
+      "type": "holder"
+    }
+  ],
+  "minecraft:music_disc_mall": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:jukebox_playable",
+      "reference": "minecraft:mall",
+      "registry": "minecraft:jukebox_song",
+      "type": "holder"
+    }
+  ],
+  "minecraft:music_disc_mellohi": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:jukebox_playable",
+      "reference": "minecraft:mellohi",
+      "registry": "minecraft:jukebox_song",
+      "type": "holder"
+    }
+  ],
+  "minecraft:music_disc_otherside": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:jukebox_playable",
+      "reference": "minecraft:otherside",
+      "registry": "minecraft:jukebox_song",
+      "type": "holder"
+    }
+  ],
+  "minecraft:music_disc_pigstep": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:jukebox_playable",
+      "reference": "minecraft:pigstep",
+      "registry": "minecraft:jukebox_song",
+      "type": "holder"
+    }
+  ],
+  "minecraft:music_disc_precipice": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:jukebox_playable",
+      "reference": "minecraft:precipice",
+      "registry": "minecraft:jukebox_song",
+      "type": "holder"
+    }
+  ],
+  "minecraft:music_disc_relic": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:jukebox_playable",
+      "reference": "minecraft:relic",
+      "registry": "minecraft:jukebox_song",
+      "type": "holder"
+    }
+  ],
+  "minecraft:music_disc_stal": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:jukebox_playable",
+      "reference": "minecraft:stal",
+      "registry": "minecraft:jukebox_song",
+      "type": "holder"
+    }
+  ],
+  "minecraft:music_disc_strad": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:jukebox_playable",
+      "reference": "minecraft:strad",
+      "registry": "minecraft:jukebox_song",
+      "type": "holder"
+    }
+  ],
+  "minecraft:music_disc_tears": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:jukebox_playable",
+      "reference": "minecraft:tears",
+      "registry": "minecraft:jukebox_song",
+      "type": "holder"
+    }
+  ],
+  "minecraft:music_disc_wait": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:jukebox_playable",
+      "reference": "minecraft:wait",
+      "registry": "minecraft:jukebox_song",
+      "type": "holder"
+    }
+  ],
+  "minecraft:music_disc_ward": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:jukebox_playable",
+      "reference": "minecraft:ward",
+      "registry": "minecraft:jukebox_song",
+      "type": "holder"
+    }
+  ],
+  "minecraft:netherite_ingot": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:provides_trim_material",
+      "reference": "minecraft:netherite",
+      "registry": "minecraft:trim_material",
+      "type": "holder"
+    }
+  ],
+  "minecraft:netherite_spear": [
+    {
+      "allows_direct_over_network": false,
+      "component": "minecraft:damage_type",
+      "reference": "minecraft:spear",
+      "registry": "minecraft:damage_type",
+      "type": "holder"
+    }
+  ],
+  "minecraft:quartz": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:provides_trim_material",
+      "reference": "minecraft:quartz",
+      "registry": "minecraft:trim_material",
+      "type": "holder"
+    }
+  ],
+  "minecraft:redstone": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:provides_trim_material",
+      "reference": "minecraft:redstone",
+      "registry": "minecraft:trim_material",
+      "type": "holder"
+    }
+  ],
+  "minecraft:resin_brick": [
+    {
+      "allows_direct_over_network": true,
+      "component": "minecraft:provides_trim_material",
+      "reference": "minecraft:resin",
+      "registry": "minecraft:trim_material",
+      "type": "holder"
+    }
+  ],
+  "minecraft:stone_spear": [
+    {
+      "allows_direct_over_network": false,
+      "component": "minecraft:damage_type",
+      "reference": "minecraft:spear",
+      "registry": "minecraft:damage_type",
+      "type": "holder"
+    }
+  ],
+  "minecraft:wooden_spear": [
+    {
+      "allows_direct_over_network": false,
+      "component": "minecraft:damage_type",
+      "reference": "minecraft:spear",
+      "registry": "minecraft:damage_type",
+      "type": "holder"
+    }
+  ]
+}

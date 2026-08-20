@@ -180,6 +180,20 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
         // Reset the scoreboard since configuration phase removes it
         session.scoreboard().reset();
 
+        // Resolve default item data components that reference other, session-dependent Java
+        // registries (Java 26.2's generalized `ResolvableComponent` system - see
+        // `crate::item::resolvable_component`'s doc comment). Must run after registry data has
+        // been received (which happens earlier during the configuration phase, before this
+        // packet), matching Java's `session.getComponentCache().resolveComponents()` call here.
+        //
+        // Java follows this with `session.getTrimRecipes().initializeBedrockTrimRecipes(session)`
+        // ("This MUST be called after components are resolved") - not ported here, as it's an
+        // existing, separately-scoped feature unrelated to this port.
+        session
+            .component_cache()
+            .write()
+            .resolve_components(&session.registry_cache().read());
+
         tracing::debug!("[CONFIG] Finished configuration phase, session marked as logged in");
     }
 }

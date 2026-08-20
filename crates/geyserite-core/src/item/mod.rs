@@ -21,6 +21,7 @@ pub mod geyser_non_vanilla_custom_item_data;
 pub mod hashing;
 pub mod items;
 pub mod rarity;
+pub mod resolvable_component;
 pub mod tooltip_options;
 pub mod r#type;
 pub mod types;
@@ -48,6 +49,7 @@ pub use items::{
 };
 pub use r#type::BedrockRequiresTagItem;
 pub use rarity::Rarity;
+pub use resolvable_component::{ResolvableComponent, ResolvedComponentValue};
 pub use types::{
     ArmorItem, ArmorSlot, ArrowItem, AxolotlBucketItem, BlockItem, BlockToItemMap, BoatItem, Item,
     ItemBuilder, ItemType, TippedArrowItem,
