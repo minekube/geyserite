@@ -19,6 +19,10 @@ use super::types::{Cape, GameProfileData, Skin, SkinAndCape, SkinData, SkinGeome
 const CACHE_DURATION: Duration = Duration::from_secs(3600);
 
 /// Empty skin (pink/black checkerboard pattern)
+///
+/// Ported from: `SkinProvider`'s static initializer building `EMPTY_SKIN`
+/// (SkinProvider.java:106-125). The boundary is `y > 32`, not `y >= 32` -
+/// at exactly `y == 32` Java falls into the "else" (`y <= 32`) branch.
 fn create_empty_skin() -> Skin {
     // Generate 64x64 pink/black checkerboard pattern (emergency fallback)
     const PINK: u32 = 0xFFF800F8;
@@ -27,7 +31,7 @@ fn create_empty_skin() -> Skin {
     let mut data = Vec::with_capacity(64 * 64 * 4);
     for y in 0..64 {
         for x in 0..64 {
-            let color = if y >= 32 {
+            let color = if y > 32 {
                 if x >= 32 { PINK } else { BLACK }
             } else {
                 if x >= 32 { BLACK } else { PINK }
@@ -41,6 +45,97 @@ fn create_empty_skin() -> Skin {
     }
 
     Skin::with_failed("geysermc:empty", data, true)
+}
+
+/// Escapes a string the way json-simple's `JSONValue.escape()` does (only
+/// the handful of JSON-significant characters need escaping for our one
+/// caller below, but this mirrors the general algorithm rather than special
+/// -casing just quotes).
+fn json_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\u{8}' => out.push_str("\\b"),
+            '\u{c}' => out.push_str("\\f"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// Build the fixed pink/black-checkerboard "no skin" serialized skin sent for
+/// non-player waypoint entities (Bedrock rejects a `PlayerListPacket` entry
+/// with no skin at all).
+///
+/// Ported from: `SkinProvider.EMPTY_SERIALIZED_SKIN` (SkinProvider.java:137-146):
+/// ```java
+/// EMPTY_SERIALIZED_SKIN = SerializedSkin.builder()
+///     .fullSkinId("emptyFullSkinId")
+///     .skinId("skinId")
+///     .skinData(ImageData.of(EMPTY_SKIN.skinData()))
+///     .capeData(ImageData.EMPTY)
+///     .geometryName(SkinGeometry.SLIM.geometryName())
+///     .geometryData(SkinGeometry.SLIM.geometryData())
+///     .premium(true)
+///     .build();
+/// ```
+/// `SerializedSkin.getSkinResourcePatch()` lazily derives the wire
+/// `skinResourcePatch` from the legacy `geometryName` field when
+/// `skinResourcePatch` itself was never set (as here):
+/// `{"geometry" : {"default" : "<escaped geometryName>"}}` - since
+/// `SkinGeometry.SLIM.geometryName()` is itself already a JSON string
+/// (`{"geometry" :{"default" :"geometry.humanoid.customSlim"}}`), this
+/// produces a JSON string containing an escaped JSON string. That's odd, but
+/// it's what Java puts on the wire, and this entity is never actually
+/// rendered as a visible player model (it exists only so Bedrock accepts the
+/// synthetic waypoint entry), so we replicate it exactly rather than "fixing"
+/// it. `SerializedSkin.getSkinColor()` similarly lazily derives from the
+/// (unset, so default-transparent) `color` field to `"#0"`.
+pub fn empty_serialized_skin() -> bedrock_protocol_rs::packet::PlayerListSkin {
+    use bedrock_protocol_rs::packet::PlayerListSkin;
+
+    const LEGACY_GEOMETRY_NAME: &str =
+        "{\"geometry\" :{\"default\" :\"geometry.humanoid.customSlim\"}}";
+
+    let skin_resource_patch = format!(
+        "{{\"geometry\" : {{\"default\" : \"{}\"}}}}",
+        json_escape(LEGACY_GEOMETRY_NAME)
+    );
+
+    let empty_skin = create_empty_skin();
+
+    PlayerListSkin {
+        skin_id: "skinId".to_string(),
+        play_fab_id: String::new(),
+        skin_resource_patch,
+        skin_width: 64,
+        skin_height: 64,
+        skin_data: empty_skin.skin_data().to_vec(),
+        animations: Vec::new(),
+        cape_width: 0,
+        cape_height: 0,
+        cape_data: Vec::new(),
+        geometry_data: String::new(),
+        geometry_data_engine_version: "0.0.0".to_string(),
+        animation_data: String::new(),
+        cape_id: String::new(),
+        full_skin_id: "emptyFullSkinId".to_string(),
+        arm_size: "wide".to_string(),
+        skin_color: "#0".to_string(),
+        persona_pieces: Vec::new(),
+        tint_colors: Vec::new(),
+        premium: true,
+        persona: false,
+        cape_on_classic: false,
+        primary_user: false,
+        override_arm_size: false,
+    }
 }
 
 /// Empty cape (no cape)
@@ -513,6 +608,55 @@ mod tests {
         assert!(skin.failed());
         // 64x64 RGBA = 16384 bytes
         assert_eq!(skin.skin_data().len(), 64 * 64 * 4);
+    }
+
+    /// Ported from: SkinProvider.java:110-124's checkerboard loop - verifies the
+    /// `y > 32` boundary (not `y >= 32`) is honored, matching Java exactly.
+    #[test]
+    fn test_empty_skin_checkerboard_boundary() {
+        let skin = create_empty_skin();
+        let data = skin.skin_data();
+        const BLACK: [u8; 4] = [0, 0, 0, 255];
+        const PINK: [u8; 4] = [248, 0, 248, 255];
+        let pixel = |x: usize, y: usize| -> [u8; 4] {
+            let idx = (y * 64 + x) * 4;
+            [data[idx], data[idx + 1], data[idx + 2], data[idx + 3]]
+        };
+        // Row 32 (y == 32, not `y > 32`) must use the y<=32 branch: x<32 -> pink, x>=32 -> black.
+        assert_eq!(pixel(0, 32), PINK);
+        assert_eq!(pixel(32, 32), BLACK);
+        // Row 33 (y > 32) flips: x<32 -> black, x>=32 -> pink.
+        assert_eq!(pixel(0, 33), BLACK);
+        assert_eq!(pixel(32, 33), PINK);
+    }
+
+    /// Ported from: SkinProvider.java:137-146 (`EMPTY_SERIALIZED_SKIN`). Cross-checks
+    /// the derived `skinResourcePatch` against the value Java's
+    /// `SerializedSkin.getSkinResourcePatch()` -> `convertLegacyGeometryName()` ->
+    /// `JSONValue.escape()` produces for `SkinGeometry.SLIM.geometryName()`.
+    #[test]
+    fn test_empty_serialized_skin() {
+        let skin = empty_serialized_skin();
+        assert_eq!(skin.skin_id, "skinId");
+        assert_eq!(skin.full_skin_id, "emptyFullSkinId");
+        assert_eq!(skin.skin_width, 64);
+        assert_eq!(skin.skin_height, 64);
+        assert_eq!(skin.skin_data.len(), 64 * 64 * 4);
+        assert!(skin.cape_data.is_empty());
+        assert!(skin.premium);
+        assert_eq!(skin.geometry_data_engine_version, "0.0.0");
+        assert_eq!(skin.skin_color, "#0");
+        assert_eq!(
+            skin.skin_resource_patch,
+            "{\"geometry\" : {\"default\" : \"{\\\"geometry\\\" :{\\\"default\\\" :\\\"geometry.humanoid.customSlim\\\"}}\"}}"
+        );
+    }
+
+    #[test]
+    fn test_json_escape() {
+        assert_eq!(json_escape("plain"), "plain");
+        assert_eq!(json_escape("has \"quotes\""), "has \\\"quotes\\\"");
+        assert_eq!(json_escape("back\\slash"), "back\\\\slash");
     }
 
     #[test]

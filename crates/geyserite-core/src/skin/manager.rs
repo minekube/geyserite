@@ -145,12 +145,18 @@ impl SkinManager {
     }
 
     /// Build a player list entry from cached skin data
+    ///
+    /// Ported from: `SkinManager.buildEntryFromCachedSkin(GeyserSession, AvatarEntity)`.
+    /// `color` is the name/locator-bar tint (pass `0xFFFFFFFF` - opaque white -
+    /// to match Java's `.orElse(Color.WHITE)` default when there's no waypoint
+    /// color for this player).
     pub fn build_cached_entry(
         session: &GeyserSession,
         player_uuid: Uuid,
         username: &str,
         geyser_id: u64,
         textures_property: Option<&str>,
+        color: u32,
     ) -> PlayerListEntry {
         let provider = skin_provider();
 
@@ -209,6 +215,7 @@ impl SkinManager {
             platform_chat_id: String::new(),
             is_teacher: false,
             trusted_skin: true,
+            color,
         }
     }
 
@@ -446,6 +453,13 @@ pub struct PlayerListEntry {
     pub is_teacher: bool,
     /// Whether the skin is trusted
     pub trusted_skin: bool,
+    /// Name/locator-bar tint color, as a fully-opaque ARGB value.
+    ///
+    /// Ported from: `PlayerListPacket.Entry.color` - `SkinManager.buildEntryFromCachedSkin`
+    /// sets this to `session.getWaypointCache().getWaypointColor(playerEntity.uuid())
+    /// .orElse(Color.WHITE)`, so a waypoint's tint (if any) is reflected on the
+    /// player's regular tab-list entry too.
+    pub color: u32,
 }
 
 /// Player skin packet for updating skins

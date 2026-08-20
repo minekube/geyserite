@@ -281,7 +281,8 @@ pub use show_dialogue_configuration::{
     ClientboundShowDialogConfigurationPacket, JavaShowDialogueConfigurationTranslator,
 };
 pub use tracked_waypoint::{
-    ClientboundTrackedWaypointPacket, JavaTrackedWaypointTranslator, WaypointData, WaypointType,
+    ClientboundTrackedWaypointPacket, JavaTrackedWaypointTranslator, WaypointData, WaypointIcon,
+    WaypointIdentity, WaypointPayload,
 };
 pub use update_enabled_features::{
     features, ClientboundUpdateEnabledFeaturesPacket, JavaUpdateEnabledFeaturesTranslator,

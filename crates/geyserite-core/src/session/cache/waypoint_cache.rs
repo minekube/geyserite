@@ -1,26 +1,39 @@
 //! Waypoint cache for tracked waypoint markers
 //!
-//! Ported from: org/geysermc/geyser/session/cache/waypoint/WaypointCache.java
+//! Ported from: org/geysermc/geyser/session/cache/waypoint/WaypointCache.java,
+//!              org/geysermc/geyser/session/cache/waypoint/GeyserWaypoint.java,
+//!              org/geysermc/geyser/session/cache/waypoint/CoordinatesWaypoint.java,
+//!              org/geysermc/geyser/session/cache/waypoint/ChunkWaypoint.java,
+//!              org/geysermc/geyser/session/cache/waypoint/AzimuthWaypoint.java,
+//!              org/geysermc/geyser/session/cache/waypoint/TickingWaypoint.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/waypoint/WaypointCache.java
 //!
-//! Manages waypoint markers that appear on the locator bar.
-//!
-//! TODO: Blocked on PlayerListPacket/PlayerLocationPacket sending for waypoints.
-//! `track`/`update`/`untrack` here only maintain the in-memory cache - the actual
-//! Bedrock packets Java's GeyserWaypoint sends (PlayerListPacket to create a
-//! synthetic player-list entry, PlayerLocationPacket to move it) are not yet
-//! wired up. Because of this, GeyserMC/Geyser@a44113a99 ("Fix: Waypoints for
-//! non-player entities (#6123)", which makes non-player waypoints send a
-//! placeholder skin via `SkinProvider.EMPTY_SERIALIZED_SKIN` so Bedrock doesn't
-//! reject the synthetic player-list entry) has no Rust equivalent to apply to -
-//! there's no player-list entry being sent yet for this to fix. Port that base
-//! packet-sending wiring first, then apply the a44113a99 delta on top of it.
+//! Manages waypoint markers that appear on the Bedrock locator bar. A waypoint
+//! either rides along with an existing tracked player entity, or - for
+//! non-player waypoints (map markers, chunk/azimuth markers, or a player
+//! waypoint received before that player is listed) - is emulated with a
+//! synthetic `PlayerListPacket` entry plus `PlayerLocationPacket` updates
+//! (`GeyserWaypoint` in upstream). This includes the fix from
+//! GeyserMC/Geyser@a44113a99 ("Fix: Waypoints for non-player entities
+//! (#6123)"): the synthetic entry sends `SkinProvider.EMPTY_SERIALIZED_SKIN`
+//! (see `crate::skin::provider::empty_serialized_skin`) so Bedrock doesn't
+//! reject it for lacking a skin.
 
 use std::collections::HashMap;
 
+use bedrock_protocol_rs::packet::{
+    PlayerListAction, PlayerListEntry, PlayerListPacket, PlayerLocationPacket,
+};
+use bedrock_protocol_rs::types::Vector3f;
 use uuid::Uuid;
 
+use crate::entity::PlayerEntity;
+use crate::session::GeyserSession;
+use crate::translator::protocol::java::tracked_waypoint::{color_to_argb, WaypointData, WaypointPayload};
+
 /// Waypoint operation type
+///
+/// Ported from: `WaypointOperation` (MCProtocolLib).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WaypointOperation {
     /// Start tracking a waypoint
@@ -29,21 +42,6 @@ pub enum WaypointOperation {
     Untrack,
     /// Update an existing waypoint
     Update,
-}
-
-/// Waypoint type
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WaypointType {
-    /// Player position waypoint
-    Player,
-    /// Fixed coordinates waypoint
-    Coordinates,
-    /// Compass/azimuth waypoint
-    Azimuth,
-    /// Chunk position waypoint
-    Chunk,
-    /// Empty (hidden) waypoint
-    Empty,
 }
 
 /// Color for waypoint markers
@@ -65,23 +63,291 @@ impl Default for WaypointColor {
     }
 }
 
-/// A tracked waypoint
-#[derive(Debug, Clone)]
-pub struct Waypoint {
-    /// Waypoint ID (string key or UUID string)
-    pub id: String,
-    /// Optional UUID (for player-linked waypoints)
-    pub uuid: Option<Uuid>,
-    /// Waypoint type
-    pub waypoint_type: WaypointType,
-    /// Position X
-    pub x: f64,
-    /// Position Y
-    pub y: f64,
-    /// Position Z
-    pub z: f64,
-    /// Waypoint color
-    pub color: WaypointColor,
+impl WaypointColor {
+    /// Convert to a fully-opaque ARGB value, as sent on the wire for
+    /// `PlayerListPacket.Entry.color` (`Color.getRGB()` - always alpha=0xFF
+    /// since Java constructs these colors via `new Color(rgb)` /
+    /// `new Color(r, g, b)`, both of which default to fully opaque).
+    pub fn to_argb(self) -> u32 {
+        color_to_argb(self)
+    }
+
+    fn from_rgb_i32(rgb: i32) -> Self {
+        let rgb = rgb as u32;
+        Self {
+            r: ((rgb >> 16) & 0xFF) as u8,
+            g: ((rgb >> 8) & 0xFF) as u8,
+            b: (rgb & 0xFF) as u8,
+        }
+    }
+}
+
+/// The kind of waypoint marker, and any state needed to keep recomputing its
+/// Bedrock-space position.
+///
+/// Ported from: `CoordinatesWaypoint`, `ChunkWaypoint`, `AzimuthWaypoint`
+/// (each wraps a `GeyserWaypoint` with type-specific `setData`/`tick` logic).
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum WaypointKind {
+    /// Exact world coordinates - ported from `CoordinatesWaypoint`.
+    Coordinates,
+    /// Chunk-column marker (appears at the chunk's horizontal center, at the
+    /// local player's current Y) - ported from `ChunkWaypoint`.
+    Chunk,
+    /// Bearing-based marker that keeps re-centering as the local player
+    /// moves - ported from `AzimuthWaypoint` (implements `TickingWaypoint`).
+    Azimuth { angle: f32 },
+}
+
+impl WaypointKind {
+    fn matches(&self, payload: WaypointPayload) -> bool {
+        matches!(
+            (self, payload),
+            (WaypointKind::Coordinates, WaypointPayload::Vec3i { .. })
+                | (WaypointKind::Chunk, WaypointPayload::Chunk { .. })
+                | (WaypointKind::Azimuth { .. }, WaypointPayload::Azimuth { .. })
+        )
+    }
+
+    fn name(&self) -> &'static str {
+        match self {
+            WaypointKind::Coordinates => "coordinates",
+            WaypointKind::Chunk => "chunk",
+            WaypointKind::Azimuth { .. } => "azimuth",
+        }
+    }
+
+    /// `AzimuthWaypoint.WAYPOINT_DISTANCE` - the fixed distance (in blocks)
+    /// azimuth waypoints are placed at from the player, so they read
+    /// accurately on the locator bar and don't jitter as the player moves.
+    const AZIMUTH_DISTANCE: f32 = 1000.0;
+}
+
+/// A single tracked waypoint's Bedrock-side send state.
+///
+/// Ported from: `GeyserWaypoint` - the abstract base every concrete waypoint
+/// type (`CoordinatesWaypoint`/`ChunkWaypoint`/`AzimuthWaypoint`) extends.
+struct GeyserWaypoint {
+    /// Locator bar tint - resolved once via `getWaypointColor()` and never
+    /// changed afterwards (matches Java: `color` has no setter).
+    color: WaypointColor,
+    /// The Bedrock entity this waypoint currently rides on: either the real
+    /// player's UUID/geyser id (`send_list_packets = false`), or a synthetic
+    /// one backed by a fake `PlayerListPacket` entry (`send_list_packets =
+    /// true`).
+    entity_uuid: Uuid,
+    entity_id: i64,
+    send_list_packets: bool,
+    kind: WaypointKind,
+    position: Vector3f,
+    last_sent: Option<Vector3f>,
+}
+
+impl GeyserWaypoint {
+    /// Ported from: `GeyserWaypoint(GeyserSession, Optional<PlayerEntity>, Color)`.
+    fn new(
+        session: &GeyserSession,
+        player: Option<&PlayerEntity>,
+        color: WaypointColor,
+        kind: WaypointKind,
+    ) -> Self {
+        let (entity_uuid, entity_id, send_list_packets) = match player {
+            Some(player) => (player.uuid(), player.geyser_id() as i64, false),
+            None => (
+                Uuid::new_v4(),
+                session.entity_cache().read().next_entity_id() as i64,
+                true,
+            ),
+        };
+
+        Self {
+            color,
+            entity_uuid,
+            entity_id,
+            send_list_packets,
+            kind,
+            position: Vector3f::ZERO,
+            last_sent: None,
+        }
+    }
+
+    /// Ported from: `GeyserWaypoint.track(WaypointData data)`.
+    fn track(&mut self, session: &GeyserSession, waypoint_id: &str, payload: WaypointPayload) {
+        self.send_list_packet(session, PlayerListAction::Add(vec![self.build_entry()]));
+        self.apply_payload(session, waypoint_id, payload);
+        self.send_location_packet(session, false);
+    }
+
+    /// Ported from: `GeyserWaypoint.update(WaypointData data)`.
+    fn update(&mut self, session: &GeyserSession, waypoint_id: &str, payload: WaypointPayload) {
+        self.apply_payload(session, waypoint_id, payload);
+        self.send_location_packet(session, false);
+    }
+
+    /// Ported from: `GeyserWaypoint.untrack()`.
+    fn untrack(&self, session: &GeyserSession) {
+        let packet = PlayerLocationPacket::hide(self.entity_id);
+        session.send_packet(&packet);
+        self.send_list_packet(session, PlayerListAction::Remove(vec![self.entity_uuid]));
+    }
+
+    /// Ported from: `GeyserWaypoint.setPlayer(PlayerEntity entity)`.
+    fn set_player(&mut self, session: &GeyserSession, entity: Option<&PlayerEntity>) {
+        if self.send_list_packets {
+            let Some(entity) = entity else {
+                return;
+            };
+            // We're already emulating the waypoint with player list packets -
+            // stop doing that and switch to the real entity.
+            self.untrack(session);
+            self.entity_id = entity.geyser_id() as i64;
+            self.entity_uuid = entity.uuid();
+            self.send_list_packets = false;
+            self.send_location_packet(session, true);
+        } else if entity.is_none() {
+            // Previously had an attached player, and now that player is gone.
+            self.entity_id = session.entity_cache().read().next_entity_id() as i64;
+            self.entity_uuid = Uuid::new_v4();
+            self.send_list_packets = true;
+            self.send_list_packet(session, PlayerListAction::Add(vec![self.build_entry()]));
+            self.send_location_packet(session, true);
+        }
+    }
+
+    /// Ported from: `AzimuthWaypoint.tick()` (the only `TickingWaypoint`
+    /// implementation) - re-centers the marker on the player's current
+    /// position and resends if it moved enough.
+    fn tick(&mut self, session: &GeyserSession) {
+        if let WaypointKind::Azimuth { angle } = self.kind {
+            self.position = azimuth_position(session, angle);
+            self.send_location_packet(session, false);
+        }
+    }
+
+    /// Ported from: `CoordinatesWaypoint`/`ChunkWaypoint`/`AzimuthWaypoint`'s
+    /// `setData(WaypointData data)` overrides, which each log a warning and
+    /// no-op if handed data of the wrong concrete type.
+    fn apply_payload(&mut self, session: &GeyserSession, waypoint_id: &str, payload: WaypointPayload) {
+        if !self.kind.matches(payload) {
+            tracing::warn!(
+                "Received incorrect waypoint data {:?} for {} waypoint '{}'",
+                payload,
+                self.kind.name(),
+                waypoint_id
+            );
+            return;
+        }
+
+        match payload {
+            WaypointPayload::Vec3i { x, y, z } => {
+                self.position = Vector3f::new(x as f32, y as f32, z as f32);
+            }
+            WaypointPayload::Chunk { chunk_x, chunk_z } => {
+                let player_y = session.player_entity().position().y;
+                self.position = Vector3f::new(
+                    chunk_x as f32 * 16.0 + 8.0,
+                    player_y,
+                    chunk_z as f32 * 16.0 + 8.0,
+                );
+            }
+            WaypointPayload::Azimuth { angle } => {
+                self.kind = WaypointKind::Azimuth { angle };
+                self.position = azimuth_position(session, angle);
+            }
+        }
+    }
+
+    /// Ported from: `GeyserWaypoint.sendLocationPacket(boolean force)`.
+    fn send_location_packet(&mut self, session: &GeyserSession, force: bool) {
+        let moved_enough = match self.last_sent {
+            Some(last) => distance_squared(self.position, last) > 1.0,
+            None => true,
+        };
+        if force || moved_enough {
+            let packet = PlayerLocationPacket::coordinates(self.entity_id, self.position);
+            session.send_packet(&packet);
+            self.last_sent = Some(self.position);
+        }
+    }
+
+    /// Ported from: `GeyserWaypoint.sendListPackets(PlayerListPacket.Action action)`.
+    fn send_list_packet(&self, session: &GeyserSession, action: PlayerListAction) {
+        if !self.send_list_packets {
+            return;
+        }
+        let packet = PlayerListPacket { action };
+        session.send_packet(&packet);
+    }
+
+    /// Builds the synthetic `PlayerListPacket.Entry` for this waypoint.
+    ///
+    /// Ported from: `GeyserWaypoint.sendListPackets()`'s entry construction -
+    /// "Not sending a skin causes a player list entry to be invalid, leading
+    /// to waypoints not showing" (GeyserMC/Geyser@a44113a99).
+    fn build_entry(&self) -> PlayerListEntry {
+        PlayerListEntry {
+            uuid: self.entity_uuid,
+            entity_id: self.entity_id,
+            name: String::new(),
+            xuid: String::new(),
+            platform_chat_id: String::new(),
+            build_platform: 0,
+            skin: crate::skin::provider::empty_serialized_skin(),
+            teacher: false,
+            host: false,
+            sub_client: false,
+            color: self.color.to_argb(),
+            trusted_skin: true,
+        }
+    }
+}
+
+fn distance_squared(a: Vector3f, b: Vector3f) -> f32 {
+    let dx = a.x - b.x;
+    let dy = a.y - b.y;
+    let dz = a.z - b.z;
+    dx * dx + dy * dy + dz * dz
+}
+
+/// Ported from: `AzimuthWaypoint.updatePosition()` - "Unintuitively, the
+/// delta x corresponds to the sin of the angle, and delta z to the cos".
+fn azimuth_position(session: &GeyserSession, angle: f32) -> Vector3f {
+    let player_position = session.player_entity().position();
+    let dx = -(angle.sin() * WaypointKind::AZIMUTH_DISTANCE);
+    let dz = angle.cos() * WaypointKind::AZIMUTH_DISTANCE;
+    Vector3f::new(player_position.x + dx, player_position.y, player_position.z + dz)
+}
+
+/// Ported from: `GeyserWaypoint.getWaypointColor(TrackedWaypoint waypoint)` -
+/// uses the server-specified icon color if present, else falls back to a
+/// deterministic color derived from the waypoint's UUID or string id (Java's
+/// `Object.hashCode()` semantics, masked to RGB - `new Color(i & 0xFFFFFF)`
+/// is always fully opaque).
+fn resolve_waypoint_color(waypoint: &WaypointData) -> WaypointColor {
+    if let Some(argb) = waypoint.icon.color {
+        return WaypointColor::from_rgb_i32(argb as i32);
+    }
+    if let Some(uuid) = waypoint.identity.uuid() {
+        return WaypointColor::from_rgb_i32(java_uuid_hash_code(&uuid));
+    }
+    WaypointColor::from_rgb_i32(java_string_hash_code(&waypoint.identity.cache_key()))
+}
+
+/// Ported from: `java.util.UUID.hashCode()`.
+fn java_uuid_hash_code(uuid: &Uuid) -> i32 {
+    let (msb, lsb) = uuid.as_u64_pair();
+    let hilo = (msb ^ lsb) as i64;
+    (((hilo >> 32) as i32)) ^ (hilo as i32)
+}
+
+/// Ported from: `java.lang.String.hashCode()` (iterates UTF-16 code units,
+/// i.e. Java `char`s - matched here via `str::encode_utf16`).
+fn java_string_hash_code(s: &str) -> i32 {
+    let mut h: i32 = 0;
+    for c in s.encode_utf16() {
+        h = h.wrapping_mul(31).wrapping_add(c as i32);
+    }
+    h
 }
 
 /// Cache for tracked waypoints
@@ -89,8 +355,8 @@ pub struct Waypoint {
 /// Based on Java's WaypointCache which stores waypoints by ID
 /// and tracks player-waypoint associations for the locator bar.
 pub struct WaypointCache {
-    /// Waypoints by ID
-    waypoints: HashMap<String, Waypoint>,
+    /// Waypoints by cache key (`WaypointIdentity::cache_key()`)
+    waypoints: HashMap<String, GeyserWaypoint>,
     /// Colors by player UUID (for player-linked waypoints)
     waypoint_colors: HashMap<Uuid, WaypointColor>,
 }
@@ -105,96 +371,100 @@ impl WaypointCache {
     }
 
     /// Handle a tracked waypoint packet
-    pub fn handle_packet(&mut self, operation: WaypointOperation, waypoint: Option<Waypoint>) {
+    ///
+    /// Ported from: `WaypointCache.handlePacket(ClientboundTrackedWaypointPacket)`
+    /// (the locatorBar game rule send is handled by the caller,
+    /// `GeyserSession::handle_waypoint`, matching upstream).
+    pub fn handle_packet(&mut self, session: &GeyserSession, operation: WaypointOperation, waypoint: WaypointData) {
         match operation {
-            WaypointOperation::Track => {
-                if let Some(wp) = waypoint {
-                    self.track(wp);
+            WaypointOperation::Track => self.track(session, waypoint),
+            WaypointOperation::Untrack => self.untrack(session, &waypoint),
+            WaypointOperation::Update => self.update(session, &waypoint),
+        }
+    }
+
+    /// Ported from: `WaypointCache.track(TrackedWaypoint waypoint)`.
+    fn track(&mut self, session: &GeyserSession, waypoint: WaypointData) {
+        self.untrack(session, &waypoint);
+
+        let uuid = waypoint.identity.uuid();
+        let player = uuid.and_then(|id| session.entity_cache().read().get_player_entity(&id));
+
+        match waypoint.payload {
+            None => {
+                // Java type EMPTY -> `GeyserWaypoint.create()` returns null.
+                // If linked to a player, tell Bedrock to hide them so it
+                // doesn't fall back to auto-showing players in render
+                // distance (which Java doesn't do).
+                if let Some(player) = player {
+                    let packet = PlayerLocationPacket::hide(player.geyser_id() as i64);
+                    session.send_packet(&packet);
                 }
             }
-            WaypointOperation::Untrack => {
-                if let Some(wp) = waypoint {
-                    self.untrack(&wp.id, wp.uuid);
+            Some(payload) => {
+                let Some(kind) = kind_for_payload(payload) else {
+                    return;
+                };
+                let color = resolve_waypoint_color(&waypoint);
+                let mut tracked = GeyserWaypoint::new(session, player.as_deref(), color, kind);
+
+                if let Some(uuid) = uuid {
+                    self.waypoint_colors.insert(uuid, color);
                 }
-            }
-            WaypointOperation::Update => {
-                if let Some(wp) = waypoint {
-                    self.update(wp);
+                if let Some(ref player) = player {
+                    self.update_player_entry(session, player);
                 }
+
+                let waypoint_id = waypoint.identity.cache_key();
+                tracked.track(session, &waypoint_id, payload);
+                self.waypoints.insert(waypoint_id, tracked);
             }
         }
     }
 
-    /// Track a new waypoint
-    fn track(&mut self, waypoint: Waypoint) {
-        // Remove existing waypoint with same ID first
-        self.waypoints.remove(&waypoint.id);
-
-        // Store color by UUID if present
-        if let Some(uuid) = waypoint.uuid {
-            self.waypoint_colors.insert(uuid, waypoint.color);
-        }
-
-        tracing::debug!(
-            "Tracking waypoint '{}' at ({}, {}, {})",
-            waypoint.id,
-            waypoint.x,
-            waypoint.y,
-            waypoint.z
-        );
-
-        self.waypoints.insert(waypoint.id.clone(), waypoint);
-        // Note: locatorBar game rule update is sent by GeyserSession::handle_waypoint()
-    }
-
-    /// Update an existing waypoint
-    ///
-    /// Based on Java's GeyserWaypoint.update(WaypointData data) which sends
-    /// a PlayerLocationPacket to update the waypoint position on Bedrock.
-    ///
-    /// # Note
-    /// Java Geyser has specialized waypoint types (ChunkWaypoint, AzimuthWaypoint,
-    /// TickingWaypoint) with custom update logic. Currently we use simple position
-    /// updates which works for the common case.
-    fn update(&mut self, waypoint: Waypoint) {
-        if let Some(existing) = self.waypoints.get_mut(&waypoint.id) {
-            tracing::debug!(
-                "Updating waypoint '{}' to ({}, {}, {})",
-                waypoint.id,
-                waypoint.x,
-                waypoint.y,
-                waypoint.z
-            );
-
-            existing.x = waypoint.x;
-            existing.y = waypoint.y;
-            existing.z = waypoint.z;
-            existing.waypoint_type = waypoint.waypoint_type;
-            existing.color = waypoint.color;
-
-            // GeyserWaypoint.update() sends PlayerLocationPacket to update position:
-            // PlayerLocationPacket {
-            //     type: Type::POSITION_TRACK,
-            //     targetEntityId: waypoint.player_id (or fake player id),
-            //     position: Vec3::new(x, y, z),
-            // }
+    /// Ported from: `WaypointCache.update(TrackedWaypoint waypoint)`.
+    fn update(&mut self, session: &GeyserSession, waypoint: &WaypointData) {
+        let waypoint_id = waypoint.identity.cache_key();
+        if let (Some(tracked), Some(payload)) = (self.waypoints.get_mut(&waypoint_id), waypoint.payload) {
+            tracked.update(session, &waypoint_id, payload);
         }
     }
 
-    /// Stop tracking a waypoint
-    fn untrack(&mut self, id: &str, uuid: Option<Uuid>) {
-        tracing::debug!("Untracking waypoint '{}'", id);
-
-        self.waypoints.remove(id);
-        if let Some(uuid) = uuid {
+    /// Ported from: `WaypointCache.untrack(TrackedWaypoint waypoint)`.
+    fn untrack(&mut self, session: &GeyserSession, waypoint: &WaypointData) {
+        let waypoint_id = waypoint.identity.cache_key();
+        if let Some(tracked) = self.waypoints.remove(&waypoint_id) {
+            tracked.untrack(session);
+        }
+        if let Some(uuid) = waypoint.identity.uuid() {
             self.waypoint_colors.remove(&uuid);
         }
-        // Note: locatorBar game rule update is sent by GeyserSession::handle_waypoint()
     }
 
-    /// Get a waypoint by ID
-    pub fn get(&self, id: &str) -> Option<&Waypoint> {
-        self.waypoints.get(id)
+    /// Ported from: `WaypointCache.updatePlayerEntry(PlayerEntity player)`.
+    fn update_player_entry(&self, session: &GeyserSession, player: &PlayerEntity) {
+        if !player.is_listed() {
+            return;
+        }
+
+        let remove_packet = PlayerListPacket {
+            action: PlayerListAction::Remove(vec![player.uuid()]),
+        };
+        session.send_packet(&remove_packet);
+
+        let color = self.get_color(&player.uuid()).unwrap_or_default().to_argb();
+        let entry = crate::skin::SkinManager::build_cached_entry(
+            session,
+            player.uuid(),
+            &player.username().unwrap_or_default(),
+            player.geyser_id(),
+            player.textures_property().as_deref(),
+            color,
+        );
+        let add_packet = PlayerListPacket {
+            action: PlayerListAction::Add(vec![crate::translator::protocol::java::player_info_update::convert_to_protocol_entry(&entry)]),
+        };
+        session.send_packet(&add_packet);
     }
 
     /// Get waypoint color for a player UUID
@@ -202,35 +472,29 @@ impl WaypointCache {
         self.waypoint_colors.get(uuid).copied()
     }
 
-    /// Check if a player has an associated waypoint
-    ///
-    /// Based on Java's check for whether a player UUID has a tracked waypoint.
-    pub fn has_waypoint_for_player(&self, player_uuid: &Uuid) -> bool {
-        self.waypoints.contains_key(&player_uuid.to_string())
-    }
-
     /// Handle a player becoming listed (visible in tab list)
     ///
-    /// Based on Java's WaypointCache.listPlayer() method.
-    /// Returns true if a HIDE packet should be sent for this player.
-    ///
-    /// When a player doesn't have a waypoint but becomes visible in the tab list,
-    /// we need to tell Bedrock to hide them on the locator bar. Otherwise, Bedrock
-    /// will auto-show players in render distance on the locator bar, which doesn't
-    /// match Java's behavior.
-    pub fn should_hide_on_list(&self, player_uuid: &Uuid) -> bool {
-        // If the player doesn't have a waypoint, they should be hidden
-        !self.has_waypoint_for_player(player_uuid)
+    /// Ported from: `WaypointCache.listPlayer(PlayerEntity player)`.
+    pub fn list_player(&mut self, session: &GeyserSession, player: &PlayerEntity) {
+        let key = player.uuid().to_string();
+        if let Some(tracked) = self.waypoints.get_mut(&key) {
+            tracked.set_player(session, Some(player));
+        } else {
+            // Bedrock auto-shows players in render distance on the locator
+            // bar; Java doesn't, so explicitly hide them.
+            let packet = PlayerLocationPacket::hide(player.geyser_id() as i64);
+            session.send_packet(&packet);
+        }
     }
 
-    /// Handle a player becoming unlisted (removed from tab list or visibility)
+    /// Handle a player becoming unlisted (removed from tab list)
     ///
-    /// Based on Java's WaypointCache.unlistPlayer() method.
-    /// If the player has a waypoint, we may need to send a fake player packet.
-    /// For now, just check if they have a waypoint (the full implementation
-    /// would switch to using a fake player packet for the waypoint).
-    pub fn has_waypoint_on_unlist(&self, player_uuid: &Uuid) -> bool {
-        self.has_waypoint_for_player(player_uuid)
+    /// Ported from: `WaypointCache.unlistPlayer(PlayerEntity player)`.
+    pub fn unlist_player(&mut self, session: &GeyserSession, player: &PlayerEntity) {
+        let key = player.uuid().to_string();
+        if let Some(tracked) = self.waypoints.get_mut(&key) {
+            tracked.set_player(session, None);
+        }
     }
 
     /// Check if any waypoints are being tracked
@@ -253,19 +517,11 @@ impl WaypointCache {
 
     /// Tick the waypoint cache (for animations, updates, etc.)
     ///
-    /// Based on Java's WaypointCache.tick() which iterates over all waypoints
-    /// and calls tick() on those implementing TickingWaypoint (like AzimuthWaypoint).
-    ///
-    /// Java Geyser's TickingWaypoint trait and AzimuthWaypoint implementation:
-    /// AzimuthWaypoint.tick() calculates the direction from player position to
-    /// a target angle and sends PlayerLocationPacket updates.
-    pub fn tick(&mut self) {
-        // TickingWaypoint trait - iterate over waypoints and tick:
-        // for waypoint in self.waypoints.values_mut() {
-        //     if let Some(ticking) = waypoint.as_ticking_mut() {
-        //         ticking.tick();
-        //     }
-        // }
+    /// Ported from: `WaypointCache.tick()`.
+    pub fn tick(&mut self, session: &GeyserSession) {
+        for tracked in self.waypoints.values_mut() {
+            tracked.tick(session);
+        }
     }
 }
 
@@ -275,65 +531,81 @@ impl Default for WaypointCache {
     }
 }
 
+/// Ported from: `GeyserWaypoint.create()`'s `switch (waypoint.type())` -
+/// maps a wire payload to the waypoint kind that will interpret it. Returns
+/// `None` for a payload shape with no matching kind (unreachable given the
+/// current `WaypointPayload` variants - kept as a match so a future variant
+/// fails to compile here instead of silently misbehaving).
+fn kind_for_payload(payload: WaypointPayload) -> Option<WaypointKind> {
+    Some(match payload {
+        WaypointPayload::Vec3i { .. } => WaypointKind::Coordinates,
+        WaypointPayload::Chunk { .. } => WaypointKind::Chunk,
+        WaypointPayload::Azimuth { angle } => WaypointKind::Azimuth { angle },
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::translator::protocol::java::tracked_waypoint::WaypointIdentity;
 
     #[test]
-    fn test_waypoint_cache() {
-        let mut cache = WaypointCache::new();
-
-        assert!(cache.is_empty());
-
-        let waypoint = Waypoint {
-            id: "test".to_string(),
-            uuid: None,
-            waypoint_type: WaypointType::Coordinates,
-            x: 0.0,
-            y: 64.0,
-            z: 0.0,
-            color: WaypointColor::default(),
-        };
-
-        cache.handle_packet(WaypointOperation::Track, Some(waypoint));
-        assert!(!cache.is_empty());
-        assert_eq!(cache.len(), 1);
-
-        cache.handle_packet(
-            WaypointOperation::Untrack,
-            Some(Waypoint {
-                id: "test".to_string(),
-                uuid: None,
-                waypoint_type: WaypointType::Coordinates,
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-                color: WaypointColor::default(),
-            }),
-        );
-        assert!(cache.is_empty());
+    fn test_waypoint_color_argb_opaque() {
+        let color = WaypointColor { r: 10, g: 20, b: 30 };
+        assert_eq!(color.to_argb(), 0xFF0A141E);
     }
 
     #[test]
-    fn test_player_waypoint() {
-        let mut cache = WaypointCache::new();
+    fn test_waypoint_color_default_white() {
+        assert_eq!(WaypointColor::default(), WaypointColor { r: 255, g: 255, b: 255 });
+    }
 
-        let player_uuid = Uuid::new_v4();
-        let waypoint = Waypoint {
-            id: player_uuid.to_string(),
-            uuid: Some(player_uuid),
-            waypoint_type: WaypointType::Player,
-            x: 100.0,
-            y: 64.0,
-            z: 200.0,
-            color: WaypointColor { r: 255, g: 0, b: 0 },
+    #[test]
+    fn test_java_string_hash_code_matches_java() {
+        // Cross-checked against `"test".hashCode()` in Java (= 3556498).
+        assert_eq!(java_string_hash_code("test"), 3556498);
+        assert_eq!(java_string_hash_code(""), 0);
+    }
+
+    #[test]
+    fn test_java_uuid_hash_code_matches_java() {
+        // Cross-checked against `UUID.fromString("00000000-0000-0000-0000-000000000001").hashCode()` in Java (= 1).
+        let uuid = Uuid::parse_str("00000000-0000-0000-0000-000000000001").unwrap();
+        assert_eq!(java_uuid_hash_code(&uuid), 1);
+    }
+
+    #[test]
+    fn test_resolve_color_prefers_icon_color() {
+        let waypoint = WaypointData {
+            identity: WaypointIdentity::Id("abc".to_string()),
+            icon: crate::translator::protocol::java::tracked_waypoint::WaypointIcon {
+                color: Some(0x00FF00),
+            },
+            payload: Some(WaypointPayload::Vec3i { x: 0, y: 0, z: 0 }),
         };
+        assert_eq!(resolve_waypoint_color(&waypoint), WaypointColor { r: 0, g: 255, b: 0 });
+    }
 
-        cache.handle_packet(WaypointOperation::Track, Some(waypoint));
+    #[test]
+    fn test_distance_squared() {
+        let a = Vector3f::new(0.0, 0.0, 0.0);
+        let b = Vector3f::new(3.0, 4.0, 0.0);
+        assert_eq!(distance_squared(a, b), 25.0);
+    }
 
-        // Color should be stored for the player
-        let color = cache.get_color(&player_uuid);
-        assert!(color.is_some());
-        assert_eq!(color.unwrap().r, 255);
+    #[test]
+    fn test_kind_for_payload() {
+        assert_eq!(
+            kind_for_payload(WaypointPayload::Vec3i { x: 0, y: 0, z: 0 }),
+            Some(WaypointKind::Coordinates)
+        );
+        assert_eq!(
+            kind_for_payload(WaypointPayload::Chunk { chunk_x: 0, chunk_z: 0 }),
+            Some(WaypointKind::Chunk)
+        );
+        assert_eq!(
+            kind_for_payload(WaypointPayload::Azimuth { angle: 1.0 }),
+            Some(WaypointKind::Azimuth { angle: 1.0 })
+        );
     }
 }

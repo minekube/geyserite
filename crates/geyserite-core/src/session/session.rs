@@ -4226,7 +4226,7 @@ impl GeyserSession {
         self.dialog_manager.write().tick();
 
         // Tick waypoint cache
-        self.waypoint_cache.write().tick();
+        self.waypoint_cache.write().tick(self);
 
         // Flush all queued immediately packets (entity lerping, etc.)
         // Based on Java's: upstream.getSession().getPeer().sendPacketsImmediately(...)
@@ -6737,12 +6737,12 @@ impl GeyserSession {
     pub fn handle_waypoint(
         &self,
         operation: super::cache::WaypointOperation,
-        waypoint: Option<super::cache::Waypoint>,
+        waypoint: crate::translator::protocol::java::tracked_waypoint::WaypointData,
     ) {
         use super::cache::WaypointOperation;
 
         let mut cache = self.waypoint_cache.write();
-        cache.handle_packet(operation, waypoint);
+        cache.handle_packet(self, operation, waypoint);
 
         // Only show locator bar when there are waypoints on it
         // This is equivalent to Java, and the Java locatorBar game rule won't work otherwise
@@ -6761,21 +6761,30 @@ impl GeyserSession {
         self.send_bedrock_game_rule("locatorBar", false);
     }
 
+    /// Tick all tracked waypoints (re-centers azimuth waypoints on the
+    /// player's current position and resends if they moved enough).
+    ///
+    /// Based on Java's `getWaypointCache().tick()` method.
+    pub fn tick_waypoints(&self) {
+        self.waypoint_cache.write().tick(self);
+    }
+
+    /// Get the locator-bar tint color tracked for a player's waypoint, if any.
+    ///
+    /// Based on Java's `WaypointCache.getWaypointColor(UUID)` method.
+    pub fn waypoint_color(&self, player_uuid: &uuid::Uuid) -> Option<super::cache::WaypointColor> {
+        self.waypoint_cache.read().get_color(player_uuid)
+    }
+
     /// Handle a player becoming listed (visible in tab list)
     ///
     /// Based on Java's WaypointCache.listPlayer() method.
     /// When a player doesn't have a waypoint, sends a HIDE packet to prevent
-    /// Bedrock from auto-showing them on the locator bar.
-    pub fn waypoint_list_player(&self, player_uuid: &uuid::Uuid, geyser_id: u64) {
-        use bedrock_protocol_rs::packet::PlayerLocationPacket;
-
-        let should_hide = self.waypoint_cache.read().should_hide_on_list(player_uuid);
-        if should_hide {
-            // Tell Bedrock to hide this player on the locator bar
-            // Bedrock auto-shows players in render distance, but Java controls this
-            let hide_packet = PlayerLocationPacket::hide(geyser_id as i64);
-            self.send_packet(&hide_packet);
-        }
+    /// Bedrock from auto-showing them on the locator bar. When a player *does*
+    /// have a waypoint, switches it from a fake player-list-backed entity over
+    /// to this real one.
+    pub fn waypoint_list_player(&self, player: &crate::entity::PlayerEntity) {
+        self.waypoint_cache.write().list_player(self, player);
     }
 
     /// Handle a player becoming unlisted (removed from tab list)
@@ -6783,27 +6792,11 @@ impl GeyserSession {
     /// Based on Java's WaypointCache.unlistPlayer() method.
     ///
     /// When a player is unlisted from the tab list but still has a waypoint,
-    /// the waypoint needs to switch from using the player's real entity to a
-    /// fake player packet. This ensures the waypoint remains visible even when
-    /// the player entity is no longer tracked.
-    ///
-    // Geyser ID parameter unused: would be used for fake player packets when
-    // GeyserWaypoint abstraction is ported. Currently logs for debugging.
-    pub fn waypoint_unlist_player(&self, player_uuid: &uuid::Uuid, _: u64) {
-        let has_waypoint = self
-            .waypoint_cache
-            .read()
-            .has_waypoint_on_unlist(player_uuid);
-        if has_waypoint {
-            // Waypoint persistence: When a player unlists, waypoints that track them
-            // switch from using real entity data to fake player packets. This requires
-            // GeyserWaypoint.setPlayer(null) which is part of the waypoint system.
-            // Currently logs for debugging; full fake player packet support pending.
-            tracing::trace!(
-                "Player {} unlisted but has waypoint - fake player packet not yet implemented",
-                player_uuid
-            );
-        }
+    /// the waypoint switches from using the player's real entity to a fake
+    /// player-list-backed one, so it remains visible even though the player
+    /// entity is no longer listed.
+    pub fn waypoint_unlist_player(&self, player: &crate::entity::PlayerEntity) {
+        self.waypoint_cache.write().unlist_player(self, player);
     }
 
     // ==================== Dimension/World State ====================

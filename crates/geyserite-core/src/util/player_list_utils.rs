@@ -93,9 +93,14 @@ pub fn batch_send_player_list_remove(
     }
 }
 
+/// java.awt.Color.LIGHT_GRAY, as a fully-opaque ARGB value (0xFFD3D3D3).
+const LIGHT_GRAY_ARGB: u32 = 0xFFD3_D3D3;
+
 /// Build a player list entry for a skull player entity
 ///
-/// Added in upstream commit c8ccaf272 for NPC skin loading.
+/// Added in upstream commit c8ccaf272 for NPC skin loading. Matches Java's
+/// `PlayerListUtils.forSkullPlayerEntity`, which always tints the entry
+/// `Color.LIGHT_GRAY` (not configurable).
 pub fn for_skull_player_entity(
     uuid: Uuid,
     username: &str,
@@ -113,20 +118,23 @@ pub fn for_skull_player_entity(
         teacher: false,
         host: false,
         sub_client: false,
-        color: 0,
+        color: LIGHT_GRAY_ARGB,
         trusted_skin: true,
     }
 }
 
 /// Build a player list entry manually with full control over all fields
 ///
-/// Moved from SkinManager in upstream commit c8ccaf272.
+/// Moved from SkinManager in upstream commit c8ccaf272. `color` is the
+/// name/locator-bar tint, as a fully-opaque ARGB value (matches Java's
+/// `PlayerListUtils.buildEntryManually(..., Color color)`).
 pub fn build_entry_manually(
     session: &GeyserSession,
     uuid: Uuid,
     username: &str,
     geyser_id: u64,
     skin: PlayerListSkin,
+    color: u32,
 ) -> PlayerListEntry {
     // This attempts to find the XUID of the player so profile images show up for Xbox accounts
     let xuid = get_player_xuid(session, uuid);
@@ -152,7 +160,7 @@ pub fn build_entry_manually(
         teacher: false,
         host: false,
         sub_client: false,
-        color: 0,
+        color,
         trusted_skin: true,
     }
 }
