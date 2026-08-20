@@ -219,15 +219,147 @@ fn format_translate_key(key: &str, with: Option<&serde_json::Value>, locale: &st
     }
 }
 
-/// Convert a color name to a Minecraft formatting code
+/// The full set of legacy formatting characters and their RGB values that Java's
+/// `MessageTranslator` registers on its Bedrock `LegacyComponentSerializer`, in the exact
+/// order they're added there (this order matters: `TextColor.nearestColorTo` walks the list
+/// in order and keeps the first strictly-closer match, so ties break on list position).
 ///
-/// TODO: this only covers the 16 standard `§0`-`§f` colors. Java's `MessageTranslator` also
-/// registers an extended material-themed palette (`§s` Diamond, `§t` Lapis, `§u` Amethyst, and
-/// as of upstream commit 083fc990f483c3ef866c04ad548fc84cd1b562b9 "Add resin color in
-/// MessageTranslator (#6153)", `§v` Resin at RGB(235, 114, 20)) via a Kyori `ComponentFlattener`
-/// `CharacterAndFormat` list. None of that extended palette (`s`-`v`) is ported here yet - it's
-/// a pre-existing gap, not introduced by the resin-color commit specifically. Port the whole
-/// `s`-`v` range together when picking this up, not just the newest entry.
+/// The first 16 are the standard `NamedTextColor`s (`CharacterAndFormat.defaults()`), taken
+/// from `net.kyori.adventure.text.format.NamedTextColor`. The rest are Bedrock's
+/// material-themed colors, added on top in
+/// `org.geysermc.geyser.translator.text.MessageTranslator`'s static initializer (Minecoin Gold
+/// through Resin, added in GeyserMC/Geyser@083fc990f "Add resin color in MessageTranslator
+/// (#6153)"). Bedrock's legacy formatting codes `m` (strikethrough) and `n` (underlined) are
+/// removed from the decoration set there (MCPE-41729 - Bedrock doesn't support them) and their
+/// characters reused for Redstone and Copper.
+///
+/// Ported from: `MessageTranslator`'s static initializer (`formats` list) in
+/// org/geysermc/geyser/translator/text/MessageTranslator.java
+const COLOR_PALETTE: &[(char, u8, u8, u8)] = &[
+    ('0', 0x00, 0x00, 0x00), // black
+    ('1', 0x00, 0x00, 0xaa), // dark_blue
+    ('2', 0x00, 0xaa, 0x00), // dark_green
+    ('3', 0x00, 0xaa, 0xaa), // dark_aqua
+    ('4', 0xaa, 0x00, 0x00), // dark_red
+    ('5', 0xaa, 0x00, 0xaa), // dark_purple
+    ('6', 0xff, 0xaa, 0x00), // gold
+    ('7', 0xaa, 0xaa, 0xaa), // gray
+    ('8', 0x55, 0x55, 0x55), // dark_gray
+    ('9', 0x55, 0x55, 0xff), // blue
+    ('a', 0x55, 0xff, 0x55), // green
+    ('b', 0x55, 0xff, 0xff), // aqua
+    ('c', 0xff, 0x55, 0x55), // red
+    ('d', 0xff, 0x55, 0xff), // light_purple
+    ('e', 0xff, 0xff, 0x55), // yellow
+    ('f', 0xff, 0xff, 0xff), // white
+    ('g', 221, 214, 5),      // Minecoin Gold
+    ('h', 227, 212, 209),    // Quartz
+    ('i', 206, 202, 202),    // Iron
+    ('j', 68, 58, 59),       // Netherite
+    ('m', 151, 22, 7),       // Redstone
+    ('n', 180, 104, 77),     // Copper
+    ('p', 222, 177, 45),     // Gold (material)
+    ('q', 17, 160, 54),      // Emerald
+    ('s', 44, 186, 168),     // Diamond
+    ('t', 33, 73, 123),      // Lapis
+    ('u', 154, 92, 198),     // Amethyst
+    ('v', 235, 114, 20),     // Resin
+];
+
+/// Convert RGB (0-255 each) to (hue, saturation, value), all normalized to `0.0..=1.0`.
+///
+/// Ported from: `net.kyori.adventure.util.HSVLike.fromRGB(int, int, int)`
+fn rgb_to_hsv(r: u8, g: u8, b: u8) -> (f32, f32, f32) {
+    let rf = r as f32 / 255.0;
+    let gf = g as f32 / 255.0;
+    let bf = b as f32 / 255.0;
+
+    let min = rf.min(gf).min(bf);
+    let max = rf.max(gf).max(bf);
+    let delta = max - min;
+
+    let s = if max != 0.0 { delta / max } else { 0.0 };
+    if s == 0.0 {
+        return (0.0, s, max);
+    }
+
+    let mut h = if rf == max {
+        (gf - bf) / delta
+    } else if gf == max {
+        2.0 + (bf - rf) / delta
+    } else {
+        4.0 + (rf - gf) / delta
+    };
+    h *= 60.0;
+    if h < 0.0 {
+        h += 360.0;
+    }
+
+    (h / 360.0, s, max)
+}
+
+/// Distance metric between two HSV colors, weighting hue more heavily than saturation/value.
+///
+/// This value is unitless and should only be used to compare with other colors.
+///
+/// Ported from: `net.kyori.adventure.text.format.TextColorImpl.distance(HSVLike, HSVLike)`
+fn hsv_distance(a: (f32, f32, f32), b: (f32, f32, f32)) -> f32 {
+    let (h1, s1, v1) = a;
+    let (h2, s2, v2) = b;
+    let hue_distance = 3.0 * (h1 - h2).abs().min(1.0 - (h1 - h2).abs());
+    let saturation_diff = s1 - s2;
+    let value_diff = v1 - v2;
+    hue_distance * hue_distance + saturation_diff * saturation_diff + value_diff * value_diff
+}
+
+/// Find the legacy formatting character in [`COLOR_PALETTE`] nearest to the given RGB color.
+///
+/// Ported from: `net.kyori.adventure.text.format.TextColor.nearestColorTo(List, TextColor)`,
+/// as invoked by `LegacyComponentSerializerImpl.toLegacyCode(TextFormat)` when hex colors are
+/// disabled (which is the case for Bedrock, via `LegacyComponentSerializer.legacySection()`).
+fn nearest_palette_char(r: u8, g: u8, b: u8) -> char {
+    let target = rgb_to_hsv(r, g, b);
+
+    let mut matched = COLOR_PALETTE[0].0;
+    let mut matched_distance = f32::MAX;
+    for &(ch, pr, pg, pb) in COLOR_PALETTE {
+        let distance = hsv_distance(target, rgb_to_hsv(pr, pg, pb));
+        if distance < matched_distance {
+            matched = ch;
+            matched_distance = distance;
+        }
+        if distance == 0.0 {
+            // Same colour! whoo!
+            break;
+        }
+    }
+    matched
+}
+
+/// Parse a `"#RRGGBB"` hex color string into RGB components.
+fn parse_hex_color(color: &str) -> Option<(u8, u8, u8)> {
+    let digits = color.strip_prefix('#')?;
+    if digits.len() != 6 || !digits.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let r = u8::from_str_radix(&digits[0..2], 16).ok()?;
+    let g = u8::from_str_radix(&digits[2..4], 16).ok()?;
+    let b = u8::from_str_radix(&digits[4..6], 16).ok()?;
+    Some((r, g, b))
+}
+
+/// Convert a color name (or `#RRGGBB` hex color) to a Bedrock legacy formatting code.
+///
+/// Named vanilla colors map directly to their standard `§0`-`§f` code. Arbitrary hex/RGB
+/// colors (used by text components since Minecraft 1.16) do not render as true RGB on
+/// Bedrock - instead they're converted to the nearest color in [`COLOR_PALETTE`], which
+/// includes the 16 standard colors plus Bedrock's material-themed colors (Diamond, Lapis,
+/// Amethyst, Resin, etc). This matches Java's `MessageTranslator`, which serializes with
+/// `LegacyComponentSerializer.legacySection()` (hex colors disabled) and so always falls
+/// back to `TextColor.nearestColorTo` for non-named colors.
+///
+/// Ported from: `org.geysermc.geyser.translator.text.MessageTranslator` (formats list) and
+/// `net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializerImpl.toLegacyCode`
 fn color_to_code(color: &str) -> Option<char> {
     match color.to_lowercase().as_str() {
         "black" => Some('0'),
@@ -247,9 +379,10 @@ fn color_to_code(color: &str) -> Option<char> {
         "yellow" => Some('e'),
         "white" => Some('f'),
         _ => {
-            // Handle hex colors like "#RRGGBB" - Bedrock doesn't support these,
-            // so we map to nearest named color or just skip
-            None
+            // Handle hex colors like "#RRGGBB" - Bedrock doesn't support true RGB text
+            // colors, so map to the nearest color in the full palette (standard + material).
+            let (r, g, b) = parse_hex_color(color)?;
+            Some(nearest_palette_char(r, g, b))
         }
     }
 }
@@ -747,6 +880,52 @@ mod tests {
         assert_eq!(color_to_code("dark_blue"), Some('1'));
         assert_eq!(color_to_code("gold"), Some('6'));
         assert_eq!(color_to_code("unknown"), None);
-        assert_eq!(color_to_code("#FF0000"), None); // Hex not supported
+    }
+
+    /// Hex colors that exactly match one of `COLOR_PALETTE`'s entries must resolve to that
+    /// exact character (distance 0, matching Java's early-exit on `distance == 0`).
+    #[test]
+    fn test_color_to_code_hex_exact_matches() {
+        // Exact standard colors
+        assert_eq!(color_to_code("#000000"), Some('0')); // black
+        assert_eq!(color_to_code("#FFFFFF"), Some('f')); // white
+        assert_eq!(color_to_code("#FF5555"), Some('c')); // red
+        // Exact material colors - these only exist because of the extended palette
+        assert_eq!(color_to_code("#2CBAA8"), Some('s')); // Diamond
+        assert_eq!(color_to_code("#21497B"), Some('t')); // Lapis
+        assert_eq!(color_to_code("#9A5CC6"), Some('u')); // Amethyst
+        assert_eq!(color_to_code("#EB7214"), Some('v')); // Resin
+        assert_eq!(color_to_code("#DDD605"), Some('g')); // Minecoin Gold
+        assert_eq!(color_to_code("#E3D4D1"), Some('h')); // Quartz
+    }
+
+    /// Non-exact hex colors must resolve via the same hue-weighted HSV nearest-match Java's
+    /// Adventure library uses (`TextColor.nearestColorTo` / `TextColorImpl.distance`), not a
+    /// naive RGB Euclidean distance. These expected values were independently computed by
+    /// reimplementing Java's exact algorithm (HSVLike.fromRGB + TextColorImpl.distance) in
+    /// Python and are non-obvious under a naive metric - e.g. pure red (#FF0000) is *closer*
+    /// to Resin than to the standard "red" once hue is weighted 3x - which is exactly the
+    /// behavior this test guards against silently regressing to an invented heuristic.
+    #[test]
+    fn test_color_to_code_hex_nearest_match() {
+        assert_eq!(color_to_code("#FF0000"), Some('v')); // pure red -> Resin, not "red"
+        assert_eq!(color_to_code("#123456"), Some('t')); // dark blue-gray -> Lapis
+        assert_eq!(color_to_code("#ABCDEF"), Some('b')); // pale blue -> aqua
+    }
+
+    #[test]
+    fn test_color_to_code_hex_invalid_returns_none() {
+        assert_eq!(color_to_code("#FFF"), None); // too short
+        assert_eq!(color_to_code("#GGGGGG"), None); // not hex digits
+        assert_eq!(color_to_code("not-a-color"), None);
+    }
+
+    /// End-to-end: a text component with an arbitrary RGB color converts through the full
+    /// `convert_message` pipeline to the nearest Bedrock legacy formatting code.
+    #[test]
+    fn test_convert_message_json_hex_color() {
+        let result = convert_message(r##"{"text":"Diamond text","color":"#2CBAA8"}"##, "en_US");
+        assert!(result.contains("Diamond text"));
+        assert!(result.contains("\u{00A7}s"));
     }
 }
