@@ -18,6 +18,7 @@ pub mod geyser_java_block_state;
 pub mod geyser_material_instance;
 pub mod geyser_non_vanilla_custom_block_data;
 pub mod property;
+pub mod r#type;
 pub mod types;
 
 pub use block_state_values::{
