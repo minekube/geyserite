@@ -10,6 +10,17 @@ use std::collections::HashMap;
 ///
 /// These represent the object types stored in each registry.
 /// Uses simple types that will be replaced with proper types as registries are ported.
+///
+/// NOTE (traced while investigating `item/types.rs`'s `ArmorItem` trim TODO): these aliases,
+/// and the `JavaRegistries` key constants below, are currently dead/unused scaffolding - nothing
+/// in the codebase looks them up or populates a registry keyed by them (confirmed via a
+/// workspace-wide grep for `TRIM_MATERIAL`/`TRIM_PATTERN` usage; the only hits are within this
+/// file). The registries that actually carry data today are the concrete, independently-typed
+/// caches in `session/cache/registry_cache.rs` (`RegistryCache::trim_materials()` /
+/// `trim_patterns()`, `dimensions()`, `biomes()`, `enchantments()`, `jukebox_songs()`, etc.),
+/// populated by `translator/protocol/java/registry_data.rs`. Don't assume a `TRIM_MATERIAL`/
+/// `TRIM_PATTERN` alias here reflects what's actually stored anywhere - check
+/// `registry_cache.rs` instead.
 #[allow(dead_code)]
 pub type Block = String;
 #[allow(dead_code)]
