@@ -25,6 +25,7 @@ pub mod potion;
 pub mod recipe;
 pub mod recipe_util;
 pub mod slot;
+pub mod trim_recipe;
 pub mod updater;
 
 // Re-exports for convenience

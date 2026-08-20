@@ -366,7 +366,7 @@ fn parse_hex_color(color: &str) -> Option<(u8, u8, u8)> {
 ///
 /// Ported from: `org.geysermc.geyser.translator.text.MessageTranslator` (formats list) and
 /// `net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializerImpl.toLegacyCode`
-fn color_to_code(color: &str) -> Option<char> {
+pub(crate) fn color_to_code(color: &str) -> Option<char> {
     match color.to_lowercase().as_str() {
         "black" => Some('0'),
         "dark_blue" => Some('1'),
@@ -391,6 +391,26 @@ fn color_to_code(color: &str) -> Option<char> {
             Some(nearest_palette_char(r, g, b))
         }
     }
+}
+
+/// Convert a Java message to the legacy format ready for bedrock, for use in item tooltips (a
+/// gray color is applied).
+///
+/// Ported from: `MessageTranslator.convertMessageForTooltip(Component, String)`:
+/// `RESET + ChatColor.GRAY + convertMessageRaw(message, locale)`. `convertMessageRaw` is
+/// `convertMessage(message, locale, false)` - the same legacy-serialization pipeline as
+/// [`convert_message`], just without a leading reset (since one is prepended here instead).
+/// Approximated here via [`convert_message`] (this crate's existing, tested `Component`-JSON ->
+/// Bedrock-legacy conversion), which does not implement Java's full reset-collapsing/duplicate-
+/// reset-removal pipeline - for the flat (non-nested, no embedded resets) components this is
+/// used for (instrument descriptions), the two are equivalent.
+pub fn convert_message_for_tooltip(message: &str, locale: &str) -> String {
+    format!(
+        "{}{}{}",
+        RESET,
+        crate::text::chat_color::GRAY,
+        convert_message(message, locale)
+    )
 }
 
 /// Convert a JSON message leniently - handles both JSON and plain text

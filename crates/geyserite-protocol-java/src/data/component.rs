@@ -13,6 +13,38 @@ use std::collections::HashMap;
 use crate::data::nbt_component::NbtComponentSerializer;
 
 /// Type ID for data components
+///
+/// # Known ID drift vs. current Java (verified against `upstream/GeyserMC/Geyser` @ `ee8e3d5c0`,
+/// i.e. current `upstream/GeyserMC/MCProtocolLib`'s `DataComponentTypes.java` registration order)
+///
+/// This table was ported from an earlier Java registration order and has NOT been fully
+/// re-derived against the current one (a large, separate effort - see `CLAUDE.md`'s "diamond
+/// merge" task history). Directly comparing this enum's discriminants against the current Java
+/// `register()` call order (which assigns wire IDs strictly by call sequence, including
+/// `IntComponentType`-typed entries interleaved with `DataComponentType<T>`-typed ones) shows two
+/// insertions before [`Trim`](Self::Trim) that are not modeled here at all:
+/// - `ADDITIONAL_TRADE_COST` at Java id 41 (between `SwingAnimation`=40 and `StoredEnchantments`)
+/// - `DYE` at Java id 43 (between `StoredEnchantments` and `DyedColor`)
+///
+/// and four more further down (`PIG_SOUND_VARIANT`, `COW_SOUND_VARIANT`,
+/// `CHICKEN_SOUND_VARIANT`, `CAT_SOUND_VARIANT`, interleaved among the entity-variant tail).
+/// Net effect: every variant from [`StoredEnchantments`](Self::StoredEnchantments) through
+/// [`PigVariant`](Self::PigVariant) here sits **2 lower** than its real current Java id (e.g.
+/// [`Trim`](Self::Trim) is really id 56, not 54; [`Instrument`](Self::Instrument) is really id
+/// 61, not 59; [`ProvidesTrimMaterial`](Self::ProvidesTrimMaterial) is really id 62, not 60), and
+/// variants from [`VillagerVariant`](Self::VillagerVariant) onward drift further still.
+///
+/// Fully re-deriving this table (renumbering ~60 variants and every raw-integer match arm in
+/// [`skip_component_value`]/[`read_data_component_patch`] that dispatches on them) is explicitly
+/// out of scope for the task that added this note - see the "26.1 diamond merge" plan. What *is*
+/// in scope, and done: [`Instrument`](Self::Instrument)/[`ProvidesTrimMaterial`](Self::ProvidesTrimMaterial)
+/// have real, wire-format-correct value-producing decoders
+/// ([`read_instrument_holder`]/[`read_trim_material_holder`]), reachable today at these stale
+/// (pre-drift) ids. Renumbering them alone to their real ids (61/62) without also shifting
+/// everything between [`Trim`](Self::Trim) and them would collide with
+/// [`OminousBottleAmplifier`](Self::OminousBottleAmplifier) (currently coded at the stale id 61)
+/// and [`JukeboxPlayable`](Self::JukeboxPlayable) (stale id 62) - a strictly worse regression -
+/// so the ids are intentionally left as-is pending the full re-derivation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(i32)]
 pub enum DataComponentType {
@@ -276,6 +308,11 @@ pub enum DataComponentValue {
     Trim(ArmorTrim),
     /// Potion contents (potion type + optional custom color)
     PotionContents(PotionContents),
+    /// `Holder<Instrument>` (goat horn sound-effect data; see [`InstrumentHolder`])
+    Instrument(InstrumentHolder),
+    /// `Holder<ArmorTrim.TrimMaterial>` (declares which trim material an item, e.g. an ingot,
+    /// provides; see [`TrimMaterialHolder`])
+    ProvidesTrimMaterial(TrimMaterialHolder),
     /// Unit type (marker component with no data)
     Unit,
     /// Raw bytes for unknown components
@@ -681,6 +718,38 @@ impl DataComponents {
     /// Set armor trim component
     pub fn set_trim(&mut self, trim: ArmorTrim) {
         self.put(DataComponentType::Trim, DataComponentValue::Trim(trim));
+    }
+
+    /// Get the `Holder<Instrument>` component (goat horns)
+    pub fn get_instrument(&self) -> Option<&InstrumentHolder> {
+        match self.get(DataComponentType::Instrument)? {
+            DataComponentValue::Instrument(i) => Some(i),
+            _ => None,
+        }
+    }
+
+    /// Set the `Holder<Instrument>` component
+    pub fn set_instrument(&mut self, instrument: InstrumentHolder) {
+        self.put(
+            DataComponentType::Instrument,
+            DataComponentValue::Instrument(instrument),
+        );
+    }
+
+    /// Get the `Holder<ArmorTrim.TrimMaterial>` component (`PROVIDES_TRIM_MATERIAL`)
+    pub fn get_provides_trim_material(&self) -> Option<&TrimMaterialHolder> {
+        match self.get(DataComponentType::ProvidesTrimMaterial)? {
+            DataComponentValue::ProvidesTrimMaterial(m) => Some(m),
+            _ => None,
+        }
+    }
+
+    /// Set the `Holder<ArmorTrim.TrimMaterial>` component
+    pub fn set_provides_trim_material(&mut self, material: TrimMaterialHolder) {
+        self.put(
+            DataComponentType::ProvidesTrimMaterial,
+            DataComponentValue::ProvidesTrimMaterial(material),
+        );
     }
 
     /// Set potion contents component
@@ -1259,6 +1328,10 @@ pub fn skip_data_component_patch(buf: &mut Bytes) -> Result<(), ComponentReadErr
 ///   `ItemComponents` reads it yet).
 /// - `Trim` (54): delegates to [`read_armor_trim`], the pre-existing value-producing parser
 ///   `skip_component_value`'s own TRIM arm already uses (ported in the trim-NBT PR).
+/// - `Instrument` (59, stale id - see [`DataComponentType`]'s doc comment): delegates to
+///   [`read_instrument_holder`] (goat horn sound-effect data).
+/// - `ProvidesTrimMaterial` (60, stale id - see [`DataComponentType`]'s doc comment): delegates
+///   to [`read_trim_material_holder`] (declares which trim material an item provides).
 /// - `PotionContents` (49): optional potion-id VarInt, optional custom-color Int, custom-effects
 ///   list, optional custom-name String - exact same layout `skip_component_value`'s PotionContents
 ///   (49) arm already consumes (see there). Only `potionId`/`customColor` are retained (the two
@@ -1353,6 +1426,26 @@ pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, Comp
             54 => {
                 let trim = read_armor_trim(buf)?;
                 components.put(DataComponentType::Trim, DataComponentValue::Trim(trim));
+            }
+            // Instrument (`DataComponentTypes.INSTRUMENT`, stale id - see `DataComponentType`'s
+            // doc comment for the real current id, 61) - delegates to the shared
+            // value-producing parser `skip_component_value`'s own arm 59 also uses.
+            59 => {
+                let instrument = read_instrument_holder(buf)?;
+                components.put(
+                    DataComponentType::Instrument,
+                    DataComponentValue::Instrument(instrument),
+                );
+            }
+            // ProvidesTrimMaterial (`DataComponentTypes.PROVIDES_TRIM_MATERIAL`, stale id - see
+            // `DataComponentType`'s doc comment for the real current id, 62) - delegates to the
+            // shared value-producing parser `skip_component_value`'s own arm 60 also uses.
+            60 => {
+                let material = read_trim_material_holder(buf)?;
+                components.put(
+                    DataComponentType::ProvidesTrimMaterial,
+                    DataComponentValue::ProvidesTrimMaterial(material),
+                );
             }
             // PotionContents - same wire layout skip_component_value's arm 49 already consumes;
             // see this function's doc comment for exactly what's retained vs. discarded.
@@ -2050,28 +2143,31 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
             skip_nbt(buf) // data
         }
 
-        // Instrument
-        59 => {
-            // Holder<Instrument>
-            let holder_id = read_varint(buf)?;
-            if holder_id == 0 {
-                // Custom instrument
-                skip_sound(buf)?; // soundEvent
-                if buf.remaining() < 4 {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                buf.advance(4); // useDuration (float)
-                if buf.remaining() < 4 {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                buf.advance(4); // range (float)
-                skip_text_component(buf)?; // description
-            }
-            Ok(())
-        }
+        // Instrument (`DataComponentTypes.INSTRUMENT`, stale id - see `DataComponentType`'s doc
+        // comment for the real current id, 61).
+        //
+        // Delegates to `read_instrument_holder` (the real, value-producing parser
+        // `read_data_component_patch`'s own arm 59 uses) and discards the result, rather than
+        // hand-rolling a second byte-skipper - same rationale as the `Trim`/54 arm above. This
+        // used to be its own hand-written skip routine (kept byte-for-byte identical to
+        // `read_instrument_holder` by inspection, so this refactor changes no parsed byte
+        // counts) - see `ItemTypes.readInstrument` in the pinned `upstream/GeyserMC/MCProtocolLib`
+        // source.
+        59 => read_instrument_holder(buf).map(|_| ()),
 
-        // ProvidesTrimMaterial
-        60 => skip_resource_location(buf),
+        // ProvidesTrimMaterial (`DataComponentTypes.PROVIDES_TRIM_MATERIAL`, stale id - see
+        // `DataComponentType`'s doc comment for the real current id, 62).
+        //
+        // Was previously `skip_resource_location(buf)` - wrong: `PROVIDES_TRIM_MATERIAL`'s
+        // reader is `MinecraftTypes.readHolder(buf, ItemTypes::readTrimMaterial)`, i.e. a full
+        // `Holder<ArmorTrim.TrimMaterial>` (registry-id VarInt, or inline `assetBase` string +
+        // `assetOverrides` map + NBT `description` when custom) - not a plain resource location.
+        // That mismatch would corrupt parsing of every subsequent component in the same patch
+        // whenever a *custom* (non-registry) trim material appeared here. Delegates to
+        // `read_trim_material_holder` (the real, value-producing parser
+        // `read_data_component_patch`'s own arm 60 uses), same rationale as the `Trim`/54 arm.
+        // See `ItemTypes.readTrimMaterial` in the pinned `upstream/GeyserMC/MCProtocolLib` source.
+        60 => read_trim_material_holder(buf).map(|_| ()),
 
         // JukeboxPlayable
         62 => {
@@ -2820,5 +2916,164 @@ mod tests {
             JukeboxSongHolder::RegistryId(_) => panic!("expected custom song"),
         }
         assert_eq!(buf.remaining(), 0);
+    }
+
+    #[test]
+    fn test_read_trim_material_holder_registry_id() {
+        // Holder wire format: 0 = custom, N = registry id (N - 1). id=5 -> 6.
+        let mut buf = Bytes::from(vec![6u8]);
+        let holder = read_trim_material_holder(&mut buf).expect("parse trim material holder");
+        match holder {
+            TrimMaterialHolder::RegistryId(id) => assert_eq!(id, 5),
+            TrimMaterialHolder::Custom(_) => panic!("expected registry id"),
+        }
+        assert_eq!(buf.remaining(), 0);
+    }
+
+    /// End-to-end test of [`read_data_component_patch`] decoding a real `Holder<Instrument>`
+    /// value for the `Instrument` component (id 59, stale - see `DataComponentType`'s doc).
+    #[test]
+    fn test_read_data_component_patch_instrument_registry_id() {
+        let mut bytes = Vec::new();
+        bytes.extend(wire_varint(1)); // non-null component count
+        bytes.extend(wire_varint(0)); // null component count
+
+        bytes.extend(wire_varint(DataComponentType::Instrument as i32));
+        bytes.push(8); // Holder<Instrument>: registry id 7
+
+        let mut buf = Bytes::from(bytes);
+        let components = read_data_component_patch(&mut buf).expect("parse patch");
+        assert_eq!(buf.remaining(), 0);
+
+        match components.get_instrument().expect("instrument should be decoded") {
+            InstrumentHolder::RegistryId(id) => assert_eq!(*id, 7),
+            InstrumentHolder::Custom(_) => panic!("expected registry id instrument"),
+        }
+    }
+
+    /// Same as above but for a fully inline (`custom`) `Holder<Instrument>`, exercising the
+    /// sound/useDuration/range/description fields.
+    #[test]
+    fn test_read_data_component_patch_instrument_custom() {
+        let mut bytes = Vec::new();
+        bytes.extend(wire_varint(1));
+        bytes.extend(wire_varint(0));
+
+        bytes.extend(wire_varint(DataComponentType::Instrument as i32));
+        bytes.push(0); // Holder<Instrument>: custom
+        bytes.push(5); // soundEvent: builtin id 4 (wire value id+1)
+        bytes.extend_from_slice(&8.0f32.to_be_bytes()); // useDuration
+        bytes.extend_from_slice(&32.0f32.to_be_bytes()); // range
+        bytes.push(0); // description: NBT TAG_End
+
+        let mut buf = Bytes::from(bytes);
+        let components = read_data_component_patch(&mut buf).expect("parse patch");
+        assert_eq!(buf.remaining(), 0);
+
+        match components.get_instrument().expect("instrument should be decoded") {
+            InstrumentHolder::Custom(instrument) => {
+                assert!(matches!(instrument.sound_event, crate::data::Sound::Builtin(4)));
+                assert_eq!(instrument.range, 32.0);
+            }
+            InstrumentHolder::RegistryId(_) => panic!("expected custom instrument"),
+        }
+    }
+
+    /// End-to-end test of [`read_data_component_patch`] decoding a real
+    /// `Holder<ArmorTrim.TrimMaterial>` value for the `ProvidesTrimMaterial` component (id 60,
+    /// stale - see `DataComponentType`'s doc).
+    #[test]
+    fn test_read_data_component_patch_provides_trim_material_registry_id() {
+        let mut bytes = Vec::new();
+        bytes.extend(wire_varint(1));
+        bytes.extend(wire_varint(0));
+
+        bytes.extend(wire_varint(DataComponentType::ProvidesTrimMaterial as i32));
+        bytes.push(6); // Holder<TrimMaterial>: registry id 5
+
+        let mut buf = Bytes::from(bytes);
+        let components = read_data_component_patch(&mut buf).expect("parse patch");
+        assert_eq!(buf.remaining(), 0);
+
+        match components
+            .get_provides_trim_material()
+            .expect("provides_trim_material should be decoded")
+        {
+            TrimMaterialHolder::RegistryId(id) => assert_eq!(*id, 5),
+            TrimMaterialHolder::Custom(_) => panic!("expected registry id material"),
+        }
+    }
+
+    /// Same as above but for a fully inline (`custom`) `Holder<ArmorTrim.TrimMaterial>`.
+    #[test]
+    fn test_read_data_component_patch_provides_trim_material_custom() {
+        let mut bytes = Vec::new();
+        bytes.extend(wire_varint(1));
+        bytes.extend(wire_varint(0));
+
+        bytes.extend(wire_varint(DataComponentType::ProvidesTrimMaterial as i32));
+        bytes.push(0); // Holder<TrimMaterial>: custom
+        bytes.extend(wire_string("modded_alloy")); // assetBase
+        bytes.push(0); // no overrides
+        bytes.push(0); // description: NBT TAG_End
+
+        let mut buf = Bytes::from(bytes);
+        let components = read_data_component_patch(&mut buf).expect("parse patch");
+        assert_eq!(buf.remaining(), 0);
+
+        match components
+            .get_provides_trim_material()
+            .expect("provides_trim_material should be decoded")
+        {
+            TrimMaterialHolder::Custom(material) => {
+                assert_eq!(material.asset_base, "modded_alloy");
+                assert!(material.asset_overrides.is_empty());
+            }
+            TrimMaterialHolder::RegistryId(_) => panic!("expected custom material"),
+        }
+    }
+
+    /// Proves `skip_component_value(_, 59)` (the byte-skipper on the live packet-parsing path)
+    /// consumes exactly as many bytes as [`read_instrument_holder`], for both branches.
+    #[test]
+    fn test_skip_component_value_instrument_matches_real_parser_byte_length() {
+        let mut bytes = vec![0u8]; // custom
+        bytes.push(5); // soundEvent: builtin id 4
+        bytes.extend_from_slice(&8.0f32.to_be_bytes());
+        bytes.extend_from_slice(&32.0f32.to_be_bytes());
+        bytes.push(0); // description: TAG_End
+        bytes.extend_from_slice(&[9, 9, 9]); // trailing marker
+
+        let mut for_parse = Bytes::from(bytes.clone());
+        read_instrument_holder(&mut for_parse).expect("parse instrument holder");
+
+        let mut for_skip = Bytes::from(bytes.clone());
+        skip_component_value(&mut for_skip, 59).expect("skip instrument component");
+
+        assert_eq!(for_parse.remaining(), for_skip.remaining());
+        assert_eq!(for_parse.remaining(), 3);
+    }
+
+    /// Proves `skip_component_value(_, 60)` (the byte-skipper on the live packet-parsing path,
+    /// previously wrongly implemented as `skip_resource_location`) now consumes exactly as many
+    /// bytes as [`read_trim_material_holder`], for both branches.
+    #[test]
+    fn test_skip_component_value_provides_trim_material_matches_real_parser_byte_length() {
+        let mut bytes = vec![0u8]; // custom
+        bytes.extend(wire_string("modded_alloy"));
+        bytes.push(1); // one override entry
+        bytes.extend(wire_string("minecraft:iron_chestplate"));
+        bytes.extend(wire_string("darker"));
+        bytes.push(0); // description: TAG_End
+        bytes.extend_from_slice(&[9, 9, 9]); // trailing marker
+
+        let mut for_parse = Bytes::from(bytes.clone());
+        read_trim_material_holder(&mut for_parse).expect("parse trim material holder");
+
+        let mut for_skip = Bytes::from(bytes.clone());
+        skip_component_value(&mut for_skip, 60).expect("skip provides_trim_material component");
+
+        assert_eq!(for_parse.remaining(), for_skip.remaining());
+        assert_eq!(for_parse.remaining(), 3);
     }
 }

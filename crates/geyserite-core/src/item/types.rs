@@ -850,9 +850,8 @@ mod tests {
                 crate::session::cache::TrimMaterial {
                     id: String::new(),
                     registry_id: 0,
-                    asset_name: String::new(),
-                    ingredient: String::new(),
-                    item_model_index: 0.0,
+                    color: String::new(),
+                    trim_item: String::new(),
                 },
             )]);
             registries.load_trim_patterns(vec![(
@@ -861,9 +860,7 @@ mod tests {
                 crate::session::cache::TrimPattern {
                     id: String::new(),
                     registry_id: 0,
-                    asset_id: String::new(),
                     template_item: String::new(),
-                    decal: false,
                 },
             )]);
             registries

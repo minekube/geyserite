@@ -19,32 +19,35 @@
 
 pub mod bedrock_requires_tag_item;
 pub mod fishing_rod_item;
+pub mod goat_horn_item;
 
 pub use bedrock_requires_tag_item::BedrockRequiresTagItem;
 pub use fishing_rod_item::FishingRodItem;
+pub use goat_horn_item::GoatHornItem;
 
 // ============================================================================
 // Deferred types: compile-verified NOT reachable in this pass, follow-up needed
 // ============================================================================
 //
-// The following 21 files live in this directory (moved from the orphaned `item/r#type/`) but
-// are deliberately left undeclared. Adding all 21 as `pub mod` and running `cargo check
-// -p geyserite-core` produces 312 compile errors, spanning every one of the 21 files. This is
-// not a handful of missing imports - they were written against infrastructure that does not
-// exist anywhere in this codebase:
+// The following 20 files live in this directory (moved from the orphaned `item/r#type/`) but
+// are deliberately left undeclared. Adding all 20 as `pub mod` and running `cargo check
+// -p geyserite-core` produces compile errors spanning every one of them. This is not a handful
+// of missing imports - they were written against infrastructure that does not exist anywhere in
+// this codebase:
 //
 // 1. A much richer `Item`/`BlockItem`/`ArmorItem`/`ArrowItem` base API than `super::types`
-//    provides. Every one of the 21 files calls an `X::Builder` associated type and instance
+//    provides. Every one of these files calls an `X::Builder` associated type and instance
 //    methods (`translate_to_bedrock`, `translate_components_to_bedrock`, `to_bedrock_definition`,
 //    `translate_to_java`, `translate_nbt_to_java`) that do not exist on `types::Item` /
 //    `types::BlockItem` / `types::ArmorItem` / `types::ArrowItem` today. Porting these properly
 //    (matching Java's `Item.java`, `BlockItem.java`, `ArmorItem.java`, `ArrowItem.java`, each of
 //    which is a large class deeply integrated with `ItemMapping`/`GeyserSession`/registries) is
 //    itself a major, separate porting task, not a byproduct of a directory-merge bug fix.
+//    (`goat_horn_item` originally needed this too, but was fixed differently - see below.)
 // 2. Several files (`banner_item`, `firework_rocket_item`, `firework_star_item`,
 //    `enchanted_book_item`) reference a crate `bedrockrs_nbt` that does not exist in this
 //    workspace - the actual NBT crates used elsewhere are `valence_nbt` and `nbtx`.
-// 3. Six files (`banner_item`, `enchanted_book_item`, `goat_horn_item`, `firework_rocket_item`,
+// 3. Five files (`banner_item`, `enchanted_book_item`, `firework_rocket_item`,
 //    `wolf_armor_item`, `dyeable_armor_item`) import from
 //    `geyserite_protocol_java::data::game::item::component::*`, which does not exist. The real
 //    module is `geyserite_protocol_java::data::component`, and it lacks `DataComponentTypes`,
@@ -58,23 +61,32 @@ pub use fishing_rod_item::FishingRodItem;
 // 5. `tropical_fish_bucket_item` needs `crate::entity::r#type::living::animal::TropicalFishEntity`,
 //    but `entity/mod.rs` declares no `r#type` module - also out of scope here.
 //
+// `goat_horn_item` (was file #6 in this list, sharing blocker 1 and 3 above) has since been
+// fixed and declared as `pub mod` above - not by building the missing `Item`/`Builder` base API,
+// but by rewriting it as free functions on `GoatHornItem` taking exactly the values Java's
+// methods need (a resolved `Holder<Instrument>`, a `GeyserSession`/`RegistryCache`+locale, a
+// `BedrockItemBuilder`) instead of assuming a polymorphic `Item` vtable dispatch - see that
+// file's own module doc comment for its wiring status (real logic, not yet threaded through
+// `translator::item::item_translator`'s live `ItemComponents`, which has no `instrument` field
+// yet - a separate, out-of-scope gap, same shape as `ArmorItem`'s already-accepted `Trim` one).
+//
 // Follow-up: port a real `Item`/`BlockItem`/`ArmorItem`/`ArrowItem` translation API into
 // `super::types` (referencing the Java classes above), fix `level/block/`'s equivalent orphaned
 // directory and export a `Block` type, wire an `entity::r#type` path with `TropicalFishEntity`,
-// and correct the `geyserite-protocol-java` component module - then revisit these 21 files
+// and correct the `geyserite-protocol-java` component module - then revisit these 20 files
 // (`banner_item`, `compass_item`, `crossbow_item`, `decorated_pot_item`, `dyeable_armor_item`,
 // `enchanted_book_item`, `filled_map_item`, `firework_rocket_item`, `firework_star_item`,
-// `goat_horn_item`, `light_item`, `map_item`, `ominous_bottle_item`, `player_head_item`,
+// `light_item`, `map_item`, `ominous_bottle_item`, `player_head_item`,
 // `shield_item`, `shulker_box_item`, `tipped_arrow_item`, `tropical_fish_bucket_item`,
 // `wolf_armor_item`, `writable_book_item`, `written_book_item`) file by file, fixing their real
 // bugs against the completed base API, and declaring each `pub mod` here as it compiles.
 
 #[cfg(test)]
 mod public_path_reachability_tests {
-    //! Confirms the two currently-complete item types are reachable through the exact public
+    //! Confirms the currently-complete item types are reachable through the exact public
     //! path callers use (`crate::item::r#type::X`) - the path that the raw-identifier
     //! resolution bug this module documents would otherwise have silently broken.
-    use crate::item::r#type::{BedrockRequiresTagItem, FishingRodItem};
+    use crate::item::r#type::{BedrockRequiresTagItem, FishingRodItem, GoatHornItem};
 
     struct DummyTaggedItem;
     impl BedrockRequiresTagItem for DummyTaggedItem {}
@@ -94,6 +106,13 @@ mod public_path_reachability_tests {
         // type today.
         assert_eq!(FishingRodItem::get_bedrock_damage(10), 60);
         assert_eq!(FishingRodItem::get_bedrock_damage(64), 384);
+    }
+
+    #[test]
+    fn goat_horn_item_reachable_via_public_path() {
+        // If `crate::item::r#type::GoatHornItem` resolved to the wrong (or an empty) module,
+        // this call would fail to compile.
+        assert!(GoatHornItem::ignore_damage());
     }
 }
 
@@ -121,7 +140,6 @@ mod orphan_file_regression_test {
         "filled_map_item",
         "firework_rocket_item",
         "firework_star_item",
-        "goat_horn_item",
         "light_item",
         "map_item",
         "ominous_bottle_item",

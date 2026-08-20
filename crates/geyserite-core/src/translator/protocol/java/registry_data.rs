@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use geyserite_api::util::Identifier;
 
+use crate::inventory::instrument::GeyserInstrument;
 use crate::item::enchantment::Enchantment;
 use crate::item::Item;
 use crate::session::cache::registry::{
@@ -107,30 +108,20 @@ impl PacketTranslator<ClientboundRegistryDataPacket> for JavaRegistryDataTransla
                 cache.load_chat_types(chats);
             }
             "minecraft:trim_pattern" => {
-                let patterns: Vec<_> = packet
-                    .entries
-                    .iter()
-                    .enumerate()
-                    .map(|(idx, entry)| {
-                        let pattern = parse_trim_pattern(&entry.data);
-                        (entry.id.clone(), idx as i32, pattern)
-                    })
-                    .collect();
-
+                // Read through `crate::inventory::trim_recipe::read_trim_pattern` - the same
+                // `RegistryEntryContext`-based reader Java registers for this registry
+                // (`RegistryCache.register(JavaRegistries.TRIM_PATTERN, TrimRecipe::readTrimPattern)`),
+                // same precedent as `minecraft:enchantment`/`minecraft:instrument` above. See
+                // `read_trim_pattern_registry` below.
+                let patterns = read_trim_pattern_registry(&packet.entries, Some(session));
                 let mut cache = session.registry_cache().write();
                 cache.load_trim_patterns(patterns);
             }
             "minecraft:trim_material" => {
-                let materials: Vec<_> = packet
-                    .entries
-                    .iter()
-                    .enumerate()
-                    .map(|(idx, entry)| {
-                        let material = parse_trim_material(&entry.data);
-                        (entry.id.clone(), idx as i32, material)
-                    })
-                    .collect();
-
+                // Read through `crate::inventory::trim_recipe::read_trim_material` - same
+                // precedent as `minecraft:trim_pattern` above. See `read_trim_material_registry`
+                // below.
+                let materials = read_trim_material_registry(&packet.entries, Some(session));
                 let mut cache = session.registry_cache().write();
                 cache.load_trim_materials(materials);
             }
@@ -143,6 +134,16 @@ impl PacketTranslator<ClientboundRegistryDataPacket> for JavaRegistryDataTransla
                 let enchants = read_enchantment_registry(&packet.entries, Some(session));
                 let mut cache = session.registry_cache().write();
                 cache.load_enchantments(enchants);
+            }
+            "minecraft:instrument" => {
+                // Read through `GeyserInstrument::read` - the same `RegistryEntryContext`-based
+                // reader Java registers for this registry
+                // (`RegistryCache.register(JavaRegistries.INSTRUMENT, GeyserInstrument::read)`),
+                // same precedent as `minecraft:enchantment` above. See
+                // `read_instrument_registry` below.
+                let instruments = read_instrument_registry(&packet.entries, Some(session));
+                let mut cache = session.registry_cache().write();
+                cache.load_instruments(instruments);
             }
             "minecraft:jukebox_song" => {
                 let songs: Vec<_> = packet
@@ -202,7 +203,7 @@ impl PacketTranslator<ClientboundRegistryDataPacket> for JavaRegistryDataTransla
                 cache.load_variant_registry(&packet.registry_id, entries);
             }
             "minecraft:wolf_variant" | "minecraft:painting_variant"
-            | "minecraft:banner_pattern" | "minecraft:instrument" => {
+            | "minecraft:banner_pattern" => {
                 // These registries are logged but not yet stored
                 // Full implementation would add specific caches for each
                 for entry in &packet.entries {
@@ -479,26 +480,61 @@ fn parse_chat_type(data: &Option<NbtValue>) -> ChatType {
     }
 }
 
-/// Parse trim pattern from registry data
-fn parse_trim_pattern(data: &Option<NbtValue>) -> TrimPattern {
-    TrimPattern {
-        id: String::new(),
-        registry_id: 0,
-        asset_id: get_string(data, "asset_id"),
-        template_item: get_string(data, "template_item"),
-        decal: get_bool(data, "decal"),
-    }
+/// Reads `minecraft:trim_pattern` registry entries via
+/// `crate::inventory::trim_recipe::read_trim_pattern`.
+///
+/// Ported from: `RegistryCache.readRegistry` as instantiated for `JavaRegistries.TRIM_PATTERN`
+/// (`RegistryCache.register(JavaRegistries.TRIM_PATTERN, TrimRecipe::readTrimPattern)`), same
+/// precedent as [`read_enchantment_registry`]/[`read_instrument_registry`] above - replaces the
+/// former `parse_trim_pattern` hand-rolled parser, which read `asset_id`/`template_item`/`decal`
+/// NBT fields the current pinned `upstream/GeyserMC/MCProtocolLib` wire format no longer sends
+/// (see `crate::session::cache::TrimPattern`'s doc comment).
+fn read_trim_pattern_registry(
+    entries: &[RegistryEntry],
+    session: Option<&GeyserSession>,
+) -> Vec<(String, i32, TrimPattern)> {
+    let key_id_map: HashMap<Identifier, i32> = HashMap::new();
+    entries
+        .iter()
+        .enumerate()
+        .map(|(idx, entry)| {
+            let context = RegistryEntryContext::new(entry, &key_id_map, session);
+            let resolved = crate::inventory::trim_recipe::read_trim_pattern(&context);
+            let pattern = TrimPattern {
+                id: String::new(),
+                registry_id: 0,
+                template_item: resolved.item_name,
+            };
+            (entry.id.clone(), idx as i32, pattern)
+        })
+        .collect()
 }
 
-/// Parse trim material from registry data
-fn parse_trim_material(data: &Option<NbtValue>) -> TrimMaterial {
-    TrimMaterial {
-        id: String::new(),
-        registry_id: 0,
-        asset_name: get_string(data, "asset_name"),
-        ingredient: get_string(data, "ingredient"),
-        item_model_index: get_float(data, "item_model_index"),
-    }
+/// Reads `minecraft:trim_material` registry entries via
+/// `crate::inventory::trim_recipe::read_trim_material` - same precedent as
+/// [`read_trim_pattern_registry`] above (replaces the former `parse_trim_material` hand-rolled
+/// parser, which read `asset_name`/`ingredient`/`item_model_index` NBT fields the current pinned
+/// wire format no longer sends - see `crate::session::cache::TrimMaterial`'s doc comment).
+fn read_trim_material_registry(
+    entries: &[RegistryEntry],
+    session: Option<&GeyserSession>,
+) -> Vec<(String, i32, TrimMaterial)> {
+    let key_id_map: HashMap<Identifier, i32> = HashMap::new();
+    entries
+        .iter()
+        .enumerate()
+        .map(|(idx, entry)| {
+            let context = RegistryEntryContext::new(entry, &key_id_map, session);
+            let resolved = crate::inventory::trim_recipe::read_trim_material(&context);
+            let material = TrimMaterial {
+                id: String::new(),
+                registry_id: 0,
+                color: resolved.color,
+                trim_item: resolved.item_name,
+            };
+            (entry.id.clone(), idx as i32, material)
+        })
+        .collect()
 }
 
 /// Reads `minecraft:enchantment` registry entries via `Enchantment::read`.
@@ -550,6 +586,37 @@ fn read_enchantment_registry(
                 enchantment_registry.clone(),
             );
             (entry.id.clone(), idx as i32, enchantment)
+        })
+        .collect()
+}
+
+/// Reads `minecraft:instrument` registry entries via `GeyserInstrument::read`.
+///
+/// Ported from: `RegistryCache.readRegistry` as instantiated for `JavaRegistries.INSTRUMENT`
+/// (`RegistryCache.register(JavaRegistries.INSTRUMENT, GeyserInstrument::read)`), same precedent
+/// as [`read_enchantment_registry`] above (`GeyserInstrument::read` is a complete port of Java's
+/// `GeyserInstrument.read`, unlike the ad hoc per-field parsers elsewhere in this file).
+///
+/// Extracted from the `"minecraft:instrument"` match arm in
+/// [`JavaRegistryDataTranslator::translate`] so it can be exercised directly in tests without
+/// needing a live [`GeyserSession`] (`session` is only used for
+/// [`RegistryEntryContext::deserialize_description`], which itself tolerates a missing session).
+fn read_instrument_registry(
+    entries: &[RegistryEntry],
+    session: Option<&GeyserSession>,
+) -> Vec<(String, i32, GeyserInstrument)> {
+    // `GeyserInstrument::read` doesn't need a key_id_map (unlike `Enchantment::read`, which
+    // resolves holder-set entries through it), but `RegistryEntryContext::new` still requires
+    // one - pass an empty map, matching how a registry with no such needs would use it.
+    let key_id_map: HashMap<Identifier, i32> = HashMap::new();
+
+    entries
+        .iter()
+        .enumerate()
+        .map(|(idx, entry)| {
+            let context = RegistryEntryContext::new(entry, &key_id_map, session);
+            let instrument = GeyserInstrument::read(&context);
+            (entry.id.clone(), idx as i32, instrument)
         })
         .collect()
 }
@@ -791,5 +858,66 @@ mod tests {
         assert_eq!(enchantment.max_level(), 1);
         assert_eq!(enchantment.anvil_cost(), 0);
         assert!(enchantment.effects().is_empty());
+    }
+
+    /// Builds a `minecraft:instrument` registry entry with the same NBT shape a real server
+    /// sends (see `GeyserInstrument.read`): `sound_event` (string), `range` (float),
+    /// `description` (text component).
+    fn instrument_entry(id: &str, sound_event: &str, range: f32) -> RegistryEntry {
+        let mut compound = HashMap::new();
+        compound.insert("sound_event".to_string(), NbtValue::String(sound_event.to_string()));
+        compound.insert("range".to_string(), NbtValue::Float(range));
+        compound.insert("description".to_string(), NbtValue::String("Ponder Goat Horn".to_string()));
+
+        RegistryEntry {
+            id: id.to_string(),
+            data: Some(NbtValue::Compound(compound)),
+        }
+    }
+
+    #[test]
+    fn test_read_instrument_registry_populates_real_fields() {
+        let entries = vec![
+            instrument_entry("minecraft:ponder_goat_horn", "minecraft:ponder_goat_horn", 256.0),
+            instrument_entry("minecraft:custom_horn", "minecraft:entity.goat.horn.custom", 128.0),
+        ];
+
+        let instruments = read_instrument_registry(&entries, None);
+        assert_eq!(instruments.len(), 2);
+
+        let (id, registry_id, ponder) = &instruments[0];
+        assert_eq!(id, "minecraft:ponder_goat_horn");
+        assert_eq!(*registry_id, 0);
+        assert_eq!(ponder.sound_event, "minecraft:ponder_goat_horn");
+        assert_eq!(ponder.range, 256.0);
+        // Matches a vanilla `BedrockInstrument` java identifier (`ponder_goat_horn`).
+        assert_eq!(
+            ponder.bedrock_instrument,
+            Some(crate::inventory::instrument::BedrockInstrument::Ponder)
+        );
+
+        let (_, _, custom) = &instruments[1];
+        assert_eq!(custom.sound_event, "minecraft:entity.goat.horn.custom");
+        assert_eq!(custom.bedrock_instrument, None);
+    }
+
+    #[test]
+    fn test_instrument_registry_data_reaches_registry_cache() {
+        let entries = vec![
+            instrument_entry("minecraft:ponder_goat_horn", "minecraft:ponder_goat_horn", 256.0),
+            instrument_entry("minecraft:custom_horn", "minecraft:custom", 128.0),
+        ];
+
+        let instruments = read_instrument_registry(&entries, None);
+
+        let mut cache = RegistryCache::new();
+        cache.load_instruments(instruments);
+
+        let ponder = cache.instrument("minecraft:ponder_goat_horn").expect("registered");
+        assert_eq!(ponder.bedrock_id(), 0); // BedrockInstrument::Ponder.ordinal() == 0
+
+        let by_id = cache.instrument_by_id(1).expect("registered by network id");
+        assert_eq!(by_id.sound_event, "minecraft:custom");
+        assert_eq!(cache.instrument_count(), 2);
     }
 }

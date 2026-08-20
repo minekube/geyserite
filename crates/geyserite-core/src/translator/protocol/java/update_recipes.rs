@@ -309,15 +309,16 @@ fn descriptor_from_identifier(session: &GeyserSession, identifier: &str) -> Opti
 
 /// Send TrimDataPacket with armor trim patterns and materials
 ///
-/// KNOWN GAP: Unlike Java's `TrimRecipe.readTrimMaterial` (`inventory/recipe/TrimRecipe.java`),
-/// this uses the vanilla `TrimMaterial` registry entry's raw `ingredient` item id directly as
-/// the Bedrock item identifier (and a hardcoded per-material color table), rather than
-/// resolving the material through `ProvidesTrimMaterial`/`materialProviders()` (a map from
-/// smithing-recipe trim-material data components to their source `Item`, built while parsing
-/// crafting recipes) and an `ItemMapping` lookup. This works for vanilla trim materials (their
-/// Java and Bedrock item ids match) but not custom/datapack ones. Commit 19798b238 ("Fix: NPE
-/// in TrimRecipe reading") fixes a null-provider-`Item` crash in that `materialProviders()`
-/// lookup - not applicable here since this port never builds that map at all.
+/// Ported from: `TrimRecipe.readTrimMaterial`/`readTrimPattern`'s callers building
+/// `org.cloudburstmc.protocol.bedrock.data.TrimMaterial`/`TrimPattern`. As of this port, both
+/// registry entry readers are real (`crate::inventory::trim_recipe::read_trim_material`/
+/// `read_trim_pattern`, wired in `translator::protocol::java::registry_data`), so `color` is a
+/// real legacy color code derived from each material's registry entry (not a hardcoded table),
+/// and `item_name`/`template_item` are real `ItemMapping` bedrock identifiers (not the raw
+/// `ingredient` item id) - see those functions' doc comments for the one remaining known gap
+/// (`materialProviders()` always empty pending a separate, out-of-scope item-default-components
+/// port, falling back to `ItemMapping::air()`'s identifier exactly as Java's own code does when
+/// no provider is found).
 fn send_trim_data_packet(session: &GeyserSession) {
     use bedrock_protocol_rs::packet::{TrimDataPacket, TrimMaterial, TrimPattern};
 
@@ -327,36 +328,13 @@ fn send_trim_data_packet(session: &GeyserSession) {
     let patterns: Vec<TrimPattern> = registry
         .trim_patterns()
         .values()
-        .map(|p| TrimPattern::new(p.template_item.clone(), p.asset_id.clone()))
+        .map(|p| TrimPattern::new(p.template_item.clone(), p.id.clone()))
         .collect();
-
-    // Trim material colors - Bedrock uses these for rendering
-    fn get_material_color(material_id: &str) -> String {
-        match material_id {
-            "minecraft:amethyst" => "#9A5CC6".to_string(),
-            "minecraft:copper" => "#B4684D".to_string(),
-            "minecraft:diamond" => "#6EECD2".to_string(),
-            "minecraft:emerald" => "#11A036".to_string(),
-            "minecraft:gold" => "#DEB12D".to_string(),
-            "minecraft:iron" => "#CECACA".to_string(),
-            "minecraft:lapis" => "#416E97".to_string(),
-            "minecraft:netherite" => "#625859".to_string(),
-            "minecraft:quartz" => "#E3D4C4".to_string(),
-            "minecraft:redstone" => "#971607".to_string(),
-            _ => "#FFFFFF".to_string(), // Default white
-        }
-    }
 
     let materials: Vec<TrimMaterial> = registry
         .trim_materials()
         .values()
-        .map(|m| {
-            TrimMaterial::new(
-                m.asset_name.clone(),
-                get_material_color(&m.id),
-                m.ingredient.clone(),
-            )
-        })
+        .map(|m| TrimMaterial::new(m.id.clone(), m.color.clone(), m.trim_item.clone()))
         .collect();
 
     drop(registry); // Release lock before sending packet

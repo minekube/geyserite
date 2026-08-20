@@ -8,6 +8,7 @@
 
 use std::collections::HashMap;
 
+use crate::inventory::instrument::GeyserInstrument;
 use crate::item::enchantment::Enchantment;
 use crate::registry::BiomeIdentifiers;
 
@@ -202,34 +203,49 @@ pub struct ChatType {
     pub narration: ChatDecoration,
 }
 
-/// A trim pattern definition
+/// A trim pattern definition.
+///
+/// Ported from: the return value of `TrimRecipe.readTrimPattern(RegistryEntryContext)` -
+/// `org.cloudburstmc.protocol.bedrock.data.TrimPattern(String patternId, String key)`. Note the
+/// wire-format `minecraft:trim_pattern` registry entry itself no longer carries `asset_id`/
+/// `template_item`/`decal` NBT fields as of the currently-pinned `upstream/GeyserMC/MCProtocolLib`
+/// source - `readTrimPattern` reads *nothing* from `context.data()` at all, deriving everything
+/// from `context.id()` plus an `ItemMapping` lookup (see `crate::inventory::trim_recipe`).
 #[derive(Debug, Clone)]
 pub struct TrimPattern {
-    /// Pattern identifier (e.g., "minecraft:coast")
+    /// The registry key (e.g. "coast", not "minecraft:coast" - `Key.asMinimalString()`).
     pub id: String,
-    /// Registry ID
+    /// Registry (network) ID
     pub registry_id: i32,
-    /// Asset ID (texture reference)
-    pub asset_id: String,
-    /// Template item
+    /// Bedrock identifier of the `<key>_armor_trim_smithing_template` item (the Bedrock
+    /// `TrimPattern.patternId`/`item_name` wire field - the name `template_item` is kept from
+    /// before this doc comment for call-site stability).
     pub template_item: String,
-    /// Whether the pattern is decal (applied to only exposed parts)
-    pub decal: bool,
 }
 
-/// A trim material definition
+/// A trim material definition.
+///
+/// Ported from: the return value of `TrimRecipe.readTrimMaterial(RegistryEntryContext)` -
+/// `org.cloudburstmc.protocol.bedrock.data.TrimMaterial(String materialId, String color, String
+/// itemName)`. Note the wire-format `minecraft:trim_material` registry entry itself no longer
+/// carries `asset_name`/`ingredient`/`item_model_index` NBT fields as of the currently-pinned
+/// `upstream/GeyserMC/MCProtocolLib` source - `readTrimMaterial` only reads `description` from
+/// `context.data()` (for `color`); see `crate::inventory::trim_recipe`.
 #[derive(Debug, Clone)]
 pub struct TrimMaterial {
-    /// Material identifier (e.g., "minecraft:amethyst")
+    /// The registry key (e.g. "amethyst", not "minecraft:amethyst" - `Key.asMinimalString()`).
     pub id: String,
-    /// Registry ID
+    /// Registry (network) ID
     pub registry_id: i32,
-    /// Asset name
-    pub asset_name: String,
-    /// Ingredient item
-    pub ingredient: String,
-    /// Item model index
-    pub item_model_index: f32,
+    /// Legacy Bedrock color code (e.g. `"§7"`), derived from the registry entry's `description`
+    /// text component's root style color - see `crate::inventory::trim_recipe::read_trim_material`.
+    pub color: String,
+    /// Bedrock identifier of the item that "provides" this trim material (e.g.
+    /// `"minecraft:iron_ingot"` for the `iron` material) - resolved via
+    /// `TrimRecipe.materialProviders()`, currently always `ItemMapping::air()`'s identifier
+    /// pending a separate, out-of-scope port (see `crate::inventory::trim_recipe`'s doc
+    /// comment). The name `trim_item` matches Java's local variable `trimItem`.
+    pub trim_item: String,
 }
 
 /// A jukebox song definition
@@ -296,6 +312,18 @@ pub struct RegistryCache {
     /// Jukebox songs by registry ID
     jukebox_songs_by_id: HashMap<i32, String>,
 
+    /// `minecraft:instrument` registry entries (goat horn instruments) by identifier.
+    ///
+    /// Ported from: `org/geysermc/geyser/session/cache/RegistryCache.java`'s
+    /// `register(JavaRegistries.INSTRUMENT, GeyserInstrument::read)` entry - stores the real
+    /// `GeyserInstrument` value directly (same precedent as `enchantments` above, rather than a
+    /// lighter-weight cache-local struct like `TrimMaterial`/`TrimPattern`), since
+    /// `GeyserInstrument::read` already produces exactly the type Java's
+    /// `JavaRegistry<GeyserInstrument>` stores.
+    instruments: HashMap<String, GeyserInstrument>,
+    /// Instruments by registry (network) ID
+    instruments_by_id: HashMap<i32, String>,
+
     /// Generic "variant" registries (`minecraft:cat_variant`, `minecraft:pig_variant`, etc.),
     /// keyed by registry identifier, then by the registry entry's network ID (its position in
     /// the `ClientboundRegistryDataPacket` entry list), storing just the entry's own
@@ -335,6 +363,8 @@ impl RegistryCache {
         self.enchantments_by_id.clear();
         self.jukebox_songs.clear();
         self.jukebox_songs_by_id.clear();
+        self.instruments.clear();
+        self.instruments_by_id.clear();
         self.variant_registries.clear();
     }
 
@@ -568,6 +598,44 @@ impl RegistryCache {
             .and_then(|e| e.bedrock_enchantment())
             .map(|e| e.id() as i32)
             .unwrap_or(-1)
+    }
+
+    // ==================== Instruments (goat horns) ====================
+
+    /// Load `minecraft:instrument` registry entries.
+    ///
+    /// Ported from: `RegistryCache.register(JavaRegistries.INSTRUMENT, GeyserInstrument::read)`.
+    /// Like `load_enchantments`, no post-processing is needed: `GeyserInstrument::read` already
+    /// produces the complete value.
+    pub fn load_instruments(&mut self, entries: Vec<(String, i32, GeyserInstrument)>) {
+        self.instruments.clear();
+        self.instruments_by_id.clear();
+        for (id, registry_id, instrument) in entries {
+            self.instruments_by_id.insert(registry_id, id.clone());
+            self.instruments.insert(id, instrument);
+        }
+        tracing::debug!("Loaded {} instruments", self.instruments.len());
+    }
+
+    /// Get an instrument by identifier
+    pub fn instrument(&self, id: &str) -> Option<&GeyserInstrument> {
+        self.instruments.get(id)
+    }
+
+    /// Get an instrument by registry (network) ID.
+    ///
+    /// Matches Java's `session.getRegistryCache().registry(JavaRegistries.INSTRUMENT).byId(id)`
+    /// (see `GeyserInstrument.fromComponent`/`bedrockIdToJava`).
+    pub fn instrument_by_id(&self, id: i32) -> Option<&GeyserInstrument> {
+        self.instruments_by_id
+            .get(&id)
+            .and_then(|name| self.instruments.get(name))
+    }
+
+    /// Number of loaded instruments (used by `GeyserInstrument::bedrock_id_to_java`, which
+    /// iterates `0..instruments.values().size()` in Java).
+    pub fn instrument_count(&self) -> usize {
+        self.instruments.len()
     }
 
     // ==================== Jukebox Songs ====================
