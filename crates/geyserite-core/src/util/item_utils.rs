@@ -5,6 +5,7 @@
 
 use crate::inventory::enchantment::BedrockEnchantment;
 use crate::inventory::GeyserItemStack;
+use crate::item::enchantment_component::EnchantmentComponent;
 use crate::item::r#type::FishingRodItem;
 use crate::item::Item;
 use crate::session::GeyserSession;
@@ -53,6 +54,44 @@ impl ItemUtils {
             }
         }
         0
+    }
+
+    /// Check whether an item stack has an enchantment providing the given effect component.
+    ///
+    /// This is the proper replacement for [`Self::get_enchantment_level`]'s "match by Bedrock
+    /// enchantment type" hack: it checks the enchantment's actual
+    /// [`EnchantmentComponent`]s (e.g. `PreventArmorChange`) via the registry-populated
+    /// `Enchantment::effects()`, matching Java's `ItemUtils.hasEffect`.
+    pub fn has_effect(
+        session: &GeyserSession,
+        item_stack: Option<&GeyserItemStack>,
+        component: EnchantmentComponent,
+    ) -> bool {
+        let Some(item_stack) = item_stack else {
+            return false;
+        };
+
+        if item_stack.is_empty() {
+            return false;
+        }
+
+        let Some(components) = item_stack.components() else {
+            return false;
+        };
+
+        let Some(ref enchantments) = components.enchantments else {
+            return false;
+        };
+
+        let registry_cache = session.registry_cache().read();
+        for enchant in enchantments {
+            if let Some(enchantment) = registry_cache.enchantment_by_id(enchant.id) {
+                if enchantment.effects().contains(&component) {
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     /// Get the correct Bedrock durability for an item

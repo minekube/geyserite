@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use crate::inventory::BedrockEnchantment;
+use crate::item::enchantment::Enchantment;
 use crate::registry::BiomeIdentifiers;
 
 /// A dimension type definition from the server
@@ -221,23 +221,6 @@ pub struct TrimMaterial {
     pub item_model_index: f32,
 }
 
-/// An enchantment definition
-#[derive(Debug, Clone)]
-pub struct EnchantmentData {
-    /// Enchantment identifier (e.g., "minecraft:sharpness")
-    pub id: String,
-    /// Registry ID
-    pub registry_id: i32,
-    /// Max level
-    pub max_level: i32,
-    /// Description key
-    pub description: String,
-    /// Corresponding Bedrock enchantment (if one exists)
-    ///
-    /// Some Java enchantments don't exist in Bedrock Edition.
-    pub bedrock_enchantment: Option<BedrockEnchantment>,
-}
-
 /// A jukebox song definition
 ///
 /// Ported from: org/geysermc/geyser/level/JukeboxSong.java
@@ -287,7 +270,13 @@ pub struct RegistryCache {
     trim_materials_by_id: HashMap<i32, String>,
 
     /// Enchantments by identifier
-    enchantments: HashMap<String, EnchantmentData>,
+    ///
+    /// Stores `crate::item::enchantment::Enchantment` directly (rather than a lighter-weight
+    /// cache-local struct like the other registries here) because it's populated via
+    /// `Enchantment::read`, the same `RegistryEntryContext`-based reader Java registers for
+    /// `JavaRegistries.ENCHANTMENT` (see `RegistryCache.java`'s static initializer:
+    /// `register(JavaRegistries.ENCHANTMENT, Enchantment::read)`).
+    enchantments: HashMap<String, Enchantment>,
     /// Enchantments by registry ID
     enchantments_by_id: HashMap<i32, String>,
 
@@ -533,14 +522,14 @@ impl RegistryCache {
     // ==================== Enchantments ====================
 
     /// Load enchantments from registry entries
-    pub fn load_enchantments(&mut self, entries: Vec<(String, i32, EnchantmentData)>) {
+    ///
+    /// The `bedrock_enchantment` field is resolved by `Enchantment::read` itself (by Java
+    /// identifier, matching `Enchantment.read`'s `BedrockEnchantment.getByJavaIdentifier` call),
+    /// so unlike the other `load_*` methods here there's no post-processing to do.
+    pub fn load_enchantments(&mut self, entries: Vec<(String, i32, Enchantment)>) {
         self.enchantments.clear();
         self.enchantments_by_id.clear();
-        for (id, registry_id, mut enchant) in entries {
-            enchant.id = id.clone();
-            enchant.registry_id = registry_id;
-            // Look up corresponding Bedrock enchantment by Java identifier
-            enchant.bedrock_enchantment = BedrockEnchantment::from_java_identifier(&id);
+        for (id, registry_id, enchant) in entries {
             self.enchantments_by_id.insert(registry_id, id.clone());
             self.enchantments.insert(id, enchant);
         }
@@ -548,12 +537,12 @@ impl RegistryCache {
     }
 
     /// Get an enchantment by identifier
-    pub fn enchantment(&self, id: &str) -> Option<&EnchantmentData> {
+    pub fn enchantment(&self, id: &str) -> Option<&Enchantment> {
         self.enchantments.get(id)
     }
 
     /// Get an enchantment by registry ID
-    pub fn enchantment_by_id(&self, id: i32) -> Option<&EnchantmentData> {
+    pub fn enchantment_by_id(&self, id: i32) -> Option<&Enchantment> {
         self.enchantments_by_id
             .get(&id)
             .and_then(|name| self.enchantments.get(name))
@@ -565,7 +554,7 @@ impl RegistryCache {
     /// Used by the enchanting table translator.
     pub fn bedrock_enchantment_id(&self, java_registry_id: i32) -> i32 {
         self.enchantment_by_id(java_registry_id)
-            .and_then(|e| e.bedrock_enchantment)
+            .and_then(|e| e.bedrock_enchantment())
             .map(|e| e.id() as i32)
             .unwrap_or(-1)
     }

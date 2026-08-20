@@ -53,11 +53,13 @@ pub use tag_cache::{item_tags, registry as tag_registry, TagCache};
 pub use teleport_cache::{TeleportCache, TeleportType};
 pub use waypoint_cache::{WaypointCache, WaypointColor, WaypointOperation};
 pub use preferences::{CooldownType, PreferencesCache};
-pub use registry::{JavaRegistry, JavaRegistryKey, JavaRegistryProvider, RegistryEntryContext, RegistryLookup, SimpleJavaRegistry, Tag};
+pub use registry::{
+    JavaRegistry, JavaRegistryKey, JavaRegistryProvider, RegistryEntryContext, RegistryLookup,
+    SimpleJavaRegistry, Tag, UnresolvedRegistryLookup,
+};
 pub use registry_cache::{
     BiomeData, ChatDecoration, ChatDecorationParameter, ChatType, DamageType, DimensionType,
-    EnchantmentData, JukeboxSong, RegistryCache, RegistryEntryData, RegistryUnit, TrimMaterial,
-    TrimPattern,
+    JukeboxSong, RegistryCache, RegistryEntryData, RegistryUnit, TrimMaterial, TrimPattern,
 };
 pub use world_border::WorldBorder;
 pub use world_cache::{Difficulty, WorldCache};

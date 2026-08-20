@@ -7,10 +7,19 @@
 //! Loads biomes, dimensions, damage types, and other registry data.
 
 use nbtx::Value as NbtValue;
+use std::collections::HashMap;
+use std::sync::Arc;
 
+use geyserite_api::util::Identifier;
+
+use crate::item::enchantment::Enchantment;
+use crate::item::Item;
+use crate::session::cache::registry::{
+    JavaRegistries, JavaRegistryKey, RegistryEntryContext, UnresolvedRegistryLookup,
+};
 use crate::session::cache::{
     BiomeData, ChatDecoration, ChatDecorationParameter, ChatType, DamageType, DimensionType,
-    EnchantmentData, JukeboxSong, TrimMaterial, TrimPattern,
+    JukeboxSong, TrimMaterial, TrimPattern,
 };
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -126,16 +135,12 @@ impl PacketTranslator<ClientboundRegistryDataPacket> for JavaRegistryDataTransla
                 cache.load_trim_materials(materials);
             }
             "minecraft:enchantment" => {
-                let enchants: Vec<_> = packet
-                    .entries
-                    .iter()
-                    .enumerate()
-                    .map(|(idx, entry)| {
-                        let enchant = parse_enchantment(&entry.data);
-                        (entry.id.clone(), idx as i32, enchant)
-                    })
-                    .collect();
-
+                // Unlike the other registries in this match, enchantments are read through
+                // `Enchantment::read` - the same `RegistryEntryContext`-based reader Java
+                // registers for this registry (`RegistryCache.register(JavaRegistries.ENCHANTMENT,
+                // Enchantment::read)`), rather than a hand-rolled per-field parser. See
+                // `read_enchantment_registry` below.
+                let enchants = read_enchantment_registry(&packet.entries, Some(session));
                 let mut cache = session.registry_cache().write();
                 cache.load_enchantments(enchants);
             }
@@ -464,30 +469,57 @@ fn parse_trim_material(data: &Option<NbtValue>) -> TrimMaterial {
     }
 }
 
-/// Parse enchantment from registry data
-fn parse_enchantment(data: &Option<NbtValue>) -> EnchantmentData {
-    // Description is a chat component, we just extract the key if available
-    let description = get_compound(data, "description")
-        .and_then(|v| {
-            // Try to get from string directly or from translate key
-            v.as_string().cloned().or_else(|| {
-                v.as_compound()
-                    .and_then(|c| c.get("translate"))
-                    .and_then(|v| v.as_string())
-                    .cloned()
-            })
-        })
-        .unwrap_or_default();
+/// Reads `minecraft:enchantment` registry entries via `Enchantment::read`.
+///
+/// Ported from: `RegistryCache.readRegistry` as instantiated for `JavaRegistries.ENCHANTMENT`
+/// (`RegistryCache.register(JavaRegistries.ENCHANTMENT, Enchantment::read)`), rather than a
+/// hand-rolled per-field parser like the other registries in this file. `Enchantment::read`
+/// already exists as a complete, tested port of Java's `Enchantment.read` and captures fields
+/// (`effects`, `supported_items`, `anvil_cost`, `exclusive_set`) the ad hoc parsers above don't.
+///
+/// Extracted from the `"minecraft:enchantment"` match arm in [`JavaRegistryDataTranslator::translate`]
+/// so it can be exercised directly in tests without needing a live [`GeyserSession`] (`session`
+/// is only used for [`RegistryEntryContext::deserialize_description`], which itself tolerates a
+/// missing session - see its doc comment).
+fn read_enchantment_registry(
+    entries: &[RegistryEntry],
+    session: Option<&GeyserSession>,
+) -> Vec<(String, i32, Enchantment)> {
+    // Build the id -> network ID map the same way Java's `RegistryCache.readRegistry` does
+    // (`entryIdMap`), so `RegistryEntryContext::get_network_id` can resolve the `exclusive_set`
+    // holder set's entries.
+    let key_id_map: HashMap<Identifier, i32> = entries
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, entry)| Identifier::parse(&entry.id).ok().map(|id| (id, idx as i32)))
+        .collect();
 
-    EnchantmentData {
-        id: String::new(),
-        registry_id: 0,
-        max_level: get_int_or(data, "max_level", 1),
-        description,
-        // The bedrock_enchantment field is set by RegistryCache::load_enchantments
-        // based on the Java identifier when the enchantment is registered
-        bedrock_enchantment: None,
-    }
+    // `item_registry`/`enchantment_registry` only need to exist so `Enchantment::read` can tag
+    // the `supported_items`/`exclusive_set` `GeyserHolderSet`s with a registry reference - see
+    // `UnresolvedRegistryLookup` for why they can't resolve entries back into `Item`/
+    // `Enchantment` values yet.
+    let item_registry = JavaRegistryKey::<Item>::new(
+        Identifier::parse(JavaRegistries::ITEM).expect("valid identifier"),
+        Arc::new(UnresolvedRegistryLookup),
+    );
+    let enchantment_registry = JavaRegistryKey::<Enchantment>::new(
+        Identifier::parse(JavaRegistries::ENCHANTMENT).expect("valid identifier"),
+        Arc::new(UnresolvedRegistryLookup),
+    );
+
+    entries
+        .iter()
+        .enumerate()
+        .map(|(idx, entry)| {
+            let context = RegistryEntryContext::new(entry, &key_id_map, session);
+            let enchantment = Enchantment::read(
+                &context,
+                item_registry.clone(),
+                enchantment_registry.clone(),
+            );
+            (entry.id.clone(), idx as i32, enchantment)
+        })
+        .collect()
 }
 
 /// Parse jukebox song from registry data
@@ -544,6 +576,9 @@ impl Default for JavaRegistryDataTranslator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::inventory::enchantment::BedrockEnchantment;
+    use crate::item::enchantment_component::EnchantmentComponent;
+    use crate::session::cache::RegistryCache;
 
     #[test]
     fn test_packet_creation() {
@@ -555,5 +590,117 @@ mod tests {
             }],
         };
         assert_eq!(packet.entries.len(), 1);
+    }
+
+    /// Builds a `minecraft:enchantment` registry entry with the same NBT shape a real server
+    /// sends (see `Enchantment.java`'s record fields / `Enchantment::read` in
+    /// `item/enchantment/enchantment.rs`).
+    fn enchantment_entry(
+        id: &str,
+        max_level: i32,
+        anvil_cost: i32,
+        prevent_armor_change: bool,
+    ) -> RegistryEntry {
+        let mut effects = HashMap::new();
+        if prevent_armor_change {
+            effects.insert(
+                "minecraft:prevent_armor_change".to_string(),
+                NbtValue::Compound(HashMap::new()),
+            );
+        }
+
+        let mut compound = HashMap::new();
+        compound.insert("effects".to_string(), NbtValue::Compound(effects));
+        compound.insert("max_level".to_string(), NbtValue::Int(max_level));
+        compound.insert("anvil_cost".to_string(), NbtValue::Int(anvil_cost));
+
+        RegistryEntry {
+            id: id.to_string(),
+            data: Some(NbtValue::Compound(compound)),
+        }
+    }
+
+    #[test]
+    fn test_read_enchantment_registry_populates_real_fields() {
+        // "minecraft:sharpness" has a Bedrock equivalent (BedrockEnchantment::Sharpness);
+        // this synthetic identifier does not, exercising the "no Bedrock mapping" branch of
+        // `Enchantment::read` (description gets deserialized instead).
+        let entries = vec![
+            enchantment_entry("minecraft:sharpness", 5, 1, false),
+            enchantment_entry("minecraft:__no_bedrock_mapping__", 1, 4, true),
+        ];
+
+        let enchantments = read_enchantment_registry(&entries, None);
+        assert_eq!(enchantments.len(), 2);
+
+        let (id, registry_id, sharpness) = &enchantments[0];
+        assert_eq!(id, "minecraft:sharpness");
+        assert_eq!(*registry_id, 0);
+        assert_eq!(sharpness.max_level(), 5);
+        assert_eq!(sharpness.anvil_cost(), 1);
+        assert_eq!(sharpness.bedrock_enchantment(), Some(BedrockEnchantment::Sharpness));
+        assert!(sharpness.effects().is_empty());
+        // Has a Bedrock mapping, so no description is deserialized (matches Java: `description
+        // only populated if bedrockEnchantment() is null`).
+        assert!(sharpness.description().is_none());
+
+        let (id, registry_id, custom) = &enchantments[1];
+        assert_eq!(id, "minecraft:__no_bedrock_mapping__");
+        assert_eq!(*registry_id, 1);
+        assert_eq!(custom.max_level(), 1);
+        assert_eq!(custom.anvil_cost(), 4);
+        assert_eq!(custom.bedrock_enchantment(), None);
+        assert!(custom.effects().contains(&EnchantmentComponent::PreventArmorChange));
+        // No live session was passed, so deserialize_description falls back to this sentinel
+        // (see `RegistryEntryContext::deserialize_description`) rather than panicking.
+        assert_eq!(custom.description(), Some("MISSING GEYSER SESSION"));
+    }
+
+    #[test]
+    fn test_enchantment_registry_data_reaches_registry_cache() {
+        // Exercises the same path `JavaRegistryDataTranslator::translate` runs for a
+        // `minecraft:enchantment` packet: `read_enchantment_registry` -> `RegistryCache::
+        // load_enchantments`, then reads back through the cache's public lookup methods (what
+        // `ItemUtils::get_enchantment_level`/`has_effect` and the enchanting table translator
+        // actually call at runtime).
+        let entries = vec![
+            enchantment_entry("minecraft:sharpness", 5, 1, false),
+            enchantment_entry("minecraft:__no_bedrock_mapping__", 1, 4, true),
+        ];
+
+        let enchantments = read_enchantment_registry(&entries, None);
+
+        let mut cache = RegistryCache::new();
+        cache.load_enchantments(enchantments);
+
+        let sharpness = cache.enchantment("minecraft:sharpness").expect("sharpness registered");
+        assert_eq!(sharpness.max_level(), 5);
+        assert_eq!(cache.bedrock_enchantment_id(0), BedrockEnchantment::Sharpness.id() as i32);
+
+        let custom = cache
+            .enchantment_by_id(1)
+            .expect("custom enchantment registered by network id");
+        assert!(custom.effects().contains(&EnchantmentComponent::PreventArmorChange));
+        // No Bedrock equivalent, so the enchanting table translator (which uses this) should
+        // see -1, matching Java Geyser's `RegistryCache` behavior.
+        assert_eq!(cache.bedrock_enchantment_id(1), -1);
+    }
+
+    #[test]
+    fn test_registry_entry_context_null_data_falls_back_instead_of_panicking() {
+        // A `null` entry data is a real wire condition (the server telling the client "use
+        // your built-in default for this key" - see `RegistryEntryContext::data`'s doc comment).
+        // `Enchantment::read` must not panic when it encounters one.
+        let entry = RegistryEntry {
+            id: "minecraft:sharpness".to_string(),
+            data: None,
+        };
+        let enchantments = read_enchantment_registry(std::slice::from_ref(&entry), None);
+        assert_eq!(enchantments.len(), 1);
+        let (_, _, enchantment) = &enchantments[0];
+        // No fields were present, so everything falls back to its documented default.
+        assert_eq!(enchantment.max_level(), 1);
+        assert_eq!(enchantment.anvil_cost(), 0);
+        assert!(enchantment.effects().is_empty());
     }
 }

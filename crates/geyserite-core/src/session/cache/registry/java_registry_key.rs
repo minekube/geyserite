@@ -156,3 +156,50 @@ where
         object: &T,
     ) -> Option<RegistryEntryData<T>>;
 }
+
+/// A [`RegistryLookup`] for registries that don't have a real [`JavaRegistryProvider`]
+/// implementation backing them yet.
+///
+/// [`JavaRegistryKey<T>`] requires *some* lookup to exist so `GeyserHolderSet<T>` can carry a
+/// registry reference (see e.g. `Enchantment::read`, which needs `JavaRegistryKey<Item>` and
+/// `JavaRegistryKey<Enchantment>` purely to construct the `supported_items`/`exclusive_set`
+/// holder sets). Java resolves those holder sets against a live `RegistryCache` implementing
+/// `JavaRegistryProvider` (`GeyserHolderSet.resolve`/`resolveRaw`, see
+/// `session/cache/tags/GeyserHolderSet.java`), and the live `crate::item::Item` registry
+/// (`Registries.JAVA_ITEMS`, a hardcoded lookup in Java).
+///
+/// Neither of those exist on the Rust side yet: `RegistryCache`
+/// (`session/cache/registry_cache.rs`) does not implement `JavaRegistryProvider`, and
+/// `GeyserHolderSet` has no `resolve`/`resolve_raw` methods. Until that infrastructure is
+/// ported, this lookup always returns `None` - it does not change what data is captured (the
+/// raw network IDs / tag identifiers inside `GeyserHolderSet` are still read correctly), it
+/// only means nothing can yet turn those IDs back into concrete `Item`/`Enchantment` values.
+/// `[JavaRegistry]` is object-safe, so the same zero-sized type works for every `T`.
+///
+/// [`JavaRegistryProvider`]: super::JavaRegistryProvider
+pub struct UnresolvedRegistryLookup;
+
+impl<T> RegistryLookup<T> for UnresolvedRegistryLookup
+where
+    T: Clone + Send + Sync,
+{
+    fn entry_by_id(
+        &self,
+        _registry: &dyn JavaRegistry<T>,
+        _network_id: i32,
+    ) -> Option<RegistryEntryData<T>> {
+        None
+    }
+
+    fn entry_by_key(
+        &self,
+        _registry: &dyn JavaRegistry<T>,
+        _key: &Identifier,
+    ) -> Option<RegistryEntryData<T>> {
+        None
+    }
+
+    fn entry(&self, _registry: &dyn JavaRegistry<T>, _object: &T) -> Option<RegistryEntryData<T>> {
+        None
+    }
+}
