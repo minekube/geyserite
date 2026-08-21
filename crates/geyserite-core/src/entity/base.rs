@@ -1304,6 +1304,18 @@ pub trait Entity: Send + Sync {
         None
     }
 
+    /// Whether this entity supports Java's leash-holder state.
+    ///
+    /// Ported from: org/geysermc/geyser/entity/type/Leashable.java
+    ///
+    /// Rust stores all live remote entities as `CachedEntity`, so this uses
+    /// the canonical Java entity-type classification instead of Java's
+    /// `instanceof Leashable` check.
+    fn is_leashable(&self) -> bool {
+        self.java_entity_type()
+            .is_some_and(|entity_type| entity_type.is_leashable())
+    }
+
     /// Get the team identifier for this entity
     ///
     /// Ported from: Java's Entity.teamIdentifier() method.

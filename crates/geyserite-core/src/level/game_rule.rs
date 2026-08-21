@@ -1,10 +1,11 @@
 //! Game rules model, categories, and settings-menu data building
 //!
 //! Ported from:
-//! - `org/geysermc/geyser/level/gamerule/GameRule.java`
-//! - `org/geysermc/geyser/level/gamerule/GameRuleCategory.java`
-//! - `org/geysermc/geyser/level/gamerule/GameRules.java`
-//! - `org/geysermc/geyser/level/gamerule/GameRuleHandler.java` (partial - see below)
+//! - org/geysermc/geyser/level/gamerule/GameRule.java
+//! - org/geysermc/geyser/level/gamerule/GameRuleCategory.java
+//! - org/geysermc/geyser/level/gamerule/GameRules.java
+//! - org/geysermc/geyser/level/gamerule/GameRuleHandler.java (partial - see below)
+//! - org/geysermc/geyser/util/TypeAdapter.java (static Rust equivalent - see below)
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/level/gamerule
 //!
 //! Ported from upstream commit `0ab613f01` ("Implement new gamerule menu (#6304)"),

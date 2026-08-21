@@ -273,6 +273,9 @@ const EXCLUDED_IMPORT_PATTERNS = [
 const EXCLUDED_FROM_READY_TO_PORT_PATTERNS = [
   // Platform-specific interfaces
   /\/GeyserLogger\.java$/,           // Logger interface implemented per platform, not standalone
+  // Used solely by Java's GameTest bootstrap branch in GeyserImpl; standalone
+  // always reports PlatformType.STANDALONE and has no GameTest harness.
+  /\/InternalPlatformType\.java$/,
 
   // Configurate-specific (Rust uses serde_yaml)
   /\/ConfigLoader\.java$/,            // Java configurate loader

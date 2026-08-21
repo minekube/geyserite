@@ -1,6 +1,8 @@
 //! Packet registry populator
 //!
-//! Ported from: org/geysermc/geyser/registry/populator/PacketRegistryPopulator.java
+//! Ported from:
+//! - org/geysermc/geyser/registry/populator/PacketRegistryPopulator.java
+//! - org/geysermc/geyser/util/AnnotationUtils.java (compile-time/static-dispatch equivalent)
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/populator/PacketRegistryPopulator.java
 //!
 //! In Java Geyser, this uses reflection to find all @Translator annotated classes

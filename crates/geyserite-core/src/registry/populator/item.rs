@@ -1,6 +1,8 @@
 //! Item registry populator
 //!
-//! Ported from: org/geysermc/geyser/registry/populator/ItemRegistryPopulator.java
+//! Ported from:
+//! - org/geysermc/geyser/registry/populator/ItemRegistryPopulator.java
+//! - org/geysermc/geyser/registry/populator/conversion/GoldenDandelionConverter.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/populator/ItemRegistryPopulator.java
 //!
 //! Loads item mappings from JSON resources and creates the bidirectional

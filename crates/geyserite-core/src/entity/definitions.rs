@@ -3,6 +3,7 @@
 //! Ported from:
 //! - org/geysermc/geyser/entity/EntityDefinition.java
 //! - org/geysermc/geyser/entity/EntityDefinitions.java
+//! - org/geysermc/geyser/entity/type/Leashable.java
 //!
 //! Links:
 //! - https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/entity/EntityDefinition.java
@@ -417,6 +418,17 @@ impl JavaEntityType {
                 | JavaEntityType::ItemDisplay
                 | JavaEntityType::Marker
         )
+    }
+
+    /// Whether Java's live entity implementation implements `Leashable`.
+    ///
+    /// At fac896ef3 every `MobEntity` implements `Leashable`, as does
+    /// `BoatEntity`; `PlayerEntity` and `ArmorStandEntity` are living but do
+    /// not. The generic Rust cached-entity representation uses this canonical
+    /// type classification in place of Java's `instanceof Leashable` check.
+    pub fn is_leashable(&self) -> bool {
+        matches!(self, Self::Boat | Self::ChestBoat)
+            || (self.is_living() && !matches!(self, Self::Player | Self::ArmorStand))
     }
 }
 
@@ -1632,5 +1644,20 @@ mod sulfur_cube_tests {
     #[test]
     fn sulfur_cube_is_a_living_entity() {
         assert!(JavaEntityType::SulfurCube.is_living());
+    }
+}
+
+#[cfg(test)]
+mod leashable_tests {
+    use super::JavaEntityType;
+
+    #[test]
+    fn leashable_matches_java_mob_and_boat_implementations() {
+        assert!(JavaEntityType::Cow.is_leashable());
+        assert!(JavaEntityType::Boat.is_leashable());
+        assert!(JavaEntityType::ChestBoat.is_leashable());
+        assert!(!JavaEntityType::Player.is_leashable());
+        assert!(!JavaEntityType::ArmorStand.is_leashable());
+        assert!(!JavaEntityType::Arrow.is_leashable());
     }
 }

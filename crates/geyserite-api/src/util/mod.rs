@@ -9,9 +9,15 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/api/src/main/java/org/geysermc/geyser/api/util
 
 pub mod creative_category;
+pub mod generic_builder;
+pub mod geyser_provided;
+pub mod holders;
 pub mod identifier;
 
 pub use creative_category::CreativeCategory;
+pub use generic_builder::GenericBuilder;
+pub use geyser_provided::GeyserProvided;
+pub use holders::{Holders, HoldersBuildError, HoldersBuilder};
 pub use identifier::{Identifier, IdentifierError, DEFAULT_NAMESPACE};
 
 /// Platform type for Geyser deployment

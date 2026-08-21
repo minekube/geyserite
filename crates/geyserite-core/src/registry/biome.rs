@@ -1,6 +1,8 @@
 //! Biome identifier registry and definitions
 //!
-//! Ported from: org/geysermc/geyser/registry/Registries.java (BIOME_IDENTIFIERS, BIOMES)
+//! Ported from:
+//! - org/geysermc/geyser/registry/Registries.java (BIOME_IDENTIFIERS, BIOMES)
+//! - org/geysermc/geyser/registry/loader/BiomeIdentifierRegistryLoader.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/Registries.java
 //!
 //! This module provides:

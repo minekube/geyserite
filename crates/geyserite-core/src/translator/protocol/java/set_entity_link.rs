@@ -34,6 +34,17 @@ impl PacketTranslator<ClientboundSetEntityLinkPacket> for JavaSetEntityLinkTrans
 
         let holder_geyser_id = holder.geyser_id();
 
+        // Java's `JavaSetEntityLinkTranslator` returns unless the holder is a
+        // `Leashable`. Cached Rust entities use a type classification for that
+        // same boundary, rather than allowing every entity with an EntityBase
+        // to receive leash metadata.
+        if !holder
+            .java_entity_type()
+            .is_some_and(|entity_type| entity_type.is_leashable())
+        {
+            return;
+        }
+
         if packet.attached_to_id == 0 {
             // Detach leash
             holder.base().set_flag(EntityFlag::Leashed, false);
