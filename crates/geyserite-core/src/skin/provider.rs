@@ -6,17 +6,34 @@
 //! Handles downloading, caching, and processing of player skins and capes.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
 use parking_lot::RwLock;
 use uuid::Uuid;
+
+use base64::Engine;
 
 use super::provided::ProvidedSkins;
 use super::types::{Cape, GameProfileData, Skin, SkinAndCape, SkinData, SkinGeometry};
 
 /// Time to cache skins/capes before expiring (1 hour)
 const CACHE_DURATION: Duration = Duration::from_secs(3600);
+
+/// Pixels in the Java skin base layer that must be opaque. Mojang's skin server accepts
+/// transparency in these areas, but Bedrock treats it differently; Java Geyser applies these
+/// exact masks before forwarding the skin.
+static SKIN_MASK: LazyLock<Vec<u8>> = LazyLock::new(|| {
+    base64::engine::general_purpose::STANDARD
+        .decode("AP//AAAAAAAA//8AAAAAAAD//wAAAAAAAP//AAAAAAAA//8AAAAAAAD//wAAAAAAAP//AAAAAAAA//8AAAAAAP////8AAAAA/////wAAAAD/////AAAAAP////8AAAAA/////wAAAAD/////AAAAAP////8AAAAA/////wAAAADwD/D/D/8AAPAP8P8P/wAA8A/w/w//AADwD/D/D/8AAP///////w8A////////DwD///////8PAP///////w8A////////DwD///////8PAP///////w8A////////DwD///////8PAP///////w8A////////DwD///////8PAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADwD/APAAAAAPAP8A8AAAAA8A/wDwAAAADwD/APAAAAAP////8AAAAA/////wAAAAD/////AAAAAP////8AAAAA/////wAAAAD/////AAAAAP////8AAAAA/////wAAAAD/////AAAAAP////8AAAAA/////wAAAAD/////AAA=")
+        .expect("SkinProvider SKIN_MASK is valid base64")
+});
+
+static SKIN_MASK_LEGACY: LazyLock<Vec<u8>> = LazyLock::new(|| {
+    base64::engine::general_purpose::STANDARD
+        .decode("AP//AAAAAAAA//8AAAAAAAD//wAAAAAAAP//AAAAAAAA//8AAAAAAAD//wAAAAAAAP//AAAAAAAA//8AAAAAAP////8AAAAA/////wAAAAD/////AAAAAP////8AAAAA/////wAAAAD/////AAAAAP////8AAAAA/////wAAAADwD/D/D/APAPAP8P8P8A8A8A/w/w/wDwDwD/D/D/APAP////////8A/////////wD/////////AP////////8A/////////wD/////////AP////////8A/////////wD/////////AP////////8A/////////wD/////////AA==")
+        .expect("SkinProvider SKIN_MASK_LEGACY is valid base64")
+});
 
 /// Empty skin (pink/black checkerboard pattern)
 ///
@@ -496,38 +513,37 @@ impl SkinProvider {
         let final_image = if is_cape {
             self.process_cape_image(rgba, width, height)?
         } else {
-            self.process_skin_image(rgba, width, height)?
+            self.process_skin_image(rgba, width, height, url)?
         };
 
         Ok(final_image)
     }
 
-    /// Process skin image (resize if needed)
+    /// Validate a Java skin and force the base layer opaque using Geyser's exact pixel mask.
     fn process_skin_image(
         &self,
-        image: image::RgbaImage,
+        mut image: image::RgbaImage,
         width: u32,
         height: u32,
+        url: &str,
     ) -> Result<Vec<u8>, SkinDownloadError> {
-        // Bedrock max width is 128
-        if width > 128 {
-            let scale_factor = width / 128;
-            let new_height = if height >= 256 {
-                height / scale_factor
-            } else {
-                128
-            };
+        let mask = match (width, height) {
+            (64, 32) => &*SKIN_MASK_LEGACY,
+            (64, 64) => &*SKIN_MASK,
+            _ => {
+                return Err(SkinDownloadError::ImageError(format!(
+                    "Discarding incorrectly sized ({width}x{height}) skin texture from {url}"
+                )));
+            }
+        };
 
-            let resized = image::imageops::resize(
-                &image,
-                128,
-                new_height,
-                image::imageops::FilterType::Triangle,
-            );
-            Ok(resized.into_raw())
-        } else {
-            Ok(image.into_raw())
+        for (index, pixel) in image.pixels_mut().enumerate() {
+            if ((mask[index >> 3] >> (index & 7)) & 1) != 0 {
+                pixel.0[3] = u8::MAX;
+            }
         }
+
+        Ok(image.into_raw())
     }
 
     /// Process cape image (resize to 64x32 if needed)
@@ -608,6 +624,37 @@ mod tests {
         assert!(skin.failed());
         // 64x64 RGBA = 16384 bytes
         assert_eq!(skin.skin_data().len(), 64 * 64 * 4);
+    }
+
+    #[test]
+    fn java_skin_base_layer_mask_is_applied_exactly() {
+        let provider = SkinProvider::new();
+
+        for height in [32, 64] {
+            let image = image::RgbaImage::from_pixel(64, height, image::Rgba([1, 2, 3, 7]));
+            let data = provider
+                .process_skin_image(image, 64, height, "https://example.test/skin.png")
+                .expect("valid Java skin dimensions");
+
+            // Both Java masks begin with an unset byte followed by a set byte. This verifies
+            // the exact least-significant-bit-first mask traversal used by SkinProvider.java.
+            assert_eq!(data[3], 7);
+            assert_eq!(data[(8 * 4) + 3], 255);
+        }
+    }
+
+    #[test]
+    fn incorrectly_sized_java_skin_is_rejected() {
+        let provider = SkinProvider::new();
+        let image = image::RgbaImage::new(128, 128);
+        let error = provider
+            .process_skin_image(image, 128, 128, "https://example.test/skin.png")
+            .expect_err("Java Geyser rejects non-64-wide skins");
+
+        assert_eq!(
+            error.to_string(),
+            "Image error: Discarding incorrectly sized (128x128) skin texture from https://example.test/skin.png"
+        );
     }
 
     /// Ported from: SkinProvider.java:110-124's checkerboard loop - verifies the
