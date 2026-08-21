@@ -55,8 +55,12 @@ pub struct PistonState {
     pub progress: f32,
     /// Previous tick's progress
     pub last_progress: f32,
-    /// Positions of attached blocks being moved
-    pub attached_blocks: Vec<(i32, i32, i32)>,
+    /// Java block states keyed by their original positions. This is the same
+    /// `attachedBlocks` snapshot maintained by Java's PistonBlockEntity while
+    /// it substitutes Bedrock moving-block entities for the animation.
+    pub attached_blocks: HashMap<(i32, i32, i32), i32>,
+    /// Whether the final world states have been restored after this movement.
+    pub placed_final_blocks: bool,
     /// Time since piston movement completed
     pub time_since_completion: i64,
 }
@@ -152,9 +156,26 @@ impl PistonCache {
         let send_motion = !self.is_motion_zero();
 
         // Remove completed pistons after delay
-        self.pistons.retain(|_, piston| !piston.can_be_removed());
+        let removed: Vec<_> = self
+            .pistons
+            .iter()
+            .filter_map(|(pos, piston)| piston.can_be_removed().then_some((*pos, piston.clone())))
+            .collect();
+        for (position, piston) in removed {
+            for block_pos in piston.attached_blocks.keys() {
+                self.moving_blocks.remove(block_pos);
+            }
+            self.moving_blocks.remove(&piston.piston_head_pos());
+            self.pistons.remove(&position);
+        }
 
         (send_movement, send_motion)
+    }
+
+    /// Snapshot the current animation entities after [`Self::tick`]. The
+    /// session sends their dynamic PistonArm tags outside the cache lock.
+    pub fn active_pistons(&self) -> Vec<PistonState> {
+        self.pistons.values().cloned().collect()
     }
 
     /// Check if player displacement is zero
@@ -386,7 +407,8 @@ impl PistonState {
             action,
             progress,
             last_progress: progress,
-            attached_blocks: Vec::new(),
+            attached_blocks: HashMap::new(),
+            placed_final_blocks: true,
             time_since_completion: 0,
         }
     }
@@ -432,6 +454,28 @@ impl PistonState {
         } else {
             self.direction.unit_vector()
         }
+    }
+
+    /// Position occupied by the piston head at the start of this action.
+    ///
+    /// Ported from `PistonBlockEntity#getPistonHeadPos()`.
+    pub fn piston_head_pos(&self) -> (i32, i32, i32) {
+        if self.action == PistonAction::Pushing {
+            self.position
+        } else {
+            let d = self.direction.unit_vector();
+            (self.position.0 + d.0, self.position.1 + d.1, self.position.2 + d.2)
+        }
+    }
+
+    /// Flatten attached block coordinates in Java's XYZ wire order for the
+    /// Bedrock `PistonArm.AttachedBlocks` tag.
+    pub fn flattened_attached_blocks(&self) -> Vec<i32> {
+        let mut result = Vec::with_capacity(self.attached_blocks.len() * 3);
+        for &(x, y, z) in self.attached_blocks.keys() {
+            result.extend([x, y, z]);
+        }
+        result
     }
 
     /// Get the Bedrock state byte
@@ -541,5 +585,42 @@ mod tests {
         cache.player_displacement = (0.0, 0.0, 0.0);
         cache.displace_player((-1.0, -1.0, -1.0));
         assert_eq!(cache.player_displacement(), (-0.51, -0.51, -0.51));
+    }
+
+    #[test]
+    fn action_transition_uses_java_progress_endpoints_and_xyz_flattening() {
+        let mut state = PistonState::new((3, 64, 5), Direction::East, true, false);
+        state.action = PistonAction::Pushing;
+        state.progress = 0.0;
+        state.last_progress = 0.0;
+        state.attached_blocks.insert((4, 64, 5), 17);
+        state.attached_blocks.insert((5, 64, 5), 18);
+
+        assert_eq!(state.piston_head_pos(), (3, 64, 5));
+        let flattened = state.flattened_attached_blocks();
+        assert_eq!(flattened.len(), 6);
+        assert!(flattened.chunks_exact(3).all(|xyz| {
+            (xyz == [4, 64, 5]) || (xyz == [5, 64, 5])
+        }));
+
+        state.update_progress();
+        assert_eq!(state.progress, 0.5);
+        state.update_progress();
+        assert_eq!(state.progress, 1.0);
+    }
+
+    #[test]
+    fn reaped_piston_removes_moving_block_ownership() {
+        let pos = (0, 64, 0);
+        let block = (1, 64, 0);
+        let mut state = PistonState::new(pos, Direction::East, false, true);
+        state.attached_blocks.insert(block, 1);
+        state.time_since_completion = 6;
+        let mut cache = PistonCache::new();
+        cache.set_piston(pos, state);
+        cache.add_moving_block(block, pos);
+        cache.tick();
+        assert!(!cache.has_active_pistons());
+        assert!(cache.get_moving_block_piston(&block).is_none());
     }
 }

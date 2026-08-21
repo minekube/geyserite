@@ -39,7 +39,7 @@ pub use decorated_pot::DecoratedPotBlockEntityTranslator;
 pub use double_chest::{ChestType, DoubleChestBlockEntityTranslator, HorizontalFacing};
 pub use end_gateway::EndGatewayBlockEntityTranslator;
 pub use jigsaw::JigsawBlockEntityTranslator;
-pub use piston::PistonBlockEntityTranslator;
+pub use piston::{PistonBlockEntity, PistonBlockEntityTranslator};
 pub use shelf::ShelfBlockEntityTranslator;
 pub use shulker_box::{BlockFacing, ShulkerBoxBlockEntityTranslator};
 pub use sign::SignBlockEntityTranslator;

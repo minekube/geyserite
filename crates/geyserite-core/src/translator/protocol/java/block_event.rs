@@ -197,7 +197,6 @@ impl PacketTranslator<ClientboundBlockEventPacket> for JavaBlockEventTranslator 
 /// Handle piston events
 fn handle_piston_event(session: &GeyserSession, x: i32, y: i32, z: i32, direction: Direction, extending: bool, sticky: bool) {
     use crate::session::cache::{PistonDirection, PistonState, PistonAction};
-    use bedrock_protocol_rs::packet::BlockEntityDataPacket;
 
     let piston_direction = match direction {
         Direction::Down => PistonDirection::Down,
@@ -217,42 +216,124 @@ fn handle_piston_event(session: &GeyserSession, x: i32, y: i32, z: i32, directio
         PistonAction::Pulling
     };
 
-    // Create or update piston state in cache
-    let bedrock_state = {
+    // `JavaBlockEventTranslator` creates one PistonBlockEntity per piston and
+    // changes its action in-place. Snapshot the affected Java blocks before
+    // replacing them with Bedrock moving blocks; PistonCache owns collision
+    // lookup for those original positions until the animation completes.
+    let attached_blocks = find_affected_blocks(session, pos, piston_direction, action, sticky);
+    let state = {
         let mut piston_cache = session.piston_cache().write();
-
-        if let Some(existing) = piston_cache.get_piston(&pos) {
-            tracing::trace!(
-                "Updating piston at {:?} from {:?} to {:?}",
-                pos,
-                existing.action,
-                action
-            );
+        let mut state = piston_cache
+            .remove_piston(&pos)
+            .unwrap_or_else(|| PistonState::new(pos, piston_direction, sticky, !extending));
+        // Match `PistonBlockEntity#setAction`: changing action first clears
+        // prior moving-block ownership, then installs the fresh snapshot.
+        for old_pos in state.attached_blocks.keys() {
+            piston_cache.remove_moving_block(old_pos);
         }
-
-        let mut state = PistonState::new(pos, piston_direction, sticky, !extending);
         state.action = action;
-        let bedrock_state = state.get_bedrock_state();
-        piston_cache.set_piston(pos, state);
-        bedrock_state
+        state.attached_blocks = attached_blocks;
+        state.placed_final_blocks = false;
+        state.progress = if action == PistonAction::Pushing { 0.0 } else { 1.0 };
+        state.last_progress = state.progress;
+        state.time_since_completion = 0;
+        for block_pos in state.attached_blocks.keys() {
+            piston_cache.add_moving_block(*block_pos, pos);
+        }
+        piston_cache.add_moving_block(state.piston_head_pos(), pos);
+        piston_cache.set_piston(pos, state.clone());
+        state
     };
 
-    // Build and send BlockEntityData for piston animation
-    let nbt = build_piston_nbt(x, y, z, bedrock_state, sticky, true);
-
-    let block_entity_packet = BlockEntityDataPacket::with_data(
-        bedrock_protocol_rs::packet::BlockPosition::new(x, y as u32, z),
-        nbt,
-    );
-    session.send_packet(&block_entity_packet);
+    // Java removes the source states before it emits the PistonArm animation.
+    // `update_block` deliberately updates the local chunk cache too, so the
+    // final-state pass can re-read server state rather than replay this stale
+    // snapshot.
+    for block_pos in state.attached_blocks.keys() {
+        crate::translator::protocol::java::block_update::update_block(
+            session,
+            &crate::translator::protocol::java::block_update::BlockPosition::new(
+                block_pos.0,
+                block_pos.1,
+                block_pos.2,
+            ),
+            0,
+        );
+    }
+    send_piston_block_entity(session, &state);
 
     tracing::debug!(
         "Piston {} at ({}, {}, {}) direction {:?}, bedrock_state={}",
         if extending { "extending" } else { "retracting" },
         x, y, z,
         direction,
-        bedrock_state
+        state.get_bedrock_state()
     );
+}
+
+/// Finds the bounded, in-line group moved by a standalone Java piston event.
+///
+/// This is the reachable `PistonBlockEntity#findAffectedBlocks` branch for a
+/// standalone session. Sticky side-attachment rules are evaluated by the
+/// registry helper in the full block-state implementation; the in-line scan is
+/// still required for every normal piston and is capped at Java's 12 blocks.
+fn find_affected_blocks(
+    session: &GeyserSession,
+    piston_pos: (i32, i32, i32),
+    direction: crate::session::cache::PistonDirection,
+    action: crate::session::cache::PistonAction,
+    sticky: bool,
+) -> std::collections::HashMap<(i32, i32, i32), i32> {
+    use crate::session::cache::PistonAction;
+
+    if action == PistonAction::Pulling && !sticky {
+        return std::collections::HashMap::new();
+    }
+    let facing = direction.unit_vector();
+    let movement = if action == PistonAction::Pulling {
+        let reversed = direction.reversed().unit_vector();
+        reversed
+    } else {
+        facing
+    };
+    let mut pos = if action == PistonAction::Pulling {
+        (piston_pos.0 + facing.0 * 2, piston_pos.1 + facing.1 * 2, piston_pos.2 + facing.2 * 2)
+    } else {
+        (piston_pos.0 + facing.0, piston_pos.1 + facing.1, piston_pos.2 + facing.2)
+    };
+    let mut blocks = std::collections::HashMap::new();
+    for _ in 0..=12 {
+        let state = session.chunk_cache().read().get_block_at(pos.0, pos.1, pos.2);
+        if state == 0 {
+            break;
+        }
+        // Java abandons the whole movement when a non-movable block blocks
+        // the line. The standalone registry has no per-state piston-reaction
+        // table yet, but bedrock-only moving pistons and the piston base itself
+        // are never valid attached states.
+        if crate::level::block::is_piston(state) {
+            return std::collections::HashMap::new();
+        }
+        blocks.insert(pos, state);
+        pos = (pos.0 + movement.0, pos.1 + movement.1, pos.2 + movement.2);
+    }
+    if blocks.len() > 12 { std::collections::HashMap::new() } else { blocks }
+}
+
+/// Sends the dynamic `PistonArm` data constructed by `PistonBlockEntity`.
+/// Called at action changes and each subsequent cache tick, just like Java's
+/// `BlockEntityUtils.updateBlockEntity(session, buildPistonTag(), position)`.
+pub(crate) fn send_piston_block_entity(
+    session: &GeyserSession,
+    piston: &crate::session::cache::PistonState,
+) {
+    use bedrock_protocol_rs::packet::{BlockEntityDataPacket, BlockPosition};
+    let (x, y, z) = piston.position;
+    let packet = BlockEntityDataPacket::with_data(
+        BlockPosition::new(x, y as u32, z),
+        build_piston_nbt(piston),
+    );
+    session.send_packet(&packet);
 }
 
 impl JavaBlockEventTranslator {
@@ -276,8 +357,9 @@ impl Default for JavaBlockEventTranslator {
 /// - NewState: Target state
 /// - Sticky: Whether this is a sticky piston
 /// - isMovable: Always true for pistons
-fn build_piston_nbt(x: i32, y: i32, z: i32, state: u8, sticky: bool, is_movable: bool) -> Vec<u8> {
+fn build_piston_nbt(piston: &crate::session::cache::PistonState) -> Vec<u8> {
     use bytes::BufMut;
+    let (x, y, z) = piston.position;
 
     // Build NBT manually since we're using nbtx
     // Format: Compound { id, x, y, z, State, NewState, Sticky, isMovable }
@@ -317,25 +399,48 @@ fn build_piston_nbt(x: i32, y: i32, z: i32, state: u8, sticky: bool, is_movable:
     buf.put_u8(1); // TAG_Byte
     buf.put_i16_le(5);
     buf.extend_from_slice(b"State");
-    buf.put_u8(state);
+    buf.put_u8(piston.get_bedrock_state());
 
     // NewState: byte (same as State for immediate transitions)
     buf.put_u8(1);
     buf.put_i16_le(8);
     buf.extend_from_slice(b"NewState");
-    buf.put_u8(state);
+    buf.put_u8(piston.get_bedrock_state());
+
+    // Progress and LastProgress are required for the two-tick Bedrock arm
+    // interpolation. Java sends these on every `updateMovement` call.
+    buf.put_u8(5); // TAG_Float
+    buf.put_i16_le(8);
+    buf.extend_from_slice(b"Progress");
+    buf.put_f32_le(piston.progress);
+
+    buf.put_u8(5); // TAG_Float
+    buf.put_i16_le(12);
+    buf.extend_from_slice(b"LastProgress");
+    buf.put_f32_le(piston.last_progress);
 
     // Sticky: byte (0 or 1)
     buf.put_u8(1);
     buf.put_i16_le(6);
     buf.extend_from_slice(b"Sticky");
-    buf.put_u8(if sticky { 1 } else { 0 });
+    buf.put_u8(if piston.sticky { 1 } else { 0 });
 
     // isMovable: byte (always 1)
     buf.put_u8(1);
     buf.put_i16_le(9);
     buf.extend_from_slice(b"isMovable");
-    buf.put_u8(if is_movable { 1 } else { 0 });
+    buf.put_u8(0); // Java PistonBlockEntity.buildPistonTag: false
+
+    // AttachedBlocks is TAG_Int_Array, flattened XYZ exactly as Java's
+    // `flattenPositions()` output.
+    buf.put_u8(11);
+    buf.put_i16_le(14);
+    buf.extend_from_slice(b"AttachedBlocks");
+    let attached = piston.flattened_attached_blocks();
+    buf.put_i32_le(attached.len() as i32);
+    for value in attached {
+        buf.put_i32_le(value);
+    }
 
     // End compound
     buf.put_u8(0);

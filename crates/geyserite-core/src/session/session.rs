@@ -4071,7 +4071,7 @@ impl GeyserSession {
         // For v776+, item definitions must be sent via ItemComponentPacket
         // Ported from: GeyserSession.connect() - componentPacket.getItems().addAll(itemMappings.getItemDefinitions().values())
         let bedrock_items = get_bedrock_item_definitions();
-        let item_definitions: Vec<ItemDefinition> = bedrock_items
+        let mut item_definitions: Vec<ItemDefinition> = bedrock_items
             .iter()
             .map(|state| ItemDefinition {
                 identifier: state.name.clone(),
@@ -4081,6 +4081,23 @@ impl GeyserSession {
                 component_data: Vec::new(),   // No custom component data for vanilla items
             })
             .collect();
+        if let Some(geyser) = crate::geyser::Geyser::try_instance() {
+            item_definitions.extend(
+                geyser
+                    .custom_item_registry()
+                    .registered_for_protocol(self.protocol_version())
+                    .into_iter()
+                    .map(|registered| ItemDefinition {
+                        identifier: registered.bedrock_identifier.to_string(),
+                        runtime_id: registered.runtime_id as i16,
+                        component_based: true,
+                        version: ItemVersion::DataDriven,
+                        // The mapping entry is live and per-palette. Component NBT is populated
+                        // by the custom-item component converter before a definition is emitted.
+                        component_data: Vec::new(),
+                    }),
+            );
+        }
         let item_component = ItemComponentPacket::with_items(item_definitions);
         self.send_packet(&item_component);
         tracing::info!(
@@ -4962,8 +4979,17 @@ impl GeyserSession {
             true
         };
 
-        // Tick piston cache (always, regardless of frozen state)
-        self.piston_cache.write().tick();
+        // Tick piston arms (always, regardless of frozen state). Java's
+        // PistonCache updates the PistonArm block entity each movement tick;
+        // take a snapshot so network emission never holds the cache lock.
+        let active_pistons = {
+            let mut piston_cache = self.piston_cache.write();
+            piston_cache.tick();
+            piston_cache.active_pistons()
+        };
+        for piston in &active_pistons {
+            crate::translator::protocol::java::block_event::send_piston_block_entity(self, piston);
+        }
 
         // Tick world border resize animation (always)
         self.world_border.tick();

@@ -3,29 +3,9 @@
 //! Ported from: org/geysermc/geyser/translator/level/block/entity/PistonBlockEntity.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/level/block/entity/PistonBlockEntity.java
 //!
-//! Note: This is a simplified translator for piston arm NBT data.
-//! The full PistonBlockEntity in Geyser is a complex state machine that handles:
-//! - Piston movement animation (tracks progress 0.0-1.0 over 3 ticks)
-//! - Attached block tracking (blocks being pushed/pulled)
-//! - Player collision and pushing (updates player position during piston movement)
-//! - Moving block entity creation (visual moving blocks)
-//!
-//! For full piston animation support, implement PistonCache (session cache that tracks
-//! active pistons) and extend this to a full state machine. See:
-//! - PistonBlockEntity.java in Java Geyser for the state machine
-//! - PistonCache.java for session-level piston tracking
-//!
-//! ## Known unported fix (Geyser@864c62cdd)
-//!
-//! `PistonBlockEntity.placeFinalBlocks()` (around line 647 at that commit) was
-//! fixed to stop placing the piston's *cached* attached-block state and instead
-//! re-read the current block from the world cache
-//! (`session.getGeyser().getWorldManager().blockAt(session, blockPos)`) right
-//! before placing it, to avoid occasionally overriding a block that changed
-//! while the piston was moving. `placeFinalBlocks()` (and the `attachedBlocks`
-//! map / moving-block animation it operates on) is not ported here at all yet
-//! - when it is, port the fixed (world-cache-reading) version directly, not
-//! the pre-fix cached-state version.
+//! The live [`PistonBlockEntity`] is kept by the per-session PistonCache. It
+//! owns Java's action/progress/attached-block lifecycle; this file additionally
+//! translates static chunk piston tags.
 
 use super::{BlockEntityNbtBuilder, BlockEntityTranslator};
 
@@ -64,10 +44,10 @@ impl PistonDirection {
     }
 }
 
-/// Piston state
+/// Wire states used only when translating a static piston chunk tag.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(dead_code)]
-pub enum PistonState {
+pub enum BedrockPistonState {
     /// Fully retracted (0)
     Retracted = 0,
     /// Extending (1)
@@ -77,6 +57,10 @@ pub enum PistonState {
     /// Retracting (3)
     Retracting = 3,
 }
+
+/// Live Java `PistonBlockEntity`, shared with `PistonCache` so moving-block
+/// collision ownership and PistonArm animation state cannot diverge.
+pub use crate::session::cache::PistonState as PistonBlockEntity;
 
 /// Translator for piston arm block entities
 ///
@@ -97,7 +81,7 @@ impl BlockEntityTranslator for PistonBlockEntityTranslator {
         builder: &mut BlockEntityNbtBuilder,
     ) {
         // Default values for a static piston
-        let mut state: i8 = PistonState::Retracted as i8;
+        let mut state: i8 = BedrockPistonState::Retracted as i8;
         let mut progress: f32 = 0.0;
         let mut last_progress: f32 = 0.0;
         let new_state: i8 = 0;
@@ -107,7 +91,7 @@ impl BlockEntityTranslator for PistonBlockEntityTranslator {
             // Check for extended state
             if let Some(nbtx::Value::Byte(extended)) = compound.get("extending") {
                 if *extended != 0 {
-                    state = PistonState::Extended as i8;
+                    state = BedrockPistonState::Extended as i8;
                     progress = 1.0;
                     last_progress = 1.0;
                 }
@@ -128,7 +112,7 @@ impl BlockEntityTranslator for PistonBlockEntityTranslator {
         // Check if block state indicates extended piston (uses block registry)
         let is_extended = is_piston_extended(block_state);
         if is_extended {
-            state = PistonState::Extended as i8;
+            state = BedrockPistonState::Extended as i8;
             progress = 1.0;
             last_progress = 1.0;
         }
@@ -222,9 +206,9 @@ mod tests {
 
     #[test]
     fn test_piston_states() {
-        assert_eq!(PistonState::Retracted as i8, 0);
-        assert_eq!(PistonState::Extending as i8, 1);
-        assert_eq!(PistonState::Extended as i8, 2);
-        assert_eq!(PistonState::Retracting as i8, 3);
+        assert_eq!(BedrockPistonState::Retracted as i8, 0);
+        assert_eq!(BedrockPistonState::Extending as i8, 1);
+        assert_eq!(BedrockPistonState::Extended as i8, 2);
+        assert_eq!(BedrockPistonState::Retracting as i8, 3);
     }
 }
