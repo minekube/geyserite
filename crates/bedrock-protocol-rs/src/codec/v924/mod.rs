@@ -21,8 +21,9 @@
 //! - `BookEditSerializer_v924`, `CameraInstructionSerializer_v924`,
 //!   `DebugDrawerSerializer_v924`, `GraphicsParameterOverrideSerializer_v924`,
 //!   `CameraAimAssistPresetsSerializer_v924`, `ServerboundDataStoreSerializer_v924`,
-//!   `ClientboundDataStoreSerializer_v924`, `ServerboundDiagnosticsSerializer_v924` -
-//!   not yet ported at all.
+//!   `ClientboundDataStoreSerializer_v924` - not yet ported at all.
+//!   `ServerboundDiagnosticsSerializer_v924` is implemented in
+//!   `packet/serverbound_diagnostics.rs` together with its later boundaries.
 //! - 7 brand-new packet types introduced at v924 (packet IDs 333-339 in Java):
 //!   `ClientboundDataDrivenUIShowScreenPacket`, `ClientboundDataDrivenUICloseAllScreensPacket`,
 //!   `ClientboundDataDrivenUIReloadPacket`, `ClientboundTextureShiftPacket`,

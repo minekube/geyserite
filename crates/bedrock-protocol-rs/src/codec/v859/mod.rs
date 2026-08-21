@@ -9,7 +9,11 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/codec/v859/Bedrock_v859.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/v859/Bedrock_v859.java
 
-use super::BedrockCodec;
+use super::{BedrockCodec, PacketRecipient, VersionedSerializer};
+use crate::packet::{
+    ClientCacheBlobStatusPacket, MovementPredictionSyncPacket, ServerboundDiagnosticsPacket,
+    UpdateClientOptionsPacket,
+};
 
 /// Create the v859 codec by inheriting from v291
 ///
@@ -19,6 +23,26 @@ pub fn create_codec(base: &BedrockCodec) -> BedrockCodec {
     BedrockCodec::from_base(base, 859)
         .minecraft_version("1.21.120")
         .raknet_protocol_version(11)
+        .register_packet::<ClientCacheBlobStatusPacket, _>(
+            135,
+            PacketRecipient::Server,
+            VersionedSerializer::<ClientCacheBlobStatusPacket>::new(),
+        )
+        .register_packet::<ServerboundDiagnosticsPacket, _>(
+            315,
+            PacketRecipient::Server,
+            VersionedSerializer::<ServerboundDiagnosticsPacket>::new(),
+        )
+        .register_packet::<MovementPredictionSyncPacket, _>(
+            322,
+            PacketRecipient::Server,
+            VersionedSerializer::<MovementPredictionSyncPacket>::new(),
+        )
+        .register_packet::<UpdateClientOptionsPacket, _>(
+            323,
+            PacketRecipient::Server,
+            VersionedSerializer::<UpdateClientOptionsPacket>::new(),
+        )
         .build()
 }
 
@@ -26,7 +50,10 @@ pub fn create_codec(base: &BedrockCodec) -> BedrockCodec {
 mod tests {
     use super::*;
     use crate::codec::v291;
-    use crate::packet::{AnimatePacket, SetTitlePacket, TextPacket};
+    use crate::packet::{
+        AnimatePacket, ClientCacheBlobStatusPacket, MovementPredictionSyncPacket,
+        ServerboundDiagnosticsPacket, SetTitlePacket, TextPacket, UpdateClientOptionsPacket,
+    };
 
     #[test]
     fn test_v859_codec() {
@@ -40,6 +67,10 @@ mod tests {
         assert_eq!(codec.get_packet_id::<TextPacket>(), Some(9));
         assert_eq!(codec.get_packet_id::<AnimatePacket>(), Some(44));
         assert_eq!(codec.get_packet_id::<SetTitlePacket>(), Some(88));
+        assert_eq!(codec.get_packet_id::<ClientCacheBlobStatusPacket>(), Some(135));
+        assert_eq!(codec.get_packet_id::<ServerboundDiagnosticsPacket>(), Some(315));
+        assert_eq!(codec.get_packet_id::<MovementPredictionSyncPacket>(), Some(322));
+        assert_eq!(codec.get_packet_id::<UpdateClientOptionsPacket>(), Some(323));
     }
 
     #[test]

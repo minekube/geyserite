@@ -4,15 +4,9 @@
 //! and are self-contained (no version history below v944 to reconcile), so each gets
 //! a single, non-version-conditional implementation here.
 //!
-//! Two other packets registered at v944 - `SyncWorldClocksPacket` (344) and
-//! `ClientboundAttributeLayerSyncPacket` (345) - are intentionally NOT ported here.
-//! Both are `PacketRecipient.CLIENT`-only (server-to-client), both are explicitly
-//! documented "(Currently disabled)" in their upstream Javadoc, and Geyser's Java
-//! source (checked at GeyserMC/Geyser@b728af2e8, the commit that registers
-//! `Bedrock_v944.CODEC`) never constructs or sends either type. Their payload types
-//! (`SyncWorldClocksPayload`, `AttributeLayerSyncPayload`) are deep polymorphic
-//! structures with no wire-format value until Geyser actually uses them - matching
-//! the "Geyser-driven, not dependency-driven" porting rule (see `upstream/CLAUDE.md`).
+//! `SyncWorldClocksPacket` (344) is maintained separately. The complete
+//! `ClientboundAttributeLayerSyncPacket` (345) payload is implemented in
+//! `clientbound_attribute_layer_sync.rs`.
 //!
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/{ResourcePacksReadyForValidationPacket,LocatorBarPacket,PartyChangedPacket,ServerboundDataDrivenScreenClosedPacket}.java
 //! Link: https://github.com/CloudburstMC/Protocol/tree/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet

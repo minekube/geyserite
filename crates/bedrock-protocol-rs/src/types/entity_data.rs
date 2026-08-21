@@ -317,11 +317,49 @@ pub enum EntityFlag {
     TimerFlag2 = 116,
     TimerFlag3 = 117,
     BodyRotationBlocked = 118,
+    /// @since v776
+    RenderWhenInvisible = 119,
+    /// @since v786; renamed from BODY_ROTATION_AXIS_ALIGNED in v827
+    BodyRotationAxisAligned = 120,
+    /// @since v786
+    Collidable = 121,
+    /// @since v786
+    WasdAirControlled = 122,
+    /// @since v800
+    DoesServerAuthOnlyDismount = 123,
+    /// @since v818
+    BodyRotationAlwaysFollowsHead = 124,
+    /// @since v843
+    CanUseVerticalMovementAction = 125,
+    /// @since v859
+    BodyRotationLockedToVehicle = 126,
+    /// @since v975
+    UsesLegacyFriction = 127,
+    /// @since v975
+    UsesUniformAirDrag = 128,
+    /// @since v975
+    NameplateDepthTested = 129,
+    /// @since v2168
+    NotPickableFromInside = 130,
 }
 
 impl EntityFlag {
+    pub const COUNT: u32 = Self::NotPickableFromInside as u32 + 1;
+
     pub fn bit_index(&self) -> u32 {
         *self as u32
+    }
+
+    /// EntityFlag is a contiguous Java enum; validate the ordinal before the
+    /// representation-preserving conversion.
+    pub fn from_bit_index(index: u32) -> Option<Self> {
+        if index < Self::COUNT {
+            // SAFETY: every integer in 0..COUNT is a declared repr(u32)
+            // discriminant above, matching Java's contiguous enum ordinals.
+            Some(unsafe { std::mem::transmute::<u32, Self>(index) })
+        } else {
+            None
+        }
     }
 }
 

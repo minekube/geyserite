@@ -36,10 +36,10 @@
 //!   one, so `StartGamePacket.hasServerJoinInformation` is always written
 //!   `false` and the v944 branch never executes, regardless of protocol version.
 //!   `packet/start_game.rs` is unchanged and remains correct.
-//! - `SyncWorldClocksPacket` (344) and `ClientboundAttributeLayerSyncPacket` (345):
-//!   both `PacketRecipient.CLIENT`-only, both documented "(Currently disabled)" in
-//!   their own upstream Javadoc, and never sent by Geyser. See
-//!   `packet/v944_new_packets.rs` module docs for the full reasoning.
+//! - `SyncWorldClocksPacket` (344) remains unported. The complete
+//!   `ClientboundAttributeLayerSyncPacket` (345) payload and its v944/v975/v1001
+//!   serializer boundaries are implemented in
+//!   `packet/clientbound_attribute_layer_sync.rs`.
 //! - `CameraInstructionSerializer_v944`, `CameraSplineSerializer_v944`,
 //!   `ClientboundDataDrivenUICloseScreenSerializer_v944`,
 //!   `ClientboundDataDrivenUIShowScreenSerializer_v944`,
@@ -72,8 +72,8 @@
 
 use super::{BedrockCodec, PacketRecipient, VersionedSerializer};
 use crate::packet::{
-    LocatorBarPacket, PartyChangedPacket, ResourcePacksReadyForValidationPacket,
-    ServerboundDataDrivenScreenClosedPacket,
+    ClientboundAttributeLayerSyncPacket, LocatorBarPacket, PartyChangedPacket,
+    ResourcePacksReadyForValidationPacket, ServerboundDataDrivenScreenClosedPacket,
 };
 
 /// Create the v944 codec by inheriting from v924.
@@ -105,6 +105,11 @@ pub fn create_codec(base: &BedrockCodec) -> BedrockCodec {
             PacketRecipient::Server,
             VersionedSerializer::<ServerboundDataDrivenScreenClosedPacket>::new(),
         )
+        .register_packet::<ClientboundAttributeLayerSyncPacket, _>(
+            345,
+            PacketRecipient::Client,
+            VersionedSerializer::<ClientboundAttributeLayerSyncPacket>::new(),
+        )
         .build()
 }
 
@@ -112,7 +117,9 @@ pub fn create_codec(base: &BedrockCodec) -> BedrockCodec {
 mod tests {
     use super::*;
     use crate::codec::{v291, v859, v924};
-    use crate::packet::{AnimatePacket, SetTitlePacket, TextPacket};
+    use crate::packet::{
+        AnimatePacket, ClientboundAttributeLayerSyncPacket, SetTitlePacket, TextPacket,
+    };
 
     fn build_v944() -> BedrockCodec {
         let v291 = v291::create_codec();
@@ -133,6 +140,10 @@ mod tests {
         assert_eq!(codec.get_packet_id::<TextPacket>(), Some(9));
         assert_eq!(codec.get_packet_id::<AnimatePacket>(), Some(44));
         assert_eq!(codec.get_packet_id::<SetTitlePacket>(), Some(88));
+        assert_eq!(
+            codec.get_packet_id::<ClientboundAttributeLayerSyncPacket>(),
+            Some(345)
+        );
 
         // Note: UpdateClientInputLocksPacket (196) is not registered in any codec's
         // packet table yet (a pre-existing gap unrelated to the v944 wire-format

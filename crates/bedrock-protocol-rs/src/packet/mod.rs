@@ -29,8 +29,10 @@ mod camera_shake;
 mod change_dimension;
 mod chunk_radius_updated;
 mod client_cheat_ability;
+mod client_cache_blob_status;
 mod client_to_server_handshake;
 mod clientbound_close_form;
+mod clientbound_attribute_layer_sync;
 mod clientbound_control_scheme_set;
 mod clientbound_data_store;
 mod clientbound_debug_renderer;
@@ -78,6 +80,7 @@ mod modal_form_response;
 mod move_entity_absolute;
 mod move_entity_delta;
 mod move_player;
+mod movement_prediction_sync;
 mod movement_effect;
 mod network_chunk_publisher_update;
 mod network_settings;
@@ -116,6 +119,7 @@ mod server_player_post_move_position;
 mod server_settings_request;
 mod server_settings_response;
 mod server_to_client_handshake;
+mod serverbound_diagnostics;
 mod serverbound_data_store;
 mod serverbound_pack_setting_change;
 mod set_commands_enabled;
@@ -157,6 +161,7 @@ mod update_adventure_settings;
 mod update_attributes;
 mod update_block;
 mod update_client_input_locks;
+mod update_client_options;
 mod update_equip;
 mod update_soft_enum;
 mod update_sub_chunk_blocks;
@@ -204,8 +209,17 @@ pub use camera_shake::{CameraShakeAction, CameraShakePacket, CameraShakeType};
 pub use change_dimension::ChangeDimensionPacket;
 pub use chunk_radius_updated::ChunkRadiusUpdatedPacket;
 pub use client_cheat_ability::ClientCheatAbilityPacket;
+pub use client_cache_blob_status::ClientCacheBlobStatusPacket;
 pub use client_to_server_handshake::ClientToServerHandshakePacket;
 pub use clientbound_close_form::ClientboundCloseFormPacket;
+pub use clientbound_attribute_layer_sync::{
+    AttributeLayerData, AttributeLayerSettings, AttributeLayerSyncPayload,
+    AttributeLayerWeight, BoolAttributeData, BoolAttributeOperation, Color255Rgba,
+    ColorAttributeData, ColorAttributeOperation, ClientboundAttributeLayerSyncPacket,
+    EnvironmentAttributeData, FloatAttributeData, FloatAttributeOperation, LayerAttributeData,
+    RemoveEnvironmentAttributesData, UpdateAttributeLayerSettingsData,
+    UpdateEnvironmentAttributesData,
+};
 pub use clientbound_control_scheme_set::ClientboundControlSchemeSetPacket;
 pub use clientbound_data_store::ClientboundDataStorePacket;
 pub use clientbound_debug_renderer::{
@@ -278,6 +292,7 @@ pub use modal_form_response::{ModalFormCancelReason, ModalFormResponsePacket};
 pub use move_entity_absolute::MoveEntityAbsolutePacket;
 pub use move_entity_delta::{MoveEntityDeltaFlag, MoveEntityDeltaPacket};
 pub use move_player::{MoveMode, MovePlayerPacket, TeleportationCause};
+pub use movement_prediction_sync::MovementPredictionSyncPacket;
 pub use movement_effect::{MovementEffectPacket, MovementEffectType};
 pub use network_chunk_publisher_update::{BlockPos, ChunkPos, NetworkChunkPublisherUpdatePacket};
 pub use network_settings::{NetworkSettingsPacket, PacketCompressionAlgorithm};
@@ -334,6 +349,11 @@ pub use server_player_post_move_position::ServerPlayerPostMovePositionPacket;
 pub use server_settings_request::ServerSettingsRequestPacket;
 pub use server_settings_response::ServerSettingsResponsePacket;
 pub use server_to_client_handshake::ServerToClientHandshakePacket;
+pub use serverbound_diagnostics::{
+    EntityDiagnosticTimingInfo, MemoryCategory, MemoryCategoryCounter,
+    ServerboundDiagnosticsPacket, SystemCategory, SystemDiagnosticTimingInfo,
+    WhiskerScopeDataSummary,
+};
 pub use serverbound_data_store::ServerboundDataStorePacket;
 pub use serverbound_pack_setting_change::{PackSettingValue, ServerboundPackSettingChangePacket};
 pub use set_commands_enabled::SetCommandsEnabledPacket;
@@ -387,6 +407,7 @@ pub use update_attributes::{
 };
 pub use update_block::{UpdateBlockFlag, UpdateBlockPacket};
 pub use update_client_input_locks::{input_locks, UpdateClientInputLocksPacket};
+pub use update_client_options::{GraphicsMode, UpdateClientOptionsPacket};
 pub use update_equip::UpdateEquipPacket;
 pub use update_soft_enum::{
     CommandEnumConstraint, CommandEnumData, SoftEnumUpdateType, UpdateSoftEnumPacket,
@@ -524,6 +545,7 @@ pub enum BedrockPacketType {
     NetworkStackLatency = 115,
 
     // Emote and misc (130-160)
+    ClientCacheBlobStatus = 135,
     Emote = 138,
     NetworkSettings = 143,
     PlayerAuthInput = 144,
@@ -548,10 +570,14 @@ pub enum BedrockPacketType {
     ServerboundDataStore = 332,
 
     // v800+ packets
+    ServerboundDiagnostics = 315,
+    MovementPredictionSync = 322,
+    UpdateClientOptions = 323,
     PlayerLocation = 326,
     ClientboundControlSchemeSet = 327,
 
     // v944+ packets
+    ClientboundAttributeLayerSync = 345,
     ResourcePacksReadyForValidation = 340,
     LocatorBar = 341,
     PartyChanged = 342,

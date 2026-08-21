@@ -18,10 +18,9 @@
 //! from Cloudburst's inherited `TypeMap` chain and bundled as a protocol
 //! resource, including the new/replaced IDs 599 through 611.
 //!
-//! Remaining codec-wide gaps are the non-null biome chunk-generation payload,
-//! attribute-layer sync, client cache blob status, debug drawer shapes, and
-//! server diagnostics. They are not currently reached by standalone Geyserite,
-//! but still prevent a generic Cloudburst v1001 parity claim.
+//! Remaining codec-wide gaps are the non-null biome chunk-generation payload
+//! and debug drawer shapes. They are not currently reached by standalone
+//! Geyserite, but still prevent a generic Cloudburst v1001 parity claim.
 //!
 //! Ported from: org/cloudburstmc/protocol/bedrock/codec/v1001/Bedrock_v1001.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/v1001/Bedrock_v1001.java
