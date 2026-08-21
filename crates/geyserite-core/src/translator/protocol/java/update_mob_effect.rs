@@ -45,6 +45,12 @@ impl PacketTranslator<ClientboundUpdateMobEffectPacket> for JavaUpdateMobEffectT
             return;
         };
 
+        if !is_player {
+            if let Some(effect) = crate::entity::vehicle::effect_from_java(packet.effect) {
+                session.set_vehicle_effect(geyser_id, effect, packet.amplifier);
+            }
+        }
+
         // Convert Java effect to Bedrock effect ID
         let bedrock_effect_id = packet.effect.to_bedrock_id();
 

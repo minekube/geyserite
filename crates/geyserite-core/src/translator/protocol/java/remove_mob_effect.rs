@@ -55,6 +55,8 @@ impl PacketTranslator<ClientboundRemoveMobEffectPacket> for JavaRemoveMobEffectT
         if is_player {
             let mut effect_cache = session.effect_cache().write();
             effect_cache.remove_effect(packet.effect);
+        } else if let Some(effect) = crate::entity::vehicle::effect_from_java(packet.effect) {
+            session.remove_vehicle_effect(geyser_id, effect);
         }
 
         // Send the remove effect packet to Bedrock client

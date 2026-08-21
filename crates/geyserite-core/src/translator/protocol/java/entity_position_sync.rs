@@ -28,18 +28,18 @@ impl PacketTranslator<ClientboundEntityPositionSyncPacket> for JavaEntityPositio
 
         // Skip teleport if player is controlling this entity as a vehicle
         // The client handles its own movement prediction when driving
-        if let Some(vehicle_id) = session.player_entity().vehicle() {
-            if vehicle_id == entity.geyser_id() {
-                tracing::trace!(
-                    "EntityPositionSync skipped - player is controlling vehicle {}",
-                    entity.geyser_id()
-                );
-                return;
-            }
+        if session.should_simulate_vehicle(entity.geyser_id()) {
+            tracing::trace!(
+                "EntityPositionSync skipped - local VehicleComponent controls {}",
+                entity.geyser_id()
+            );
+            return;
         }
 
         // Java: entity.teleport → entity.moveAbsolute (uses lerp for nearby living entities)
         let position = crate::entity::Vec3f::new(packet.x as f32, packet.y as f32, packet.z as f32);
+
+        session.sync_client_vehicle_position(entity.geyser_id(), position);
 
         entity.move_absolute(position, packet.yaw, packet.pitch, packet.yaw, packet.on_ground, false, session);
     }

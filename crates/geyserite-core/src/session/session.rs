@@ -29,6 +29,7 @@ use super::cache::{
 };
 use crate::entity::spectate::SpectateMode;
 use crate::entity::{Entity, EntityFlag, SessionPlayerEntity};
+use crate::entity::vehicle::{ClientVehicle, VehicleController, VehicleEffect, VehicleKind};
 use crate::inventory::{Inventory, InventoryHolder, PlayerInventory, RecipeCache};
 use crate::network::{DownstreamSession, UpstreamSession};
 use crate::translator::inventory::{InventoryTranslator, InventoryTranslatorRegistry};
@@ -262,6 +263,14 @@ impl<'a> EntityRef<'a> {
         match self {
             EntityRef::SessionPlayer(_) => "minecraft:player",
             EntityRef::Cached(e) => e.bedrock_entity_type(),
+        }
+    }
+
+    /// Resolves the definition represented by this session or cached entity.
+    pub fn definition(&self) -> Option<std::sync::Arc<dyn geyserite_api::GeyserEntityDefinition>> {
+        match self {
+            EntityRef::SessionPlayer(player) => player.selected_bedrock_definition(),
+            EntityRef::Cached(entity) => entity.selected_bedrock_definition(),
         }
     }
 
@@ -1183,6 +1192,10 @@ pub struct GeyserSession {
     /// Ported from: Java's GeyserSession.isInClientPredictedVehicle()
     /// When true, the client handles movement/steering locally and sends updates to server.
     in_client_predicted_vehicle: AtomicBool,
+    /// The live equivalent of Java entities' `VehicleComponent` fields. Rust
+    /// spawns generic cached entities, so the mounted component belongs to the
+    /// session rather than a deleted per-species entity subclass.
+    mounted_vehicle: RwLock<Option<VehicleController>>,
     /// Whether we should send sneak packet to dismount
     should_send_sneak: AtomicBool,
     /// Abort handle for the scheduled vehicle remount check
@@ -1386,6 +1399,7 @@ impl GeyserSession {
             steering_left: AtomicBool::new(false),
             steering_right: AtomicBool::new(false),
             in_client_predicted_vehicle: AtomicBool::new(false),
+            mounted_vehicle: RwLock::new(None),
             should_send_sneak: AtomicBool::new(false),
             mount_vehicle_abort: RwLock::new(None),
             mouseover_entity: RwLock::new(None),
@@ -2131,6 +2145,116 @@ impl GeyserSession {
     pub fn set_in_client_predicted_vehicle(&self, value: bool) {
         self.in_client_predicted_vehicle
             .store(value, Ordering::Release);
+        if let Some(vehicle) = self.mounted_vehicle.write().as_mut() {
+            vehicle.set_client_predicted(value);
+        }
+    }
+
+    /// Construct the Java `VehicleComponent` equivalent when the session player
+    /// becomes the rider of a live `ClientVehicle` entity.
+    pub fn mount_client_vehicle(
+        &self,
+        kind: VehicleKind,
+        geyser_id: u64,
+        position: crate::entity::Vec3f,
+        width: f32,
+        height: f32,
+    ) {
+        let mut controller = VehicleController::new(kind, geyser_id, position, width, height);
+        controller.set_client_predicted(self.in_client_predicted_vehicle());
+        *self.mounted_vehicle.write() = Some(controller);
+    }
+
+    /// Remove the mounted component after Java confirms the dismount.
+    pub fn dismount_client_vehicle(&self, geyser_id: u64) {
+        let mut mounted = self.mounted_vehicle.write();
+        if mounted.as_ref().is_some_and(|vehicle| vehicle.vehicle_geyser_id() == geyser_id) {
+            *mounted = None;
+        }
+    }
+
+    pub fn mounted_vehicle_kind(&self) -> Option<VehicleKind> {
+        self.mounted_vehicle.read().as_ref().map(VehicleController::kind)
+    }
+
+    pub fn should_simulate_vehicle(&self, geyser_id: u64) -> bool {
+        self.mounted_vehicle
+            .read()
+            .as_ref()
+            .is_some_and(|vehicle| vehicle.vehicle_geyser_id() == geyser_id && vehicle.should_simulate_movement())
+    }
+
+    pub fn sync_client_vehicle_position(&self, geyser_id: u64, position: crate::entity::Vec3f) {
+        if let Some(vehicle) = self.mounted_vehicle.write().as_mut() {
+            if vehicle.vehicle_geyser_id() == geyser_id {
+                vehicle.component_mut().move_absolute(position);
+            }
+        }
+    }
+
+    /// Java's client-predicted boat/horse path. This is deliberately separate
+    /// from `VehicleController::tick`: Java lets Bedrock simulate these two
+    /// kinds and forwards its predicted position rather than simulating a
+    /// second, competing local physics step.
+    pub fn handle_client_predicted_vehicle_move(
+        &self,
+        geyser_id: u64,
+        position: crate::entity::Vec3f,
+        vehicle_rotation: (f32, f32),
+    ) -> bool {
+        let kind = match self.mounted_vehicle.read().as_ref() {
+            Some(vehicle) if vehicle.vehicle_geyser_id() == geyser_id && vehicle.kind().is_client_predicted() => vehicle.kind(),
+            _ => return false,
+        };
+        let Some(entity) = self.entity_cache().read().get_entity_by_geyser_id(geyser_id) else { return false; };
+        let base = entity.base();
+        base.set_position(position);
+        base.set_rotation(vehicle_rotation.1, vehicle_rotation.0, vehicle_rotation.1);
+        self.sync_client_vehicle_position(geyser_id, position);
+        let yaw = if kind == VehicleKind::Boat { vehicle_rotation.1 - 90.0 } else { vehicle_rotation.1 };
+        self.send_vehicle_move(position.x as f64, position.y as f64, position.z as f64, yaw, vehicle_rotation.0, base.is_on_ground());
+        true
+    }
+
+    pub fn set_vehicle_input(&self, input: (f32, f32)) {
+        if let Some(vehicle) = self.mounted_vehicle.write().as_mut() {
+            vehicle.set_input(input);
+        }
+    }
+
+    pub fn set_vehicle_jump_strength(&self, strength: f32) {
+        if let Some(vehicle) = self.mounted_vehicle.write().as_mut() {
+            vehicle.set_jump_strength(strength);
+        }
+    }
+
+    /// Process the Java horse/nautilus jump charge and emit the matching
+    /// `START_HORSE_JUMP` command on release.
+    pub fn update_vehicle_jump_input(&self, holding_jump: bool) {
+        let jump_strength = self
+            .mounted_vehicle
+            .write()
+            .as_mut()
+            .and_then(|vehicle| vehicle.update_jump_input(holding_jump));
+        if let Some(strength) = jump_strength {
+            self.send_horse_jump(strength);
+        }
+    }
+
+    pub fn set_vehicle_effect(&self, geyser_id: u64, effect: VehicleEffect, amplifier: i32) {
+        if let Some(vehicle) = self.mounted_vehicle.write().as_mut() {
+            if vehicle.vehicle_geyser_id() == geyser_id {
+                vehicle.set_effect(effect, amplifier);
+            }
+        }
+    }
+
+    pub fn remove_vehicle_effect(&self, geyser_id: u64, effect: VehicleEffect) {
+        if let Some(vehicle) = self.mounted_vehicle.write().as_mut() {
+            if vehicle.vehicle_geyser_id() == geyser_id {
+                vehicle.remove_effect(effect);
+            }
+        }
     }
 
     /// Schedule a dismount check
@@ -3899,6 +4023,22 @@ impl GeyserSession {
             self.send_packet(&packet);
         }
 
+        // Custom definitions and their full property schema are registered in
+        // the startup lifecycle before sessions are accepted. Send their NBT
+        // definitions after the vanilla resource payload, as Java's
+        // `Registries.BEDROCK_ENTITY_PROPERTIES` iteration does.
+        match crate::geyser::Geyser::instance()
+            .entity_definitions()
+            .entity_property_data()
+        {
+            Ok(custom_properties) => {
+                for data in custom_properties {
+                    self.send_packet(&SyncEntityPropertyPacket::with_data(data));
+                }
+            }
+            Err(error) => tracing::error!(%error, "Failed to serialize custom entity properties"),
+        }
+
         tracing::info!("Sent {} SyncEntityPropertyPackets", count);
     }
 
@@ -3963,8 +4103,14 @@ impl GeyserSession {
             "Sending AvailableEntityIdentifiersPacket with {} bytes of NBT data",
             ENTITY_IDENTIFIERS.len()
         );
-        let entity_identifiers =
-            AvailableEntityIdentifiersPacket::with_data(ENTITY_IDENTIFIERS.to_vec());
+        let entity_identifier_data = crate::geyser::Geyser::instance()
+            .entity_definitions()
+            .entity_identifier_data(ENTITY_IDENTIFIERS)
+            .unwrap_or_else(|error| {
+                tracing::error!(%error, "Failed to serialize custom entity identifiers");
+                ENTITY_IDENTIFIERS.to_vec()
+            });
+        let entity_identifiers = AvailableEntityIdentifiersPacket::with_data(entity_identifier_data);
         self.send_packet(&entity_identifiers);
         tracing::info!("Sent AvailableEntityIdentifiersPacket (ID=119)");
 
@@ -4818,6 +4964,14 @@ impl GeyserSession {
         self.entity_cache()
             .read()
             .tick_entities(self, game_should_update);
+
+        // Java's concrete client-vehicle entity ticks run once every session
+        // game tick. The generic Rust spawn path stores the same component here.
+        if game_should_update {
+            if let Some(vehicle) = self.mounted_vehicle.write().as_mut() {
+                vehicle.tick(self);
+            }
+        }
 
         // Keep the spectator camera tracking its target.
         //
@@ -6039,6 +6193,25 @@ impl GeyserSession {
             }
         } else {
             tracing::warn!("Cannot send player command - not connected to Java server");
+        }
+    }
+
+    fn send_horse_jump(&self, strength: i32) {
+        use bytes::BytesMut;
+        use geyserite_protocol_java::packet::RawPacket;
+        use geyserite_protocol_java::packets::serverbound::{PlayerState, ServerboundPlayerCommandPacket};
+
+        let downstream = self.downstream.read();
+        if let Some(ref ds) = *downstream {
+            let packet = ServerboundPlayerCommandPacket::with_data(
+                self.player_entity().entity_id(), PlayerState::StartHorseJump, strength,
+            );
+            let mut buf = BytesMut::new();
+            packet.encode(&mut buf);
+            let raw = RawPacket::new(ServerboundPlayerCommandPacket::PACKET_ID, buf.freeze());
+            if let Err(error) = ds.send_packet(&raw) {
+                tracing::error!(%error, "Failed to send horse jump");
+            }
         }
     }
 

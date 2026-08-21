@@ -43,6 +43,10 @@ impl PacketTranslator<ClientboundMoveVehiclePacket> for JavaMoveVehicleTranslato
 
         let position = Vec3f::new(packet.x as f32, packet.y as f32, packet.z as f32);
 
+        // Java updates the VehicleComponent bounding box before the entity so
+        // the following client physics tick starts from the authoritative box.
+        session.sync_client_vehicle_position(vehicle_geyser_id, position);
+
         // Update entity state using move_absolute_raw (bypasses lerping)
         // Based on upstream commit 192c7551f - vehicle moves use Raw variants
         entity.base().move_absolute_raw(

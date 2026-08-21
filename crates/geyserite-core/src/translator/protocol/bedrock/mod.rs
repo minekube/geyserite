@@ -34,7 +34,6 @@ pub mod move_player;
 pub mod network_stack_latency;
 pub mod packet_violation_warning;
 pub mod player_action;
-pub mod player_auth_input;
 pub mod position_tracking_db_client_request;
 pub mod request_chunk_radius;
 pub mod request_permissions;
@@ -63,10 +62,6 @@ pub use text::BedrockTextTranslator;
 // Movement translators
 pub use move_player::{
     BedrockMovePlayerTranslator, MoveMode, ServerboundMovePlayerPacket, TeleportCause,
-};
-pub use player_auth_input::{
-    BedrockPlayerAuthInputTranslator, ClientPredictedVehicle, InputFlag, InputMode,
-    InteractionMode, PlayerBlockAction, ServerboundPlayerAuthInputPacket,
 };
 
 // Action translators

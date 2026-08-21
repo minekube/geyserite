@@ -1257,6 +1257,45 @@ impl PacketHandler {
             return PacketResult::Handled;
         }
 
+        // Java's `BedrockPlayerAuthInputTranslator.processVehicleInput`: the
+        // packet's predicted-vehicle coordinates are only authoritative for
+        // Bedrock's client-predicted boats/horses. All other `ClientVehicle`
+        // kinds are stepped by our mounted `VehicleController` during the
+        // session tick, using the same input values and collision simulation.
+        let predicted = packet
+            .input_data
+            .contains(&bedrock_protocol_rs::packet::PlayerAuthInputData::InClientPredictedInVehicle)
+            && self.session.player_entity().vehicle().is_some();
+        self.session.set_in_client_predicted_vehicle(predicted);
+        if let Some(kind) = self.session.mounted_vehicle_kind() {
+            let vehicle_input = if kind == crate::entity::vehicle::VehicleKind::Boat
+                && packet.input_mode == bedrock_protocol_rs::packet::InputMode::Touch
+                && packet.input_interaction_model == bedrock_protocol_rs::packet::InputInteractionModel::Classic
+            {
+                let left = packet.input_data.contains(&bedrock_protocol_rs::packet::PlayerAuthInputData::PaddleLeft);
+                let right = packet.input_data.contains(&bedrock_protocol_rs::packet::PlayerAuthInputData::PaddleRight);
+                if left && right { (0.0, 1.0) } else if left { (-1.0, 0.0) } else if right { (1.0, 0.0) } else { (0.0, 0.0) }
+            } else {
+                packet.motion
+            };
+            self.session.set_vehicle_input(vehicle_input);
+            self.session.update_vehicle_jump_input(
+                packet.input_data.contains(&bedrock_protocol_rs::packet::PlayerAuthInputData::Jumping),
+            );
+            if kind == crate::entity::vehicle::VehicleKind::Boat && predicted {
+                let up = packet.input_data.contains(&bedrock_protocol_rs::packet::PlayerAuthInputData::Up);
+                self.session.set_steering_left(up || packet.input_data.contains(&bedrock_protocol_rs::packet::PlayerAuthInputData::PaddleRight));
+                self.session.set_steering_right(up || packet.input_data.contains(&bedrock_protocol_rs::packet::PlayerAuthInputData::PaddleLeft));
+            }
+        }
+        if predicted && packet.predicted_vehicle != 0 {
+            self.session.handle_client_predicted_vehicle_move(
+                packet.predicted_vehicle as u64,
+                crate::entity::Vec3f::new(packet.position.0, packet.position.1, packet.position.2),
+                packet.vehicle_rotation,
+            );
+        }
+
         // Player is spawned - normal movement handling
         // Ported from: Java Geyser's BedrockMovePlayer.translate()
         //
