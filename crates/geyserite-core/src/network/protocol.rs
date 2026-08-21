@@ -7,7 +7,7 @@
 //! that don't change the wire protocol). Java's `SUPPORTED_BEDROCK_VERSIONS` is a flat
 //! list of `MinecraftVersion` entries (one per alias string), and `DEFAULT_BEDROCK_VERSION`
 //! is the *last* alias registered overall - not just the last codec's first alias.
-//! Updated through fa95e7374/bccae77ab/ea2f51a80 (26.1, 26.2, 26.3 aliases for v924).
+//! Updated through Geyser `fac896ef3`, including v944, v975, and v1001.
 
 /// Protocol version info for a Bedrock version
 #[derive(Debug, Clone)]
@@ -20,96 +20,36 @@ pub struct BedrockProtocol {
 }
 
 /// All supported Bedrock protocol versions
-/// Based on bedrock-rs available versions: v662, v671, v685, v686, v712, v729, v748, v766, v776, v786
+/// Strict ascending order, matching `GameProtocol` at Geyser `fac896ef3`.
 pub static SUPPORTED_PROTOCOLS: &[BedrockProtocol] = &[
-    BedrockProtocol {
-        protocol: 662,
-        minecraft_versions: &["1.20.70"],
-    },
-    BedrockProtocol {
-        protocol: 671,
-        minecraft_versions: &["1.20.80"],
-    },
-    BedrockProtocol {
-        protocol: 685,
-        minecraft_versions: &["1.21.0"],
-    },
-    BedrockProtocol {
-        protocol: 686,
-        minecraft_versions: &["1.21.2"],
-    },
-    BedrockProtocol {
-        protocol: 712,
-        minecraft_versions: &["1.21.20"],
-    },
-    BedrockProtocol {
-        protocol: 729,
-        minecraft_versions: &["1.21.30"],
-    },
-    BedrockProtocol {
-        protocol: 748,
-        minecraft_versions: &["1.21.40"],
-    },
-    BedrockProtocol {
-        protocol: 766,
-        minecraft_versions: &["1.21.44"],
-    },
-    BedrockProtocol {
-        protocol: 776,
-        minecraft_versions: &["1.21.50"],
-    },
-    BedrockProtocol {
-        protocol: 786,
-        minecraft_versions: &["1.21.60"],
-    },
-    BedrockProtocol {
-        protocol: 800,
-        minecraft_versions: &["1.21.80"],
-    },
-    BedrockProtocol {
-        protocol: 818,
-        minecraft_versions: &["1.21.90"],
-    },
-    BedrockProtocol {
-        protocol: 819,
-        minecraft_versions: &["1.21.93"],
-    },
-    BedrockProtocol {
-        protocol: 827,
-        minecraft_versions: &["1.21.100"],
-    },
-    BedrockProtocol {
-        protocol: 844,
-        minecraft_versions: &["1.21.111"],
-    },
-    BedrockProtocol {
-        protocol: 859,
-        minecraft_versions: &["1.21.120"],
-    },
-    BedrockProtocol {
-        protocol: 860,
-        minecraft_versions: &["1.21.124"],
-    },
-    BedrockProtocol {
-        protocol: 898,
-        minecraft_versions: &["1.21.130"],
-    },
     BedrockProtocol {
         protocol: 924,
         minecraft_versions: &["26.0", "26.1", "26.2", "26.3"],
     },
+    BedrockProtocol {
+        protocol: 944,
+        minecraft_versions: &["26.10"],
+    },
+    BedrockProtocol {
+        protocol: 975,
+        minecraft_versions: &["26.20", "26.21", "26.22", "26.23"],
+    },
+    BedrockProtocol {
+        protocol: 1001,
+        minecraft_versions: &["26.30", "26.31", "26.32", "26.33"],
+    },
 ];
 
 /// Default (latest) protocol version
-pub const DEFAULT_BEDROCK_PROTOCOL: i32 = 924;
+pub const DEFAULT_BEDROCK_PROTOCOL: i32 = 1001;
 
 /// Default (latest) Minecraft version string
 ///
 /// Matches Java's `DEFAULT_BEDROCK_VERSION`: the last alias of the last registered codec.
-pub const DEFAULT_BEDROCK_VERSION: &str = "26.3";
+pub const DEFAULT_BEDROCK_VERSION: &str = "26.33";
 
 /// Minimum supported protocol version
-pub const MIN_BEDROCK_PROTOCOL: i32 = 662;
+pub const MIN_BEDROCK_PROTOCOL: i32 = 924;
 
 /// Get protocol info for a given version number
 pub fn get_protocol(version: i32) -> Option<&'static BedrockProtocol> {
@@ -153,7 +93,11 @@ pub fn version_string(protocol: i32) -> Option<&'static str> {
 ///
 /// Based on GameProtocol.getJavaVersions() in Java Geyser
 pub fn java_versions() -> Vec<&'static str> {
-    vec![geyserite_protocol_java::minecraft_codec::MINECRAFT_VERSION]
+    vec![
+        geyserite_protocol_java::minecraft_codec::MINECRAFT_VERSION,
+        "26.1.1",
+        "26.1.2",
+    ]
 }
 
 /// Get the supported Java Edition protocol version
@@ -183,24 +127,22 @@ mod tests {
 
     #[test]
     fn test_protocol_lookup() {
-        assert!(is_supported(686));
-        assert!(is_supported(786));
+        assert!(is_supported(924));
+        assert!(is_supported(1001));
         assert!(!is_supported(999));
     }
 
     #[test]
     fn test_version_string() {
-        assert_eq!(version_string(686), Some("1.21.2"));
+        assert_eq!(version_string(975), Some("26.23"));
         assert_eq!(version_string(999), None);
     }
 
     #[test]
     fn test_version_string_picks_last_alias() {
-        // Protocol 924 accepts multiple Minecraft version aliases (26.0-26.3);
-        // version_string() should return the last (canonical) one, matching
-        // Java's `MinecraftVersion` list semantics.
-        assert_eq!(version_string(924), Some("26.3"));
-        assert_eq!(DEFAULT_BEDROCK_VERSION, "26.3");
+        // The latest registered codec's final alias is the advertised default.
+        assert_eq!(version_string(1001), Some("26.33"));
+        assert_eq!(DEFAULT_BEDROCK_VERSION, "26.33");
     }
 
     #[test]
@@ -210,24 +152,32 @@ mod tests {
         // the same supported protocol.
         assert!(is_supported(924));
         let protocol = get_protocol(924).unwrap();
-        assert_eq!(protocol.minecraft_versions, &["26.0", "26.1", "26.2", "26.3"]);
+        assert_eq!(
+            protocol.minecraft_versions,
+            &["26.0", "26.1", "26.2", "26.3"]
+        );
     }
 
     #[test]
     fn test_all_versions() {
         let versions = all_supported_versions();
-        assert!(versions.contains("1.21.60"));
-        assert!(versions.contains("1.20.70"));
         assert!(versions.contains("26.1"));
         assert!(versions.contains("26.2"));
         assert!(versions.contains("26.3"));
+        assert!(versions.contains("26.10"));
+        assert!(versions.contains("26.23"));
+        assert!(versions.contains("26.33"));
     }
 
     #[test]
     fn test_java_versions() {
         let versions = java_versions();
         assert!(!versions.is_empty());
-        assert_eq!(versions[0], geyserite_protocol_java::minecraft_codec::MINECRAFT_VERSION);
+        assert_eq!(
+            versions[0],
+            geyserite_protocol_java::minecraft_codec::MINECRAFT_VERSION
+        );
+        assert_eq!(versions, vec!["26.2", "26.1.1", "26.1.2"]);
     }
 
     #[test]

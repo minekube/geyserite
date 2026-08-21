@@ -168,6 +168,7 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
                 return;
             }
         }
+        session.waypoint_add_entity(entity.as_ref());
 
         // If this entity is already a member of a scoreboard team (e.g. a team referencing
         // its UUID was set up before it spawned), apply team-styled nametag now so the
@@ -550,6 +551,7 @@ impl CachedEntityWithType {
     fn removed_in_void(&self, session: &GeyserSession) -> bool {
         let min_y = session.dimension_min_y();
         if self.base.position().y < (min_y as f32 - 64.0) {
+            session.waypoint_remove_entity(self);
             session
                 .entity_cache()
                 .write()
@@ -1347,9 +1349,12 @@ impl JavaAddEntityTranslator {
             offset,
         ));
 
-        {
+        let spawned = {
             let cache = session.entity_cache().write();
-            cache.spawn_entity(entity);
+            cache.spawn_entity(entity.clone())
+        };
+        if spawned {
+            session.waypoint_add_entity(entity.as_ref());
         }
 
         session.send_packet(&bedrock_packet);
@@ -1425,6 +1430,7 @@ impl JavaAddEntityTranslator {
                 return false;
             }
         }
+        session.waypoint_add_entity(entity.as_ref());
 
         // Create entity link to owner (fishing line)
         let link = EntityLinkData::new(

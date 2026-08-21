@@ -6,15 +6,22 @@
 //! This module provides a central access point for all registries and
 //! coordinates their initialization.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
-use std::collections::HashMap;
-use uuid::Uuid;
-use once_cell::sync::Lazy;
 
-use super::{BiomeDefinitions, BiomeIdentifiers, BlockRegistries, BlockRegistryPopulator, EffectRegistries, EntityRegistries, ItemRegistries, ParticleRegistries, SoundRegistries, VersionedRegistry};
+use geyserite_api::{CustomWaypointStyle, Identifier};
+use once_cell::sync::Lazy;
+use uuid::Uuid;
+
 use super::populator::{DataComponentRegistryPopulator, TagRegistryPopulator};
+use super::{
+    BiomeDefinitions, BiomeIdentifiers, BlockRegistries, BlockRegistryPopulator, EffectRegistries,
+    EntityRegistries, ItemRegistries, ParticleRegistries, SoundRegistries, VersionedRegistry,
+};
 use crate::pack::ResourcePackHolder;
+use crate::registry::loader::{RegistryLoader, WaypointStyleLoader};
+use crate::registry::mappings::MappingsType;
 
 /// Global flag to track if registries have been loaded
 static LOADED: AtomicBool = AtomicBool::new(false);
@@ -64,7 +71,12 @@ static RESOURCE_PACK_REGISTRY: Lazy<ResourcePackRegistry> = Lazy::new(|| Resourc
 /// `Vec`/`HashMap` clone-per-lookup pattern `VersionedRegistry::get` otherwise implies) since
 /// this map is looked up on the hot crafting-recipe-translation path and is only ever written
 /// once at startup.
-static TAG_REGISTRY: Lazy<VersionedRegistry<Arc<HashMap<Vec<i32>, String>>>> = Lazy::new(VersionedRegistry::new);
+static TAG_REGISTRY: Lazy<VersionedRegistry<Arc<HashMap<Vec<i32>, String>>>> =
+    Lazy::new(VersionedRegistry::new);
+
+/// Standalone custom waypoint styles loaded from `custom_mappings`.
+static WAYPOINT_STYLE_MAPPINGS: Lazy<RwLock<HashMap<Identifier, Arc<dyn CustomWaypointStyle>>>> =
+    Lazy::new(|| RwLock::new(HashMap::new()));
 
 /// Central registries coordinator
 ///
@@ -127,6 +139,11 @@ impl Registries {
         // `reload_geyser()`) - putting it there would make it unreachable in a real server.
         DataComponentRegistryPopulator::populate();
         DataComponentRegistryPopulator::load_resolvable_components();
+
+        let waypoint_styles = WaypointStyleLoader.load(MappingsType::waypoint_styles());
+        *WAYPOINT_STYLE_MAPPINGS
+            .write()
+            .expect("waypoint style registry lock poisoned") = waypoint_styles;
 
         tracing::info!("Registries loaded successfully");
     }
@@ -207,6 +224,14 @@ impl Registries {
     /// [`TagRegistryPopulator::populate`].
     pub fn tags() -> &'static VersionedRegistry<Arc<HashMap<Vec<i32>, String>>> {
         &TAG_REGISTRY
+    }
+
+    /// Custom waypoint styles from standalone mapping files.
+    pub fn waypoint_styles() -> HashMap<Identifier, Arc<dyn CustomWaypointStyle>> {
+        WAYPOINT_STYLE_MAPPINGS
+            .read()
+            .expect("waypoint style registry lock poisoned")
+            .clone()
     }
 
     /// Get a singleton instance for non-static method calls

@@ -4,8 +4,11 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/mappings/MappingsType.java
 
 use crate::registry::mappings::versions::block::BlockMappingsReaderV1;
+use crate::registry::mappings::versions::waypoint::WaypointStyleMappingsReaderV1;
 use crate::registry::mappings::{CustomBlockMapping, MappingsReader};
+use geyserite_api::{CustomWaypointStyle, Identifier};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// One custom-mapping section and the readers it supports by format version.
 pub struct MappingsType<K, V> {
@@ -14,7 +17,10 @@ pub struct MappingsType<K, V> {
 }
 
 impl<K, V> MappingsType<K, V> {
-    pub(crate) fn new(name: &'static str, readers: HashMap<i32, Box<dyn MappingsReader<K, V>>>) -> Self {
+    pub(crate) fn new(
+        name: &'static str,
+        readers: HashMap<i32, Box<dyn MappingsReader<K, V>>>,
+    ) -> Self {
         Self { name, readers }
     }
 
@@ -32,11 +38,24 @@ impl<K, V> MappingsType<K, V> {
 impl MappingsType<String, CustomBlockMapping> {
     /// The version 1 custom block mappings type.
     pub fn blocks() -> Self {
-        let mut readers: HashMap<i32, Box<dyn MappingsReader<String, CustomBlockMapping>>> = HashMap::new();
+        let mut readers: HashMap<i32, Box<dyn MappingsReader<String, CustomBlockMapping>>> =
+            HashMap::new();
         readers.insert(1, Box::new(BlockMappingsReaderV1));
         Self::new("blocks", readers)
     }
 }
 
+impl MappingsType<Identifier, Arc<dyn CustomWaypointStyle>> {
+    /// The version 1 custom waypoint-style mappings type.
+    pub fn waypoint_styles() -> Self {
+        let mut readers: HashMap<
+            i32,
+            Box<dyn MappingsReader<Identifier, Arc<dyn CustomWaypointStyle>>>,
+        > = HashMap::new();
+        readers.insert(1, Box::new(WaypointStyleMappingsReaderV1));
+        Self::new("waypoint_styles", readers)
+    }
+}
+
 // `ITEMS` in Java is backed by `api.item.custom.v2.CustomItemDefinition`, which does not
-// exist in this port. `WAYPOINT_STYLES` is intentionally deferred by the coordinating task.
+// exist in this port.

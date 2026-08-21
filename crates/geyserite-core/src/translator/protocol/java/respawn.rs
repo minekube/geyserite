@@ -153,9 +153,12 @@ impl PacketTranslator<ClientboundRespawnPacket> for JavaRespawnTranslator {
             session.world_border().clear_collision();
 
             // Remove all entities except the player
-            {
+            let removed_entities = {
                 let mut entity_cache = session.entity_cache().write();
-                entity_cache.clear_non_player_entities();
+                entity_cache.clear_non_player_entities()
+            };
+            for entity in removed_entities {
+                session.waypoint_remove_entity(entity.as_ref());
             }
 
             // Get target Bedrock dimension

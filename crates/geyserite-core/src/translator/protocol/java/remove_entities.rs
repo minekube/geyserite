@@ -59,13 +59,19 @@ impl PacketTranslator<ClientboundRemoveEntitiesPacket> for JavaRemoveEntitiesTra
                     }
                 }
 
-                // Remove from cache (this also calls despawn on the entity)
-                session.entity_cache().write().remove_entity_by_java_id(entity_id);
+                // Remove from cache (this also calls despawn on the entity).
+                let removed_entity = session
+                    .entity_cache()
+                    .write()
+                    .remove_entity_by_java_id(entity_id);
 
                 // Send removal packet to Bedrock client
                 let remove_packet = RemoveEntityPacket::new(geyser_id as i64);
 
                 session.send_packet(&remove_packet);
+                if let Some(entity) = removed_entity {
+                    session.waypoint_remove_entity(entity.as_ref());
+                }
 
                 tracing::trace!("Removed entity {} (geyser: {})", entity_id, geyser_id);
             } else {

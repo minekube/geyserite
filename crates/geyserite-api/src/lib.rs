@@ -18,6 +18,7 @@ pub mod pack;
 pub mod permission;
 pub mod skin;
 pub mod util;
+pub mod waypoint;
 
 pub use bedrock::*;
 pub use bootstrap::*;
@@ -31,6 +32,7 @@ pub use pack::*;
 pub use permission::*;
 pub use skin::*;
 pub use util::*;
+pub use waypoint::*;
 
 // Re-export block types explicitly to avoid ambiguous glob conflicts
 // block::custom and item::custom both define a `custom` module

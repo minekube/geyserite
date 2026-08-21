@@ -19,7 +19,7 @@ use crate::level::physics::Direction;
 use crate::translator::collision::block_collision::BlockCollision;
 
 /// Default protocol version for block mappings
-pub const DEFAULT_BEDROCK_PROTOCOL: i32 = 924;
+pub const DEFAULT_BEDROCK_PROTOCOL: i32 = 1001;
 
 /// Block registries holder
 ///

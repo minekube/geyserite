@@ -8,28 +8,45 @@
 //!              org/geysermc/geyser/session/cache/waypoint/TickingWaypoint.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/waypoint/WaypointCache.java
 //!
-//! Manages waypoint markers that appear on the Bedrock locator bar. A waypoint
-//! either rides along with an existing tracked player entity, or - for
-//! non-player waypoints (map markers, chunk/azimuth markers, or a player
-//! waypoint received before that player is listed) - is emulated with a
-//! synthetic `PlayerListPacket` entry plus `PlayerLocationPacket` updates
-//! (`GeyserWaypoint` in upstream). This includes the fix from
+//! Manages waypoint markers that appear on the Bedrock locator bar. Protocol
+//! 944 and newer use native `LocatorBarPacket` updates and can attach to any
+//! entity. Protocol 924 retains the legacy player/fake-player emulation using
+//! `PlayerListPacket` and `PlayerLocationPacket`. The legacy path includes the fix from
 //! GeyserMC/Geyser@a44113a99 ("Fix: Waypoints for non-player entities
 //! (#6123)"): the synthetic entry sends `SkinProvider.EMPTY_SERIALIZED_SKIN`
 //! (see `crate::skin::provider::empty_serialized_skin`) so Bedrock doesn't
 //! reject it for lacking a skin.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
-    PlayerListAction, PlayerListEntry, PlayerListPacket, PlayerLocationPacket,
+    LocatorBarAction, LocatorBarPacket, LocatorBarPayload, LocatorBarWaypoint,
+    LocatorBarWorldPosition, PlayerListAction, PlayerListEntry, PlayerListPacket,
+    PlayerLocationPacket,
 };
 use bedrock_protocol_rs::types::Vector3f;
+use geyserite_api::{CustomWaypointStyle, Identifier};
 use uuid::Uuid;
 
-use crate::entity::PlayerEntity;
+use crate::entity::{Entity, PlayerEntity};
+use crate::registry::Registries;
+use crate::session::cache::VanillaWaypointStyle;
 use crate::session::GeyserSession;
-use crate::translator::protocol::java::tracked_waypoint::{color_to_argb, WaypointData, WaypointPayload};
+use crate::translator::protocol::java::tracked_waypoint::{
+    color_to_argb, WaypointData, WaypointPayload,
+};
+
+const PROTOCOL_26_10: i32 = 944;
+const PROTOCOL_26_20: i32 = 975;
+
+mod update_flags {
+    pub const WORLD_POS: i32 = 1;
+    pub const TEXTURE_ID: i32 = 1 << 2;
+    pub const TEXTURE_PATH: i32 = 1 << 2;
+    pub const ICON_SIZE: i32 = 1 << 3;
+    pub const ALL: i32 = 0b11_1111;
+}
 
 /// Waypoint operation type
 ///
@@ -105,7 +122,10 @@ impl WaypointKind {
             (self, payload),
             (WaypointKind::Coordinates, WaypointPayload::Vec3i { .. })
                 | (WaypointKind::Chunk, WaypointPayload::Chunk { .. })
-                | (WaypointKind::Azimuth { .. }, WaypointPayload::Azimuth { .. })
+                | (
+                    WaypointKind::Azimuth { .. },
+                    WaypointPayload::Azimuth { .. }
+                )
         )
     }
 
@@ -120,7 +140,7 @@ impl WaypointKind {
     /// `AzimuthWaypoint.WAYPOINT_DISTANCE` - the fixed distance (in blocks)
     /// azimuth waypoints are placed at from the player, so they read
     /// accurately on the locator bar and don't jitter as the player moves.
-    const AZIMUTH_DISTANCE: f32 = 1000.0;
+    const AZIMUTH_DISTANCE: f32 = i32::MAX as f32;
 }
 
 /// A single tracked waypoint's Bedrock-side send state.
@@ -131,51 +151,76 @@ struct GeyserWaypoint {
     /// Locator bar tint - resolved once via `getWaypointColor()` and never
     /// changed afterwards (matches Java: `color` has no setter).
     color: WaypointColor,
-    /// The Bedrock entity this waypoint currently rides on: either the real
-    /// player's UUID/geyser id (`send_list_packets = false`), or a synthetic
-    /// one backed by a fake `PlayerListPacket` entry (`send_list_packets =
-    /// true`).
-    entity_uuid: Uuid,
-    entity_id: i64,
+    /// The locator-bar group UUID. Java string waypoint IDs are UUID strings
+    /// and are parsed into this value by `GeyserWaypoint.create` upstream.
+    group_uuid: Uuid,
+    entity_id: Option<i64>,
+    client_position_authority: bool,
     send_list_packets: bool,
+    uses_26_10_waypoint_packet: bool,
+    uses_26_20_waypoint_packet: bool,
+    style: Arc<dyn CustomWaypointStyle>,
+    style_identifier: Identifier,
     kind: WaypointKind,
     position: Vector3f,
+    texture_id: Option<i32>,
+    texture_path: Option<String>,
+    icon_size: Option<(f32, f32)>,
     last_sent: Option<Vector3f>,
 }
 
 impl GeyserWaypoint {
-    /// Ported from: `GeyserWaypoint(GeyserSession, Optional<PlayerEntity>, Color)`.
+    /// Ported from: `GeyserWaypoint(GeyserSession, UUID, CustomWaypointStyle,
+    /// Identifier, Color, Optional<Entity>)`.
     fn new(
         session: &GeyserSession,
-        player: Option<&PlayerEntity>,
+        group_uuid: Uuid,
+        style: Arc<dyn CustomWaypointStyle>,
+        style_identifier: Identifier,
+        entity: Option<&dyn Entity>,
         color: WaypointColor,
         kind: WaypointKind,
     ) -> Self {
-        let (entity_uuid, entity_id, send_list_packets) = match player {
-            Some(player) => (player.uuid(), player.geyser_id() as i64, false),
-            None => (
-                Uuid::new_v4(),
-                session.entity_cache().read().next_entity_id() as i64,
-                true,
-            ),
-        };
-
-        Self {
+        let uses_26_10_waypoint_packet = uses_26_10_waypoint_packet(session);
+        let uses_26_20_waypoint_packet = uses_26_20_waypoint_packet(session);
+        let mut waypoint = Self {
             color,
-            entity_uuid,
-            entity_id,
-            send_list_packets,
+            group_uuid,
+            entity_id: None,
+            client_position_authority: false,
+            send_list_packets: false,
+            uses_26_10_waypoint_packet,
+            uses_26_20_waypoint_packet,
+            style,
+            style_identifier,
             kind,
             position: Vector3f::ZERO,
+            texture_id: None,
+            texture_path: None,
+            icon_size: None,
             last_sent: None,
-        }
+        };
+        waypoint.initialise_from_entity(session, entity);
+        waypoint.set_position(session, Vector3f::ZERO);
+        waypoint
+    }
+
+    fn initialise_from_entity(&mut self, session: &GeyserSession, entity: Option<&dyn Entity>) {
+        self.client_position_authority = entity.is_some();
+        self.entity_id = entity.map(|entity| entity.geyser_id() as i64).or_else(|| {
+            (!self.uses_26_10_waypoint_packet)
+                .then(|| session.entity_cache().read().next_entity_id() as i64)
+        });
+        self.send_list_packets = !self.uses_26_10_waypoint_packet && entity.is_none();
     }
 
     /// Ported from: `GeyserWaypoint.track(WaypointData data)`.
     fn track(&mut self, session: &GeyserSession, waypoint_id: &str, payload: WaypointPayload) {
-        self.send_list_packet(session, PlayerListAction::Add(vec![self.build_entry()]));
         self.apply_payload(session, waypoint_id, payload);
-        self.send_location_packet(session, false);
+        self.send_track_packets(session, true);
+        if !self.uses_26_10_waypoint_packet {
+            self.send_location_packet(session, false);
+        }
     }
 
     /// Ported from: `GeyserWaypoint.update(WaypointData data)`.
@@ -185,14 +230,27 @@ impl GeyserWaypoint {
     }
 
     /// Ported from: `GeyserWaypoint.untrack()`.
-    fn untrack(&self, session: &GeyserSession) {
-        let packet = PlayerLocationPacket::hide(self.entity_id);
-        session.send_packet(&packet);
-        self.send_list_packet(session, PlayerListAction::Remove(vec![self.entity_uuid]));
+    fn untrack(&mut self, session: &GeyserSession) {
+        if !self.uses_26_10_waypoint_packet {
+            let packet = PlayerLocationPacket::hide(
+                self.entity_id
+                    .expect("legacy waypoints always have an entity ID"),
+            );
+            session.send_packet(&packet);
+        }
+        self.send_track_packets(session, false);
+        self.last_sent = None;
     }
 
-    /// Ported from: `GeyserWaypoint.setPlayer(PlayerEntity entity)`.
-    fn set_player(&mut self, session: &GeyserSession, entity: Option<&PlayerEntity>) {
+    /// Ported from: `GeyserWaypoint.setEntity(Entity entity)`.
+    fn set_entity(&mut self, session: &GeyserSession, entity: Option<&dyn Entity>) {
+        if self.uses_26_10_waypoint_packet {
+            self.untrack(session);
+            self.initialise_from_entity(session, entity);
+            self.send_track_packets(session, true);
+            return;
+        }
+
         if self.send_list_packets {
             let Some(entity) = entity else {
                 return;
@@ -200,16 +258,12 @@ impl GeyserWaypoint {
             // We're already emulating the waypoint with player list packets -
             // stop doing that and switch to the real entity.
             self.untrack(session);
-            self.entity_id = entity.geyser_id() as i64;
-            self.entity_uuid = entity.uuid();
-            self.send_list_packets = false;
+            self.initialise_from_entity(session, Some(entity));
             self.send_location_packet(session, true);
         } else if entity.is_none() {
             // Previously had an attached player, and now that player is gone.
-            self.entity_id = session.entity_cache().read().next_entity_id() as i64;
-            self.entity_uuid = Uuid::new_v4();
-            self.send_list_packets = true;
-            self.send_list_packet(session, PlayerListAction::Add(vec![self.build_entry()]));
+            self.initialise_from_entity(session, None);
+            self.send_track_packets(session, true);
             self.send_location_packet(session, true);
         }
     }
@@ -219,7 +273,7 @@ impl GeyserWaypoint {
     /// position and resends if it moved enough.
     fn tick(&mut self, session: &GeyserSession) {
         if let WaypointKind::Azimuth { angle } = self.kind {
-            self.position = azimuth_position(session, angle);
+            self.set_position(session, azimuth_position(session, angle));
             self.send_location_packet(session, false);
         }
     }
@@ -227,7 +281,12 @@ impl GeyserWaypoint {
     /// Ported from: `CoordinatesWaypoint`/`ChunkWaypoint`/`AzimuthWaypoint`'s
     /// `setData(WaypointData data)` overrides, which each log a warning and
     /// no-op if handed data of the wrong concrete type.
-    fn apply_payload(&mut self, session: &GeyserSession, waypoint_id: &str, payload: WaypointPayload) {
+    fn apply_payload(
+        &mut self,
+        session: &GeyserSession,
+        waypoint_id: &str,
+        payload: WaypointPayload,
+    ) {
         if !self.kind.matches(payload) {
             tracing::warn!(
                 "Received incorrect waypoint data {:?} for {} waypoint '{}'",
@@ -240,20 +299,57 @@ impl GeyserWaypoint {
 
         match payload {
             WaypointPayload::Vec3i { x, y, z } => {
-                self.position = Vector3f::new(x as f32, y as f32, z as f32);
+                self.set_position(session, Vector3f::new(x as f32, y as f32, z as f32));
             }
             WaypointPayload::Chunk { chunk_x, chunk_z } => {
                 let player_y = session.player_entity().position().y;
-                self.position = Vector3f::new(
-                    chunk_x as f32 * 16.0 + 8.0,
-                    player_y,
-                    chunk_z as f32 * 16.0 + 8.0,
+                self.set_position(
+                    session,
+                    Vector3f::new(
+                        chunk_x as f32 * 16.0 + 8.0,
+                        player_y,
+                        chunk_z as f32 * 16.0 + 8.0,
+                    ),
                 );
             }
             WaypointPayload::Azimuth { angle } => {
                 self.kind = WaypointKind::Azimuth { angle };
-                self.position = azimuth_position(session, angle);
+                self.set_position(session, azimuth_position(session, angle));
             }
+        }
+    }
+
+    /// Ported from: `GeyserWaypoint.setPosition(Vector3f)`.
+    fn set_position(&mut self, session: &GeyserSession, position: Vector3f) {
+        self.position = position;
+        if !self.uses_26_10_waypoint_packet {
+            return;
+        }
+
+        let player_position = session.player_entity().position();
+        let dx = player_position.x - position.x;
+        let dy = player_position.y - position.y;
+        let dz = player_position.z - position.z;
+        let distance_squared = dx * dx + dy * dy + dz * dz;
+        if self.uses_26_20_waypoint_packet {
+            let distance = distance_squared.sqrt();
+            let texture = self.style.texture_path(&self.style_identifier, distance);
+            let icon_size = self.style.texture_size(&self.style_identifier, distance);
+            self.texture_path = Some(format!("textures/{texture}"));
+            self.icon_size = Some(if icon_size.0 < 0.0 || icon_size.1 < 0.0 {
+                tracing::warn!(
+                    "Custom waypoint style {} returned a negative texture size",
+                    self.style_identifier
+                );
+                (0.0, 0.0)
+            } else {
+                icon_size
+            });
+            self.texture_id = None;
+        } else {
+            self.texture_id = Some(legacy_waypoint_texture(distance_squared));
+            self.texture_path = None;
+            self.icon_size = None;
         }
     }
 
@@ -264,18 +360,74 @@ impl GeyserWaypoint {
             None => true,
         };
         if force || moved_enough {
-            let packet = PlayerLocationPacket::coordinates(self.entity_id, self.position);
-            session.send_packet(&packet);
+            if self.uses_26_10_waypoint_packet {
+                let flags = update_flags::WORLD_POS
+                    | if self.uses_26_20_waypoint_packet {
+                        update_flags::TEXTURE_PATH | update_flags::ICON_SIZE
+                    } else {
+                        update_flags::TEXTURE_ID
+                    };
+                self.send_locator_packet(session, LocatorBarAction::Update, flags);
+            } else {
+                let packet = PlayerLocationPacket::coordinates(
+                    self.entity_id
+                        .expect("legacy waypoints always have an entity ID"),
+                    self.position,
+                );
+                session.send_packet(&packet);
+            }
             self.last_sent = Some(self.position);
         }
     }
 
-    /// Ported from: `GeyserWaypoint.sendListPackets(PlayerListPacket.Action action)`.
-    fn send_list_packet(&self, session: &GeyserSession, action: PlayerListAction) {
-        if !self.send_list_packets {
-            return;
+    /// Ported from: `GeyserWaypoint.sendTrackPackets(boolean add)`.
+    fn send_track_packets(&self, session: &GeyserSession, add: bool) {
+        if self.uses_26_10_waypoint_packet {
+            self.send_locator_packet(
+                session,
+                if add {
+                    LocatorBarAction::Add
+                } else {
+                    LocatorBarAction::Remove
+                },
+                if add { update_flags::ALL } else { 0 },
+            );
+        } else if self.send_list_packets {
+            let action = if add {
+                PlayerListAction::Add(vec![self.build_entry()])
+            } else {
+                PlayerListAction::Remove(vec![self.group_uuid])
+            };
+            session.send_packet(&PlayerListPacket { action });
         }
-        let packet = PlayerListPacket { action };
+    }
+
+    fn send_locator_packet(
+        &self,
+        session: &GeyserSession,
+        action_flag: LocatorBarAction,
+        update_flag: i32,
+    ) {
+        let packet = LocatorBarPacket {
+            waypoints: vec![LocatorBarPayload {
+                group_handle: self.group_uuid,
+                waypoint: LocatorBarWaypoint {
+                    update_flag,
+                    visible: Some(true),
+                    world_position: Some(LocatorBarWorldPosition {
+                        position: (self.position.x, self.position.y, self.position.z),
+                        dimension: session.bedrock_dimension(),
+                    }),
+                    texture_id: self.texture_id,
+                    texture_path: self.texture_path.clone(),
+                    icon_size: self.icon_size,
+                    color: Some(self.color.to_argb()),
+                    client_position_authority: Some(self.client_position_authority),
+                    entity_unique_id: self.entity_id,
+                },
+                action_flag,
+            }],
+        };
         session.send_packet(&packet);
     }
 
@@ -286,8 +438,10 @@ impl GeyserWaypoint {
     /// to waypoints not showing" (GeyserMC/Geyser@a44113a99).
     fn build_entry(&self) -> PlayerListEntry {
         PlayerListEntry {
-            uuid: self.entity_uuid,
-            entity_id: self.entity_id,
+            uuid: self.group_uuid,
+            entity_id: self
+                .entity_id
+                .expect("legacy waypoints always have an entity ID"),
             name: String::new(),
             xuid: String::new(),
             platform_chat_id: String::new(),
@@ -309,13 +463,48 @@ fn distance_squared(a: Vector3f, b: Vector3f) -> f32 {
     dx * dx + dy * dy + dz * dz
 }
 
+/// Ported from: `GeyserWaypoint.uses26_10WaypointPacket`.
+pub fn uses_26_10_waypoint_packet(session: &GeyserSession) -> bool {
+    session.protocol_version() >= PROTOCOL_26_10
+}
+
+/// Ported from: `GeyserWaypoint.uses26_20WaypointPacket`.
+fn uses_26_20_waypoint_packet(session: &GeyserSession) -> bool {
+    session.protocol_version() >= PROTOCOL_26_20
+}
+
+/// Ported from: `GeyserWaypoint.getLegacyWaypointTexture`.
+fn legacy_waypoint_texture(distance_squared: f32) -> i32 {
+    const NEAR_SQUARED: f32 = 16_384.0;
+    const FAR_SQUARED: f32 = 110_224.0;
+    if distance_squared < NEAR_SQUARED {
+        2
+    } else if distance_squared >= FAR_SQUARED {
+        5
+    } else {
+        3 + (((distance_squared - NEAR_SQUARED) / (FAR_SQUARED - NEAR_SQUARED)) * 2.0).floor()
+            as i32
+    }
+}
+
+fn waypoint_group_uuid(waypoint: &WaypointData) -> Uuid {
+    waypoint.identity.uuid().unwrap_or_else(|| {
+        Uuid::parse_str(&waypoint.identity.cache_key())
+            .expect("Java string waypoint IDs must contain a UUID")
+    })
+}
+
 /// Ported from: `AzimuthWaypoint.updatePosition()` - "Unintuitively, the
 /// delta x corresponds to the sin of the angle, and delta z to the cos".
 fn azimuth_position(session: &GeyserSession, angle: f32) -> Vector3f {
     let player_position = session.player_entity().position();
     let dx = -(angle.sin() * WaypointKind::AZIMUTH_DISTANCE);
     let dz = angle.cos() * WaypointKind::AZIMUTH_DISTANCE;
-    Vector3f::new(player_position.x + dx, player_position.y, player_position.z + dz)
+    Vector3f::new(
+        player_position.x + dx,
+        player_position.y,
+        player_position.z + dz,
+    )
 }
 
 /// Ported from: `GeyserWaypoint.getWaypointColor(TrackedWaypoint waypoint)` -
@@ -337,7 +526,7 @@ fn resolve_waypoint_color(waypoint: &WaypointData) -> WaypointColor {
 fn java_uuid_hash_code(uuid: &Uuid) -> i32 {
     let (msb, lsb) = uuid.as_u64_pair();
     let hilo = (msb ^ lsb) as i64;
-    (((hilo >> 32) as i32)) ^ (hilo as i32)
+    ((hilo >> 32) as i32) ^ (hilo as i32)
 }
 
 /// Ported from: `java.lang.String.hashCode()` (iterates UTF-16 code units,
@@ -359,6 +548,9 @@ pub struct WaypointCache {
     waypoints: HashMap<String, GeyserWaypoint>,
     /// Colors by player UUID (for player-linked waypoints)
     waypoint_colors: HashMap<Uuid, WaypointColor>,
+    /// Session-agnostic standalone mappings, copied from the global registry.
+    waypoint_styles: HashMap<Identifier, Arc<dyn CustomWaypointStyle>>,
+    vanilla_default: Arc<dyn CustomWaypointStyle>,
 }
 
 impl WaypointCache {
@@ -367,6 +559,8 @@ impl WaypointCache {
         Self {
             waypoints: HashMap::new(),
             waypoint_colors: HashMap::new(),
+            waypoint_styles: Registries::waypoint_styles(),
+            vanilla_default: Arc::new(VanillaWaypointStyle::vanilla_default()),
         }
     }
 
@@ -375,7 +569,12 @@ impl WaypointCache {
     /// Ported from: `WaypointCache.handlePacket(ClientboundTrackedWaypointPacket)`
     /// (the locatorBar game rule send is handled by the caller,
     /// `GeyserSession::handle_waypoint`, matching upstream).
-    pub fn handle_packet(&mut self, session: &GeyserSession, operation: WaypointOperation, waypoint: WaypointData) {
+    pub fn handle_packet(
+        &mut self,
+        session: &GeyserSession,
+        operation: WaypointOperation,
+        waypoint: WaypointData,
+    ) {
         match operation {
             WaypointOperation::Track => self.track(session, waypoint),
             WaypointOperation::Untrack => self.untrack(session, &waypoint),
@@ -388,7 +587,18 @@ impl WaypointCache {
         self.untrack(session, &waypoint);
 
         let uuid = waypoint.identity.uuid();
-        let player = uuid.and_then(|id| session.entity_cache().read().get_player_entity(&id));
+        let uses_native_packet = uses_26_10_waypoint_packet(session);
+        let entity: Option<Arc<dyn Entity>> =
+            uuid.and_then(|id| session.entity_cache().read().get_entity_by_uuid(&id));
+        let legacy_player = if uses_native_packet
+            || !entity
+                .as_ref()
+                .is_some_and(|entity| entity.bedrock_entity_type() == "minecraft:player")
+        {
+            None
+        } else {
+            uuid.and_then(|id| session.entity_cache().read().get_player_entity(&id))
+        };
 
         match waypoint.payload {
             None => {
@@ -396,7 +606,7 @@ impl WaypointCache {
                 // If linked to a player, tell Bedrock to hide them so it
                 // doesn't fall back to auto-showing players in render
                 // distance (which Java doesn't do).
-                if let Some(player) = player {
+                if let Some(player) = legacy_player {
                     let packet = PlayerLocationPacket::hide(player.geyser_id() as i64);
                     session.send_packet(&packet);
                 }
@@ -406,12 +616,35 @@ impl WaypointCache {
                     return;
                 };
                 let color = resolve_waypoint_color(&waypoint);
-                let mut tracked = GeyserWaypoint::new(session, player.as_deref(), color, kind);
+                let group_uuid = waypoint_group_uuid(&waypoint);
+                let style_identifier =
+                    Identifier::parse(&waypoint.icon.style).unwrap_or_else(|error| {
+                        tracing::warn!(
+                            "Invalid waypoint style identifier {:?}: {}",
+                            waypoint.icon.style,
+                            error
+                        );
+                        Identifier::minecraft("default").expect("the vanilla identifier is valid")
+                    });
+                let style = self
+                    .waypoint_styles
+                    .get(&style_identifier)
+                    .cloned()
+                    .unwrap_or_else(|| self.vanilla_default.clone());
+                let mut tracked = GeyserWaypoint::new(
+                    session,
+                    group_uuid,
+                    style,
+                    style_identifier,
+                    entity.as_deref(),
+                    color,
+                    kind,
+                );
 
                 if let Some(uuid) = uuid {
                     self.waypoint_colors.insert(uuid, color);
                 }
-                if let Some(ref player) = player {
+                if let Some(ref player) = legacy_player {
                     self.update_player_entry(session, player);
                 }
 
@@ -425,7 +658,9 @@ impl WaypointCache {
     /// Ported from: `WaypointCache.update(TrackedWaypoint waypoint)`.
     fn update(&mut self, session: &GeyserSession, waypoint: &WaypointData) {
         let waypoint_id = waypoint.identity.cache_key();
-        if let (Some(tracked), Some(payload)) = (self.waypoints.get_mut(&waypoint_id), waypoint.payload) {
+        if let (Some(tracked), Some(payload)) =
+            (self.waypoints.get_mut(&waypoint_id), waypoint.payload)
+        {
             tracked.update(session, &waypoint_id, payload);
         }
     }
@@ -433,7 +668,7 @@ impl WaypointCache {
     /// Ported from: `WaypointCache.untrack(TrackedWaypoint waypoint)`.
     fn untrack(&mut self, session: &GeyserSession, waypoint: &WaypointData) {
         let waypoint_id = waypoint.identity.cache_key();
-        if let Some(tracked) = self.waypoints.remove(&waypoint_id) {
+        if let Some(mut tracked) = self.waypoints.remove(&waypoint_id) {
             tracked.untrack(session);
         }
         if let Some(uuid) = waypoint.identity.uuid() {
@@ -462,7 +697,11 @@ impl WaypointCache {
             color,
         );
         let add_packet = PlayerListPacket {
-            action: PlayerListAction::Add(vec![crate::translator::protocol::java::player_info_update::convert_to_protocol_entry(&entry)]),
+            action: PlayerListAction::Add(vec![
+                crate::translator::protocol::java::player_info_update::convert_to_protocol_entry(
+                    &entry,
+                ),
+            ]),
         };
         session.send_packet(&add_packet);
     }
@@ -472,28 +711,44 @@ impl WaypointCache {
         self.waypoint_colors.get(uuid).copied()
     }
 
-    /// Handle a player becoming listed (visible in tab list)
-    ///
-    /// Ported from: `WaypointCache.listPlayer(PlayerEntity player)`.
-    pub fn list_player(&mut self, session: &GeyserSession, player: &PlayerEntity) {
-        let key = player.uuid().to_string();
+    /// Ported from: `WaypointCache.addEntity(Entity entity)`.
+    pub fn add_entity(&mut self, session: &GeyserSession, entity: &dyn Entity) {
+        if entity.uuid().is_nil() {
+            return;
+        }
+        let key = entity.uuid().to_string();
         if let Some(tracked) = self.waypoints.get_mut(&key) {
-            tracked.set_player(session, Some(player));
-        } else {
+            tracked.set_entity(session, Some(entity));
+        } else if !uses_26_10_waypoint_packet(session) {
             // Bedrock auto-shows players in render distance on the locator
             // bar; Java doesn't, so explicitly hide them.
-            let packet = PlayerLocationPacket::hide(player.geyser_id() as i64);
+            let packet = PlayerLocationPacket::hide(entity.geyser_id() as i64);
             session.send_packet(&packet);
         }
     }
 
-    /// Handle a player becoming unlisted (removed from tab list)
-    ///
-    /// Ported from: `WaypointCache.unlistPlayer(PlayerEntity player)`.
-    pub fn unlist_player(&mut self, session: &GeyserSession, player: &PlayerEntity) {
-        let key = player.uuid().to_string();
+    /// Ported from: `WaypointCache.removeEntity(Entity entity)`.
+    pub fn remove_entity(&mut self, session: &GeyserSession, entity: &dyn Entity) {
+        if entity.uuid().is_nil() {
+            return;
+        }
+        let key = entity.uuid().to_string();
         if let Some(tracked) = self.waypoints.get_mut(&key) {
-            tracked.set_player(session, None);
+            tracked.set_entity(session, None);
+        }
+    }
+
+    /// Legacy player-list hook retained for 26.0 clients.
+    pub fn list_player(&mut self, session: &GeyserSession, player: &PlayerEntity) {
+        if !uses_26_10_waypoint_packet(session) {
+            self.add_entity(session, player);
+        }
+    }
+
+    /// Legacy player-list removal hook retained for 26.0 clients.
+    pub fn unlist_player(&mut self, session: &GeyserSession, player: &PlayerEntity) {
+        if !uses_26_10_waypoint_packet(session) {
+            self.remove_entity(session, player);
         }
     }
 
@@ -551,13 +806,24 @@ mod tests {
 
     #[test]
     fn test_waypoint_color_argb_opaque() {
-        let color = WaypointColor { r: 10, g: 20, b: 30 };
+        let color = WaypointColor {
+            r: 10,
+            g: 20,
+            b: 30,
+        };
         assert_eq!(color.to_argb(), 0xFF0A141E);
     }
 
     #[test]
     fn test_waypoint_color_default_white() {
-        assert_eq!(WaypointColor::default(), WaypointColor { r: 255, g: 255, b: 255 });
+        assert_eq!(
+            WaypointColor::default(),
+            WaypointColor {
+                r: 255,
+                g: 255,
+                b: 255
+            }
+        );
     }
 
     #[test]
@@ -579,11 +845,15 @@ mod tests {
         let waypoint = WaypointData {
             identity: WaypointIdentity::Id("abc".to_string()),
             icon: crate::translator::protocol::java::tracked_waypoint::WaypointIcon {
+                style: "minecraft:default".to_string(),
                 color: Some(0x00FF00),
             },
             payload: Some(WaypointPayload::Vec3i { x: 0, y: 0, z: 0 }),
         };
-        assert_eq!(resolve_waypoint_color(&waypoint), WaypointColor { r: 0, g: 255, b: 0 });
+        assert_eq!(
+            resolve_waypoint_color(&waypoint),
+            WaypointColor { r: 0, g: 255, b: 0 }
+        );
     }
 
     #[test]
@@ -594,13 +864,47 @@ mod tests {
     }
 
     #[test]
+    fn legacy_texture_ids_match_26_10_boundary_bands() {
+        assert_eq!(legacy_waypoint_texture(0.0), 2);
+        assert_eq!(legacy_waypoint_texture(16_383.9), 2);
+        assert_eq!(legacy_waypoint_texture(16_384.0), 3);
+        assert_eq!(legacy_waypoint_texture(63_304.0), 4);
+        assert_eq!(legacy_waypoint_texture(110_223.9), 4);
+        assert_eq!(legacy_waypoint_texture(110_224.0), 5);
+    }
+
+    #[test]
+    fn string_waypoint_id_becomes_locator_group_uuid() {
+        let uuid = Uuid::new_v4();
+        let waypoint = WaypointData {
+            identity: WaypointIdentity::Id(uuid.to_string()),
+            icon: Default::default(),
+            payload: Some(WaypointPayload::Vec3i { x: 0, y: 0, z: 0 }),
+        };
+        assert_eq!(waypoint_group_uuid(&waypoint), uuid);
+    }
+
+    #[test]
+    fn native_update_flags_match_cloudburst_layout() {
+        assert_eq!(update_flags::WORLD_POS | update_flags::TEXTURE_ID, 0b000101);
+        assert_eq!(
+            update_flags::WORLD_POS | update_flags::TEXTURE_PATH | update_flags::ICON_SIZE,
+            0b001101
+        );
+        assert_eq!(update_flags::ALL, 0b111111);
+    }
+
+    #[test]
     fn test_kind_for_payload() {
         assert_eq!(
             kind_for_payload(WaypointPayload::Vec3i { x: 0, y: 0, z: 0 }),
             Some(WaypointKind::Coordinates)
         );
         assert_eq!(
-            kind_for_payload(WaypointPayload::Chunk { chunk_x: 0, chunk_z: 0 }),
+            kind_for_payload(WaypointPayload::Chunk {
+                chunk_x: 0,
+                chunk_z: 0
+            }),
             Some(WaypointKind::Chunk)
         );
         assert_eq!(

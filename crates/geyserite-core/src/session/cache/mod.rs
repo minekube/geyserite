@@ -29,6 +29,7 @@ pub mod tag_cache;
 pub mod tags;
 pub mod teleport_cache;
 pub mod waypoint_cache;
+pub mod vanilla_waypoint;
 pub mod world_border;
 pub mod world_cache;
 
@@ -53,6 +54,7 @@ pub use scoreboard::{
 pub use structure_block::StructureBlockCache;
 pub use tag_cache::{item_tags, registry as tag_registry, TagCache};
 pub use teleport_cache::{TeleportCache, TeleportType};
+pub use vanilla_waypoint::VanillaWaypointStyle;
 pub use waypoint_cache::{WaypointCache, WaypointColor, WaypointOperation};
 pub use preferences::{CooldownType, PreferencesCache};
 pub use registry::{

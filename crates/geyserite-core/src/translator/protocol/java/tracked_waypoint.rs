@@ -26,13 +26,21 @@ use crate::translator::PacketTranslator;
 /// Icon associated with a waypoint.
 ///
 /// Ported from: `TrackedWaypoint.Icon` (style, color) in MCProtocolLib.
-/// `style` (a resource key for the marker's icon) is intentionally omitted -
-/// it is decorative only and unused by `GeyserWaypoint`/`WaypointCache` in
-/// upstream (only `icon.color()` feeds into `getWaypointColor()`).
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone)]
 pub struct WaypointIcon {
+    /// Java resource key selecting the waypoint style.
+    pub style: String,
     /// Optional RGB color override (alpha is always opaque on the wire).
     pub color: Option<u32>,
+}
+
+impl Default for WaypointIcon {
+    fn default() -> Self {
+        Self {
+            style: "minecraft:default".to_string(),
+            color: None,
+        }
+    }
 }
 
 /// Raw positional payload for a waypoint.
@@ -155,7 +163,10 @@ mod tests {
             operation: WaypointOperation::Track,
             waypoint: WaypointData {
                 identity: WaypointIdentity::Id("test".to_string()),
-                icon: WaypointIcon { color: Some(0xFF0000) },
+                icon: WaypointIcon {
+                    style: "minecraft:default".to_string(),
+                    color: Some(0xFF0000),
+                },
                 payload: Some(WaypointPayload::Vec3i { x: 0, y: 64, z: 0 }),
             },
         };

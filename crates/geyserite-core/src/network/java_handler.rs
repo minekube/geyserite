@@ -1051,7 +1051,10 @@ impl JavaPacketHandler {
                     operation,
                     waypoint: WaypointData {
                         identity,
-                        icon: WaypointIcon { color: pkt.icon.color },
+                        icon: WaypointIcon {
+                            style: pkt.icon.style,
+                            color: pkt.icon.color,
+                        },
                         payload,
                     },
                 };

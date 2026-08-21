@@ -146,6 +146,10 @@ pub struct EntityCache {
     /// Entity ID mapping: Geyser ID -> Java ID
     geyser_to_java_id: RwLock<HashMap<u64, i32>>,
 
+    /// Entity UUID mapping: UUID -> Geyser ID. Nil UUIDs represent Java
+    /// entities without a UUID and are not registered.
+    uuid_to_geyser_id: RwLock<HashMap<Uuid, u64>>,
+
     /// Player entities by UUID (for player list)
     player_entities: RwLock<HashMap<Uuid, Arc<PlayerEntity>>>,
 
@@ -171,6 +175,7 @@ impl EntityCache {
             entities: RwLock::new(HashMap::new()),
             java_to_geyser_id: RwLock::new(HashMap::new()),
             geyser_to_java_id: RwLock::new(HashMap::new()),
+            uuid_to_geyser_id: RwLock::new(HashMap::new()),
             player_entities: RwLock::new(HashMap::new()),
             tickable_entity_ids: RwLock::new(HashSet::new()),
             // Start at 2 - 1 is reserved for the session player
@@ -211,6 +216,11 @@ impl EntityCache {
         // Add to maps
         self.java_to_geyser_id.write().insert(java_id, geyser_id);
         self.geyser_to_java_id.write().insert(geyser_id, java_id);
+        if !entity.uuid().is_nil() {
+            self.uuid_to_geyser_id
+                .write()
+                .insert(entity.uuid(), geyser_id);
+        }
         self.entities.write().insert(geyser_id, entity);
 
         true
@@ -246,6 +256,9 @@ impl EntityCache {
         let geyser_id = self.java_to_geyser_id.write().remove(&java_id)?;
         self.geyser_to_java_id.write().remove(&geyser_id);
         let entity = self.entities.write().remove(&geyser_id)?;
+        if !entity.uuid().is_nil() {
+            self.uuid_to_geyser_id.write().remove(&entity.uuid());
+        }
         entity.despawn();
 
         // Remove from tickable list if present
@@ -261,6 +274,9 @@ impl EntityCache {
         let java_id = self.geyser_to_java_id.write().remove(&geyser_id)?;
         self.java_to_geyser_id.write().remove(&java_id);
         let entity = self.entities.write().remove(&geyser_id)?;
+        if !entity.uuid().is_nil() {
+            self.uuid_to_geyser_id.write().remove(&entity.uuid());
+        }
         entity.despawn();
 
         // Remove from tickable list if present
@@ -286,6 +302,14 @@ impl EntityCache {
 
     /// Get an entity by Geyser runtime ID
     pub fn get_entity_by_geyser_id(&self, geyser_id: u64) -> Option<Arc<dyn Entity>> {
+        self.entities.read().get(&geyser_id).cloned()
+    }
+
+    /// Get any entity by UUID.
+    ///
+    /// Ported from: Java's `EntityCache.getEntityByUuid(UUID)`.
+    pub fn get_entity_by_uuid(&self, uuid: &Uuid) -> Option<Arc<dyn Entity>> {
+        let geyser_id = *self.uuid_to_geyser_id.read().get(uuid)?;
         self.entities.read().get(&geyser_id).cloned()
     }
 
@@ -340,7 +364,6 @@ impl EntityCache {
 
         // Add to player entities map
         self.player_entities.write().insert(uuid, player.clone());
-
         // Also add to general entity map for ID lookups
         self.entities
             .write()
@@ -363,6 +386,9 @@ impl EntityCache {
 
         // Also remove from general entity map
         self.entities.write().remove(&geyser_id);
+        if !uuid.is_nil() {
+            self.uuid_to_geyser_id.write().remove(uuid);
+        }
 
         // Don't remove from ID mappings - the entity wasn't spawned via cache_entity
         // The player entity spawning happens separately from the general entity spawn flow
@@ -423,6 +449,7 @@ impl EntityCache {
         self.entities.write().clear();
         self.java_to_geyser_id.write().clear();
         self.geyser_to_java_id.write().clear();
+        self.uuid_to_geyser_id.write().clear();
         self.player_entities.write().clear();
         self.tickable_entity_ids.write().clear();
     }
@@ -446,6 +473,9 @@ impl EntityCache {
                 self.java_to_geyser_id.write().remove(&java_id);
                 self.geyser_to_java_id.write().remove(&geyser_id);
                 self.entities.write().remove(&geyser_id);
+                if !uuid.is_nil() {
+                    self.uuid_to_geyser_id.write().remove(&uuid);
+                }
             }
         }
     }
@@ -453,7 +483,7 @@ impl EntityCache {
     /// Clear all non-player entities (used during dimension change)
     ///
     /// Removes all entities except player entities, as players persist across dimensions.
-    pub fn clear_non_player_entities(&mut self) {
+    pub fn clear_non_player_entities(&mut self) -> Vec<Arc<dyn Entity>> {
         // Get all non-player entity IDs
         let player_geyser_ids: std::collections::HashSet<_> = self
             .player_entities
@@ -471,7 +501,9 @@ impl EntityCache {
             .map(|(id, _)| *id)
             .collect();
 
-        // Remove each non-player entity
+        // Remove each non-player entity and return it so the session can run
+        // cross-cache teardown hooks after releasing this cache lock.
+        let mut removed_entities = Vec::with_capacity(entities_to_remove.len());
         for geyser_id in entities_to_remove {
             if let Some(entity) = self.entities.write().remove(&geyser_id) {
                 // Despawn the entity
@@ -481,13 +513,18 @@ impl EntityCache {
                 let java_id = entity.entity_id();
                 self.java_to_geyser_id.write().remove(&java_id);
                 self.geyser_to_java_id.write().remove(&geyser_id);
+                if !entity.uuid().is_nil() {
+                    self.uuid_to_geyser_id.write().remove(&entity.uuid());
+                }
 
                 // Remove from tickable list
                 self.tickable_entity_ids.write().remove(&geyser_id);
+                removed_entities.push(entity);
             }
         }
 
         tracing::debug!("Cleared non-player entities from cache");
+        removed_entities
     }
 
     /// Remove all boss bars
@@ -536,5 +573,51 @@ impl EntityCache {
 impl Default for EntityCache {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generic_uuid_lookup_tracks_cache_lifecycle() {
+        let cache = EntityCache::new();
+        let uuid = Uuid::new_v4();
+        let entity = Arc::new(CachedEntity::new(42, "minecraft:pig"));
+        entity.base().set_entity_id(7);
+        entity.base().set_uuid(uuid);
+
+        assert!(cache.cache_entity(entity));
+        assert_eq!(cache.get_entity_by_uuid(&uuid).unwrap().geyser_id(), 42);
+        cache.remove_entity_by_java_id(7).unwrap();
+        assert!(cache.get_entity_by_uuid(&uuid).is_none());
+    }
+
+    #[test]
+    fn entities_without_java_uuid_do_not_collide() {
+        let cache = EntityCache::new();
+        for (java_id, geyser_id) in [(1, 10), (2, 11)] {
+            let entity = Arc::new(CachedEntity::new(geyser_id, "minecraft:item"));
+            entity.base().set_entity_id(java_id);
+            assert!(cache.cache_entity(entity));
+        }
+        assert!(cache.get_entity_by_uuid(&Uuid::nil()).is_none());
+        assert_eq!(cache.len(), 2);
+    }
+
+    #[test]
+    fn player_list_entries_are_not_treated_as_spawned_uuid_targets() {
+        let cache = EntityCache::new();
+        let uuid = Uuid::new_v4();
+        cache.add_player_entity(Arc::new(PlayerEntity::new(
+            42,
+            uuid,
+            Some("ListedOnly".to_string()),
+            None,
+        )));
+
+        assert!(cache.get_player_entity(&uuid).is_some());
+        assert!(cache.get_entity_by_uuid(&uuid).is_none());
     }
 }

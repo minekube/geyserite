@@ -1148,9 +1148,9 @@ pub struct GeyserSession {
     bedrock_dimension: AtomicI32,
 
     // ==================== Item Mappings ====================
-    /// Item mappings for translating between Java and Bedrock items
-    /// Based on Java's `private final ItemMappings itemMappings;`
-    item_mappings: crate::translator::item::ItemMappings,
+    /// Item mappings for translating between Java and Bedrock items, keyed by
+    /// the negotiated Bedrock protocol.
+    item_mappings: HashMap<i32, crate::translator::item::ItemMappings>,
 
     // ==================== Player State ====================
     /// Whether the player is sneaking
@@ -1356,12 +1356,24 @@ impl GeyserSession {
             dimension: RwLock::new("minecraft:overworld".to_string()),
             world_name: RwLock::new(String::new()),
             bedrock_dimension: AtomicI32::new(0),
-            item_mappings: crate::registry::ItemRegistries::get_populated_mappings()
-                .cloned()
-                .unwrap_or_else(|| {
+            item_mappings: {
+                let mut mappings: HashMap<_, _> =
+                    crate::network::protocol::SUPPORTED_PROTOCOLS
+                        .iter()
+                        .filter_map(|protocol| {
+                            crate::registry::ItemRegistries::get_mappings(protocol.protocol)
+                                .map(|mappings| (protocol.protocol, mappings))
+                        })
+                        .collect();
+                if mappings.is_empty() {
                     tracing::warn!("Item mappings not yet populated, using empty mappings");
-                    crate::translator::item::ItemMappings::new()
-                }),
+                    mappings.insert(
+                        crate::registry::DEFAULT_BEDROCK_PROTOCOL,
+                        crate::translator::item::ItemMappings::new(),
+                    );
+                }
+                mappings
+            },
             sneaking: AtomicBool::new(false),
             sprinting: AtomicBool::new(false),
             steering_left: AtomicBool::new(false),
@@ -4567,7 +4579,11 @@ impl GeyserSession {
     ///
     /// Based on Java's `getItemMappings()` method.
     pub fn item_mappings(&self) -> &crate::translator::item::ItemMappings {
-        &self.item_mappings
+        self.item_mappings
+            .get(&self.protocol_version())
+            .or_else(|| self.item_mappings.get(&crate::registry::DEFAULT_BEDROCK_PROTOCOL))
+            .or_else(|| self.item_mappings.values().next())
+            .expect("item mappings must be populated before creating a session")
     }
 
     /// Get the block mappings for translating between Java and Bedrock blocks
@@ -7574,7 +7590,9 @@ impl GeyserSession {
 
         // Only show locator bar when there are waypoints on it
         // This is equivalent to Java, and the Java locatorBar game rule won't work otherwise
-        if operation == WaypointOperation::Track || operation == WaypointOperation::Untrack {
+        if (operation == WaypointOperation::Track || operation == WaypointOperation::Untrack)
+            && !super::cache::waypoint_cache::uses_26_10_waypoint_packet(self)
+        {
             let has_waypoints = !cache.is_empty();
             drop(cache); // Release lock before sending packet
             self.send_bedrock_game_rule("locatorBar", has_waypoints);
@@ -7586,7 +7604,9 @@ impl GeyserSession {
     /// Based on Java's `getWaypointCache().clear()` method.
     pub fn clear_waypoints(&self) {
         self.waypoint_cache.write().clear();
-        self.send_bedrock_game_rule("locatorBar", false);
+        if !super::cache::waypoint_cache::uses_26_10_waypoint_packet(self) {
+            self.send_bedrock_game_rule("locatorBar", false);
+        }
     }
 
     /// Tick all tracked waypoints (re-centers azimuth waypoints on the
@@ -7625,6 +7645,20 @@ impl GeyserSession {
     /// entity is no longer listed.
     pub fn waypoint_unlist_player(&self, player: &crate::entity::PlayerEntity) {
         self.waypoint_cache.write().unlist_player(self, player);
+    }
+
+    /// Attach an already-tracked native waypoint to a newly spawned entity.
+    pub fn waypoint_add_entity(&self, entity: &dyn crate::entity::Entity) {
+        if super::cache::waypoint_cache::uses_26_10_waypoint_packet(self) {
+            self.waypoint_cache.write().add_entity(self, entity);
+        }
+    }
+
+    /// Detach a native waypoint before its target entity is discarded.
+    pub fn waypoint_remove_entity(&self, entity: &dyn crate::entity::Entity) {
+        if super::cache::waypoint_cache::uses_26_10_waypoint_packet(self) {
+            self.waypoint_cache.write().remove_entity(self, entity);
+        }
     }
 
     // ==================== Dimension/World State ====================

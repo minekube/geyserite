@@ -836,7 +836,9 @@ impl PlayerEntity {
                 self.username(),
                 self.textures_property(),
             ));
-            session.entity_cache().write().spawn_entity(entity);
+            if session.entity_cache().write().spawn_entity(entity.clone()) {
+                session.waypoint_add_entity(entity.as_ref());
+            }
         }
 
         // Create AddPlayerPacket for Bedrock

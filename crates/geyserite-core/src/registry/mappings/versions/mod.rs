@@ -4,3 +4,4 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/registry/mappings/versions
 
 pub mod block;
+pub mod waypoint;

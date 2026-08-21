@@ -97,7 +97,7 @@ const client = bedrock.createClient({
   skipPing: true,
   raknetBackend: "jsp-raknet",
   useRaknetWorkers: false,
-  version: "1.21.130",
+  version: "1.26.30",
 });
 
 // --- Timeout ---

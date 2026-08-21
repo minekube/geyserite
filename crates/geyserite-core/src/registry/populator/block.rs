@@ -25,7 +25,7 @@ use valence_nbt as vnbt;
 
 use crate::level::block::property::ChestType;
 use crate::level::physics::{BoundingBox, Direction};
-use crate::registry::block::{BlockRegistries, DEFAULT_BEDROCK_PROTOCOL};
+use crate::registry::block::BlockRegistries;
 use crate::registry::populator::custom_block_registry_populator::{
     CustomBlockRegistryPopulator, Stage as CustomBlockStage,
 };
@@ -56,6 +56,7 @@ struct PaletteVersion {
 
 type BlockStateRemapper = fn(&str, String) -> (String, String);
 
+const BEDROCK_V924: i32 = 924;
 const BEDROCK_V944: i32 = 944;
 const BEDROCK_V975: i32 = 975;
 const BEDROCK_V1001: i32 = 1001;
@@ -442,7 +443,7 @@ impl BlockRegistryPopulator {
         let palette_versions = [
             PaletteVersion {
                 resource_version: "26_0",
-                protocol_version: DEFAULT_BEDROCK_PROTOCOL,
+                protocol_version: BEDROCK_V924,
                 remapper: Self::golden_dandelion_remap,
             },
             PaletteVersion {
@@ -1927,7 +1928,7 @@ mod tests {
                 .find_map(|(id, identifier)| (identifier == java_identifier).then_some(*id))
                 .expect("26.2 Java block state should be present");
 
-            for protocol in [DEFAULT_BEDROCK_PROTOCOL, BEDROCK_V944, BEDROCK_V975] {
+            for protocol in [BEDROCK_V924, BEDROCK_V944, BEDROCK_V975] {
                 let mappings = BlockRegistries::get_mappings(protocol)
                     .expect("fallback block palette should be registered");
                 let mapped = mappings.get_bedrock_block(java_state);
