@@ -12,7 +12,7 @@ use crate::event::GeyserEventBus;
 use crate::extension::GeyserExtensionManager;
 use crate::item::GeyserCustomItemDefinitionProvider;
 use crate::network::{ConnectionHandler, GeyserServer};
-use crate::registry::Registries;
+use crate::registry::{populator::custom_item::CustomItemRegistry, ItemRegistries, Registries};
 use crate::session::{PendingMicrosoftAuthentication, SessionManager};
 use crate::skin::SkinManager;
 use crate::translator::inventory::{init_registry, InventoryTranslatorRegistry};
@@ -40,6 +40,9 @@ pub struct Geyser {
     /// Bedrock definitions announced during startup and used by entity-spawn
     /// listeners to select a custom representation.
     entity_definitions: Arc<BedrockEntityDefinitionRegistry>,
+    /// Definitions loaded from standalone custom mappings before the per-protocol item palettes
+    /// assign their runtime IDs.
+    custom_item_registry: Arc<CustomItemRegistry>,
     /// Session manager for all connected players
     session_manager: Arc<SessionManager>,
     /// Inventory translator registry (shared across all sessions)
@@ -97,11 +100,13 @@ impl Geyser {
             }
             install_entity_definition_provider(entity_definitions.clone());
             install_custom_item_definition_provider(Arc::new(GeyserCustomItemDefinitionProvider));
+            let custom_item_registry = Arc::new(CustomItemRegistry::default());
 
             Self {
                 event_bus: Arc::new(GeyserEventBus::new()),
                 extension_manager,
                 entity_definitions,
+                custom_item_registry,
                 session_manager: Arc::new(SessionManager::new()),
                 inventory_translator_registry: Arc::new(init_registry()),
                 skin_manager: Arc::new(RwLock::new(skin_manager)),
@@ -166,9 +171,26 @@ impl Geyser {
         self.event_bus.fire(&mut define_properties);
         self.entity_definitions.freeze();
 
+        if self.config.read().gameplay.enable_custom_content {
+            self.custom_item_registry.load(&self.event_bus);
+        }
+
         // Initialize registries (block mappings, item mappings, etc.)
         info!("Loading registries...");
         Registries::load();
+        if self.config.read().gameplay.enable_custom_content {
+            for protocol in [924, 944, 975, 1001] {
+                if let Some(mappings) = ItemRegistries::get_mappings(protocol) {
+                    let first_runtime_id = mappings
+                        .iter()
+                        .map(|mapping| mapping.bedrock_runtime_id)
+                        .max()
+                        .unwrap_or(0)
+                        + 1;
+                    self.custom_item_registry.freeze_for_protocol(protocol, first_runtime_id);
+                }
+            }
+        }
 
         // Get config for server setup
         let config = self.config();
@@ -265,6 +287,11 @@ impl Geyser {
     /// Entity definitions frozen before the first Bedrock session is accepted.
     pub fn entity_definitions(&self) -> &Arc<BedrockEntityDefinitionRegistry> {
         &self.entity_definitions
+    }
+
+    /// Standalone custom-item definitions and their per-protocol runtime IDs.
+    pub fn custom_item_registry(&self) -> &Arc<CustomItemRegistry> {
+        &self.custom_item_registry
     }
 
     /// Get the session manager

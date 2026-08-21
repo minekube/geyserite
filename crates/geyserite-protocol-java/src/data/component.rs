@@ -731,6 +731,12 @@ impl DataComponents {
         self.components.contains_key(&component_type)
     }
 
+    /// Component kinds present in this patch. Used by custom-item predicate contexts without
+    /// exposing the backing map for mutation.
+    pub fn component_types(&self) -> impl Iterator<Item = DataComponentType> + '_ {
+        self.components.keys().copied()
+    }
+
     /// Get as integer if the component is an Int type
     pub fn get_int(&self, component_type: DataComponentType) -> Option<i32> {
         match self.get(component_type)? {

@@ -15,6 +15,7 @@ use crate::item::types::PotionItem;
 use crate::registry::ItemMapping;
 use crate::session::GeyserSession;
 use crate::translator::text::convert_message;
+use crate::translator::item::custom_item_translator::GeyserItemPredicateContext;
 use geyserite_protocol_java::data::{DataComponentType, DataComponents};
 
 /// Item translator for converting between Java and Bedrock item formats
@@ -61,6 +62,30 @@ impl ItemTranslator {
         // default max damage, trim material, and item flags are real item state too.
         let gathered =
             item.gather_components(&mapping.java_identifier, &session.component_cache().read());
+        if let (Some(geyser), Some(item_model)) = (
+            crate::geyser::Geyser::try_instance(),
+            gathered.get_string(DataComponentType::ItemModel),
+        ) {
+            if let (Ok(java_identifier), Ok(model), Ok(dimension)) = (
+                geyserite_api::Identifier::parse(&mapping.java_identifier),
+                geyserite_api::Identifier::parse(item_model),
+                geyserite_api::Identifier::parse(&session.dimension().unwrap_or_else(|| "minecraft:overworld".to_string())),
+            ) {
+                let context = GeyserItemPredicateContext::new(&gathered, item.amount(), dimension);
+                if let Some(definition) = geyser.custom_item_registry().select_definition_for_model(
+                    &java_identifier,
+                    Some(&model),
+                    &context,
+                ) {
+                    if let Some(runtime_id) = geyser
+                        .custom_item_registry()
+                        .runtime_id_for(session.protocol_version(), &definition)
+                    {
+                        result.runtime_id = runtime_id;
+                    }
+                }
+            }
+        }
         let components = ItemComponents::from_data_components(&gathered);
         let tooltip = tooltip_options::from_components(&gathered);
         translate_components_to_bedrock(

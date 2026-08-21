@@ -4092,9 +4092,7 @@ impl GeyserSession {
                         runtime_id: registered.runtime_id as i16,
                         component_based: true,
                         version: ItemVersion::DataDriven,
-                        // The mapping entry is live and per-palette. Component NBT is populated
-                        // by the custom-item component converter before a definition is emitted.
-                        component_data: Vec::new(),
+                        component_data: crate::registry::populator::custom_item::CustomItemRegistry::bedrock_component_data(&registered),
                     }),
             );
         }

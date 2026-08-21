@@ -11,7 +11,10 @@ use geyserite_api::{
 };
 use parking_lot::RwLock;
 
-use crate::{event::GeyserEventBus, registry::mappings::{mappings_config_reader::MappingsConfigReader, MappingsType}};
+use crate::{
+    event::GeyserEventBus,
+    registry::{mappings::{mappings_config_reader::MappingsConfigReader, MappingsType}, DEFAULT_BEDROCK_PROTOCOL},
+};
 
 /// A Bedrock runtime definition registered by the v2 custom-item pipeline.
 #[derive(Clone)]
@@ -27,7 +30,7 @@ pub struct RegisteredCustomItem {
 pub struct CustomItemRegistry {
     definitions: RwLock<HashMap<Identifier, Vec<Arc<dyn CustomItemDefinition>>>>,
     non_vanilla: RwLock<HashMap<Identifier, Vec<Arc<dyn NonVanillaCustomItemDefinition>>>>,
-    registered: RwLock<Vec<RegisteredCustomItem>>,
+    registered: RwLock<HashMap<i32, Vec<RegisteredCustomItem>>>,
 }
 
 impl CustomItemRegistry {
@@ -37,16 +40,35 @@ impl CustomItemRegistry {
         });
         let mut event = GeyserDefineCustomItemsEvent::new(self.clone());
         geyserite_api::EventBus::fire(event_bus, &mut event);
-        self.freeze(first_runtime_id);
+        self.freeze_for_protocol(DEFAULT_BEDROCK_PROTOCOL, first_runtime_id);
     }
 
-    pub fn registered(&self) -> Vec<RegisteredCustomItem> { self.registered.read().clone() }
+    /// Loads standalone mappings and fires the lifecycle event. Runtime IDs are deliberately
+    /// assigned later, once every Bedrock item palette has determined its own next free ID.
+    pub fn load(self: &Arc<Self>, event_bus: &GeyserEventBus) {
+        MappingsConfigReader::load_custom_mappings_from_json(&MappingsType::items(), &mut |identifier, definition| {
+            let _ = self.register(identifier, definition);
+        });
+        let mut event = GeyserDefineCustomItemsEvent::new(self.clone());
+        geyserite_api::EventBus::fire(event_bus, &mut event);
+    }
+
+    pub fn registered(&self) -> Vec<RegisteredCustomItem> { self.registered_for_protocol(DEFAULT_BEDROCK_PROTOCOL) }
+    pub fn registered_for_protocol(&self, protocol_version: i32) -> Vec<RegisteredCustomItem> { self.registered.read().get(&protocol_version).cloned().unwrap_or_default() }
     pub fn definitions_for(&self, identifier: &Identifier) -> Vec<Arc<dyn CustomItemDefinition>> { self.definitions.read().get(identifier).cloned().unwrap_or_default() }
 
     /// Selects the first matching v2 definition in Java's priority/predicate
     /// order. Runtime IDs are assigned only after this definition set freezes.
     pub fn select_definition(&self, identifier: &Identifier, context: &dyn ItemPredicateContext) -> Option<Arc<dyn CustomItemDefinition>> {
+        self.select_definition_for_model(identifier, None, context)
+    }
+
+    /// Mirrors Java's `allCustomItems.get(itemModel)` lookup before predicate evaluation.
+    pub fn select_definition_for_model(&self, identifier: &Identifier, model: Option<&Identifier>, context: &dyn ItemPredicateContext) -> Option<Arc<dyn CustomItemDefinition>> {
         let mut definitions = self.definitions_for(identifier);
+        if let Some(model) = model {
+            definitions.retain(|definition| definition.model() == model);
+        }
         definitions.sort_by(|left, right| right.priority().cmp(&left.priority()).then_with(|| right.predicates().len().cmp(&left.predicates().len())));
         definitions.into_iter().find(|definition| match definition.predicate_strategy() {
             PredicateStrategy::And => definition.predicates().iter().all(|predicate| predicate.test(context)),
@@ -54,7 +76,8 @@ impl CustomItemRegistry {
         })
     }
 
-    fn freeze(&self, first_runtime_id: i32) {
+    /// Assigns protocol-local runtime IDs after a palette has loaded its vanilla definitions.
+    pub fn freeze_for_protocol(&self, protocol_version: i32, first_runtime_id: i32) {
         let mut seen_bedrock = HashSet::new();
         let mut entries = Vec::new();
         let mut next = first_runtime_id;
@@ -66,7 +89,20 @@ impl CustomItemRegistry {
                 }
             }
         }
-        *self.registered.write() = entries;
+        self.registered.write().insert(protocol_version, entries);
+    }
+
+    pub fn runtime_id_for(&self, protocol_version: i32, definition: &Arc<dyn CustomItemDefinition>) -> Option<i32> {
+        self.registered_for_protocol(protocol_version).into_iter().find_map(|registered| Arc::ptr_eq(&registered.definition, definition).then_some(registered.runtime_id))
+    }
+
+    /// Creates the mandatory data-driven definition root. Java's component converter appends
+    /// `item_properties` and `components` beneath this same root for each API component.
+    pub fn bedrock_component_data(registered: &RegisteredCustomItem) -> Vec<u8> {
+        let mut root = valence_nbt::Compound::new();
+        root.insert("name", registered.bedrock_identifier.to_string());
+        root.insert("id", registered.runtime_id);
+        crate::registry::populator::BlockRegistryPopulator::serialize_network_compound(&root)
     }
 }
 
@@ -92,6 +128,26 @@ impl CustomItemDefinitionRegistrar for CustomItemRegistry {
 mod tests {
     use super::*;
     use std::fs;
+
+    struct Context;
+    impl geyserite_api::MinecraftPredicateContext for Context {
+        fn dimension(&self) -> &Identifier { panic!("definition has no dimension predicate") }
+    }
+    impl ItemPredicateContext for Context {
+        fn count(&self) -> i32 { 1 }
+        fn max_stack_size(&self) -> i32 { 64 }
+        fn damage(&self) -> i32 { 0 }
+        fn max_damage(&self) -> i32 { 0 }
+        fn has_fishing_rod_cast(&self) -> bool { false }
+        fn unbreakable(&self) -> bool { false }
+        fn bundle_fullness(&self) -> f32 { 0.0 }
+        fn trim_material(&self) -> Option<&Identifier> { None }
+        fn charged_projectiles(&self) -> &[geyserite_api::ChargedProjectile] { &[] }
+        fn components(&self) -> &[Identifier] { &[] }
+        fn custom_model_data_flag(&self, _: usize) -> bool { false }
+        fn custom_model_data_string(&self, _: usize) -> Option<&str> { None }
+        fn custom_model_data_float(&self, _: usize) -> f32 { 0.0 }
+    }
     #[test]
     fn standalone_v2_file_becomes_registered_component_item() {
         let directory = tempfile::tempdir().unwrap();
@@ -102,5 +158,21 @@ mod tests {
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].bedrock_identifier.to_string(), "example:wand");
         assert!(entries[0].definition.components().key_set().any(|id| id.to_string() == "minecraft:food"));
+    }
+
+    #[test]
+    fn definitions_have_protocol_local_runtime_ids_and_model_lookup() {
+        let directory = tempfile::tempdir().unwrap();
+        fs::write(directory.path().join("wand.json"), r#"{"format_version":2,"items":{"minecraft:stick":[{"name":"example:wand","model":"example:wand"}]}}"#).unwrap();
+        let registry = Arc::new(CustomItemRegistry::default());
+        registry.load_from_directory(directory.path(), &GeyserEventBus::new(), 5000);
+        registry.freeze_for_protocol(924, 7000);
+        assert_eq!(registry.registered_for_protocol(DEFAULT_BEDROCK_PROTOCOL)[0].runtime_id, 5000);
+        assert_eq!(registry.registered_for_protocol(924)[0].runtime_id, 7000);
+
+        let java = Identifier::parse("minecraft:stick").unwrap();
+        let model = Identifier::parse("example:wand").unwrap();
+        assert!(registry.select_definition_for_model(&java, Some(&model), &Context).is_some());
+        assert!(registry.select_definition_for_model(&java, Some(&Identifier::parse("example:other").unwrap()), &Context).is_none());
     }
 }
