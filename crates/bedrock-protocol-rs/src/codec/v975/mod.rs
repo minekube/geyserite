@@ -16,11 +16,9 @@
 //! registrations and `BedrockCodecHelper_v975` network item descriptor are
 //! also implemented.
 //!
-//! Remaining codec-wide coverage gaps are the non-null biome chunk-generation
-//! payload and the v975 particle event type maps.
-//! Those packet models are not used by the current standalone send/receive
-//! paths, but they remain required before the protocol crate can claim generic
-//! Cloudburst v975 parity.
+//! `ParticleType` models the inherited `PARTICLE_TYPES` map used by
+//! `LevelEventPacket` and `LevelEventGenericPacket`; v975 adds
+//! `SULFUR_CUBE` at local ID 101 under `LEVEL_EVENT_PARTICLE_TYPE`.
 //!
 //! Ported from: org/cloudburstmc/protocol/bedrock/codec/v975/Bedrock_v975.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/v975/Bedrock_v975.java

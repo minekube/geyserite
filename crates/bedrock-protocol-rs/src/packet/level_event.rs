@@ -12,7 +12,13 @@ use std::any::Any;
 
 use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
 use crate::types::Vector3f;
-use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use crate::types::{ParticleType, ProtocolError, VarIntRead, VarIntWrite};
+
+/// Cloudburst's `LEVEL_EVENT_PARTICLE_TYPE` offset.
+///
+/// The particle type itself is selected through the versioned `PARTICLE_TYPES`
+/// map, rather than an enum ordinal.
+pub const LEVEL_EVENT_PARTICLE_TYPE: i32 = 0x4000;
 
 /// Packet ID: 25
 ///
@@ -91,6 +97,41 @@ impl LevelEventPacket {
     /// Create a particle effect at a position
     pub fn particle(event_type: i32, x: f32, y: f32, z: f32, data: i32) -> Self {
         Self::new(event_type, Vector3f::new(x, y, z), data)
+    }
+
+    /// Creates a level event that selects a particle through Cloudburst's
+    /// versioned `PARTICLE_TYPES` map.
+    ///
+    /// This is the typed counterpart to [`Self::particle`] for events at
+    /// `LEVEL_EVENT_PARTICLE_TYPE + particle_type_id`.
+    pub fn particle_type(
+        particle_type: ParticleType,
+        x: f32,
+        y: f32,
+        z: f32,
+        data: i32,
+        version: i32,
+    ) -> Result<Self, ProtocolError> {
+        let particle_id = particle_type.id(version).ok_or_else(|| {
+            ProtocolError::SerializeError(format!(
+                "particle type {particle_type:?} is unavailable in Bedrock protocol {version}"
+            ))
+        })?;
+        Ok(Self::particle(
+            LEVEL_EVENT_PARTICLE_TYPE + particle_id,
+            x,
+            y,
+            z,
+            data,
+        ))
+    }
+
+    /// Resolves a particle event through the exact particle type map for the
+    /// specified Bedrock protocol version.
+    pub fn particle_type_for_version(&self, version: i32) -> Option<ParticleType> {
+        self.event_type
+            .checked_sub(LEVEL_EVENT_PARTICLE_TYPE)
+            .and_then(|particle_id| ParticleType::from_id(version, particle_id))
     }
 }
 
@@ -275,5 +316,32 @@ mod tests {
 
         assert_eq!(decoded.event_type, level_events::START_RAIN);
         assert_eq!(decoded.data, 10000);
+    }
+
+    #[test]
+    fn particle_type_map_has_the_v975_sulfur_cube_boundary() {
+        assert!(
+            LevelEventPacket::particle_type(ParticleType::SulfurCube, 1.0, 2.0, 3.0, 4, 924,)
+                .is_err()
+        );
+
+        let packet =
+            LevelEventPacket::particle_type(ParticleType::SulfurCube, 1.0, 2.0, 3.0, 4, 975)
+                .unwrap();
+        assert_eq!(packet.event_type, LEVEL_EVENT_PARTICLE_TYPE + 101);
+        assert_eq!(packet.particle_type_for_version(924), None);
+        assert_eq!(
+            packet.particle_type_for_version(975),
+            Some(ParticleType::SulfurCube)
+        );
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 975).unwrap();
+        let mut read_buf = buf.freeze();
+        let decoded = LevelEventPacket::deserialize(&mut read_buf, 975).unwrap();
+        assert_eq!(
+            decoded.particle_type_for_version(975),
+            Some(ParticleType::SulfurCube)
+        );
     }
 }

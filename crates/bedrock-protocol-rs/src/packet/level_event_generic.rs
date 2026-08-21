@@ -12,8 +12,10 @@
 use bytes::{Bytes, BytesMut};
 use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
-use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use super::{
+    level_event::LEVEL_EVENT_PARTICLE_TYPE, BedrockPacket, BedrockPacketType, VersionedPacket,
+};
+use crate::types::{ParticleType, ProtocolError, VarIntRead, VarIntWrite};
 
 /// Packet ID: 124
 ///
@@ -52,6 +54,28 @@ impl LevelEventGenericPacket {
     pub fn with_tag(mut self, tag: Vec<u8>) -> Self {
         self.tag = tag;
         self
+    }
+
+    /// Creates a generic level event with a particle type resolved through
+    /// Cloudburst's versioned `PARTICLE_TYPES` map.
+    pub fn particle_type(
+        particle_type: ParticleType,
+        version: i32,
+    ) -> Result<Self, ProtocolError> {
+        let particle_id = particle_type.id(version).ok_or_else(|| {
+            ProtocolError::SerializeError(format!(
+                "particle type {particle_type:?} is unavailable in Bedrock protocol {version}"
+            ))
+        })?;
+        Ok(Self::new(LEVEL_EVENT_PARTICLE_TYPE + particle_id))
+    }
+
+    /// Resolves this generic event as a particle type for the specified
+    /// Bedrock protocol version, if it belongs to that type-map branch.
+    pub fn particle_type_for_version(&self, version: i32) -> Option<ParticleType> {
+        self.event_type
+            .checked_sub(LEVEL_EVENT_PARTICLE_TYPE)
+            .and_then(|particle_id| ParticleType::from_id(version, particle_id))
     }
 }
 
@@ -137,5 +161,29 @@ mod tests {
     fn test_packet_id() {
         assert_eq!(LevelEventGenericPacket::PACKET_ID, 124);
         assert_eq!(LevelEventGenericPacket::packet_id(), 124);
+    }
+
+    #[test]
+    fn particle_type_map_has_the_v975_sulfur_cube_boundary() {
+        assert!(LevelEventGenericPacket::particle_type(ParticleType::SulfurCube, 924).is_err());
+
+        let packet = LevelEventGenericPacket::particle_type(ParticleType::SulfurCube, 975)
+            .unwrap()
+            .with_tag(vec![0x0a, 0x00, 0x00, 0x00]);
+        assert_eq!(packet.event_type, LEVEL_EVENT_PARTICLE_TYPE + 101);
+        assert_eq!(packet.particle_type_for_version(924), None);
+        assert_eq!(
+            packet.particle_type_for_version(975),
+            Some(ParticleType::SulfurCube)
+        );
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 975).unwrap();
+        let mut read_buf = buf.freeze();
+        let decoded = LevelEventGenericPacket::deserialize(&mut read_buf, 975).unwrap();
+        assert_eq!(
+            decoded.particle_type_for_version(975),
+            Some(ParticleType::SulfurCube)
+        );
     }
 }
