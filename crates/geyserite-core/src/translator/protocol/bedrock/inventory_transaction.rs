@@ -154,6 +154,8 @@ pub struct ServerboundInventoryTransactionPacket {
     pub transaction_type: TransactionType,
     /// Has network IDs (v407+)
     pub has_network_ids: bool,
+    /// Selected hotbar slot reported with the transaction.
+    pub hotbar_slot: i32,
     /// Transaction actions
     pub actions: Vec<TransactionAction>,
     /// Item use data (for ItemUse transactions)
@@ -225,6 +227,14 @@ impl PacketTranslator<ServerboundInventoryTransactionPacket>
 {
     fn translate(&self, session: &GeyserSession, packet: ServerboundInventoryTransactionPacket) {
         use geyserite_protocol_java::packets::serverbound::{Direction, Hand};
+
+        // Bedrock can send this packet before MobEquipment when switching and immediately using
+        // or dropping an item. Synchronize the slot first so Java receives the action for the
+        // correct item.
+        session.check_book_edit_for_send();
+        if packet.hotbar_slot != session.player_inventory().read().held_item_slot() as i32 {
+            session.switch_held_slot(packet.hotbar_slot);
+        }
 
         match packet.transaction_type {
             TransactionType::Normal => {
@@ -423,12 +433,14 @@ mod tests {
             legacy_request_id: 0,
             transaction_type: TransactionType::Mismatch,
             has_network_ids: true,
+            hotbar_slot: 6,
             actions: vec![],
             item_use_data: None,
             item_use_on_entity_data: None,
             item_release_data: None,
         };
         assert_eq!(packet.transaction_type, TransactionType::Mismatch);
+        assert_eq!(packet.hotbar_slot, 6);
     }
 
     // Protocol 775 (26.1) split `ServerboundInteractPacket`'s old `ATTACK` action into its own

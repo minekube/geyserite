@@ -1482,6 +1482,7 @@ impl PacketHandler {
                             legacy_request_id: pkt.legacy_request_id,
                             transaction_type,
                             has_network_ids: pkt.using_net_ids,
+                            hotbar_slot: pkt.hotbar_slot,
                             actions,
                             item_use_data,
                             item_use_on_entity_data,

@@ -2399,7 +2399,64 @@ impl GeyserSession {
 
     /// Set the currently selected hotbar slot (0-8)
     pub fn set_held_item_slot(&self, slot: i32) {
+        if !(0..=8).contains(&slot) {
+            return;
+        }
         self.held_item_slot.store(slot, Ordering::Release);
+        self.player_inventory
+            .write()
+            .set_held_item_slot(slot as usize);
+    }
+
+    /// Switch the player's selected hotbar slot and synchronize Java-side state.
+    ///
+    /// Ported from `GeyserSession.switchHeldSlot` at Geyser `fac896ef3`.
+    pub fn switch_held_slot(&self, slot: i32) {
+        if !self.is_spawned() || !(0..=8).contains(&slot) {
+            return;
+        }
+
+        let old_slot = self.player_inventory.read().held_item_slot() as i32;
+        if old_slot == slot {
+            // Re-sending the same slot is not Java behavior and disrupts protection plugins.
+            return;
+        }
+
+        self.check_book_edit_for_send();
+
+        let (old_item, new_item) = {
+            let mut inventory = self.player_inventory.write();
+            let old_item = inventory.item_in_hand().clone();
+            inventory.set_held_item_slot(slot as usize);
+            let new_item = inventory.item_in_hand().clone();
+            (old_item, new_item)
+        };
+        self.held_item_slot.store(slot, Ordering::Release);
+        self.send_set_carried_item(slot as i16);
+
+        let switched_to_shield = self
+            .item_mappings()
+            .get_mapping(new_item.java_id())
+            .is_some_and(|mapping| mapping.java_identifier == "minecraft:shield");
+        if self.sneaking() && switched_to_shield {
+            self.schedule_in_event_loop_ticks(1, |session| {
+                session.use_item(geyserite_protocol_java::packets::serverbound::Hand::MainHand);
+            });
+        }
+
+        if !old_item.is_same_item(&new_item) {
+            crate::util::cooldown_utils::send_cooldown(self);
+        }
+
+        if let Some(geyser_id) = self.mouseover_entity() {
+            let entity = self
+                .entity_cache()
+                .read()
+                .get_entity_by_geyser_id(geyser_id);
+            if let Some(entity) = entity {
+                entity.update_interactive_tag(self);
+            }
+        }
     }
 
     /// Get the currently open container's Bedrock window ID

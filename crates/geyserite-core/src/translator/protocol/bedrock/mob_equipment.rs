@@ -56,66 +56,11 @@ pub struct BedrockMobEquipmentTranslator;
 
 impl PacketTranslator<ServerboundMobEquipmentPacket> for BedrockMobEquipmentTranslator {
     fn translate(&self, session: &GeyserSession, packet: ServerboundMobEquipmentPacket) {
-        let new_slot = packet.hotbar_slot as i32;
-
-        // Validate conditions - must be spawned, valid slot, inventory container
-        if !session.is_spawned()
-            || new_slot > 8
-            || packet.container_id != ContainerId::Inventory
-        {
+        if packet.container_id != ContainerId::Inventory {
             return;
         }
 
-        // Don't update if slot is the same - not Java Edition behavior and messes with plugins
-        // such as Grief Prevention
-        if session.held_item_slot() == new_slot {
-            return;
-        }
-
-        // Send book edit cache check before switching
-        session.check_book_edit_for_send();
-
-        // Get old item for comparison
-        let old_item_id = session
-            .player_inventory()
-            .read()
-            .item_in_hand()
-            .java_id();
-
-        // Update session state
-        session.set_held_item_slot(new_slot);
-
-        // Send hotbar slot selection to Java server
-        session.send_set_carried_item(new_slot as i16);
-
-        // Get new item for comparison
-        let new_item_id = session
-            .player_inventory()
-            .read()
-            .item_in_hand()
-            .java_id();
-
-        tracing::debug!("Hotbar slot changed to {} (old_item={}, new_item={})", new_slot, old_item_id, new_item_id);
-
-        // Note: Java Geyser auto-activates shields when sneaking. If player is sneaking
-        // and new item is shield (Items.SHIELD), schedules useItem(MAIN_HAND) 1 tick later.
-        // Requires: items::SHIELD constant, session.schedule_in_event_loop() for delayed tasks.
-        // See: BedrockMobEquipmentTranslator.java for shield activation logic.
-
-        // If old item differs from new item, send cooldown indicator
-        // Java sends a cooldown indicator whenever switching to a different item type
-        if old_item_id != new_item_id {
-            crate::util::cooldown_utils::send_cooldown(session);
-        }
-
-        // Update the interactive tag if an entity is being looked at
-        if let Some(geyser_id) = session.mouseover_entity() {
-            let entity_cache = session.entity_cache().read();
-            if let Some(entity) = entity_cache.get_entity_by_geyser_id(geyser_id) {
-                drop(entity_cache);
-                entity.update_interactive_tag(session);
-            }
-        }
+        session.switch_held_slot(packet.hotbar_slot as i32);
     }
 }
 
