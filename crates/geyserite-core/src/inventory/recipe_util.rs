@@ -516,7 +516,7 @@ mod tests {
     /// the same reason never exercise `as_recipe_data`/its `GeyserSession`-taking callees either
     /// - but the real map contents and lookup semantics it depends on are covered here and in
     /// `registry::populator::tag_registry_populator`'s tests, against the real
-    /// `item_tags.1_26_0.json` resource file).
+    /// protocol-specific `item_tags.26_*.json` resource files).
     #[test]
     fn test_bedrock_tag_lookup_against_real_registry_data() {
         use crate::registry::{DEFAULT_BEDROCK_PROTOCOL, ItemRegistries, Registries};

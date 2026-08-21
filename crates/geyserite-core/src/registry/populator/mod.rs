@@ -24,12 +24,12 @@
 //! - `tag_registry_populator` (`TagRegistryPopulator::populate`) - was declared/compiled/exported
 //!   but never called; a follow-up pass to the round-2 audit found this one *was* tractable to
 //!   wire for real (unlike the three below). All the infrastructure it needed already existed
-//!   under different names in this port (`ItemRegistries::get_populated_mappings()` for the
-//!   single-protocol-version item table, `ItemMapping::bedrock_identifier`/`java_identifier` for
+//!   under different names in this port (`ItemRegistries::get_mappings()` for the versioned item
+//!   tables, `ItemMapping::bedrock_identifier`/`java_identifier` for
 //!   the identifier lookups) or was a small, self-contained addition (`Registries::tags()`, a
 //!   `VersionedRegistry<Arc<HashMap<Vec<i32>, String>>>` mirroring the existing
-//!   `BlockRegistries`/`ItemRegistries` versioned-registry pattern; the `item_tags.1_26_0.json`
-//!   resource file, copied verbatim from upstream). Now called from `Registries::populate()`,
+//!   `BlockRegistries`/`ItemRegistries` versioned-registry pattern; the `item_tags.26_*.json`
+//!   resource files, copied verbatim from upstream). The live registry load path invokes it
 //!   and `inventory::recipe_util::translate_to_input`'s `Composite`/`Tag` branches were updated
 //!   to actually attempt the Bedrock-tag lookup before falling back to per-item expansion,
 //!   matching Java's `RecipeUtil.lookupBedrockTag`. See that file's own doc comment and
