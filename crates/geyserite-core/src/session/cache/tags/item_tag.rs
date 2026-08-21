@@ -36,8 +36,6 @@ impl ItemTag {
     pub fn planks() -> Self { Self::new("planks") }
     pub fn stone_bricks() -> Self { Self::new("stone_bricks") }
     pub fn wooden_buttons() -> Self { Self::new("wooden_buttons") }
-    pub fn stone_buttons() -> Self { Self::new("stone_buttons") }
-    pub fn buttons() -> Self { Self::new("buttons") }
     pub fn wool_carpets() -> Self { Self::new("wool_carpets") }
     pub fn wooden_doors() -> Self { Self::new("wooden_doors") }
     pub fn wooden_stairs() -> Self { Self::new("wooden_stairs") }
@@ -46,7 +44,6 @@ impl ItemTag {
     pub fn fence_gates() -> Self { Self::new("fence_gates") }
     pub fn wooden_pressure_plates() -> Self { Self::new("wooden_pressure_plates") }
     pub fn wooden_shelves() -> Self { Self::new("wooden_shelves") }
-    pub fn doors() -> Self { Self::new("doors") }
     pub fn saplings() -> Self { Self::new("saplings") }
     pub fn bamboo_blocks() -> Self { Self::new("bamboo_blocks") }
     pub fn oak_logs() -> Self { Self::new("oak_logs") }
@@ -65,18 +62,12 @@ impl ItemTag {
     pub fn logs() -> Self { Self::new("logs") }
     pub fn sand() -> Self { Self::new("sand") }
     pub fn smelts_to_glass() -> Self { Self::new("smelts_to_glass") }
-    pub fn slabs() -> Self { Self::new("slabs") }
     pub fn walls() -> Self { Self::new("walls") }
-    pub fn stairs() -> Self { Self::new("stairs") }
     pub fn anvil() -> Self { Self::new("anvil") }
     pub fn rails() -> Self { Self::new("rails") }
     pub fn leaves() -> Self { Self::new("leaves") }
     pub fn wooden_trapdoors() -> Self { Self::new("wooden_trapdoors") }
-    pub fn trapdoors() -> Self { Self::new("trapdoors") }
-    pub fn small_flowers() -> Self { Self::new("small_flowers") }
-    pub fn flowers() -> Self { Self::new("flowers") }
     pub fn beds() -> Self { Self::new("beds") }
-    pub fn fences() -> Self { Self::new("fences") }
     pub fn soul_fire_base_blocks() -> Self { Self::new("soul_fire_base_blocks") }
     pub fn candles() -> Self { Self::new("candles") }
     pub fn dampens_vibrations() -> Self { Self::new("dampens_vibrations") }
@@ -91,20 +82,29 @@ impl ItemTag {
     pub fn dirt() -> Self { Self::new("dirt") }
     pub fn mud() -> Self { Self::new("mud") }
     pub fn moss_blocks() -> Self { Self::new("moss_blocks") }
-    pub fn grass_blocks() -> Self { Self::new("grass_blocks") }
     pub fn terracotta() -> Self { Self::new("terracotta") }
+    pub fn glazed_terracotta() -> Self { Self::new("glazed_terracotta") }
+    pub fn concrete() -> Self { Self::new("concrete") }
+    pub fn concrete_powders() -> Self { Self::new("concrete_powders") }
     pub fn completes_find_tree_tutorial() -> Self { Self::new("completes_find_tree_tutorial") }
     pub fn shulker_boxes() -> Self { Self::new("shulker_boxes") }
-    pub fn copper_chests() -> Self { Self::new("copper_chests") }
-    pub fn lightning_rods() -> Self { Self::new("lightning_rods") }
-    pub fn copper_golem_statues() -> Self { Self::new("copper_golem_statues") }
     pub fn copper() -> Self { Self::new("copper") }
-    pub fn chains() -> Self { Self::new("chains") }
-    pub fn lanterns() -> Self { Self::new("lanterns") }
-    pub fn bars() -> Self { Self::new("bars") }
     pub fn signs() -> Self { Self::new("signs") }
     pub fn hanging_signs() -> Self { Self::new("hanging_signs") }
     pub fn bee_food() -> Self { Self::new("bee_food") }
+    pub fn sulfur_cube_archetype_bouncy() -> Self { Self::new("sulfur_cube_archetype/bouncy") }
+    pub fn sulfur_cube_archetype_slow_bouncy() -> Self { Self::new("sulfur_cube_archetype/slow_bouncy") }
+    pub fn sulfur_cube_archetype_regular() -> Self { Self::new("sulfur_cube_archetype/regular") }
+    pub fn sulfur_cube_archetype_slow_flat() -> Self { Self::new("sulfur_cube_archetype/slow_flat") }
+    pub fn sulfur_cube_archetype_fast_flat() -> Self { Self::new("sulfur_cube_archetype/fast_flat") }
+    pub fn sulfur_cube_archetype_light() -> Self { Self::new("sulfur_cube_archetype/light") }
+    pub fn sulfur_cube_archetype_fast_sliding() -> Self { Self::new("sulfur_cube_archetype/fast_sliding") }
+    pub fn sulfur_cube_archetype_slow_sliding() -> Self { Self::new("sulfur_cube_archetype/slow_sliding") }
+    pub fn sulfur_cube_archetype_sticky() -> Self { Self::new("sulfur_cube_archetype/sticky") }
+    pub fn sulfur_cube_archetype_high_resistance() -> Self { Self::new("sulfur_cube_archetype/high_resistance") }
+    pub fn sulfur_cube_archetype_explosive() -> Self { Self::new("sulfur_cube_archetype/explosive") }
+    pub fn sulfur_cube_archetype_hot() -> Self { Self::new("sulfur_cube_archetype/hot") }
+    pub fn sulfur_cube_swallowable() -> Self { Self::new("sulfur_cube_swallowable") }
     pub fn banners() -> Self { Self::new("banners") }
     pub fn piglin_repellents() -> Self { Self::new("piglin_repellents") }
     pub fn piglin_loved() -> Self { Self::new("piglin_loved") }
@@ -150,6 +150,7 @@ impl ItemTag {
     pub fn nautilus_bucket_food() -> Self { Self::new("nautilus_bucket_food") }
     pub fn nautilus_food() -> Self { Self::new("nautilus_food") }
     pub fn nautilus_taming_items() -> Self { Self::new("nautilus_taming_items") }
+    pub fn sulfur_cube_food() -> Self { Self::new("sulfur_cube_food") }
     pub fn non_flammable_wood() -> Self { Self::new("non_flammable_wood") }
     pub fn boats() -> Self { Self::new("boats") }
     pub fn chest_boats() -> Self { Self::new("chest_boats") }
@@ -243,19 +244,22 @@ impl ItemTag {
 
 /// List of all standard item tag names
 pub const ALL_ITEM_TAGS: &[&str] = &[
-    "wool", "planks", "stone_bricks", "wooden_buttons", "stone_buttons", "buttons",
+    "wool", "planks", "stone_bricks", "wooden_buttons",
     "wool_carpets", "wooden_doors", "wooden_stairs", "wooden_slabs", "wooden_fences",
-    "fence_gates", "wooden_pressure_plates", "wooden_shelves", "doors", "saplings",
+    "fence_gates", "wooden_pressure_plates", "wooden_shelves", "saplings",
     "bamboo_blocks", "oak_logs", "dark_oak_logs", "pale_oak_logs", "birch_logs", "acacia_logs",
     "spruce_logs", "mangrove_logs", "jungle_logs", "cherry_logs", "crimson_stems",
-    "warped_stems", "wart_blocks", "logs_that_burn", "logs", "sand", "smelts_to_glass", "slabs",
-    "walls", "stairs", "anvil", "rails", "leaves", "wooden_trapdoors", "trapdoors",
-    "small_flowers", "flowers", "beds", "fences", "soul_fire_base_blocks", "candles",
+    "warped_stems", "wart_blocks", "logs_that_burn", "logs", "sand", "smelts_to_glass",
+    "walls", "anvil", "rails", "leaves", "wooden_trapdoors", "beds", "soul_fire_base_blocks", "candles",
     "dampens_vibrations", "gold_ores", "iron_ores", "diamond_ores", "redstone_ores",
     "lapis_ores", "coal_ores", "emerald_ores", "copper_ores", "dirt", "mud", "moss_blocks",
-    "grass_blocks", "terracotta", "completes_find_tree_tutorial", "shulker_boxes",
-    "copper_chests", "lightning_rods", "copper_golem_statues", "copper", "chains", "lanterns",
-    "bars", "signs", "hanging_signs", "bee_food", "banners", "piglin_repellents", "piglin_loved",
+    "terracotta", "glazed_terracotta", "concrete", "concrete_powders", "completes_find_tree_tutorial", "shulker_boxes",
+    "copper", "signs", "hanging_signs", "bee_food",
+    "sulfur_cube_archetype/bouncy", "sulfur_cube_archetype/slow_bouncy", "sulfur_cube_archetype/regular",
+    "sulfur_cube_archetype/slow_flat", "sulfur_cube_archetype/fast_flat", "sulfur_cube_archetype/light",
+    "sulfur_cube_archetype/fast_sliding", "sulfur_cube_archetype/slow_sliding", "sulfur_cube_archetype/sticky",
+    "sulfur_cube_archetype/high_resistance", "sulfur_cube_archetype/explosive", "sulfur_cube_archetype/hot",
+    "sulfur_cube_swallowable", "banners", "piglin_repellents", "piglin_loved",
     "ignored_by_piglin_babies", "piglin_safe_armor", "duplicates_allays", "brewing_fuel", "eggs",
     "meat", "sniffer_food", "piglin_food", "fox_food", "cow_food", "goat_food", "sheep_food",
     "wolf_food", "cat_food", "horse_food", "zombie_horse_food", "horse_tempt_items", "harnesses",
@@ -264,7 +268,7 @@ pub const ALL_ITEM_TAGS: &[&str] = &[
     "llama_tempt_items", "ocelot_food", "panda_food", "panda_eats_from_ground", "pig_food",
     "rabbit_food", "strider_food", "strider_tempt_items", "turtle_food", "parrot_food",
     "parrot_poisonous_food", "axolotl_food", "nautilus_bucket_food", "nautilus_food",
-    "nautilus_taming_items", "non_flammable_wood", "boats", "chest_boats", "fishes",
+    "nautilus_taming_items", "sulfur_cube_food", "non_flammable_wood", "boats", "chest_boats", "fishes",
     "creeper_drop_music_discs", "coals", "arrows", "lectern_books", "bookshelf_books",
     "beacon_payment_items", "wooden_tool_materials", "stone_tool_materials",
     "copper_tool_materials", "iron_tool_materials", "gold_tool_materials",
@@ -310,12 +314,11 @@ mod tests {
     }
 
     /// Tags added in GeyserMC/Geyser@7ccf9d3a0..ee8e3d5c0's `ItemTag.java` diff (26.1 diamond
-    /// merge): `mud`/`moss_blocks`/`grass_blocks`, the dye-related tags, and `metal_nuggets`.
+    /// merge): `mud`/`moss_blocks`, the dye-related tags, and `metal_nuggets`.
     #[test]
     fn test_26_1_diamond_merge_tags() {
         assert_eq!(ItemTag::mud().identifier(), "minecraft:mud");
         assert_eq!(ItemTag::moss_blocks().identifier(), "minecraft:moss_blocks");
-        assert_eq!(ItemTag::grass_blocks().identifier(), "minecraft:grass_blocks");
         assert_eq!(ItemTag::dyes().identifier(), "minecraft:dyes");
         assert_eq!(ItemTag::loom_dyes().identifier(), "minecraft:loom_dyes");
         assert_eq!(ItemTag::loom_patterns().identifier(), "minecraft:loom_patterns");
@@ -323,6 +326,15 @@ mod tests {
         assert_eq!(ItemTag::cat_collar_dyes().identifier(), "minecraft:cat_collar_dyes");
         assert_eq!(ItemTag::wolf_collar_dyes().identifier(), "minecraft:wolf_collar_dyes");
         assert_eq!(ItemTag::metal_nuggets().identifier(), "minecraft:metal_nuggets");
+    }
+
+    /// Sulfur Cube tags and the new generic building-material tags from the 26.2 diamond merge.
+    #[test]
+    fn test_26_2_sulfur_cube_tags() {
+        assert_eq!(ItemTag::sulfur_cube_archetype_hot().identifier(), "minecraft:sulfur_cube_archetype/hot");
+        assert_eq!(ItemTag::sulfur_cube_swallowable().identifier(), "minecraft:sulfur_cube_swallowable");
+        assert_eq!(ItemTag::sulfur_cube_food().identifier(), "minecraft:sulfur_cube_food");
+        assert_eq!(ItemTag::concrete_powders().identifier(), "minecraft:concrete_powders");
     }
 
     /// `DYEABLE` was removed by the same Java diff (replaced by the more granular `dyes` /
@@ -335,8 +347,8 @@ mod tests {
     #[test]
     fn test_all_tags_list_matches_accessors() {
         // Matches the number of `= create(...)` constants in Java's ItemTag.java at
-        // GeyserMC/Geyser@ee8e3d5c0.
-        assert_eq!(ALL_ITEM_TAGS.len(), 207);
+        // GeyserMC/Geyser@fac896ef3.
+        assert_eq!(ALL_ITEM_TAGS.len(), 208);
         assert!(ALL_ITEM_TAGS.contains(&"wool"));
         assert!(ALL_ITEM_TAGS.contains(&"enchantable/mace"));
         // No duplicate identifiers.

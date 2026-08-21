@@ -268,6 +268,16 @@ pub struct CachedEntityWithType {
     ///
     /// Ported from: `AbstractArrowEntity.inGround` (upstream commit 184fd1931).
     in_ground: std::sync::atomic::AtomicBool,
+    /// Remaining fuse ticks (Sulfur Cube only, `-1` when unset). Counted down once per game
+    /// tick in `tick()` below while positive.
+    ///
+    /// Ported from: `SulfurCubeEntity.fuseTickTime` (26.2 "Chaos Cubed" diamond merge).
+    fuse_tick_time: std::sync::atomic::AtomicI32,
+    /// The last `fuse_tick_time` value actually sent to the Bedrock client, used to detect
+    /// changes in `tick()` (so `FUSE_TIME` is only resent when it actually moves).
+    ///
+    /// Ported from: `SulfurCubeEntity.previousFuseTickTime`.
+    previous_fuse_tick_time: std::sync::atomic::AtomicI32,
 }
 
 impl CachedEntityWithType {
@@ -342,6 +352,8 @@ impl CachedEntityWithType {
             max_health: parking_lot::RwLock::new(20.0),
             java_type: parking_lot::RwLock::new(None),
             in_ground: std::sync::atomic::AtomicBool::new(false),
+            fuse_tick_time: std::sync::atomic::AtomicI32::new(-1),
+            previous_fuse_tick_time: std::sync::atomic::AtomicI32::new(-1),
         }
     }
 
@@ -580,6 +592,14 @@ impl Entity for CachedEntityWithType {
         self.in_ground.store(in_ground, std::sync::atomic::Ordering::Relaxed);
     }
 
+    fn fuse_tick_time(&self) -> i32 {
+        self.fuse_tick_time.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    fn set_fuse_tick_time(&self, fuse_tick_time: i32) {
+        self.fuse_tick_time.store(fuse_tick_time, std::sync::atomic::Ordering::Relaxed);
+    }
+
     fn set_equipment_slot(
         &self,
         slot: crate::entity::EquipmentSlot,
@@ -718,6 +738,32 @@ impl Entity for CachedEntityWithType {
         if self.is_projectile() {
             self.tick_projectile(session);
             return;
+        }
+
+        // Sulfur Cube fuse countdown (26.2 "Chaos Cubed" diamond merge).
+        //
+        // Ported from: `SulfurCubeEntity.tick()`. Gated on the Bedrock identifier (not
+        // `java_entity_type()`, which this struct only populates for arrow/trident projectile
+        // dispatch - see the `java_type` field docs) since every other entity type's
+        // `fuse_tick_time` stays at its default `-1` forever and this block is then a no-op
+        // for them anyway; the explicit check just avoids the per-tick atomic load/compare for
+        // entities that can never have it set.
+        if self.entity_type == "minecraft:sulfur_cube" {
+            use std::sync::atomic::Ordering;
+
+            let current = self.fuse_tick_time.load(Ordering::Relaxed);
+            let new_value = if current > 0 { current - 1 } else { current };
+            if new_value != current {
+                self.fuse_tick_time.store(new_value, Ordering::Relaxed);
+            }
+
+            let previous = self.previous_fuse_tick_time.load(Ordering::Relaxed);
+            if previous != new_value {
+                use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
+                self.base.set_entity_data(entity_data_id::FUSE_TIME, EntityDataValue::Int(new_value));
+                crate::entity::send_dirty_entity_data(session, self);
+                self.previous_fuse_tick_time.store(new_value, Ordering::Relaxed);
+            }
         }
 
         let lerp_steps = *self.lerp_steps.read();

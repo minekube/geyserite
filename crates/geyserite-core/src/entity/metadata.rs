@@ -93,6 +93,7 @@ fn register_all_translators(registry: &EntityMetadataRegistry) {
 
     // Register specific entity types
     register_slime_translators(registry);
+    register_sulfur_cube_translators(registry);
     register_creeper_translators(registry);
     register_sheep_translators(registry);
     register_wolf_translators(registry);
@@ -338,9 +339,23 @@ fn translate_is_baby(entity: &dyn Entity, metadata: &MetadataType) {
 // =============================================================================
 
 fn register_slime_translators(registry: &EntityMetadataRegistry) {
-    // ID 16: Slime size
-    registry.register(JavaEntityType::Slime, 16, translate_slime_size);
-    registry.register(JavaEntityType::MagmaCube, 16, translate_slime_size);
+    // ID 18: Slime/magma cube size (`AbstractCubeEntity::setCubeScale`).
+    //
+    // Was id 16 before the 26.2 "Chaos Cubed" diamond merge: pre-26.2, `EntityDefinitions.SLIME`
+    // inherited directly from `mobEntityBase` (LivingEntity + MobEntity translators, ending at
+    // id 15), making its own int-size translator id 16 - matching what was registered here
+    // before this fix. As of 26.2, `VanillaEntities.java`'s `cubeEntityBase` (shared by
+    // Slime/MagmaCube/SulfurCube) now inherits from `ageableEntityBase` instead
+    // (`VanillaEntityType.baseInherited(AbstractCubeEntity.class, ageableEntityBase)`), which
+    // itself consumes two ids before cubeEntityBase's own translator: id 16 = `AgeableEntity`'s
+    // baby boolean (see `register_sulfur_cube_translators` below - Slime/MagmaCube never
+    // register a handler for id 16 since real Slime/MagmaCube never actually go through
+    // `setBaby()` in Java, they just silently drop that wire entry same as any other
+    // unregistered id), id 17 = "Age locked" (`.addTranslator(null)`, always ignored) - pushing
+    // the cube-scale int translator to id 18. Verified directly against upstream Java at both
+    // `ee8e3d5c0` (pre-diamond) and `fac896ef3` (26.2), not assumed.
+    registry.register(JavaEntityType::Slime, 18, translate_slime_size);
+    registry.register(JavaEntityType::MagmaCube, 18, translate_slime_size);
 }
 
 /// Translate slime/magma cube size
@@ -358,6 +373,70 @@ fn translate_slime_size(entity: &dyn Entity, metadata: &MetadataType) {
         entity.base().set_bounding_box_height(box_size);
 
         tracing::trace!("Entity {} slime size: {}", entity.entity_id(), size);
+    }
+}
+
+// =============================================================================
+// Sulfur Cube translators (26.2 "Chaos Cubed" diamond merge)
+// =============================================================================
+//
+// Ported from: `entity/type/living/monster/cubemob/SulfurCubeEntity.java`.
+//
+// Sulfur Cube inherits `cubeEntityBase` (see `register_slime_translators` above) so it shares
+// the ageable-baby id (16) and the "age locked" id (17, always ignored - matches Java's
+// `.addTranslator(null)`), then adds its own two ids on top: the id-18 cube-scale int
+// (`AbstractCubeEntity::setCubeScale`) is overridden to a no-op ("sulfur cubes use age and baby
+// tags instead" - Java's own comment) so it is deliberately left unregistered here too (an
+// unregistered id is a silent no-op in this registry, matching Java's override), then id 19 is
+// Sulfur Cube's own new int field (`SulfurCubeEntity::setMaxFuse`), and id 20 is "From bucket"
+// (`.addTranslator(null)`, always ignored, matching a boolean nobody currently ports).
+
+fn register_sulfur_cube_translators(registry: &EntityMetadataRegistry) {
+    // ID 16: Is baby (boolean) - inherited from `AgeableEntity`, but Sulfur Cube overrides
+    // `getBabySize()` to `1f` (same as its `getAdultSize()`), so unlike every other ageable
+    // mob (`translate_is_baby`, scale 0.55/1.0) toggling baby state never changes its scale or
+    // bounding box - only the Bedrock `EntityFlag::Baby` flag itself changes.
+    registry.register(JavaEntityType::SulfurCube, 16, translate_sulfur_cube_baby);
+    // ID 19: Max fuse (`EntityDataTypes.FUSE_TIME`). The actual per-tick countdown and
+    // change-triggered resend happen in `CachedEntityWithType::tick()`
+    // (`translator/protocol/java/add_entity.rs`), mirroring `SulfurCubeEntity.tick()` - this
+    // translator only handles the initial `setMaxFuse()` write.
+    registry.register(JavaEntityType::SulfurCube, 19, translate_sulfur_cube_max_fuse);
+}
+
+/// Translate Sulfur Cube's baby flag.
+///
+/// Ported from: `AgeableEntity.setBaby()`, as inherited (unmodified) by `SulfurCubeEntity`,
+/// combined with `SulfurCubeEntity.getBabySize()`'s override (`1f`, same as the adult size -
+/// unlike the `0.5f`/`1f` split most other ageable mobs use).
+fn translate_sulfur_cube_baby(entity: &dyn Entity, metadata: &MetadataType) {
+    if let MetadataType::Boolean(is_baby) = metadata {
+        entity.base().set_flag(EntityFlag::Baby, *is_baby);
+
+        // getBabySize() == getAdultSize() == 1f for Sulfur Cube, so scale and bounding box are
+        // always the full adult size regardless of the baby flag.
+        entity.base().set_scale(1.0);
+        entity.base().set_bounding_box_width(0.98);
+        entity.base().set_bounding_box_height(0.98);
+
+        tracing::trace!("Sulfur Cube {} baby state: {}", entity.entity_id(), is_baby);
+    }
+}
+
+/// Translate Sulfur Cube's max fuse time.
+///
+/// Ported from: `SulfurCubeEntity.setMaxFuse()`.
+fn translate_sulfur_cube_max_fuse(entity: &dyn Entity, metadata: &MetadataType) {
+    use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
+
+    if let MetadataType::Int(fuse) = metadata {
+        entity.set_fuse_tick_time(*fuse);
+        entity
+            .base()
+            .set_entity_data(entity_data_id::FUSE_TIME, EntityDataValue::Int(*fuse));
+        entity.base().mark_metadata_dirty();
+
+        tracing::trace!("Sulfur Cube {} max fuse: {}", entity.entity_id(), fuse);
     }
 }
 

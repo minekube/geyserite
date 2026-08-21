@@ -622,6 +622,22 @@ pub mod sound_events {
     pub const DIAMOND_SPEAR_USE: u32 = 595;
     /// @since v924
     pub const NETHERITE_SPEAR_USE: u32 = 596;
+    /// Sulfur Cube absorbing an item into its "body" slot (26.2 "Chaos Cubed" diamond).
+    ///
+    /// Verified directly against `upstream/CloudburstMC/Protocol`'s
+    /// `codec/v1001/Bedrock_v1001.java` (`.insert(602, SoundEvent.ABSORB_BLOCK)`) - `SoundEvent`
+    /// TypeMap ids are per-version registration order, NOT the Java enum's declaration-order
+    /// ordinal (unlike most of this module's other constants, which so far happen to match
+    /// declaration order for the base v291 registration - do not assume that holds for values
+    /// added in later versions without checking the actual `Bedrock_vNNN.java` insert calls, as
+    /// this one did not). `ABSORB_BLOCK`/`EJECT_BLOCK` are not registered at all before v1001 -
+    /// this port's `DEFAULT_BEDROCK_PROTOCOL` (924) predates them, so a v924 client receiving
+    /// this id has no mapping for it and will not play a sound (silent no-op, not a crash) -
+    /// an accepted, documented gap of the single-protocol-version limitation, not fixed here.
+    pub const ABSORB_BLOCK: u32 = 602;
+    /// Sulfur Cube ejecting/spitting the item back out. See `ABSORB_BLOCK` docs above - same
+    /// v1001-only caveat applies.
+    pub const EJECT_BLOCK: u32 = 603;
     /// Undefined/unknown sound event
     /// @since v898 (578 in v898, 597 in v924+ TypeMap)
     pub const UNDEFINED: u32 = 597;

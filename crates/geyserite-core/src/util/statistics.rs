@@ -641,9 +641,9 @@ mod tests {
 
     #[test]
     fn test_get_entity_name() {
-        // Known entity: Zombie (protocol ID 150)
+        // Known entity: Zombie (protocol ID 151 after the 26.2 Sulfur Cube insertion)
         assert_eq!(
-            get_entity_name(150),
+            get_entity_name(151),
             Some("entity.minecraft.zombie".to_string())
         );
 
@@ -659,10 +659,10 @@ mod tests {
             Some("entity.minecraft.skeleton".to_string())
         );
 
-        // ZombieNautilus (protocol ID 152) is now mapped to a real Bedrock entity
+        // ZombieNautilus (protocol ID 153) is now mapped to a real Bedrock entity
         // (minecraft:zombie_nautilus) - see entity/definitions.rs.
         assert_eq!(
-            get_entity_name(152),
+            get_entity_name(153),
             Some("entity.minecraft.zombie_nautilus".to_string())
         );
 

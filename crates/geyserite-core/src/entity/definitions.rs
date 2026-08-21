@@ -162,6 +162,12 @@ pub enum JavaEntityType {
     /// Zombie Nautilus - see `EntityDefinitions.ZOMBIE_NAUTILUS` in upstream Java. Same
     /// staleness as `Nautilus` above.
     ZombieNautilus = 135,
+    /// Sulfur Cube - new mob in the 26.2 "Chaos Cubed" diamond merge
+    /// (`VanillaEntities.SULFUR_CUBE` in upstream Java, `entity/type/living/monster/cubemob/
+    /// SulfurCubeEntity.java`). A `Slime`/`MagmaCube` sibling ("cube mob") that also extends
+    /// `AgeableEntity` (unlike Slime/MagmaCube's pre-26.2 ancestry) - see the metadata index
+    /// shift documented in `entity/metadata.rs`.
+    SulfurCube = 136,
 }
 
 impl JavaEntityType {
@@ -304,33 +310,34 @@ impl JavaEntityType {
             127 => Some(Self::Squid),
             128 => Some(Self::Stray),
             129 => Some(Self::Strider),
-            130 => Some(Self::Tadpole),
-            131 => Some(Self::TextDisplay),
-            132 => Some(Self::Tnt),
-            133 => Some(Self::TntMinecart),
-            134 => Some(Self::TraderLlama),
-            135 => Some(Self::Trident),
-            136 => Some(Self::TropicalFish),
-            137 => Some(Self::Turtle),
-            138 => Some(Self::Vex),
-            139 => Some(Self::Villager),
-            140 => Some(Self::Vindicator),
-            141 => Some(Self::WanderingTrader),
-            142 => Some(Self::Warden),
-            143 => Some(Self::WindCharge),
-            144 => Some(Self::Witch),
-            145 => Some(Self::Wither),
-            146 => Some(Self::WitherSkeleton),
-            147 => Some(Self::WitherSkull),
-            148 => Some(Self::Wolf),
-            149 => Some(Self::Zoglin),
-            150 => Some(Self::Zombie),
-            151 => Some(Self::ZombieHorse),
-            152 => Some(Self::ZombieNautilus),
-            153 => Some(Self::ZombieVillager),
-            154 => Some(Self::ZombifiedPiglin),
-            155 => Some(Self::Player),
-            156 => Some(Self::FishingBobber),
+            130 => Some(Self::SulfurCube),
+            131 => Some(Self::Tadpole),
+            132 => Some(Self::TextDisplay),
+            133 => Some(Self::Tnt),
+            134 => Some(Self::TntMinecart),
+            135 => Some(Self::TraderLlama),
+            136 => Some(Self::Trident),
+            137 => Some(Self::TropicalFish),
+            138 => Some(Self::Turtle),
+            139 => Some(Self::Vex),
+            140 => Some(Self::Villager),
+            141 => Some(Self::Vindicator),
+            142 => Some(Self::WanderingTrader),
+            143 => Some(Self::Warden),
+            144 => Some(Self::WindCharge),
+            145 => Some(Self::Witch),
+            146 => Some(Self::Wither),
+            147 => Some(Self::WitherSkeleton),
+            148 => Some(Self::WitherSkull),
+            149 => Some(Self::Wolf),
+            150 => Some(Self::Zoglin),
+            151 => Some(Self::Zombie),
+            152 => Some(Self::ZombieHorse),
+            153 => Some(Self::ZombieNautilus),
+            154 => Some(Self::ZombieVillager),
+            155 => Some(Self::ZombifiedPiglin),
+            156 => Some(Self::Player),
+            157 => Some(Self::FishingBobber),
             _ => None,
         }
     }
@@ -674,6 +681,15 @@ impl EntityDefinitions {
         definitions.insert(
             JavaEntityType::MagmaCube,
             EntityDefinition::new_square(JavaEntityType::MagmaCube, "minecraft:magma_cube", 2.04, 0.0),
+        );
+        // Sulfur Cube: unlike Slime/MagmaCube (`cubeEntityBase.heightAndWidth(0.51f)`, scaled
+        // dynamically per-instance via the `SLIME_SIZE`-equivalent int metadata field),
+        // `VanillaEntities.SULFUR_CUBE` overrides with a fixed `.heightAndWidth(0.98f)` and its
+        // `setCubeScale()` is a no-op override ("sulfur cubes use age and baby tags instead") -
+        // so this is the literal, non-multiplied Java value, not `0.51 * some size constant`.
+        definitions.insert(
+            JavaEntityType::SulfurCube,
+            EntityDefinition::new_square(JavaEntityType::SulfurCube, "minecraft:sulfur_cube", 0.98, 0.0),
         );
         definitions.insert(
             JavaEntityType::Blaze,
@@ -1078,7 +1094,7 @@ pub static ENTITY_DEFINITIONS: Lazy<EntityDefinitions> = Lazy::new(EntityDefinit
 #[cfg(test)]
 mod nautilus_tests {
     //! Covers the Nautilus/ZombieNautilus entity registration fix: previously both protocol
-    //! ids (88 for Nautilus, 152 for ZombieNautilus) mapped to `None` with a stale "not in
+    //! ids (88 for Nautilus, 153 for ZombieNautilus after the 26.2 Sulfur Cube insertion) mapped to `None` with a stale "not in
     //! Bedrock yet" comment, so `JavaAddEntityTranslator`
     //! (`translator/protocol/java/add_entity.rs`) silently dropped every Nautilus/Zombie
     //! Nautilus spawn packet instead of sending an `AddEntityPacket`. Upstream Java
@@ -1094,7 +1110,7 @@ mod nautilus_tests {
 
     #[test]
     fn zombie_nautilus_protocol_id_maps_to_bedrock_entity() {
-        assert_eq!(JavaEntityType::from_id(152), Some(JavaEntityType::ZombieNautilus));
+        assert_eq!(JavaEntityType::from_id(153), Some(JavaEntityType::ZombieNautilus));
     }
 
     #[test]
@@ -1122,12 +1138,55 @@ mod nautilus_tests {
         // This is the exact call path `JavaAddEntityTranslator::translate` uses to decide
         // whether to spawn an entity at all - previously returned `None` for both ids.
         assert!(ENTITY_DEFINITIONS.get_by_id(88).is_some());
-        assert!(ENTITY_DEFINITIONS.get_by_id(152).is_some());
+        assert!(ENTITY_DEFINITIONS.get_by_id(153).is_some());
     }
 
     #[test]
     fn zombie_nautilus_is_a_living_entity() {
         assert!(JavaEntityType::ZombieNautilus.is_living());
         assert!(JavaEntityType::Nautilus.is_living());
+    }
+}
+
+#[cfg(test)]
+mod sulfur_cube_tests {
+    //! Covers the Sulfur Cube entity registration added by the 26.2 "Chaos Cubed" diamond
+    //! merge (`VanillaEntities.SULFUR_CUBE` in upstream Java). Sulfur Cube sits between
+    //! Strider and Tadpole in the real `EntityType` protocol-id ordering (protocol id 130,
+    //! verified against `upstream/GeyserMC/MCProtocolLib` `feature/26.2` @ `8dc21ac6`), which
+    //! shifts every entity type from Tadpole onward by one - see
+    //! `geyserite-protocol-java/src/data/entity_type.rs` for the matching fix.
+
+    use super::*;
+
+    #[test]
+    fn sulfur_cube_protocol_id_maps_to_bedrock_entity() {
+        assert_eq!(JavaEntityType::from_id(130), Some(JavaEntityType::SulfurCube));
+    }
+
+    #[test]
+    fn tadpole_and_later_ids_shifted_by_sulfur_cube() {
+        assert_eq!(JavaEntityType::from_id(131), Some(JavaEntityType::Tadpole));
+        assert_eq!(JavaEntityType::from_id(157), Some(JavaEntityType::FishingBobber));
+    }
+
+    #[test]
+    fn sulfur_cube_has_entity_definition_with_correct_identifier() {
+        let def = ENTITY_DEFINITIONS
+            .get(JavaEntityType::SulfurCube)
+            .expect("SulfurCube must have an entity definition");
+        assert_eq!(def.identifier, "minecraft:sulfur_cube");
+        assert_eq!(def.width, 0.98);
+        assert_eq!(def.height, 0.98);
+    }
+
+    #[test]
+    fn get_by_id_resolves_sulfur_cube() {
+        assert!(ENTITY_DEFINITIONS.get_by_id(130).is_some());
+    }
+
+    #[test]
+    fn sulfur_cube_is_a_living_entity() {
+        assert!(JavaEntityType::SulfurCube.is_living());
     }
 }

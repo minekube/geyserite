@@ -368,6 +368,12 @@ pub mod entity_data_id {
     pub const SEAT_LOCK_RIDER_ROTATION_DEGREES: u32 = 58;
     /// Fuse length (Int) - for TNT (note: same ID as SEAT_LOCK_RIDER_ROTATION_DEGREES, context-dependent)
     pub const FUSE_LENGTH: u32 = 58;
+    /// Fuse time (Int) - remaining fuse ticks for Sulfur Cube (`EntityDataTypes.FUSE_TIME`,
+    /// distinct from TNT's `FUSE_LENGTH` above despite the similar name).
+    /// Registered at id 55 in `Bedrock_v291.java`
+    /// (`.insert(EntityDataTypes.FUSE_TIME, 55, EntityDataFormat.INT)`); no later CloudburstMC
+    /// codec version re-registers or shifts it.
+    pub const FUSE_TIME: u32 = 55;
     /// Max strength (Int) - for llama spit
     pub const MAX_STRENGTH: u32 = 60;
     /// Strength (Int) - for llama spit, trading villager

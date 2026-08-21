@@ -1614,6 +1614,25 @@ pub trait Entity: Send + Sync {
         // Default: no-op for non-projectile entities
     }
 
+    /// Get the current fuse tick time (Minecraft ticks remaining until whatever the fuse
+    /// triggers), or `-1` if not set / not applicable.
+    ///
+    /// Default is `-1` - only Sulfur Cube tracks this (`EntityDataTypes.FUSE_TIME`). The value
+    /// parameter is intentionally unused in this default implementation.
+    ///
+    /// Ported from: `SulfurCubeEntity.fuseTickTime`.
+    fn fuse_tick_time(&self) -> i32 {
+        -1
+    }
+
+    /// Set the fuse tick time. Default is a no-op - only Sulfur Cube tracks this. The
+    /// `fuse_tick_time` parameter is intentionally unused in this default implementation.
+    ///
+    /// Ported from: the assignment in `SulfurCubeEntity.setMaxFuse()`.
+    fn set_fuse_tick_time(&self, _fuse_tick_time: i32) {
+        // Default: no-op for entities without a fuse timer
+    }
+
     // ==================== Tickable Entity Support ====================
 
     /// Whether this entity requires per-tick updates

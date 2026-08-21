@@ -139,40 +139,49 @@ pub enum EntityType {
     Squid = 127,
     Stray = 128,
     Strider = 129,
-    Tadpole = 130,
-    TextDisplay = 131,
-    Tnt = 132,
-    TntMinecart = 133,
-    TraderLlama = 134,
-    Trident = 135,
-    TropicalFish = 136,
-    Turtle = 137,
-    Vex = 138,
-    Villager = 139,
-    Vindicator = 140,
-    WanderingTrader = 141,
-    Warden = 142,
-    WindCharge = 143,
-    Witch = 144,
-    Wither = 145,
-    WitherSkeleton = 146,
-    WitherSkull = 147,
-    Wolf = 148,
-    Zoglin = 149,
-    Zombie = 150,
-    ZombieHorse = 151,
-    ZombieNautilus = 152,
-    ZombieVillager = 153,
-    ZombifiedPiglin = 154,
-    Player = 155,
-    FishingBobber = 156,
+    /// Sulfur Cube - new in the 26.2 "Chaos Cubed" diamond merge
+    /// (GeyserMC/MCProtocolLib@feature/26.2, `EntityType.java`). Sits alphabetically between
+    /// `STRIDER` and `TADPOLE` in Java's real enum declaration order, which is why it was
+    /// missing here previously - this port's `EntityType` had already been bumped for the
+    /// 26.2 wire protocol (776) elsewhere but this one new entity type was missed, silently
+    /// shifting every entity type from `Tadpole` onward by one ordinal relative to the real
+    /// server. Verified directly against `upstream/GeyserMC/MCProtocolLib` `feature/26.2`
+    /// branch (`8dc21ac6`), not guessed.
+    SulfurCube = 130,
+    Tadpole = 131,
+    TextDisplay = 132,
+    Tnt = 133,
+    TntMinecart = 134,
+    TraderLlama = 135,
+    Trident = 136,
+    TropicalFish = 137,
+    Turtle = 138,
+    Vex = 139,
+    Villager = 140,
+    Vindicator = 141,
+    WanderingTrader = 142,
+    Warden = 143,
+    WindCharge = 144,
+    Witch = 145,
+    Wither = 146,
+    WitherSkeleton = 147,
+    WitherSkull = 148,
+    Wolf = 149,
+    Zoglin = 150,
+    Zombie = 151,
+    ZombieHorse = 152,
+    ZombieNautilus = 153,
+    ZombieVillager = 154,
+    ZombifiedPiglin = 155,
+    Player = 156,
+    FishingBobber = 157,
 }
 
 impl EntityType {
     /// Get entity type from protocol ID
     pub fn from_id(id: u32) -> Option<Self> {
         // Check if within valid range
-        if id > 156 {
+        if id > 157 {
             return None;
         }
         // SAFETY: We've verified the id is within the valid enum range
@@ -343,6 +352,7 @@ impl EntityType {
             Self::Squid => "squid",
             Self::Stray => "stray",
             Self::Strider => "strider",
+            Self::SulfurCube => "sulfur_cube",
             Self::Tadpole => "tadpole",
             Self::TextDisplay => "text_display",
             Self::Tnt => "tnt",
@@ -381,8 +391,20 @@ mod tests {
     #[test]
     fn test_entity_from_id() {
         assert_eq!(EntityType::from_id(0), Some(EntityType::AcaciaBoat));
-        assert_eq!(EntityType::from_id(155), Some(EntityType::Player));
+        assert_eq!(EntityType::from_id(156), Some(EntityType::Player));
         assert_eq!(EntityType::from_id(200), None);
+    }
+
+    /// Sulfur Cube (26.2 "Chaos Cubed" diamond) sits between Strider and Tadpole in real
+    /// declaration order - regression guard for the off-by-one this introduced for every
+    /// entity type from Tadpole onward until it was added here.
+    #[test]
+    fn test_sulfur_cube_and_shifted_ids() {
+        assert_eq!(EntityType::from_id(129), Some(EntityType::Strider));
+        assert_eq!(EntityType::from_id(130), Some(EntityType::SulfurCube));
+        assert_eq!(EntityType::from_id(131), Some(EntityType::Tadpole));
+        assert_eq!(EntityType::SulfurCube.name(), "sulfur_cube");
+        assert_eq!(EntityType::from_id(157), Some(EntityType::FishingBobber));
     }
 
     #[test]
