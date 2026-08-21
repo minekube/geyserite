@@ -1,0 +1,4 @@
+interface:
+  display_name: "Geyser Protocol Parity"
+  short_description: "Port Cloudburst and MCProtocolLib wire changes exactly"
+  default_prompt: "Port or review the requested protocol change with exact source-version and wire-boundary parity."

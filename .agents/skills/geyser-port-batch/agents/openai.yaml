@@ -1,0 +1,4 @@
+interface:
+  display_name: "Geyser Port Batch"
+  short_description: "Port a complete upstream Geyser batch into standalone Rust"
+  default_prompt: "Port the requested upstream Geyser batch completely, validate it, and keep submodule pins truthful."

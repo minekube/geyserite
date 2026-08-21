@@ -1,0 +1,4 @@
+interface:
+  display_name: "Geyser Analyzer Triage"
+  short_description: "Turn analyzer findings into an evidence-backed porting queue"
+  default_prompt: "Triage the current port-analyzer output against the exact upstream pin and resolve genuine gaps or recognition errors honestly."

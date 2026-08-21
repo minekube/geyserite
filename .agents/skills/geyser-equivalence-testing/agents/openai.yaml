@@ -1,0 +1,4 @@
+interface:
+  display_name: "Geyser Equivalence Testing"
+  short_description: "Run and interpret Geyserite parity verification tiers"
+  default_prompt: "Validate the requested Geyserite change through the appropriate equivalence-testing tiers and report proven versus unproven behavior."

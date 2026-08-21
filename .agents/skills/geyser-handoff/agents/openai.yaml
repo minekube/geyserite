@@ -1,0 +1,4 @@
+interface:
+  display_name: "Geyser Handoff"
+  short_description: "Preserve porting state, next steps, and continuation issues"
+  default_prompt: "Preserve the current Geyserite progress and next steps in a durable repository handoff, and update a tracking issue when authorized."

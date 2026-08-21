@@ -1,0 +1,4 @@
+interface:
+  display_name: "Geyser Upstream Audit"
+  short_description: "Audit an upstream range into ordered standalone port batches"
+  default_prompt: "Audit the requested Geyser upstream range read-only and produce a source-evidenced dependency order for standalone porting."

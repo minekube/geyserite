@@ -1,0 +1,74 @@
+---
+name: geyser-equivalence-testing
+description: Validate Geyserite behavior through focused tests, workspace checks, mock convergence, Paper E2E, golden replay, or real-client tiers. Use when asked to test, verify parity, diagnose join progress, or establish release confidence. Do not claim tiers that were not executed.
+---
+
+# Geyser equivalence testing
+
+Choose and execute the smallest complete verification ladder that supports the
+claim being made, while recording exactly which tiers remain unverified.
+
+## Required context
+
+Read completely:
+
+1. `../../../AGENTS.md`
+2. `../../../e2e/CLAUDE.md`
+3. The relevant protocol `CLAUDE.md` when packet wire behavior changed
+
+For golden replay work, also read the packet replay sections in `AGENTS.md` and
+inspect the current harness and capture files before running anything. Work
+single-agent.
+
+## Verification ladder
+
+Execute applicable tiers in order:
+
+1. **Focused behavior**: unit/integration tests that exercise the changed public
+   boundary, state, bytes, or packet output.
+2. **Workspace integrity**: `cargo check --workspace`; use
+   `cargo test --workspace` for shared/runtime changes.
+3. **Mock join**: `bash e2e/auto-client/converge.sh --mock` for Bedrock login,
+   session, registry, resource-pack, entity, world, inventory, or protocol work.
+4. **Paper E2E**: use the repository's native or Docker Paper flow for Java
+   backend behavior. Keep Paper `online-mode=false` and Geyser auth offline.
+5. **Golden replay**: validate the capture structure, replay the same inputs, and
+   compare Geyserite output to a current Java Geyser golden capture.
+6. **Real client/backend**: test Java 21+ Paper and an Xbox-authenticated Bedrock
+   client only when explicitly authorized and credentials/environment exist.
+
+Mock convergence proves the automated join path, not exact Java Geyser packet
+equivalence, real Paper compatibility, or Xbox authentication.
+
+## Mock convergence loop
+
+1. Run the mock convergence script once.
+2. Read `e2e/auto-client/result.json`, packet logs, and Geyserite stderr.
+3. Identify the first missing or malformed packet after `lastPacket`.
+4. Read the corresponding Java Geyser translator and required protocol source.
+5. Fix the root behavior and add a regression test.
+6. Re-run. Each successful iteration should advance the packet sequence or finish.
+   Two identical failures require re-reading the next Java source path, not adding
+   timing sleeps or swallowing errors.
+
+## Golden replay rules
+
+- Use a Java Geyser capture from the same supported Java and Bedrock protocol
+  versions as the Rust run.
+- Require all four directions: C→P, P→C, P→S, and S→P.
+- Validate packet IDs and the complete-spawn markers before comparison.
+- Do not capture Geyserite as the golden reference.
+- Re-record when protocol versions, Java target, or the capture agent changes.
+
+## Test quality and cleanup
+
+Tests must execute behavior; source greps are not behavioral proof. Use bounded
+timeouts, clean up clients/processes/containers, avoid occupied ports, and retain
+diagnostic artifacts on failure. Do not use Xbox/Microsoft authentication for
+ordinary local testing.
+
+## Report
+
+For every tier, report command, exit status, relevant counts/timing, artifact
+paths, and result. End with separate **Proven** and **Not yet proven** sections so
+a mock-only success can never be mistaken for broad production parity.
