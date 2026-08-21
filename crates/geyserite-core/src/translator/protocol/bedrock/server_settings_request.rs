@@ -42,6 +42,9 @@ impl PacketTranslator<ServerSettingsRequestPacket> for BedrockServerSettingsRequ
             session.send_packet(&set_difficulty_packet);
         }
 
+        // The Bedrock settings menu replaces any currently open form.
+        session.close_forms();
+
         // Build the settings form using SettingsUtils and register it in the
         // form cache, but (unlike the `/settings` command) don't send it via
         // ModalFormRequestPacket - the Bedrock "Server Settings" menu expects

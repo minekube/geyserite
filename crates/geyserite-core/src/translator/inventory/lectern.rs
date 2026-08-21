@@ -106,13 +106,6 @@
 //!   `send_player_action`/`send_entity_interact`/`use_item_on` downstream-send helpers
 //!   `handleBlockBreakActions` needs are already in place (see `GeyserSession::send_player_action`,
 //!   `::send_entity_interact`, `::use_item_on` in `session/session.rs`).
-//! - Java reads the book's actual page text via the `WrittenBookContent`/`WritableBookContent`
-//!   data components (`LecternInventoryTranslator#updateBook`). Those component types don't
-//!   exist yet in `geyserite_protocol_java::data::DataComponentType` /
-//!   `crate::inventory::item_stack::ItemComponents`, so a book placed in a lectern always
-//!   displays as an empty writable book with 0 pages here (same limitation that existed before
-//!   this port; not a regression). Once those components are ported, `update_book` below is the
-//!   place to build the real per-page NBT the way Java's `hasNonBaseComponents()` branch does.
 //! - `LecternBlock#updateBlock`'s "don't resend the block entity tag while this lectern is the
 //!   open inventory" guard (the actual fix for the "visual bugs with lectern closing" report) is
 //!   now wired up in `crate::translator::protocol::java::block_update` (`lectern_update_guard` /
@@ -130,6 +123,7 @@ use crate::session::GeyserSession;
 use crate::translator::inventory::{
     BaseInventoryTranslator, InventoryTranslator, ItemStackRequestSlotData,
 };
+use crate::translator::item::ItemTranslator;
 use crate::util::{block_entity_utils, inventory_utils};
 
 /// Lectern inventory translator
@@ -265,9 +259,11 @@ impl InventoryTranslator for LecternInventoryTranslator {
             if inventory.current_book_hash() != 0 {
                 let pos = inventory.holder_position();
                 // We don't cache the full built tag the way Java's `LecternContainer` does, so
-                // rebuild it from scratch. Since we can't yet read real page content/count (see
-                // module docs), `totalPages` is always 0 here, same as what `update_book` builds.
-                let tag = create_lectern_tag(pos, Some(empty_book_nbt()), bedrock_page, 0);
+                // rebuild the same tag from the current book while changing its page field.
+                let book = inventory.get_item(0);
+                let (book_nbt, pages) = translated_lectern_book(session, book)
+                    .unwrap_or_else(|| (empty_book_nbt(), 0));
+                let tag = create_lectern_tag(pos, Some(book_nbt), bedrock_page, pages);
                 block_entity_utils::update_block_entity(session, &tag, pos);
             }
         }
@@ -384,15 +380,77 @@ fn update_book(session: &GeyserSession, inventory: &Inventory, book: &GeyserItem
 
     let pos = inventory.holder_position();
 
-    // Java branches on `book.hasNonBaseComponents()` to read `WrittenBookContent` /
-    // `WritableBookContent` and build real per-page NBT with the correct page count. We don't
-    // have those data components ported yet (see module docs), so both branches currently
-    // produce the same "book present, but we don't know its pages" tag Java's own fallback
-    // branch produces (`getBaseLecternTag(position, true)`), with page always 0.
-    let block_entity_tag = get_base_lectern_tag(pos, true);
+    let (block_entity_tag, current_page, max_pages) = if book.has_non_base_components() {
+        let (book_nbt, pages) = translated_lectern_book(session, book)
+            .unwrap_or_else(|| (empty_book_nbt(), 0));
+        let current_page = clamp_book_page(inventory.lectern_page(), pages);
+        (
+            create_lectern_tag(pos, Some(book_nbt), current_page, pages),
+            current_page,
+            if pages == 0 { 0 } else { pages / 2 },
+        )
+    } else {
+        (get_base_lectern_tag(pos, true), 0, 0)
+    };
 
     inventory.set_current_book_hash(new_hash);
+    inventory.set_lectern_page(current_page);
+    inventory.set_lectern_max_pages(max_pages);
     block_entity_utils::update_block_entity(session, &block_entity_tag, pos);
+}
+
+/// Translate the lectern's Java book into the nested Bedrock item compound and return its
+/// Java page count.
+fn translated_lectern_book(
+    session: &GeyserSession,
+    book: &GeyserItemStack,
+) -> Option<(nbtx::Value, i32)> {
+    let mapping = session.item_mappings().get_mapping(book.java_id())?;
+    let components = book.gather_components(
+        &mapping.java_identifier,
+        &session.component_cache().read(),
+    );
+    let pages = components
+        .get_written_book()
+        .map(|content| content.pages.len())
+        .or_else(|| {
+            components
+                .get_writable_book()
+                .map(|content| content.pages.len())
+        })
+        .unwrap_or(0) as i32;
+
+    let item = ItemTranslator::translate_to_bedrock(session, book);
+    let mut nested = match create_item_nbt(
+        &mapping.bedrock_identifier,
+        item.count as i32,
+        item.damage as i32,
+    ) {
+        nbtx::Value::Compound(compound) => compound,
+        _ => unreachable!("create_item_nbt always returns a compound"),
+    };
+    if let Some(nbt) = item.nbt.as_ref().filter(|nbt| !nbt.is_empty()) {
+        let mut encoded = nbt.as_slice();
+        match nbtx::from_le_bytes::<nbtx::Value, _>(&mut encoded) {
+            Ok(nbtx::Value::Compound(tag)) => {
+                nested.insert("tag".to_string(), nbtx::Value::Compound(tag));
+            }
+            Ok(_) => tracing::warn!("Translated lectern book NBT was not a compound"),
+            Err(error) => tracing::warn!("Failed to decode translated lectern book NBT: {error}"),
+        }
+    }
+
+    Some((nbtx::Value::Compound(nested), pages))
+}
+
+/// Match `MathUtils.clamp(currentPage, 0, pages - 1)`, including its `-1` result for an
+/// explicitly present but empty book-content component.
+fn clamp_book_page(current_page: i32, pages: i32) -> i32 {
+    if current_page < 0 {
+        0
+    } else {
+        current_page.min(pages - 1)
+    }
 }
 
 /// The Bedrock item NBT for an empty writable book. Matches Java: `LecternBlock.EMPTY_BOOK`
@@ -512,6 +570,7 @@ mod tests {
     fn test_current_book_hash_defaults_to_zero() {
         let inventory = Inventory::new(1, 1, Some(ContainerType::Lectern));
         assert_eq!(inventory.current_book_hash(), 0);
+        assert_eq!(inventory.lectern_max_pages(), 50);
     }
 
     #[test]
@@ -563,5 +622,22 @@ mod tests {
         let a = GeyserItemStack::new(1, 1);
         let b = GeyserItemStack::new(1, 2);
         assert_ne!(a.content_hash(), b.content_hash());
+    }
+
+    #[test]
+    fn lectern_page_bounds_support_shared_inventory_updates() {
+        let inventory = Inventory::new(1, 1, Some(ContainerType::Lectern));
+        let shared = &inventory;
+        shared.set_lectern_page(7);
+        shared.set_lectern_max_pages(12);
+        assert_eq!(inventory.lectern_page(), 7);
+        assert_eq!(inventory.lectern_max_pages(), 12);
+    }
+
+    #[test]
+    fn empty_component_book_uses_java_negative_page_clamp() {
+        assert_eq!(clamp_book_page(0, 0), -1);
+        assert_eq!(clamp_book_page(5, 3), 2);
+        assert_eq!(clamp_book_page(-1, 3), 0);
     }
 }

@@ -140,7 +140,13 @@ pub struct Inventory {
     displayed: bool,
     /// Current Bedrock page (for lecterns only, 0-indexed)
     /// Each Bedrock page represents 2 Java pages (like an open book showing left+right)
-    lectern_page: i32,
+    lectern_page: AtomicI32,
+    /// Maximum Bedrock page accepted for this lectern.
+    ///
+    /// Java books have at most 100 single pages, represented as 50 two-page
+    /// spreads on Bedrock. The value is replaced with the real book page count
+    /// when the lectern book arrives.
+    lectern_max_pages: AtomicI32,
     /// Whether the lectern book is from player inventory (virtual lectern)
     /// rather than an actual lectern block
     is_virtual_lectern: bool,
@@ -209,7 +215,8 @@ impl Inventory {
             holder_position: (0, 0, 0),
             holder_id: -1,
             displayed: false,
-            lectern_page: 0,
+            lectern_page: AtomicI32::new(0),
+            lectern_max_pages: AtomicI32::new(50),
             is_virtual_lectern: false,
             using_real_block: false,
             is_barrel: false,
@@ -376,12 +383,22 @@ impl Inventory {
     ///
     /// Each Bedrock page represents 2 Java pages (like an open book showing left+right pages).
     pub fn lectern_page(&self) -> i32 {
-        self.lectern_page
+        self.lectern_page.load(Ordering::Acquire)
     }
 
     /// Set the current Bedrock page for a lectern
-    pub fn set_lectern_page(&mut self, page: i32) {
-        self.lectern_page = page;
+    pub fn set_lectern_page(&self, page: i32) {
+        self.lectern_page.store(page, Ordering::Release);
+    }
+
+    /// Get the maximum Bedrock page accepted for this lectern.
+    pub fn lectern_max_pages(&self) -> i32 {
+        self.lectern_max_pages.load(Ordering::Acquire)
+    }
+
+    /// Set the maximum Bedrock page accepted for this lectern.
+    pub fn set_lectern_max_pages(&self, max_pages: i32) {
+        self.lectern_max_pages.store(max_pages, Ordering::Release);
     }
 
     /// Check if this is a virtual lectern (book from player inventory)

@@ -5579,17 +5579,35 @@ impl GeyserSession {
     ///
     /// Based on Java's GeyserSession.sendCommand() method.
     pub fn send_command(&self, command: &str) {
+        if crate::translator::text::is_too_long(command, self) {
+            return;
+        }
+
+        // Standalone commands are resolved here so TextPacket, CommandRequestPacket, dialogs,
+        // and internal callers all receive Java's shared `sendCommand` behavior.
+        if command
+            .split_whitespace()
+            .next()
+            .is_some_and(|root| {
+                root.eq_ignore_ascii_case(crate::command::geyser_command::DEFAULT_ROOT_COMMAND)
+            })
+        {
+            let registry = crate::command::CommandRegistry::new();
+            crate::translator::protocol::bedrock::command_request::run_geyser_command(
+                &registry,
+                self,
+                command,
+            );
+            return;
+        }
+
         let downstream = self.downstream.read();
         if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            let command = command.to_string();
-            tokio::spawn(async move {
-                let client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    drop(client_guard);
-                    tracing::debug!("Sent command: /{}", command);
-                }
-            });
+            if let Err(error) = ds.send_command(command.to_string()) {
+                tracing::error!("Failed to send command /{command}: {error}");
+            } else {
+                tracing::debug!("Sent command: /{}", command);
+            }
         } else {
             tracing::warn!("Cannot send command - not connected to Java server");
         }

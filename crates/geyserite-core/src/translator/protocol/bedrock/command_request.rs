@@ -9,7 +9,6 @@ use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::CommandRequestPacket;
 
-use crate::command::geyser_command::DEFAULT_ROOT_COMMAND;
 use crate::command::CommandRegistry;
 use crate::session::GeyserSession;
 use crate::translator::text::{convert_incoming_to_plain_text, normalize_space};
@@ -20,39 +19,32 @@ pub struct BedrockCommandRequestTranslator;
 
 impl PacketTranslator<CommandRequestPacket> for BedrockCommandRequestTranslator {
     fn translate(&self, session: &GeyserSession, packet: CommandRequestPacket) {
-        // Convert to plain text and normalize whitespace
-        let command = convert_incoming_to_plain_text(&packet.command);
-        let normalized = normalize_space(&command);
-
-        // Commands start with '/', strip it before processing
-        let command_without_slash = if normalized.starts_with('/') {
-            &normalized[1..]
-        } else {
-            &normalized
+        let Some(command) = validated_command_request(&packet.command) else {
+            return;
         };
-
-        // Check if this is a Geyser command (e.g., "geyser help", "geyser ping")
-        // In standalone mode, Geyser commands are handled locally before forwarding
-        // to the Java server. This matches Java Geyser's STANDALONE_COMMAND_MANAGER behavior.
-        let parts: Vec<&str> = command_without_slash.split_whitespace().collect();
-        if !parts.is_empty()
-            && parts[0].eq_ignore_ascii_case(DEFAULT_ROOT_COMMAND)
-        {
-            // This is a Geyser command - handle it locally
-            let registry = CommandRegistry::new();
-            run_geyser_command(&registry, session, command_without_slash);
-        } else {
-            // Forward to Java server
-            session.send_command(command_without_slash);
-        }
+        let command_without_slash = &command[1..];
+        session.send_command(command_without_slash);
     }
+}
+
+/// Apply the same normalization and command validation as Java's text packet path.
+fn validated_command_request(raw_command: &str) -> Option<String> {
+    let command = convert_incoming_to_plain_text(&normalize_space(raw_command));
+    if command.trim().is_empty() || !command.starts_with('/') {
+        return None;
+    }
+    Some(command)
 }
 
 /// Run a Geyser command with the given session
 ///
 /// This is a helper function that handles the command execution without
 /// requiring an Arc<GeyserSession>.
-fn run_geyser_command(registry: &CommandRegistry, session: &GeyserSession, command: &str) {
+pub(crate) fn run_geyser_command(
+    registry: &CommandRegistry,
+    session: &GeyserSession,
+    command: &str,
+) {
     use crate::text::GeyserLocale;
 
     // Parse the command
@@ -140,5 +132,28 @@ impl<'a> crate::command::source::GeyserCommandSource for SessionCommandSource<'a
         // so we cannot return an Arc here. Commands requiring the session Arc
         // (for async operations, etc.) should use a different execution path.
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validated_command_request;
+
+    #[test]
+    fn normalizes_and_requires_a_leading_slash() {
+        assert_eq!(
+            validated_command_request("  /say   hello  "),
+            Some("/say hello".to_string())
+        );
+        assert_eq!(validated_command_request("say hello"), None);
+        assert_eq!(validated_command_request("   \t  "), None);
+    }
+
+    #[test]
+    fn strips_blocked_legacy_codes_after_normalizing() {
+        assert_eq!(
+            validated_command_request("  §a/say   hello  "),
+            Some("/say hello".to_string())
+        );
     }
 }

@@ -256,6 +256,10 @@ fn translate_components_to_bedrock(
         || components.repair_cost.is_some()
         || components.dyed_color.is_some()
         || has_trim
+        || (java_identifier == "minecraft:writable_book"
+            && data_components.get_writable_book().is_some())
+        || (java_identifier == "minecraft:written_book"
+            && data_components.get_written_book().is_some())
         || tooltip_options::hide_tooltip(data_components);
 
     if needs_nbt {
@@ -452,6 +456,13 @@ fn build_bedrock_nbt(
         crate::item::types::ArmorItem::apply_trim_to_bedrock_nbt(components, &registries, &mut tag);
     }
 
+    apply_book_components_to_bedrock_nbt(
+        java_identifier,
+        data_components,
+        &session.locale(),
+        &mut tag,
+    );
+
     if tag.is_empty() {
         return Vec::new();
     }
@@ -463,6 +474,58 @@ fn build_bedrock_nbt(
         Err(e) => {
             tracing::warn!("Failed to serialize item NBT: {}", e);
             Vec::new()
+        }
+    }
+}
+
+/// Port `WritableBookItem` and `WrittenBookItem` component translation.
+fn apply_book_components_to_bedrock_nbt(
+    java_identifier: &str,
+    data_components: &DataComponents,
+    locale: &str,
+    tag: &mut HashMap<String, nbtx::Value>,
+) {
+    // Bedrock stores each page as a compound containing text and photoname, while Java stores
+    // filterable strings/text components.
+    if java_identifier == "minecraft:writable_book" {
+        if let Some(book) = data_components.get_writable_book() {
+            let pages = book
+                .pages
+                .iter()
+                .map(|page| {
+                    nbtx::Value::Compound(HashMap::from([
+                        ("photoname".to_string(), nbtx::Value::String(String::new())),
+                        (
+                            "text".to_string(),
+                            nbtx::Value::String(crate::translator::text::convert_message_lenient(
+                                &page.raw,
+                                locale,
+                            )),
+                        ),
+                    ]))
+                })
+                .collect();
+            tag.insert("pages".to_string(), nbtx::Value::List(pages));
+        }
+    } else if java_identifier == "minecraft:written_book" {
+        if let Some(book) = data_components.get_written_book() {
+            let pages = book
+                .pages
+                .iter()
+                .map(|page| {
+                    nbtx::Value::Compound(HashMap::from([
+                        ("photoname".to_string(), nbtx::Value::String(String::new())),
+                        (
+                            "text".to_string(),
+                            nbtx::Value::String(convert_message(&page.raw, locale)),
+                        ),
+                    ]))
+                })
+                .collect();
+            tag.insert("pages".to_string(), nbtx::Value::List(pages));
+            tag.insert("title".to_string(), nbtx::Value::String(book.title.raw.clone()));
+            tag.insert("author".to_string(), nbtx::Value::String(book.author.clone()));
+            tag.insert("generation".to_string(), nbtx::Value::Int(book.generation));
         }
     }
 }
@@ -901,5 +964,65 @@ mod tests {
         );
         let hidden = tooltip_options::from_components(&hidden_data);
         assert!(translated_lore(&components, hidden.as_ref(), "en_us").is_empty());
+    }
+
+    #[test]
+    fn writable_book_components_become_bedrock_pages() {
+        use geyserite_protocol_java::data::component::{Filterable, WritableBookContent};
+
+        let mut components = DataComponents::new();
+        components.set_writable_book(WritableBookContent {
+            pages: vec![Filterable::new("First page".to_string())],
+        });
+        let mut tag = HashMap::new();
+
+        apply_book_components_to_bedrock_nbt(
+            "minecraft:writable_book",
+            &components,
+            "en_us",
+            &mut tag,
+        );
+
+        let nbtx::Value::List(pages) = tag.get("pages").unwrap() else {
+            panic!("expected pages list");
+        };
+        let nbtx::Value::Compound(page) = &pages[0] else {
+            panic!("expected page compound");
+        };
+        assert_eq!(page.get("text"), Some(&nbtx::Value::String("First page".to_string())));
+        assert_eq!(page.get("photoname"), Some(&nbtx::Value::String(String::new())));
+    }
+
+    #[test]
+    fn written_book_components_include_metadata_and_translated_pages() {
+        use geyserite_protocol_java::data::component::{Filterable, WrittenBookContent};
+
+        let mut components = DataComponents::new();
+        components.set_written_book(WrittenBookContent {
+            title: Filterable::new("A title".to_string()),
+            author: "An author".to_string(),
+            generation: 2,
+            pages: vec![Filterable::new(r#"{"text":"Hello"}"#.to_string())],
+            resolved: true,
+        });
+        let mut tag = HashMap::new();
+
+        apply_book_components_to_bedrock_nbt(
+            "minecraft:written_book",
+            &components,
+            "en_us",
+            &mut tag,
+        );
+
+        assert_eq!(tag.get("title"), Some(&nbtx::Value::String("A title".to_string())));
+        assert_eq!(tag.get("author"), Some(&nbtx::Value::String("An author".to_string())));
+        assert_eq!(tag.get("generation"), Some(&nbtx::Value::Int(2)));
+        let nbtx::Value::List(pages) = tag.get("pages").unwrap() else {
+            panic!("expected pages list");
+        };
+        let nbtx::Value::Compound(page) = &pages[0] else {
+            panic!("expected page compound");
+        };
+        assert_eq!(page.get("text"), Some(&nbtx::Value::String("Hello".to_string())));
     }
 }

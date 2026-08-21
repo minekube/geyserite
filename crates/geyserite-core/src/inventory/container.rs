@@ -478,6 +478,8 @@ pub struct LecternContainer {
     container: Container,
     /// Current Bedrock page (0-indexed)
     current_bedrock_page: i32,
+    /// Maximum Bedrock page accepted for the current book.
+    max_pages: i32,
     /// Block entity NBT tag for the lectern
     block_entity_tag: Option<nbtx::Value>,
     /// Whether the book is from the player's inventory (virtual lectern)
@@ -490,6 +492,7 @@ impl LecternContainer {
         Self {
             container: Container::new(java_id, 1, ContainerType::Lectern, title),
             current_bedrock_page: 0,
+            max_pages: 50,
             block_entity_tag: None,
             is_book_in_player_inventory: false,
         }
@@ -511,6 +514,16 @@ impl LecternContainer {
     /// Set the current Bedrock page
     pub fn set_current_bedrock_page(&mut self, page: i32) {
         self.current_bedrock_page = page;
+    }
+
+    /// Get the maximum Bedrock page accepted for the current book.
+    pub fn max_pages(&self) -> i32 {
+        self.max_pages
+    }
+
+    /// Set the maximum Bedrock page accepted for the current book.
+    pub fn set_max_pages(&mut self, max_pages: i32) {
+        self.max_pages = max_pages;
     }
 
     /// Get the block entity tag
