@@ -73,6 +73,14 @@ pub enum TeleportType {
     KeepVelocity,
 }
 
+/// Matches Java's `Double.parseDouble(Float.toString(value))` conversion.
+fn decimal_f32_as_f64(value: f32) -> f64 {
+    value
+        .to_string()
+        .parse()
+        .expect("every f32 decimal representation must parse as f64")
+}
+
 impl TeleportCache {
     const ERROR_X_AND_Z: f32 = 0.1;
     const ERROR_Y: f32 = 0.1;
@@ -1226,17 +1234,6 @@ pub struct GeyserSession {
     /// Ported from: Java's `private TeleportCache unconfirmedTeleport;`
     unconfirmed_teleport: RwLock<Option<TeleportCache>>,
 
-    /// Java f64 base position (feet level) set after teleport confirmation.
-    /// Used for delta-based movement forwarding to avoid f32→f64 precision loss.
-    /// The Java server expects positions close to what it sent; raw f32→f64 conversion
-    /// can produce values like -60.000001 instead of -60.0, causing collision rejection.
-    java_movement_base: RwLock<Option<(f64, f64, f64)>>,
-
-    /// Bedrock f32 base position (eye level) captured at the time java_movement_base was set.
-    /// Movement deltas are computed as (current_bedrock - bedrock_base) in f32 precision,
-    /// then added to java_movement_base for the forwarded f64 position.
-    bedrock_movement_base: RwLock<Option<(f32, f32, f32)>>,
-
     /// Whether the periodic tick sender background task is running.
     /// Ported from: Java Geyser sends ClientTickEnd on every BedrockPlayerAuthInput (~20/sec).
     /// Without periodic tick ends, the Java server's tick synchronization breaks and it
@@ -1399,8 +1396,6 @@ impl GeyserSession {
             dropping_lectern_book: AtomicBool::new(false),
             last_lower_door_position: RwLock::new(None),
             unconfirmed_teleport: RwLock::new(None),
-            java_movement_base: RwLock::new(None),
-            bedrock_movement_base: RwLock::new(None),
             tick_sender_running: AtomicBool::new(false),
             position_reminder_counter: AtomicU32::new(0),
             #[cfg(feature = "packet-capture")]
@@ -5726,7 +5721,6 @@ impl GeyserSession {
         // Send position echo immediately — Java Geyser sends BOTH AcceptTeleportation
         // AND MovePlayerPosRot at once. The server needs the position echo to properly
         // update lastGoodX/Y/Z and resume normal movement processing.
-        // Also set movement bases so subsequent forwarded movements use delta-based f64.
         // Ported from: JavaPlayerPositionTranslator.acceptTeleport() — onGround=false, horizontalCollision=false
         self.send_position_rotation(x, y, z, yaw, pitch, false);
         // Send ClientTickEnd after the echo to close the "tick" containing the echo.
@@ -5735,14 +5729,6 @@ impl GeyserSession {
         // echo and the first movement end up in the same server tick, which can cause
         // movement validation failures.
         self.send_client_tick_end();
-
-        // Initialize movement bases for delta-based forwarding.
-        // At this point, the entity position hasn't been updated yet by the translator,
-        // so we compute the bedrock base from the java position.
-        let entity_offset = crate::entity::player::PLAYER_OFFSET;
-        let bedrock_base = (x as f32, y as f32 + entity_offset, z as f32);
-        *self.java_movement_base.write() = Some((x, y, z));
-        *self.bedrock_movement_base.write() = Some(bedrock_base);
     }
 
     /// Set a pending teleport that must be confirmed by the Bedrock client.
@@ -5754,35 +5740,24 @@ impl GeyserSession {
     }
 
     /// Compute the Java f64 position for a Bedrock movement at the given eye-level position.
-    /// Uses delta-based forwarding: computes the delta from the Bedrock base (in f32),
-    /// then applies it to the Java base (in f64). This avoids f32→f64 precision loss
-    /// that can put positions slightly inside blocks and trigger collision rejection.
+    ///
+    /// Each Bedrock float is converted through its shortest decimal representation before
+    /// becoming an f64. A direct cast preserves the f32's binary approximation instead and
+    /// can leave the player fractionally inside a wall.
     ///
     /// `bedrock_eye_pos` is the Bedrock client's eye-level position (f32).
-    /// `entity_offset` is the eye-to-feet offset (1.62 for players).
+    /// `entity_offset` is the exact eye-to-feet offset sent by Bedrock.
     /// Returns (x, y, z) at Java feet level in f64.
     pub fn compute_java_position(
         &self,
         bedrock_eye_pos: (f32, f32, f32),
         entity_offset: f32,
     ) -> (f64, f64, f64) {
-        let java_base = self.java_movement_base.read();
-        let bedrock_base = self.bedrock_movement_base.read();
-
-        if let (Some(jb), Some(bb)) = (*java_base, *bedrock_base) {
-            // Delta-based: apply Bedrock movement delta to Java base
-            let dx = (bedrock_eye_pos.0 - bb.0) as f64;
-            let dy = (bedrock_eye_pos.1 - bb.1) as f64;
-            let dz = (bedrock_eye_pos.2 - bb.2) as f64;
-            (jb.0 + dx, jb.1 + dy, jb.2 + dz)
-        } else {
-            // No base yet (before first teleport) — fall back to direct conversion
-            (
-                bedrock_eye_pos.0 as f64,
-                (bedrock_eye_pos.1 - entity_offset) as f64,
-                bedrock_eye_pos.2 as f64,
-            )
-        }
+        let x = decimal_f32_as_f64(bedrock_eye_pos.0);
+        let y = decimal_f32_as_f64(bedrock_eye_pos.1);
+        let z = decimal_f32_as_f64(bedrock_eye_pos.2);
+        let offset = decimal_f32_as_f64(entity_offset);
+        (x, y - offset, z)
     }
 
     /// Check if there's a pending teleport. If so, try to confirm it with the given
@@ -5801,8 +5776,7 @@ impl GeyserSession {
             if cache.can_confirm(bedrock_pos) {
                 // Position matches — teleport confirmed by Bedrock client.
                 // The position echo was already sent immediately in send_teleport_acceptance(),
-                // so we just clear the cache and update movement bases.
-                let java_pos = cache.java_position;
+                // so we just clear the cache.
                 let id = cache.teleport_confirm_id;
 
                 tracing::info!(
@@ -5816,12 +5790,6 @@ impl GeyserSession {
                 // Clear the pending teleport
                 *teleport = None;
                 drop(teleport);
-
-                // Update movement bases to the confirming Bedrock position.
-                // This ensures delta-based forwarding computes from where the client
-                // actually is, not where it was when the teleport arrived.
-                *self.java_movement_base.write() = Some(java_pos);
-                *self.bedrock_movement_base.write() = Some(bedrock_pos);
 
                 return true; // Consume this movement — next one will be forwarded normally
             }
@@ -9178,6 +9146,26 @@ mod force_update_block_position_tests {
         assert_eq!(force_update_block_position(0, 1), (0, 80, 16));
         assert_eq!(force_update_block_position(-1, -1), (-16, 80, -16));
         assert_eq!(force_update_block_position(3, -2), (48, 80, -32));
+    }
+}
+
+#[cfg(test)]
+mod bedrock_position_precision_tests {
+    use super::decimal_f32_as_f64;
+    use crate::entity::player::PLAYER_OFFSET;
+
+    #[test]
+    fn player_offset_matches_bedrock_26_23() {
+        assert_eq!(PLAYER_OFFSET, 1.62001_f32);
+        assert_eq!(decimal_f32_as_f64(PLAYER_OFFSET), 1.62001_f64);
+        assert_ne!(PLAYER_OFFSET as f64, 1.62001_f64);
+    }
+
+    #[test]
+    fn float_positions_are_promoted_through_decimal_text() {
+        let value = -60.000004_f32;
+        assert_eq!(decimal_f32_as_f64(value), -60.000004_f64);
+        assert_ne!(decimal_f32_as_f64(value), value as f64);
     }
 }
 

@@ -16,13 +16,10 @@ use geyserite_protocol_java::packets::clientbound::{
     ClientboundPlayerPositionPacket, PositionElement,
 };
 
-use crate::entity::{Entity, Vec3f};
+use crate::entity::{Entity, Vec3f, PLAYER_OFFSET};
 use crate::session::{GeyserSession, TeleportCache, TeleportType};
 use crate::translator::PacketTranslator;
 use crate::util::math::x_y_rot;
-
-/// Player offset in Bedrock (eyes above feet)
-const PLAYER_OFFSET: f32 = 1.62;
 
 /// Translates Java player position/teleport packets to Bedrock
 pub struct JavaPlayerPositionTranslator;

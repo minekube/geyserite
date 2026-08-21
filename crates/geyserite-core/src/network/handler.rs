@@ -1095,8 +1095,8 @@ impl PacketHandler {
             .world_border()
             .spawn_or_move_border_collision(&self.session, border_feet_position);
 
-        // Forward to Java server if position actually changed.
-        // Use delta-based forwarding to avoid f32→f64 precision loss.
+        // Forward to Java server if position actually changed. The conversion promotes the
+        // Bedrock floats through their decimal representation to avoid f32→f64 precision loss.
         if actual_position_changed {
             let (feet_x, feet_y, feet_z) =
                 self.session.compute_java_position(new_pos, entity_offset);
@@ -1338,8 +1338,8 @@ impl PacketHandler {
                         .base()
                         .set_rotation(pkt.rotation.y, pkt.rotation.x, pkt.rotation.y);
 
-                    // Forward to Java if position changed. Java expects feet-level.
-                    // Use delta-based forwarding to avoid f32→f64 precision loss.
+                    // Forward to Java if position changed. Java expects feet-level; promote the
+                    // Bedrock floats through their decimal representation for exact parity.
                     if actual_position_changed {
                         let (feet_x, feet_y, feet_z) =
                             self.session.compute_java_position(new_pos, entity_offset);

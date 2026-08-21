@@ -13,8 +13,10 @@ use parking_lot::RwLock;
 
 use super::base::{Entity, EntityBase, NametagContext, Vec3f};
 
-/// Player entity offset - Bedrock player eyes are 1.62 blocks high
-pub const PLAYER_OFFSET: f32 = 1.62;
+/// Exact player offset sent by Bedrock, verified against Bedrock 26.23.
+///
+/// Ported from: `EntityDefinitions.PLAYER.offset()`.
+pub const PLAYER_OFFSET: f32 = 1.62001;
 
 /// `EntityDataTypes.SCORE` (below-name text) - see `bedrock-codec`'s `Bedrock_v291`
 /// serializer table, which is the source of truth `bedrock-protocol-rs`'s
