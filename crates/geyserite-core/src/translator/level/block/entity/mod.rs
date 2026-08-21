@@ -31,7 +31,7 @@ use std::sync::OnceLock;
 
 pub use banner::BannerBlockEntityTranslator;
 pub use beacon::BeaconBlockEntityTranslator;
-pub use bed::BedBlockEntityTranslator;
+pub use bed::{BedBlockEntityTranslator, bed_color_from_java_identifier, get_bed_tag};
 pub use brushable::BrushableBlockEntityTranslator;
 pub use campfire::CampfireBlockEntityTranslator;
 pub use command_block::CommandBlockBlockEntityTranslator;
@@ -397,11 +397,12 @@ pub trait RequiresBlockState: BlockEntityTranslator {}
 /// Ported from: BedrockChunkWantsBlockEntityTag.java
 ///
 /// Implemented only if a block is a block entity in Bedrock and not Java Edition.
-/// Used during chunk loading to create Bedrock-only block entity tags.
+/// Used during chunk loading and individual block updates to create Bedrock-only block entity
+/// tags.
 pub trait BedrockChunkWantsBlockEntityTag: RequiresBlockState {
     /// Get the tag of the Bedrock-only block entity
     ///
-    /// Used during chunk loading.
+    /// Used during chunk loading and individual block updates.
     ///
     /// # Arguments
     /// * `x`, `y`, `z` - Bedrock position of block

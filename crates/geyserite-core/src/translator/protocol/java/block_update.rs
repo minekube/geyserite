@@ -7,6 +7,7 @@
 //! them to Bedrock UpdateBlockPacket.
 
 use crate::session::GeyserSession;
+use crate::translator::level::block::entity::{bed_color_from_java_identifier, get_bed_tag};
 use crate::translator::PacketTranslator;
 
 // Re-export protocol types for use by java_handler
@@ -207,7 +208,32 @@ fn resend_bedrock_only_block_entity_tag(
         let pos_tuple = (pos.x, pos.y, pos.z);
         let tag = get_base_lectern_tag(pos_tuple, has_book);
         update_block_entity(session, &tag, pos_tuple);
+        return;
     }
+
+    // Ported from Block#updateBlock's `instanceof BedrockChunkWantsBlockEntityTag` dispatch
+    // introduced by GeyserMC/Geyser@ede0c977d. `BedBlock#createTag` uses the color stored on
+    // the Java block type, which we recover from the already-populated Java state mapping.
+    if let Some(mappings) = BlockRegistries::get_default_mappings() {
+        let pos_tuple = (pos.x, pos.y, pos.z);
+        if let Some(tag) = bed_tag_for_block_state(java_block_state, &mappings, pos_tuple) {
+            update_block_entity(session, &tag, pos_tuple);
+        }
+    }
+}
+
+/// Resolves the Bedrock-only tag for a single Java block update when it is a bed.
+///
+/// Kept separate from packet sending so the same `BedBlock#createTag` dispatch used by the
+/// individual-update path is directly testable without a live session.
+fn bed_tag_for_block_state(
+    java_block_state: i32,
+    mappings: &crate::registry::BlockMappings,
+    position: (i32, i32, i32),
+) -> Option<nbtx::Value> {
+    let mapping = mappings.get_by_java_id(java_block_state)?;
+    let color = bed_color_from_java_identifier(&mapping.identifier)?;
+    Some(get_bed_tag(position, color))
 }
 
 /// Convert Java block state ID to Bedrock block runtime ID
@@ -449,6 +475,25 @@ impl Default for JavaBlockUpdateTranslator {
 mod tests {
     use super::*;
 
+    fn test_block_mappings_with(java_id: i32, identifier: &str) -> crate::registry::BlockMappings {
+        use crate::registry::BlockMapping;
+
+        let mut blocks = std::collections::HashMap::new();
+        blocks.insert(
+            java_id,
+            BlockMapping {
+                java_id,
+                bedrock_runtime_id: 0,
+                identifier: identifier.to_string(),
+                waterlogged: false,
+            },
+        );
+        crate::registry::BlockMappings {
+            blocks,
+            ..Default::default()
+        }
+    }
+
     #[test]
     fn test_block_position() {
         let pos = BlockPosition::new(10, 64, -20);
@@ -460,6 +505,31 @@ mod tests {
     #[test]
     fn test_java_to_bedrock_air() {
         assert_eq!(java_to_bedrock_block(0), 0);
+    }
+
+    #[test]
+    fn single_block_update_dispatch_builds_bed_tag() {
+        let mappings = test_block_mappings_with(71_001, "minecraft:red_bed");
+        let tag = bed_tag_for_block_state(71_001, &mappings, (6, 64, -3))
+            .expect("a mapped bed must get its Bedrock-only block entity tag");
+        let nbtx::Value::Compound(compound) = tag else {
+            panic!("bed tag must be a compound");
+        };
+
+        assert_eq!(
+            compound.get("id"),
+            Some(&nbtx::Value::String("Bed".to_string()))
+        );
+        assert_eq!(compound.get("color"), Some(&nbtx::Value::Byte(14)));
+        assert_eq!(compound.get("x"), Some(&nbtx::Value::Int(6)));
+        assert_eq!(compound.get("y"), Some(&nbtx::Value::Int(64)));
+        assert_eq!(compound.get("z"), Some(&nbtx::Value::Int(-3)));
+    }
+
+    #[test]
+    fn single_block_update_dispatch_ignores_non_beds() {
+        let mappings = test_block_mappings_with(71_002, "minecraft:red_wool");
+        assert!(bed_tag_for_block_state(71_002, &mappings, (0, 0, 0)).is_none());
     }
 
     // --- lectern block-entity tag dispatch (BedrockChunkWantsBlockEntityTag) ---

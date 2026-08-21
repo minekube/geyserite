@@ -22,7 +22,8 @@ use crate::level::chunk::{BlockStorage, GeyserChunkSection, BLOCK_STORAGE_SIZE};
 use crate::registry::{BlockMappings, BlockRegistries};
 use crate::translator::inventory::lectern::get_base_lectern_tag;
 use crate::translator::level::block::entity::{
-    from_java_block_entity_type, get_block_entity_translator, BlockEntityNbtBuilder,
+    bed_color_from_java_identifier, from_java_block_entity_type, get_bed_tag,
+    get_block_entity_translator, BlockEntityNbtBuilder,
 };
 use crate::translator::level::BiomeTranslator;
 use crate::util::chunk::{index_yzx_to_xzy, EMPTY_BIOME_DATA};
@@ -107,8 +108,9 @@ impl JavaLevelChunkWithLightTranslator {
         let chunk_block_x = chunk_x << 4;
         let chunk_block_z = chunk_z << 4;
 
-        // Bedrock-only block-entity tags synthesized during the section scan below (cauldrons,
-        // lecterns - see `wants_bedrock_block_entity_tag`/`build_bedrock_block_entity_tag`).
+        // Bedrock-only block-entity tags synthesized during the section scan below (beds,
+        // cauldrons, lecterns - see `wants_bedrock_block_entity_tag`/
+        // `build_bedrock_block_entity_tag`).
         // Pre-serialized to network NBT bytes and written into `output` ahead of the packet's
         // own block entities, matching Java's `bedrockBlockEntities` list which is populated by
         // this same per-section scan before the block-entity-info loop appends to it.
@@ -730,8 +732,10 @@ impl JavaLevelChunkWithLightTranslator {
     /// Ported from: `state.block() instanceof BedrockChunkWantsBlockEntityTag` in
     /// `JavaLevelChunkWithLightTranslator#translate`.
     ///
-    /// Java's real implementors are `LecternBlock`, `PistonBlock`, `CauldronBlock`, and
-    /// `FlowerPotBlock`. This port currently recognizes:
+    /// Java's real implementors are `BedBlock`, `LecternBlock`, `PistonBlock`, `CauldronBlock`,
+    /// and `FlowerPotBlock`. This port currently recognizes:
+    /// - Beds, via the exact identifier-to-color table from the sixteen `BedBlock`
+    ///   registrations in `Blocks.java`.
     /// - Cauldrons (`minecraft:cauldron`/`water_cauldron`/`lava_cauldron`/
     ///   `powder_snow_cauldron` - all four Java identifiers, and only these four, contain the
     ///   substring `"cauldron"`; see `upstream/GeyserMC/Geyser/.../level/block/Blocks.java`'s
@@ -771,6 +775,9 @@ impl JavaLevelChunkWithLightTranslator {
             return true;
         }
         if let Some(mapping) = block_mappings.get_by_java_id(java_id) {
+            if bed_color_from_java_identifier(&mapping.identifier).is_some() {
+                return true;
+            }
             if mapping.identifier.contains("cauldron") {
                 return true;
             }
@@ -795,6 +802,10 @@ impl JavaLevelChunkWithLightTranslator {
         }
 
         if let Some(mapping) = block_mappings.get_by_java_id(java_id) {
+            if let Some(color) = bed_color_from_java_identifier(&mapping.identifier) {
+                // Ported from: `BedBlock#createTag`.
+                return Self::serialize_bedrock_only_tag(&get_bed_tag(position, color));
+            }
             if mapping.identifier.contains("cauldron") {
                 // Ported from: `CauldronBlock#createTag`.
                 let cauldron = CauldronBlock::new(mapping.identifier.clone(), BlockBuilder::new());
@@ -940,6 +951,76 @@ mod tests {
         assert_eq!(nbt_int(&value, "x"), position.0);
         assert_eq!(nbt_int(&value, "y"), position.1);
         assert_eq!(nbt_int(&value, "z"), position.2);
+    }
+
+    #[test]
+    fn test_build_bedrock_block_entity_tag_bed() {
+        let java_id = 100_051;
+        let mappings = test_block_mappings_with(java_id, "minecraft:light_blue_bed");
+        let position = (-16, 72, 31);
+
+        assert!(
+            JavaLevelChunkWithLightTranslator::wants_bedrock_block_entity_tag(java_id, &mappings)
+        );
+        let bytes = JavaLevelChunkWithLightTranslator::build_bedrock_block_entity_tag(
+            java_id, position, &mappings,
+        )
+        .expect("a bed must produce a Bedrock-only tag during chunk translation");
+        let (value, consumed) = read_one_nbt_compound(&bytes);
+        assert_eq!(consumed, bytes.len());
+        assert_eq!(nbt_string(&value, "id"), "Bed");
+        assert_eq!(nbt_int(&value, "x"), position.0);
+        assert_eq!(nbt_int(&value, "y"), position.1);
+        assert_eq!(nbt_int(&value, "z"), position.2);
+        let nbtx::Value::Compound(compound) = value else {
+            panic!("bed tag must be a compound");
+        };
+        assert_eq!(compound.get("color"), Some(&nbtx::Value::Byte(3)));
+        assert!(
+            !compound.contains_key("isMovable"),
+            "matches BedBlock#createTag exactly"
+        );
+    }
+
+    #[test]
+    fn test_convert_palette_section_emits_bed_tag_in_output() {
+        // Exercise the actual local-palette chunk scan, rather than only the tag builder: the
+        // missing scan entry was what made beds invisible after a chunk load.
+        let bed_id = 100_061;
+        let mappings = test_block_mappings_with(bed_id, "minecraft:black_bed");
+        let java_palette = vec![0, bed_id];
+        let mut storage = BitStorage::new(4, BLOCK_STORAGE_SIZE);
+        storage.set(0x321, 1); // local (x=1, z=2, y=3), palette index 1 = black bed
+        let data_palette = DataPalette::new(
+            Palette::List(ListPalette::with_states(4, java_palette.clone())),
+            Some(storage),
+            PaletteType::BlockState,
+            BLOCK_STORAGE_SIZE,
+        );
+
+        let sub_chunk_index = 4; // base Y = 64
+        let mut bedrock_only_entities = Vec::new();
+        let _section = JavaLevelChunkWithLightTranslator::convert_palette_section(
+            &data_palette,
+            &java_palette,
+            sub_chunk_index,
+            &mappings,
+            &HashSet::new(),
+            32,
+            -48,
+            &mut bedrock_only_entities,
+        );
+
+        let (value, consumed) = read_one_nbt_compound(&bedrock_only_entities);
+        assert_eq!(consumed, bedrock_only_entities.len());
+        assert_eq!(nbt_string(&value, "id"), "Bed");
+        assert_eq!(nbt_int(&value, "x"), 33);
+        assert_eq!(nbt_int(&value, "y"), 67);
+        assert_eq!(nbt_int(&value, "z"), -46);
+        let nbtx::Value::Compound(compound) = value else {
+            panic!("bed tag must be a compound");
+        };
+        assert_eq!(compound.get("color"), Some(&nbtx::Value::Byte(15)));
     }
 
     #[test]
