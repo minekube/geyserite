@@ -208,8 +208,20 @@ impl BlockRegistryPopulator {
             }
         };
 
-        // Protocol version to palette file mapping
-        // v924 (26.0) reuses the same block palette as v860 (1_21_110)
+        // Protocol version to palette file mapping.
+        //
+        // Java's `BlockRegistryPopulator` also applies `ChaosCubedConverter` while
+        // constructing the v944 (26.10) and v975 (26.20) palettes. That converter replaces
+        // the 26.2 sulfur/cinnabar block states with older Bedrock fallbacks, because those
+        // palettes predate the new block definitions. There is deliberately no Rust converter
+        // here: this port neither ships `block_palette.26_10.nbt`/`block_palette.26_20.nbt`
+        // nor negotiates protocols 944 or 975 (`network::protocol::SUPPORTED_PROTOCOLS` ends
+        // at 924). Consequently no palette-loading path can consume such a conversion; adding
+        // a standalone mapping table would be dead code and would incorrectly suggest that
+        // these protocol versions are supported. Port it together with the v944/v975 palette
+        // registrations and assets, at the point where `blocks_list` is read below.
+        //
+        // v924 (26.0) reuses the same block palette as v860 (1_21_110).
         let palette_versions = vec![("1_21_110", DEFAULT_BEDROCK_PROTOCOL)];
         // Note: Both 898 and 924 use the "1_21_110" palette (no block changes in 26.0)
 

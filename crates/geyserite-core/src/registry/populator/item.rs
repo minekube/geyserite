@@ -719,6 +719,15 @@ pub fn get_bedrock_item_definitions() -> &'static [BedrockItemState] {
 /// falling back through `SUPPORTED_PROTOCOLS` in `network/protocol.rs` - not
 /// introduced by any specific commit, worth a wider look if that fallback path is
 /// ever exercised in practice.
+///
+/// The same missing versioned pipeline is why Java's 26.2 `ChaosCubedConverter` has no
+/// standalone Rust counterpart. Java uses its item fallback map only when it builds the v944
+/// (26.10) and v975 (26.20) `PaletteVersion`s: sulfur/cinnabar block items and the new Sulfur
+/// Cube/disc items are substituted for identifiers available to those older clients. Rust loads
+/// only `runtime_item_states.1_26_0.json`, has no 26.10/26.20 runtime-item-state or creative
+/// resources, and does not negotiate protocols 944/975. Therefore there is no reachable item
+/// mapping construction at which this conversion could be applied. Add it when the versioned
+/// `PaletteVersion` chain is ported, rather than retaining an unused identifier map.
 pub fn populate_item_mappings() -> Result<ItemMappings, String> {
     let mut builder = ItemMappingsBuilder::new();
 
