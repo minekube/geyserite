@@ -13,7 +13,7 @@ mod tag;
 
 pub use java_registries::JavaRegistries;
 pub use java_registry::JavaRegistry;
-pub use java_registry_key::{JavaRegistryKey, RegistryLookup, UnresolvedRegistryLookup};
+pub use java_registry_key::{JavaRegistryKey, RegistryCacheLookup, RegistryLookup};
 pub use java_registry_provider::JavaRegistryProvider;
 pub use registry_entry_context::RegistryEntryContext;
 pub use simple_java_registry::SimpleJavaRegistry;

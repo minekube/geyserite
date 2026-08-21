@@ -59,7 +59,7 @@ pub use waypoint_cache::{WaypointCache, WaypointColor, WaypointOperation};
 pub use preferences::{CooldownType, PreferencesCache};
 pub use registry::{
     JavaRegistry, JavaRegistryKey, JavaRegistryProvider, RegistryEntryContext, RegistryLookup,
-    SimpleJavaRegistry, Tag, UnresolvedRegistryLookup,
+    RegistryCacheLookup, SimpleJavaRegistry, Tag,
 };
 pub use registry_cache::{
     BiomeData, ChatDecoration, ChatDecorationParameter, ChatType, DamageType, DimensionType,

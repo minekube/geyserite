@@ -20,7 +20,6 @@ use super::{JavaRegistry, RegistryEntryData};
 /// This class has a few handy utility methods to convert between the various representations of
 /// an object in a registry (network ID, resource location/key, value).
 ///
-/// Note: Equality and hashing are based only on the registry_key field, not the lookup implementation.
 #[derive(Clone)]
 pub struct JavaRegistryKey<T>
 where
@@ -57,12 +56,14 @@ where
     where
         T: PartialEq,
     {
-        registry.by_value(object)
+        self.entry(registry, object).map(|entry| entry.id).unwrap_or(-1)
     }
 
     /// Converts a registered key to its network ID, or -1 if it is not registered
     pub fn network_id_from_key(&self, registry: &dyn JavaRegistry<T>, key: &Identifier) -> i32 {
-        registry.entry_by_key(key).map(|e| e.id).unwrap_or(-1)
+        self.entry_by_key(registry, key)
+            .map(|entry| entry.id)
+            .unwrap_or(-1)
     }
 
     /// Converts an object to its registered key, or None if it is not registered
@@ -70,22 +71,48 @@ where
     where
         T: PartialEq,
     {
-        registry.entry_by_value(object).map(|e| e.key)
+        self.entry(registry, object).map(|entry| entry.key)
     }
 
     /// Converts a network ID to its registered key, or None if it is not registered
     pub fn key_from_id(&self, registry: &dyn JavaRegistry<T>, network_id: i32) -> Option<Identifier> {
-        registry.entry_by_id(network_id).map(|e| e.key)
+        self.entry_by_id(registry, network_id).map(|entry| entry.key)
     }
 
     /// Converts a network ID to an object in this registry, or None if it is not registered
     pub fn value(&self, registry: &dyn JavaRegistry<T>, network_id: i32) -> Option<T> {
-        registry.by_id(network_id)
+        self.entry_by_id(registry, network_id).map(|entry| entry.data)
     }
 
     /// Converts a key to an object in this registry, or None if it is not registered
     pub fn value_from_key(&self, registry: &dyn JavaRegistry<T>, key: &Identifier) -> Option<T> {
-        registry.by_key(key)
+        self.entry_by_key(registry, key).map(|entry| entry.data)
+    }
+
+    /// Resolves an entry by network ID through this key's lookup strategy.
+    fn entry_by_id(
+        &self,
+        registry: &dyn JavaRegistry<T>,
+        network_id: i32,
+    ) -> Option<RegistryEntryData<T>> {
+        self.lookup.entry_by_id(registry, network_id)
+    }
+
+    /// Resolves an entry by registered key through this key's lookup strategy.
+    fn entry_by_key(
+        &self,
+        registry: &dyn JavaRegistry<T>,
+        key: &Identifier,
+    ) -> Option<RegistryEntryData<T>> {
+        self.lookup.entry_by_key(registry, key)
+    }
+
+    /// Resolves an entry by value through this key's lookup strategy.
+    fn entry(&self, registry: &dyn JavaRegistry<T>, object: &T) -> Option<RegistryEntryData<T>>
+    where
+        T: PartialEq,
+    {
+        self.lookup.entry(registry, object)
     }
 }
 
@@ -112,7 +139,7 @@ where
     T: Clone + Send + Sync,
 {
     fn eq(&self, other: &Self) -> bool {
-        self.registry_key == other.registry_key
+        self.registry_key == other.registry_key && Arc::ptr_eq(&self.lookup, &other.lookup)
     }
 }
 
@@ -124,6 +151,7 @@ where
 {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         self.registry_key.hash(state);
+        std::ptr::hash(Arc::as_ptr(&self.lookup), state);
     }
 }
 
@@ -154,52 +182,118 @@ where
         &self,
         registry: &dyn JavaRegistry<T>,
         object: &T,
-    ) -> Option<RegistryEntryData<T>>;
+    ) -> Option<RegistryEntryData<T>>
+    where
+        T: PartialEq;
 }
 
-/// A [`RegistryLookup`] for registries that don't have a real [`JavaRegistryProvider`]
-/// implementation backing them yet.
+/// Data-driven registry lookup.
 ///
-/// [`JavaRegistryKey<T>`] requires *some* lookup to exist so `GeyserHolderSet<T>` can carry a
-/// registry reference (see e.g. `Enchantment::read`, which needs `JavaRegistryKey<Item>` and
-/// `JavaRegistryKey<Enchantment>` purely to construct the `supported_items`/`exclusive_set`
-/// holder sets). Java resolves those holder sets against a live `RegistryCache` implementing
-/// `JavaRegistryProvider` (`GeyserHolderSet.resolve`/`resolveRaw`, see
-/// `session/cache/tags/GeyserHolderSet.java`), and the live `crate::item::Item` registry
-/// (`Registries.JAVA_ITEMS`, a hardcoded lookup in Java).
-///
-/// Neither of those exist on the Rust side yet: `RegistryCache`
-/// (`session/cache/registry_cache.rs`) does not implement `JavaRegistryProvider`, and
-/// `GeyserHolderSet` has no `resolve`/`resolve_raw` methods. Until that infrastructure is
-/// ported, this lookup always returns `None` - it does not change what data is captured (the
-/// raw network IDs / tag identifiers inside `GeyserHolderSet` are still read correctly), it
-/// only means nothing can yet turn those IDs back into concrete `Item`/`Enchantment` values.
-/// `[JavaRegistry]` is object-safe, so the same zero-sized type works for every `T`.
-///
-/// [`JavaRegistryProvider`]: super::JavaRegistryProvider
-pub struct UnresolvedRegistryLookup;
+/// Ported from `JavaRegistries.RegistryCacheLookup`: Java obtains the matching
+/// `JavaRegistry<T>` from `JavaRegistryProvider.registry(registryKey)` and delegates the three
+/// lookup forms to it. Rust's object-safe registry API receives that already-resolved, typed
+/// registry directly, so the delegation below is equivalent without erasing `T`.
+pub struct RegistryCacheLookup;
 
-impl<T> RegistryLookup<T> for UnresolvedRegistryLookup
+impl<T> RegistryLookup<T> for RegistryCacheLookup
 where
     T: Clone + Send + Sync,
 {
     fn entry_by_id(
         &self,
-        _registry: &dyn JavaRegistry<T>,
-        _network_id: i32,
+        registry: &dyn JavaRegistry<T>,
+        network_id: i32,
     ) -> Option<RegistryEntryData<T>> {
-        None
+        registry.entry_by_id(network_id)
     }
 
     fn entry_by_key(
         &self,
-        _registry: &dyn JavaRegistry<T>,
-        _key: &Identifier,
+        registry: &dyn JavaRegistry<T>,
+        key: &Identifier,
     ) -> Option<RegistryEntryData<T>> {
-        None
+        registry.entry_by_key(key)
     }
 
-    fn entry(&self, _registry: &dyn JavaRegistry<T>, _object: &T) -> Option<RegistryEntryData<T>> {
-        None
+    fn entry(
+        &self,
+        registry: &dyn JavaRegistry<T>,
+        object: &T,
+    ) -> Option<RegistryEntryData<T>>
+    where
+        T: PartialEq,
+    {
+        registry.entry_by_value(object)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::session::cache::registry::SimpleJavaRegistry;
+
+    fn identifier(value: &str) -> Identifier {
+        Identifier::parse(value).expect("test identifier must be valid")
+    }
+
+    fn registry_key(lookup: Arc<dyn RegistryLookup<String>>) -> JavaRegistryKey<String> {
+        JavaRegistryKey::new(identifier("minecraft:test_registry"), lookup)
+    }
+
+    fn registry() -> SimpleJavaRegistry<String> {
+        let mut registry = SimpleJavaRegistry::new();
+        registry.reset(vec![
+            RegistryEntryData::new(0, identifier("minecraft:apple"), "apple".to_string()),
+            RegistryEntryData::new(1, identifier("minecraft:carrot"), "carrot".to_string()),
+        ]);
+        registry
+    }
+
+    #[test]
+    fn registry_cache_lookup_resolves_by_id_key_and_value() {
+        let registry = registry();
+        let key = registry_key(Arc::new(RegistryCacheLookup));
+        let carrot = identifier("minecraft:carrot");
+
+        assert_eq!(key.key_from_id(&registry, 1), Some(carrot.clone()));
+        assert_eq!(key.value(&registry, 0), Some("apple".to_string()));
+        assert_eq!(key.network_id_from_key(&registry, &carrot), 1);
+        assert_eq!(
+            key.key(&registry, &"apple".to_string()),
+            Some(identifier("minecraft:apple"))
+        );
+        assert_eq!(key.network_id(&registry, &"carrot".to_string()), 1);
+        assert_eq!(key.value_from_key(&registry, &carrot), Some("carrot".to_string()));
+    }
+
+    #[test]
+    fn registry_cache_lookup_preserves_missing_entry_sentinels() {
+        let registry = registry();
+        let key = registry_key(Arc::new(RegistryCacheLookup));
+        let missing = identifier("minecraft:missing");
+
+        assert_eq!(key.key_from_id(&registry, -1), None);
+        assert_eq!(key.value(&registry, 99), None);
+        assert_eq!(key.network_id_from_key(&registry, &missing), -1);
+        assert_eq!(key.value_from_key(&registry, &missing), None);
+        assert_eq!(key.key(&registry, &"missing".to_string()), None);
+        assert_eq!(key.network_id(&registry, &"missing".to_string()), -1);
+    }
+
+    #[test]
+    fn registry_keys_are_identity_safe_and_statically_typed() {
+        let lookup: Arc<dyn RegistryLookup<String>> = Arc::new(RegistryCacheLookup);
+        let key = registry_key(lookup.clone());
+        let same_registry_key = registry_key(lookup);
+        let distinct_registry_key = registry_key(Arc::new(RegistryCacheLookup));
+
+        // Clones preserve the one canonical registry-key identity. A separately-created key with
+        // the same identifier is not interchangeable, matching Java's reference-keyed cache.
+        assert_eq!(key, same_registry_key);
+        assert_ne!(key, distinct_registry_key);
+
+        // `JavaRegistryKey<String>` only accepts `JavaRegistry<String>` at compile time; a
+        // registry holding another value type cannot be supplied to these lookup methods.
+        assert_eq!(key.network_id(&registry(), &"apple".to_string()), 0);
     }
 }

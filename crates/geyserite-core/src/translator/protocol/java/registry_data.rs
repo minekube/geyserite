@@ -16,7 +16,7 @@ use crate::inventory::instrument::GeyserInstrument;
 use crate::item::enchantment::Enchantment;
 use crate::item::Item;
 use crate::session::cache::registry::{
-    JavaRegistries, JavaRegistryKey, RegistryEntryContext, UnresolvedRegistryLookup,
+    JavaRegistries, JavaRegistryKey, RegistryCacheLookup, RegistryEntryContext,
 };
 use crate::session::cache::{
     BiomeData, ChatDecoration, ChatDecorationParameter, ChatType, DamageType, DimensionType,
@@ -587,17 +587,15 @@ fn read_enchantment_registry(
         .filter_map(|(idx, entry)| Identifier::parse(&entry.id).ok().map(|id| (id, idx as i32)))
         .collect();
 
-    // `item_registry`/`enchantment_registry` only need to exist so `Enchantment::read` can tag
-    // the `supported_items`/`exclusive_set` `GeyserHolderSet`s with a registry reference - see
-    // `UnresolvedRegistryLookup` for why they can't resolve entries back into `Item`/
-    // `Enchantment` values yet.
+    // `item_registry`/`enchantment_registry` let `Enchantment::read` tag the
+    // `supported_items`/`exclusive_set` GeyserHolderSets with Java's typed registry keys.
     let item_registry = JavaRegistryKey::<Item>::new(
         Identifier::parse(JavaRegistries::ITEM).expect("valid identifier"),
-        Arc::new(UnresolvedRegistryLookup),
+        Arc::new(RegistryCacheLookup),
     );
     let enchantment_registry = JavaRegistryKey::<Enchantment>::new(
         Identifier::parse(JavaRegistries::ENCHANTMENT).expect("valid identifier"),
-        Arc::new(UnresolvedRegistryLookup),
+        Arc::new(RegistryCacheLookup),
     );
 
     entries
