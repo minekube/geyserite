@@ -53,8 +53,11 @@ pub use block::custom::nonvanilla::{
 };
 
 pub use entity::{
-    GeyserBooleanEntityProperty, GeyserEntityProperty, GeyserEnumEntityProperty,
-    GeyserFloatEntityProperty, GeyserIntEntityProperty, GeyserStringEnumProperty,
+    CustomEntityDefinition, CustomEntityDefinitionError, GeyserBooleanEntityProperty,
+    GeyserEntityDataType, GeyserEntityDefinition, GeyserEntityProperty,
+    GeyserEnumEntityProperty, GeyserFloatEntityProperty, GeyserIntEntityProperty,
+    GeyserListEntityDataType, GeyserStringEnumProperty, Hitbox, HitboxBuilder,
+    JavaEntityType, Vector3f,
 };
 
 pub use item::custom::{
