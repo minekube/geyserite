@@ -10,9 +10,12 @@
 use std::collections::HashMap;
 
 use crate::inventory::{GeyserItemStack, ItemComponents};
+use crate::item::tooltip_options::{self, TooltipOptions};
 use crate::item::types::PotionItem;
 use crate::registry::ItemMapping;
 use crate::session::GeyserSession;
+use crate::translator::text::convert_message;
+use geyserite_protocol_java::data::{DataComponentType, DataComponents};
 
 /// Item translator for converting between Java and Bedrock item formats
 pub struct ItemTranslator;
@@ -61,7 +64,15 @@ impl ItemTranslator {
             &session.component_cache().read(),
         );
         let components = ItemComponents::from_data_components(&gathered);
-        translate_components_to_bedrock(session, &mapping.java_identifier, &components, &mut result);
+        let tooltip = tooltip_options::from_components(&gathered);
+        translate_components_to_bedrock(
+            session,
+            &mapping.java_identifier,
+            &components,
+            &gathered,
+            tooltip.as_ref(),
+            &mut result,
+        );
 
         // Handle block items - need to set block_runtime_id for placement
         if mapping.is_block {
@@ -213,6 +224,8 @@ fn translate_components_to_bedrock(
     session: &GeyserSession,
     java_identifier: &str,
     components: &ItemComponents,
+    data_components: &DataComponents,
+    tooltip: &dyn TooltipOptions,
     result: &mut BedrockItemData,
 ) {
     // Build NBT tag from components
@@ -242,11 +255,18 @@ fn translate_components_to_bedrock(
         || components.unbreakable == Some(true)
         || components.repair_cost.is_some()
         || components.dyed_color.is_some()
-        || has_trim;
+        || has_trim
+        || tooltip_options::hide_tooltip(data_components);
 
     if needs_nbt {
         // Build the NBT compound
-        let nbt = build_bedrock_nbt(session, java_identifier, components);
+        let nbt = build_bedrock_nbt(
+            session,
+            java_identifier,
+            components,
+            data_components,
+            tooltip,
+        );
         if !nbt.is_empty() {
             result.nbt = Some(nbt);
         }
@@ -360,21 +380,29 @@ fn build_bedrock_nbt(
     session: &GeyserSession,
     java_identifier: &str,
     components: &ItemComponents,
+    data_components: &DataComponents,
+    tooltip: &dyn TooltipOptions,
 ) -> Vec<u8> {
     use std::collections::HashMap;
 
     let mut tag: HashMap<String, nbtx::Value> = HashMap::new();
 
-    // Build display compound for name and lore
-    if components.custom_name.is_some() || components.lore.is_some() {
+    let hide_tooltip = tooltip_options::hide_tooltip(data_components);
+    let lore = translated_lore(components, tooltip, &session.locale());
+
+    // Build display compound for name and lore. A fully hidden tooltip receives an explicit
+    // empty custom name, matching ItemTranslator.getCustomName's empty-string result.
+    if components.custom_name.is_some() || !lore.is_empty() || hide_tooltip {
         let mut display: HashMap<String, nbtx::Value> = HashMap::new();
 
-        if let Some(ref name) = components.custom_name {
+        if hide_tooltip {
+            display.insert("Name".to_string(), nbtx::Value::String(String::new()));
+        } else if let Some(ref name) = components.custom_name {
             // Bedrock expects the name as a string (possibly with formatting codes)
             display.insert("Name".to_string(), nbtx::Value::String(name.clone()));
         }
 
-        if let Some(ref lore) = components.lore {
+        if !lore.is_empty() {
             // Lore is a list of strings
             let lore_list: Vec<nbtx::Value> = lore
                 .iter()
@@ -437,6 +465,38 @@ fn build_bedrock_nbt(
             Vec::new()
         }
     }
+}
+
+/// Translate Java lore components and append the synthetic unbreakable tooltip line.
+fn translated_lore(
+    components: &ItemComponents,
+    tooltip: &dyn TooltipOptions,
+    locale: &str,
+) -> Vec<String> {
+    let mut lore = if tooltip.show_in_tooltip(DataComponentType::Lore) {
+        components
+            .lore
+            .as_ref()
+            .map(|lines| {
+                lines
+                    .iter()
+                    .map(|line| convert_message(line, locale))
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+
+    if components.unbreakable == Some(true)
+        && tooltip.show_in_tooltip(DataComponentType::Unbreakable)
+    {
+        lore.push(convert_message(
+            r#"{"color":"blue","translate":"item.unbreakable"}"#,
+            locale,
+        ));
+    }
+    lore
 }
 
 /// Translate Bedrock NBT to Java item components
@@ -812,5 +872,34 @@ mod tests {
         let components = ItemComponents::default();
         assert_eq!(resolve_item_damage("minecraft:potion", &components), None);
         assert_eq!(resolve_item_damage("minecraft:diamond_sword", &components), None);
+    }
+
+    #[test]
+    fn test_unbreakable_lore_honors_tooltip_display() {
+        use geyserite_protocol_java::data::{DataComponentValue, TooltipDisplay};
+
+        let components = ItemComponents {
+            lore: Some(vec![r#"{"text":"Existing lore"}"#.to_string()]),
+            unbreakable: Some(true),
+            ..Default::default()
+        };
+
+        let visible_data = DataComponents::new();
+        let visible = tooltip_options::from_components(&visible_data);
+        let lore = translated_lore(&components, visible.as_ref(), "en_us");
+        assert_eq!(lore[0], "Existing lore");
+        assert!(lore[1].starts_with("§r§9"));
+        assert!(lore[1].ends_with("item.unbreakable"));
+
+        let mut hidden_data = DataComponents::new();
+        hidden_data.put(
+            DataComponentType::TooltipDisplay,
+            DataComponentValue::TooltipDisplay(TooltipDisplay {
+                hide_tooltip: false,
+                hidden_components: vec![DataComponentType::Lore, DataComponentType::Unbreakable],
+            }),
+        );
+        let hidden = tooltip_options::from_components(&hidden_data);
+        assert!(translated_lore(&components, hidden.as_ref(), "en_us").is_empty());
     }
 }

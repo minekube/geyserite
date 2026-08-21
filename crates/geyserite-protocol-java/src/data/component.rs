@@ -302,6 +302,9 @@ pub enum DataComponentValue {
     TextComponent(String),
     /// List of strings
     StringList(Vec<String>),
+    /// Controls whether the whole item tooltip, or individual component-derived sections, are
+    /// visible to the player.
+    TooltipDisplay(TooltipDisplay),
     /// Count of a list of item stacks. The full stacks are intentionally consumed by the
     /// packet decoder; callers that need the component's semantic state only need whether
     /// the list is empty (notably a charged crossbow's hand-state metadata).
@@ -333,6 +336,16 @@ pub enum DataComponentValue {
     Unit,
     /// Raw bytes for unknown components
     Raw(Vec<u8>),
+}
+
+/// Java `TooltipDisplay` item component.
+///
+/// Ported from: org.geysermc.mcprotocollib.protocol.data/game/item/component/TooltipDisplay.java
+/// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/data/game/item/component/TooltipDisplay.java
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TooltipDisplay {
+    pub hide_tooltip: bool,
+    pub hidden_components: Vec<DataComponentType>,
 }
 
 /// Java `UseCooldown` item component.
@@ -705,6 +718,14 @@ impl DataComponents {
     pub fn get_text_component(&self, component_type: DataComponentType) -> Option<&str> {
         match self.get(component_type)? {
             DataComponentValue::TextComponent(v) => Some(v),
+            _ => None,
+        }
+    }
+
+    /// Get tooltip visibility settings if present.
+    pub fn get_tooltip_display(&self) -> Option<&TooltipDisplay> {
+        match self.get(DataComponentType::TooltipDisplay)? {
+            DataComponentValue::TooltipDisplay(display) => Some(display),
             _ => None,
         }
     }
@@ -1551,6 +1572,32 @@ pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, Comp
                     lore.push(NbtComponentSerializer::tag_component_to_json(&tag));
                 }
                 components.put(DataComponentType::Lore, DataComponentValue::StringList(lore));
+            }
+            // TooltipDisplay - hide-tooltip flag followed by the component types whose
+            // derived tooltip sections are hidden.
+            18 => {
+                if !buf.has_remaining() {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                let hide_tooltip = buf.get_u8() != 0;
+                let hidden_count = read_varint(buf)? as usize;
+                let mut hidden_components = Vec::with_capacity(hidden_count);
+                for _ in 0..hidden_count {
+                    let component_id = read_varint(buf)?;
+                    let component_type = DataComponentType::from_id(component_id).ok_or(
+                        ComponentReadError::InvalidData(format!(
+                            "unknown tooltip component type id {component_id}"
+                        )),
+                    )?;
+                    hidden_components.push(component_type);
+                }
+                components.put(
+                    DataComponentType::TooltipDisplay,
+                    DataComponentValue::TooltipDisplay(TooltipDisplay {
+                        hide_tooltip,
+                        hidden_components,
+                    }),
+                );
             }
             // Enchantments - VarInt-counted list of (enchantment id, level) VarInt pairs.
             // Matches skip_component_value's handling of the same ID (see there).
@@ -3381,5 +3428,31 @@ mod tests {
 
         assert_eq!(for_parse.remaining(), for_skip.remaining());
         assert_eq!(for_parse.remaining(), 3);
+    }
+
+    #[test]
+    fn test_read_data_component_patch_tooltip_display() {
+        let mut bytes = Vec::new();
+        bytes.extend(wire_varint(1)); // one non-null component
+        bytes.extend(wire_varint(0)); // no removals
+        bytes.extend(wire_varint(18)); // TooltipDisplay
+        bytes.push(0); // hideTooltip = false
+        bytes.extend(wire_varint(2));
+        bytes.extend(wire_varint(DataComponentType::Lore as i32));
+        bytes.extend(wire_varint(DataComponentType::Unbreakable as i32));
+
+        let mut buf = Bytes::from(bytes);
+        let components = read_data_component_patch(&mut buf).expect("parse tooltip display");
+        assert_eq!(buf.remaining(), 0);
+        assert_eq!(
+            components.get_tooltip_display(),
+            Some(&TooltipDisplay {
+                hide_tooltip: false,
+                hidden_components: vec![
+                    DataComponentType::Lore,
+                    DataComponentType::Unbreakable,
+                ],
+            })
+        );
     }
 }

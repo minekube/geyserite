@@ -29,7 +29,7 @@ pub use component::{
     WritableBookContent, WrittenBookContent,
     ResolvableProfile, ProfileProperty,
     Equippable, EquipmentSlot, HolderSet,
-    PotionContents, UseCooldown,
+    PotionContents, TooltipDisplay, UseCooldown,
     ArmorTrim, TrimMaterialHolder, TrimMaterial,
     // New in protocol 775 (26.1) - see doc comments for wiring status
     Instrument, InstrumentHolder, JukeboxSong, JukeboxSongHolder,
