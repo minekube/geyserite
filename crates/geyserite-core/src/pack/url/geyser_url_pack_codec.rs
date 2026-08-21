@@ -155,7 +155,8 @@ impl PackCodec for GeyserUrlPackCodec {
     }
 
     fn serialize(&self) -> io::Result<Box<dyn ReadSeek>> {
-        let fallback = self.fallback
+        let fallback = self
+            .fallback
             .as_ref()
             .expect("must call create() before attempting to serialize!");
         // Explicitly call the trait method, not the inherent method
@@ -168,6 +169,10 @@ impl PackCodec for GeyserUrlPackCodec {
     /// codec by construction.
     fn is_url_codec(&self) -> bool {
         true
+    }
+
+    fn url(&self) -> Option<&str> {
+        Some(&self.url)
     }
 }
 

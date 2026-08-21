@@ -3,8 +3,8 @@
 //! Ported from: org/geysermc/geyser/pack/option/OptionHolder.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/pack/option/OptionHolder.java
 
-use geyserite_api::pack::{ResourcePackOptionType, ResourcePack, ResourcePackException};
 use geyserite_api::pack::option::ResourcePackOption;
+use geyserite_api::pack::{ResourcePack, ResourcePackException, ResourcePackOptionType};
 use std::any::Any;
 use std::collections::HashMap;
 
@@ -27,7 +27,10 @@ impl OptionHolder {
     /// Used when adding resource packs initially to ensure that a priority option is always set
     /// It is however NOT used for session-options, as then the "normal" prio might override
     /// the resource pack option
-    pub fn with_priority<T: Any + Send + Sync>(option: T, option_type: ResourcePackOptionType) -> Self {
+    pub fn with_priority<T: Any + Send + Sync>(
+        option: T,
+        option_type: ResourcePackOptionType,
+    ) -> Self {
         let mut holder = Self::new();
         holder.options.insert(option_type, Box::new(option));
         holder
@@ -55,10 +58,37 @@ impl OptionHolder {
             // Validate before adding
             option.validate(pack)?;
 
-            // Add the option (replaces if duplicate type exists)
-            // Note: In Java this stores the option directly, but here we just mark that the type exists
-            // The actual value handling is done via the `put` method for typed values
-            self.options.insert(option.option_type(), Box::new(()));
+            // Java retains the typed ResourcePackOption object. Retain its typed value here so
+            // priority, subpack, and URL-fallback options remain observable at session time.
+            match option.option_type() {
+                ResourcePackOptionType::Priority => {
+                    let value = option.value_any().downcast_ref::<i32>().ok_or_else(|| {
+                        ResourcePackException::new(
+                            geyserite_api::pack::ResourcePackExceptionCause::InvalidPackOption,
+                            "Priority option has an invalid value type".to_string(),
+                        )
+                    })?;
+                    self.put(ResourcePackOptionType::Priority, *value);
+                }
+                ResourcePackOptionType::Subpack => {
+                    let value = option.value_any().downcast_ref::<String>().ok_or_else(|| {
+                        ResourcePackException::new(
+                            geyserite_api::pack::ResourcePackExceptionCause::InvalidPackOption,
+                            "Subpack option has an invalid value type".to_string(),
+                        )
+                    })?;
+                    self.put(ResourcePackOptionType::Subpack, value.clone());
+                }
+                ResourcePackOptionType::Fallback => {
+                    let value = option.value_any().downcast_ref::<bool>().ok_or_else(|| {
+                        ResourcePackException::new(
+                            geyserite_api::pack::ResourcePackExceptionCause::InvalidPackOption,
+                            "Fallback option has an invalid value type".to_string(),
+                        )
+                    })?;
+                    self.put(ResourcePackOptionType::Fallback, *value);
+                }
+            }
         }
         Ok(())
     }
@@ -156,6 +186,32 @@ impl OptionHolder {
     /// Checks if this holder contains an option of the given type
     pub fn contains_key(&self, option_type: ResourcePackOptionType) -> bool {
         self.options.contains_key(&option_type)
+    }
+}
+
+impl Clone for OptionHolder {
+    fn clone(&self) -> Self {
+        let mut cloned = Self::new();
+        for (option_type, value) in &self.options {
+            match option_type {
+                ResourcePackOptionType::Priority => {
+                    if let Some(value) = value.downcast_ref::<i32>() {
+                        cloned.put(*option_type, *value);
+                    }
+                }
+                ResourcePackOptionType::Subpack => {
+                    if let Some(value) = value.downcast_ref::<String>() {
+                        cloned.put(*option_type, value.clone());
+                    }
+                }
+                ResourcePackOptionType::Fallback => {
+                    if let Some(value) = value.downcast_ref::<bool>() {
+                        cloned.put(*option_type, *value);
+                    }
+                }
+            }
+        }
+        cloned
     }
 }
 

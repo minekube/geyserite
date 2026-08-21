@@ -44,6 +44,18 @@ impl ResourcePackRegistry {
         self.packs.write().unwrap().insert(uuid, holder);
     }
 
+    /// Atomically replaces the global pack set after a load/reload.
+    pub fn replace(&self, packs: HashMap<Uuid, ResourcePackHolder>) {
+        *self.packs.write().unwrap() = packs;
+        self.loaded.store(true, Ordering::Release);
+    }
+
+    /// Clears all packs and marks the registry unloaded.
+    pub fn clear(&self) {
+        self.packs.write().unwrap().clear();
+        self.loaded.store(false, Ordering::Release);
+    }
+
     pub fn remove(&self, uuid: &Uuid) {
         self.packs.write().unwrap().remove(uuid);
     }
@@ -61,7 +73,8 @@ impl ResourcePackRegistry {
     }
 }
 
-static RESOURCE_PACK_REGISTRY: Lazy<ResourcePackRegistry> = Lazy::new(|| ResourcePackRegistry::new());
+static RESOURCE_PACK_REGISTRY: Lazy<ResourcePackRegistry> =
+    Lazy::new(|| ResourcePackRegistry::new());
 
 /// Bedrock-tag-name lookup by sorted Java item ID set, keyed by Bedrock protocol version.
 ///
@@ -273,14 +286,20 @@ mod tests {
         let tags = Registries::tags()
             .get(super::super::DEFAULT_BEDROCK_PROTOCOL)
             .expect("tag registry must be populated for the default Bedrock protocol version");
-        assert!(!tags.is_empty(), "tag registry should contain at least one Bedrock tag");
+        assert!(
+            !tags.is_empty(),
+            "tag registry should contain at least one Bedrock tag"
+        );
 
         // Every value in the map must be a real Bedrock tag name, and every key a sorted,
         // non-empty, deduplication-consistent Java item ID array (mirrors the invariants
         // `TagRegistryPopulator.populate()` establishes in Java: `Arrays.sort`, skip
         // empty/single-value tag entries).
         for (java_ids, tag_name) in tags.iter() {
-            assert!(java_ids.len() > 1, "tag {tag_name:?} should have more than one item, got {java_ids:?}");
+            assert!(
+                java_ids.len() > 1,
+                "tag {tag_name:?} should have more than one item, got {java_ids:?}"
+            );
             assert!(
                 java_ids.windows(2).all(|w| w[0] <= w[1]),
                 "tag {tag_name:?}'s item IDs must be sorted, got {java_ids:?}"

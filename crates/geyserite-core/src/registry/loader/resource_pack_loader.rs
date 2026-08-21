@@ -4,30 +4,31 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java
 
 use crate::event::r#type::GeyserDefineResourcePacksEventImpl;
-use crate::pack::{GeyserResourcePack, GeyserResourcePackManifest, ResourcePackHolder};
 use crate::pack::path::GeyserPathPackCodec;
 use crate::pack::url::GeyserUrlPackCodec;
+use crate::pack::{GeyserResourcePack, GeyserResourcePackManifest, ResourcePackHolder};
 use crate::registry::Registries;
 use crate::session::GeyserSession;
 use crate::text::GeyserLocale;
 use crate::util::WebUtils;
 use crate::GeyserImpl;
-use geyserite_api::EventBus;
 #[allow(deprecated)]
 use geyserite_api::event::lifecycle::GeyserLoadResourcePacksEvent;
 use geyserite_api::pack::{PathPackCodec, ResourcePackManifest, UrlPackCodec};
+use geyserite_api::EventBus;
 use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, Duration};
+use std::time::{Duration, SystemTime};
 use uuid::Uuid;
 use zip::ZipArchive;
 
 /// Cached failed remote packs with expiration
-static CACHED_FAILED_PACKS: once_cell::sync::Lazy<Arc<Mutex<HashMap<String, (Box<dyn UrlPackCodec + Send + Sync>, SystemTime)>>>> =
-    once_cell::sync::Lazy::new(|| Arc::new(Mutex::new(HashMap::new())));
+static CACHED_FAILED_PACKS: once_cell::sync::Lazy<
+    Arc<Mutex<HashMap<String, (Box<dyn UrlPackCodec + Send + Sync>, SystemTime)>>>,
+> = once_cell::sync::Lazy::new(|| Arc::new(Mutex::new(HashMap::new())));
 
 /// Show resource pack length warning
 const SHOW_RESOURCE_PACK_LENGTH_WARNING: bool = true;
@@ -53,7 +54,9 @@ impl ResourcePackLoader {
 
         if !directory.exists() {
             if let Err(e) = fs::create_dir_all(directory) {
-                GeyserImpl::instance().logger().error(&format!("Could not create packs directory: {}", e));
+                GeyserImpl::instance()
+                    .logger()
+                    .error(&format!("Could not create packs directory: {}", e));
             }
         }
 
@@ -69,7 +72,9 @@ impl ResourcePackLoader {
                 }
             }
             Err(e) => {
-                GeyserImpl::instance().logger().error(&format!("Could not list packs directory: {}", e));
+                GeyserImpl::instance()
+                    .logger()
+                    .error(&format!("Could not list packs directory: {}", e));
             }
         }
 
@@ -83,8 +88,8 @@ impl ResourcePackLoader {
 
         // Fire deprecated load event
         #[allow(deprecated)]
-        let event = GeyserLoadResourcePacksEvent::new(resource_packs.clone());
-        GeyserImpl::instance().event_bus().fire(&event);
+        let mut event = GeyserLoadResourcePacksEvent::new(resource_packs.clone());
+        GeyserImpl::instance().event_bus().fire(&mut event);
 
         let mut define_event = GeyserDefineResourcePacksEventImpl::new(pack_map);
 
@@ -92,14 +97,18 @@ impl ResourcePackLoader {
             match Self::read_pack(&path) {
                 Ok(pack) => {
                     if let Err(e) = define_event.register(&pack, None) {
-                        GeyserImpl::instance().logger().error(&format!("Failed to register pack {:?}: {:?}", path, e));
+                        GeyserImpl::instance()
+                            .logger()
+                            .error(&format!("Failed to register pack {:?}: {:?}", path, e));
                     }
                 }
                 Err(e) => {
-                    GeyserImpl::instance().logger().error(&GeyserLocale::get_locale_string_log_args(
-                        "geyser.resource_pack.broken",
-                        &[&path.display().to_string()],
-                    ));
+                    GeyserImpl::instance().logger().error(
+                        &GeyserLocale::get_locale_string_log_args(
+                            "geyser.resource_pack.broken",
+                            &[&path.display().to_string()],
+                        ),
+                    );
                     GeyserImpl::instance().logger().error(&e);
                 }
             }
@@ -109,7 +118,7 @@ impl ResourcePackLoader {
         Self::load_remote_packs(&mut define_event);
 
         // Fire new define event (take reference for event, then consume)
-        GeyserImpl::instance().event_bus().fire(&define_event);
+        GeyserImpl::instance().event_bus().fire(&mut define_event);
 
         // Cleanup old remote packs
         Self::cleanup_remote_packs();
@@ -147,7 +156,8 @@ impl ResourcePackLoader {
 
     /// Reads a resource pack from a URL codec
     pub fn read_pack_from_url(codec: &GeyserUrlPackCodec) -> Result<GeyserResourcePack, String> {
-        let fallback = codec.fallback()
+        let fallback = codec
+            .fallback()
             .expect("must call create() before attempting to read the pack!");
         let path = fallback.path();
         let manifest = Self::read_manifest(path, codec.url())?;
@@ -159,14 +169,19 @@ impl ResourcePackLoader {
     }
 
     /// Reads the manifest from a pack file
-    fn read_manifest(path: &Path, pack_location: &str) -> Result<GeyserResourcePackManifest, String> {
+    fn read_manifest(
+        path: &Path,
+        pack_location: &str,
+    ) -> Result<GeyserResourcePackManifest, String> {
         let file = File::open(path).map_err(|e| format!("Failed to open pack: {}", e))?;
         let mut archive = ZipArchive::new(file).map_err(|e| format!("Invalid ZIP file: {}", e))?;
 
         let mut manifest: Option<GeyserResourcePackManifest> = None;
 
         for i in 0..archive.len() {
-            let file = archive.by_index(i).map_err(|e| format!("Failed to read ZIP entry: {}", e))?;
+            let file = archive
+                .by_index(i)
+                .map_err(|e| format!("Failed to read ZIP entry: {}", e))?;
             let name = file.name().to_string();
 
             if SHOW_RESOURCE_PACK_LENGTH_WARNING && name.len() >= 80 {
@@ -193,7 +208,10 @@ impl ResourcePackLoader {
         }
 
         manifest.ok_or_else(|| {
-            format!("{} does not contain a valid pack_manifest.json or manifest.json", pack_location)
+            format!(
+                "{} does not contain a valid pack_manifest.json or manifest.json",
+                pack_location
+            )
         })
     }
 
@@ -208,7 +226,10 @@ impl ResourcePackLoader {
 
         if !cached_directory.exists() {
             if let Err(e) = fs::create_dir_all(&cached_directory) {
-                instance.logger().error(&format!("Could not create remote pack cache directory: {}", e));
+                instance.logger().error(&format!(
+                    "Could not create remote pack cache directory: {}",
+                    e
+                ));
                 return;
             }
         }
@@ -220,9 +241,8 @@ impl ResourcePackLoader {
             // Download pack synchronously using a runtime block
             // The codec's create() method expects the fallback to be set first
             let download_result = tokio::task::block_in_place(|| {
-                tokio::runtime::Handle::current().block_on(async {
-                    Self::download_pack(&url, false).await
-                })
+                tokio::runtime::Handle::current()
+                    .block_on(async { Self::download_pack(&url, false).await })
             });
 
             match download_result {
@@ -243,19 +263,23 @@ impl ResourcePackLoader {
                             }
                         }
                         Err(e) => {
-                            instance.logger().error(&GeyserLocale::get_locale_string_log_args(
-                                "geyser.resource_pack.broken",
-                                &[&url],
-                            ));
+                            instance
+                                .logger()
+                                .error(&GeyserLocale::get_locale_string_log_args(
+                                    "geyser.resource_pack.broken",
+                                    &[&url],
+                                ));
                             instance.logger().error(&e);
                         }
                     }
                 }
                 Err(e) => {
-                    instance.logger().error(&GeyserLocale::get_locale_string_log_args(
-                        "geyser.resource_pack.broken",
-                        &[&url],
-                    ));
+                    instance
+                        .logger()
+                        .error(&GeyserLocale::get_locale_string_log_args(
+                            "geyser.resource_pack.broken",
+                            &[&url],
+                        ));
                     instance.logger().error(&e);
                     if instance.config().debug_mode() {
                         instance.logger().debug(&format!("Download error: {}", e));
@@ -266,7 +290,11 @@ impl ResourcePackLoader {
     }
 
     /// Test a remote pack when a client fails to download it
-    pub fn test_remote_pack(session: &GeyserSession, codec: &GeyserUrlPackCodec, holder: &ResourcePackHolder) {
+    pub fn test_remote_pack(
+        session: &GeyserSession,
+        codec: &GeyserUrlPackCodec,
+        holder: &ResourcePackHolder,
+    ) {
         // Check if already cached and not expired
         {
             let cache = CACHED_FAILED_PACKS.lock().unwrap();
@@ -281,10 +309,17 @@ impl ResourcePackLoader {
         {
             let mut cache = CACHED_FAILED_PACKS.lock().unwrap();
             // Store URL string as key, with timestamp
-            cache.insert(codec.url().to_string(), (Box::new(codec.clone()) as Box<dyn UrlPackCodec + Send + Sync>, SystemTime::now()));
+            cache.insert(
+                codec.url().to_string(),
+                (
+                    Box::new(codec.clone()) as Box<dyn UrlPackCodec + Send + Sync>,
+                    SystemTime::now(),
+                ),
+            );
         }
 
-        let device_os = session.client_data()
+        let device_os = session
+            .client_data()
             .map(|cd| format!("{:?}", cd.device_os))
             .unwrap_or_else(|| "unknown".to_string());
 
@@ -295,7 +330,10 @@ impl ResourcePackLoader {
             codec.url()
         ));
 
-        if !Registries::resource_packs().get().contains_key(&holder.uuid()) {
+        if !Registries::resource_packs()
+            .get()
+            .contains_key(&holder.uuid())
+        {
             GeyserImpl::instance().logger().warning(
                 "Skipping remote resource pack check as pack is not present in global resource pack registry."
             );
@@ -313,11 +351,15 @@ impl ResourcePackLoader {
 
         // Validate pack format
         if !Self::is_pack_file(&path) {
-            return Err(format!("Invalid pack format from url {}! Not a .zip or .mcpack file.", url));
+            return Err(format!(
+                "Invalid pack format from url {}! Not a .zip or .mcpack file.",
+                url
+            ));
         }
 
         // Validate manifest exists
-        let file = File::open(&path).map_err(|e| format!("Failed to open downloaded pack: {}", e))?;
+        let file =
+            File::open(&path).map_err(|e| format!("Failed to open downloaded pack: {}", e))?;
         let mut archive = ZipArchive::new(file).map_err(|e| format!("Invalid ZIP file: {}", e))?;
 
         let mut has_manifest = false;
@@ -331,7 +373,10 @@ impl ResourcePackLoader {
         }
 
         if !has_manifest {
-            return Err(format!("The pack at the url {} does not contain a manifest file!", url));
+            return Err(format!(
+                "The pack at the url {} does not contain a manifest file!",
+                url
+            ));
         }
 
         Ok(Box::new(GeyserPathPackCodec::new(path)))
@@ -339,9 +384,7 @@ impl ResourcePackLoader {
 
     /// Clears all cached packs
     pub fn clear() {
-        if Registries::resource_packs().loaded() {
-            Registries::resource_packs().get_mut().clear();
-        }
+        Registries::resource_packs().clear();
         CACHED_FAILED_PACKS.lock().unwrap().clear();
     }
 

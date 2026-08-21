@@ -13,6 +13,7 @@ use uuid::Uuid;
 ///
 /// This record-like struct holds a resource pack together with its option holder,
 /// which contains pack-specific configuration like priority and subpack settings.
+#[derive(Clone)]
 pub struct ResourcePackHolder {
     pack: GeyserResourcePack,
     option_holder: OptionHolder,
@@ -32,8 +33,8 @@ impl ResourcePackHolder {
     /// This matches Java's `ResourcePackHolder.of(GeyserResourcePack pack)` which
     /// creates a holder with `new OptionHolder(PriorityOption.NORMAL)`.
     pub fn of(pack: GeyserResourcePack) -> Self {
-        let priority = PriorityOption::new(PriorityOption::NORMAL)
-            .expect("NORMAL priority is always valid");
+        let priority =
+            PriorityOption::new(PriorityOption::NORMAL).expect("NORMAL priority is always valid");
         let option_holder = OptionHolder::with_priority(priority, ResourcePackOptionType::Priority);
         Self::new(pack, option_holder)
     }

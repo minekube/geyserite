@@ -9,9 +9,11 @@ use async_trait::async_trait;
 use tracing::{info, warn};
 
 use geyserite_api::PlatformType;
-use geyserite_core::{Geyser, GeyserBootstrap};
 use geyserite_core::config::GeyserConfig;
+use geyserite_core::registry::loader::ResourcePackLoader;
+use geyserite_core::registry::Registries;
 use geyserite_core::text::MinecraftLocale;
+use geyserite_core::{Geyser, GeyserBootstrap};
 
 /// Standalone bootstrap implementation
 pub struct StandaloneBootstrap {
@@ -21,7 +23,10 @@ pub struct StandaloneBootstrap {
 
 impl StandaloneBootstrap {
     pub fn new(config: GeyserConfig, config_path: PathBuf) -> Self {
-        Self { config, config_path }
+        Self {
+            config,
+            config_path,
+        }
     }
 }
 
@@ -39,6 +44,11 @@ impl GeyserBootstrap for StandaloneBootstrap {
             warn!(%error, "Unable to initialize the en_us Minecraft locale cache");
         }
 
+        // Standalone mirrors Geyser's startup loader: resource packs are discovered from the
+        // config directory and then atomically made available to newly logging-in sessions.
+        let packs = ResourcePackLoader::load(&self.config_folder().join("packs"));
+        Registries::resource_packs().replace(packs);
+
         Ok(())
     }
 
@@ -54,6 +64,7 @@ impl GeyserBootstrap for StandaloneBootstrap {
 
     async fn on_geyser_disable(&mut self) -> anyhow::Result<()> {
         info!("Disabling Geyserite...");
+        ResourcePackLoader::clear();
         // In Java, this calls geyser.disable() which handles session cleanup.
         // The actual shutdown is coordinated by the caller - we just log here.
         // Other bootstraps use this hook for platform-specific shutdown tasks.
@@ -77,7 +88,8 @@ impl GeyserBootstrap for StandaloneBootstrap {
     }
 
     fn config_folder(&self) -> PathBuf {
-        self.config_path.parent()
+        self.config_path
+            .parent()
             .map(|p| p.to_path_buf())
             .unwrap_or_else(|| PathBuf::from("."))
     }

@@ -5,8 +5,10 @@
 
 use crate::pack::{GeyserResourcePack, ResourcePackHolder};
 use crate::util::{GeyserIntegratedPackUtil, INTEGRATED_PACK_UUID};
-use geyserite_api::pack::{ResourcePack, ResourcePackException, ResourcePackExceptionCause, ResourcePackOptionType};
 use geyserite_api::pack::option::ResourcePackOption;
+use geyserite_api::pack::{
+    ResourcePack, ResourcePackException, ResourcePackExceptionCause, ResourcePackOptionType,
+};
 use std::collections::HashMap;
 use uuid::Uuid;
 
@@ -62,7 +64,9 @@ impl GeyserDefineResourcePacksEventImpl {
 
         let uuid = resource_pack.uuid();
         if self.packs.contains_key(&uuid) {
-            return Err(ResourcePackException::from_cause(ResourcePackExceptionCause::Duplicate));
+            return Err(ResourcePackException::from_cause(
+                ResourcePackExceptionCause::Duplicate,
+            ));
         }
 
         let mut holder = ResourcePackHolder::of(resource_pack.clone());
@@ -84,21 +88,20 @@ impl GeyserDefineResourcePacksEventImpl {
         uuid: Uuid,
         options: &[&dyn ResourcePackOption],
     ) -> Result<(), ResourcePackException> {
-        let holder = self
-            .packs
-            .get_mut(&uuid)
-            .ok_or_else(|| ResourcePackException::from_cause(ResourcePackExceptionCause::PackNotFound))?;
+        let holder = self.packs.get_mut(&uuid).ok_or_else(|| {
+            ResourcePackException::from_cause(ResourcePackExceptionCause::PackNotFound)
+        })?;
 
-        // Get pack reference first to avoid borrow conflict
-        let pack: &dyn ResourcePack = holder.pack();
+        // The mutable option-holder update cannot coexist with a borrow into
+        // the holder's pack. Resource packs are cheap `Arc`-backed clones.
+        let pack = holder.pack().clone();
         // Validate options against the pack
         for option in options {
-            option.validate(pack)?;
+            option.validate(&pack)?;
         }
-        // Then add them
-        for option in options {
-            holder.option_holder_mut().put(option.option_type(), ());
-        }
+        holder
+            .option_holder_mut()
+            .validate_and_add(&pack, options)?;
         Ok(())
     }
 
@@ -112,11 +115,13 @@ impl GeyserDefineResourcePacksEventImpl {
     ///
     /// # Errors
     /// Returns an error if the pack is not found
-    pub fn option_types(&self, uuid: Uuid) -> Result<Vec<ResourcePackOptionType>, ResourcePackException> {
-        let pack_holder = self
-            .packs
-            .get(&uuid)
-            .ok_or_else(|| ResourcePackException::from_cause(ResourcePackExceptionCause::PackNotFound))?;
+    pub fn option_types(
+        &self,
+        uuid: Uuid,
+    ) -> Result<Vec<ResourcePackOptionType>, ResourcePackException> {
+        let pack_holder = self.packs.get(&uuid).ok_or_else(|| {
+            ResourcePackException::from_cause(ResourcePackExceptionCause::PackNotFound)
+        })?;
 
         // The OptionHolder stores only whether options are set, not the actual option values
         // Return the types of options that are registered
@@ -139,10 +144,9 @@ impl GeyserDefineResourcePacksEventImpl {
         uuid: Uuid,
         option_type: ResourcePackOptionType,
     ) -> Result<bool, ResourcePackException> {
-        let pack_holder = self
-            .packs
-            .get(&uuid)
-            .ok_or_else(|| ResourcePackException::from_cause(ResourcePackExceptionCause::PackNotFound))?;
+        let pack_holder = self.packs.get(&uuid).ok_or_else(|| {
+            ResourcePackException::from_cause(ResourcePackExceptionCause::PackNotFound)
+        })?;
 
         Ok(pack_holder.option_holder().contains_key(option_type))
     }
@@ -162,16 +166,14 @@ impl GeyserDefineResourcePacksEventImpl {
         options: Option<&[&dyn ResourcePackOption]>,
     ) -> Result<(), ResourcePackException> {
         if let Some(options) = options {
-            // Get pack reference first to avoid borrow conflict
-            let pack: &dyn ResourcePack = holder.pack();
+            let pack = holder.pack().clone();
             // Validate options against the pack
             for option in options {
-                option.validate(pack)?;
+                option.validate(&pack)?;
             }
-            // Then add them
-            for option in options {
-                holder.option_holder_mut().put(option.option_type(), ());
-            }
+            holder
+                .option_holder_mut()
+                .validate_and_add(&pack, options)?;
         }
         Ok(())
     }
@@ -183,8 +185,7 @@ impl GeyserIntegratedPackUtil for GeyserDefineResourcePacksEventImpl {
     }
 
     fn integrated_pack_registered(&self) -> bool {
-        self.packs
-            .contains_key(&INTEGRATED_PACK_UUID)
+        self.packs.contains_key(&INTEGRATED_PACK_UUID)
     }
 }
 impl geyserite_api::event::Event for GeyserDefineResourcePacksEventImpl {}

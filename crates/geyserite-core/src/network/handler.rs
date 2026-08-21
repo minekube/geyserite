@@ -9,7 +9,10 @@
 //! 3. ResourcePackClientResponse → ResourcePackStack (resource pack handling)
 //! 4. Eventually connects to Java server
 
+use std::collections::{HashMap, VecDeque};
+use std::io::{Read, Seek, SeekFrom};
 use std::sync::Arc;
+use std::time::Duration;
 
 use bytes::Bytes;
 use tracing::{debug, info, warn};
@@ -43,9 +46,15 @@ use bedrock_protocol_rs::packet::{
     RequestChunkRadiusPacket,
     // Login packets
     RequestNetworkSettingsPacket,
+    ResourcePackChunkDataPacket,
+    ResourcePackChunkRequestPacket,
     ResourcePackClientResponsePacket,
+    ResourcePackDataInfoPacket,
+    ResourcePackEntry,
     ResourcePackResponse,
+    ResourcePackStackEntry,
     ResourcePackStackPacket,
+    ResourcePackType,
     ResourcePacksInfoPacket,
     RespawnPacket,
     ServerSettingsRequestPacket,
@@ -66,6 +75,9 @@ use bedrock_protocol_rs::packet::{
 
 use super::protocol::{all_supported_versions, is_supported, DEFAULT_BEDROCK_PROTOCOL};
 use crate::geyser::Geyser;
+use crate::geyser_impl::GeyserImpl;
+use crate::pack::{ResourcePackHolder, CHUNK_SIZE};
+use crate::registry::Registries;
 use crate::session::GeyserSession;
 use crate::translator::protocol::bedrock::{
     BedrockAnimateTranslator, BedrockBlockEntityDataTranslator, BedrockCommandRequestTranslator,
@@ -84,12 +96,15 @@ use crate::translator::protocol::bedrock::{
     ServerboundToggleCrafterSlotRequestPacket,
 };
 use crate::translator::PacketTranslator;
+use crate::util::INTEGRATED_PACK_UUID;
+use geyserite_api::pack::ResourcePackOptionType;
 
 /// Packet IDs for quick matching
 pub mod packet_ids {
     pub const LOGIN: u32 = 1;
     pub const CLIENT_TO_SERVER_HANDSHAKE: u32 = 4;
     pub const RESOURCE_PACK_CLIENT_RESPONSE: u32 = 8;
+    pub const RESOURCE_PACK_CHUNK_REQUEST: u32 = 84;
     pub const TEXT: u32 = 9;
     pub const INVENTORY_TRANSACTION: u32 = 30;
     pub const MOB_EQUIPMENT: u32 = 31;
@@ -388,6 +403,14 @@ pub struct PacketHandler {
     network_settings_requested: bool,
     /// Whether login packet was received
     received_login: bool,
+    /// Prevents duplicate or out-of-stage resource-pack response processing.
+    finished_resource_pack_sending: bool,
+    /// Packs offered to this specific session. This is cloned at login so pack requests cannot
+    /// reach packs that were not advertised to the client.
+    resource_packs: HashMap<uuid::Uuid, ResourcePackHolder>,
+    packs_to_send: VecDeque<String>,
+    chunk_request_queue: VecDeque<ResourcePackChunkRequestPacket>,
+    currently_sending_chunks: bool,
     /// Protocol version being used
     protocol_version: i32,
 }
@@ -400,6 +423,11 @@ impl PacketHandler {
             state: LoginState::WaitingForNetworkSettings,
             network_settings_requested: false,
             received_login: false,
+            finished_resource_pack_sending: false,
+            resource_packs: HashMap::new(),
+            packs_to_send: VecDeque::new(),
+            chunk_request_queue: VecDeque::new(),
+            currently_sending_chunks: false,
             protocol_version: DEFAULT_BEDROCK_PROTOCOL,
         }
     }
@@ -457,6 +485,16 @@ impl PacketHandler {
                     Ok(pkt) => self.handle_resource_pack_response(pkt).await,
                     Err(e) => {
                         warn!("Failed to deserialize ResourcePackClientResponse: {:?}", e);
+                        PacketResult::Disconnect
+                    }
+                }
+            }
+            packet_ids::RESOURCE_PACK_CHUNK_REQUEST => {
+                match ResourcePackChunkRequestPacket::deserialize(&mut data, self.protocol_version)
+                {
+                    Ok(pkt) => self.handle_resource_pack_chunk_request(pkt).await,
+                    Err(e) => {
+                        warn!("Failed to deserialize ResourcePackChunkRequest: {:?}", e);
                         PacketResult::Disconnect
                     }
                 }
@@ -813,17 +851,29 @@ impl PacketHandler {
             return PacketResult::Disconnect;
         }
 
-        // Send ResourcePacksInfo (empty - resource pack support not included)
-        // Use send_packet_async to ensure ordered delivery during login
+        // Snapshot advertised packs for this session. Reloads must not make unadvertised packs
+        // requestable by an already-connected client.
+        self.resource_packs = Registries::resource_packs().get().clone();
+        let integrated_pack_active = GeyserImpl::instance()
+            .config()
+            .gameplay()
+            .enable_integrated_pack()
+            && self.resource_packs.contains_key(&INTEGRATED_PACK_UUID);
+
+        // Use send_packet_async to ensure ordered delivery during login.
         let resource_packs_info = ResourcePacksInfoPacket {
-            forced_to_accept: false,
+            forced_to_accept: GeyserImpl::instance()
+                .config()
+                .gameplay()
+                .force_resource_packs()
+                || integrated_pack_active,
             has_addon_packs: false,
             scripting_enabled: false,
             forcing_server_packs_enabled: false,
             behavior_pack_infos: Vec::new(),
-            resource_pack_infos: Vec::new(),
-            world_template_id: uuid::Uuid::nil(),
-            world_template_version: String::new(),
+            resource_pack_infos: self.resource_pack_info_entries(),
+            world_template_id: uuid::Uuid::new_v4(),
+            world_template_version: "*".to_string(),
             vibrant_visuals_force_disabled: false,
         };
         if let Err(e) = self.session.send_packet_async(&resource_packs_info).await {
@@ -847,10 +897,18 @@ impl PacketHandler {
     ) -> PacketResult {
         debug!("Resource pack response: {:?}", packet.response);
 
+        if self.finished_resource_pack_sending {
+            self.session
+                .close("Illegal duplicate resource pack response packet received!")
+                .await;
+            return PacketResult::Disconnect;
+        }
+
         match packet.response {
             ResourcePackResponse::Completed => {
                 // Client has finished applying the resource pack stack
                 // Now connect to Java server
+                self.finished_resource_pack_sending = true;
                 self.state = LoginState::ResourcePacksComplete;
 
                 info!("Resource packs complete, connecting to Java server...");
@@ -871,10 +929,18 @@ impl PacketHandler {
                 debug!("Client has all packs, sending ResourcePackStack");
 
                 let stack_packet = ResourcePackStackPacket {
-                    forced_to_accept: false,
+                    forced_to_accept: GeyserImpl::instance()
+                        .config()
+                        .gameplay()
+                        .force_resource_packs()
+                        || self.resource_packs.contains_key(&INTEGRATED_PACK_UUID),
                     behavior_packs: Vec::new(),
-                    resource_packs: Vec::new(),
-                    game_version: "*".to_string(),
+                    resource_packs: self.resource_pack_stack_entries(),
+                    game_version: self
+                        .session
+                        .client_data()
+                        .map(|data| data.game_version)
+                        .unwrap_or_default(),
                     experiments: Vec::new(),
                     experiments_previously_toggled: false,
                     has_editor_packs: false,
@@ -885,17 +951,19 @@ impl PacketHandler {
                 }
             }
             ResourcePackResponse::SendPacks => {
-                // Client is requesting specific packs to download
-                // Since we send empty packs info, this shouldn't happen normally
                 debug!("Client requesting packs: {:?}", packet.pack_ids);
-                // We don't have any packs to send, so just log and continue
-                // A full implementation would send pack data here
-                //
-                // Matches commit 48bb5b127's fix ("Bedrock clients can send empty send_packs
-                // responses, in which case we shouldn't send anything back"): whether
-                // `packet.pack_ids` is empty or not, we never disconnect the client here -
-                // already the case before that commit landed upstream, since this port never
-                // implements real resource pack data sending in the first place.
+                for pack_id in packet.pack_ids {
+                    if self.parse_requested_pack_id(&pack_id).is_none() {
+                        self.session.close("disconnectionScreen.resourcePack").await;
+                        return PacketResult::Disconnect;
+                    }
+                    self.packs_to_send.push_back(pack_id);
+                }
+                if let Some(pack_id) = self.packs_to_send.pop_front() {
+                    if !self.send_resource_pack_data_info(&pack_id).await {
+                        return PacketResult::Disconnect;
+                    }
+                }
             }
             ResourcePackResponse::Refused => {
                 warn!("Client refused resource packs");
@@ -903,12 +971,198 @@ impl PacketHandler {
                 return PacketResult::Disconnect;
             }
             ResourcePackResponse::None => {
-                // No specific action needed
-                debug!("Received None response");
+                self.session.close("Unknown resource pack response").await;
+                return PacketResult::Disconnect;
             }
         }
 
         PacketResult::Handled
+    }
+
+    fn resource_pack_info_entries(&self) -> Vec<ResourcePackEntry> {
+        let mut holders: Vec<_> = self.resource_packs.values().collect();
+        holders.sort_by_key(|holder| holder.uuid());
+        holders
+            .into_iter()
+            .map(|holder| ResourcePackEntry {
+                pack_id: holder.uuid(),
+                pack_version: holder.version().to_string(),
+                pack_size: holder.codec().size(),
+                content_key: holder.pack().content_key().to_string(),
+                sub_pack_name: holder
+                    .option_holder()
+                    .get::<String>(ResourcePackOptionType::Subpack)
+                    .cloned()
+                    .unwrap_or_default(),
+                content_id: holder.uuid().to_string(),
+                scripting: false,
+                raytracing_capable: false,
+                addon_pack: false,
+                cdn_url: holder.codec().url().unwrap_or_default().to_string(),
+            })
+            .collect()
+    }
+
+    fn resource_pack_stack_entries(&self) -> Vec<ResourcePackStackEntry> {
+        let mut holders: Vec<_> = self.resource_packs.values().collect();
+        holders.sort_by(|left, right| {
+            let left_priority = left
+                .option_holder()
+                .get::<i32>(ResourcePackOptionType::Priority)
+                .copied()
+                .unwrap_or(0);
+            let right_priority = right
+                .option_holder()
+                .get::<i32>(ResourcePackOptionType::Priority)
+                .copied()
+                .unwrap_or(0);
+            right_priority
+                .cmp(&left_priority)
+                .then_with(|| left.uuid().cmp(&right.uuid()))
+        });
+        holders
+            .into_iter()
+            .map(|holder| ResourcePackStackEntry {
+                pack_id: holder.uuid().to_string(),
+                version: holder.version().to_string(),
+                sub_pack_name: holder
+                    .option_holder()
+                    .get::<String>(ResourcePackOptionType::Subpack)
+                    .cloned()
+                    .unwrap_or_default(),
+            })
+            .collect()
+    }
+
+    fn parse_requested_pack_id(&self, requested: &str) -> Option<(uuid::Uuid, String)> {
+        let (uuid, version) = requested.split_once('_')?;
+        let uuid = uuid::Uuid::parse_str(uuid).ok()?;
+        let holder = self.resource_packs.get(&uuid)?;
+        (holder.version().to_string() == version).then(|| (uuid, version.to_string()))
+    }
+
+    async fn send_resource_pack_data_info(&self, requested: &str) -> bool {
+        let Some((uuid, version)) = self.parse_requested_pack_id(requested) else {
+            self.session.close("disconnectionScreen.resourcePack").await;
+            return false;
+        };
+        let holder = &self.resource_packs[&uuid];
+        let size = holder.codec().size();
+        let packet = ResourcePackDataInfoPacket {
+            pack_id: uuid.to_string(),
+            pack_version: Some(version),
+            max_chunk_size: CHUNK_SIZE as u32,
+            chunk_count: size.div_ceil(CHUNK_SIZE as u64) as u32,
+            compressed_pack_size: size as i64,
+            hash: holder.codec().sha256(),
+            premium: false,
+            pack_type: ResourcePackType::Resources,
+        };
+        if let Err(error) = self.session.send_packet_async(&packet).await {
+            warn!(?error, "Failed to send ResourcePackDataInfo");
+            self.session.close("disconnectionScreen.resourcePack").await;
+            return false;
+        }
+        true
+    }
+
+    async fn handle_resource_pack_chunk_request(
+        &mut self,
+        packet: ResourcePackChunkRequestPacket,
+    ) -> PacketResult {
+        if self.session.is_closed() {
+            return PacketResult::Disconnect;
+        }
+        self.chunk_request_queue.push_back(packet);
+        if self.currently_sending_chunks {
+            return PacketResult::Handled;
+        }
+        self.currently_sending_chunks = true;
+        loop {
+            let Some(request) = self.chunk_request_queue.pop_front() else {
+                self.currently_sending_chunks = false;
+                return PacketResult::Handled;
+            };
+            if !self.send_resource_pack_chunk(request).await {
+                self.chunk_request_queue.clear();
+                self.currently_sending_chunks = false;
+                return PacketResult::Disconnect;
+            }
+            // ee8e13727: pace every client by four ticks (200 ms), not console clients only.
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    }
+
+    async fn send_resource_pack_chunk(&mut self, request: ResourcePackChunkRequestPacket) -> bool {
+        let Some(version) = request.pack_version.as_deref() else {
+            self.session.close("disconnectionScreen.resourcePack").await;
+            return false;
+        };
+        let Some(holder) = self.resource_packs.get(&request.pack_id).cloned() else {
+            self.session.close("disconnectionScreen.resourcePack").await;
+            return false;
+        };
+        if holder.version().to_string() != version
+            || request.chunk_index < 0
+            || self.finished_resource_pack_sending
+        {
+            self.session.close("disconnectionScreen.resourcePack").await;
+            return false;
+        }
+        if holder.codec().is_url_codec()
+            && !holder
+                .option_holder()
+                .get::<bool>(ResourcePackOptionType::Fallback)
+                .copied()
+                .unwrap_or(true)
+        {
+            self.session.close("disconnectionScreen.resourcePack").await;
+            return false;
+        }
+        let offset = match (request.chunk_index as usize).checked_mul(CHUNK_SIZE) {
+            Some(offset) => offset,
+            None => {
+                self.session.close("disconnectionScreen.resourcePack").await;
+                return false;
+            }
+        };
+        let size = holder.codec().size() as usize;
+        let length = size.saturating_sub(offset).min(CHUNK_SIZE);
+        // Keep the non-Send codec stream entirely inside this synchronous scope. The session
+        // task is spawned by Tokio, so no `dyn ReadSeek` may survive into the error await.
+        let data = (|| -> std::io::Result<Vec<u8>> {
+            let mut data = vec![0; length];
+            let mut stream = holder.codec().serialize()?;
+            stream.seek(SeekFrom::Start(offset as u64))?;
+            stream.read_exact(&mut data)?;
+            Ok(data)
+        })();
+        let data = match data {
+            Ok(data) => data,
+            Err(error) => {
+                warn!(?error, "Unable to read resource pack chunk");
+                self.session.close("disconnectionScreen.resourcePack").await;
+                return false;
+            }
+        };
+        if data.len() != length {
+            self.session.close("disconnectionScreen.resourcePack").await;
+            return false;
+        }
+        self.session
+            .send_packet_immediately(&ResourcePackChunkDataPacket {
+                pack_id: request.pack_id,
+                pack_version: Some(version.to_string()),
+                chunk_index: request.chunk_index,
+                progress: offset as i64,
+                data,
+            });
+        if offset.saturating_add(length) >= size {
+            if let Some(next_pack) = self.packs_to_send.pop_front() {
+                return self.send_resource_pack_data_info(&next_pack).await;
+            }
+        }
+        true
     }
 
     /// Handle ClientToServerHandshake packet
@@ -990,7 +1244,9 @@ impl PacketHandler {
             packet.input_mode,
             self.session.sneaking(),
             self.session.flying(),
-            player.base().get_flag(crate::entity::EntityFlag::InScaffolding),
+            player
+                .base()
+                .get_flag(crate::entity::EntityFlag::InScaffolding),
         );
 
         if self.session.sneaking() != sneaking {
@@ -1558,7 +1814,8 @@ impl PacketHandler {
                 }
             }
             packet_ids::ITEM_STACK_REQUEST => {
-                if let Ok(pkt) = ItemStackRequestPacket::deserialize(&mut data, self.protocol_version)
+                if let Ok(pkt) =
+                    ItemStackRequestPacket::deserialize(&mut data, self.protocol_version)
                 {
                     BedrockItemStackRequestTranslator.translate(&self.session, pkt);
                 }
@@ -1579,7 +1836,8 @@ impl PacketHandler {
             }
             packet_ids::INTERACT => {
                 if let Ok(pkt) = InteractPacket::deserialize(&mut data, self.protocol_version) {
-                    BedrockInteractTranslator.translate(&self.session, convert_interact_packet(pkt));
+                    BedrockInteractTranslator
+                        .translate(&self.session, convert_interact_packet(pkt));
                 }
             }
             packet_ids::CONTAINER_CLOSE => {
@@ -1638,8 +1896,10 @@ impl PacketHandler {
                 if let Ok(pkt) =
                     ToggleCrafterSlotRequestPacket::deserialize(&mut data, self.protocol_version)
                 {
-                    BedrockToggleCrafterSlotRequestTranslator
-                        .translate(&self.session, convert_toggle_crafter_slot_request_packet(pkt));
+                    BedrockToggleCrafterSlotRequestTranslator.translate(
+                        &self.session,
+                        convert_toggle_crafter_slot_request_packet(pkt),
+                    );
                 }
             }
             packet_ids::EMOTE => {
@@ -2529,7 +2789,14 @@ mod dispatch_wiring_tests {
         let serverbound = convert_interact_packet(pkt);
         assert_eq!(serverbound.action, GeyseriteInteractAction::LeaveVehicle);
         assert_eq!(serverbound.target_runtime_entity_id, 12345);
-        assert_eq!((serverbound.mouse_x, serverbound.mouse_y, serverbound.mouse_z), (0.0, 0.0, 0.0));
+        assert_eq!(
+            (
+                serverbound.mouse_x,
+                serverbound.mouse_y,
+                serverbound.mouse_z
+            ),
+            (0.0, 0.0, 0.0)
+        );
     }
 
     #[test]
@@ -2541,7 +2808,14 @@ mod dispatch_wiring_tests {
         };
         let serverbound = convert_interact_packet(pkt);
         assert_eq!(serverbound.action, GeyseriteInteractAction::Mouseover);
-        assert_eq!((serverbound.mouse_x, serverbound.mouse_y, serverbound.mouse_z), (1.0, 2.0, 3.0));
+        assert_eq!(
+            (
+                serverbound.mouse_x,
+                serverbound.mouse_y,
+                serverbound.mouse_z
+            ),
+            (1.0, 2.0, 3.0)
+        );
     }
 
     #[test]
@@ -2553,10 +2827,16 @@ mod dispatch_wiring_tests {
             (BedrockAction::None, GeyseriteInteractAction::None),
             (BedrockAction::Interact, GeyseriteInteractAction::Interact),
             (BedrockAction::Damage, GeyseriteInteractAction::Damage),
-            (BedrockAction::LeaveVehicle, GeyseriteInteractAction::LeaveVehicle),
+            (
+                BedrockAction::LeaveVehicle,
+                GeyseriteInteractAction::LeaveVehicle,
+            ),
             (BedrockAction::Mouseover, GeyseriteInteractAction::Mouseover),
             (BedrockAction::NpcOpen, GeyseriteInteractAction::NpcOpen),
-            (BedrockAction::OpenInventory, GeyseriteInteractAction::OpenInventory),
+            (
+                BedrockAction::OpenInventory,
+                GeyseriteInteractAction::OpenInventory,
+            ),
         ];
         for (bedrock_action, expected) in cases {
             let pkt = InteractPacket {
@@ -2625,7 +2905,11 @@ mod dispatch_wiring_tests {
         assert_eq!(serverbound.page, 4);
         assert_eq!(serverbound.total_pages, 20);
         assert_eq!(
-            (serverbound.block_x, serverbound.block_y, serverbound.block_z),
+            (
+                serverbound.block_x,
+                serverbound.block_y,
+                serverbound.block_z
+            ),
             (1, 2, 3)
         );
         assert!(!serverbound.drop_book);

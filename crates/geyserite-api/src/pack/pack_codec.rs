@@ -30,6 +30,11 @@ pub trait PackCodec: Send + Sync {
         false
     }
 
+    /// Returns the CDN URL for URL-backed packs. Local pack codecs intentionally return none.
+    fn url(&self) -> Option<&str> {
+        None
+    }
+
     /// Try to downcast this to a PathPackCodec
     fn as_path_codec(&self) -> Option<&dyn super::PathPackCodec> {
         None

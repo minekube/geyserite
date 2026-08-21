@@ -86,7 +86,7 @@ pub struct ResourcePackDataInfoPacket {
 
 impl BedrockPacket for ResourcePackDataInfoPacket {
     fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown
+        BedrockPacketType::ResourcePackDataInfo
     }
 
     fn as_any(&self) -> &dyn Any {

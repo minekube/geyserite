@@ -28,11 +28,11 @@ mod camera_presets;
 mod camera_shake;
 mod change_dimension;
 mod chunk_radius_updated;
-mod client_cheat_ability;
 mod client_cache_blob_status;
+mod client_cheat_ability;
 mod client_to_server_handshake;
-mod clientbound_close_form;
 mod clientbound_attribute_layer_sync;
+mod clientbound_close_form;
 mod clientbound_control_scheme_set;
 mod clientbound_data_store;
 mod clientbound_debug_renderer;
@@ -80,8 +80,8 @@ mod modal_form_response;
 mod move_entity_absolute;
 mod move_entity_delta;
 mod move_player;
-mod movement_prediction_sync;
 mod movement_effect;
+mod movement_prediction_sync;
 mod network_chunk_publisher_update;
 mod network_settings;
 mod network_stack_latency;
@@ -109,6 +109,8 @@ mod remove_volume_entity;
 mod request_chunk_radius;
 mod request_network_settings;
 mod request_permissions;
+mod resource_pack_chunk_data;
+mod resource_pack_chunk_request;
 mod resource_pack_client_response;
 mod resource_pack_data_info;
 mod resource_pack_stack;
@@ -119,8 +121,8 @@ mod server_player_post_move_position;
 mod server_settings_request;
 mod server_settings_response;
 mod server_to_client_handshake;
-mod serverbound_diagnostics;
 mod serverbound_data_store;
+mod serverbound_diagnostics;
 mod serverbound_pack_setting_change;
 mod set_commands_enabled;
 mod set_default_game_type;
@@ -193,9 +195,9 @@ pub use biome_definition_list::{
     BiomeDefinitionData, BiomeDefinitionListPacket, BiomeDefinitions, BiomeElementData,
     BiomeLegacyWorldGenRulesData, BiomeMesaSurfaceData, BiomeMountainParamsData,
     BiomeMultinoiseGenRulesData, BiomeNoiseGradientSurfaceData, BiomeOverworldGenRulesData,
-    BiomeReplacementData, BiomeScatterParamData, BiomeSurfaceBuilderData,
+    BiomeReplacementData, BiomeScatterParamData, BiomeString, BiomeSurfaceBuilderData,
     BiomeSurfaceMaterialAdjustmentData, BiomeSurfaceMaterialData, BiomeWeightedData,
-    BiomeString, BiomeWeightedTemperatureData, IndexedBiomeDefinition, NoiseBlockSpecifier,
+    BiomeWeightedTemperatureData, IndexedBiomeDefinition, NoiseBlockSpecifier,
 };
 pub use block_entity_data::BlockEntityDataPacket;
 pub use block_event::BlockEventPacket;
@@ -217,18 +219,17 @@ pub use camera_presets::{
 pub use camera_shake::{CameraShakeAction, CameraShakePacket, CameraShakeType};
 pub use change_dimension::ChangeDimensionPacket;
 pub use chunk_radius_updated::ChunkRadiusUpdatedPacket;
-pub use client_cheat_ability::ClientCheatAbilityPacket;
 pub use client_cache_blob_status::ClientCacheBlobStatusPacket;
+pub use client_cheat_ability::ClientCheatAbilityPacket;
 pub use client_to_server_handshake::ClientToServerHandshakePacket;
-pub use clientbound_close_form::ClientboundCloseFormPacket;
 pub use clientbound_attribute_layer_sync::{
-    AttributeLayerData, AttributeLayerSettings, AttributeLayerSyncPayload,
-    AttributeLayerWeight, BoolAttributeData, BoolAttributeOperation, Color255Rgba,
-    ColorAttributeData, ColorAttributeOperation, ClientboundAttributeLayerSyncPacket,
-    EnvironmentAttributeData, FloatAttributeData, FloatAttributeOperation, LayerAttributeData,
-    RemoveEnvironmentAttributesData, UpdateAttributeLayerSettingsData,
-    UpdateEnvironmentAttributesData,
+    AttributeLayerData, AttributeLayerSettings, AttributeLayerSyncPayload, AttributeLayerWeight,
+    BoolAttributeData, BoolAttributeOperation, ClientboundAttributeLayerSyncPacket, Color255Rgba,
+    ColorAttributeData, ColorAttributeOperation, EnvironmentAttributeData, FloatAttributeData,
+    FloatAttributeOperation, LayerAttributeData, RemoveEnvironmentAttributesData,
+    UpdateAttributeLayerSettingsData, UpdateEnvironmentAttributesData,
 };
+pub use clientbound_close_form::ClientboundCloseFormPacket;
 pub use clientbound_control_scheme_set::ClientboundControlSchemeSetPacket;
 pub use clientbound_data_store::ClientboundDataStorePacket;
 pub use clientbound_debug_renderer::{
@@ -301,8 +302,8 @@ pub use modal_form_response::{ModalFormCancelReason, ModalFormResponsePacket};
 pub use move_entity_absolute::MoveEntityAbsolutePacket;
 pub use move_entity_delta::{MoveEntityDeltaFlag, MoveEntityDeltaPacket};
 pub use move_player::{MoveMode, MovePlayerPacket, TeleportationCause};
-pub use movement_prediction_sync::MovementPredictionSyncPacket;
 pub use movement_effect::{MovementEffectPacket, MovementEffectType};
+pub use movement_prediction_sync::MovementPredictionSyncPacket;
 pub use network_chunk_publisher_update::{BlockPos, ChunkPos, NetworkChunkPublisherUpdatePacket};
 pub use network_settings::{NetworkSettingsPacket, PacketCompressionAlgorithm};
 pub use network_stack_latency::NetworkStackLatencyPacket;
@@ -346,6 +347,8 @@ pub use remove_volume_entity::RemoveVolumeEntityPacket;
 pub use request_chunk_radius::RequestChunkRadiusPacket;
 pub use request_network_settings::RequestNetworkSettingsPacket;
 pub use request_permissions::{RequestPermissionsPacket, RequestPlayerPermission};
+pub use resource_pack_chunk_data::ResourcePackChunkDataPacket;
+pub use resource_pack_chunk_request::ResourcePackChunkRequestPacket;
 pub use resource_pack_client_response::{ResourcePackClientResponsePacket, ResourcePackResponse};
 pub use resource_pack_data_info::{ResourcePackDataInfoPacket, ResourcePackType};
 pub use resource_pack_stack::{
@@ -358,12 +361,12 @@ pub use server_player_post_move_position::ServerPlayerPostMovePositionPacket;
 pub use server_settings_request::ServerSettingsRequestPacket;
 pub use server_settings_response::ServerSettingsResponsePacket;
 pub use server_to_client_handshake::ServerToClientHandshakePacket;
+pub use serverbound_data_store::ServerboundDataStorePacket;
 pub use serverbound_diagnostics::{
     EntityDiagnosticTimingInfo, MemoryCategory, MemoryCategoryCounter,
     ServerboundDiagnosticsPacket, SystemCategory, SystemDiagnosticTimingInfo,
     WhiskerScopeDataSummary,
 };
-pub use serverbound_data_store::ServerboundDataStorePacket;
 pub use serverbound_pack_setting_change::{PackSettingValue, ServerboundPackSettingChangePacket};
 pub use set_commands_enabled::SetCommandsEnabledPacket;
 pub use set_default_game_type::SetDefaultGameTypePacket;

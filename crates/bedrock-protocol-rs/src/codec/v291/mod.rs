@@ -10,8 +10,9 @@ use crate::packet::{
     AnimatePacket, ClientToServerHandshakePacket, InteractPacket, LevelEventPacket, LoginPacket,
     MobEffectPacket, PlaySoundPacket, PlayStatusPacket, PlayerActionPacket, PlayerAuthInputPacket,
     PlayerLocationPacket, RequestChunkRadiusPacket, RequestNetworkSettingsPacket,
-    ResourcePackClientResponsePacket, SetLocalPlayerAsInitializedPacket, SetTimePacket,
-    SetTitlePacket, TextPacket,
+    ResourcePackChunkDataPacket, ResourcePackChunkRequestPacket, ResourcePackClientResponsePacket,
+    ResourcePackDataInfoPacket, SetLocalPlayerAsInitializedPacket, SetTimePacket, SetTitlePacket,
+    TextPacket,
 };
 
 /// Create the v291 codec
@@ -23,30 +24,117 @@ pub fn create_codec() -> BedrockCodec {
         .helper(BedrockCodecHelper::new)
         // All packets use VersionedSerializer which delegates to VersionedPacket impl
         // Login sequence
-        .register_packet::<LoginPacket, _>(1, PacketRecipient::Server, VersionedSerializer::<LoginPacket>::new())
-        .register_packet::<PlayStatusPacket, _>(2, PacketRecipient::Client, VersionedSerializer::<PlayStatusPacket>::new())
-        .register_packet::<ClientToServerHandshakePacket, _>(4, PacketRecipient::Server, VersionedSerializer::<ClientToServerHandshakePacket>::new())
-        .register_packet::<ResourcePackClientResponsePacket, _>(8, PacketRecipient::Server, VersionedSerializer::<ResourcePackClientResponsePacket>::new())
-        .register_packet::<TextPacket, _>(9, PacketRecipient::Both, VersionedSerializer::<TextPacket>::new())
-        .register_packet::<SetTimePacket, _>(10, PacketRecipient::Client, VersionedSerializer::<SetTimePacket>::new())
-        .register_packet::<LevelEventPacket, _>(25, PacketRecipient::Client, VersionedSerializer::<LevelEventPacket>::new())
-        .register_packet::<MobEffectPacket, _>(28, PacketRecipient::Client, VersionedSerializer::<MobEffectPacket>::new())
+        .register_packet::<LoginPacket, _>(
+            1,
+            PacketRecipient::Server,
+            VersionedSerializer::<LoginPacket>::new(),
+        )
+        .register_packet::<PlayStatusPacket, _>(
+            2,
+            PacketRecipient::Client,
+            VersionedSerializer::<PlayStatusPacket>::new(),
+        )
+        .register_packet::<ClientToServerHandshakePacket, _>(
+            4,
+            PacketRecipient::Server,
+            VersionedSerializer::<ClientToServerHandshakePacket>::new(),
+        )
+        .register_packet::<ResourcePackClientResponsePacket, _>(
+            8,
+            PacketRecipient::Server,
+            VersionedSerializer::<ResourcePackClientResponsePacket>::new(),
+        )
+        .register_packet::<TextPacket, _>(
+            9,
+            PacketRecipient::Both,
+            VersionedSerializer::<TextPacket>::new(),
+        )
+        .register_packet::<SetTimePacket, _>(
+            10,
+            PacketRecipient::Client,
+            VersionedSerializer::<SetTimePacket>::new(),
+        )
+        .register_packet::<LevelEventPacket, _>(
+            25,
+            PacketRecipient::Client,
+            VersionedSerializer::<LevelEventPacket>::new(),
+        )
+        .register_packet::<MobEffectPacket, _>(
+            28,
+            PacketRecipient::Client,
+            VersionedSerializer::<MobEffectPacket>::new(),
+        )
         // Player interaction
-        .register_packet::<InteractPacket, _>(33, PacketRecipient::Server, VersionedSerializer::<InteractPacket>::new())
-        .register_packet::<PlayerActionPacket, _>(36, PacketRecipient::Both, VersionedSerializer::<PlayerActionPacket>::new())
-        .register_packet::<AnimatePacket, _>(44, PacketRecipient::Both, VersionedSerializer::<AnimatePacket>::new())
+        .register_packet::<InteractPacket, _>(
+            33,
+            PacketRecipient::Server,
+            VersionedSerializer::<InteractPacket>::new(),
+        )
+        .register_packet::<PlayerActionPacket, _>(
+            36,
+            PacketRecipient::Both,
+            VersionedSerializer::<PlayerActionPacket>::new(),
+        )
+        .register_packet::<AnimatePacket, _>(
+            44,
+            PacketRecipient::Both,
+            VersionedSerializer::<AnimatePacket>::new(),
+        )
         // Chunk radius
-        .register_packet::<RequestChunkRadiusPacket, _>(69, PacketRecipient::Server, VersionedSerializer::<RequestChunkRadiusPacket>::new())
-        .register_packet::<PlaySoundPacket, _>(86, PacketRecipient::Client, VersionedSerializer::<PlaySoundPacket>::new())
-        .register_packet::<SetTitlePacket, _>(88, PacketRecipient::Client, VersionedSerializer::<SetTitlePacket>::new())
+        .register_packet::<RequestChunkRadiusPacket, _>(
+            69,
+            PacketRecipient::Server,
+            VersionedSerializer::<RequestChunkRadiusPacket>::new(),
+        )
+        .register_packet::<ResourcePackDataInfoPacket, _>(
+            82,
+            PacketRecipient::Client,
+            VersionedSerializer::<ResourcePackDataInfoPacket>::new(),
+        )
+        .register_packet::<ResourcePackChunkDataPacket, _>(
+            83,
+            PacketRecipient::Client,
+            VersionedSerializer::<ResourcePackChunkDataPacket>::new(),
+        )
+        .register_packet::<ResourcePackChunkRequestPacket, _>(
+            84,
+            PacketRecipient::Server,
+            VersionedSerializer::<ResourcePackChunkRequestPacket>::new(),
+        )
+        .register_packet::<PlaySoundPacket, _>(
+            86,
+            PacketRecipient::Client,
+            VersionedSerializer::<PlaySoundPacket>::new(),
+        )
+        .register_packet::<SetTitlePacket, _>(
+            88,
+            PacketRecipient::Client,
+            VersionedSerializer::<SetTitlePacket>::new(),
+        )
         // Spawn sequence
-        .register_packet::<SetLocalPlayerAsInitializedPacket, _>(113, PacketRecipient::Server, VersionedSerializer::<SetLocalPlayerAsInitializedPacket>::new())
+        .register_packet::<SetLocalPlayerAsInitializedPacket, _>(
+            113,
+            PacketRecipient::Server,
+            VersionedSerializer::<SetLocalPlayerAsInitializedPacket>::new(),
+        )
         // Player input (v388+)
-        .register_packet::<PlayerAuthInputPacket, _>(144, PacketRecipient::Server, VersionedSerializer::<PlayerAuthInputPacket>::new())
+        .register_packet::<PlayerAuthInputPacket, _>(
+            144,
+            PacketRecipient::Server,
+            VersionedSerializer::<PlayerAuthInputPacket>::new(),
+        )
         // Network settings (v554+)
-        .register_packet::<RequestNetworkSettingsPacket, _>(193, PacketRecipient::Server, VersionedSerializer::<RequestNetworkSettingsPacket>::new())
+        .register_packet::<RequestNetworkSettingsPacket, _>(
+            193,
+            PacketRecipient::Server,
+            VersionedSerializer::<RequestNetworkSettingsPacket>::new(),
+        )
         // Player location (v800+) - ID 326
-        .register_packet::<PlayerLocationPacket, _>(326, PacketRecipient::Both, VersionedSerializer::<PlayerLocationPacket>::new())
+        .register_packet::<PlayerLocationPacket, _>(
+            326,
+            PacketRecipient::Both,
+            VersionedSerializer::<PlayerLocationPacket>::new(),
+        )
         .build()
 }
 
@@ -63,6 +151,18 @@ mod tests {
         assert_eq!(codec.get_packet_id::<TextPacket>(), Some(9));
         assert_eq!(codec.get_packet_id::<AnimatePacket>(), Some(44));
         assert_eq!(codec.get_packet_id::<SetTitlePacket>(), Some(88));
+        assert_eq!(
+            codec.get_packet_id::<ResourcePackChunkDataPacket>(),
+            Some(83)
+        );
+        assert_eq!(
+            codec.get_packet_id::<ResourcePackChunkRequestPacket>(),
+            Some(84)
+        );
+        assert_eq!(
+            codec.get_packet_id::<ResourcePackDataInfoPacket>(),
+            Some(82)
+        );
     }
 
     #[test]
