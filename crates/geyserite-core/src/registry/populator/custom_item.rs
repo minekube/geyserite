@@ -308,7 +308,10 @@ impl CustomItemRegistry {
                 ("use_on", valence_nbt::Value::List(valence_nbt::List::String(Vec::new()))),
             ]));
         }
-        let attack_range = components.get(&java::attack_range()).cloned().unwrap_or(java::JavaAttackRange {
+        let attack_range = components.get(&java::attack_range()).cloned().or_else(|| match effective_default_value(registered, definition.as_ref(), java::attack_range().identifier(), DataComponentType::AttackRange) {
+            Some(DataComponentValue::AttackRange(value)) => java::JavaAttackRange::new(value.min_reach, value.max_reach, value.min_creative_reach, value.max_creative_reach, value.hitbox_margin).ok(),
+            _ => None,
+        }).unwrap_or(java::JavaAttackRange {
             min_reach: 0.0, max_reach: 3.0, min_creative_reach: 0.0, max_creative_reach: 5.0, hitbox_margin: 0.3,
         });
         if let Some(weapon) = components.get(&java::kinetic_weapon()) {
@@ -337,7 +340,7 @@ impl CustomItemRegistry {
         }
         if throwable.is_some() || chargeable.is_some() || consumable.is_some() {
             let duration = consumable.map_or(1000.0, |consumable| consumable.consume_seconds);
-            let speed_multiplier = components.get(&java::use_effects()).map_or(0.2, |effects| effects.speed_multiplier);
+            let speed_multiplier = components.get(&java::use_effects()).map(|effects| effects.speed_multiplier).or_else(|| match effective_default_value(registered, definition.as_ref(), java::use_effects().identifier(), DataComponentType::UseEffects) { Some(DataComponentValue::UseEffects(effects)) => Some(effects.speed_multiplier), _ => None }).unwrap_or(0.2);
             properties.insert("use_duration", (duration * 20.0) as i32);
             bedrock_components.insert("minecraft:use_modifiers", compound([
                 ("movement_modifier", valence_nbt::Value::Float(speed_multiplier)),
