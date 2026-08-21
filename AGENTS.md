@@ -49,9 +49,10 @@ Use the matching repository skill for procedural detail:
 - `$geyser-handoff`: preserve commits, pins, validation, next steps, and tracking
   issues when explicitly requested.
 
-The skill index is `.agents/skills/README.md`. Detailed reference manuals remain
-in the root and subsystem `CLAUDE.md` files; load only the guides required by the
-selected skill or affected subsystem.
+The skill index is `.agents/skills/README.md`. Detailed manuals live in each
+skill's `references/` directory and are loaded only when that workflow needs
+them. `CLAUDE.md` files symlink to the concise `AGENTS.md` instructions for tool
+compatibility; they are not the detailed manuals.
 
 ## Source and pin integrity
 

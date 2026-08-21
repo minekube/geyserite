@@ -15,5 +15,6 @@ The analyzer is porting evidence, not a scoreboard to manipulate.
 - Treat generated `output/` files as deliberate checkpoints. Do not mix incidental
   report churn into unrelated commits.
 
-Use `$geyser-analyzer-triage` for the complete workflow. Read `CLAUDE.md`
-completely when working on this tool or interpreting its reports.
+Use `$geyser-analyzer-triage` for the complete workflow. Its detailed guide is
+`../../.agents/skills/geyser-analyzer-triage/references/port-analyzer-guide.md`.
+`CLAUDE.md` aliases this concise file.

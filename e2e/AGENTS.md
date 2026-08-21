@@ -16,4 +16,6 @@
   failures with sleeps, swallowed errors, or looser assertions.
 
 Use `$geyser-equivalence-testing` for tier selection, convergence, golden replay,
-and reporting. Read `CLAUDE.md` completely before changing E2E infrastructure.
+and reporting. Its detailed guide is
+`../.agents/skills/geyser-equivalence-testing/references/e2e-guide.md`.
+`CLAUDE.md` aliases this concise file.

@@ -14,8 +14,8 @@ Read completely:
 
 1. `../../../AGENTS.md`
 2. `../../../PORTING_NEXT_STEPS.md` when it exists
-3. `../../../upstream/CLAUDE.md`
-4. `../../../tools/port-analyzer/CLAUDE.md`
+3. [Upstream source workflow](../geyser-upstream-audit/references/upstream-source-workflow.md)
+4. [Port analyzer guide](../geyser-analyzer-triage/references/port-analyzer-guide.md)
 
 Work single-agent. Preserve unrelated worktree changes.
 

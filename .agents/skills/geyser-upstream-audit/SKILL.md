@@ -12,9 +12,11 @@ Produce a source-evidenced, implementation-ready plan for an upstream range.
 Read completely:
 
 1. `../../../AGENTS.md`
-2. `../../../upstream/CLAUDE.md`
+2. [Upstream source workflow](references/upstream-source-workflow.md)
 3. `../../../PORTING_NEXT_STEPS.md` when it exists
-4. Relevant subsystem guides after the changed-file classification is known
+
+Read relevant subsystem references only after the changed-file classification is
+known.
 
 Work single-agent. This is read-only: do not edit Rust, update pins, commit, push,
 or create external issues.

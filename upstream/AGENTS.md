@@ -13,6 +13,7 @@ This directory contains read-only source submodules. Never edit upstream source.
   implementation sources.
 
 Use `$geyser-upstream-audit` for read-only range analysis and
-`$geyser-port-batch` for implementation and pin advancement. Read `CLAUDE.md`
-completely when either skill selects this subsystem; it contains the detailed
-fetch, ancestry, batching, dependency, and pin workflow.
+`$geyser-port-batch` for implementation and pin advancement. The detailed fetch,
+ancestry, batching, dependency, and pin workflow is maintained in
+`../.agents/skills/geyser-upstream-audit/references/upstream-source-workflow.md`
+and routed by those skills. `CLAUDE.md` aliases this concise file.

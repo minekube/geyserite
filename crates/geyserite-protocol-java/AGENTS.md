@@ -15,4 +15,6 @@ This crate ports the exact GeyserMC/MCProtocolLib revision required by Geyser.
   Geyser consumers pass.
 
 Use `$geyser-protocol-parity` for packet, codec, and component-model work. Read
-`CLAUDE.md` completely for crate architecture and registration conventions.
+`../../.agents/skills/geyser-protocol-parity/references/java-protocol-guide.md`
+for crate architecture and registration conventions. `CLAUDE.md` aliases this
+concise file.

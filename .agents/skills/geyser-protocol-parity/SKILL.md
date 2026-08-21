@@ -9,11 +9,13 @@ Port exact dependency-source behavior across every supported wire boundary.
 
 ## Required context
 
-Read `../../../AGENTS.md` and `../../../upstream/CLAUDE.md`. Then read exactly the
-relevant protocol guide:
+Read `../../../AGENTS.md`. When the dependency revision or submodule pin changes,
+also read the
+[upstream source workflow](../geyser-upstream-audit/references/upstream-source-workflow.md).
+Then read exactly the relevant protocol guide:
 
-- Bedrock: `../../../crates/bedrock-protocol-rs/CLAUDE.md`
-- Java: `../../../crates/geyserite-protocol-java/CLAUDE.md`
+- Bedrock: [Bedrock protocol guide](references/bedrock-protocol-guide.md)
+- Java: [Java protocol guide](references/java-protocol-guide.md)
 
 Read both only when the change crosses both protocols. Work single-agent.
 

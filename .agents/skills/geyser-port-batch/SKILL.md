@@ -9,12 +9,18 @@ Port one coherent upstream batch completely while keeping submodule pins truthfu
 
 ## Required context
 
-Before changing code, read these files completely:
+Before changing code, read:
 
 1. `../../../AGENTS.md`
-2. `../../../upstream/CLAUDE.md`
-3. The `CLAUDE.md` for every affected subsystem
-4. `../../../PORTING_NEXT_STEPS.md` when it exists
+2. [Upstream source workflow](../geyser-upstream-audit/references/upstream-source-workflow.md)
+3. `../../../PORTING_NEXT_STEPS.md` when it exists
+
+Read [the repository development guide](references/repository-development-guide.md)
+when the batch needs the broader repository map, historical porting examples,
+capture setup, or troubleshooting detail. For protocol dependency changes, read
+only the relevant guide under
+`../geyser-protocol-parity/references/`. For analyzer or E2E details, use those
+skills and their references instead of loading every manual.
 
 Work single-agent. Do not spawn or delegate to subagents. Preserve unrelated dirty
 worktree changes and never stage them with the batch.

@@ -13,12 +13,13 @@ claim being made, while recording exactly which tiers remain unverified.
 Read completely:
 
 1. `../../../AGENTS.md`
-2. `../../../e2e/CLAUDE.md`
-3. The relevant protocol `CLAUDE.md` when packet wire behavior changed
+2. [E2E guide](references/e2e-guide.md)
 
-For golden replay work, also read the packet replay sections in `AGENTS.md` and
-inspect the current harness and capture files before running anything. Work
-single-agent.
+For golden recording/replay history or legacy repository test setup, also read
+[the repository development guide](../geyser-port-batch/references/repository-development-guide.md).
+When packet wire behavior changed, read only the relevant guide under
+`../geyser-protocol-parity/references/`. Inspect the current harness and capture
+files before running anything. Work single-agent.
 
 ## Verification ladder
 

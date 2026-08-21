@@ -13,8 +13,8 @@ recognition errors without gaming the checks.
 Read completely:
 
 1. `../../../AGENTS.md`
-2. `../../../tools/port-analyzer/CLAUDE.md`
-3. `../../../upstream/CLAUDE.md`
+2. [Port analyzer guide](references/port-analyzer-guide.md)
+3. [Upstream source workflow](../geyser-upstream-audit/references/upstream-source-workflow.md)
 4. `../../../PORTING_NEXT_STEPS.md` when it exists
 
 Work single-agent and preserve unrelated changes.

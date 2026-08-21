@@ -17,5 +17,7 @@ This crate ports the exact CloudburstMC/Protocol revision required by Geyser.
 - Do not advance the Protocol pin until the complete required dependency range and
   Geyser call sites pass.
 
-Use `$geyser-protocol-parity` for packet/codec work. Read `CLAUDE.md` completely
-for serialization architecture, macros, tiers, and crate-specific commands.
+Use `$geyser-protocol-parity` for packet/codec work. Serialization architecture,
+macros, tiers, and crate-specific commands are maintained in
+`../../.agents/skills/geyser-protocol-parity/references/bedrock-protocol-guide.md`.
+`CLAUDE.md` aliases this concise file.

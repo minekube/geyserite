@@ -210,7 +210,8 @@ This unlocks:
 
 ## Completion checklist for the next session
 
-1. Fetch upstream and follow `upstream/CLAUDE.md` if new commits exist.
+1. Fetch upstream and use `$geyser-upstream-audit` followed by
+   `$geyser-port-batch` if new commits exist.
 2. Confirm the exact Java commit before using analyzer results.
 3. Port each selected Java batch and all of its dependencies completely.
 4. Run focused behavioral tests and `cargo check --workspace`.

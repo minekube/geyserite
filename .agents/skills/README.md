@@ -4,6 +4,10 @@ These skills encode repeatable Geyserite workflows while `AGENTS.md` remains the
 authoritative repository policy. Codex discovers them automatically from this
 repo-local `.agents/skills` directory.
 
+Detailed former `CLAUDE.md` manuals are maintained under the owning skill's
+`references/` directory. Repository `CLAUDE.md` paths symlink to the concise
+`AGENTS.md` files for compatibility without duplicating always-loaded content.
+
 | Skill | Use it for |
 | --- | --- |
 | `$geyser-port-batch` | Implementing a complete upstream Geyser batch and its dependencies |
