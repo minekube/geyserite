@@ -3504,7 +3504,19 @@ impl GeyserSession {
                 .block_mappings()
                 .map(|m| m.block_palette_nbt.clone())
                 .unwrap_or_default(),
-            block_properties: Vec::new(),
+            block_properties: self
+                .block_mappings()
+                .map(|mappings| {
+                    mappings
+                        .custom_block_properties
+                        .iter()
+                        .map(|(name, nbt)| bedrock_protocol_rs::packet::BlockPropertyData {
+                            name: name.clone(),
+                            nbt: nbt.clone(),
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
             multiplayer_correlation_id: String::new(),
             inventories_server_authoritative: true,
             server_engine: String::new(),

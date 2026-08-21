@@ -22,6 +22,12 @@ pub trait CustomBlockComponents: Send + Sync {
     /// Gets the collision box component (minecraft:collision_box)
     fn collision_box(&self) -> Option<&BoxComponent>;
 
+    /// Gets every collision box component (minecraft:collision_box).
+    ///
+    /// Bedrock permits up to sixteen boxes. `collision_box` is retained for
+    /// compatibility with callers that only need the first non-empty box.
+    fn collision_boxes(&self) -> &[BoxComponent];
+
     /// Gets the display name component (minecraft:display_name)
     fn display_name(&self) -> Option<&str>;
 
@@ -70,7 +76,7 @@ pub trait CustomBlockComponents: Send + Sync {
 #[derive(Debug, Clone)]
 pub struct CustomBlockComponentsImpl {
     selection_box: Option<BoxComponent>,
-    collision_box: Option<BoxComponent>,
+    collision_boxes: Vec<BoxComponent>,
     display_name: Option<String>,
     geometry: Option<GeometryComponent>,
     material_instances: HashMap<String, MaterialInstance>,
@@ -101,7 +107,11 @@ impl CustomBlockComponents for CustomBlockComponentsImpl {
     }
 
     fn collision_box(&self) -> Option<&BoxComponent> {
-        self.collision_box.as_ref()
+        self.collision_boxes.iter().find(|box_component| !box_component.is_empty())
+    }
+
+    fn collision_boxes(&self) -> &[BoxComponent] {
+        &self.collision_boxes
     }
 
     fn display_name(&self) -> Option<&str> {
@@ -163,7 +173,7 @@ impl CustomBlockComponents for CustomBlockComponentsImpl {
 #[derive(Debug, Default)]
 pub struct CustomBlockComponentsBuilder {
     selection_box: Option<BoxComponent>,
-    collision_box: Option<BoxComponent>,
+    collision_boxes: Vec<BoxComponent>,
     display_name: Option<String>,
     geometry: Option<GeometryComponent>,
     material_instances: HashMap<String, MaterialInstance>,
@@ -221,7 +231,20 @@ impl CustomBlockComponentsBuilder {
     /// Sets the collision box component
     pub fn collision_box(mut self, collision_box: BoxComponent) -> Result<Self, String> {
         Self::validate_box(&collision_box, true)?;
-        self.collision_box = Some(collision_box);
+        self.collision_boxes = vec![collision_box];
+        Ok(self)
+    }
+
+    /// Sets all collision boxes. Matches Java's `collisionBoxes(Collection)`
+    /// validation and intentionally preserves the mapping-file order.
+    pub fn collision_boxes(mut self, collision_boxes: Vec<BoxComponent>) -> Result<Self, String> {
+        if collision_boxes.len() > 16 {
+            return Err("Cannot have more than 16 collision boxes".to_string());
+        }
+        for collision_box in &collision_boxes {
+            Self::validate_box(collision_box, true)?;
+        }
+        self.collision_boxes = collision_boxes;
         Ok(self)
     }
 
@@ -328,7 +351,7 @@ impl CustomBlockComponentsBuilder {
 
         CustomBlockComponentsImpl {
             selection_box: self.selection_box,
-            collision_box: self.collision_box,
+            collision_boxes: self.collision_boxes,
             display_name: self.display_name,
             geometry,
             material_instances: self.material_instances,

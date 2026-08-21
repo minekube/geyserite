@@ -25,7 +25,7 @@ impl MappingsConfigReader {
         Self::load_custom_mappings_from_directory(mapping_type, &directory, consumer);
     }
 
-    fn load_custom_mappings_from_directory<K, V>(
+    pub(crate) fn load_custom_mappings_from_directory<K, V>(
         mapping_type: &MappingsType<K, V>,
         directory: &Path,
         consumer: &mut dyn FnMut(K, V),

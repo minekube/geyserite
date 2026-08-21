@@ -26,6 +26,9 @@ use valence_nbt as vnbt;
 use crate::level::block::property::ChestType;
 use crate::level::physics::Direction;
 use crate::registry::block::{BlockRegistries, DEFAULT_BEDROCK_PROTOCOL};
+use crate::registry::populator::custom_block_registry_populator::{
+    CustomBlockRegistryPopulator, Stage as CustomBlockStage,
+};
 use crate::registry::types::{BedrockBlock, BlockMapping, BlockMappings};
 
 /// Global storage for blocks.nbt data (used during Bedrock registration)
@@ -181,7 +184,14 @@ impl BlockRegistryPopulator {
     /// Load all block registries (convenience method)
     pub fn load_all() {
         Self::populate(Stage::PreInit);
+        CustomBlockRegistryPopulator::populate(CustomBlockStage::Definition);
         Self::populate(Stage::InitJava);
+        // Java loads collision/shape registries here. This port's collision registry is
+        // resource-backed during block processing, so the custom stages retain their ordering
+        // around that already-loaded data.
+        CustomBlockRegistryPopulator::populate(CustomBlockStage::NonVanillaRegistration);
+        CustomBlockRegistryPopulator::populate(CustomBlockStage::VanillaRegistration);
+        CustomBlockRegistryPopulator::populate(CustomBlockStage::CustomRegistration);
         Self::populate(Stage::InitBedrock);
         Self::populate(Stage::PostInit);
     }
@@ -220,6 +230,15 @@ impl BlockRegistryPopulator {
         // Load items.json to get Java block identifiers
         let java_id_map = Self::load_java_block_identifiers();
         let id_count = java_id_map.len();
+        // `BlockMappingsReader_v1` validates mapping keys against Java's textual state map.
+        // Rust's mapping resources currently expose the bare state identifier for blocks whose
+        // item range identifies the state; initialize those exact entries before custom mapping
+        // population rather than leaving the reader permanently unreachable.
+        let mut state_identifier_to_id = HashMap::new();
+        for (id, identifier) in &java_id_map {
+            state_identifier_to_id.entry(identifier.clone()).or_insert(*id);
+        }
+        let _ = BlockRegistries::java_block_state_identifier_to_id().set(state_identifier_to_id);
         let _ = JAVA_ID_TO_IDENTIFIER.set(RwLock::new(java_id_map));
 
         tracing::info!(
@@ -362,13 +381,37 @@ impl BlockRegistryPopulator {
                 }
             };
 
+            // Java appends custom block states and then FNV-sorts the complete palette before
+            // calculating runtime IDs. Applying substitutions after this point would leave the
+            // StartGame palette and chunk/block-update runtime IDs inconsistent.
+            let custom_overrides = CustomBlockRegistryPopulator::vanilla_state_overrides();
+            let mut palette_blocks = blocks_list.clone();
+            let mut custom_states: Vec<_> = custom_overrides.values().cloned().collect();
+            custom_states.sort_by_key(Self::custom_state_key);
+            custom_states.dedup_by(|left, right| Self::custom_state_key(left) == Self::custom_state_key(right));
+            for custom_state in &custom_states {
+                palette_blocks.push(Self::custom_state_palette_entry(custom_state));
+            }
+            if !custom_states.is_empty() {
+                palette_blocks.sort_by_key(|entry| {
+                    let name = entry
+                        .get("name")
+                        .and_then(|value| match value {
+                            vnbt::Value::String(name) => Some(name.as_str()),
+                            _ => None,
+                        })
+                        .unwrap_or_default();
+                    Self::fnv1_64(name.as_bytes())
+                });
+            }
+
             // Build a lookup map: (name, states_string) -> runtime_id
             // We convert states compound to a sorted string for hashing
             let mut state_to_runtime_id: HashMap<(String, String), i32> = HashMap::new();
-            let mut bedrock_blocks: Vec<BedrockBlock> = Vec::with_capacity(blocks_list.len());
+            let mut bedrock_blocks: Vec<BedrockBlock> = Vec::with_capacity(palette_blocks.len());
             let mut name_to_first_runtime_id: HashMap<String, i32> = HashMap::new();
 
-            for (runtime_id, block_entry) in blocks_list.iter().enumerate() {
+            for (runtime_id, block_entry) in palette_blocks.iter().enumerate() {
                 let name = block_entry
                     .get("name")
                     .and_then(|v| match v {
@@ -476,7 +519,7 @@ impl BlockRegistryPopulator {
                 };
 
                 // Try to find the Bedrock runtime ID
-                let bedrock_runtime_id = if let Some(ref identifier) = effective_identifier {
+                let mut bedrock_runtime_id = if let Some(ref identifier) = effective_identifier {
                     // Look up with states
                     state_to_runtime_id
                         .get(&(identifier.clone(), state_str))
@@ -490,6 +533,18 @@ impl BlockRegistryPopulator {
                     // Unknown block - default to air
                     air_runtime_id
                 };
+
+                if let Some(custom_state) = custom_overrides.get(&(java_runtime_id as i32)) {
+                    let custom_name = custom_state.block().identifier();
+                    let custom_states = Self::custom_state_properties_string(custom_state);
+                    bedrock_runtime_id = state_to_runtime_id
+                        .get(&(custom_name, custom_states))
+                        .copied()
+                        .unwrap_or_else(|| {
+                            tracing::error!(java_runtime_id, "Custom block state was absent from the constructed Bedrock palette");
+                            air_runtime_id
+                        });
+                }
 
                 let bedrock_block = bedrock_blocks
                     .get(bedrock_runtime_id as usize)
@@ -513,8 +568,10 @@ impl BlockRegistryPopulator {
                     .unwrap_or(false);
 
                 // Create block mapping - use effective_identifier (from NBT override or items.json)
-                let identifier = effective_identifier
-                    .clone()
+                let identifier = custom_overrides
+                    .get(&(java_runtime_id as i32))
+                    .map(|state| state.block().identifier())
+                    .or(effective_identifier.clone())
                     .unwrap_or_else(|| bedrock_block.identifier.clone());
                 let mapping = BlockMapping {
                     java_id: java_runtime_id as i32,
@@ -732,6 +789,11 @@ impl BlockRegistryPopulator {
             BlockRegistries::java_blocks().set_data(blocks_map.clone());
 
             // Serialize block palette to LE network NBT for StartGamePacket
+            let mut palette_nbt = palette_nbt;
+            palette_nbt.insert(
+                "blocks".to_string(),
+                vnbt::Value::List(vnbt::List::Compound(palette_blocks)),
+            );
             let block_palette_nbt = Self::serialize_block_palette_to_le_nbt(&palette_nbt);
 
             // Create BlockMappings
@@ -743,6 +805,18 @@ impl BlockRegistryPopulator {
                 blocks: blocks_map,
                 bedrock_to_java,
                 block_palette_nbt,
+                custom_block_properties: CustomBlockRegistryPopulator::registered_blocks()
+                    .iter()
+                    .enumerate()
+                    .map(|(block_id, block)| {
+                        (
+                            block.identifier(),
+                            Self::serialize_network_compound(
+                                &CustomBlockRegistryPopulator::block_property_data(block, block_id as i32),
+                            ),
+                        )
+                    })
+                    .collect(),
             };
 
             BlockRegistries::blocks().register(palette_version.protocol_version, block_mappings);
@@ -786,6 +860,66 @@ impl BlockRegistryPopulator {
         } else {
             Self::chaos_cubed_remap(identifier, states)
         }
+    }
+
+    fn custom_state_key(state: &crate::level::block::GeyserCustomBlockState) -> String {
+        format!(
+            "{}|{}",
+            state.block().identifier(),
+            Self::custom_state_properties_string(state)
+        )
+    }
+
+    fn custom_state_properties_string(state: &crate::level::block::GeyserCustomBlockState) -> String {
+        let mut properties: Vec<_> = state.properties().iter().collect();
+        properties.sort_by(|(left, _), (right, _)| left.cmp(right));
+        properties
+            .into_iter()
+            .map(|(name, value)| match value {
+                geyserite_api::block::custom::property::PropertyValue::Boolean(value) => {
+                    format!("{name}={value}")
+                }
+                geyserite_api::block::custom::property::PropertyValue::Integer(value) => {
+                    format!("{name}={value}")
+                }
+                geyserite_api::block::custom::property::PropertyValue::String(value) => {
+                    format!("{name}={value}")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(",")
+    }
+
+    fn custom_state_palette_entry(state: &crate::level::block::GeyserCustomBlockState) -> vnbt::Compound {
+        let mut properties: Vec<_> = state.properties().iter().collect();
+        properties.sort_by(|(left, _), (right, _)| left.cmp(right));
+        let mut states = vnbt::Compound::new();
+        for (name, value) in properties {
+            let value = match value {
+                geyserite_api::block::custom::property::PropertyValue::Boolean(value) => {
+                    vnbt::Value::Byte(*value as i8)
+                }
+                geyserite_api::block::custom::property::PropertyValue::Integer(value) => {
+                    vnbt::Value::Int(*value)
+                }
+                geyserite_api::block::custom::property::PropertyValue::String(value) => {
+                    vnbt::Value::String(value.clone())
+                }
+            };
+            states.insert(name.clone(), value);
+        }
+        let mut entry = vnbt::Compound::new();
+        entry.insert("name".to_string(), vnbt::Value::String(state.block().identifier()));
+        entry.insert("states".to_string(), vnbt::Value::Compound(states));
+        entry
+    }
+
+    /// Java's `fnv164` ordering used after custom states are appended. Despite its nearby
+    /// comment calling it FNV-1a, the reference implementation multiplies before XORing.
+    fn fnv1_64(bytes: &[u8]) -> u64 {
+        const OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+        const PRIME: u64 = 0x0000_0100_0000_01b3;
+        bytes.iter().fold(OFFSET_BASIS, |hash, byte| hash.wrapping_mul(PRIME) ^ u64::from(*byte))
     }
 
     /// Load a GZIP-compressed NBT file using valence_nbt
@@ -952,6 +1086,17 @@ impl BlockRegistryPopulator {
             blocks.len(),
             buf.len()
         );
+        buf
+    }
+
+    /// Serializes one named compound in Bedrock's network-NBT form. StartGame block properties
+    /// store a raw compound after their identifier rather than a palette list.
+    pub(crate) fn serialize_network_compound(compound: &vnbt::Compound) -> Vec<u8> {
+        let mut buf = Vec::new();
+        buf.push(10); // TAG_Compound
+        write_unsigned_varint_vec(&mut buf, 0); // empty root name
+        Self::write_le_compound(&mut buf, compound);
+        buf.push(0);
         buf
     }
 

@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 #[derive(Debug, Clone)]
 pub struct GeyserCustomBlockComponents {
     selection_box: Option<BoxComponent>,
-    collision_box: Option<BoxComponent>,
+    collision_boxes: Vec<BoxComponent>,
     display_name: Option<String>,
     geometry: Option<GeometryComponent>,
     material_instances: HashMap<String, MaterialInstance>,
@@ -40,7 +40,11 @@ impl CustomBlockComponents for GeyserCustomBlockComponents {
     }
 
     fn collision_box(&self) -> Option<&BoxComponent> {
-        self.collision_box.as_ref()
+        self.collision_boxes.iter().find(|box_component| !box_component.is_empty())
+    }
+
+    fn collision_boxes(&self) -> &[BoxComponent] {
+        &self.collision_boxes
     }
 
     fn display_name(&self) -> Option<&str> {
@@ -104,7 +108,7 @@ impl CustomBlockComponents for GeyserCustomBlockComponents {
 #[derive(Debug, Default)]
 pub struct GeyserCustomBlockComponentsBuilder {
     selection_box: Option<BoxComponent>,
-    collision_box: Option<BoxComponent>,
+    collision_boxes: Vec<BoxComponent>,
     display_name: Option<String>,
     geometry: Option<GeometryComponent>,
     material_instances: HashMap<String, MaterialInstance>,
@@ -130,7 +134,19 @@ impl GeyserCustomBlockComponentsBuilder {
     /// Validate and set collision box
     pub fn collision_box(mut self, collision_box: BoxComponent) -> Result<Self, String> {
         Self::validate_box(&collision_box, true)?;
-        self.collision_box = Some(collision_box);
+        self.collision_boxes = vec![collision_box];
+        Ok(self)
+    }
+
+    /// Sets all collision boxes, up to Bedrock's limit of sixteen.
+    pub fn collision_boxes(mut self, collision_boxes: Vec<BoxComponent>) -> Result<Self, String> {
+        if collision_boxes.len() > 16 {
+            return Err("Cannot have more than 16 collision boxes".to_string());
+        }
+        for collision_box in &collision_boxes {
+            Self::validate_box(collision_box, true)?;
+        }
+        self.collision_boxes = collision_boxes;
         Ok(self)
     }
 
@@ -234,7 +250,14 @@ impl GeyserCustomBlockComponentsBuilder {
 
     /// Set collision box without validation (internal use)
     pub fn collision_box_unchecked(mut self, collision_box: BoxComponent) -> Self {
-        self.collision_box = Some(collision_box);
+        self.collision_boxes = vec![collision_box];
+        self
+    }
+
+    /// Sets all collision boxes without validation for mapping data that Java
+    /// Geyser accepts and normalizes during registration.
+    pub fn collision_boxes_unchecked(mut self, collision_boxes: Vec<BoxComponent>) -> Self {
+        self.collision_boxes = collision_boxes;
         self
     }
 
@@ -279,7 +302,7 @@ impl GeyserCustomBlockComponentsBuilder {
 
         GeyserCustomBlockComponents {
             selection_box: self.selection_box,
-            collision_box: self.collision_box,
+            collision_boxes: self.collision_boxes,
             display_name: self.display_name,
             geometry,
             material_instances: self.material_instances,

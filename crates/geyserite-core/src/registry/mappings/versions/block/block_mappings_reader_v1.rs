@@ -206,7 +206,7 @@ impl BlockMappingsReaderV1 {
             .unwrap_or(-1);
         let baseline = self.create_box_component_from_id(id);
         let mut builder = GeyserCustomBlockComponents::builder()
-            .collision_box_unchecked(baseline.clone())
+            .collision_boxes_unchecked(vec![baseline.clone()])
             .selection_box_unchecked(baseline);
         let Some(node) = element.as_object() else {
             return Ok(builder.build());
@@ -216,26 +216,40 @@ impl BlockMappingsReaderV1 {
                 builder = builder.selection_box_unchecked(selection_box);
             }
         }
-        if let Some(collision_box) = node.get("collision_box") {
-            match collision_box {
-                JsonValue::Object(_) => {
-                    if let Some(collision_box) = Self::read_box_component(collision_box) {
-                        builder = builder.collision_box_unchecked(collision_box);
-                    }
-                }
-                JsonValue::Array(_) => {
-                    return Err(InvalidCustomMappingsFileException::new(
-                        "collision_box arrays require the unported multi-box CustomBlockComponents API",
-                    ));
-                }
-                _ => {}
+        let mut collision_boxes = node
+            .get("collision_box")
+            .and_then(Self::read_box_components)
+            .unwrap_or_else(|| vec![self.create_box_component_from_id(id)]);
+        if let Some(extended_collision_box) = node
+            .get("extended_collision_box")
+            .and_then(Self::read_box_component)
+        {
+            // Java retains this deprecated mapping syntax by translating it to a
+            // second collision box above the block, clamped to Bedrock's 24-unit
+            // collision height. Keep the same compatibility behavior.
+            let mut origin_y = extended_collision_box.origin_y + 16.0;
+            let mut size_y = extended_collision_box.size_y;
+            if origin_y >= 24.0 {
+                origin_y = 16.0;
+                size_y = 8.0;
+            } else if origin_y + size_y > 24.0 {
+                size_y = 24.0 - origin_y;
             }
-        }
-        if node.contains_key("extended_collision_box") {
-            return Err(InvalidCustomMappingsFileException::new(
-                "extended_collision_box requires the unported multi-box CustomBlockComponents API",
+            collision_boxes.push(BoxComponent::new(
+                extended_collision_box.origin_x,
+                origin_y,
+                extended_collision_box.origin_z,
+                extended_collision_box.size_x,
+                size_y,
+                extended_collision_box.size_z,
             ));
         }
+        if collision_boxes.len() > 16 {
+            return Err(InvalidCustomMappingsFileException::new(
+                "Cannot have more than 16 collision boxes",
+            ));
+        }
+        builder = builder.collision_boxes_unchecked(collision_boxes);
         let destructible = node
             .get("destructible_by_mining")
             .and_then(JsonValue::as_f64)
@@ -335,6 +349,18 @@ impl BlockMappingsReaderV1 {
         ))
     }
 
+    /// Reads Java's accepted single-object or array collision-box syntax.
+    fn read_box_components(element: &JsonValue) -> Option<Vec<BoxComponent>> {
+        match element {
+            JsonValue::Object(_) => Self::read_box_component(element).map(|box_component| vec![box_component]),
+            JsonValue::Array(values) => {
+                let boxes: Vec<_> = values.iter().filter_map(Self::read_box_component).collect();
+                (!boxes.is_empty()).then_some(boxes)
+            }
+            _ => None,
+        }
+    }
+
     fn create_geometry_component(element: &JsonValue) -> GeometryComponent {
         if let Some(identifier) = element.as_str() {
             return GeometryComponent::builder().identifier(identifier.to_owned()).build();
@@ -420,7 +446,8 @@ mod tests {
     use super::BlockMappingsReaderV1;
     use crate::level::block::geyser_custom_block_data::CreativeCategory;
     use crate::registry::block::BlockRegistries;
-    use crate::registry::mappings::MappingsReader;
+    use crate::registry::mappings::mappings_config_reader::MappingsConfigReader;
+    use crate::registry::mappings::{MappingsReader, MappingsType};
     use serde_json::json;
     use std::collections::HashMap;
     use std::path::Path;
@@ -453,17 +480,56 @@ mod tests {
     }
 
     #[test]
-    fn rejects_collision_box_arrays_until_the_component_api_supports_them() {
+    fn reads_collision_box_arrays_and_deprecated_extended_collision() {
         BlockRegistries::java_block_state_identifier_to_id().get_or_init(|| {
             HashMap::from([("minecraft:test_block".to_owned(), 1)])
         });
-        let error = BlockMappingsReaderV1
+        let components = BlockMappingsReaderV1
             .create_custom_block_components_mapping(
-                &json!({"collision_box":[{"origin":[-8, 0, -8], "size":[16, 16, 16]}]}),
+                &json!({
+                    "collision_box":[
+                        {"origin":[-8, 0, -8], "size":[8, 16, 16]},
+                        {"origin":[0, 0, -8], "size":[8, 16, 16]}
+                    ],
+                    "extended_collision_box":{"origin":[-8, 0, -8], "size":[16, 8, 16]}
+                }),
                 "minecraft:test_block",
                 "test_block",
             )
-            .unwrap_err();
-        assert!(error.message.contains("multi-box CustomBlockComponents API"));
+            .unwrap();
+        use geyserite_api::block::custom::component::CustomBlockComponents;
+        assert_eq!(components.collision_boxes().len(), 3);
+        assert_eq!(components.collision_boxes()[2].origin_y, 16.0);
+    }
+
+    #[test]
+    fn temporary_custom_mapping_file_produces_a_block_override() {
+        BlockRegistries::java_block_state_identifier_to_id().get_or_init(|| {
+            HashMap::from([("minecraft:test_block".to_owned(), 1)])
+        });
+        let directory = std::env::temp_dir().join(format!(
+            "geyserite-custom-block-mapping-{}-{}",
+            std::process::id(),
+            std::thread::current().name().unwrap_or("test")
+        ));
+        std::fs::create_dir_all(&directory).unwrap();
+        std::fs::write(
+            directory.join("mapping.json"),
+            r#"{"format_version":1,"blocks":{"test_block":{"name":"from_temp_mapping","collision_box":[{"origin":[-8,0,-8],"size":[16,8,16]},{"origin":[-4,8,-4],"size":[8,8,8]}]}}}"#,
+        )
+        .unwrap();
+        let mut mappings = Vec::new();
+        MappingsConfigReader::load_custom_mappings_from_directory(
+            &MappingsType::blocks(),
+            &directory,
+            &mut |identifier, mapping| mappings.push((identifier, mapping)),
+        );
+        std::fs::remove_dir_all(&directory).unwrap();
+
+        assert_eq!(mappings.len(), 1);
+        assert_eq!(mappings[0].0, "minecraft:test_block");
+        assert_eq!(mappings[0].1.data.identifier(), "geyser_custom:from_temp_mapping");
+        use geyserite_api::block::custom::component::CustomBlockComponents;
+        assert_eq!(mappings[0].1.data.components().unwrap().collision_boxes().len(), 2);
     }
 }

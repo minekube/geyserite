@@ -205,6 +205,9 @@ pub struct BlockMappings {
     /// Written directly into StartGamePacket as a TAG (list of compounds).
     /// This is the `blockPalette` field from CloudburstMC's StartGamePacket.
     pub block_palette_nbt: Vec<u8>,
+    /// Custom block definitions encoded as network-NBT compounds for StartGame's
+    /// `block_properties` field.
+    pub custom_block_properties: Vec<(String, Vec<u8>)>,
 }
 
 impl BlockMappings {

@@ -227,6 +227,7 @@ impl BlockRegistries {
             blocks: Default::default(),
             bedrock_to_java: Default::default(),
             block_palette_nbt: Vec::new(),
+            custom_block_properties: Vec::new(),
         };
 
         Self::blocks().register(DEFAULT_BEDROCK_PROTOCOL, default_mappings);
