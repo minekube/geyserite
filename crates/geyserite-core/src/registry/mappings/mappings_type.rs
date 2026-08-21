@@ -1,0 +1,42 @@
+//! Typed custom mapping definitions and their supported format readers.
+//!
+//! Ported from: org/geysermc/geyser/registry/mappings/MappingsType.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/mappings/MappingsType.java
+
+use crate::registry::mappings::versions::block::BlockMappingsReaderV1;
+use crate::registry::mappings::{CustomBlockMapping, MappingsReader};
+use std::collections::HashMap;
+
+/// One custom-mapping section and the readers it supports by format version.
+pub struct MappingsType<K, V> {
+    name: &'static str,
+    readers: HashMap<i32, Box<dyn MappingsReader<K, V>>>,
+}
+
+impl<K, V> MappingsType<K, V> {
+    pub(crate) fn new(name: &'static str, readers: HashMap<i32, Box<dyn MappingsReader<K, V>>>) -> Self {
+        Self { name, readers }
+    }
+
+    /// Mapping section name, such as `blocks`.
+    pub fn name(&self) -> &'static str {
+        self.name
+    }
+
+    /// Reader for a supported format version.
+    pub fn reader(&self, format_version: i32) -> Option<&dyn MappingsReader<K, V>> {
+        self.readers.get(&format_version).map(Box::as_ref)
+    }
+}
+
+impl MappingsType<String, CustomBlockMapping> {
+    /// The version 1 custom block mappings type.
+    pub fn blocks() -> Self {
+        let mut readers: HashMap<i32, Box<dyn MappingsReader<String, CustomBlockMapping>>> = HashMap::new();
+        readers.insert(1, Box::new(BlockMappingsReaderV1));
+        Self::new("blocks", readers)
+    }
+}
+
+// `ITEMS` in Java is backed by `api.item.custom.v2.CustomItemDefinition`, which does not
+// exist in this port. `WAYPOINT_STYLES` is intentionally deferred by the coordinating task.

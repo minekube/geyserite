@@ -7,6 +7,8 @@ pub mod custom_block_mapping;
 pub mod custom_block_state;
 pub mod custom_block_state_builder;
 pub mod mappings_config_reader;
+pub mod mappings_reader;
+pub mod mappings_type;
 pub mod util;
 pub mod versions;
 
@@ -14,5 +16,7 @@ pub mod versions;
 pub use custom_block_mapping::{CustomBlockMapping, CustomBlockStateMapping};
 pub use custom_block_state::CustomBlockStateMappingEntry;
 pub use custom_block_state_builder::CustomBlockStateBuilderMapping;
+pub use mappings_reader::MappingsReader;
+pub use mappings_type::MappingsType;
 // Use the util version which has GeyserCustomBlockComponents (the proper impl)
 pub use util::CustomBlockComponentsMapping;
