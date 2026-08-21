@@ -27,19 +27,24 @@ use bedrock_protocol_rs::packet::{
 };
 
 use crate::inventory::recipe::{
-    GeyserShapedRecipe, GeyserShapelessRecipe, GeyserSmithingRecipe, RecipeData as CachedRecipeData,
-    SlotDisplay,
+    FurnaceRecipeType, GeyserShapedRecipe, GeyserShapelessRecipe, GeyserSmithingRecipe,
+    RecipeData as CachedRecipeData, SlotDisplay,
 };
 use crate::inventory::GeyserItemStack;
 use crate::session::GeyserSession;
 use crate::translator::item::ItemTranslator;
 use crate::translator::PacketTranslator;
 
+/// First Bedrock protocol that requires furnace displays to be sent as shapeless recipes.
+const BEDROCK_26_20_PROTOCOL: i32 = 975;
+
 /// A recipe entry to add
 #[derive(Debug, Clone)]
 pub struct RecipeEntry {
     /// Recipe ID (network ID from Java)
     pub id: i32,
+    /// Java recipe-book category used to select the Bedrock furnace station.
+    pub category: i32,
     /// Recipe display data
     pub display: RecipeDisplay,
 }
@@ -81,7 +86,11 @@ pub enum RecipeDisplay {
     /// Stonecutter recipe (handled in UpdateRecipes)
     Stonecutter,
     /// Furnace/smelting recipe
-    Furnace { input: i32, result: i32 },
+    Furnace {
+        ingredient: Vec<i32>,
+        result: i32,
+        result_count: i32,
+    },
     /// Other recipe type (not sent to Bedrock)
     Other,
 }
@@ -100,10 +109,6 @@ pub struct JavaRecipeBookAddTranslator;
 
 impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundRecipeBookAddPacket) {
-        if packet.entries.is_empty() {
-            return;
-        }
-
         let mut net_id = session.last_recipe_net_id();
         let mut crafting_data_packet = CraftingDataPacket::new();
         let mut unlocked_recipes: Vec<String> = Vec::new();
@@ -218,6 +223,28 @@ impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTrans
                         session.recipe_cache().add_java_to_bedrock_mapping(entry.id, bedrock_id);
                     }
                 }
+                RecipeDisplay::Furnace {
+                    ingredient,
+                    result,
+                    result_count,
+                } if session.protocol_version() >= BEDROCK_26_20_PROTOCOL => {
+                    let furnace_type = FurnaceRecipeType::from_category(entry.category);
+
+                    let recipe = GeyserShapelessRecipe::new_with_tag(
+                        entry.id,
+                        net_id,
+                        positions_to_slot_displays(std::slice::from_ref(ingredient)),
+                        java_result_slot_display(*result, *result_count),
+                        furnace_type.tag(),
+                    );
+                    register_shapeless_recipe(
+                        session,
+                        recipe,
+                        &mut crafting_data_packet,
+                        &mut unlocked_recipes,
+                        &mut net_id,
+                    );
+                }
                 RecipeDisplay::Smithing {
                     template,
                     base,
@@ -278,9 +305,11 @@ impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTrans
                         SlotDisplay::Item(*result),
                     ));
                 }
-                RecipeDisplay::Stonecutter | RecipeDisplay::Furnace { .. } | RecipeDisplay::Other => {
+                RecipeDisplay::Stonecutter
+                | RecipeDisplay::Furnace { .. }
+                | RecipeDisplay::Other => {
                     // Not handled by this translator - matches Java's JavaRecipeBookAddTranslator,
-                    // which only switches on CRAFTING_SHAPED / CRAFTING_SHAPELESS / SMITHING.
+                    // except for its v975+ furnace workaround above.
                 }
             }
         }
@@ -299,6 +328,33 @@ impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTrans
         }
         session.set_last_recipe_net_id(net_id);
     }
+}
+
+fn register_shapeless_recipe(
+    session: &GeyserSession,
+    recipe: GeyserShapelessRecipe,
+    crafting_data_packet: &mut CraftingDataPacket,
+    unlocked_recipes: &mut Vec<String>,
+    net_id: &mut i32,
+) {
+    let recipe_data = recipe.as_recipe_data(session);
+    let mut bedrock_recipe_ids = Vec::with_capacity(recipe_data.len());
+
+    for data in recipe_data {
+        let recipe_id = data.recipe_id.clone();
+        let recipe_net_id = data.net_id as i32;
+        crafting_data_packet.crafting_data.push(data);
+        unlocked_recipes.push(recipe_id.clone());
+        bedrock_recipe_ids.push(recipe_id);
+        session
+            .recipe_cache()
+            .add_crafting_recipe(recipe_net_id, CachedRecipeData::Shapeless(recipe.clone()));
+        *net_id += 1;
+    }
+
+    session
+        .recipe_cache()
+        .set_java_to_bedrock_mapping(recipe.id, bedrock_recipe_ids);
 }
 
 /// Translate a recipe's output item and expand its ingredient positions into one or more

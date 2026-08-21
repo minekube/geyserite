@@ -206,16 +206,32 @@ pub struct GeyserShapelessRecipe {
     pub ingredients: Vec<SlotDisplay>,
     /// Recipe output
     pub output: SlotDisplay,
+    /// Bedrock crafting station tag.
+    pub tag: String,
 }
 
 impl GeyserShapelessRecipe {
     /// Create a new shapeless recipe
     pub fn new(id: i32, net_id: i32, ingredients: Vec<SlotDisplay>, output: SlotDisplay) -> Self {
+        Self::new_with_tag(id, net_id, ingredients, output, "crafting_table")
+    }
+
+    /// Create a shapeless recipe for a specific Bedrock crafting station.
+    ///
+    /// Ported from the 26.2 `GeyserShapelessRecipe` furnace constructor/tag field.
+    pub fn new_with_tag(
+        id: i32,
+        net_id: i32,
+        ingredients: Vec<SlotDisplay>,
+        output: SlotDisplay,
+        tag: impl Into<String>,
+    ) -> Self {
         Self {
             id,
             net_id,
             ingredients,
             output,
+            tag: tag.into(),
         }
     }
 
@@ -236,7 +252,7 @@ impl GeyserShapelessRecipe {
             .map(|(i, inputs)| {
                 let mut recipe = BedrockRecipeData::shapeless(inputs, vec![output.clone()], Uuid::new_v4());
                 recipe.recipe_id = format!("{}_{}", self.id, i);
-                recipe.tag = "crafting_table".to_string();
+                recipe.tag = self.tag.clone();
                 recipe.priority = 0;
                 recipe.net_id = (self.net_id + i as i32) as u32;
                 recipe.requirement = RecipeUnlockingRequirement::invalid();
@@ -253,6 +269,36 @@ impl GeyserRecipe for GeyserShapelessRecipe {
 
     fn result(&self) -> &SlotDisplay {
         &self.output
+    }
+}
+
+/// Bedrock furnace station selected by a Java recipe-book category.
+///
+/// Ported from `GeyserShapelessRecipe.FurnaceRecipeType` at Geyser `fac896ef3`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FurnaceRecipeType {
+    Furnace,
+    BlastFurnace,
+    Smoker,
+}
+
+impl FurnaceRecipeType {
+    pub fn from_category(category: i32) -> Self {
+        match category {
+            7 | 8 => Self::BlastFurnace,
+            9 | 12 => Self::Smoker,
+            // Furnace categories are 4, 5, and 6. Java deliberately also falls back to
+            // furnace for unknown categories.
+            _ => Self::Furnace,
+        }
+    }
+
+    pub fn tag(self) -> &'static str {
+        match self {
+            Self::Furnace => "furnace",
+            Self::BlastFurnace => "blast_furnace",
+            Self::Smoker => "smoker",
+        }
     }
 }
 
@@ -486,8 +532,18 @@ impl RecipeCache {
             .push(bedrock_id);
     }
 
-    /// Whether a Java recipe ID has already been registered (has at least one Bedrock recipe
-    /// mapped to it).
+    /// Replace the complete Bedrock ID list for a Java recipe, including an empty list.
+    ///
+    /// Java's `javaToBedrockRecipeIds.put(...)` records furnace recipes even when their slot
+    /// displays cannot be expanded. Preserving an empty entry is important for deduplication.
+    pub fn set_java_to_bedrock_mapping(&self, java_id: i32, bedrock_ids: Vec<String>) {
+        self.java_to_bedrock_ids
+            .write()
+            .insert(java_id, bedrock_ids);
+    }
+
+    /// Whether a Java recipe ID has already been registered, including recipes whose translated
+    /// Bedrock ID list is empty.
     ///
     /// Ported from: `JavaRecipeBookAddTranslator`'s `javaToBedrockRecipeIds.containsKey(contents.id())`
     /// dedup check (upstream commit ba8eabb91e4efecbf8055b9570ed86ff71c893e8, "Fix stonecutter
@@ -666,6 +722,45 @@ mod tests {
 
         assert!(!recipe.is_shaped());
         assert_eq!(recipe.ingredients.len(), 2);
+        assert_eq!(recipe.tag, "crafting_table");
+    }
+
+    #[test]
+    fn test_shapeless_recipe_uses_custom_station_tag() {
+        let recipe = GeyserShapelessRecipe::new_with_tag(
+            0,
+            0,
+            vec![SlotDisplay::Item(1)],
+            SlotDisplay::Item(2),
+            "blast_furnace",
+        );
+
+        assert_eq!(recipe.tag, "blast_furnace");
+    }
+
+    #[test]
+    fn test_furnace_recipe_categories_match_java() {
+        for category in [4, 5, 6, -1, 100] {
+            assert_eq!(
+                FurnaceRecipeType::from_category(category),
+                FurnaceRecipeType::Furnace
+            );
+        }
+        for category in [7, 8] {
+            assert_eq!(
+                FurnaceRecipeType::from_category(category),
+                FurnaceRecipeType::BlastFurnace
+            );
+        }
+        for category in [9, 12] {
+            assert_eq!(
+                FurnaceRecipeType::from_category(category),
+                FurnaceRecipeType::Smoker
+            );
+        }
+        assert_eq!(FurnaceRecipeType::Furnace.tag(), "furnace");
+        assert_eq!(FurnaceRecipeType::BlastFurnace.tag(), "blast_furnace");
+        assert_eq!(FurnaceRecipeType::Smoker.tag(), "smoker");
     }
 
     #[test]
@@ -706,6 +801,10 @@ mod tests {
         cache.add_java_to_bedrock_mapping(42, "recipe_42_0".to_string());
         assert!(cache.has_java_recipe(42));
         assert!(!cache.has_java_recipe(43));
+
+        cache.set_java_to_bedrock_mapping(44, Vec::new());
+        assert!(cache.has_java_recipe(44));
+        assert!(cache.get_bedrock_ids(44).is_empty());
     }
 
     /// Regression test for `JavaFinishConfigurationTranslator`'s reconfigure branch (same

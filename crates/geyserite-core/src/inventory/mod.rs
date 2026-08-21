@@ -43,8 +43,9 @@ pub use item_stack::{can_stack, Enchantment, GeyserItemStack, ItemComponents};
 pub use player_inventory::PlayerInventory;
 pub use potion::Potion;
 pub use recipe::{
-    GeyserRecipe, GeyserShapedRecipe, GeyserShapelessRecipe, GeyserSmithingRecipe,
-    GeyserStonecutterData, ItemStackData, RecipeCache, RecipeData, SlotDisplay,
+    FurnaceRecipeType, GeyserRecipe, GeyserShapedRecipe, GeyserShapelessRecipe,
+    GeyserSmithingRecipe, GeyserStonecutterData, ItemStackData, RecipeCache, RecipeData,
+    SlotDisplay,
 };
 pub use slot::{
     BedrockContainerName, BedrockContainerSlot, ContainerSlotType, JavaSlotResult, SlotType,

@@ -1538,6 +1538,7 @@ impl JavaPacketHandler {
                     let display = convert_recipe_display(&self.session, &e.display);
                     RecipeEntry {
                         id: e.id,
+                        category: e.category,
                         display,
                     }
                 }).collect();
@@ -1680,10 +1681,16 @@ fn convert_recipe_display(
                 result_count,
             }
         }
-        RecipeDisplayData::Furnace { ingredient, result, .. } => {
-            let input = extract_item_ids(session, ingredient).first().copied().unwrap_or(0);
-            let (result_id, _) = extract_result(result);
-            RecipeDisplay::Furnace { input, result: result_id }
+        RecipeDisplayData::Furnace {
+            ingredient, result, ..
+        } => {
+            let ingredient = extract_item_ids(session, ingredient);
+            let (result, result_count) = extract_result(result);
+            RecipeDisplay::Furnace {
+                ingredient,
+                result,
+                result_count,
+            }
         }
         RecipeDisplayData::Stonecutter { .. } => RecipeDisplay::Stonecutter,
         RecipeDisplayData::Smithing { template, base, addition, result, .. } => {
