@@ -66,6 +66,7 @@ impl PacketTranslator<ClientboundAnimatePacket> for JavaAnimateTranslator {
                         runtime_entity_id: geyser_id,
                         event_type: EntityEventType::AttackStart,
                         data: 0,
+                        fire_at_position: None,
                     };
                     session.send_packet(&entity_event);
                     return;

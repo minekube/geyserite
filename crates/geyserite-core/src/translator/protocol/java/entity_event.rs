@@ -115,7 +115,10 @@ impl PacketTranslator<ClientboundEntityEventPacket> for JavaEntityEventTranslato
         let entity = match session.get_entity_by_java_id(packet.entity_id) {
             Some(e) => e,
             None => {
-                tracing::trace!("Received entity event for unknown entity {}", packet.entity_id);
+                tracing::trace!(
+                    "Received entity event for unknown entity {}",
+                    packet.entity_id
+                );
                 return;
             }
         };
@@ -169,15 +172,24 @@ impl PacketTranslator<ClientboundEntityEventPacket> for JavaEntityEventTranslato
 
             // Standard events that map directly
             JavaEntityEvent::LivingDeath => EntityEventType::Death,
-            JavaEntityEvent::LivingHurt | JavaEntityEvent::LivingHurtThorns |
-            JavaEntityEvent::LivingHurtSweetBerryBush | JavaEntityEvent::LivingDrown |
-            JavaEntityEvent::LivingBurn | JavaEntityEvent::LivingFreeze => EntityEventType::Hurt,
+            JavaEntityEvent::LivingHurt
+            | JavaEntityEvent::LivingHurtThorns
+            | JavaEntityEvent::LivingHurtSweetBerryBush
+            | JavaEntityEvent::LivingDrown
+            | JavaEntityEvent::LivingBurn
+            | JavaEntityEvent::LivingFreeze => EntityEventType::Hurt,
             JavaEntityEvent::WolfShakeWater => EntityEventType::ShakeWetness,
-            JavaEntityEvent::TameableTamingFailed | JavaEntityEvent::OcelotTamingFailed => EntityEventType::TameFailed,
-            JavaEntityEvent::TameableTamingSucceeded | JavaEntityEvent::OcelotTamingSucceeded => EntityEventType::TameSucceeded,
+            JavaEntityEvent::TameableTamingFailed | JavaEntityEvent::OcelotTamingFailed => {
+                EntityEventType::TameFailed
+            }
+            JavaEntityEvent::TameableTamingSucceeded | JavaEntityEvent::OcelotTamingSucceeded => {
+                EntityEventType::TameSucceeded
+            }
             JavaEntityEvent::VillagerAngry => EntityEventType::VillagerAngry,
             JavaEntityEvent::VillagerHappy => EntityEventType::VillagerHappy,
-            JavaEntityEvent::VillagerMate | JavaEntityEvent::AnimalEmitHearts => EntityEventType::LoveParticles,
+            JavaEntityEvent::VillagerMate | JavaEntityEvent::AnimalEmitHearts => {
+                EntityEventType::LoveParticles
+            }
             JavaEntityEvent::WitchEmitParticles => EntityEventType::WitchHatMagic,
             JavaEntityEvent::FireworkExplode => EntityEventType::FireworkExplode,
             JavaEntityEvent::IronGolemHoldPoppy => EntityEventType::GolemFlowerOffer,
@@ -219,8 +231,7 @@ impl PacketTranslator<ClientboundEntityEventPacket> for JavaEntityEventTranslato
                 }
             }
             JavaEntityEvent::TotemOfUndyingMakeSound => {
-                use bedrock_protocol_rs::packet::{
-        InventoryContentPacket, PlaySoundPacket, };
+                use bedrock_protocol_rs::packet::{InventoryContentPacket, PlaySoundPacket};
     use bedrock_protocol_rs::types::Vector3f as SoundVector3f;
                 use rand::Rng;
 
@@ -268,6 +279,7 @@ impl PacketTranslator<ClientboundEntityEventPacket> for JavaEntityEventTranslato
                         runtime_entity_id: geyser_id,
                         event_type: EntityEventType::ConsumeTotem,
                         data: 0,
+                        fire_at_position: None,
                     };
                     session.send_packet(&event_packet);
 
@@ -292,24 +304,21 @@ impl PacketTranslator<ClientboundEntityEventPacket> for JavaEntityEventTranslato
             }
 
             // Equipment break events - play break sound
-            JavaEntityEvent::LivingEquipmentBreakMainHand |
-            JavaEntityEvent::LivingEquipmentBreakOffHand |
-            JavaEntityEvent::LivingEquipmentBreakHead |
-            JavaEntityEvent::LivingEquipmentBreakChest |
-            JavaEntityEvent::LivingEquipmentBreakLegs |
-            JavaEntityEvent::LivingEquipmentBreakFeet |
-            JavaEntityEvent::LivingEquipmentBreakBody => {
-                use bedrock_protocol_rs::packet::{LevelSoundEventPacket, sound_events};
+            JavaEntityEvent::LivingEquipmentBreakMainHand
+            | JavaEntityEvent::LivingEquipmentBreakOffHand
+            | JavaEntityEvent::LivingEquipmentBreakHead
+            | JavaEntityEvent::LivingEquipmentBreakChest
+            | JavaEntityEvent::LivingEquipmentBreakLegs
+            | JavaEntityEvent::LivingEquipmentBreakFeet
+            | JavaEntityEvent::LivingEquipmentBreakBody => {
+                use bedrock_protocol_rs::packet::{sound_events, LevelSoundEventPacket};
                 let entity_cache = session.entity_cache().read();
                 if let Some(entity) = entity_cache.get_entity_by_geyser_id(geyser_id) {
                     let pos = entity.position();
                     drop(entity_cache);
-                    let sound_packet = LevelSoundEventPacket::at(
-                        sound_events::BREAK,
-                        pos.x,
-                        pos.y,
-                        pos.z,
-                    ).with_extra_data(-1);
+                    let sound_packet =
+                        LevelSoundEventPacket::at(sound_events::BREAK, pos.x, pos.y, pos.z)
+                            .with_extra_data(-1);
                     session.send_packet(&sound_packet);
                 }
                 return;
@@ -317,7 +326,7 @@ impl PacketTranslator<ClientboundEntityEventPacket> for JavaEntityEventTranslato
 
             // Villager sweat - send water splash particles
             JavaEntityEvent::VillagerSweat => {
-                use bedrock_protocol_rs::packet::{LevelEventPacket};
+                use bedrock_protocol_rs::packet::LevelEventPacket;
         use bedrock_protocol_rs::types::Vector3f;
                 const PARTICLE_TYPE_WATER_SPLASH: i32 = 0x4000; // ParticleType.WATER_SPLASH
                 let entity_cache = session.entity_cache().read();
@@ -338,47 +347,44 @@ impl PacketTranslator<ClientboundEntityEventPacket> for JavaEntityEventTranslato
 
             // Zombie villager cure - play remedy sound
             JavaEntityEvent::ZombieVillagerCure => {
-                use bedrock_protocol_rs::packet::{LevelSoundEventPacket, sound_events};
+                use bedrock_protocol_rs::packet::{sound_events, LevelSoundEventPacket};
                 let entity_cache = session.entity_cache().read();
                 if let Some(entity) = entity_cache.get_entity_by_geyser_id(geyser_id) {
                     let pos = entity.position();
                     drop(entity_cache);
-                    let sound_packet = LevelSoundEventPacket::at(
-                        sound_events::REMEDY,
-                        pos.x,
-                        pos.y,
-                        pos.z,
-                    ).with_extra_data(-1);
+                    let sound_packet =
+                        LevelSoundEventPacket::at(sound_events::REMEDY, pos.x, pos.y, pos.z)
+                            .with_extra_data(-1);
                     session.send_packet(&sound_packet);
                 }
                 return;
             }
 
             // Events we don't handle yet
-            JavaEntityEvent::SquidResetRotation |
-            JavaEntityEvent::TippedArrowEmitParticles |
-            JavaEntityEvent::RabbitJumpOrMinecartSpawnerDelayReset |
-            JavaEntityEvent::MobEmitSmoke |
-            JavaEntityEvent::GuardianMakeSound |
-            JavaEntityEvent::LivingShieldBlock |
-            JavaEntityEvent::LivingShieldBreak |
-            JavaEntityEvent::FishingHookPullPlayer |
-            JavaEntityEvent::ArmorStandHit |
-            JavaEntityEvent::DolphinHappy |
-            JavaEntityEvent::RavagerStunned |
-            JavaEntityEvent::PlayerEmitCloud |
-            JavaEntityEvent::FoxEating |
-            JavaEntityEvent::LivingTeleport |
-            JavaEntityEvent::HoneyBlockSlide |
-            JavaEntityEvent::HoneyBlockLand |
-            JavaEntityEvent::PlayerSwapSameItem |
-            JavaEntityEvent::Shake |
-            JavaEntityEvent::WardenSonicBoom |
-            JavaEntityEvent::SnifferMakeSound |
-            JavaEntityEvent::ArmadilloPeeking |
-            JavaEntityEvent::DrownParticles |
-            JavaEntityEvent::SaddleBreak |
-            JavaEntityEvent::RavagerRoared => {
+            JavaEntityEvent::SquidResetRotation
+            | JavaEntityEvent::TippedArrowEmitParticles
+            | JavaEntityEvent::RabbitJumpOrMinecartSpawnerDelayReset
+            | JavaEntityEvent::MobEmitSmoke
+            | JavaEntityEvent::GuardianMakeSound
+            | JavaEntityEvent::LivingShieldBlock
+            | JavaEntityEvent::LivingShieldBreak
+            | JavaEntityEvent::FishingHookPullPlayer
+            | JavaEntityEvent::ArmorStandHit
+            | JavaEntityEvent::DolphinHappy
+            | JavaEntityEvent::RavagerStunned
+            | JavaEntityEvent::PlayerEmitCloud
+            | JavaEntityEvent::FoxEating
+            | JavaEntityEvent::LivingTeleport
+            | JavaEntityEvent::HoneyBlockSlide
+            | JavaEntityEvent::HoneyBlockLand
+            | JavaEntityEvent::PlayerSwapSameItem
+            | JavaEntityEvent::Shake
+            | JavaEntityEvent::WardenSonicBoom
+            | JavaEntityEvent::SnifferMakeSound
+            | JavaEntityEvent::ArmadilloPeeking
+            | JavaEntityEvent::DrownParticles
+            | JavaEntityEvent::SaddleBreak
+            | JavaEntityEvent::RavagerRoared => {
                 tracing::trace!("Unhandled entity event: {:?}", java_event);
                 return;
             }
@@ -395,6 +401,7 @@ impl PacketTranslator<ClientboundEntityEventPacket> for JavaEntityEventTranslato
             runtime_entity_id: geyser_id,
             event_type: bedrock_event,
             data: 0,
+            fire_at_position: None,
         };
 
         if session.is_spawned() {

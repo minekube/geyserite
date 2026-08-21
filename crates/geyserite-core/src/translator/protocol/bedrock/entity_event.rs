@@ -25,6 +25,7 @@ impl PacketTranslator<EntityEventPacket> for BedrockEntityEventTranslator {
                     runtime_entity_id: packet.runtime_entity_id,
                     event_type: EntityEventType::EatingItem,
                     data: packet.data,
+                    fire_at_position: None,
                 };
                 session.send_packet(&resend);
                 tracing::trace!("Resent eating item event for sound feedback");

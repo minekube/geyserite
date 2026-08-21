@@ -15,7 +15,7 @@ use std::any::Any;
 use std::collections::HashMap;
 
 use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
-use crate::types::{ProtocolError, Vector3f, VarIntRead, VarIntWrite};
+use crate::types::{ProtocolError, VarIntRead, VarIntWrite, Vector3f};
 
 /// Graphics override parameter types
 ///
@@ -73,6 +73,12 @@ pub struct GraphicsParameterOverridePacket {
     pub parameter_type: GraphicsOverrideParameterType,
     /// Map of float keys to Vector3f color/parameter values
     pub values: HashMap<u32, Vector3f>,
+    /// Optional scalar value, added in v924.
+    pub float_value: Option<f32>,
+    /// Optional vector value, added in v924.
+    pub vec3_value: Option<Vector3f>,
+    /// Optional player identifier, added in v1001.
+    pub player_identifier: Option<String>,
     /// Whether to reset the parameter to default
     pub reset: bool,
 }
@@ -130,7 +136,7 @@ impl VersionedPacket for GraphicsParameterOverridePacket {
         Self::PACKET_ID
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
         // Write values map as array (VarInt length, then entries)
         // Serializer order: values (array), biomeIdentifier (string), parameterType (byte), reset (bool)
         buf.write_unsigned_var_int(self.values.len() as u32);
@@ -141,8 +147,35 @@ impl VersionedPacket for GraphicsParameterOverridePacket {
             value.serialize(buf);
         }
 
+        if version >= 924 {
+            match self.float_value {
+                Some(value) => {
+                    buf.put_u8(1);
+                    buf.put_f32_le(value);
+                }
+                None => buf.put_u8(0),
+            }
+            match self.vec3_value {
+                Some(value) => {
+                    buf.put_u8(1);
+                    value.serialize(buf);
+                }
+                None => buf.put_u8(0),
+            }
+        }
+
         // Write biome identifier
         buf.write_string(&self.biome_identifier);
+
+        if version >= 1001 {
+            match &self.player_identifier {
+                Some(identifier) => {
+                    buf.put_u8(1);
+                    buf.write_string(identifier);
+                }
+                None => buf.put_u8(0),
+            }
+        }
 
         // Write parameter type as byte
         buf.put_u8(self.parameter_type as u8);
@@ -153,7 +186,7 @@ impl VersionedPacket for GraphicsParameterOverridePacket {
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         // Read values map
         let values_len = buf.read_unsigned_var_int()?;
         let mut values = HashMap::with_capacity(values_len as usize);
@@ -166,8 +199,25 @@ impl VersionedPacket for GraphicsParameterOverridePacket {
             values.insert(key.to_bits(), value);
         }
 
+        let float_value = if version >= 924 && buf.read_bool()? {
+            Some(buf.read_float_le()?)
+        } else {
+            None
+        };
+        let vec3_value = if version >= 924 && buf.read_bool()? {
+            Some(Vector3f::deserialize(buf)?)
+        } else {
+            None
+        };
+
         // Read biome identifier
         let biome_identifier = buf.read_string()?;
+
+        let player_identifier = if version >= 1001 && buf.read_bool()? {
+            Some(buf.read_string()?)
+        } else {
+            None
+        };
 
         // Read parameter type
         if buf.remaining() < 1 {
@@ -185,6 +235,9 @@ impl VersionedPacket for GraphicsParameterOverridePacket {
             biome_identifier,
             parameter_type,
             values,
+            float_value,
+            vec3_value,
+            player_identifier,
             reset,
         })
     }
@@ -210,7 +263,10 @@ mod tests {
         let decoded = GraphicsParameterOverridePacket::deserialize(&mut read_buf, 859).unwrap();
 
         assert_eq!(decoded.biome_identifier, "minecraft:plains");
-        assert_eq!(decoded.parameter_type, GraphicsOverrideParameterType::SkyZenithColor);
+        assert_eq!(
+            decoded.parameter_type,
+            GraphicsOverrideParameterType::SkyZenithColor
+        );
         assert_eq!(decoded.reset, false);
         assert_eq!(decoded.values.len(), 2);
     }
@@ -229,9 +285,29 @@ mod tests {
         let decoded = GraphicsParameterOverridePacket::deserialize(&mut read_buf, 859).unwrap();
 
         assert_eq!(decoded.biome_identifier, "minecraft:desert");
-        assert_eq!(decoded.parameter_type, GraphicsOverrideParameterType::SunMieStrength);
+        assert_eq!(
+            decoded.parameter_type,
+            GraphicsOverrideParameterType::SunMieStrength
+        );
         assert!(decoded.reset);
         assert!(decoded.values.is_empty());
+    }
+
+    #[test]
+    fn test_v1001_optional_values_and_player_identifier() {
+        let packet = GraphicsParameterOverridePacket {
+            float_value: Some(0.5),
+            vec3_value: Some(Vector3f::new(1.0, 2.0, 3.0)),
+            player_identifier: Some("player".to_owned()),
+            ..Default::default()
+        };
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 1001).unwrap();
+        let decoded =
+            GraphicsParameterOverridePacket::deserialize(&mut buf.freeze(), 1001).unwrap();
+        assert_eq!(decoded.float_value, Some(0.5));
+        assert_eq!(decoded.vec3_value, Some(Vector3f::new(1.0, 2.0, 3.0)));
+        assert_eq!(decoded.player_identifier.as_deref(), Some("player"));
     }
 
     #[test]

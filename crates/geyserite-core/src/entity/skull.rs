@@ -113,8 +113,8 @@ impl SkullPlayerEntity {
         textures_property: Option<String>,
         placement: SkullPlacement,
     ) {
-        let needs_skin_update = self.textures_property != textures_property
-            || self.skull_uuid != skull_uuid;
+        let needs_skin_update =
+            self.textures_property != textures_property || self.skull_uuid != skull_uuid;
 
         self.skull_uuid = skull_uuid;
         self.textures_property = textures_property;
@@ -186,9 +186,7 @@ impl SkullPlayerEntity {
     /// 1. PlayerListPacket (ADD) - to register the player for skin loading
     /// 2. AddPlayerPacket - to spawn the entity
     pub fn spawn_entity(&mut self, session: &GeyserSession) {
-        use bedrock_protocol_rs::packet::{
-            AddPlayerPacket, PlayerListPacket, PlayerListEntry,
-        };
+        use bedrock_protocol_rs::packet::{AddPlayerPacket, PlayerListEntry, PlayerListPacket};
         use bedrock_protocol_rs::types::{EntityDataMap, EntityDataValue};
 
         if self.spawned {
@@ -209,7 +207,9 @@ impl SkullPlayerEntity {
         let mut flags: u64 = 0;
         // Set INVISIBLE flag (bit 5)
         flags |= 1 << 5;
-        metadata.entries.insert(0, EntityDataValue::Long(flags as i64));
+        metadata
+            .entries
+            .insert(0, EntityDataValue::Long(flags as i64));
 
         // Build skin data (will be updated when actual skin is resolved)
         let skin = self.build_default_skin();
@@ -286,7 +286,7 @@ impl SkullPlayerEntity {
 
     /// Update the skull entity position/rotation (without respawning)
     pub fn move_absolute(&self, session: &GeyserSession) {
-        use bedrock_protocol_rs::packet::{MoveEntityAbsolutePacket};
+        use bedrock_protocol_rs::packet::MoveEntityAbsolutePacket;
         use bedrock_protocol_rs::types::Vector3f;
 
         if !self.spawned {
@@ -304,6 +304,7 @@ impl SkullPlayerEntity {
             on_ground: false,
             teleported: false,
             force_move: false,
+            force_completion: false,
         };
 
         session.send_packet(&packet);
@@ -324,10 +325,11 @@ impl SkullPlayerEntity {
             // Set INVISIBLE flag (bit 5)
             flags |= 1 << 5;
         }
-        metadata.entries.insert(0, EntityDataValue::Long(flags as i64));
+        metadata
+            .entries
+            .insert(0, EntityDataValue::Long(flags as i64));
 
-        let packet = SetEntityDataPacket::new(self.entity_id)
-            .with_metadata(metadata);
+        let packet = SetEntityDataPacket::new(self.entity_id).with_metadata(metadata);
 
         session.send_packet(&packet);
     }
@@ -342,7 +344,8 @@ impl SkullPlayerEntity {
         SerializedSkin {
             skin_id: format!("skull_{}", self.entity_uuid),
             play_fab_id: String::new(),
-            skin_resource_patch: r#"{"geometry":{"default":"geometry.humanoid.custom"}}"#.to_string(),
+            skin_resource_patch: r#"{"geometry":{"default":"geometry.humanoid.custom"}}"#
+                .to_string(),
             skin_width: 64,
             skin_height: 64,
             // 64x64 RGBA = 16384 bytes, fill with default skin color
@@ -375,19 +378,34 @@ mod tests {
 
     #[test]
     fn test_floor_skull_rotation() {
-        assert_eq!(SkullPlacement::Floor { rotation: 0 }.rotation_degrees(), 180.0);
-        assert_eq!(SkullPlacement::Floor { rotation: 8 }.rotation_degrees(), 0.0);
-        assert_eq!(SkullPlacement::Floor { rotation: 4 }.rotation_degrees(), 270.0);
+        assert_eq!(
+            SkullPlacement::Floor { rotation: 0 }.rotation_degrees(),
+            180.0
+        );
+        assert_eq!(
+            SkullPlacement::Floor { rotation: 8 }.rotation_degrees(),
+            0.0
+        );
+        assert_eq!(
+            SkullPlacement::Floor { rotation: 4 }.rotation_degrees(),
+            270.0
+        );
     }
 
     #[test]
     fn test_wall_skull_rotation() {
         assert_eq!(
-            SkullPlacement::Wall { direction: WallDirection::North }.rotation_degrees(),
+            SkullPlacement::Wall {
+                direction: WallDirection::North
+            }
+            .rotation_degrees(),
             180.0
         );
         assert_eq!(
-            SkullPlacement::Wall { direction: WallDirection::South }.rotation_degrees(),
+            SkullPlacement::Wall {
+                direction: WallDirection::South
+            }
+            .rotation_degrees(),
             0.0
         );
     }

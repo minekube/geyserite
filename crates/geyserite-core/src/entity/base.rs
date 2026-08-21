@@ -289,7 +289,8 @@ pub struct EntityBase {
 
     /// Extra entity data for entity-specific metadata (COLOR, VARIANT, etc.)
     /// This is used for metadata that isn't tracked as a regular field.
-    extra_entity_data: RwLock<std::collections::HashMap<u32, bedrock_protocol_rs::types::EntityDataValue>>,
+    extra_entity_data:
+        RwLock<std::collections::HashMap<u32, bedrock_protocol_rs::types::EntityDataValue>>,
 
     /// Vehicle this entity is riding (Geyser entity ID)
     /// Set when entity mounts another entity.
@@ -600,7 +601,8 @@ impl EntityBase {
 
     /// Set nametag always show
     pub fn set_nametag_always_show(&self, always_show: bool) {
-        self.nametag_always_show.store(always_show, Ordering::Release);
+        self.nametag_always_show
+            .store(always_show, Ordering::Release);
         self.metadata_dirty.store(true, Ordering::Release);
     }
 
@@ -959,7 +961,8 @@ impl EntityBase {
 
         // AIR_SUPPLY_MAX (id=42) - maximum air level
         let air_supply_max = *self.air_supply_max.read();
-        data.entries.insert(42, EntityDataValue::Short(air_supply_max));
+        data.entries
+            .insert(42, EntityDataValue::Short(air_supply_max));
 
         // WIDTH (id=53) - bounding box width
         let width = *self.bounding_box_width.read();
@@ -970,8 +973,13 @@ impl EntityBase {
         data.entries.insert(54, EntityDataValue::Float(height));
 
         // NAMETAG_ALWAYS_SHOW (id=80)
-        let nametag_always_show = if self.nametag_always_show.load(Ordering::Acquire) { 1i8 } else { 0i8 };
-        data.entries.insert(80, EntityDataValue::Byte(nametag_always_show));
+        let nametag_always_show = if self.nametag_always_show.load(Ordering::Acquire) {
+            1i8
+        } else {
+            0i8
+        };
+        data.entries
+            .insert(80, EntityDataValue::Byte(nametag_always_show));
 
         // FREEZING_EFFECT_STRENGTH (id=120) - 0.0 to 1.0
         let freezing = *self.freezing_effect_strength.read();
@@ -1203,7 +1211,9 @@ pub trait Entity: Send + Sync {
     /// Ported from: Java's `Entity.standardDisplayName()`.
     fn standard_display_name(&self, locale: &str) -> String {
         match self.java_entity_type() {
-            Some(entity_type) => crate::util::entity_utils::translated_entity_name(entity_type, locale),
+            Some(entity_type) => {
+                crate::util::entity_utils::translated_entity_name(entity_type, locale)
+            }
             // Matches Java's `EntityUtils.translatedEntityName(null, session)` fallback.
             None => "entity.unregistered_sadface".to_string(),
         }
@@ -1280,8 +1290,10 @@ pub trait Entity: Send + Sync {
     /// instead of `EntityDataTypes.NAME` on itself) - not yet ported, see crate-level notes.
     fn set_name_entity_data(&self, nametag: &str) {
         use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
-        self.base()
-            .set_entity_data(entity_data_id::NAME, EntityDataValue::String(nametag.to_string()));
+        self.base().set_entity_data(
+            entity_data_id::NAME,
+            EntityDataValue::String(nametag.to_string()),
+        );
     }
 
     /// Sends `EntityDataTypes.NAMETAG_ALWAYS_SHOW` to the client.
@@ -1333,7 +1345,12 @@ pub trait Entity: Send + Sync {
     /// Ported from: Java's `Entity.setNametag(String, boolean)` (the second parameter was
     /// renamed `applyTeamStyling` - formerly `fromDisplayName` - by ca842a226, its behavior is
     /// unchanged).
-    fn apply_nametag(&self, nametag: Option<String>, apply_team_styling: bool, ctx: &NametagContext) {
+    fn apply_nametag(
+        &self,
+        nametag: Option<String>,
+        apply_team_styling: bool,
+        ctx: &NametagContext,
+    ) {
         // Ensure that the team format is used when the nametag changes.
         if nametag.is_some() && apply_team_styling {
             if let Some(identifier) = self.team_identifier() {
@@ -1375,7 +1392,11 @@ pub trait Entity: Send + Sync {
     /// `ArmorStandEntity.updateNametag(Team)`, folded into one method since Rust uses
     /// composition rather than inheritance for entity types. The passengers check was added by
     /// commit 3e9112967 ("Fix: hide living entity name when it is a vehicle (#6290)").
-    fn update_nametag(&self, team: Option<&crate::session::cache::scoreboard::Team>, ctx: &NametagContext) {
+    fn update_nametag(
+        &self,
+        team: Option<&crate::session::cache::scoreboard::Team>,
+        ctx: &NametagContext,
+    ) {
         let no_passengers = self.base().passengers().is_empty();
         let visible = if self.nametag_ignores_team_visibility() {
             // ArmorStandEntity.updateNametag: super.updateNametag(team, passengers.isEmpty()).
@@ -1386,7 +1407,9 @@ pub trait Entity: Send + Sync {
             no_passengers
                 && match team {
                     None => true,
-                    Some(t) => ctx.scoreboard.is_team_visible_for(t, ctx.viewer_identifier.unwrap_or("")),
+                    Some(t) => ctx
+                        .scoreboard
+                        .is_team_visible_for(t, ctx.viewer_identifier.unwrap_or("")),
                 }
         } else {
             // Base (non-living) Entity.updateNametag(Team) always passes visible=true.
@@ -1501,6 +1524,7 @@ pub trait Entity: Send + Sync {
             on_ground,
             teleported: true,
             force_move: false,
+            force_completion: false,
         };
 
         session.send_packet(&packet);
@@ -1817,7 +1841,10 @@ pub fn apply_initial_team_nametag(session: &crate::session::GeyserSession, entit
 /// Ported from: Java's `LivingEntity.setPassengers(List<Entity>)`, added by commit 3e9112967
 /// ("Fix: hide living entity name when it is a vehicle (#6290)"). Called from
 /// `JavaSetPassengersTranslator` after updating the vehicle's passenger list.
-pub fn refresh_nametag_after_passengers_change(session: &crate::session::GeyserSession, entity: &dyn Entity) {
+pub fn refresh_nametag_after_passengers_change(
+    session: &crate::session::GeyserSession,
+    entity: &dyn Entity,
+) {
     if !entity.nametag_hides_for_passengers() {
         return;
     }
@@ -1898,7 +1925,8 @@ mod nametag_tests {
         /// Simulates `ArmorStandEntity::nametag_hides_for_passengers()`'s override to `true`
         /// despite `is_living_entity()` being `false` in this port.
         fn hides_for_passengers(self) -> Self {
-            self.hides_for_passengers_override.store(true, Ordering::Relaxed);
+            self.hides_for_passengers_override
+                .store(true, Ordering::Relaxed);
             self
         }
     }

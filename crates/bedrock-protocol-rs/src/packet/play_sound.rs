@@ -8,7 +8,7 @@
 //!
 //! Packet ID: 86
 
-use bytes::{Bytes, BytesMut};
+use bytes::{BufMut, Bytes, BytesMut};
 use std::any::Any;
 
 use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
@@ -33,6 +33,9 @@ pub struct PlaySoundPacket {
 
     /// Pitch of the sound (0.5 - 2.0 typically)
     pub pitch: f32,
+
+    /// Optional server-side sound instance handle, added in v975.
+    pub server_sound_handle: Option<i64>,
 }
 
 impl BedrockPacket for PlaySoundPacket {
@@ -54,8 +57,7 @@ impl VersionedPacket for PlaySoundPacket {
         86
     }
 
-    // Protocol version reserved for future version-specific serialization
-    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
+    fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
         // Sound name as length-prefixed string
         buf.write_string(&self.sound);
 
@@ -73,11 +75,20 @@ impl VersionedPacket for PlaySoundPacket {
         buf.write_float_le(self.volume);
         buf.write_float_le(self.pitch);
 
+        if version >= 975 {
+            match self.server_sound_handle {
+                Some(handle) => {
+                    buf.put_u8(1);
+                    buf.write_i64_le(handle);
+                }
+                None => buf.put_u8(0),
+            }
+        }
+
         Ok(())
     }
 
-    // Protocol version reserved for future version-specific deserialization
-    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
+    fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         // Sound name
         let sound = buf.read_string()?;
 
@@ -96,11 +107,22 @@ impl VersionedPacket for PlaySoundPacket {
         let volume = buf.read_float_le()?;
         let pitch = buf.read_float_le()?;
 
+        let server_sound_handle = if version >= 975 {
+            if buf.read_bool()? {
+                Some(buf.read_i64_le()?)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
         Ok(Self {
             sound,
             position,
             volume,
             pitch,
+            server_sound_handle,
         })
     }
 }
@@ -113,6 +135,7 @@ impl PlaySoundPacket {
             position,
             volume,
             pitch,
+            server_sound_handle: None,
         }
     }
 
@@ -160,5 +183,21 @@ mod tests {
         assert_eq!(decoded.position.x, 0.125);
         assert_eq!(decoded.position.y, 0.25);
         assert_eq!(decoded.position.z, 0.375);
+    }
+
+    #[test]
+    fn test_v975_server_sound_handle_boundary() {
+        let packet = PlaySoundPacket {
+            sound: "test".to_owned(),
+            server_sound_handle: Some(42),
+            ..Default::default()
+        };
+        let mut pre_v975 = BytesMut::new();
+        packet.serialize(&mut pre_v975, 944).unwrap();
+        let mut v975 = BytesMut::new();
+        packet.serialize(&mut v975, 975).unwrap();
+        assert_eq!(v975.len(), pre_v975.len() + 9);
+        let decoded = PlaySoundPacket::deserialize(&mut v975.freeze(), 975).unwrap();
+        assert_eq!(decoded.server_sound_handle, Some(42));
     }
 }

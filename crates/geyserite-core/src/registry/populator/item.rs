@@ -6,15 +6,161 @@
 //! Loads item mappings from JSON resources and creates the bidirectional
 //! Java <-> Bedrock item mapping tables.
 
-use std::collections::HashMap;
+use crate::registry::types::ItemMapping;
+use crate::translator::item::ItemMappings;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use bedrock_protocol_rs::packet::{
     CreativeItemCategory, CreativeItemData, CreativeItemGroup, ItemData as BedrockItemData,
 };
 use indexmap::IndexMap;
-use crate::registry::types::ItemMapping;
-use crate::translator::item::ItemMappings;
 use serde::Deserialize;
+use std::collections::HashMap;
+
+const BEDROCK_V924: i32 = 924;
+const BEDROCK_V944: i32 = 944;
+const BEDROCK_V975: i32 = 975;
+const BEDROCK_V1001: i32 = 1001;
+
+/// One version-specific Bedrock item palette.
+///
+/// Ported from `ItemRegistryPopulator.PaletteVersion` at Geyser fac896ef3. 26.20 intentionally
+/// uses the 26.10 creative inventory, exactly as Java's `creativeVersion()` fallback does.
+#[derive(Clone, Copy)]
+struct PaletteVersion {
+    resource_version: &'static str,
+    protocol_version: i32,
+    creative_resource_version: &'static str,
+    remaps: &'static [(&'static str, &'static str)],
+}
+
+const CHAOS_CUBED_ITEM_REMAPS: &[(&str, &str)] = &[
+    ("minecraft:potent_sulfur", "minecraft:yellow_concrete"),
+    ("minecraft:sulfur_spike", "minecraft:pointed_dripstone"),
+    ("minecraft:sulfur", "minecraft:yellow_concrete"),
+    ("minecraft:sulfur_slab", "minecraft:bamboo_slab"),
+    ("minecraft:sulfur_stairs", "minecraft:bamboo_stairs"),
+    ("minecraft:sulfur_wall", "minecraft:end_stone_brick_wall"),
+    ("minecraft:polished_sulfur", "minecraft:yellow_concrete"),
+    ("minecraft:polished_sulfur_slab", "minecraft:bamboo_slab"),
+    (
+        "minecraft:polished_sulfur_stairs",
+        "minecraft:bamboo_stairs",
+    ),
+    (
+        "minecraft:polished_sulfur_wall",
+        "minecraft:end_stone_brick_wall",
+    ),
+    ("minecraft:sulfur_bricks", "minecraft:yellow_concrete"),
+    ("minecraft:sulfur_brick_slab", "minecraft:bamboo_slab"),
+    ("minecraft:sulfur_brick_stairs", "minecraft:bamboo_stairs"),
+    (
+        "minecraft:sulfur_brick_wall",
+        "minecraft:end_stone_brick_wall",
+    ),
+    ("minecraft:chiseled_sulfur", "minecraft:yellow_concrete"),
+    ("minecraft:cinnabar", "minecraft:red_concrete"),
+    ("minecraft:cinnabar_slab", "minecraft:mangrove_slab"),
+    ("minecraft:cinnabar_stairs", "minecraft:mangrove_stairs"),
+    ("minecraft:cinnabar_wall", "minecraft:red_nether_brick_wall"),
+    ("minecraft:polished_cinnabar", "minecraft:red_concrete"),
+    (
+        "minecraft:polished_cinnabar_slab",
+        "minecraft:mangrove_slab",
+    ),
+    (
+        "minecraft:polished_cinnabar_stairs",
+        "minecraft:mangrove_stairs",
+    ),
+    (
+        "minecraft:polished_cinnabar_wall",
+        "minecraft:red_nether_brick_wall",
+    ),
+    ("minecraft:cinnabar_bricks", "minecraft:red_concrete"),
+    ("minecraft:cinnabar_brick_slab", "minecraft:mangrove_slab"),
+    (
+        "minecraft:cinnabar_brick_stairs",
+        "minecraft:mangrove_stairs",
+    ),
+    (
+        "minecraft:cinnabar_brick_wall",
+        "minecraft:red_nether_brick_wall",
+    ),
+    ("minecraft:chiseled_cinnabar", "minecraft:red_concrete"),
+    (
+        "minecraft:sulfur_cube_bucket",
+        "minecraft:pufferfish_bucket",
+    ),
+    (
+        "minecraft:sulfur_cube_spawn_egg",
+        "minecraft:slime_spawn_egg",
+    ),
+    ("minecraft:music_disc_bounce", "minecraft:music_disc_blocks"),
+];
+
+const GOLDEN_DANDELION_AND_CHAOS_CUBED_ITEM_REMAPS: &[(&str, &str)] = &[
+    ("minecraft:golden_dandelion", "minecraft:dandelion"),
+    ("minecraft:potent_sulfur", "minecraft:yellow_concrete"),
+    ("minecraft:sulfur_spike", "minecraft:pointed_dripstone"),
+    ("minecraft:sulfur", "minecraft:yellow_concrete"),
+    ("minecraft:sulfur_slab", "minecraft:bamboo_slab"),
+    ("minecraft:sulfur_stairs", "minecraft:bamboo_stairs"),
+    ("minecraft:sulfur_wall", "minecraft:end_stone_brick_wall"),
+    ("minecraft:polished_sulfur", "minecraft:yellow_concrete"),
+    ("minecraft:polished_sulfur_slab", "minecraft:bamboo_slab"),
+    (
+        "minecraft:polished_sulfur_stairs",
+        "minecraft:bamboo_stairs",
+    ),
+    (
+        "minecraft:polished_sulfur_wall",
+        "minecraft:end_stone_brick_wall",
+    ),
+    ("minecraft:sulfur_bricks", "minecraft:yellow_concrete"),
+    ("minecraft:sulfur_brick_slab", "minecraft:bamboo_slab"),
+    ("minecraft:sulfur_brick_stairs", "minecraft:bamboo_stairs"),
+    (
+        "minecraft:sulfur_brick_wall",
+        "minecraft:end_stone_brick_wall",
+    ),
+    ("minecraft:chiseled_sulfur", "minecraft:yellow_concrete"),
+    ("minecraft:cinnabar", "minecraft:red_concrete"),
+    ("minecraft:cinnabar_slab", "minecraft:mangrove_slab"),
+    ("minecraft:cinnabar_stairs", "minecraft:mangrove_stairs"),
+    ("minecraft:cinnabar_wall", "minecraft:red_nether_brick_wall"),
+    ("minecraft:polished_cinnabar", "minecraft:red_concrete"),
+    (
+        "minecraft:polished_cinnabar_slab",
+        "minecraft:mangrove_slab",
+    ),
+    (
+        "minecraft:polished_cinnabar_stairs",
+        "minecraft:mangrove_stairs",
+    ),
+    (
+        "minecraft:polished_cinnabar_wall",
+        "minecraft:red_nether_brick_wall",
+    ),
+    ("minecraft:cinnabar_bricks", "minecraft:red_concrete"),
+    ("minecraft:cinnabar_brick_slab", "minecraft:mangrove_slab"),
+    (
+        "minecraft:cinnabar_brick_stairs",
+        "minecraft:mangrove_stairs",
+    ),
+    (
+        "minecraft:cinnabar_brick_wall",
+        "minecraft:red_nether_brick_wall",
+    ),
+    ("minecraft:chiseled_cinnabar", "minecraft:red_concrete"),
+    (
+        "minecraft:sulfur_cube_bucket",
+        "minecraft:pufferfish_bucket",
+    ),
+    (
+        "minecraft:sulfur_cube_spawn_egg",
+        "minecraft:slime_spawn_egg",
+    ),
+    ("minecraft:music_disc_bounce", "minecraft:music_disc_blocks"),
+];
 
 /// Bedrock runtime item state from JSON
 #[derive(Debug, Clone, Deserialize)]
@@ -174,7 +320,8 @@ impl ItemMappingsBuilder {
                 .map(|mappings| {
                     let mut map = HashMap::new();
                     for block in &mappings.java_to_bedrock {
-                        map.entry(block.identifier.clone()).or_insert(block.runtime_id);
+                        map.entry(block.identifier.clone())
+                            .or_insert(block.runtime_id);
                     }
                     map
                 })
@@ -230,7 +377,11 @@ impl ItemMappingsBuilder {
             };
 
             item_identifiers.push(item_json.id.clone());
-            items.push(CreativeItemData::with_group(item_data, net_id, item_json.group_id));
+            items.push(CreativeItemData::with_group(
+                item_data,
+                net_id,
+                item_json.group_id,
+            ));
         }
 
         let mut groups: Vec<CreativeItemGroup> = Vec::with_capacity(file.groups.len());
@@ -268,7 +419,11 @@ impl ItemMappingsBuilder {
                     })
             };
 
-            groups.push(CreativeItemGroup::new(category, group_json.name.clone(), icon));
+            groups.push(CreativeItemGroup::new(
+                category,
+                group_json.name.clone(),
+                icon,
+            ));
         }
 
         tracing::info!(
@@ -300,8 +455,8 @@ impl ItemMappingsBuilder {
     ///
     /// The items.json file maps Java item identifiers to their Bedrock equivalents.
     pub fn load_java_items(&mut self, json: &str) -> Result<(), String> {
-        let items: IndexMap<String, JavaItemEntry> = serde_json::from_str(json)
-            .map_err(|e| format!("Failed to parse items.json: {}", e))?;
+        let items: IndexMap<String, JavaItemEntry> =
+            serde_json::from_str(json).map_err(|e| format!("Failed to parse items.json: {}", e))?;
 
         self.java_items = items;
         tracing::info!("Loaded {} Java item mappings", self.java_items.len());
@@ -313,15 +468,31 @@ impl ItemMappingsBuilder {
     /// Uses items.json for proper Java->Bedrock mappings. Falls back to
     /// identity mapping (same identifier) if items.json wasn't loaded.
     pub fn build(&self) -> ItemMappings {
+        self.build_with_remaps(&[])
+    }
+
+    /// Build one protocol's mappings, applying Java's `PaletteVersion.remapper()` before the
+    /// Bedrock definition lookup. The resulting mapping keeps the original Java identifier but
+    /// adopts every Bedrock field from its version-specific fallback mapping.
+    pub fn build_with_remaps(&self, remaps: &[(&str, &str)]) -> ItemMappings {
         let mut mappings = ItemMappings::new();
 
         // If we have Java items loaded from items.json, use those
         if !self.java_items.is_empty() {
             let mut java_id = 0;
             for (java_identifier, entry) in &self.java_items {
+                let mapped_entry = remaps
+                    .iter()
+                    .find_map(|(source, fallback)| {
+                        (*source == java_identifier.as_str())
+                            .then(|| self.java_items.get(*fallback))
+                            .flatten()
+                    })
+                    .unwrap_or(entry);
                 // Get Bedrock runtime ID from the bedrock_identifier
-                let bedrock_id = self.bedrock_name_to_id
-                    .get(&entry.bedrock_identifier)
+                let bedrock_id = self
+                    .bedrock_name_to_id
+                    .get(&mapped_entry.bedrock_identifier)
                     .copied()
                     .unwrap_or(0); // Air as fallback
 
@@ -329,28 +500,34 @@ impl ItemMappingsBuilder {
                 let is_block = entry.is_block.unwrap_or(entry.first_block_runtime_id > 0);
 
                 // Get stack size - use entry value or calculate from identifier
-                let stack_size = entry.stack_size.unwrap_or_else(|| get_stack_size(java_identifier));
+                let stack_size = entry
+                    .stack_size
+                    .unwrap_or_else(|| get_stack_size(java_identifier));
 
                 let mapping = ItemMapping {
                     java_id,
                     bedrock_runtime_id: bedrock_id,
-                    bedrock_identifier: entry.bedrock_identifier.clone(),
+                    bedrock_identifier: mapped_entry.bedrock_identifier.clone(),
                     java_identifier: java_identifier.clone(),
                     stack_size,
                     is_block,
                     default_block_state_id: entry.first_block_runtime_id,
-                    bedrock_data: entry.bedrock_data,
+                    bedrock_data: mapped_entry.bedrock_data,
                 };
 
                 mappings.add(mapping);
                 java_id += 1;
             }
 
-            tracing::info!("Built {} item mappings from items.json", self.java_items.len());
+            tracing::info!(
+                "Built {} item mappings from items.json",
+                self.java_items.len()
+            );
         } else {
             // Fallback to common items list
             for (java_id, java_identifier) in COMMON_JAVA_ITEMS.iter().enumerate() {
-                let bedrock_id = self.bedrock_name_to_id
+                let bedrock_id = self
+                    .bedrock_name_to_id
                     .get(*java_identifier)
                     .copied()
                     .unwrap_or(0); // Air as fallback
@@ -371,10 +548,16 @@ impl ItemMappingsBuilder {
                 mappings.add(mapping);
             }
 
-            tracing::info!("Built {} item mappings from fallback list", COMMON_JAVA_ITEMS.len());
+            tracing::info!(
+                "Built {} item mappings from fallback list",
+                COMMON_JAVA_ITEMS.len()
+            );
         }
 
-        mappings.set_creative_content(self.creative_item_groups.clone(), self.creative_items.clone());
+        mappings.set_creative_content(
+            self.creative_item_groups.clone(),
+            self.creative_items.clone(),
+        );
 
         mappings
     }
@@ -418,10 +601,22 @@ fn get_stack_size(identifier: &str) -> i32 {
         "minecraft:armor_stand" => 16,
 
         // Unstackable items
-        s if s.contains("sword") || s.contains("axe") || s.contains("pickaxe")
-            || s.contains("shovel") || s.contains("hoe") => 1,
-        s if s.contains("armor") || s.contains("helmet") || s.contains("chestplate")
-            || s.contains("leggings") || s.contains("boots") => 1,
+        s if s.contains("sword")
+            || s.contains("axe")
+            || s.contains("pickaxe")
+            || s.contains("shovel")
+            || s.contains("hoe") =>
+        {
+            1
+        }
+        s if s.contains("armor")
+            || s.contains("helmet")
+            || s.contains("chestplate")
+            || s.contains("leggings")
+            || s.contains("boots") =>
+        {
+            1
+        }
         "minecraft:bow" | "minecraft:crossbow" | "minecraft:trident" => 1,
         "minecraft:shield" | "minecraft:elytra" => 1,
         "minecraft:fishing_rod" | "minecraft:carrot_on_a_stick" => 1,
@@ -690,10 +885,14 @@ static BEDROCK_ITEM_DEFINITIONS: OnceLock<Vec<BedrockItemState>> = OnceLock::new
 /// This returns all vanilla Bedrock items with their runtime IDs.
 pub fn get_bedrock_item_definitions() -> &'static [BedrockItemState] {
     BEDROCK_ITEM_DEFINITIONS.get_or_init(|| {
-        let runtime_states_json = include_str!("../../../../../resources/mappings/runtime_item_states.json");
+        let runtime_states_json =
+            include_str!("../../../../../resources/mappings/runtime_item_states.json");
         match serde_json::from_str::<Vec<BedrockItemState>>(runtime_states_json) {
             Ok(states) => {
-                tracing::info!("Loaded {} Bedrock item definitions for ItemComponentPacket", states.len());
+                tracing::info!(
+                    "Loaded {} Bedrock item definitions for ItemComponentPacket",
+                    states.len()
+                );
                 states
             }
             Err(e) => {
@@ -704,49 +903,87 @@ pub fn get_bedrock_item_definitions() -> &'static [BedrockItemState] {
     })
 }
 
-/// Populate item mappings from resources
+/// Populate item mappings for all 26.2 Bedrock palettes.
 ///
-/// Architectural note: Java's `ItemRegistryPopulator` maintains a `PaletteVersion`
-/// fallback chain (one item-state table per supported Bedrock protocol range, e.g.
-/// 1_21_120/v859, 1_21_130/v898, 1_26_0/v924) so older clients still connecting on
-/// a lower protocol version get item runtime IDs matching what they actually
-/// negotiated. This port simplifies that to a single unified table
-/// (`resources/mappings/runtime_item_states.json`, currently the 1_26_0/v924
-/// content) used for every session regardless of negotiated Bedrock protocol
-/// version. This correctly covers clients on the latest version (matches Java's
-/// `PaletteVersion("1_26_0", Bedrock_v924...)` entry, which itself just reuses the
-/// 1.21.130 table unchanged), but is a pre-existing gap for older-protocol clients
-/// falling back through `SUPPORTED_PROTOCOLS` in `network/protocol.rs` - not
-/// introduced by any specific commit, worth a wider look if that fallback path is
-/// ever exercised in practice.
-///
-/// The same missing versioned pipeline is why Java's 26.2 `ChaosCubedConverter` has no
-/// standalone Rust counterpart. Java uses its item fallback map only when it builds the v944
-/// (26.10) and v975 (26.20) `PaletteVersion`s: sulfur/cinnabar block items and the new Sulfur
-/// Cube/disc items are substituted for identifiers available to those older clients. Rust loads
-/// only `runtime_item_states.1_26_0.json`, has no 26.10/26.20 runtime-item-state or creative
-/// resources, and does not negotiate protocols 944/975. Therefore there is no reachable item
-/// mapping construction at which this conversion could be applied. Add it when the versioned
-/// `PaletteVersion` chain is ported, rather than retaining an unused identifier map.
-pub fn populate_item_mappings() -> Result<ItemMappings, String> {
-    let mut builder = ItemMappingsBuilder::new();
+/// Ported from `ItemRegistryPopulator.populate()` at Geyser fac896ef3. The returned table is
+/// deliberately independent from protocol negotiation: callers can register all mappings now
+/// while the network layer decides which of these protocols it actually accepts.
+pub fn populate_item_mappings_by_protocol() -> Result<Vec<(i32, ItemMappings)>, String> {
+    let palettes = [
+        PaletteVersion {
+            resource_version: "26_0",
+            protocol_version: BEDROCK_V924,
+            creative_resource_version: "26_0",
+            remaps: GOLDEN_DANDELION_AND_CHAOS_CUBED_ITEM_REMAPS,
+        },
+        PaletteVersion {
+            resource_version: "26_10",
+            protocol_version: BEDROCK_V944,
+            creative_resource_version: "26_10",
+            remaps: CHAOS_CUBED_ITEM_REMAPS,
+        },
+        PaletteVersion {
+            resource_version: "26_20",
+            protocol_version: BEDROCK_V975,
+            creative_resource_version: "26_10",
+            remaps: CHAOS_CUBED_ITEM_REMAPS,
+        },
+        PaletteVersion {
+            resource_version: "26_30",
+            protocol_version: BEDROCK_V1001,
+            creative_resource_version: "26_30",
+            remaps: &[],
+        },
+    ];
 
-    // Load Bedrock runtime item states (maps item names to runtime IDs)
-    let runtime_states_json = include_str!("../../../../../resources/mappings/runtime_item_states.json");
-    builder.load_bedrock_states(runtime_states_json)?;
-
-    // Load Java item mappings (maps Java identifiers to Bedrock identifiers)
     let items_json = include_str!("../../../../../resources/mappings/items.json");
-    builder.load_java_items(items_json)?;
+    let mut mappings = Vec::with_capacity(palettes.len());
 
-    // Load creative inventory contents. Must come after `load_bedrock_states` (identifier ->
-    // runtime ID resolution) and after the block registry has been populated (see
-    // `Registries::load()` ordering in `registry/registries.rs`, which loads blocks before
-    // items) so `block_runtime_id` approximation has data to look up.
-    let creative_items_json = include_str!("../../../../../resources/bedrock/creative_items.1_26_0.json");
-    builder.load_creative_items(creative_items_json)?;
+    for palette in palettes {
+        let runtime_states_json = match palette.resource_version {
+            "26_0" => {
+                include_str!("../../../../../resources/bedrock/runtime_item_states.26_0.json")
+            }
+            "26_10" => {
+                include_str!("../../../../../resources/bedrock/runtime_item_states.26_10.json")
+            }
+            "26_20" => {
+                include_str!("../../../../../resources/bedrock/runtime_item_states.26_20.json")
+            }
+            "26_30" => {
+                include_str!("../../../../../resources/bedrock/runtime_item_states.26_30.json")
+            }
+            _ => unreachable!("all palette versions are statically enumerated"),
+        };
+        let creative_items_json = match palette.creative_resource_version {
+            "26_0" => include_str!("../../../../../resources/bedrock/creative_items.26_0.json"),
+            "26_10" => include_str!("../../../../../resources/bedrock/creative_items.26_10.json"),
+            "26_30" => include_str!("../../../../../resources/bedrock/creative_items.26_30.json"),
+            _ => unreachable!("all creative palette versions are statically enumerated"),
+        };
 
-    Ok(builder.build())
+        let mut builder = ItemMappingsBuilder::new();
+        builder.load_bedrock_states(runtime_states_json)?;
+        builder.load_java_items(items_json)?;
+        builder.load_creative_items(creative_items_json)?;
+        mappings.push((
+            palette.protocol_version,
+            builder.build_with_remaps(palette.remaps),
+        ));
+    }
+
+    Ok(mappings)
+}
+
+/// Populate item mappings for the currently negotiated default protocol.
+///
+/// Kept as the compatibility entry point for callers that only need v924. Startup uses
+/// [`populate_item_mappings_by_protocol`] to register every palette.
+pub fn populate_item_mappings() -> Result<ItemMappings, String> {
+    populate_item_mappings_by_protocol()?
+        .into_iter()
+        .find_map(|(protocol, mappings)| (protocol == BEDROCK_V924).then_some(mappings))
+        .ok_or_else(|| "v924 item palette was not populated".to_string())
 }
 
 #[cfg(test)]
@@ -791,28 +1028,46 @@ mod tests {
         let stone = mappings.get_by_identifier("minecraft:stone");
         assert!(stone.is_some(), "Stone should be in item mappings");
         if let Some(stone) = stone {
-            println!("Stone: java_id={}, bedrock_id={}", stone.java_id, stone.bedrock_runtime_id);
+            println!(
+                "Stone: java_id={}, bedrock_id={}",
+                stone.java_id, stone.bedrock_runtime_id
+            );
         }
 
         let diamond = mappings.get_by_identifier("minecraft:diamond");
         assert!(diamond.is_some(), "Diamond should be in item mappings");
         if let Some(diamond) = diamond {
-            println!("Diamond: java_id={}, bedrock_id={}", diamond.java_id, diamond.bedrock_runtime_id);
+            println!(
+                "Diamond: java_id={}, bedrock_id={}",
+                diamond.java_id, diamond.bedrock_runtime_id
+            );
         }
 
         let sword = mappings.get_by_identifier("minecraft:diamond_sword");
         assert!(sword.is_some(), "Diamond sword should be in item mappings");
         if let Some(sword) = sword {
-            println!("Diamond sword: java_id={}, bedrock_id={}", sword.java_id, sword.bedrock_runtime_id);
+            println!(
+                "Diamond sword: java_id={}, bedrock_id={}",
+                sword.java_id, sword.bedrock_runtime_id
+            );
         }
 
         // Verify dirt is at java_id=28 (critical: this must match the Java protocol's ID assignment)
         let dirt = mappings.get_by_identifier("minecraft:dirt");
         assert!(dirt.is_some(), "Dirt should be in item mappings");
         let dirt = dirt.unwrap();
-        assert_eq!(dirt.java_id, 28, "Dirt must be java_id=28 to match Java protocol");
-        assert!(dirt.bedrock_runtime_id > 0, "Dirt must have a valid bedrock_runtime_id");
-        println!("Dirt: java_id={}, bedrock_id={}", dirt.java_id, dirt.bedrock_runtime_id);
+        assert_eq!(
+            dirt.java_id, 28,
+            "Dirt must be java_id=28 to match Java protocol"
+        );
+        assert!(
+            dirt.bedrock_runtime_id > 0,
+            "Dirt must have a valid bedrock_runtime_id"
+        );
+        println!(
+            "Dirt: java_id={}, bedrock_id={}",
+            dirt.java_id, dirt.bedrock_runtime_id
+        );
 
         // Verify lookup by java_id works
         let by_id = mappings.get_mapping(28);
@@ -879,6 +1134,54 @@ mod tests {
         }
     }
 
+    /// The 26.10 and 26.20 item palettes predate the native Sulfur/Cinnabar definitions, so
+    /// Java's `ChaosCubedConverter` must substitute non-air fallback items. 26.30 is the first
+    /// native palette and must retain the Java identifier instead.
+    #[test]
+    fn test_26_2_item_palette_remaps_are_versioned_and_non_air() {
+        let palettes: std::collections::HashMap<_, _> = populate_item_mappings_by_protocol()
+            .expect("26.2 item palettes should load")
+            .into_iter()
+            .collect();
+
+        for protocol in [BEDROCK_V924, BEDROCK_V944, BEDROCK_V975] {
+            let palette = palettes
+                .get(&protocol)
+                .expect("fallback protocol palette should exist");
+            let sulfur = palette
+                .get_by_identifier("minecraft:sulfur")
+                .expect("sulfur Java item should remain addressable");
+            let cinnabar = palette
+                .get_by_identifier("minecraft:cinnabar")
+                .expect("cinnabar Java item should remain addressable");
+            assert_eq!(sulfur.bedrock_identifier, "minecraft:yellow_concrete");
+            assert_eq!(cinnabar.bedrock_identifier, "minecraft:red_concrete");
+            assert_ne!(sulfur.bedrock_runtime_id, 0, "sulfur must not become air");
+            assert_ne!(
+                cinnabar.bedrock_runtime_id, 0,
+                "cinnabar must not become air"
+            );
+        }
+
+        let native = palettes
+            .get(&BEDROCK_V1001)
+            .expect("26.30 palette should exist");
+        assert_eq!(
+            native
+                .get_by_identifier("minecraft:sulfur")
+                .expect("native sulfur item")
+                .bedrock_identifier,
+            "minecraft:sulfur"
+        );
+        assert_eq!(
+            native
+                .get_by_identifier("minecraft:cinnabar")
+                .expect("native cinnabar item")
+                .bedrock_identifier,
+            "minecraft:cinnabar"
+        );
+    }
+
     /// Load a builder with just Bedrock item states loaded (no Java items), matching the
     /// prerequisite `load_creative_items` documents needing.
     fn builder_with_bedrock_states() -> ItemMappingsBuilder {
@@ -918,7 +1221,11 @@ mod tests {
 
         // net_id must be sequential starting at 1, matching Java's AtomicInteger.incrementAndGet()
         for (i, item) in builder.creative_items.iter().enumerate() {
-            assert_eq!(item.net_id, (i + 1) as u32, "net_id must be sequential starting at 1");
+            assert_eq!(
+                item.net_id,
+                (i + 1) as u32,
+                "net_id must be sequential starting at 1"
+            );
         }
     }
 
@@ -936,10 +1243,16 @@ mod tests {
         let empty_map_damages: Vec<i32> = builder
             .creative_items
             .iter()
-            .filter(|item| item.item.runtime_id == builder.bedrock_name_to_id["minecraft:empty_map"])
+            .filter(|item| {
+                item.item.runtime_id == builder.bedrock_name_to_id["minecraft:empty_map"]
+            })
             .map(|item| item.item.damage)
             .collect();
-        assert_eq!(empty_map_damages, vec![0], "Only the damage=0 empty_map variant should remain");
+        assert_eq!(
+            empty_map_damages,
+            vec![0],
+            "Only the damage=0 empty_map variant should remain"
+        );
     }
 
     #[test]
@@ -1035,11 +1348,17 @@ mod tests {
         // Serialize at the latest supported protocol (v776+ wire format: groups + contents).
         use bedrock_protocol_rs::packet::VersionedPacket;
         let mut buf = bytes::BytesMut::new();
-        packet.serialize(&mut buf, 2168).expect("serialize CreativeContentPacket");
+        packet
+            .serialize(&mut buf, 2168)
+            .expect("serialize CreativeContentPacket");
 
         // This is the direct proof that the packet actually sent to Bedrock clients carries
         // real data, not an empty CreativeContentPacket::new() (the pre-fix behavior).
-        assert!(buf.len() > 1000, "serialized CreativeContentPacket should be substantial, got {} bytes", buf.len());
+        assert!(
+            buf.len() > 1000,
+            "serialized CreativeContentPacket should be substantial, got {} bytes",
+            buf.len()
+        );
 
         let mut read_buf = buf.freeze();
         let decoded = CreativeContentPacket::deserialize(&mut read_buf, 2168)
@@ -1047,7 +1366,10 @@ mod tests {
 
         assert_eq!(decoded.groups.len(), mappings.creative_item_groups().len());
         assert_eq!(decoded.contents.len(), mappings.creative_items().len());
-        assert!(decoded.contents.len() > 1000, "creative tab must show a real number of items, not be empty");
+        assert!(
+            decoded.contents.len() > 1000,
+            "creative tab must show a real number of items, not be empty"
+        );
         assert!(
             decoded.contents.iter().any(|item| !item.item.is_air()),
             "at least some creative items must be non-air"

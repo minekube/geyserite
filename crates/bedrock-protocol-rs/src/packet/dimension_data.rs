@@ -27,6 +27,9 @@ pub struct DimensionDefinition {
 
     /// Generator type
     pub generator_type: i32,
+
+    /// Dimension type, added by `DimensionDataSerializer_v975`.
+    pub dimension_type: i32,
 }
 
 impl DimensionDefinition {
@@ -42,6 +45,7 @@ impl DimensionDefinition {
             maximum_height,
             minimum_height,
             generator_type,
+            dimension_type: 0,
         }
     }
 
@@ -97,19 +101,21 @@ impl VersionedPacket for DimensionDataPacket {
     }
 
     // Version parameter unused: packet format is consistent across all protocol versions
-    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
+    fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
         buf.write_unsigned_var_int(self.definitions.len() as u32);
         for def in &self.definitions {
             buf.write_string(&def.id);
             buf.write_var_int(def.maximum_height);
             buf.write_var_int(def.minimum_height);
             buf.write_var_int(def.generator_type);
+            if version >= 975 {
+                buf.write_var_int(def.dimension_type);
+            }
         }
         Ok(())
     }
 
-    // Version parameter unused: packet format is consistent across all protocol versions
-    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
+    fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         let count = buf.read_unsigned_var_int()? as usize;
         let mut definitions = Vec::with_capacity(count.min(16));
 
@@ -118,12 +124,18 @@ impl VersionedPacket for DimensionDataPacket {
             let maximum_height = buf.read_var_int()?;
             let minimum_height = buf.read_var_int()?;
             let generator_type = buf.read_var_int()?;
+            let dimension_type = if version >= 975 {
+                buf.read_var_int()?
+            } else {
+                0
+            };
 
             definitions.push(DimensionDefinition {
                 id,
                 maximum_height,
                 minimum_height,
                 generator_type,
+                dimension_type,
             });
         }
 
@@ -182,5 +194,25 @@ mod tests {
         let decoded = DimensionDataPacket::deserialize(&mut read_buf, 503).unwrap();
 
         assert!(decoded.definitions.is_empty());
+    }
+
+    #[test]
+    fn test_v975_dimension_type_boundary() {
+        let packet = DimensionDataPacket {
+            definitions: vec![DimensionDefinition {
+                id: "minecraft:overworld".to_owned(),
+                maximum_height: 320,
+                minimum_height: -64,
+                generator_type: 1,
+                dimension_type: 7,
+            }],
+        };
+        let mut pre_v975 = BytesMut::new();
+        packet.serialize(&mut pre_v975, 944).unwrap();
+        let mut v975 = BytesMut::new();
+        packet.serialize(&mut v975, 975).unwrap();
+        assert_eq!(v975.len(), pre_v975.len() + 1);
+        let decoded = DimensionDataPacket::deserialize(&mut v975.freeze(), 975).unwrap();
+        assert_eq!(decoded.definitions[0].dimension_type, 7);
     }
 }

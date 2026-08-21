@@ -34,8 +34,112 @@ static BLOCKS_NBT: OnceLock<RwLock<Vec<vnbt::Compound>>> = OnceLock::new();
 /// `HORIZONTAL_FACING` value order used by every `ChestBlock`'s `.enumState(HORIZONTAL_FACING,
 /// NORTH, SOUTH, WEST, EAST)` call in `Blocks.java` - see the chest derivation comment in
 /// `BlockRegistryPopulator::register_bedrock_blocks` for how this is used.
-const CHEST_FACING_ORDER: [Direction; 4] =
-    [Direction::North, Direction::South, Direction::West, Direction::East];
+const CHEST_FACING_ORDER: [Direction; 4] = [
+    Direction::North,
+    Direction::South,
+    Direction::West,
+    Direction::East,
+];
+
+/// One Bedrock block palette and its protocol-specific Java-to-Bedrock remapper.
+///
+/// Ported from `BlockRegistryPopulator.registerBedrockBlocks()` at Geyser fac896ef3.
+#[derive(Clone, Copy)]
+struct PaletteVersion {
+    resource_version: &'static str,
+    protocol_version: i32,
+    remapper: BlockStateRemapper,
+}
+
+type BlockStateRemapper = fn(&str, String) -> (String, String);
+
+const BEDROCK_V944: i32 = 944;
+const BEDROCK_V975: i32 = 975;
+const BEDROCK_V1001: i32 = 1001;
+
+/// Java's `ChaosCubedConverter.BLOCK_MAPPINGS`.
+///
+/// The 26.0 palette reaches this through `GoldenDandelionConverter`, which delegates to
+/// `ChaosCubedConverter` after handling golden dandelions. The 26.10 and 26.20 palettes use
+/// this remapper directly; 26.30 contains the native block definitions and is identity-mapped.
+const CHAOS_CUBED_BLOCK_MAPPINGS: &[(&str, &str)] = &[
+    ("minecraft:potent_sulfur", "minecraft:yellow_concrete"),
+    ("minecraft:sulfur_spike", "minecraft:pointed_dripstone"),
+    ("minecraft:sulfur", "minecraft:yellow_concrete"),
+    ("minecraft:sulfur_slab", "minecraft:bamboo_slab"),
+    (
+        "minecraft:sulfur_double_slab",
+        "minecraft:bamboo_double_slab",
+    ),
+    ("minecraft:sulfur_stairs", "minecraft:bamboo_stairs"),
+    ("minecraft:sulfur_wall", "minecraft:end_stone_brick_wall"),
+    ("minecraft:polished_sulfur", "minecraft:yellow_concrete"),
+    ("minecraft:polished_sulfur_slab", "minecraft:bamboo_slab"),
+    (
+        "minecraft:polished_sulfur_double_slab",
+        "minecraft:bamboo_double_slab",
+    ),
+    (
+        "minecraft:polished_sulfur_stairs",
+        "minecraft:bamboo_stairs",
+    ),
+    (
+        "minecraft:polished_sulfur_wall",
+        "minecraft:end_stone_brick_wall",
+    ),
+    ("minecraft:sulfur_bricks", "minecraft:yellow_concrete"),
+    ("minecraft:sulfur_brick_slab", "minecraft:bamboo_slab"),
+    (
+        "minecraft:sulfur_brick_double_slab",
+        "minecraft:bamboo_double_slab",
+    ),
+    ("minecraft:sulfur_brick_stairs", "minecraft:bamboo_stairs"),
+    (
+        "minecraft:sulfur_brick_wall",
+        "minecraft:end_stone_brick_wall",
+    ),
+    ("minecraft:chiseled_sulfur", "minecraft:yellow_concrete"),
+    ("minecraft:cinnabar", "minecraft:red_concrete"),
+    ("minecraft:cinnabar_slab", "minecraft:mangrove_slab"),
+    (
+        "minecraft:cinnabar_double_slab",
+        "minecraft:mangrove_double_slab",
+    ),
+    ("minecraft:cinnabar_stairs", "minecraft:mangrove_stairs"),
+    ("minecraft:cinnabar_wall", "minecraft:red_nether_brick_wall"),
+    ("minecraft:polished_cinnabar", "minecraft:red_concrete"),
+    (
+        "minecraft:polished_cinnabar_slab",
+        "minecraft:mangrove_slab",
+    ),
+    (
+        "minecraft:polished_cinnabar_double_slab",
+        "minecraft:mangrove_double_slab",
+    ),
+    (
+        "minecraft:polished_cinnabar_stairs",
+        "minecraft:mangrove_stairs",
+    ),
+    (
+        "minecraft:polished_cinnabar_wall",
+        "minecraft:red_nether_brick_wall",
+    ),
+    ("minecraft:cinnabar_bricks", "minecraft:red_concrete"),
+    ("minecraft:cinnabar_brick_slab", "minecraft:mangrove_slab"),
+    (
+        "minecraft:cinnabar_brick_double_slab",
+        "minecraft:mangrove_double_slab",
+    ),
+    (
+        "minecraft:cinnabar_brick_stairs",
+        "minecraft:mangrove_stairs",
+    ),
+    (
+        "minecraft:cinnabar_brick_wall",
+        "minecraft:red_nether_brick_wall",
+    ),
+    ("minecraft:chiseled_cinnabar", "minecraft:red_concrete"),
+];
 
 /// Global storage for Java runtime ID -> identifier mapping (from items.json)
 static JAVA_ID_TO_IDENTIFIER: OnceLock<RwLock<HashMap<i32, String>>> = OnceLock::new();
@@ -208,25 +312,37 @@ impl BlockRegistryPopulator {
             }
         };
 
-        // Protocol version to palette file mapping.
-        //
-        // Java's `BlockRegistryPopulator` also applies `ChaosCubedConverter` while
-        // constructing the v944 (26.10) and v975 (26.20) palettes. That converter replaces
-        // the 26.2 sulfur/cinnabar block states with older Bedrock fallbacks, because those
-        // palettes predate the new block definitions. There is deliberately no Rust converter
-        // here: this port neither ships `block_palette.26_10.nbt`/`block_palette.26_20.nbt`
-        // nor negotiates protocols 944 or 975 (`network::protocol::SUPPORTED_PROTOCOLS` ends
-        // at 924). Consequently no palette-loading path can consume such a conversion; adding
-        // a standalone mapping table would be dead code and would incorrectly suggest that
-        // these protocol versions are supported. Port it together with the v944/v975 palette
-        // registrations and assets, at the point where `blocks_list` is read below.
-        //
-        // v924 (26.0) reuses the same block palette as v860 (1_21_110).
-        let palette_versions = vec![("1_21_110", DEFAULT_BEDROCK_PROTOCOL)];
-        // Note: Both 898 and 924 use the "1_21_110" palette (no block changes in 26.0)
+        // Strict ascending protocol order, matching Java's 26.2 palette table. This does not
+        // negotiate these protocols; it makes their registries available to the protocol
+        // negotiation layer when it supports them.
+        let palette_versions = [
+            PaletteVersion {
+                resource_version: "26_0",
+                protocol_version: DEFAULT_BEDROCK_PROTOCOL,
+                remapper: Self::golden_dandelion_remap,
+            },
+            PaletteVersion {
+                resource_version: "26_10",
+                protocol_version: BEDROCK_V944,
+                remapper: Self::chaos_cubed_remap,
+            },
+            PaletteVersion {
+                resource_version: "26_20",
+                protocol_version: BEDROCK_V975,
+                remapper: Self::chaos_cubed_remap,
+            },
+            PaletteVersion {
+                resource_version: "26_30",
+                protocol_version: BEDROCK_V1001,
+                remapper: Self::identity_remap,
+            },
+        ];
 
-        for (version_str, protocol_version) in palette_versions {
-            let palette_path = format!("resources/bedrock/block_palette.{}.nbt", version_str);
+        for palette_version in palette_versions {
+            let palette_path = format!(
+                "resources/bedrock/block_palette.{}.nbt",
+                palette_version.resource_version
+            );
 
             // Load palette using valence_nbt for proper state handling
             let palette_nbt = match Self::load_gzip_nbt_valence(&palette_path) {
@@ -349,6 +465,15 @@ impl BlockRegistryPopulator {
                         .as_ref()
                         .and_then(|map| map.get(&(java_runtime_id as i32)).cloned())
                 });
+
+                let (effective_identifier, state_str) = match effective_identifier {
+                    Some(identifier) => {
+                        let (identifier, states) =
+                            (palette_version.remapper)(&identifier, state_str);
+                        (Some(identifier), states)
+                    }
+                    None => (None, state_str),
+                };
 
                 // Try to find the Bedrock runtime ID
                 let bedrock_runtime_id = if let Some(ref identifier) = effective_identifier {
@@ -620,14 +745,46 @@ impl BlockRegistryPopulator {
                 block_palette_nbt,
             };
 
-            BlockRegistries::blocks().register(protocol_version, block_mappings);
+            BlockRegistries::blocks().register(palette_version.protocol_version, block_mappings);
 
             tracing::info!(
                 "Loaded {} Bedrock block states, mapped {} Java block states for protocol {}",
                 bedrock_blocks.len(),
                 java_block_count,
-                protocol_version
+                palette_version.protocol_version
             );
+        }
+    }
+
+    fn identity_remap(identifier: &str, states: String) -> (String, String) {
+        (identifier.to_owned(), states)
+    }
+
+    /// Port of `ChaosCubedConverter.convertBlock`. `potent_sulfur` is the one mapping whose
+    /// fallback cannot retain states, matching Java's `withoutStates(replacement)` call.
+    fn chaos_cubed_remap(identifier: &str, states: String) -> (String, String) {
+        let Some((_, replacement)) = CHAOS_CUBED_BLOCK_MAPPINGS
+            .iter()
+            .find(|(source, _)| *source == identifier)
+        else {
+            return (identifier.to_owned(), states);
+        };
+
+        let remapped_states = if identifier == "minecraft:potent_sulfur" {
+            String::new()
+        } else {
+            states
+        };
+        ((*replacement).to_owned(), remapped_states)
+    }
+
+    /// Port of `GoldenDandelionConverter.convertBlock`, which delegates to Chaos Cubed for all
+    /// other state names.
+    fn golden_dandelion_remap(identifier: &str, states: String) -> (String, String) {
+        if identifier == "minecraft:golden_dandelion" {
+            ("minecraft:dandelion".to_owned(), String::new())
+        } else {
+            Self::chaos_cubed_remap(identifier, states)
         }
     }
 
@@ -1076,7 +1233,14 @@ mod tests {
         // reorganization and new Sulfur/Cinnabar block states) - expected, version-correct
         // movement, not a bug; re-derived directly from the new pin's items.json.
         let lectern_states: Vec<(i32, bool)> = (20784..=20799)
-            .map(|id| (id, BlockRegistries::lectern_has_book().get(&id).unwrap_or(false)))
+            .map(|id| {
+                (
+                    id,
+                    BlockRegistries::lectern_has_book()
+                        .get(&id)
+                        .unwrap_or(false),
+                )
+            })
             .collect();
 
         // Every lectern state must have been registered.
@@ -1095,8 +1259,14 @@ mod tests {
         // per facing value, the first two states (powered=true/false) have has_book=true, the
         // next two have has_book=false.
         let expected: Vec<bool> = (0..16).map(|offset: i32| offset % 4 < 2).collect();
-        let actual: Vec<bool> = lectern_states.iter().map(|(_, has_book)| *has_book).collect();
-        assert_eq!(actual, expected, "has_book pattern must repeat [true,true,false,false] per facing group of 4 states");
+        let actual: Vec<bool> = lectern_states
+            .iter()
+            .map(|(_, has_book)| *has_book)
+            .collect();
+        assert_eq!(
+            actual, expected,
+            "has_book pattern must repeat [true,true,false,false] per facing group of 4 states"
+        );
 
         // A non-lectern block state must never appear in this registry.
         // Java ID 1 is stone in vanilla's block state list (used by other tests in this file).
@@ -1112,7 +1282,8 @@ mod tests {
         // builder chain in `Blocks.java` (facing outermost, then chest_type, then
         // waterlogged fastest) - see the chest derivation comment above
         // `register_bedrock_blocks`.
-        let expected_type_for_offset = |offset: i32| -> ChestType { ChestType::VALUES[((offset / 2) % 3) as usize] };
+        let expected_type_for_offset =
+            |offset: i32| -> ChestType { ChestType::VALUES[((offset / 2) % 3) as usize] };
         let expected_facing_for_offset =
             |offset: i32| -> Direction { CHEST_FACING_ORDER[((offset / 6) % 4) as usize] };
 
@@ -1137,7 +1308,11 @@ mod tests {
         ];
 
         for (identifier, range) in ranges {
-            assert_eq!(range.clone().count(), 24, "{identifier} must have exactly 24 states");
+            assert_eq!(
+                range.clone().count(),
+                24,
+                "{identifier} must have exactly 24 states"
+            );
             let base = *range.start();
             for id in range.clone() {
                 let offset = id - base;
@@ -1186,7 +1361,10 @@ mod tests {
         ];
         for (offset, (facing, chest_type)) in expected_chest_sequence.iter().enumerate() {
             let id = 3987 + offset as i32;
-            assert_eq!(BlockRegistries::chest_horizontal_facing().get(&id), Some(*facing));
+            assert_eq!(
+                BlockRegistries::chest_horizontal_facing().get(&id),
+                Some(*facing)
+            );
             assert_eq!(BlockRegistries::chest_type().get(&id), Some(*chest_type));
         }
 
@@ -1437,5 +1615,41 @@ mod tests {
         assert!(BlockRegistries::open().get(&1).is_none());
         assert!(BlockRegistries::powered().get(&1).is_none());
         assert!(BlockRegistries::comparator_compare_mode().get(&1).is_none());
+    }
+
+    /// Regression coverage for Geyser 26.2's `ChaosCubedConverter`: older palettes substitute
+    /// the Sulfur/Cinnabar families rather than silently resolving them to air, while v1001
+    /// keeps the native definitions. This also proves all four `PaletteVersion` tables were
+    /// registered rather than one palette being reused for every protocol.
+    #[test]
+    fn test_26_2_block_palette_remaps_are_versioned_and_non_air() {
+        BlockRegistryPopulator::load_all();
+        let java_identifiers = JAVA_ID_TO_IDENTIFIER
+            .get()
+            .expect("Java block identifiers should be loaded")
+            .read();
+
+        for (java_identifier, fallback_identifier) in [
+            ("minecraft:sulfur", "minecraft:yellow_concrete"),
+            ("minecraft:cinnabar", "minecraft:red_concrete"),
+        ] {
+            let java_state = java_identifiers
+                .iter()
+                .find_map(|(id, identifier)| (identifier == java_identifier).then_some(*id))
+                .expect("26.2 Java block state should be present");
+
+            for protocol in [DEFAULT_BEDROCK_PROTOCOL, BEDROCK_V944, BEDROCK_V975] {
+                let mappings = BlockRegistries::get_mappings(protocol)
+                    .expect("fallback block palette should be registered");
+                let mapped = mappings.get_bedrock_block(java_state);
+                assert_eq!(mapped.identifier, fallback_identifier, "v{protocol}");
+                assert_ne!(mapped.identifier, "minecraft:air", "v{protocol}");
+            }
+
+            let native_mappings = BlockRegistries::get_mappings(BEDROCK_V1001)
+                .expect("26.30 block palette should be registered");
+            let native = native_mappings.get_bedrock_block(java_state);
+            assert_eq!(native.identifier, java_identifier, "v1001 should be native");
+        }
     }
 }

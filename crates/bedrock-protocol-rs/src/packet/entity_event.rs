@@ -5,9 +5,9 @@
 //!
 //! Packet ID: 27
 
-use bytes::{Buf, BufMut, Bytes, BytesMut};
 use crate::packet::VersionedPacket;
-use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use crate::types::{ProtocolError, VarIntRead, VarIntWrite, Vector3f};
+use bytes::{Buf, BufMut, Bytes, BytesMut};
 
 /// Entity event type
 ///
@@ -80,6 +80,8 @@ pub enum EntityEventType {
     ShakeWetnessStop = 79,
     /// @since v897
     KineticDamageDealt = 80,
+    /// @since v975
+    HurtWithoutReceivingDamage = 81,
 }
 
 impl EntityEventType {
@@ -148,6 +150,7 @@ impl EntityEventType {
             78 => Self::DrinkMilk,
             79 => Self::ShakeWetnessStop,
             80 => Self::KineticDamageDealt,
+            81 => Self::HurtWithoutReceivingDamage,
             _ => Self::None,
         }
     }
@@ -169,6 +172,9 @@ pub struct EntityEventPacket {
 
     /// Event-specific data
     pub data: i32,
+
+    /// Optional fire position appended by `EntityEventSerializer_v975`.
+    pub fire_at_position: Option<Vector3f>,
 }
 
 impl EntityEventPacket {
@@ -181,6 +187,7 @@ impl EntityEventPacket {
             runtime_entity_id,
             event_type,
             data,
+            fire_at_position: None,
         }
     }
 
@@ -200,8 +207,7 @@ impl VersionedPacket for EntityEventPacket {
         Self::PACKET_ID
     }
 
-    // Version parameter unused: packet format is consistent across all protocol versions
-    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
+    fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
         // Runtime entity ID as unsigned VarLong
         buf.write_unsigned_var_long(self.runtime_entity_id);
 
@@ -211,11 +217,22 @@ impl VersionedPacket for EntityEventPacket {
         // Data as signed VarInt
         buf.write_var_int(self.data);
 
+        if version >= 975 {
+            match self.fire_at_position {
+                Some(position) => {
+                    buf.put_u8(1);
+                    buf.put_f32_le(position.x);
+                    buf.put_f32_le(position.y);
+                    buf.put_f32_le(position.z);
+                }
+                None => buf.put_u8(0),
+            }
+        }
+
         Ok(())
     }
 
-    // Version parameter unused: packet format is consistent across all protocol versions
-    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
+    fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         let runtime_entity_id = buf.read_unsigned_var_long()?;
 
         if buf.remaining() < 1 {
@@ -224,11 +241,24 @@ impl VersionedPacket for EntityEventPacket {
         let event_type = EntityEventType::from_u8(buf.get_u8());
 
         let data = buf.read_var_int()?;
+        let fire_at_position = if version >= 975 && buf.read_bool()? {
+            if buf.remaining() < 12 {
+                return Err(ProtocolError::BufferUnderflow);
+            }
+            Some(Vector3f::new(
+                buf.get_f32_le(),
+                buf.get_f32_le(),
+                buf.get_f32_le(),
+            ))
+        } else {
+            None
+        };
 
         Ok(Self {
             runtime_entity_id,
             event_type,
             data,
+            fire_at_position,
         })
     }
 }
@@ -285,5 +315,22 @@ mod tests {
         let decoded = EntityEventPacket::deserialize(&mut read_buf, 291).unwrap();
 
         assert_eq!(decoded.data, -100);
+    }
+
+    #[test]
+    fn test_v975_fire_at_position_boundary() {
+        let packet = EntityEventPacket {
+            runtime_entity_id: 1,
+            event_type: EntityEventType::HurtWithoutReceivingDamage,
+            data: 0,
+            fire_at_position: Some(Vector3f::new(1.0, 2.0, 3.0)),
+        };
+        let mut pre_v975 = BytesMut::new();
+        packet.serialize(&mut pre_v975, 944).unwrap();
+        let mut v975 = BytesMut::new();
+        packet.serialize(&mut v975, 975).unwrap();
+        assert_eq!(v975.len(), pre_v975.len() + 13);
+        let decoded = EntityEventPacket::deserialize(&mut v975.freeze(), 975).unwrap();
+        assert_eq!(decoded.fire_at_position, packet.fire_at_position);
     }
 }

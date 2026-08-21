@@ -5,15 +5,17 @@
 //!
 //! Packet ID: 18
 
-use bytes::{Buf, BufMut, Bytes, BytesMut};
 use crate::packet::VersionedPacket;
 use crate::types::Vector3f;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use bytes::{Buf, BufMut, Bytes, BytesMut};
 
 /// Flag constants for move entity absolute packet
 const FLAG_ON_GROUND: u8 = 0x1;
 const FLAG_TELEPORTED: u8 = 0x2;
 const FLAG_FORCE_MOVE: u8 = 0x4;
+/// Added by `MoveEntityAbsoluteSerializer_v975`.
+const FLAG_FORCE_COMPLETION: u8 = 0x8;
 
 /// Packet ID: 18
 ///
@@ -40,6 +42,9 @@ pub struct MoveEntityAbsolutePacket {
 
     /// Whether to force the move (ignore client prediction)
     pub force_move: bool,
+
+    /// Whether the client must complete this move (v975+).
+    pub force_completion: bool,
 }
 
 impl MoveEntityAbsolutePacket {
@@ -55,6 +60,7 @@ impl MoveEntityAbsolutePacket {
             on_ground: false,
             teleported: false,
             force_move: false,
+            force_completion: false,
         }
     }
 
@@ -67,6 +73,7 @@ impl MoveEntityAbsolutePacket {
             on_ground: false,
             teleported: true,
             force_move: false,
+            force_completion: false,
         }
     }
 }
@@ -86,8 +93,7 @@ impl VersionedPacket for MoveEntityAbsolutePacket {
         Self::PACKET_ID
     }
 
-    // Version parameter unused: packet format is consistent across all protocol versions
-    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
+    fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
         // Runtime entity ID as unsigned VarLong
         buf.write_unsigned_var_long(self.runtime_entity_id);
 
@@ -101,6 +107,9 @@ impl VersionedPacket for MoveEntityAbsolutePacket {
         }
         if self.force_move {
             flags |= FLAG_FORCE_MOVE;
+        }
+        if version >= 975 && self.force_completion {
+            flags |= FLAG_FORCE_COMPLETION;
         }
         buf.put_u8(flags);
 
@@ -117,8 +126,7 @@ impl VersionedPacket for MoveEntityAbsolutePacket {
         Ok(())
     }
 
-    // Version parameter unused: packet format is consistent across all protocol versions
-    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
+    fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         let runtime_entity_id = buf.read_unsigned_var_long()?;
 
         if buf.remaining() < 1 {
@@ -128,6 +136,7 @@ impl VersionedPacket for MoveEntityAbsolutePacket {
         let on_ground = (flags & FLAG_ON_GROUND) != 0;
         let teleported = (flags & FLAG_TELEPORTED) != 0;
         let force_move = (flags & FLAG_FORCE_MOVE) != 0;
+        let force_completion = version >= 975 && (flags & FLAG_FORCE_COMPLETION) != 0;
 
         if buf.remaining() < 12 {
             return Err(ProtocolError::BufferUnderflow);
@@ -154,6 +163,7 @@ impl VersionedPacket for MoveEntityAbsolutePacket {
             on_ground,
             teleported,
             force_move,
+            force_completion,
         })
     }
 }
@@ -171,6 +181,7 @@ mod tests {
             on_ground: true,
             teleported: false,
             force_move: true,
+            force_completion: false,
         };
 
         let mut buf = BytesMut::new();
@@ -188,6 +199,24 @@ mod tests {
         assert!(decoded.on_ground);
         assert!(!decoded.teleported);
         assert!(decoded.force_move);
+    }
+
+    #[test]
+    fn test_v975_force_completion_wire_boundary() {
+        let packet = MoveEntityAbsolutePacket {
+            force_completion: true,
+            ..MoveEntityAbsolutePacket::default()
+        };
+
+        let mut pre_v975 = BytesMut::new();
+        packet.serialize(&mut pre_v975, 944).unwrap();
+        assert_eq!(pre_v975[1] & FLAG_FORCE_COMPLETION, 0);
+
+        let mut v975 = BytesMut::new();
+        packet.serialize(&mut v975, 975).unwrap();
+        assert_ne!(v975[1] & FLAG_FORCE_COMPLETION, 0);
+        let decoded = MoveEntityAbsolutePacket::deserialize(&mut v975.freeze(), 975).unwrap();
+        assert!(decoded.force_completion);
     }
 
     #[test]

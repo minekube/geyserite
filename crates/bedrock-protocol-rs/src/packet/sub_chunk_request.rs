@@ -72,6 +72,21 @@ impl VersionedPacket for SubChunkRequestPacket {
     fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
         buf.write_var_int(self.dimension);
 
+        // `SubChunkRequestSerializer_v1001` changes both ordering and the base
+        // position encoding: offsets precede a fixed-width LE Vector3i.
+        if version >= 1001 {
+            buf.write_unsigned_var_int(self.position_offsets.len() as u32);
+            for offset in &self.position_offsets {
+                buf.put_i8(offset.x);
+                buf.put_i8(offset.y);
+                buf.put_i8(offset.z);
+            }
+            buf.put_i32_le(self.sub_chunk_position.x);
+            buf.put_i32_le(self.sub_chunk_position.y);
+            buf.put_i32_le(self.sub_chunk_position.z);
+            return Ok(());
+        }
+
         // Write sub chunk position using VarInt
         buf.write_var_int(self.sub_chunk_position.x);
         buf.write_var_int(self.sub_chunk_position.y);
@@ -92,6 +107,31 @@ impl VersionedPacket for SubChunkRequestPacket {
 
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         let dimension = buf.read_var_int()?;
+
+        if version >= 1001 {
+            let count = buf.read_unsigned_var_int()? as usize;
+            if count > 8192 || buf.remaining() < count * 3 + 12 {
+                return Err(ProtocolError::BufferUnderflow);
+            }
+            let mut position_offsets = Vec::with_capacity(count);
+            for _ in 0..count {
+                position_offsets.push(SubChunkOffset {
+                    x: buf.get_i8(),
+                    y: buf.get_i8(),
+                    z: buf.get_i8(),
+                });
+            }
+            let sub_chunk_position = BlockPos {
+                x: buf.get_i32_le(),
+                y: buf.get_i32_le(),
+                z: buf.get_i32_le(),
+            };
+            return Ok(Self {
+                dimension,
+                sub_chunk_position,
+                position_offsets,
+            });
+        }
 
         let x = buf.read_var_int()?;
         let y = buf.read_var_int()?;
@@ -196,5 +236,26 @@ mod tests {
         assert_eq!(decoded.position_offsets[3].x, -1);
         assert_eq!(decoded.position_offsets[3].y, -1);
         assert_eq!(decoded.position_offsets[3].z, -1);
+    }
+
+    #[test]
+    fn test_sub_chunk_request_v1001_fixed_position_after_offsets() {
+        let original = SubChunkRequestPacket::with_offsets(
+            -1,
+            BlockPos {
+                x: 12,
+                y: -4,
+                z: 98,
+            },
+            vec![SubChunkOffset::new(1, 2, 3)],
+        );
+        let mut buf = BytesMut::new();
+        original.serialize(&mut buf, 1001).unwrap();
+        let decoded = SubChunkRequestPacket::deserialize(&mut buf.freeze(), 1001).unwrap();
+        assert_eq!(decoded.dimension, -1);
+        assert_eq!(decoded.sub_chunk_position.x, 12);
+        assert_eq!(decoded.sub_chunk_position.y, -4);
+        assert_eq!(decoded.sub_chunk_position.z, 98);
+        assert_eq!(decoded.position_offsets, vec![SubChunkOffset::new(1, 2, 3)]);
     }
 }

@@ -9,14 +9,18 @@
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
-    AddEntityPacket, AddItemEntityPacket, EntityLinkData, EntityLinkType, EntityProperties, ItemData,
-    SpawnExperienceOrbPacket,
+    AddEntityPacket, AddItemEntityPacket, EntityLinkData, EntityLinkType, EntityProperties,
+    ItemData, SpawnExperienceOrbPacket,
 };
 use bedrock_protocol_rs::types::EntityDataMap;
 
-use geyserite_protocol_java::packets::clientbound::{ClientboundAddEntityPacket, Direction, ObjectData};
+use geyserite_protocol_java::packets::clientbound::{
+    ClientboundAddEntityPacket, Direction, ObjectData,
+};
 
-use crate::entity::{Entity, EntityBase, EntityFlag, JavaEntityType, PlayerEntity, Vec3f, ENTITY_DEFINITIONS};
+use crate::entity::{
+    Entity, EntityBase, EntityFlag, JavaEntityType, PlayerEntity, Vec3f, ENTITY_DEFINITIONS,
+};
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -40,7 +44,10 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
         let entity_type = match JavaEntityType::from_id(packet.entity_type) {
             Some(t) => t,
             None => {
-                tracing::info!("[ENTITY] Unknown Java entity type id={}", packet.entity_type);
+                tracing::info!(
+                    "[ENTITY] Unknown Java entity type id={}",
+                    packet.entity_type
+                );
                 return;
             }
         };
@@ -79,8 +86,13 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
         }
 
         // Handle Item Frames - they're entities in Java but block entities in Bedrock
-        if entity_type == JavaEntityType::ItemFrame || entity_type == JavaEntityType::GlowItemFrame {
-            Self::spawn_item_frame(session, &packet, entity_type == JavaEntityType::GlowItemFrame);
+        if entity_type == JavaEntityType::ItemFrame || entity_type == JavaEntityType::GlowItemFrame
+        {
+            Self::spawn_item_frame(
+                session,
+                &packet,
+                entity_type == JavaEntityType::GlowItemFrame,
+            );
             return;
         }
 
@@ -166,7 +178,9 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
             if let ObjectData::FallingBlock { block_state } = &packet.data {
                 // VARIANT metadata (id=2) holds the block runtime ID
                 use bedrock_protocol_rs::types::EntityDataValue;
-                metadata.entries.insert(2, EntityDataValue::Int(*block_state));
+                metadata
+                    .entries
+                    .insert(2, EntityDataValue::Int(*block_state));
             }
         }
 
@@ -178,11 +192,17 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
         let properties = EntityProperties {
             int_properties: initial_int_props
                 .into_iter()
-                .map(|p| bedrock_protocol_rs::packet::EntityIntProperty { index: p.index as u32, value: p.value })
+                .map(|p| bedrock_protocol_rs::packet::EntityIntProperty {
+                    index: p.index as u32,
+                    value: p.value,
+                })
                 .collect(),
             float_properties: initial_float_props
                 .into_iter()
-                .map(|p| bedrock_protocol_rs::packet::EntityFloatProperty { index: p.index as u32, value: p.value })
+                .map(|p| bedrock_protocol_rs::packet::EntityFloatProperty {
+                    index: p.index as u32,
+                    value: p.value,
+                })
                 .collect(),
         };
 
@@ -241,7 +261,9 @@ pub struct CachedEntityWithType {
     /// For falling blocks: block state ID
     block_state: parking_lot::RwLock<Option<i32>>,
     /// Equipment slots for living entities
-    equipment: parking_lot::RwLock<std::collections::HashMap<crate::entity::EquipmentSlot, crate::inventory::GeyserItemStack>>,
+    equipment: parking_lot::RwLock<
+        std::collections::HashMap<crate::entity::EquipmentSlot, crate::inventory::GeyserItemStack>,
+    >,
     /// Lerp target position for living entities
     lerp_position: parking_lot::RwLock<Vec3f>,
     /// Number of lerp steps remaining
@@ -292,7 +314,18 @@ impl CachedEntityWithType {
         pitch: f32,
         head_yaw: f32,
     ) -> Self {
-        Self::with_living(java_id, geyser_id, uuid, entity_type, position, motion, yaw, pitch, head_yaw, false)
+        Self::with_living(
+            java_id,
+            geyser_id,
+            uuid,
+            entity_type,
+            position,
+            motion,
+            yaw,
+            pitch,
+            head_yaw,
+            false,
+        )
     }
 
     pub fn with_living(
@@ -307,7 +340,19 @@ impl CachedEntityWithType {
         head_yaw: f32,
         is_living: bool,
     ) -> Self {
-        Self::with_offset(java_id, geyser_id, uuid, entity_type, position, motion, yaw, pitch, head_yaw, is_living, 0.0)
+        Self::with_offset(
+            java_id,
+            geyser_id,
+            uuid,
+            entity_type,
+            position,
+            motion,
+            yaw,
+            pitch,
+            head_yaw,
+            is_living,
+            0.0,
+        )
     }
 
     /// Same as [`Self::with_living`] but with an explicit Bedrock-space Y offset
@@ -427,7 +472,11 @@ impl CachedEntityWithType {
     /// Pure gravity lookup, split out from [`Self::projectile_gravity`] so the exact
     /// constant can be unit tested without a `GeyserSession`.
     fn projectile_gravity_for(has_gravity: bool) -> f32 {
-        if has_gravity { 0.05 } else { 0.0 }
+        if has_gravity {
+            0.05
+        } else {
+            0.0
+        }
     }
 
     /// Client-side drag multiplier applied to arrow/trident motion each tick.
@@ -440,7 +489,11 @@ impl CachedEntityWithType {
     /// Pure drag lookup, split out from [`Self::projectile_drag`] so the exact
     /// constant can be unit tested without a `GeyserSession`.
     fn projectile_drag_for(in_water: bool) -> f32 {
-        if in_water { 0.6 } else { 0.99 }
+        if in_water {
+            0.6
+        } else {
+            0.99
+        }
     }
 
     /// Checks the block at the entity's current position for water.
@@ -471,7 +524,12 @@ impl CachedEntityWithType {
     /// float gravity = getGravity();
     /// setMotion(motion.mul(drag).down(gravity));
     /// ```
-    fn projectile_physics_step(position: Vec3f, motion: Vec3f, drag: f32, gravity: f32) -> (Vec3f, Vec3f) {
+    fn projectile_physics_step(
+        position: Vec3f,
+        motion: Vec3f,
+        drag: f32,
+        gravity: f32,
+    ) -> (Vec3f, Vec3f) {
         let new_position = position.add(motion);
         let new_motion = Vec3f::new(motion.x * drag, motion.y * drag - gravity, motion.z * drag);
         (new_position, new_motion)
@@ -491,7 +549,10 @@ impl CachedEntityWithType {
             use bedrock_protocol_rs::packet::RemoveEntityPacket;
             session.send_packet(&RemoveEntityPacket::new(self.base.geyser_id() as i64));
 
-            tracing::trace!("Projectile entity {} removed in void", self.base.geyser_id());
+            tracing::trace!(
+                "Projectile entity {} removed in void",
+                self.base.geyser_id()
+            );
             true
         } else {
             false
@@ -564,7 +625,8 @@ impl CachedEntityWithType {
         let gravity = self.projectile_gravity();
         let drag = self.projectile_drag(session);
 
-        let (new_position, new_motion) = Self::projectile_physics_step(position, motion, drag, gravity);
+        let (new_position, new_motion) =
+            Self::projectile_physics_step(position, motion, drag, gravity);
 
         self.move_projectile_immediate(session, new_position);
         self.base.set_motion(new_motion);
@@ -589,15 +651,18 @@ impl Entity for CachedEntityWithType {
     }
 
     fn set_projectile_in_ground(&self, in_ground: bool) {
-        self.in_ground.store(in_ground, std::sync::atomic::Ordering::Relaxed);
+        self.in_ground
+            .store(in_ground, std::sync::atomic::Ordering::Relaxed);
     }
 
     fn fuse_tick_time(&self) -> i32 {
-        self.fuse_tick_time.load(std::sync::atomic::Ordering::Relaxed)
+        self.fuse_tick_time
+            .load(std::sync::atomic::Ordering::Relaxed)
     }
 
     fn set_fuse_tick_time(&self, fuse_tick_time: i32) {
-        self.fuse_tick_time.store(fuse_tick_time, std::sync::atomic::Ordering::Relaxed);
+        self.fuse_tick_time
+            .store(fuse_tick_time, std::sync::atomic::Ordering::Relaxed);
     }
 
     fn set_equipment_slot(
@@ -616,13 +681,18 @@ impl Entity for CachedEntityWithType {
         if !self.is_living {
             return;
         }
-        let item = self.equipment.read()
+        let item = self
+            .equipment
+            .read()
             .get(&crate::entity::EquipmentSlot::MainHand)
             .cloned()
             .unwrap_or(crate::inventory::GeyserItemStack::EMPTY);
         use crate::entity::living::item_to_item_data_with_session;
         use bedrock_protocol_rs::packet::MobEquipmentPacket;
-        let packet = MobEquipmentPacket::new(self.base.geyser_id(), item_to_item_data_with_session(session, &item))
+        let packet = MobEquipmentPacket::new(
+            self.base.geyser_id(),
+            item_to_item_data_with_session(session, &item),
+        )
             .with_inventory_slot(0)
             .with_hotbar_slot(0)
             .with_container_id(0);
@@ -633,13 +703,18 @@ impl Entity for CachedEntityWithType {
         if !self.is_living {
             return;
         }
-        let item = self.equipment.read()
+        let item = self
+            .equipment
+            .read()
             .get(&crate::entity::EquipmentSlot::OffHand)
             .cloned()
             .unwrap_or(crate::inventory::GeyserItemStack::EMPTY);
         use crate::entity::living::item_to_item_data_with_session;
         use bedrock_protocol_rs::packet::MobEquipmentPacket;
-        let packet = MobEquipmentPacket::new(self.base.geyser_id(), item_to_item_data_with_session(session, &item))
+        let packet = MobEquipmentPacket::new(
+            self.base.geyser_id(),
+            item_to_item_data_with_session(session, &item),
+        )
             .with_inventory_slot(0)
             .with_hotbar_slot(0)
             .with_container_id(119);
@@ -760,9 +835,11 @@ impl Entity for CachedEntityWithType {
             let previous = self.previous_fuse_tick_time.load(Ordering::Relaxed);
             if previous != new_value {
                 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
-                self.base.set_entity_data(entity_data_id::FUSE_TIME, EntityDataValue::Int(new_value));
+                self.base
+                    .set_entity_data(entity_data_id::FUSE_TIME, EntityDataValue::Int(new_value));
                 crate::entity::send_dirty_entity_data(session, self);
-                self.previous_fuse_tick_time.store(new_value, Ordering::Relaxed);
+                self.previous_fuse_tick_time
+                    .store(new_value, Ordering::Relaxed);
             }
         }
 
@@ -872,7 +949,11 @@ impl Entity for CachedEntityWithType {
 
                 // Calculate lerp target (accumulate on existing lerp if steps remain)
                 let lerp_steps = *self.lerp_steps.read();
-                let base_pos = if lerp_steps == 0 { current_pos } else { *self.lerp_position.read() };
+                let base_pos = if lerp_steps == 0 {
+                    current_pos
+                } else {
+                    *self.lerp_position.read()
+                };
                 let target = Vec3f::new(
                     base_pos.x + rel_x as f32,
                     base_pos.y + rel_y as f32,
@@ -891,20 +972,38 @@ impl Entity for CachedEntityWithType {
                     let lerp_z = pos.z + (target.z - pos.z) * t;
 
                     let mut flags: u16 = 0;
-                    if lerp_x != pos.x { flags |= MoveEntityDeltaFlag::HasX.bit(); }
-                    if lerp_y != pos.y { flags |= MoveEntityDeltaFlag::HasY.bit(); }
-                    if lerp_z != pos.z { flags |= MoveEntityDeltaFlag::HasZ.bit(); }
-                    if dirty_yaw { flags |= MoveEntityDeltaFlag::HasYaw.bit(); }
-                    if dirty_head_yaw { flags |= MoveEntityDeltaFlag::HasHeadYaw.bit(); }
-                    if dirty_pitch { flags |= MoveEntityDeltaFlag::HasPitch.bit(); }
-                    if on_ground { flags |= MoveEntityDeltaFlag::OnGround.bit(); }
+                    if lerp_x != pos.x {
+                        flags |= MoveEntityDeltaFlag::HasX.bit();
+                    }
+                    if lerp_y != pos.y {
+                        flags |= MoveEntityDeltaFlag::HasY.bit();
+                    }
+                    if lerp_z != pos.z {
+                        flags |= MoveEntityDeltaFlag::HasZ.bit();
+                    }
+                    if dirty_yaw {
+                        flags |= MoveEntityDeltaFlag::HasYaw.bit();
+                    }
+                    if dirty_head_yaw {
+                        flags |= MoveEntityDeltaFlag::HasHeadYaw.bit();
+                    }
+                    if dirty_pitch {
+                        flags |= MoveEntityDeltaFlag::HasPitch.bit();
+                    }
+                    if on_ground {
+                        flags |= MoveEntityDeltaFlag::OnGround.bit();
+                    }
                     flags |= MoveEntityDeltaFlag::Teleporting.bit();
 
                     let packet = MoveEntityDeltaPacket {
                         runtime_entity_id: self.base.geyser_id(),
                         flags,
-                        delta_x: 0, delta_y: 0, delta_z: 0,
-                        x: lerp_x, y: lerp_y + self.offset, z: lerp_z,
+                        delta_x: 0,
+                        delta_y: 0,
+                        delta_z: 0,
+                        x: lerp_x,
+                        y: lerp_y + self.offset,
+                        z: lerp_z,
                         pitch: self.base.pitch(),
                         yaw: self.base.yaw(),
                         head_yaw: self.base.head_yaw(),
@@ -937,13 +1036,33 @@ impl Entity for CachedEntityWithType {
         // Java's `Entity.bedrockPosition()` (GeyserMC/Geyser@cc7ae040f) - `self.base`
         // always stores the raw Java-space position, offset applied at packet-build time.
         let mut pkt = MoveEntityDeltaPacket::new(self.base.geyser_id());
-        if rel_x != 0.0 { pkt.set_flag(MoveEntityDeltaFlag::HasX, true); pkt.x = new_pos.x; }
-        if rel_y != 0.0 { pkt.set_flag(MoveEntityDeltaFlag::HasY, true); pkt.y = new_pos.y + self.offset; }
-        if rel_z != 0.0 { pkt.set_flag(MoveEntityDeltaFlag::HasZ, true); pkt.z = new_pos.z; }
-        if pitch != old_pitch { pkt.set_flag(MoveEntityDeltaFlag::HasPitch, true); pkt.pitch = pitch; }
-        if yaw != old_yaw { pkt.set_flag(MoveEntityDeltaFlag::HasYaw, true); pkt.yaw = yaw; }
-        if head_yaw != old_head_yaw { pkt.set_flag(MoveEntityDeltaFlag::HasHeadYaw, true); pkt.head_yaw = head_yaw; }
-        if on_ground { pkt.set_flag(MoveEntityDeltaFlag::OnGround, true); }
+        if rel_x != 0.0 {
+            pkt.set_flag(MoveEntityDeltaFlag::HasX, true);
+            pkt.x = new_pos.x;
+        }
+        if rel_y != 0.0 {
+            pkt.set_flag(MoveEntityDeltaFlag::HasY, true);
+            pkt.y = new_pos.y + self.offset;
+        }
+        if rel_z != 0.0 {
+            pkt.set_flag(MoveEntityDeltaFlag::HasZ, true);
+            pkt.z = new_pos.z;
+        }
+        if pitch != old_pitch {
+            pkt.set_flag(MoveEntityDeltaFlag::HasPitch, true);
+            pkt.pitch = pitch;
+        }
+        if yaw != old_yaw {
+            pkt.set_flag(MoveEntityDeltaFlag::HasYaw, true);
+            pkt.yaw = yaw;
+        }
+        if head_yaw != old_head_yaw {
+            pkt.set_flag(MoveEntityDeltaFlag::HasHeadYaw, true);
+            pkt.head_yaw = head_yaw;
+        }
+        if on_ground {
+            pkt.set_flag(MoveEntityDeltaFlag::OnGround, true);
+        }
         session.send_packet(&pkt);
 
         self.base.set_position(new_pos);
@@ -993,21 +1112,33 @@ impl Entity for CachedEntityWithType {
                     let lerp_z = pos.z + (target.z - pos.z) * t;
 
                     let mut flags: u16 = 0;
-                    if lerp_x != pos.x { flags |= MoveEntityDeltaFlag::HasX.bit(); }
-                    if lerp_y != pos.y { flags |= MoveEntityDeltaFlag::HasY.bit(); }
-                    if lerp_z != pos.z { flags |= MoveEntityDeltaFlag::HasZ.bit(); }
+                    if lerp_x != pos.x {
+                        flags |= MoveEntityDeltaFlag::HasX.bit();
+                    }
+                    if lerp_y != pos.y {
+                        flags |= MoveEntityDeltaFlag::HasY.bit();
+                    }
+                    if lerp_z != pos.z {
+                        flags |= MoveEntityDeltaFlag::HasZ.bit();
+                    }
                     // moveAbsolute always marks all rotations dirty
                     flags |= MoveEntityDeltaFlag::HasYaw.bit();
                     flags |= MoveEntityDeltaFlag::HasHeadYaw.bit();
                     flags |= MoveEntityDeltaFlag::HasPitch.bit();
-                    if on_ground { flags |= MoveEntityDeltaFlag::OnGround.bit(); }
+                    if on_ground {
+                        flags |= MoveEntityDeltaFlag::OnGround.bit();
+                    }
                     flags |= MoveEntityDeltaFlag::Teleporting.bit();
 
                     let packet = MoveEntityDeltaPacket {
                         runtime_entity_id: self.base.geyser_id(),
                         flags,
-                        delta_x: 0, delta_y: 0, delta_z: 0,
-                        x: lerp_x, y: lerp_y + self.offset, z: lerp_z,
+                        delta_x: 0,
+                        delta_y: 0,
+                        delta_z: 0,
+                        x: lerp_x,
+                        y: lerp_y + self.offset,
+                        z: lerp_z,
                         pitch: self.base.pitch(),
                         yaw: self.base.yaw(),
                         head_yaw: self.base.head_yaw(),
@@ -1034,6 +1165,7 @@ impl Entity for CachedEntityWithType {
             on_ground,
             teleported,
             force_move: false,
+            force_completion: false,
         };
         session.send_packet(&packet);
 
@@ -1073,7 +1205,10 @@ impl JavaAddEntityTranslator {
         }
 
         // Look up existing player from player list
-        let player = session.entity_cache().read().get_player_entity(&packet.uuid);
+        let player = session
+            .entity_cache()
+            .read()
+            .get_player_entity(&packet.uuid);
 
         if let Some(player) = player {
             // Update the player entity with spawn data
@@ -1259,7 +1394,11 @@ impl JavaAddEntityTranslator {
         }
 
         // Create entity link to owner (fishing line)
-        let link = EntityLinkData::new(geyser_id as i64, owner_geyser_id as i64, EntityLinkType::Rider);
+        let link = EntityLinkData::new(
+            geyser_id as i64,
+            owner_geyser_id as i64,
+            EntityLinkType::Rider,
+        );
 
         // Create and send Bedrock AddEntityPacket with link
         let bedrock_packet = AddEntityPacket {

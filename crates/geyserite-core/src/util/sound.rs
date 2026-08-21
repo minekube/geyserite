@@ -124,7 +124,10 @@ pub fn translate_play_sound(java_identifier: &str) -> String {
 
     // No mapping found, return the original identifier
     // This allows custom sounds to pass through
-    tracing::debug!("[PlaySound] No mapping for {}, using original", java_identifier);
+    tracing::debug!(
+        "[PlaySound] No mapping for {}, using original",
+        java_identifier
+    );
     sound_identifier.to_string()
 }
 
@@ -157,7 +160,10 @@ pub fn play_sound(
     match mapping {
         None => {
             // No mapping found - assume custom sound, send as PlaySound
-            tracing::debug!("[Builtin] Sound mapping for {} not found; assuming custom.", sound_identifier);
+            tracing::debug!(
+                "[Builtin] Sound mapping for {} not found; assuming custom.",
+                sound_identifier
+            );
             send_play_sound_packet(session, sound_identifier, position, volume, pitch);
         }
         Some(mapping) => {
@@ -170,14 +176,18 @@ pub fn play_sound(
 
             // Check if this is a level event
             if mapping.level_event {
-                send_level_event_packet(session, &mapping.bedrock.clone().unwrap_or_default(), position);
+                send_level_event_packet(
+                    session,
+                    &mapping.bedrock.clone().unwrap_or_default(),
+                    position,
+                );
                 return;
             }
 
             // Try to send as LevelSoundEvent
             let bedrock_sound = mapping.bedrock.as_deref().unwrap_or(sound_identifier);
-            let sound_event = to_sound_event(bedrock_sound)
-                .or_else(|| to_sound_event(sound_identifier));
+            let sound_event =
+                to_sound_event(bedrock_sound).or_else(|| to_sound_event(sound_identifier));
 
             if let Some(event) = sound_event {
                 send_level_sound_event_packet(
@@ -207,7 +217,7 @@ fn send_play_sound_packet(
     volume: f32,
     pitch: f32,
 ) {
-    use bedrock_protocol_rs::packet::{PlaySoundPacket};
+    use bedrock_protocol_rs::packet::PlaySoundPacket;
         use bedrock_protocol_rs::types::Vector3f;
 
     // New packet uses world coordinates directly
@@ -220,6 +230,7 @@ fn send_play_sound_packet(
         },
         volume,
         pitch,
+        server_sound_handle: None,
     };
 
     session.send_packet(&packet);
@@ -228,11 +239,7 @@ fn send_play_sound_packet(
 /// Send a LevelEventPacket for a sound (used for some special sounds)
 ///
 /// Maps the event name to a Bedrock level event ID and sends the packet.
-fn send_level_event_packet(
-    session: &GeyserSession,
-    event_name: &str,
-    position: vek::Vec3<f32>,
-) {
+fn send_level_event_packet(session: &GeyserSession, event_name: &str, position: vek::Vec3<f32>) {
     use bedrock_protocol_rs::packet::{level_events, LevelEventPacket};
         use bedrock_protocol_rs::types::Vector3f;
 
@@ -262,8 +269,12 @@ fn send_level_event_packet(
         "ANIMATION_VAULT_EJECT_ITEM" => level_events::ANIMATION_VAULT_EJECT_ITEM,
         // Trial spawner events
         "PARTICLE_TRIAL_SPAWNER_DETECTION" => level_events::PARTICLE_TRIAL_SPAWNER_DETECTION,
-        "PARTICLE_TRIAL_SPAWNER_DETECTION_CHARGED" => level_events::PARTICLE_TRIAL_SPAWNER_DETECTION_CHARGED,
-        "PARTICLE_TRIAL_SPAWNER_BECOME_CHARGED" => level_events::PARTICLE_TRIAL_SPAWNER_BECOME_CHARGED,
+        "PARTICLE_TRIAL_SPAWNER_DETECTION_CHARGED" => {
+            level_events::PARTICLE_TRIAL_SPAWNER_DETECTION_CHARGED
+        }
+        "PARTICLE_TRIAL_SPAWNER_BECOME_CHARGED" => {
+            level_events::PARTICLE_TRIAL_SPAWNER_BECOME_CHARGED
+        }
         "PARTICLE_TRIAL_SPAWNER_SPAWNING" => level_events::PARTICLE_TRIAL_SPAWNER_SPAWNING,
         "PARTICLE_TRIAL_SPAWNER_EJECTING" => level_events::PARTICLE_TRIAL_SPAWNER_EJECTING,
         // Sound events
@@ -325,7 +336,7 @@ fn send_level_sound_event_packet(
     mut extra_data: i32,
     pitch: f32,
 ) {
-    use bedrock_protocol_rs::packet::{LevelSoundEventPacket, sound_events};
+    use bedrock_protocol_rs::packet::{sound_events, LevelSoundEventPacket};
     use bedrock_protocol_rs::types::Vector3f;
 
     // The packet's own "identifier" field (distinct from the `identifier` parameter above once

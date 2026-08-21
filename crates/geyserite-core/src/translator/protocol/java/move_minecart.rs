@@ -64,6 +64,7 @@ impl PacketTranslator<ClientboundMoveMinecartPacket> for JavaMoveMinecartTransla
                 on_ground: true,
                 teleported: false, // Not a teleport, smooth movement
                 force_move: false,
+                force_completion: false,
             };
 
             session.send_packet(&move_packet);

@@ -24,7 +24,10 @@ impl PacketTranslator<ClientboundHurtAnimationPacket> for JavaHurtAnimationTrans
         let entity = match session.get_entity_by_java_id(packet.entity_id) {
             Some(e) => e,
             None => {
-                tracing::trace!("Received hurt animation for unknown entity {}", packet.entity_id);
+                tracing::trace!(
+                    "Received hurt animation for unknown entity {}",
+                    packet.entity_id
+                );
                 return;
             }
         };
@@ -36,6 +39,7 @@ impl PacketTranslator<ClientboundHurtAnimationPacket> for JavaHurtAnimationTrans
             runtime_entity_id: geyser_id,
             event_type: EntityEventType::Hurt,
             data: 0,
+            fire_at_position: None,
         };
 
         tracing::debug!(

@@ -74,12 +74,13 @@ impl VersionedPacket for ResourcePacksReadyForValidationPacket {
 
 /// Party metadata attached to `PartyChangedPacket`.
 ///
-/// Note: `isPartyLeader` is added to the Java model at v975 and is not present
-/// on the wire at v944 (the v944 reader always constructs it with `false`).
+/// `is_party_leader` is added by `PartyChangedSerializer_v975` and is not
+/// present on the v944 wire.
 /// Ported from: org/cloudburstmc/protocol/bedrock/packet/PartyChangedPacket.java (PartyInfo)
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PartyInfo {
     pub party_id: String,
+    pub is_party_leader: bool,
 }
 
 /// Packet ID: 342 (since v944)
@@ -115,24 +116,32 @@ impl VersionedPacket for PartyChangedPacket {
         Self::PACKET_ID
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
         match &self.party {
             Some(party) => {
                 buf.put_u8(1);
                 buf.write_string(&party.party_id);
+                if version >= 975 {
+                    buf.put_u8(party.is_party_leader as u8);
+                }
             }
             None => buf.put_u8(0),
         }
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         if !buf.has_remaining() {
             return Err(ProtocolError::BufferUnderflow);
         }
         let party = if buf.get_u8() != 0 {
             Some(PartyInfo {
                 party_id: buf.read_string()?,
+                is_party_leader: if version >= 975 {
+                    buf.read_bool()?
+                } else {
+                    false
+                },
             })
         } else {
             None
@@ -230,7 +239,10 @@ impl VersionedPacket for ServerboundDataDrivenScreenClosedPacket {
         }
         let form_id = buf.get_u32_le();
         let close_reason = DataDrivenScreenCloseReason::from_wire_name(&buf.read_string()?)?;
-        Ok(Self { form_id, close_reason })
+        Ok(Self {
+            form_id,
+            close_reason,
+        })
     }
 }
 
@@ -273,8 +285,8 @@ pub struct LocatorBarWorldPosition {
 
 /// Ported from: org/cloudburstmc/protocol/bedrock/data/LocatorBarWaypoint.java
 ///
-/// Only the fields present at v944 are modeled (`texturePath`/`iconSize` were
-/// added at v975 and are out of scope here).
+/// v975 replaces the v944 `texture_id` field with `texture_path` and
+/// `icon_size`.
 #[derive(Debug, Clone, Default)]
 pub struct LocatorBarWaypoint {
     pub update_flag: i32,
@@ -282,6 +294,8 @@ pub struct LocatorBarWaypoint {
     pub world_position: Option<LocatorBarWorldPosition>,
     /// Deprecated upstream since v975, but this is the v944 wire format.
     pub texture_id: Option<i32>,
+    pub texture_path: Option<String>,
+    pub icon_size: Option<(f32, f32)>,
     /// Packed ARGB, matching `java.awt.Color.getRGB()`.
     pub color: Option<u32>,
     pub client_position_authority: Option<bool>,
@@ -326,7 +340,7 @@ impl BedrockPacket for LocatorBarPacket {
     }
 }
 
-fn write_waypoint(buf: &mut BytesMut, waypoint: &LocatorBarWaypoint) {
+fn write_waypoint(buf: &mut BytesMut, waypoint: &LocatorBarWaypoint, version: i32) {
     buf.put_i32_le(waypoint.update_flag);
 
     match waypoint.visible {
@@ -348,12 +362,30 @@ fn write_waypoint(buf: &mut BytesMut, waypoint: &LocatorBarWaypoint) {
         None => buf.put_u8(0),
     }
 
+    if version >= 975 {
+        match &waypoint.texture_path {
+            Some(path) => {
+                buf.put_u8(1);
+                buf.write_string(path);
+            }
+            None => buf.put_u8(0),
+        }
+        match waypoint.icon_size {
+            Some((x, y)) => {
+                buf.put_u8(1);
+                buf.put_f32_le(x);
+                buf.put_f32_le(y);
+            }
+            None => buf.put_u8(0),
+        }
+    } else {
     match waypoint.texture_id {
         Some(id) => {
             buf.put_u8(1);
             buf.put_i32_le(id);
         }
         None => buf.put_u8(0),
+    }
     }
 
     match waypoint.color {
@@ -381,7 +413,7 @@ fn write_waypoint(buf: &mut BytesMut, waypoint: &LocatorBarWaypoint) {
     }
 }
 
-fn read_waypoint(buf: &mut Bytes) -> Result<LocatorBarWaypoint, ProtocolError> {
+fn read_waypoint(buf: &mut Bytes, version: i32) -> Result<LocatorBarWaypoint, ProtocolError> {
     if buf.remaining() < 5 {
         return Err(ProtocolError::BufferUnderflow);
     }
@@ -412,13 +444,31 @@ fn read_waypoint(buf: &mut Bytes) -> Result<LocatorBarWaypoint, ProtocolError> {
         None
     };
 
-    let texture_id = if buf.has_remaining() && buf.get_u8() != 0 {
+    let (texture_id, texture_path, icon_size) = if version >= 975 {
+        let texture_path = if buf.read_bool()? {
+            Some(buf.read_string()?)
+        } else {
+            None
+        };
+        let icon_size = if buf.read_bool()? {
+            if buf.remaining() < 8 {
+                return Err(ProtocolError::BufferUnderflow);
+            }
+            Some((buf.get_f32_le(), buf.get_f32_le()))
+        } else {
+            None
+        };
+        (None, texture_path, icon_size)
+    } else {
+        let texture_id = if buf.read_bool()? {
         if buf.remaining() < 4 {
             return Err(ProtocolError::BufferUnderflow);
         }
         Some(buf.get_i32_le())
     } else {
         None
+    };
+        (texture_id, None, None)
     };
 
     let color = if buf.has_remaining() && buf.get_u8() != 0 {
@@ -450,6 +500,8 @@ fn read_waypoint(buf: &mut Bytes) -> Result<LocatorBarWaypoint, ProtocolError> {
         visible,
         world_position,
         texture_id,
+        texture_path,
+        icon_size,
         color,
         client_position_authority,
         entity_unique_id,
@@ -461,17 +513,17 @@ impl VersionedPacket for LocatorBarPacket {
         Self::PACKET_ID
     }
 
-    fn serialize(&self, buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
+    fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
         buf.write_unsigned_var_int(self.waypoints.len() as u32);
         for payload in &self.waypoints {
             buf.write_uuid(&payload.group_handle);
-            write_waypoint(buf, &payload.waypoint);
+            write_waypoint(buf, &payload.waypoint, version);
             buf.put_u8(payload.action_flag as u8);
         }
         Ok(())
     }
 
-    fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
+    fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         let len = buf.read_unsigned_var_int()? as usize;
         if len > Self::MAX_WAYPOINTS {
             return Err(ProtocolError::DeserializeError(format!(
@@ -482,7 +534,7 @@ impl VersionedPacket for LocatorBarPacket {
         let mut waypoints = Vec::with_capacity(len);
         for _ in 0..len {
             let group_handle = buf.read_uuid()?;
-            let waypoint = read_waypoint(buf)?;
+            let waypoint = read_waypoint(buf, version)?;
             if !buf.has_remaining() {
                 return Err(ProtocolError::BufferUnderflow);
             }
@@ -517,6 +569,7 @@ mod tests {
         let original = PartyChangedPacket {
             party: Some(PartyInfo {
                 party_id: "party-123".to_string(),
+                is_party_leader: false,
             }),
         };
         let mut buf = BytesMut::new();
@@ -536,6 +589,28 @@ mod tests {
         let mut read_buf = buf.freeze();
         let decoded = PartyChangedPacket::deserialize(&mut read_buf, 944).unwrap();
         assert!(decoded.party.is_none());
+    }
+
+    #[test]
+    fn test_v975_party_leader_is_appended() {
+        let packet = PartyChangedPacket {
+            party: Some(PartyInfo {
+                party_id: "party".to_owned(),
+                is_party_leader: true,
+            }),
+        };
+        let mut pre_v975 = BytesMut::new();
+        packet.serialize(&mut pre_v975, 944).unwrap();
+        let mut v975 = BytesMut::new();
+        packet.serialize(&mut v975, 975).unwrap();
+        assert_eq!(v975.len(), pre_v975.len() + 1);
+        assert!(
+            PartyChangedPacket::deserialize(&mut v975.freeze(), 975)
+                .unwrap()
+                .party
+                .unwrap()
+                .is_party_leader
+        );
     }
 
     #[test]
@@ -586,6 +661,8 @@ mod tests {
                         dimension: 1,
                     }),
                     texture_id: Some(5),
+                    texture_path: None,
+                    icon_size: None,
                     color: Some(0xFF00FF00),
                     client_position_authority: Some(false),
                     entity_unique_id: Some(-999),
@@ -627,6 +704,8 @@ mod tests {
                     visible: None,
                     world_position: None,
                     texture_id: None,
+                    texture_path: None,
+                    icon_size: None,
                     color: None,
                     client_position_authority: None,
                     entity_unique_id: None,
@@ -647,5 +726,28 @@ mod tests {
         assert!(w.waypoint.client_position_authority.is_none());
         assert!(w.waypoint.entity_unique_id.is_none());
         assert_eq!(w.action_flag, LocatorBarAction::None);
+    }
+
+    #[test]
+    fn test_v975_locator_bar_texture_path_and_icon_size() {
+        let original = LocatorBarPacket {
+            waypoints: vec![LocatorBarPayload {
+                group_handle: Uuid::nil(),
+                waypoint: LocatorBarWaypoint {
+                    texture_path: Some("textures/ui/waypoint".to_owned()),
+                    icon_size: Some((16.0, 24.0)),
+                    ..Default::default()
+                },
+                action_flag: LocatorBarAction::Add,
+            }],
+        };
+        let mut buf = BytesMut::new();
+        original.serialize(&mut buf, 975).unwrap();
+        let decoded = LocatorBarPacket::deserialize(&mut buf.freeze(), 975).unwrap();
+        assert_eq!(
+            decoded.waypoints[0].waypoint.texture_path.as_deref(),
+            Some("textures/ui/waypoint")
+        );
+        assert_eq!(decoded.waypoints[0].waypoint.icon_size, Some((16.0, 24.0)));
     }
 }

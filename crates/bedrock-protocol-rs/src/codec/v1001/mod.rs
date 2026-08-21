@@ -72,13 +72,32 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/codec/v1001/Bedrock_v1001.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/v1001/Bedrock_v1001.java
 
-use super::BedrockCodec;
+use super::{BedrockCodec, PacketRecipient, VersionedSerializer};
+use crate::packet::{
+    ClientboundUpdateSoundDataPacket, PartyDestinationCookieResponsePacket,
+    SendPartyDestinationCookiePacket,
+};
 
 /// Create the v1001 codec by inheriting from v975.
 pub fn create_codec(base: &BedrockCodec) -> BedrockCodec {
     BedrockCodec::from_base(base, 1001)
         .minecraft_version("1.26.30")
         .raknet_protocol_version(11)
+        .register_packet::<ClientboundUpdateSoundDataPacket, _>(
+            348,
+            PacketRecipient::Client,
+            VersionedSerializer::<ClientboundUpdateSoundDataPacket>::new(),
+        )
+        .register_packet::<SendPartyDestinationCookiePacket, _>(
+            349,
+            PacketRecipient::Client,
+            VersionedSerializer::<SendPartyDestinationCookiePacket>::new(),
+        )
+        .register_packet::<PartyDestinationCookieResponsePacket, _>(
+            350,
+            PacketRecipient::Server,
+            VersionedSerializer::<PartyDestinationCookieResponsePacket>::new(),
+        )
         .build()
 }
 
@@ -86,7 +105,10 @@ pub fn create_codec(base: &BedrockCodec) -> BedrockCodec {
 mod tests {
     use super::*;
     use crate::codec::{v291, v859, v924, v944, v975};
-    use crate::packet::{AnimatePacket, SetTitlePacket, TextPacket};
+    use crate::packet::{
+        AnimatePacket, ClientboundUpdateSoundDataPacket, PartyDestinationCookieResponsePacket,
+        SendPartyDestinationCookiePacket, SetTitlePacket, TextPacket,
+    };
 
     #[test]
     fn test_v1001_codec() {
@@ -105,5 +127,17 @@ mod tests {
         assert_eq!(codec.get_packet_id::<TextPacket>(), Some(9));
         assert_eq!(codec.get_packet_id::<AnimatePacket>(), Some(44));
         assert_eq!(codec.get_packet_id::<SetTitlePacket>(), Some(88));
+        assert_eq!(
+            codec.get_packet_id::<ClientboundUpdateSoundDataPacket>(),
+            Some(348)
+        );
+        assert_eq!(
+            codec.get_packet_id::<SendPartyDestinationCookiePacket>(),
+            Some(349)
+        );
+        assert_eq!(
+            codec.get_packet_id::<PartyDestinationCookieResponsePacket>(),
+            Some(350)
+        );
     }
 }

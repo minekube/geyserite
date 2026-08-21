@@ -11,8 +11,8 @@
 use once_cell::sync::Lazy;
 use std::sync::OnceLock;
 
+use super::types::ItemMapping;
 use super::{ListRegistry, MappedRegistry, VersionedRegistry};
-use super::types::{ItemMapping, ItemMappings};
 
 /// Global item mappings populated during initialization
 static ITEM_MAPPINGS: OnceLock<crate::translator::item::ItemMappings> = OnceLock::new();
@@ -42,8 +42,9 @@ impl ItemRegistries {
     /// Versioned item mappings (protocol version specific)
     ///
     /// Based on ITEMS in Java
-    pub fn items() -> &'static VersionedRegistry<ItemMappings> {
-        static REGISTRY: Lazy<VersionedRegistry<ItemMappings>> = Lazy::new(VersionedRegistry::new);
+    pub fn items() -> &'static VersionedRegistry<crate::translator::item::ItemMappings> {
+        static REGISTRY: Lazy<VersionedRegistry<crate::translator::item::ItemMappings>> =
+            Lazy::new(VersionedRegistry::new);
         &REGISTRY
     }
 
@@ -55,12 +56,12 @@ impl ItemRegistries {
     }
 
     /// Get item mappings for a specific protocol version
-    pub fn get_mappings(protocol_version: i32) -> Option<ItemMappings> {
+    pub fn get_mappings(protocol_version: i32) -> Option<crate::translator::item::ItemMappings> {
         Self::items().get(protocol_version)
     }
 
     /// Get item mappings for the default protocol version
-    pub fn get_default_mappings() -> Option<ItemMappings> {
+    pub fn get_default_mappings() -> Option<crate::translator::item::ItemMappings> {
         use super::DEFAULT_BEDROCK_PROTOCOL;
         Self::get_mappings(DEFAULT_BEDROCK_PROTOCOL)
     }
@@ -70,13 +71,38 @@ impl ItemRegistries {
     /// This should be called during Geyser initialization.
     /// Data is loaded from the mappings JSON files.
     pub fn load() {
-        use super::populator::item::populate_item_mappings;
+        use super::populator::item::populate_item_mappings_by_protocol;
+        use super::DEFAULT_BEDROCK_PROTOCOL;
 
-        match populate_item_mappings() {
-            Ok(mappings) => {
-                let count = mappings.len();
-                let _ = ITEM_MAPPINGS.set(mappings);
-                tracing::info!("Item registries loaded successfully ({} items)", count);
+        match populate_item_mappings_by_protocol() {
+            Ok(versioned_mappings) => {
+                let mut default_mappings = None;
+                for (protocol_version, mappings) in versioned_mappings {
+                    let reverse_mappings = MappedRegistry::new();
+                    for mapping in mappings.iter() {
+                        reverse_mappings.register(mapping.bedrock_runtime_id, mapping.java_id);
+                    }
+                    Self::bedrock_to_java().register(protocol_version, reverse_mappings);
+                    Self::items().register(protocol_version, mappings.clone());
+
+                    if protocol_version == DEFAULT_BEDROCK_PROTOCOL {
+                        default_mappings = Some(mappings);
+                    }
+                }
+
+                if let Some(mappings) = default_mappings {
+                    let count = mappings.len();
+                    let _ = ITEM_MAPPINGS.set(mappings);
+                    tracing::info!(
+                        "Item registries loaded successfully ({} default items)",
+                        count
+                    );
+                } else {
+                    tracing::error!(
+                        "Item palette population did not produce v{}",
+                        DEFAULT_BEDROCK_PROTOCOL
+                    );
+                }
             }
             Err(e) => {
                 tracing::error!("Failed to load item registries: {}", e);
@@ -87,5 +113,40 @@ impl ItemRegistries {
     /// Get the globally populated item mappings
     pub fn get_populated_mappings() -> Option<&'static crate::translator::item::ItemMappings> {
         ITEM_MAPPINGS.get()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// All Java `PaletteVersion` entries must be live in the Rust versioned registries, not just
+    /// returned transiently by the populator. Network negotiation deliberately remains outside
+    /// this registry test's scope.
+    #[test]
+    fn test_26_2_item_palettes_are_registered_by_protocol() {
+        ItemRegistries::load();
+
+        for protocol in [924, 944, 975, 1001] {
+            assert!(
+                ItemRegistries::get_mappings(protocol).is_some(),
+                "v{protocol} item palette should be registered"
+            );
+            assert!(
+                ItemRegistries::bedrock_to_java().contains(protocol),
+                "v{protocol} reverse item palette should be registered"
+            );
+        }
+
+        let old_mappings = ItemRegistries::get_mappings(944).expect("v944 mappings");
+        let old = old_mappings
+            .get_by_identifier("minecraft:sulfur")
+            .expect("sulfur mapping");
+        let native_mappings = ItemRegistries::get_mappings(1001).expect("v1001 mappings");
+        let native = native_mappings
+            .get_by_identifier("minecraft:sulfur")
+            .expect("sulfur mapping");
+        assert_eq!(old.bedrock_identifier, "minecraft:yellow_concrete");
+        assert_eq!(native.bedrock_identifier, "minecraft:sulfur");
     }
 }

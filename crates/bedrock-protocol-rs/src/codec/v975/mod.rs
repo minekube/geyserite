@@ -83,13 +83,24 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/codec/v975/Bedrock_v975.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/v975/Bedrock_v975.java
 
-use super::BedrockCodec;
+use super::{BedrockCodec, PacketRecipient, VersionedSerializer};
+use crate::packet::{ServerPresenceInfoPacket, ServerStoreInfoPacket};
 
 /// Create the v975 codec by inheriting from v944.
 pub fn create_codec(base: &BedrockCodec) -> BedrockCodec {
     BedrockCodec::from_base(base, 975)
         .minecraft_version("1.26.20")
         .raknet_protocol_version(11)
+        .register_packet::<ServerStoreInfoPacket, _>(
+            346,
+            PacketRecipient::Client,
+            VersionedSerializer::<ServerStoreInfoPacket>::new(),
+        )
+        .register_packet::<ServerPresenceInfoPacket, _>(
+            347,
+            PacketRecipient::Client,
+            VersionedSerializer::<ServerPresenceInfoPacket>::new(),
+        )
         .build()
 }
 
@@ -97,7 +108,9 @@ pub fn create_codec(base: &BedrockCodec) -> BedrockCodec {
 mod tests {
     use super::*;
     use crate::codec::{v291, v859, v924, v944};
-    use crate::packet::{AnimatePacket, SetTitlePacket, TextPacket};
+    use crate::packet::{
+        AnimatePacket, ServerPresenceInfoPacket, ServerStoreInfoPacket, SetTitlePacket, TextPacket,
+    };
 
     #[test]
     fn test_v975_codec() {
@@ -115,5 +128,7 @@ mod tests {
         assert_eq!(codec.get_packet_id::<TextPacket>(), Some(9));
         assert_eq!(codec.get_packet_id::<AnimatePacket>(), Some(44));
         assert_eq!(codec.get_packet_id::<SetTitlePacket>(), Some(88));
+        assert_eq!(codec.get_packet_id::<ServerStoreInfoPacket>(), Some(346));
+        assert_eq!(codec.get_packet_id::<ServerPresenceInfoPacket>(), Some(347));
     }
 }
