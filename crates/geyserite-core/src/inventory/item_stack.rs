@@ -11,7 +11,9 @@ use crate::inventory::banner::DyeColor;
 use crate::inventory::potion::Potion;
 use crate::inventory::recipe::SlotDisplay;
 use crate::registry::ItemMapping;
+use crate::registry::populator::data_component_registry_populator::default_components_for_item;
 use crate::session::cache::bundle_cache::BundleData;
+use crate::session::cache::ComponentCache;
 use crate::session::cache::tag_cache::{registry as tag_registry, TagCache};
 use crate::translator::item::ItemMappings;
 use crate::util::color_utils;
@@ -36,6 +38,10 @@ pub struct GeyserItemStack {
     ///
     /// Contains custom properties like enchantments, display name, damage, etc.
     components: Option<ItemComponents>,
+    /// Exact Java `DataComponentsPatch`, including explicit component removals. `ItemComponents`
+    /// remains the projection consumed by older item translators; this field preserves values
+    /// and null entries that projection does not model.
+    component_patch: Option<DataComponents>,
     /// Bundle data (if this item is a bundle)
     bundle_data: Option<BundleData>,
 }
@@ -178,6 +184,21 @@ impl ItemComponents {
             data.set_damage(damage);
         }
 
+        if let Some(max_stack_size) = self.max_stack_size {
+            data.put(
+                DataComponentType::MaxStackSize,
+                DataComponentValue::Int(max_stack_size),
+            );
+        }
+
+        if let Some(max_damage) = self.max_damage {
+            data.put(DataComponentType::MaxDamage, DataComponentValue::Int(max_damage));
+        }
+
+        if self.unbreakable == Some(true) {
+            data.put(DataComponentType::Unbreakable, DataComponentValue::Unit);
+        }
+
         if let Some(ref enchants) = self.enchantments {
             data.set_enchantments(ItemEnchantments {
                 enchantments: enchants
@@ -192,6 +213,14 @@ impl ItemComponents {
             data.set_potion_contents(potion_contents.clone());
         }
 
+        if let Some(ref lore) = self.lore {
+            data.put(DataComponentType::Lore, DataComponentValue::StringList(lore.clone()));
+        }
+
+        if let Some(ref trim) = self.trim {
+            data.set_trim(trim.clone());
+        }
+
         data
     }
 }
@@ -203,6 +232,7 @@ impl GeyserItemStack {
         amount: 0,
         net_id: 0,
         components: None,
+        component_patch: None,
         bundle_data: None,
     };
 
@@ -216,17 +246,34 @@ impl GeyserItemStack {
             amount,
             net_id: 1,
             components: None,
+            component_patch: None,
             bundle_data: None,
         }
     }
 
     /// Create a new item stack with components
     pub fn with_components(java_id: i32, amount: i32, components: ItemComponents) -> Self {
+        let component_patch = components.to_data_components();
         Self {
             java_id,
             amount,
             net_id: 1,
             components: Some(components),
+            component_patch: Some(component_patch),
+            bundle_data: None,
+        }
+    }
+
+    /// Creates a stack from a protocol `DataComponentsPatch` without losing null removals or
+    /// component values that the legacy `ItemComponents` projection does not expose.
+    pub fn with_data_components(java_id: i32, amount: i32, component_patch: DataComponents) -> Self {
+        let components = ItemComponents::from_data_components(&component_patch);
+        Self {
+            java_id,
+            amount,
+            net_id: 1,
+            components: Some(components),
+            component_patch: Some(component_patch),
             bundle_data: None,
         }
     }
@@ -319,6 +366,52 @@ impl GeyserItemStack {
             self.components = Some(ItemComponents::default());
         }
         self.components.as_mut().unwrap()
+    }
+
+    /// Gathers static item defaults, this session's resolved defaults, and the stack patch in
+    /// Java's `Item.gatherComponents(componentGetter, patch)` order.
+    pub fn gather_components(
+        &self,
+        java_identifier: &str,
+        component_cache: &ComponentCache,
+    ) -> DataComponents {
+        let mut gathered = default_components_for_item(java_identifier)
+            .cloned()
+            .unwrap_or_default();
+        if let Some(resolved) = component_cache.get_resolved_components(java_identifier) {
+            resolved.apply_patch_to(&mut gathered);
+        }
+        if let Some(patch) = &self.component_patch {
+            patch.apply_patch_to(&mut gathered);
+        }
+        if let Some(components) = &self.components {
+            components.to_data_components().apply_patch_to(&mut gathered);
+        }
+        gathered
+    }
+
+    /// Java `GeyserItemStack.getComponent`: a stack patch (including an explicit removal) wins
+    /// over session-resolved and static item defaults.
+    pub fn get_component(
+        &self,
+        java_identifier: &str,
+        component_cache: &ComponentCache,
+        component_type: DataComponentType,
+    ) -> Option<DataComponentValue> {
+        self.gather_components(java_identifier, component_cache)
+            .get(component_type)
+            .cloned()
+    }
+
+    /// Java `GeyserItemStack.hasComponent` over the gathered component map.
+    pub fn has_gathered_component(
+        &self,
+        java_identifier: &str,
+        component_cache: &ComponentCache,
+        component_type: DataComponentType,
+    ) -> bool {
+        self.gather_components(java_identifier, component_cache)
+            .contains(component_type)
     }
 
     /// Check if the item has any non-base components
@@ -594,6 +687,7 @@ impl GeyserItemStack {
             amount,
             net_id: self.net_id,
             components: self.components.clone(),
+            component_patch: self.component_patch.clone(),
             bundle_data: self.bundle_data.as_ref().map(|d| d.deep_copy()),
         }
     }
@@ -709,6 +803,56 @@ pub fn can_stack(item1: &GeyserItemStack, item2: &GeyserItemStack) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_gather_components_merges_resource_defaults_resolved_values_and_patch_removals() {
+        use geyserite_protocol_java::data::TrimMaterialHolder;
+        use crate::registry::populator::DataComponentRegistryPopulator;
+        use crate::session::cache::registry_cache::TrimMaterial;
+
+        DataComponentRegistryPopulator::populate();
+        DataComponentRegistryPopulator::load_resolvable_components();
+
+        let mut registries = crate::session::cache::RegistryCache::new();
+        registries.load_trim_materials(vec![(
+            "redstone".to_string(),
+            7,
+            TrimMaterial {
+                id: String::new(),
+                registry_id: 7,
+                color: String::new(),
+                trim_item: String::new(),
+            },
+        )]);
+        let mut cache = ComponentCache::new();
+        cache.resolve_components(&registries);
+
+        let mut patch = DataComponents::new();
+        patch.put(DataComponentType::MaxStackSize, DataComponentValue::Int(16));
+        patch.mark_removed(DataComponentType::ProvidesTrimMaterial);
+        let stack = GeyserItemStack::with_data_components(745, 1, patch);
+        let gathered = stack.gather_components("minecraft:redstone", &cache);
+
+        // Static mapping default exists, patch has precedence, and explicit removal wins even
+        // over the session's resolved default.
+        assert_eq!(gathered.get_int(DataComponentType::MaxStackSize), Some(16));
+        assert!(gathered.get_provides_trim_material().is_none());
+
+        let base_stack = GeyserItemStack::new(745, 1);
+        assert!(matches!(
+            base_stack.get_component(
+                "minecraft:redstone",
+                &cache,
+                DataComponentType::ProvidesTrimMaterial,
+            ),
+            Some(DataComponentValue::ProvidesTrimMaterial(TrimMaterialHolder::RegistryId(7)))
+        ));
+        assert!(base_stack.has_gathered_component(
+            "minecraft:redstone",
+            &cache,
+            DataComponentType::ProvidesTrimMaterial,
+        ));
+    }
 
     #[test]
     fn test_from_data_components_reads_trim() {

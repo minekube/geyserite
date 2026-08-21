@@ -6,7 +6,7 @@
 //! This translator handles equipment changes for living entities (armor, held items).
 
 use crate::entity::EquipmentSlot;
-use crate::inventory::{GeyserItemStack, ItemComponents};
+use crate::inventory::GeyserItemStack;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -135,8 +135,11 @@ fn convert_item_stack(item: &ItemStackJava) -> GeyserItemStack {
         // `hasNonBaseComponents()` (`components != null`) would for a null patch.
         GeyserItemStack::new(item.item_id, item.count)
     } else {
-        let components = ItemComponents::from_data_components(&item.data_components);
-        GeyserItemStack::with_components(item.item_id, item.count, components)
+        GeyserItemStack::with_data_components(
+            item.item_id,
+            item.count,
+            item.data_components.clone(),
+        )
     }
 }
 

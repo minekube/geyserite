@@ -42,7 +42,9 @@ impl ItemTranslator {
         // Create basic bedrock item data
         let mut result = BedrockItemData {
             runtime_id: mapping.bedrock_runtime_id,
-            count: item.amount() as u16,
+            // Java's base `Item.translateToBedrock` universally caps a stack to Bedrock's
+            // maximum network count, even when the Java item declares a larger max stack size.
+            count: item.amount().min(64) as u16,
             damage: 0,
             net_id: item.net_id(),
             nbt: None,
@@ -51,10 +53,15 @@ impl ItemTranslator {
             can_break: Vec::new(),
         };
 
-        // Translate components/NBT if present
-        if let Some(components) = item.components() {
-            translate_components_to_bedrock(session, &mapping.java_identifier, components, &mut result);
-        }
+        // Java gathers the item's static defaults, this session's registry-resolved defaults,
+        // and the per-stack patch before translating. Do this even when there is no patch: e.g.
+        // default max damage, trim material, and item flags are real item state too.
+        let gathered = item.gather_components(
+            &mapping.java_identifier,
+            &session.component_cache().read(),
+        );
+        let components = ItemComponents::from_data_components(&gathered);
+        translate_components_to_bedrock(session, &mapping.java_identifier, &components, &mut result);
 
         // Handle block items - need to set block_runtime_id for placement
         if mapping.is_block {

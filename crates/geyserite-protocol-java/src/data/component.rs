@@ -8,7 +8,7 @@
 //! item-specific data.
 
 use bytes::{Buf, Bytes};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::data::nbt_component::NbtComponentSerializer;
 
@@ -275,6 +275,12 @@ impl DataComponentType {
 #[derive(Debug, Clone, Default)]
 pub struct DataComponents {
     components: HashMap<DataComponentType, DataComponentValue>,
+    /// Component types explicitly removed by a `DataComponentsPatch`.
+    ///
+    /// Java represents these as `null` values in the patch map. Keeping them separate from
+    /// absent entries is essential: absent means "inherit the item's defaults", while removed
+    /// means "do not inherit this default".
+    removed: HashSet<DataComponentType>,
 }
 
 /// Value that can be stored in a data component
@@ -284,6 +290,8 @@ pub enum DataComponentValue {
     CustomData(Vec<u8>),
     /// Integer value
     Int(i32),
+    /// Registry-ID set used by resolved `HolderSet` default components.
+    IntList(Vec<i32>),
     /// Float value
     Float(f32),
     /// Boolean value
@@ -294,6 +302,10 @@ pub enum DataComponentValue {
     TextComponent(String),
     /// List of strings
     StringList(Vec<String>),
+    /// Count of a list of item stacks. The full stacks are intentionally consumed by the
+    /// packet decoder; callers that need the component's semantic state only need whether
+    /// the list is empty (notably a charged crossbow's hand-state metadata).
+    ItemStackListCount(usize),
     /// Enchantments list
     Enchantments(ItemEnchantments),
     /// Writable book content (book and quill)
@@ -313,6 +325,8 @@ pub enum DataComponentValue {
     /// `Holder<ArmorTrim.TrimMaterial>` (declares which trim material an item, e.g. an ingot,
     /// provides; see [`TrimMaterialHolder`])
     ProvidesTrimMaterial(TrimMaterialHolder),
+    /// `Holder<JukeboxSong>` selected by a music disc.
+    JukeboxPlayable(JukeboxSongHolder),
     /// Unit type (marker component with no data)
     Unit,
     /// Raw bytes for unknown components
@@ -614,12 +628,37 @@ impl DataComponents {
 
     /// Set a component value
     pub fn put(&mut self, component_type: DataComponentType, value: DataComponentValue) {
+        self.removed.remove(&component_type);
         self.components.insert(component_type, value);
     }
 
     /// Remove a component
     pub fn remove(&mut self, component_type: DataComponentType) -> Option<DataComponentValue> {
         self.components.remove(&component_type)
+    }
+
+    /// Explicitly remove a component inherited from the item's base components.
+    pub fn mark_removed(&mut self, component_type: DataComponentType) {
+        self.components.remove(&component_type);
+        self.removed.insert(component_type);
+    }
+
+    /// Whether this patch explicitly removes `component_type`.
+    pub fn is_removed(&self, component_type: DataComponentType) -> bool {
+        self.removed.contains(&component_type)
+    }
+
+    /// Applies this Java `DataComponentsPatch` over `base`.
+    ///
+    /// This is Java `DataComponents.putAll`: additions and replacements win first, then each
+    /// explicit null entry removes the corresponding inherited component.
+    pub fn apply_patch_to(&self, base: &mut DataComponents) {
+        for (&component_type, value) in &self.components {
+            base.put(component_type, value.clone());
+        }
+        for &component_type in &self.removed {
+            base.remove(component_type);
+        }
     }
 
     /// Check if a component exists
@@ -752,6 +791,22 @@ impl DataComponents {
         );
     }
 
+    /// Get the `Holder<JukeboxSong>` component.
+    pub fn get_jukebox_playable(&self) -> Option<&JukeboxSongHolder> {
+        match self.get(DataComponentType::JukeboxPlayable)? {
+            DataComponentValue::JukeboxPlayable(song) => Some(song),
+            _ => None,
+        }
+    }
+
+    /// Set the `Holder<JukeboxSong>` component.
+    pub fn set_jukebox_playable(&mut self, song: JukeboxSongHolder) {
+        self.put(
+            DataComponentType::JukeboxPlayable,
+            DataComponentValue::JukeboxPlayable(song),
+        );
+    }
+
     /// Set potion contents component
     pub fn set_potion_contents(&mut self, potion_contents: PotionContents) {
         self.put(
@@ -812,7 +867,7 @@ impl DataComponents {
 
     /// Check if empty
     pub fn is_empty(&self) -> bool {
-        self.components.is_empty()
+        self.components.is_empty() && self.removed.is_empty()
     }
 }
 
@@ -1347,15 +1402,9 @@ pub fn skip_data_component_patch(buf: &mut Bytes) -> Result<(), ComponentReadErr
 /// this function's `_ => skip_component_value(...)` default keeps every other type working
 /// without needing to be touched.
 ///
-/// Null-component removals (the patch's second VarInt count) are still only consumed, not
-/// modeled: Java's semantics for those is "this data component is explicitly absent, overriding
-/// the underlying `Item`'s default component set" (see `GeyserItemStack.getComponent`), but
-/// nothing in this Rust port has an underlying per-item default component set to override yet
-/// (`ItemComponents::from_data_components` only ever *adds* fields it finds present). Modeling
-/// removal precisely would require porting that base-component-registry system first, which is
-/// out of scope here - `ItemComponents`'s all-`Option` fields already default to "absent" for a
-/// component this parser never saw a non-null value for, which is the correct behavior until
-/// that base-components system exists.
+/// The patch's second VarInt count is represented by [`DataComponents::mark_removed`]. This
+/// preserves Java's distinction between an omitted component (inherit the item default) and an
+/// explicit null component (remove that inherited default).
 pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, ComponentReadError> {
     let non_null_count = read_varint(buf)? as usize;
     let null_count = read_varint(buf)? as usize;
@@ -1422,34 +1471,38 @@ pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, Comp
                     }),
                 );
             }
-            // Trim - delegates to the shared value-producing parser.
-            54 => {
+            // Trim - id 56 in the fac896ef3/26.2 registration order.
+            56 => {
                 let trim = read_armor_trim(buf)?;
                 components.put(DataComponentType::Trim, DataComponentValue::Trim(trim));
             }
-            // Instrument (`DataComponentTypes.INSTRUMENT`, stale id - see `DataComponentType`'s
-            // doc comment for the real current id, 61) - delegates to the shared
-            // value-producing parser `skip_component_value`'s own arm 59 also uses.
-            59 => {
+            // Instrument - id 61 in the fac896ef3/26.2 registration order.
+            61 => {
                 let instrument = read_instrument_holder(buf)?;
                 components.put(
                     DataComponentType::Instrument,
                     DataComponentValue::Instrument(instrument),
                 );
             }
-            // ProvidesTrimMaterial (`DataComponentTypes.PROVIDES_TRIM_MATERIAL`, stale id - see
-            // `DataComponentType`'s doc comment for the real current id, 62) - delegates to the
-            // shared value-producing parser `skip_component_value`'s own arm 60 also uses.
-            60 => {
+            // ProvidesTrimMaterial - id 62 in the fac896ef3/26.2 registration order.
+            62 => {
                 let material = read_trim_material_holder(buf)?;
                 components.put(
                     DataComponentType::ProvidesTrimMaterial,
                     DataComponentValue::ProvidesTrimMaterial(material),
                 );
             }
-            // PotionContents - same wire layout skip_component_value's arm 49 already consumes;
+            // JukeboxPlayable - direct Holder<JukeboxSong>, id 64 in 26.2.
+            64 => {
+                let song = read_jukebox_song_holder(buf)?;
+                components.put(
+                    DataComponentType::JukeboxPlayable,
+                    DataComponentValue::JukeboxPlayable(song),
+                );
+            }
+            // PotionContents - id 51 in the 26.2 registration order.
             // see this function's doc comment for exactly what's retained vs. discarded.
-            49 => {
+            51 => {
                 if !buf.has_remaining() {
                     return Err(ComponentReadError::BufferTooShort);
                 }
@@ -1490,6 +1543,19 @@ pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, Comp
                     DataComponentValue::PotionContents(PotionContents { potion_id, custom_color }),
                 );
             }
+            // ChargedProjectiles - a VarInt-counted list of item-stack templates. Preserve
+            // the count for the LivingEntity hand-state check while consuming each exact
+            // MinecraftTypes.readOptionalItemStack wire value.
+            49 => {
+                let count = read_varint(buf)? as usize;
+                for _ in 0..count {
+                    skip_item_stack_template(buf)?;
+                }
+                components.put(
+                    DataComponentType::ChargedProjectiles,
+                    DataComponentValue::ItemStackListCount(count),
+                );
+            }
             other => {
                 skip_component_value(buf, other)?;
                 // Not decoded into a typed value (no downstream logic reads it yet - see this
@@ -1507,14 +1573,30 @@ pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, Comp
         }
     }
 
-    // Null components remove a component from the underlying item's base component set (see
-    // this function's doc comment for why that's not modeled yet); still must consume the
-    // type ID VarInts so the buffer stays aligned for whatever follows the patch.
+    // Null components remove a component from the underlying item's base component set.
     for _ in 0..null_count {
-        let _ = read_varint(buf)?;
+        let component_id = read_varint(buf)?;
+        if let Some(component_type) = data_component_type_from_wire_id(component_id) {
+            components.mark_removed(component_type);
+        }
     }
 
     Ok(components)
+}
+
+/// Maps the fac896ef3 / Java 26.2 wire registration IDs to the locally stored component kind.
+/// The local enum intentionally retains pre-26.2 discriminants for broader codec compatibility,
+/// so the packet decoder must not use `DataComponentType::from_id` directly for shifted values.
+fn data_component_type_from_wire_id(component_id: i32) -> Option<DataComponentType> {
+    match component_id {
+        49 => Some(DataComponentType::ChargedProjectiles),
+        51 => Some(DataComponentType::PotionContents),
+        56 => Some(DataComponentType::Trim),
+        61 => Some(DataComponentType::Instrument),
+        62 => Some(DataComponentType::ProvidesTrimMaterial),
+        64 => Some(DataComponentType::JukeboxPlayable),
+        other => DataComponentType::from_id(other),
+    }
 }
 
 /// Skip a component value based on its type ID
@@ -2594,6 +2676,42 @@ mod tests {
     }
 
     #[test]
+    fn test_patch_removal_overrides_an_inherited_component() {
+        let mut inherited = DataComponents::new();
+        inherited.put(DataComponentType::MaxStackSize, DataComponentValue::Int(64));
+        inherited.put(DataComponentType::Unbreakable, DataComponentValue::Unit);
+
+        let mut patch = DataComponents::new();
+        patch.mark_removed(DataComponentType::Unbreakable);
+        patch.put(DataComponentType::MaxStackSize, DataComponentValue::Int(16));
+        patch.apply_patch_to(&mut inherited);
+
+        assert_eq!(inherited.get_int(DataComponentType::MaxStackSize), Some(16));
+        assert!(!inherited.contains(DataComponentType::Unbreakable));
+    }
+
+    #[test]
+    fn test_charged_projectiles_uses_26_2_item_stack_templates() {
+        let mut bytes = Vec::new();
+        bytes.extend(wire_varint(1)); // non-null component count
+        bytes.extend(wire_varint(0)); // null component count
+        bytes.extend(wire_varint(49)); // CHARGED_PROJECTILES in Java 26.2
+        bytes.extend(wire_varint(1)); // list size
+        bytes.extend(wire_varint(7)); // template item id
+        bytes.extend(wire_varint(1)); // template count
+        bytes.extend(wire_varint(0)); // template non-null patch count
+        bytes.extend(wire_varint(0)); // template null patch count
+
+        let mut buf = Bytes::from(bytes);
+        let components = read_data_component_patch(&mut buf).expect("parse charged projectiles");
+        assert_eq!(buf.remaining(), 0);
+        assert!(matches!(
+            components.get(DataComponentType::ChargedProjectiles),
+            Some(DataComponentValue::ItemStackListCount(1))
+        ));
+    }
+
+    #[test]
     fn test_writable_book() {
         let mut components = DataComponents::new();
 
@@ -2768,7 +2886,7 @@ mod tests {
 
         // Component 3: Trim (decoded) - two registry-id holders, matches
         // test_read_armor_trim_both_registry_ids's encoding (material id 5, pattern id 3).
-        bytes.extend(wire_varint(DataComponentType::Trim as i32));
+        bytes.extend(wire_varint(56)); // Java 26.2 wire ID for Trim
         bytes.extend_from_slice(&[6u8, 4u8]);
 
         let mut buf = Bytes::from(bytes);
@@ -2938,7 +3056,7 @@ mod tests {
         bytes.extend(wire_varint(1)); // non-null component count
         bytes.extend(wire_varint(0)); // null component count
 
-        bytes.extend(wire_varint(DataComponentType::Instrument as i32));
+        bytes.extend(wire_varint(61)); // Java 26.2 wire ID for Instrument
         bytes.push(8); // Holder<Instrument>: registry id 7
 
         let mut buf = Bytes::from(bytes);
@@ -2959,7 +3077,7 @@ mod tests {
         bytes.extend(wire_varint(1));
         bytes.extend(wire_varint(0));
 
-        bytes.extend(wire_varint(DataComponentType::Instrument as i32));
+        bytes.extend(wire_varint(61)); // Java 26.2 wire ID for Instrument
         bytes.push(0); // Holder<Instrument>: custom
         bytes.push(5); // soundEvent: builtin id 4 (wire value id+1)
         bytes.extend_from_slice(&8.0f32.to_be_bytes()); // useDuration
@@ -2988,7 +3106,7 @@ mod tests {
         bytes.extend(wire_varint(1));
         bytes.extend(wire_varint(0));
 
-        bytes.extend(wire_varint(DataComponentType::ProvidesTrimMaterial as i32));
+        bytes.extend(wire_varint(62)); // Java 26.2 wire ID for ProvidesTrimMaterial
         bytes.push(6); // Holder<TrimMaterial>: registry id 5
 
         let mut buf = Bytes::from(bytes);
@@ -3011,7 +3129,7 @@ mod tests {
         bytes.extend(wire_varint(1));
         bytes.extend(wire_varint(0));
 
-        bytes.extend(wire_varint(DataComponentType::ProvidesTrimMaterial as i32));
+        bytes.extend(wire_varint(62)); // Java 26.2 wire ID for ProvidesTrimMaterial
         bytes.push(0); // Holder<TrimMaterial>: custom
         bytes.extend(wire_string("modded_alloy")); // assetBase
         bytes.push(0); // no overrides

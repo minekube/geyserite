@@ -3,7 +3,7 @@
 //! Ported from: org/geysermc/geyser/translator/protocol/java/inventory/JavaContainerSetContentTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/inventory/JavaContainerSetContentTranslator.java
 
-use crate::inventory::{GeyserItemStack, ItemComponents};
+use crate::inventory::GeyserItemStack;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -85,8 +85,11 @@ fn convert_item_stack(java_item: &ItemStackJava) -> GeyserItemStack {
         // `hasNonBaseComponents()` (`components != null`) would for a null patch.
         GeyserItemStack::from_item_stack(java_item.item_id, java_item.count)
     } else {
-        let components = ItemComponents::from_data_components(&java_item.data_components);
-        GeyserItemStack::with_components(java_item.item_id, java_item.count, components)
+        GeyserItemStack::with_data_components(
+            java_item.item_id,
+            java_item.count,
+            java_item.data_components.clone(),
+        )
     }
 }
 

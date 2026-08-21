@@ -3,7 +3,7 @@
 //! Ported from: org/geysermc/geyser/session/cache/ComponentCache.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/ComponentCache.java
 //!
-//! # What's wired up, and what isn't
+//! # Lifecycle
 //!
 //! This is genuinely reachable through the real session lifecycle:
 //! - [`DataComponentRegistryPopulator::load_resolvable_components`] runs at real server startup
@@ -15,19 +15,16 @@
 //!   `e2e/auto-client/converge.sh --mock`, both of which drive a real session through the
 //!   configuration-to-play transition.
 //!
-//! What is **not** wired up: nothing yet reads resolved values back out of this cache during
-//! real item translation. Java's `Item.gatherComponents`/`Item.getComponent` (the methods that
-//! actually consult `ComponentCache.getResolvedComponents`) merge a resolved item's components
-//! into a `DataComponents` map that already holds *static default* components loaded from
-//! `mappings/item_data_components.json`. This port has neither of those - see
-//! `registry::populator::data_component_registry_populator`'s module doc comment for the full
-//! audit of why that's a separate, larger, not-yet-ported piece of infrastructure (this port's
-//! `Item` struct has no base `DataComponents` map or gather/merge step at all;
-//! `inventory::item_stack::ItemComponents` is populated straight from wire component patches).
-//! [`ComponentCache::get_resolved_component`] exists as the eventual consumer entry point (mirrors
-//! `ComponentCache.getResolvedComponents(Item)` exactly), ready for that follow-up work.
+//! - [`GeyserItemStack::gather_components`](crate::inventory::GeyserItemStack::gather_components)
+//!   consumes these full resolved maps in live item translation, after static item defaults and
+//!   before the Java stack patch, matching `Item.gatherComponents`.
 
 use std::collections::HashMap;
+
+use geyserite_protocol_java::data::{
+    DataComponentType, DataComponentValue, DataComponents, InstrumentHolder, JukeboxSongHolder,
+    TrimMaterialHolder,
+};
 
 use crate::item::ResolvedComponentValue;
 use crate::registry::populator::data_component_registry_populator::resolvable_component_entries;
@@ -45,6 +42,7 @@ use crate::session::cache::RegistryCache;
 #[derive(Debug, Default)]
 pub struct ComponentCache {
     resolved: HashMap<String, HashMap<String, ResolvedComponentValue>>,
+    resolved_data_components: HashMap<String, DataComponents>,
 }
 
 impl ComponentCache {
@@ -65,15 +63,22 @@ impl ComponentCache {
     /// function's doc comment for why.
     pub fn resolve_components(&mut self, registries: &RegistryCache) {
         self.resolved.clear();
+        self.resolved_data_components.clear();
 
         for (identifier, components) in resolvable_component_entries() {
             let mut resolved = HashMap::with_capacity(components.len());
+            let mut resolved_data = DataComponents::new();
             for component in components {
                 if let Some((key, value)) = component.resolve(registries) {
+                    if let Some((component_type, data_value)) = resolved_component_data(key, &value) {
+                        resolved_data.put(component_type, data_value);
+                    }
                     resolved.insert(key.to_string(), value);
                 }
             }
             self.resolved.insert(identifier.to_string(), resolved);
+            self.resolved_data_components
+                .insert(identifier.to_string(), resolved_data);
         }
 
         tracing::debug!(
@@ -99,6 +104,43 @@ impl ComponentCache {
     ) -> Option<&ResolvedComponentValue> {
         self.resolved.get(java_identifier)?.get(component_key)
     }
+
+    /// Returns every resolved default component for an item. This is the direct equivalent of
+    /// Java's `ComponentCache.getResolvedComponents(item)` and is consumed by
+    /// `GeyserItemStack::gather_components` before a stack patch is applied.
+    pub fn get_resolved_components(&self, java_identifier: &str) -> Option<&DataComponents> {
+        self.resolved_data_components.get(java_identifier)
+    }
+}
+
+fn resolved_component_data(
+    key: &str,
+    value: &ResolvedComponentValue,
+) -> Option<(DataComponentType, DataComponentValue)> {
+    let component_type = match key {
+        "minecraft:provides_trim_material" => DataComponentType::ProvidesTrimMaterial,
+        "minecraft:instrument" => DataComponentType::Instrument,
+        "minecraft:jukebox_playable" => DataComponentType::JukeboxPlayable,
+        "minecraft:damage_type" => DataComponentType::DamageType,
+        "minecraft:chicken/variant" => DataComponentType::ChickenVariant,
+        other => panic!("unsupported 26.2 resolvable item component {other}"),
+    };
+
+    let data_value = match (component_type, value) {
+        (DataComponentType::ProvidesTrimMaterial, ResolvedComponentValue::Holder(id)) => {
+            DataComponentValue::ProvidesTrimMaterial(TrimMaterialHolder::RegistryId(*id))
+        }
+        (DataComponentType::Instrument, ResolvedComponentValue::Holder(id)) => {
+            DataComponentValue::Instrument(InstrumentHolder::RegistryId(*id))
+        }
+        (DataComponentType::JukeboxPlayable, ResolvedComponentValue::Holder(id)) => {
+            DataComponentValue::JukeboxPlayable(JukeboxSongHolder::RegistryId(*id))
+        }
+        (_, ResolvedComponentValue::HolderReference(id)) => DataComponentValue::Int(*id),
+        (_, ResolvedComponentValue::HolderSet(ids)) => DataComponentValue::IntList(ids.clone()),
+        (_, unexpected) => panic!("invalid resolved value {unexpected:?} for {key}"),
+    };
+    Some((component_type, data_value))
 }
 
 #[cfg(test)]
@@ -129,6 +171,12 @@ mod tests {
             .get_resolved_component("minecraft:redstone", "minecraft:provides_trim_material")
             .expect("redstone provides a trim material");
         assert_eq!(resolved, &ResolvedComponentValue::Holder(7));
+        assert!(matches!(
+            cache
+                .get_resolved_components("minecraft:redstone")
+                .and_then(|components| components.get_provides_trim_material()),
+            Some(geyserite_protocol_java::data::TrimMaterialHolder::RegistryId(7))
+        ));
     }
 
     #[test]

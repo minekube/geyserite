@@ -106,12 +106,17 @@ impl Registries {
 
         // Load other sub-registries
         ItemRegistries::load();
+        // Tags resolve Bedrock item identifiers through the item mappings, so this must remain
+        // immediately after `ItemRegistries::load()` rather than the unreachable optional
+        // `populate()` coordinator.
+        TagRegistryPopulator::populate();
         EntityRegistries::load();
         SoundRegistries::load();
         ParticleRegistries::load();
         EffectRegistries::load();
 
-        // Load resolvable default item data components (`mappings/resolvable_item_data_components.json`
+        // Load static and resolvable default item data components (`mappings/item_data_components.json`
+        // and `mappings/resolvable_item_data_components.json`
         // - Java 26.2's generalized `ResolvableComponent` system, see
         // `crate::item::resolvable_component`'s doc comment). This is a plain static-file parse
         // with no version-negotiation dependency, so - unlike `TagRegistryPopulator::populate()`
@@ -120,6 +125,7 @@ impl Registries {
         // in `load()` rather than `populate()`. This also matters concretely: `populate()` is
         // never actually called from production startup (only `load()` is, from `Geyser::start()`/
         // `reload_geyser()`) - putting it there would make it unreachable in a real server.
+        DataComponentRegistryPopulator::populate();
         DataComponentRegistryPopulator::load_resolvable_components();
 
         tracing::info!("Registries loaded successfully");
@@ -147,22 +153,8 @@ impl Registries {
         // Note: Block registry is already populated in load() via BlockRegistryPopulator
         // Item registry is populated from runtime_item_states.json in ItemRegistries::load()
         //
-        // Matches Java's Registries.populate(), whose last line is
-        // `TagRegistryPopulator.populate();` (full order: PacketRegistryPopulator,
-        // DataComponentRegistryPopulator, ItemRegistryPopulator, TagRegistryPopulator).
-        // ItemRegistryPopulator's equivalent already ran in load() above (see note above) - it
-        // must precede this call, since TagRegistryPopulator::populate depends on item mappings
-        // being loaded to resolve Bedrock item identifiers to Java item IDs.
-        TagRegistryPopulator::populate();
-
-        // DataComponentRegistryPopulator's *static default component* loading (Java calls this
-        // between PacketRegistryPopulator and ItemRegistryPopulator in Registries.populate()) is
-        // NOT called here: it's a real, documented gap requiring not-yet-ported infrastructure (a
-        // missing 28K-line mappings resource file + new registry storage + `Item` struct changes
-        // to consume it). See `registry::populator::data_component_registry_populator`'s module
-        // doc comment for the full audit findings. Its *resolvable* component loading is ported
-        // and wired - see `DataComponentRegistryPopulator::load_resolvable_components()`'s call
-        // in `load()` above.
+        // Item, tag, and data-component registries are populated during `load()` because that is
+        // the production startup path in this port. Repeating this optional coordinator is safe.
 
         tracing::debug!("Registry population complete");
     }

@@ -8,7 +8,7 @@ use std::sync::Arc;
 use bedrock_protocol_rs::packet::{CraftingDataPacket, ItemData as BedrockItemData, InventorySlotPacket};
 
 use crate::inventory::recipe::{GeyserShapedRecipe, GeyserSmithingRecipe, RecipeData, SlotDisplay};
-use crate::inventory::{GeyserItemStack, ItemComponents};
+use crate::inventory::GeyserItemStack;
 use crate::session::{GeyserSession, InventoryHolderRef};
 use crate::translator::item::ItemTranslator;
 use crate::translator::PacketTranslator;
@@ -116,8 +116,11 @@ fn convert_item_stack(java_item: &ItemStackJava) -> GeyserItemStack {
         // `hasNonBaseComponents()` (`components != null`) would for a null patch.
         GeyserItemStack::from_item_stack(java_item.item_id, java_item.count)
     } else {
-        let components = ItemComponents::from_data_components(&java_item.data_components);
-        GeyserItemStack::with_components(java_item.item_id, java_item.count, components)
+        GeyserItemStack::with_data_components(
+            java_item.item_id,
+            java_item.count,
+            java_item.data_components.clone(),
+        )
     }
 }
 

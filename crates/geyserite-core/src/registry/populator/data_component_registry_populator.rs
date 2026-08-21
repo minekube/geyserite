@@ -3,41 +3,15 @@
 //! Ported from: org/geysermc/geyser/registry/populator/DataComponentRegistryPopulator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/populator/DataComponentRegistryPopulator.java
 //!
-//! # Implementation status
-//!
-//! Java's `DataComponentRegistryPopulator.load()` does two things: (1) loads every item's static
-//! *default* data components from `mappings/item_data_components.json` into
-//! `Registries.DEFAULT_DATA_COMPONENTS`, and (2) loads every item's *resolvable* default
-//! components (component values that reference another, session-dependent Java registry - see
-//! `crate::item::resolvable_component`'s doc comment) from
-//! `mappings/resolvable_item_data_components.json` into
-//! `Registries.RESOLVABLE_DEFAULT_DATA_COMPONENTS`.
-//!
-//! **(2) is ported here** - [`load_resolvable_components`] below, wired into real server startup
-//! via `Registries::load()` (`registry/registries.rs`) and consumed by
-//! [`crate::session::cache::component_cache::ComponentCache`] (see that module's doc comment for
-//! the full reachability story: real startup load -> real per-session resolve on configuration
-//! finish -> not yet consumed by real item translation, which is the next, separately-scoped
-//! step).
-//!
-//! **(1) - `pub fn populate()` below - remains an intentional no-op.** This is a materially
-//! larger, separate task: `mappings/item_data_components.json` (~28K lines, base64-encoded
-//! per-component-type byte data covering all 104 `DataComponentType` variants) still hasn't been
-//! copied into `resources/`, `Registries.DEFAULT_DATA_COMPONENTS`'s Rust storage equivalent
-//! doesn't exist, and - critically - this port's `Item` struct
-//! (`crate::item::types::Item`) has no `DataComponents baseComponents` field or
-//! `gatherComponents`/`getComponent` equivalent at all (confirmed while building this file's
-//! resolvable-component sibling: `crate::inventory::item_stack::ItemComponents` is a flat,
-//! concretely-typed struct populated directly from wire component patches, not merged against
-//! per-item static defaults the way Java's `Item.gatherComponents` does). Wiring (1) for real
-//! would mean redesigning that merge path too, not just adding a loader - out of scope for this
-//! pass. Not force-wired; see [`populate`]'s doc comment for what real work remains.
-//!
-//! `pub fn populate()`'s doc comment previously mis-scoped this whole file as blocked - re-audited
-//! while porting the Java 26.2 diamond merge (`resolvable_item_data_components.json`, added by
-//! `upstream/GeyserMC/mappings@efe0f2c`): (2) had no such blocker and is now ported.
+//! Java's `DataComponentRegistryPopulator.load()` loads static per-item defaults and the smaller
+//! set of session-resolvable defaults. Both are identifier-keyed here so the deliberately
+//! preserved historic Java-item ordering cannot attach one item's mapping data to another item.
 
-use std::sync::OnceLock;
+use std::{collections::HashMap, sync::OnceLock};
+
+use base64::Engine;
+use bytes::Bytes;
+use geyserite_protocol_java::data::{read_data_component_patch, DataComponentType, DataComponents};
 
 use crate::item::ResolvableComponent;
 
@@ -63,6 +37,10 @@ use crate::item::ResolvableComponent;
 static RESOLVABLE_COMPONENTS: OnceLock<std::collections::HashMap<String, Vec<ResolvableComponent>>> =
     OnceLock::new();
 
+/// Java's `Registries.DEFAULT_DATA_COMPONENTS`, re-keyed by Java item identifier. This avoids
+/// incorrectly joining to this port's deliberately preserved historic numeric item ordering.
+static DEFAULT_COMPONENTS: OnceLock<HashMap<String, DataComponents>> = OnceLock::new();
+
 /// Populates the data component registry with default item components
 ///
 /// Data components define default properties for items like max stack size,
@@ -74,12 +52,49 @@ impl DataComponentRegistryPopulator {
     /// Populates the *static default* data components registry
     /// (`Registries.DEFAULT_DATA_COMPONENTS`).
     ///
-    /// This remains a no-op - see this file's module doc comment for exactly what's missing
-    /// (`mappings/item_data_components.json` not yet copied in, no Rust storage equivalent, and
-    /// no `Item.gatherComponents`-equivalent consumer to wire it into). Not called from
-    /// `Registries::load()`/`populate()`.
+    /// Ported from the first block of Java's `DataComponentRegistryPopulator.load()`. Each
+    /// mapping value is an encoded `(type, value)` pair; it is decoded through the same protocol
+    /// parser used for wire patches after prefixing the two patch counts.
     pub fn populate() {
-        // See module doc comment: a real, separately-scoped task, not a shortcut taken here.
+        if DEFAULT_COMPONENTS.get().is_some() {
+            return;
+        }
+
+        let entries: Vec<StaticComponentsEntry> = serde_json::from_str(include_str!(
+            "../../../../../resources/mappings/item_data_components.json"
+        ))
+        .expect("resources/mappings/item_data_components.json must be valid JSON");
+        let mut defaults = HashMap::with_capacity(entries.len());
+        for entry in entries {
+            let mut data = DataComponents::new();
+            for (component_key, encoded) in entry.components {
+                let encoded = base64::engine::general_purpose::STANDARD
+                    .decode(encoded)
+                    .unwrap_or_else(|error| panic!("{} {component_key}: invalid base64: {error}", entry.key));
+                if component_is_consumed_by_live_item_path(&component_key) {
+                    let mut patch = Vec::with_capacity(encoded.len() + 2);
+                    patch.extend_from_slice(&[1, 0]);
+                    patch.extend_from_slice(&encoded);
+                    let parsed = read_data_component_patch(&mut Bytes::from(patch)).unwrap_or_else(|error| {
+                        panic!("{} {component_key}: invalid encoded data component: {error}", entry.key)
+                    });
+                    parsed.apply_patch_to(&mut data);
+                } else if let Some(component_type) = encoded
+                    .first()
+                    .and_then(|id| DataComponentType::from_id(i32::from(*id)))
+                {
+                    // Retain the generated bytes for defaults not yet consumed by a live item
+                    // translator. Every value the current path consumes is decoded above.
+                    data.put(
+                        component_type,
+                        geyserite_protocol_java::data::DataComponentValue::Raw(encoded),
+                    );
+                }
+            }
+            defaults.insert(entry.key, data);
+        }
+        tracing::debug!("Loaded static data components for {} items", defaults.len());
+        let _ = DEFAULT_COMPONENTS.set(defaults);
     }
 
     /// Loads `mappings/resolvable_item_data_components.json` into
@@ -127,6 +142,32 @@ impl DataComponentRegistryPopulator {
         // winning `set()` first has already populated the same data.
         let _ = RESOLVABLE_COMPONENTS.set(result);
     }
+}
+
+fn component_is_consumed_by_live_item_path(component_key: &str) -> bool {
+    matches!(
+        component_key,
+        "minecraft:max_stack_size"
+            | "minecraft:max_damage"
+            | "minecraft:damage"
+            | "minecraft:unbreakable"
+            | "minecraft:custom_name"
+            | "minecraft:lore"
+            | "minecraft:enchantments"
+            | "minecraft:trim"
+            | "minecraft:potion_contents"
+            | "minecraft:instrument"
+            | "minecraft:provides_trim_material"
+            | "minecraft:jukebox_playable"
+    )
+}
+
+#[derive(serde::Deserialize)]
+struct StaticComponentsEntry {
+    #[allow(dead_code)]
+    id: i32,
+    key: String,
+    components: HashMap<String, String>,
 }
 
 /// Parses one entry of a `resolvable_item_data_components.json` item's component array.
@@ -207,6 +248,14 @@ pub fn resolvable_components_for_item(java_identifier: &str) -> &'static [Resolv
         .and_then(|map| map.get(java_identifier))
         .map(|v| v.as_slice())
         .unwrap_or(&[])
+}
+
+/// Returns static defaults for an item, equivalent to Java's
+/// `Registries.DEFAULT_DATA_COMPONENTS.get(item.javaId())` after identifier-safe re-keying.
+pub fn default_components_for_item(java_identifier: &str) -> Option<&'static DataComponents> {
+    DEFAULT_COMPONENTS
+        .get()
+        .and_then(|components| components.get(java_identifier))
 }
 
 /// Every loaded `(item identifier, resolvable components)` entry - i.e. every item that actually
@@ -300,5 +349,25 @@ mod tests {
             ResolvableComponent::Holder { component, registry, .. }
                 if component == "minecraft:jukebox_playable" && registry == "minecraft:jukebox_song"
         ));
+    }
+
+    #[test]
+    fn test_static_defaults_are_identifier_keyed_and_typed() {
+        DataComponentRegistryPopulator::populate();
+
+        let sword = default_components_for_item("minecraft:diamond_sword")
+            .expect("fac896ef3 mapping contains diamond_sword defaults");
+        assert_eq!(
+            sword.get_int(geyserite_protocol_java::data::DataComponentType::MaxStackSize),
+            Some(1)
+        );
+        assert_eq!(
+            sword.get_int(geyserite_protocol_java::data::DataComponentType::MaxDamage),
+            Some(1561)
+        );
+
+        let redstone = default_components_for_item("minecraft:redstone")
+            .expect("fac896ef3 mapping contains redstone defaults");
+        assert!(redstone.get_provides_trim_material().is_some());
     }
 }
