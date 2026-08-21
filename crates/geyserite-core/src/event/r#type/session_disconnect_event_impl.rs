@@ -21,7 +21,7 @@ impl SessionDisconnectEventImpl {
     /// Create a new session disconnect event
     pub fn new(reason: String, java_disconnect: bool) -> Self {
         Self {
-            reason,
+            reason: crate::translator::text::convert_to_plain_text(&reason),
             java_disconnect,
         }
     }
@@ -34,5 +34,16 @@ impl SessionDisconnectEventImpl {
     /// Check if the disconnect originated from the Java server
     pub fn is_java_disconnect(&self) -> bool {
         self.java_disconnect
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SessionDisconnectEventImpl;
+
+    #[test]
+    fn disconnect_event_reason_is_plain_text() {
+        let event = SessionDisconnectEventImpl::new("§cDisconnected §lnow".to_string(), true);
+        assert_eq!(event.reason(), "Disconnected now");
     }
 }

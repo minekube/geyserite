@@ -137,7 +137,9 @@ impl SessionDisconnectEventImpl {
     pub fn new(session: Arc<GeyserSession>, reason_component: DisconnectComponent) -> Self {
         // Convert the component to a string for the initial disconnect reason
         let locale = session.locale();
-        let disconnect_reason = MessageTranslator::convert_message(&reason_component, &locale);
+        let disconnect_reason = crate::translator::text::convert_to_plain_text(
+            &MessageTranslator::convert_message(&reason_component, &locale),
+        );
         Self {
             session,
             reason_component,

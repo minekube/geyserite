@@ -8838,7 +8838,9 @@ impl GeyserSession {
         // the trait requiring object-safe methods that conflict with our async design.
         // The event is fired with just the disconnect reason. The connection abstraction
         // will be updated to pass `self` when the trait design is finalized.
-        let event = geyserite_api::SessionDisconnectEvent::new_simple(reason.to_string());
+        let event = geyserite_api::SessionDisconnectEvent::new_simple(
+            crate::translator::text::convert_to_plain_text(reason),
+        );
         crate::geyser::Geyser::instance().event_bus().fire(&event);
     }
 
