@@ -147,7 +147,7 @@ impl DialogManager {
 
         // Send the form
         if let Some(session) = &self.session {
-            session.send_custom_form(&dialog.title, &elements);
+            session.send_dialog_custom_form(&dialog.title, &elements);
         }
     }
 
@@ -165,23 +165,22 @@ impl DialogManager {
 
         // Send the form
         if let Some(session) = &self.session {
-            session.send_simple_form(&dialog.title, &dialog.body_text(), &buttons);
+            session.send_dialog_simple_form(&dialog.title, &dialog.body_text(), &buttons);
         }
     }
 
     /// Close the currently open dialog
     ///
-    /// The dialog's closing action will NOT be executed.
-    pub fn close(&mut self) {
+    /// The dialog's closing action will NOT be executed. Returns whether a dialog was closed;
+    /// [`GeyserSession::close_dialog`](crate::session::GeyserSession::close_dialog) uses this to
+    /// close the associated Bedrock form after releasing the manager lock.
+    pub fn close(&mut self) -> bool {
         if let Some(mut holder) = self.open.take() {
             tracing::debug!("Closing dialog");
             holder.invalidate();
-
-            // Close the Bedrock form if still open
-            if let Some(session) = &self.session {
-                session.close_form();
-            }
+            return true;
         }
+        false
     }
 
     /// Get the currently open dialog holder

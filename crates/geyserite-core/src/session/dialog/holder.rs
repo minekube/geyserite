@@ -105,7 +105,7 @@ impl DialogHolder {
                 .unwrap_or_else(|| self.dialog.default_inputs.clone());
 
             if self.run_action(on_cancel, &inputs) {
-                self.session.dialog_manager().close();
+                self.session.close_dialog();
             }
         } else {
             // Dialog cannot be closed with ESC, reopen it
@@ -138,7 +138,7 @@ impl DialogHolder {
             }
             AfterAction::Close => {
                 // Close the dialog
-                self.session.dialog_manager().close();
+                self.session.close_dialog();
             }
             AfterAction::WaitForResponse => {
                 // Show "waiting for response" screen
@@ -213,7 +213,7 @@ impl DialogHolder {
         };
 
         // Use a modal form for yes/no confirmation
-        self.session.send_modal_form(
+        self.session.send_dialog_modal_form(
             &title,
             &content,
             "gui.yes",
@@ -236,7 +236,8 @@ impl DialogHolder {
             FormButton::new("Close"),
         ];
 
-        self.session.send_simple_form(&title, &content, &buttons);
+        self.session
+            .send_dialog_simple_form(&title, &content, &buttons);
         tracing::debug!("Showing URL form: {}", url);
     }
 
@@ -255,7 +256,8 @@ impl DialogHolder {
             vec![]
         };
 
-        self.session.send_simple_form(&title, content, &buttons);
+        self.session
+            .send_dialog_simple_form(&title, content, &buttons);
         tracing::debug!("Showing wait for response form (back button: {})", self.send_back_button);
     }
 
@@ -296,17 +298,20 @@ impl DialogHolder {
         match self.dialog.dialog_type {
             DialogType::Notice => {
                 // Simple form with just content and optional buttons
-                self.session.send_simple_form(title, &content, &buttons);
+                self.session
+                    .send_dialog_simple_form(title, &content, &buttons);
             }
             DialogType::Confirmation => {
                 // Modal form with two buttons (yes/no style)
                 let button1 = buttons.get(0).map(|b| b.text.as_str()).unwrap_or("Yes");
                 let button2 = buttons.get(1).map(|b| b.text.as_str()).unwrap_or("No");
-                self.session.send_modal_form(title, &content, button1, button2);
+                self.session
+                    .send_dialog_modal_form(title, &content, button1, button2);
             }
             DialogType::MultiAction | DialogType::ServerLinks | DialogType::DialogList => {
                 // Simple form with multiple buttons
-                self.session.send_simple_form(title, &content, &buttons);
+                self.session
+                    .send_dialog_simple_form(title, &content, &buttons);
             }
         }
 

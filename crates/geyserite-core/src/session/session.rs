@@ -81,6 +81,10 @@ fn decimal_f32_as_f64(value: f32) -> f64 {
         .expect("every f32 decimal representation must parse as f64")
 }
 
+fn can_send_cached_forms(closing_inventory: bool, upstream_initialized: bool) -> bool {
+    !closing_inventory && upstream_initialized
+}
+
 impl TeleportCache {
     const ERROR_X_AND_Z: f32 = 0.1;
     const ERROR_Y: f32 = 0.1;
@@ -2673,8 +2677,9 @@ impl GeyserSession {
     /// Based on Java's `closeForm()` method.
     /// Forms are Bedrock's equivalent of popup dialogs.
     pub fn close_form(&self) {
-        // Close any server-side dialog
-        self.dialog_manager.write().close();
+        // A dialog owns a Bedrock form, but closing that form must not recursively close the
+        // dialog manager. Callers that replace a dialog explicitly close the manager first.
+        self.close_forms();
 
         // Clear the current form ID tracking
         let form_id = self.current_form_id();
@@ -5074,6 +5079,16 @@ impl GeyserSession {
         self.send_simple_form_with_handler(title, content, buttons, None)
     }
 
+    /// Send a simple form owned by a Java dialog without closing that dialog first.
+    pub fn send_dialog_simple_form(
+        &self,
+        title: &str,
+        content: &str,
+        buttons: &[FormButton],
+    ) -> u32 {
+        self.do_send_simple_form(title, content, buttons, None, true)
+    }
+
     /// Send a simple form with a response handler callback
     ///
     /// The handler will be called when the user responds to the form.
@@ -5085,8 +5100,20 @@ impl GeyserSession {
         buttons: &[FormButton],
         handler: Option<super::cache::FormResponseHandler>,
     ) -> u32 {
+        self.do_send_simple_form(title, content, buttons, handler, false)
+    }
+
+    fn do_send_simple_form(
+        &self,
+        title: &str,
+        content: &str,
+        buttons: &[FormButton],
+        handler: Option<super::cache::FormResponseHandler>,
+        dialog_form: bool,
+    ) -> u32 {
         use super::cache::FormType;
-        use bedrock_protocol_rs::packet::ModalFormRequestPacket;
+
+        self.prepare_form_send(dialog_form);
 
         // Build buttons JSON
         let buttons_json: Vec<String> = buttons
@@ -5118,11 +5145,7 @@ impl GeyserSession {
                 .add_form_with_data(FormType::Simple, Some(form_data.clone()), handler);
         self.set_current_form_id(Some(form_id));
 
-        let packet = ModalFormRequestPacket::new(form_id, form_data);
-        self.send_packet(&packet);
-
-        // Mark as sent
-        self.form_cache.mark_sent(form_id);
+        self.finish_form_send();
 
         form_id
     }
@@ -5143,7 +5166,8 @@ impl GeyserSession {
         handler: Option<super::cache::FormResponseHandler>,
     ) -> u32 {
         use super::cache::FormType;
-        use bedrock_protocol_rs::packet::ModalFormRequestPacket;
+
+        self.prepare_form_send(false);
 
         // Add to form cache with JSON data for potential resending
         // Use Custom type as a generic type for raw forms
@@ -5152,11 +5176,7 @@ impl GeyserSession {
                 .add_form_with_data(FormType::Custom, Some(form_json.clone()), handler);
         self.set_current_form_id(Some(form_id));
 
-        let packet = ModalFormRequestPacket::new(form_id, form_json);
-        self.send_packet(&packet);
-
-        // Mark as sent
-        self.form_cache.mark_sent(form_id);
+        self.finish_form_send();
 
         form_id
     }
@@ -5170,6 +5190,11 @@ impl GeyserSession {
         self.send_custom_form_with_handler(title, elements, None)
     }
 
+    /// Send a custom form owned by a Java dialog without closing that dialog first.
+    pub fn send_dialog_custom_form(&self, title: &str, elements: &[CustomFormElement]) -> u32 {
+        self.do_send_custom_form(title, elements, None, true)
+    }
+
     /// Send a custom form with a response handler callback
     ///
     /// The handler will be called when the user responds to the form.
@@ -5180,15 +5205,20 @@ impl GeyserSession {
         elements: &[CustomFormElement],
         handler: Option<super::cache::FormResponseHandler>,
     ) -> u32 {
-        use bedrock_protocol_rs::packet::ModalFormRequestPacket;
+        self.do_send_custom_form(title, elements, handler, false)
+    }
 
-        let (form_id, form_data) = self.build_and_register_custom_form(title, elements, handler);
+    fn do_send_custom_form(
+        &self,
+        title: &str,
+        elements: &[CustomFormElement],
+        handler: Option<super::cache::FormResponseHandler>,
+        dialog_form: bool,
+    ) -> u32 {
+        self.prepare_form_send(dialog_form);
 
-        let packet = ModalFormRequestPacket::new(form_id, form_data);
-        self.send_packet(&packet);
-
-        // Mark as sent
-        self.form_cache.mark_sent(form_id);
+        let (form_id, _form_data) = self.build_and_register_custom_form(title, elements, handler);
+        self.finish_form_send();
 
         form_id
     }
@@ -5282,6 +5312,17 @@ impl GeyserSession {
         self.send_modal_form_with_handler(title, content, button1, button2, None)
     }
 
+    /// Send a modal form owned by a Java dialog without closing that dialog first.
+    pub fn send_dialog_modal_form(
+        &self,
+        title: &str,
+        content: &str,
+        button1: &str,
+        button2: &str,
+    ) -> u32 {
+        self.do_send_modal_form(title, content, button1, button2, None, true)
+    }
+
     /// Send a modal form with a response handler callback
     ///
     /// The handler will be called when the user responds to the form.
@@ -5294,8 +5335,21 @@ impl GeyserSession {
         button2: &str,
         handler: Option<super::cache::FormResponseHandler>,
     ) -> u32 {
+        self.do_send_modal_form(title, content, button1, button2, handler, false)
+    }
+
+    fn do_send_modal_form(
+        &self,
+        title: &str,
+        content: &str,
+        button1: &str,
+        button2: &str,
+        handler: Option<super::cache::FormResponseHandler>,
+        dialog_form: bool,
+    ) -> u32 {
         use super::cache::FormType;
-        use bedrock_protocol_rs::packet::ModalFormRequestPacket;
+
+        self.prepare_form_send(dialog_form);
 
         // Build modal form JSON
         let form_data = format!(
@@ -5312,13 +5366,41 @@ impl GeyserSession {
                 .add_form_with_data(FormType::Modal, Some(form_data.clone()), handler);
         self.set_current_form_id(Some(form_id));
 
-        let packet = ModalFormRequestPacket::new(form_id, form_data);
-        self.send_packet(&packet);
-
-        // Mark as sent
-        self.form_cache.mark_sent(form_id);
+        self.finish_form_send();
 
         form_id
+    }
+
+    /// Shared `doSendForm` lifecycle for ordinary forms and dialog-owned forms.
+    fn prepare_form_send(&self, dialog_form: bool) {
+        if !dialog_form {
+            self.close_dialog();
+        }
+        if self.form_cache.has_form_open() {
+            self.close_form();
+        }
+    }
+
+    /// Close any open inventory, then show cached forms only once Bedrock is ready.
+    fn finish_form_send(&self) {
+        let open_java_id = {
+            let open = self.open_inventory();
+            open.as_ref().map(|holder| {
+                crate::util::inventory_utils::send_java_container_close(self, holder);
+                holder.java_id()
+            })
+        };
+
+        if let Some(java_id) = open_java_id {
+            crate::util::inventory_utils::close_inventory(self, java_id, true);
+        }
+
+        if can_send_cached_forms(
+            self.is_closing_inventory(),
+            self.is_upstream_initialized(),
+        ) {
+            self.resend_all_forms();
+        }
     }
 
     // ==================== Lodestone Cache ====================
@@ -7516,7 +7598,12 @@ impl GeyserSession {
     ///
     /// Based on Java's `getDialogManager().close()` method.
     pub fn close_dialog(&self) {
-        self.dialog_manager.write().close();
+        let closed = self.dialog_manager.write().close();
+        if closed {
+            // Drop the manager guard before cancelling the associated form. A cancellation
+            // handler may itself open another dialog.
+            self.close_form();
+        }
     }
 
     /// Check if there is a form currently open
@@ -9166,6 +9253,19 @@ mod bedrock_position_precision_tests {
         let value = -60.000004_f32;
         assert_eq!(decimal_f32_as_f64(value), -60.000004_f64);
         assert_ne!(decimal_f32_as_f64(value), value as f64);
+    }
+}
+
+#[cfg(test)]
+mod form_send_lifecycle_tests {
+    use super::can_send_cached_forms;
+
+    #[test]
+    fn forms_wait_for_inventory_close_and_client_initialization() {
+        assert!(!can_send_cached_forms(true, true));
+        assert!(!can_send_cached_forms(false, false));
+        assert!(!can_send_cached_forms(true, false));
+        assert!(can_send_cached_forms(false, true));
     }
 }
 
