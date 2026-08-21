@@ -19,7 +19,7 @@
 //! - `BiomeDefinitionListSerializer_v924` - adds an optional `villageType` byte
 //!   to the per-biome chunk-gen data structure (small, well-scoped delta from v859).
 //! - `BookEditSerializer_v924`, `CameraInstructionSerializer_v924`,
-//!   `DebugDrawerSerializer_v924`, `GraphicsParameterOverrideSerializer_v924`,
+//!   `GraphicsParameterOverrideSerializer_v924`,
 //!   `CameraAimAssistPresetsSerializer_v924`, `ServerboundDataStoreSerializer_v924`,
 //!   `ClientboundDataStoreSerializer_v924` - not yet ported at all.
 //!   `ServerboundDiagnosticsSerializer_v924` is implemented in
@@ -29,6 +29,9 @@
 //!   `ClientboundDataDrivenUIReloadPacket`, `ClientboundTextureShiftPacket`,
 //!   `VoxelShapesPacket`, `CameraSplinePacket`, `CameraAimAssistActorPriorityPacket` -
 //!   none of these Rust types exist yet.
+//!
+//! `DebugDrawerSerializer_v924` is implemented in
+//! `packet/debug_drawer.rs`, including its v859, v975, and v1001 boundaries.
 //!
 //! ## Update 2026-08-20 (Geyser 26.2 diamond merge, `ee8e3d5c0..fac896ef3`)
 //!

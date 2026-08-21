@@ -575,6 +575,7 @@ pub enum BedrockPacketType {
     UpdateClientOptions = 323,
     PlayerLocation = 326,
     ClientboundControlSchemeSet = 327,
+    DebugDrawer = 328,
 
     // v944+ packets
     ClientboundAttributeLayerSync = 345,

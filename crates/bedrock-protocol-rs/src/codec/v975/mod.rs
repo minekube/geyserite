@@ -17,7 +17,7 @@
 //! also implemented.
 //!
 //! Remaining codec-wide coverage gaps are the non-null biome chunk-generation
-//! payload, debug drawer shapes, and the v975 particle event type maps.
+//! payload and the v975 particle event type maps.
 //! Those packet models are not used by the current standalone send/receive
 //! paths, but they remain required before the protocol crate can claim generic
 //! Cloudburst v975 parity.

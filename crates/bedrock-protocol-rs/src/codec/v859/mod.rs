@@ -11,8 +11,8 @@
 
 use super::{BedrockCodec, PacketRecipient, VersionedSerializer};
 use crate::packet::{
-    ClientCacheBlobStatusPacket, MovementPredictionSyncPacket, ServerboundDiagnosticsPacket,
-    UpdateClientOptionsPacket,
+    ClientCacheBlobStatusPacket, DebugDrawerPacket, MovementPredictionSyncPacket,
+    ServerboundDiagnosticsPacket, UpdateClientOptionsPacket,
 };
 
 /// Create the v859 codec by inheriting from v291
@@ -43,6 +43,11 @@ pub fn create_codec(base: &BedrockCodec) -> BedrockCodec {
             PacketRecipient::Server,
             VersionedSerializer::<UpdateClientOptionsPacket>::new(),
         )
+        .register_packet::<DebugDrawerPacket, _>(
+            328,
+            PacketRecipient::Client,
+            VersionedSerializer::<DebugDrawerPacket>::new(),
+        )
         .build()
 }
 
@@ -51,7 +56,7 @@ mod tests {
     use super::*;
     use crate::codec::v291;
     use crate::packet::{
-        AnimatePacket, ClientCacheBlobStatusPacket, MovementPredictionSyncPacket,
+        AnimatePacket, ClientCacheBlobStatusPacket, DebugDrawerPacket, MovementPredictionSyncPacket,
         ServerboundDiagnosticsPacket, SetTitlePacket, TextPacket, UpdateClientOptionsPacket,
     };
 
@@ -71,6 +76,7 @@ mod tests {
         assert_eq!(codec.get_packet_id::<ServerboundDiagnosticsPacket>(), Some(315));
         assert_eq!(codec.get_packet_id::<MovementPredictionSyncPacket>(), Some(322));
         assert_eq!(codec.get_packet_id::<UpdateClientOptionsPacket>(), Some(323));
+        assert_eq!(codec.get_packet_id::<DebugDrawerPacket>(), Some(328));
     }
 
     #[test]
