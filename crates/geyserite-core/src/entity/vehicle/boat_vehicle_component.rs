@@ -83,6 +83,74 @@ impl BoatVehicleComponent {
         result
     }
 
+    /// Java `floatBoat`'s special transition from free fall into water. Java
+    /// deliberately snaps the hull onto the water surface, but only when the
+    /// proposed box is empty; doing it without that collision check clips a
+    /// boat through slabs at the surface.
+    ///
+    /// Returns `true` when the snap was applied. The normal caller must still
+    /// run [`Self::float_boat`] afterwards; this method only handles the
+    /// transition branch which replaces Java's normal drag/gravity switch.
+    pub fn enter_water_from_air<F, C>(
+        &mut self,
+        bounding_box: &mut BoundingBox,
+        motion: &mut Vec3f,
+        mut block_at: F,
+        mut collides: C,
+    ) -> bool
+    where
+        F: FnMut(i32, i32, i32) -> i32,
+        C: FnMut(&BoundingBox) -> bool,
+    {
+        if self.old_status != BoatStatus::InAir
+            || matches!(self.status, BoatStatus::InAir | BoatStatus::OnLand)
+        {
+            return false;
+        }
+
+        self.water_level = bounding_box.max_y();
+        let target_y = self.water_level_above(bounding_box, &mut block_at)
+            - bounding_box.size_y()
+            + 0.101;
+        let mut target_box = *bounding_box;
+        target_box.translate(0.0, target_y - bounding_box.min_y(), 0.0);
+
+        if !collides(&target_box) {
+            motion.y = 0.0;
+            bounding_box.set_middle_y(target_y + bounding_box.size_y() / 2.0);
+            self.last_yd = 0.0;
+        }
+        // Java always switches to IN_WATER after this transition, even if the
+        // target box was obstructed.
+        self.status = BoatStatus::InWater;
+        true
+    }
+
+    /// Java `getWaterLevelAbove` with the exact `lastYd` upper-bound logic.
+    fn water_level_above<F>(&self, bounding_box: &BoundingBox, block_at: &mut F) -> f64
+    where
+        F: FnMut(i32, i32, i32) -> i32,
+    {
+        let min_x = bounding_box.min_x().floor() as i32;
+        let max_x = bounding_box.max_x().ceil() as i32;
+        let min_y = bounding_box.max_y().floor() as i32;
+        let max_y = (bounding_box.max_y() - self.last_yd).ceil() as i32;
+        let min_z = bounding_box.min_z().floor() as i32;
+        let max_z = bounding_box.max_z().ceil() as i32;
+        for y in min_y..max_y {
+            let mut block_height = 0.0_f32;
+            for x in min_x..max_x {
+                for z in min_z..max_z {
+                    block_height = block_height.max(logical_water_height(block_at(x, y, z)));
+                }
+            }
+            if block_height < 1.0 {
+                return y as f64 + block_height as f64;
+            }
+        }
+        (max_y + 1) as f64
+    }
+
     fn get_status<F>(&mut self, bounding_box: &BoundingBox, block_at: &mut F) -> BoatStatus
     where
         F: FnMut(i32, i32, i32) -> i32,
@@ -210,5 +278,35 @@ mod tests {
         assert!((motion.x - 0.45).abs() < 1.0e-6);
         assert!((motion.z - 0.45).abs() < 1.0e-6);
         assert!(motion.y < 0.0 && motion.y > -0.04);
+    }
+
+    #[test]
+    fn air_to_water_snaps_only_when_target_hull_is_empty() {
+        crate::registry::BlockRegistries::water_levels().insert(901, 0);
+        let mut boat = BoatVehicleComponent {
+            old_status: BoatStatus::InAir,
+            status: BoatStatus::InWater,
+            ..Default::default()
+        };
+        let mut box_ = BoundingBox::new(0.5, 2.0, 0.5, 1.0, 1.0, 1.0);
+        let mut motion = Vec3f::new(0.1, -0.3, 0.1);
+        assert!(boat.enter_water_from_air(&mut box_, &mut motion, |_, y, _| if y == 2 { 901 } else { 0 }, |_| false));
+        // Java uses the logical source-water height (8/9), then adds its
+        // hard-coded 0.101 surface offset.
+        assert!((box_.min_y() - (2.0 + 8.0 / 9.0 - 1.0 + 0.101)).abs() < 1.0e-6);
+        assert_eq!(motion.y, 0.0);
+        assert_eq!(boat.status, BoatStatus::InWater);
+
+        let mut blocked = BoatVehicleComponent {
+            old_status: BoatStatus::InAir,
+            status: BoatStatus::UnderWater,
+            ..Default::default()
+        };
+        let mut blocked_box = BoundingBox::new(0.5, 2.0, 0.5, 1.0, 1.0, 1.0);
+        let mut blocked_motion = Vec3f::new(0.0, -0.3, 0.0);
+        blocked.enter_water_from_air(&mut blocked_box, &mut blocked_motion, |_, y, _| if y == 2 { 901 } else { 0 }, |_| true);
+        assert_eq!(blocked_box, BoundingBox::new(0.5, 2.0, 0.5, 1.0, 1.0, 1.0));
+        assert_eq!(blocked_motion.y, -0.3);
+        assert_eq!(blocked.status, BoatStatus::InWater);
     }
 }

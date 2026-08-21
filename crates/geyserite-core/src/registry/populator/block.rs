@@ -24,12 +24,12 @@ use parking_lot::RwLock;
 use valence_nbt as vnbt;
 
 use crate::level::block::property::ChestType;
-use crate::level::physics::{BoundingBox, Direction};
+use crate::level::physics::{BoundingBox, Direction, PistonBehavior};
 use crate::registry::block::BlockRegistries;
 use crate::registry::populator::custom_block_registry_populator::{
     CustomBlockRegistryPopulator, Stage as CustomBlockStage,
 };
-use crate::registry::types::{BedrockBlock, BlockMapping, BlockMappings};
+use crate::registry::types::{BedrockBlock, BedrockBlockStateValue, BlockMapping, BlockMappings};
 
 /// Global storage for blocks.nbt data (used during Bedrock registration)
 static BLOCKS_NBT: OnceLock<RwLock<Vec<vnbt::Compound>>> = OnceLock::new();
@@ -543,10 +543,18 @@ impl BlockRegistryPopulator {
                     .entry(name.clone())
                     .or_insert(runtime_id as i32);
 
+                let states = block_entry
+                    .get("states")
+                    .and_then(|value| match value {
+                        vnbt::Value::Compound(states) => Some(Self::bedrock_palette_states(states)),
+                        _ => None,
+                    })
+                    .unwrap_or_default();
                 bedrock_blocks.push(BedrockBlock {
                     runtime_id: runtime_id as i32,
                     identifier: name,
                     waterlogged: false,
+                    states,
                 });
             }
 
@@ -559,6 +567,10 @@ impl BlockRegistryPopulator {
                 .get("minecraft:water")
                 .copied()
                 .unwrap_or(0);
+            let moving_block_runtime_id = name_to_first_runtime_id
+                .get("minecraft:moving_block")
+                .copied()
+                .unwrap_or(air_runtime_id);
 
             let air_block = bedrock_blocks
                 .get(air_runtime_id as usize)
@@ -608,6 +620,17 @@ impl BlockRegistryPopulator {
                 // Get the Java block identifier from items.json if no bedrock_identifier override
                 let java_id_map = JAVA_ID_TO_IDENTIFIER.get().map(|m| m.read());
 
+                let raw_java_identifier = java_id_map
+                    .as_ref()
+                    .and_then(|map| map.get(&(java_runtime_id as i32)).cloned());
+                if let Some(identifier) = raw_java_identifier.as_deref() {
+                    BlockRegistries::java_state_identifiers()
+                        .insert(java_runtime_id as i32, identifier.to_string());
+                    BlockRegistries::piston_behavior().insert(
+                        java_runtime_id as i32,
+                        Self::vanilla_piston_behavior(identifier),
+                    );
+                }
                 let effective_identifier = bedrock_identifier.clone().or_else(|| {
                     // No bedrock_identifier override - use Java identifier from items.json
                     java_id_map
@@ -929,6 +952,10 @@ impl BlockRegistryPopulator {
                 java_to_bedrock,
                 bedrock_air: air_block,
                 bedrock_water_id: water_runtime_id,
+                bedrock_moving_block: bedrock_blocks
+                    .get(moving_block_runtime_id as usize)
+                    .cloned()
+                    .unwrap_or_default(),
                 bedrock_block_count: bedrock_blocks.len(),
                 blocks: blocks_map,
                 bedrock_to_java,
@@ -1084,6 +1111,119 @@ impl BlockRegistryPopulator {
     ///
     /// This creates a sorted key=value representation that can be used as a HashMap key.
     /// Block states in Minecraft are simple key-value pairs, so this works well.
+    /// Retains the exact primitive state payload from one Bedrock palette
+    /// entry. `PistonBlockEntity#buildMovingBlockTag` embeds this compound in
+    /// its `movingBlock` field, so reducing it to an identifier/runtime ID is
+    /// not sufficient.
+    fn bedrock_palette_states(
+        compound: &vnbt::Compound,
+    ) -> HashMap<String, BedrockBlockStateValue> {
+        compound
+            .iter()
+            .filter_map(|(name, value)| {
+                let value = match value {
+                    vnbt::Value::Byte(value) => BedrockBlockStateValue::Byte(*value),
+                    vnbt::Value::Short(value) => BedrockBlockStateValue::Short(*value),
+                    vnbt::Value::Int(value) => BedrockBlockStateValue::Int(*value),
+                    vnbt::Value::Long(value) => BedrockBlockStateValue::Long(*value),
+                    vnbt::Value::String(value) => BedrockBlockStateValue::String(value.clone()),
+                    // Bedrock palette block states are Java Edition's
+                    // Byte/Int/String primitive state values. Preserve all
+                    // representable variants and reject structural values;
+                    // they cannot occur in a palette `states` compound.
+                    _ => return None,
+                };
+                Some((name.clone(), value))
+            })
+            .collect()
+    }
+
+    /// Decodes the `pushReaction` assigned by `Blocks.java` before its block
+    /// states are expanded. All states of one Java block share that value.
+    fn vanilla_piston_behavior(identifier: &str) -> PistonBehavior {
+        if matches!(identifier,
+            "minecraft:sticky_piston" | "minecraft:piston" | "minecraft:piston_head"
+            | "minecraft:moving_piston" | "minecraft:nether_portal" | "minecraft:end_portal"
+            | "minecraft:anvil" | "minecraft:chipped_anvil" | "minecraft:damaged_anvil"
+            | "minecraft:barrier" | "minecraft:end_gateway" | "minecraft:grindstone"
+            | "minecraft:lodestone") {
+            return PistonBehavior::Block;
+        }
+        if identifier.ends_with("_glazed_terracotta") {
+            return PistonBehavior::PushOnly;
+        }
+        // fac896ef3's DESTROY registrations are all members of these exact
+        // vanilla families plus the individually named forms below. Keep this
+        // classification at registry load time so physics receives a decoded
+        // enum for each state instead of classifying while a piston moves.
+        if matches!(identifier,
+            "minecraft:water" | "minecraft:lava" | "minecraft:mangrove_propagule" | "minecraft:suspicious_sand"
+            | "minecraft:suspicious_gravel" | "minecraft:cobweb" | "minecraft:short_grass"
+            | "minecraft:fern" | "minecraft:dead_bush" | "minecraft:bush"
+            | "minecraft:short_dry_grass" | "minecraft:tall_dry_grass" | "minecraft:seagrass"
+            | "minecraft:tall_seagrass" | "minecraft:dandelion" | "minecraft:golden_dandelion"
+            | "minecraft:torchflower" | "minecraft:poppy" | "minecraft:blue_orchid"
+            | "minecraft:allium" | "minecraft:azure_bluet" | "minecraft:oxeye_daisy"
+            | "minecraft:cornflower" | "minecraft:wither_rose" | "minecraft:lily_of_the_valley"
+            | "minecraft:brown_mushroom" | "minecraft:red_mushroom" | "minecraft:torch"
+            | "minecraft:wall_torch" | "minecraft:fire"
+            | "minecraft:soul_fire" | "minecraft:redstone_wire" | "minecraft:wheat"
+            | "minecraft:ladder" | "minecraft:lever" | "minecraft:stone_pressure_plate"
+            | "minecraft:iron_door" | "minecraft:redstone_torch" | "minecraft:redstone_wall_torch"
+            | "minecraft:stone_button" | "minecraft:snow" | "minecraft:cactus"
+            | "minecraft:cactus_flower" | "minecraft:sugar_cane" | "minecraft:soul_torch"
+            | "minecraft:soul_wall_torch" | "minecraft:copper_torch" | "minecraft:copper_wall_torch"
+            | "minecraft:carved_pumpkin" | "minecraft:jack_o_lantern" | "minecraft:cake"
+            | "minecraft:repeater" | "minecraft:pumpkin" | "minecraft:melon"
+            | "minecraft:attached_pumpkin_stem" | "minecraft:attached_melon_stem"
+            | "minecraft:pumpkin_stem" | "minecraft:melon_stem" | "minecraft:vine"
+            | "minecraft:glow_lichen" | "minecraft:resin_clump" | "minecraft:lily_pad"
+            | "minecraft:nether_wart" | "minecraft:dragon_egg" | "minecraft:cocoa"
+            | "minecraft:tripwire_hook" | "minecraft:tripwire" | "minecraft:flower_pot"
+            | "minecraft:carrots" | "minecraft:potatoes" | "minecraft:structure_void"
+            | "minecraft:kelp" | "minecraft:kelp_plant" | "minecraft:turtle_egg"
+            | "minecraft:sea_pickle" | "minecraft:bamboo_sapling" | "minecraft:bamboo"
+            | "minecraft:bubble_column" | "minecraft:scaffolding" | "minecraft:bell" | "minecraft:lantern"
+            | "minecraft:sweet_berry_bush" | "minecraft:warped_fungus" | "minecraft:warped_roots"
+            | "minecraft:nether_sprouts" | "minecraft:crimson_fungus" | "minecraft:weeping_vines"
+            | "minecraft:weeping_vines_plant" | "minecraft:twisting_vines"
+            | "minecraft:twisting_vines_plant" | "minecraft:crimson_roots"
+            | "minecraft:polished_blackstone_pressure_plate" | "minecraft:candle" | "minecraft:shulker_box"
+            | "minecraft:budding_amethyst" | "minecraft:amethyst_cluster"
+            | "minecraft:large_amethyst_bud" | "minecraft:medium_amethyst_bud"
+            | "minecraft:small_amethyst_bud" | "minecraft:sculk_vein"
+            | "minecraft:pointed_dripstone" | "minecraft:cave_vines"
+            | "minecraft:cave_vines_plant" | "minecraft:spore_blossom" | "minecraft:azalea"
+            | "minecraft:flowering_azalea" | "minecraft:moss_carpet" | "minecraft:pink_petals"
+            | "minecraft:wildflowers" | "minecraft:leaf_litter" | "minecraft:moss_block"
+            | "minecraft:big_dripleaf" | "minecraft:big_dripleaf_stem"
+            | "minecraft:small_dripleaf" | "minecraft:hanging_roots" | "minecraft:frogspawn"
+            | "minecraft:decorated_pot" | "minecraft:pale_moss_block" | "minecraft:pale_moss_carpet"
+            | "minecraft:pale_hanging_moss" | "minecraft:open_eyeblossom"
+            | "minecraft:closed_eyeblossom" | "minecraft:firefly_bush")
+            || identifier.ends_with("_sapling") || identifier.ends_with("_leaves")
+            || identifier.ends_with("_bed") || identifier.ends_with("_flower")
+            || identifier.ends_with("_tulip") || identifier.ends_with("_mushroom")
+            || identifier.ends_with("_door") || identifier.ends_with("_pressure_plate")
+            || identifier.ends_with("_button") || identifier.ends_with("_skull")
+            || identifier.ends_with("_wall_skull") || identifier.ends_with("_head")
+            || identifier.ends_with("_wall_head") || identifier.ends_with("_shulker_box")
+            || identifier.ends_with("_coral") || identifier.ends_with("_coral_fan")
+            || identifier.ends_with("_coral_wall_fan") || identifier.ends_with("_lantern")
+            || identifier.ends_with("_candle") || identifier.ends_with("_candle_cake")
+            || identifier.ends_with("_copper_door") || identifier.ends_with("_copper_golem_statue")
+            || identifier.starts_with("minecraft:potted_")
+            || matches!(identifier,
+                "minecraft:comparator" | "minecraft:sunflower" | "minecraft:lilac"
+                | "minecraft:rose_bush" | "minecraft:peony" | "minecraft:tall_grass"
+                | "minecraft:large_fern" | "minecraft:chorus_plant" | "minecraft:chorus_flower"
+                | "minecraft:torchflower_crop" | "minecraft:pitcher_crop"
+                | "minecraft:pitcher_plant" | "minecraft:beetroots") {
+            return PistonBehavior::Destroy;
+        }
+        PistonBehavior::Normal
+    }
+
     fn compound_to_state_string(compound: &vnbt::Compound) -> String {
         use std::collections::BTreeMap;
 
@@ -1962,6 +2102,43 @@ mod tests {
                 .expect("26.30 block palette should be registered");
             let native = native_mappings.get_bedrock_block(java_state);
             assert_eq!(native.identifier, java_identifier, "v1001 should be native");
+        }
+    }
+
+    #[test]
+    fn piston_behavior_decoder_matches_java_push_reaction_families() {
+        assert_eq!(
+            BlockRegistryPopulator::vanilla_piston_behavior("minecraft:obsidian"),
+            PistonBehavior::Normal
+        );
+        assert_eq!(
+            BlockRegistryPopulator::vanilla_piston_behavior("minecraft:piston"),
+            PistonBehavior::Block
+        );
+        assert_eq!(
+            BlockRegistryPopulator::vanilla_piston_behavior("minecraft:oak_sapling"),
+            PistonBehavior::Destroy
+        );
+        assert_eq!(
+            BlockRegistryPopulator::vanilla_piston_behavior("minecraft:red_glazed_terracotta"),
+            PistonBehavior::PushOnly
+        );
+        // These individual entries do not share an identifier suffix. They
+        // guard the source-decoded `Blocks.java` dataset against falling back
+        // to a hand-wavy material classifier.
+        for identifier in [
+            "minecraft:allium",
+            "minecraft:potted_azure_bluet",
+            "minecraft:chorus_plant",
+            "minecraft:shulker_box",
+            "minecraft:lantern",
+            "minecraft:mangrove_propagule",
+        ] {
+            assert_eq!(
+                BlockRegistryPopulator::vanilla_piston_behavior(identifier),
+                PistonBehavior::Destroy,
+                "{identifier}"
+            );
         }
     }
 }

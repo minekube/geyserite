@@ -43,6 +43,15 @@ impl BlockRegistries {
         &REGISTRY
     }
 
+    /// Canonical Java block identifier for every Java *state* ID. This is
+    /// intentionally separate from the Java-to-Bedrock mapping identifier:
+    /// piston behavior and generated piston-head states must classify the Java
+    /// block even when it maps to a differently named Bedrock palette entry.
+    pub fn java_state_identifiers() -> &'static MappedRegistry<i32, String> {
+        static REGISTRY: Lazy<MappedRegistry<i32, String>> = Lazy::new(MappedRegistry::new);
+        &REGISTRY
+    }
+
     /// Versioned block mappings (protocol version specific)
     ///
     /// Based on BLOCKS in Java
@@ -90,6 +99,15 @@ impl BlockRegistries {
     /// piston-state equivalent when block mappings are loaded.
     pub fn piston_extended() -> &'static MappedRegistry<i32, bool> {
         static REGISTRY: Lazy<MappedRegistry<i32, bool>> = Lazy::new(MappedRegistry::new);
+        &REGISTRY
+    }
+
+    /// Java `Block#pushReaction()` decoded for every Java block state during
+    /// registry population. Consumers must use this state-keyed registry,
+    /// never re-infer piston semantics from an identifier at movement time.
+    pub fn piston_behavior() -> &'static MappedRegistry<i32, crate::level::physics::PistonBehavior> {
+        static REGISTRY: Lazy<MappedRegistry<i32, crate::level::physics::PistonBehavior>> =
+            Lazy::new(MappedRegistry::new);
         &REGISTRY
     }
 
@@ -233,6 +251,7 @@ impl BlockRegistries {
         let default_mappings = BlockMappings {
             bedrock_air: BedrockBlock::default(),
             bedrock_water_id: 0,
+            bedrock_moving_block: BedrockBlock::default(),
             bedrock_block_count: 0,
             java_to_bedrock: Vec::new(),
             blocks: Default::default(),

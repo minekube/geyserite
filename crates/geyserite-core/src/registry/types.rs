@@ -5,6 +5,20 @@
 
 use std::collections::HashMap;
 
+/// One primitive value from a Bedrock block-palette `states` compound.
+///
+/// Retaining the typed palette values is required for moving-piston block
+/// entities: Bedrock's `MovingBlock.movingBlock` field is the *full* palette
+/// state, not merely its runtime ID.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BedrockBlockStateValue {
+    Byte(i8),
+    Short(i16),
+    Int(i32),
+    Long(i64),
+    String(String),
+}
+
 /// Block mapping between Java and Bedrock
 ///
 /// Based on Java's BlockMapping
@@ -196,6 +210,8 @@ pub struct BedrockBlock {
     pub identifier: String,
     /// Whether this block can be waterlogged
     pub waterlogged: bool,
+    /// Exact Bedrock palette state properties used by moving block NBT.
+    pub states: HashMap<String, BedrockBlockStateValue>,
 }
 
 impl Default for BedrockBlock {
@@ -204,6 +220,7 @@ impl Default for BedrockBlock {
             runtime_id: 0,
             identifier: "minecraft:air".to_string(),
             waterlogged: false,
+            states: HashMap::new(),
         }
     }
 }
@@ -225,6 +242,8 @@ pub struct BlockMappings {
     pub bedrock_air: BedrockBlock,
     /// Bedrock water block runtime ID
     pub bedrock_water_id: i32,
+    /// Bedrock's `minecraft:moving_block` palette definition.
+    pub bedrock_moving_block: BedrockBlock,
     /// Total number of Bedrock blocks
     pub bedrock_block_count: usize,
     /// Pre-serialized block palette in LE network NBT format.
@@ -268,6 +287,11 @@ impl BlockMappings {
         } else {
             &self.bedrock_air
         }
+    }
+
+    /// Definition used by Java `PistonBlockEntity#createMovingBlocks`.
+    pub fn bedrock_moving_block(&self) -> &BedrockBlock {
+        &self.bedrock_moving_block
     }
 
     /// Get runtime ID for an item frame block with given facing direction

@@ -178,6 +178,25 @@ impl PistonCache {
         self.pistons.values().cloned().collect()
     }
 
+    /// Java `PistonBlockEntity#updateBlocks` final-state transition. This is
+    /// intentionally separate from [`Self::tick`] so packet emission occurs
+    /// outside the cache lock. A piston first becomes `is_done()` with
+    /// `time_since_completion == 0`; that is precisely the Java tick where it
+    /// restores safe final blocks.
+    pub fn take_final_blocks_to_place(&mut self) -> Vec<PistonState> {
+        self.pistons
+            .values_mut()
+            .filter_map(|piston| {
+                if piston.is_done() && !piston.placed_final_blocks {
+                    piston.placed_final_blocks = true;
+                    Some(piston.clone())
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
+
     /// Check if player displacement is zero
     fn is_displacement_zero(&self) -> bool {
         self.player_displacement.0.abs() < f64::EPSILON
@@ -546,6 +565,19 @@ mod tests {
         // Third update: stays at 1.0
         state.update_progress();
         assert!(state.is_done());
+    }
+
+    #[test]
+    fn final_blocks_are_emitted_once_on_java_completion_tick() {
+        let mut cache = PistonCache::new();
+        let mut piston = PistonState::new((0, 0, 0), Direction::East, false, false);
+        piston.action = PistonAction::Pushing;
+        piston.progress = 1.0;
+        piston.last_progress = 1.0;
+        piston.placed_final_blocks = false;
+        cache.set_piston((0, 0, 0), piston);
+        assert_eq!(cache.take_final_blocks_to_place().len(), 1);
+        assert!(cache.take_final_blocks_to_place().is_empty());
     }
 
     #[test]

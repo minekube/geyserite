@@ -135,15 +135,10 @@ pub fn contains_lava(block_state: i32) -> bool {
 /// Returns true for both normal and sticky pistons.
 pub fn is_piston(block_state: i32) -> bool {
     use crate::registry::BlockRegistries;
-
-    let Some(mappings) = BlockRegistries::get_default_mappings() else {
-        return false;
-    };
-
-    let bedrock_block = mappings.get_bedrock_block(block_state);
-    let identifier = &bedrock_block.identifier;
-
-    identifier.ends_with(":piston") || identifier.ends_with(":sticky_piston")
+    matches!(
+        BlockRegistries::java_state_identifiers().get(&block_state).as_deref(),
+        Some("minecraft:piston" | "minecraft:sticky_piston")
+    )
 }
 
 /// Check if a block state is a sticky piston
@@ -152,13 +147,8 @@ pub fn is_piston(block_state: i32) -> bool {
 /// Used to determine piston behavior when pushing/pulling blocks.
 pub fn is_sticky_piston(block_state: i32) -> bool {
     use crate::registry::BlockRegistries;
-
-    let Some(mappings) = BlockRegistries::get_default_mappings() else {
-        return false;
-    };
-
-    let bedrock_block = mappings.get_bedrock_block(block_state);
-    bedrock_block.identifier.ends_with(":sticky_piston")
+    BlockRegistries::java_state_identifiers().get(&block_state).as_deref()
+        == Some("minecraft:sticky_piston")
 }
 
 /// Whether the given Java block state is a slime or honey block.
@@ -187,112 +177,38 @@ pub fn is_block_attached(first: i32, second: i32) -> bool {
 
 /// Whether a piston may destroy this state while extending.
 ///
-/// The Java registry exposes this through `Block.pushReaction()`. Vanilla
-/// mapping data does not carry the generated Block object, so the values that
-/// affect the standalone piston search are recovered from its identifier.
+/// The Java registry exposes this through `Block.pushReaction()`, decoded
+/// for every Java state into `BlockRegistries::piston_behavior` at load time.
 pub fn can_piston_destroy_block(block_state: i32) -> bool {
-    let Some(identifier) = java_block_identifier(block_state) else {
-        return false;
-    };
-    matches!(
-        identifier.as_str(),
-        "minecraft:fire"
-            | "minecraft:soul_fire"
-            | "minecraft:short_grass"
-            | "minecraft:fern"
-            | "minecraft:dead_bush"
-            | "minecraft:dandelion"
-            | "minecraft:poppy"
-            | "minecraft:torch"
-            | "minecraft:wall_torch"
-            | "minecraft:redstone_torch"
-            | "minecraft:redstone_wall_torch"
-    )
+    use crate::level::physics::PistonBehavior;
+    use crate::registry::BlockRegistries;
+    BlockRegistries::piston_behavior().get(&block_state) == Some(PistonBehavior::Destroy)
 }
 
 /// Whether a piston may move this Java block state.
 ///
 /// Ported from `BlockStateValues.canPistonMoveBlock`. The physical properties
-/// which Java gets from generated `Blocks` are represented here by the same
-/// named vanilla families and the retained piston `EXTENDED` property.
+/// which Java gets from generated `Blocks` are read from the decoded per-state
+/// `PistonBehavior` registry.
 pub fn can_piston_move_block(block_state: i32, is_pushing: bool) -> bool {
+    use crate::level::physics::PistonBehavior;
     use crate::registry::BlockRegistries;
     if block_state == 0 {
         return true;
     }
-    let Some(identifier) = java_block_identifier(block_state) else {
-        // An unavailable mapping must not invent a movable solid; Java only
-        // has this path for a real BlockState.
+    let Some(behavior) = BlockRegistries::piston_behavior().get(&block_state) else {
         return false;
     };
-    can_piston_move_identifier(
-        &identifier,
-        BlockRegistries::piston_extended().get(&block_state).unwrap_or(false),
-        is_pushing,
-    )
+    match behavior {
+        PistonBehavior::Block | PistonBehavior::Destroy => false,
+        PistonBehavior::PushOnly => is_pushing,
+        PistonBehavior::Normal => true,
+    }
 }
 
 fn java_block_identifier(block_state: i32) -> Option<String> {
     use crate::registry::BlockRegistries;
-    BlockRegistries::java_blocks()
-        .get(&block_state)
-        .map(|mapping| mapping.identifier)
-}
-
-fn can_piston_move_identifier(identifier: &str, extended: bool, is_pushing: bool) -> bool {
-    if matches!(
-        identifier,
-        "minecraft:obsidian"
-            | "minecraft:crying_obsidian"
-            | "minecraft:respawn_anchor"
-            | "minecraft:reinforced_deepslate"
-            | "minecraft:bedrock"
-            | "minecraft:end_portal_frame"
-            | "minecraft:end_portal"
-            | "minecraft:nether_portal"
-    ) {
-        return false;
-    }
-    if matches!(identifier, "minecraft:piston" | "minecraft:sticky_piston") {
-        return !extended;
-    }
-    if identifier.ends_with("_glazed_terracotta") {
-        return is_pushing;
-    }
-    // Java BlockEntity blocks have `PistonBehavior.BLOCK`; all vanilla block
-    // entity identifiers are excluded before the normal push-reaction case.
-    if matches!(
-        identifier,
-        "minecraft:barrel"
-            | "minecraft:beacon"
-            | "minecraft:blast_furnace"
-            | "minecraft:brewing_stand"
-            | "minecraft:chest"
-            | "minecraft:trapped_chest"
-            | "minecraft:ender_chest"
-            | "minecraft:chiseled_bookshelf"
-            | "minecraft:command_block"
-            | "minecraft:chain_command_block"
-            | "minecraft:repeating_command_block"
-            | "minecraft:comparator"
-            | "minecraft:conduit"
-            | "minecraft:decorated_pot"
-            | "minecraft:dispenser"
-            | "minecraft:dropper"
-            | "minecraft:enchanting_table"
-            | "minecraft:furnace"
-            | "minecraft:hopper"
-            | "minecraft:jukebox"
-            | "minecraft:lectern"
-            | "minecraft:mob_spawner"
-            | "minecraft:shulker_box"
-            | "minecraft:smoker"
-            | "minecraft:structure_block"
-    ) || identifier.ends_with("_shulker_box")
-    {
-        return false;
-    }
-    true
+    BlockRegistries::java_state_identifiers().get(&block_state)
 }
 
 /// Default block slipperiness
@@ -425,13 +341,17 @@ mod tests {
     }
 
     #[test]
-    fn piston_identifier_rules_match_java_block_state_values() {
-        assert!(!can_piston_move_identifier("minecraft:obsidian", false, true));
-        assert!(!can_piston_move_identifier("minecraft:sticky_piston", true, true));
-        assert!(can_piston_move_identifier("minecraft:sticky_piston", false, true));
-        assert!(can_piston_move_identifier("minecraft:white_glazed_terracotta", false, true));
-        assert!(!can_piston_move_identifier("minecraft:white_glazed_terracotta", false, false));
-        assert!(!can_piston_move_identifier("minecraft:chest", false, true));
-        assert!(can_piston_move_identifier("minecraft:stone", false, true));
+    fn decoded_piston_behaviors_drive_java_block_state_values() {
+        use crate::level::physics::PistonBehavior;
+        use crate::registry::BlockRegistries;
+        BlockRegistries::piston_behavior().insert(91_000, PistonBehavior::Block);
+        BlockRegistries::piston_behavior().insert(91_001, PistonBehavior::Destroy);
+        BlockRegistries::piston_behavior().insert(91_002, PistonBehavior::PushOnly);
+        BlockRegistries::piston_behavior().insert(91_003, PistonBehavior::Normal);
+        assert!(!can_piston_move_block(91_000, true));
+        assert!(can_piston_destroy_block(91_001));
+        assert!(can_piston_move_block(91_002, true));
+        assert!(!can_piston_move_block(91_002, false));
+        assert!(can_piston_move_block(91_003, true));
     }
 }

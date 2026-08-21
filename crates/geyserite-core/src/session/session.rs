@@ -5022,13 +5022,17 @@ impl GeyserSession {
         // Tick piston arms (always, regardless of frozen state). Java's
         // PistonCache updates the PistonArm block entity each movement tick;
         // take a snapshot so network emission never holds the cache lock.
-        let active_pistons = {
+        let (active_pistons, final_pistons) = {
             let mut piston_cache = self.piston_cache.write();
             piston_cache.tick();
-            piston_cache.active_pistons()
+            let final_pistons = piston_cache.take_final_blocks_to_place();
+            (piston_cache.active_pistons(), final_pistons)
         };
         for piston in &active_pistons {
             crate::translator::protocol::java::block_event::send_piston_block_entity(self, piston);
+        }
+        for piston in &final_pistons {
+            crate::translator::protocol::java::block_event::place_final_piston_blocks(self, piston);
         }
 
         // Tick world border resize animation (always)
