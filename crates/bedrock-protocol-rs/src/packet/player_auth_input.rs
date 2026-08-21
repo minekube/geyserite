@@ -371,14 +371,21 @@ impl ItemUseTransaction {
         }
 
         buf.write_unsigned_var_int(self.action_type);
-        // Block position: x,z signed VarInt, y unsigned VarInt
-        // Matches CloudburstMC helper.writeBlockPosition()
+        // v944 changes helper block positions to signed VarInts for all axes.
         buf.write_var_int(self.block_position.0);
-        buf.write_unsigned_var_int(self.block_position.1 as u32);
+        if version >= 944 {
+            buf.write_var_int(self.block_position.1);
+        } else {
+            buf.write_unsigned_var_int(self.block_position.1 as u32);
+        }
         buf.write_var_int(self.block_position.2);
         buf.write_var_int(self.block_face);
         buf.write_var_int(self.hotbar_slot);
-        self.item_in_hand.serialize_v291(buf);
+        if version >= 431 {
+            self.item_in_hand.serialize_net_item(buf);
+        } else {
+            self.item_in_hand.serialize_v291(buf);
+        }
         buf.put_f32_le(self.player_position.0);
         buf.put_f32_le(self.player_position.1);
         buf.put_f32_le(self.player_position.2);
@@ -409,14 +416,17 @@ impl ItemUseTransaction {
 
         buf.write_unsigned_var_int(self.action_type);
         buf.write_unsigned_var_int(self.trigger_type as u32);
-        // Block position: x,z signed VarInt, y unsigned VarInt
-        // Matches CloudburstMC helper.writeBlockPosition()
+        // v944 changes helper block positions to signed VarInts for all axes.
         buf.write_var_int(self.block_position.0);
-        buf.write_unsigned_var_int(self.block_position.1 as u32);
+        if version >= 944 {
+            buf.write_var_int(self.block_position.1);
+        } else {
+            buf.write_unsigned_var_int(self.block_position.1 as u32);
+        }
         buf.write_var_int(self.block_position.2);
         buf.write_var_int(self.block_face);
         buf.write_var_int(self.hotbar_slot);
-        self.item_in_hand.serialize_v291(buf);
+        self.item_in_hand.serialize_net_item(buf);
         buf.put_f32_le(self.player_position.0);
         buf.put_f32_le(self.player_position.1);
         buf.put_f32_le(self.player_position.2);
@@ -466,14 +476,21 @@ impl ItemUseTransaction {
         }
 
         let action_type = buf.read_unsigned_var_int()?;
-        // Block position: x,z signed VarInt, y unsigned VarInt
-        // Matches CloudburstMC helper.readBlockPosition()
+        // v944 changes helper block positions to signed VarInts for all axes.
         let block_x = buf.read_var_int()?;
-        let block_y = buf.read_unsigned_var_int()? as i32;
+        let block_y = if version >= 944 {
+            buf.read_var_int()?
+        } else {
+            buf.read_unsigned_var_int()? as i32
+        };
         let block_z = buf.read_var_int()?;
         let block_face = buf.read_var_int()?;
         let hotbar_slot = buf.read_var_int()?;
-        let item_in_hand = ItemData::deserialize_v291(buf)?;
+        let item_in_hand = if version >= 431 {
+            ItemData::deserialize_net_item(buf)?
+        } else {
+            ItemData::deserialize_v291(buf)?
+        };
 
         if buf.remaining() < 24 {
             return Err(ProtocolError::BufferUnderflow);
@@ -539,14 +556,17 @@ impl ItemUseTransaction {
 
         let action_type = buf.read_unsigned_var_int()?;
         let trigger_type = ItemUseTriggerType::from_u32(buf.read_unsigned_var_int()?);
-        // Block position: x,z signed VarInt, y unsigned VarInt
-        // Matches CloudburstMC helper.readBlockPosition()
+        // v944 changes helper block positions to signed VarInts for all axes.
         let block_x = buf.read_var_int()?;
-        let block_y = buf.read_unsigned_var_int()? as i32;
+        let block_y = if version >= 944 {
+            buf.read_var_int()?
+        } else {
+            buf.read_unsigned_var_int()? as i32
+        };
         let block_z = buf.read_var_int()?;
         let block_face = buf.read_var_int()?;
         let hotbar_slot = buf.read_var_int()?;
-        let item_in_hand = ItemData::deserialize_v291(buf)?;
+        let item_in_hand = ItemData::deserialize_net_item(buf)?;
 
         if buf.remaining() < 24 {
             return Err(ProtocolError::BufferUnderflow);
@@ -1185,6 +1205,7 @@ mod tests {
         packet.set_flag(PlayerAuthInputData::PerformItemInteraction);
         packet.item_use_transaction = Some(ItemUseTransaction {
             action_type: 2,
+            block_position: (12, -64, -9),
             client_cooldown_state: 7,
             ..Default::default()
         });
@@ -1197,6 +1218,7 @@ mod tests {
 
         let txn = decoded.item_use_transaction.expect("item_use_transaction");
         assert_eq!(txn.action_type, 2);
+        assert_eq!(txn.block_position, (12, -64, -9));
         assert_eq!(txn.client_cooldown_state, 7);
     }
 

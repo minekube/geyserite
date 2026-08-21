@@ -1,84 +1,27 @@
 //! Protocol version 975 (Minecraft 1.26.20)
 //!
-//! This version inherits from v944. Established as a stepping stone toward the
-//! larger v1001/v2168+ jump that Geyser's "Support: Bedrock version 26.0"
-//! commit eventually needs.
+//! This version inherits v944 registrations, adds packet IDs 346 and 347, and
+//! selects v975 bodies through each packet's versioned serializer. Geyserite
+//! negotiates this codec for Bedrock 26.20 through 26.23.
 //!
-//! ## Update 2026-08-20 (Geyser@607564908, "Feature: 26.20 (#6345)")
-//!
-//! This commit *does* cross the "Geyser actually uses it" threshold from the
-//! "Geyser-driven, not dependency-driven" rule (see `upstream/CLAUDE.md`):
-//! `GameProtocol.java` gains `register(Bedrock_v975.CODEC, "26.20");` and a
-//! `is1_26_20orHigher()` helper - same pattern as v944's crossing in PR #54.
-//! Checked whether that means real content is now needed here (per that PR's
-//! precedent), same as it did for v944:
-//!
-//! - `CodecProcessor.java`'s `processCodec()` gains an
-//!   `if (codec.getProtocolVersion() < 975) { ...v748/v291 serializers... }
-//!   else { ...v975 serializers... }` branch for `InventorySlotPacket`,
-//!   `MoveEntityAbsolutePacket`, `MobEquipmentPacket`. Every codec this crate
-//!   currently registers (up to v924; v944/v975 are identity-only and not in
-//!   `SUPPORTED_PROTOCOLS`, see `crates/geyserite-core/src/network/protocol.rs`)
-//!   has `protocolVersion < 975`, so this always takes the unchanged `< 975`
-//!   branch - dead code for every protocol we actually negotiate. No wire
-//!   behavior change for supported clients.
-//! - `JavaCommandsTranslator.java` briefly gained (then Geyser@7ccf9d3a0
-//!   reverted) a `GameProtocol.is1_26_20orHigher(...)` gate that force-disabled
-//!   command suggestions on 26.20+ as a temporary crash workaround. Since we
-//!   never had `is1_26_20orHigher` (no v975 registration), this add-then-revert
-//!   is a no-op for this port either way.
-//!
-//! Conclusion: unlike v944 (where `PlayerAuthInputSerializer_v944` and
-//! `UpdateClientInputLocksSerializer_v944` are version-gated *inside* shared
-//! packet codecs and so affect decoding at already-supported protocol
-//! versions too), everything v975 introduces here is reachable only once a
-//! v975 codec is actually negotiated. The narrow real slice needed for
-//! currently-supported protocols is empty - this module correctly stays
-//! identity-only. Re-check this reasoning if `SUPPORTED_PROTOCOLS` ever grows
-//! to include 944 or 975.
-//!
-//! ## Known gaps - NOT yet ported from Bedrock_v975.java
+//! ## Coverage
 //!
 //! `raknetProtocolVersion` is not overridden by `Bedrock_v975.java` (inherits
 //! v944's value of 11 unchanged).
 //!
-//! 19 existing packets get updated serializers at v975 (`updateSerializer`
-//! calls in `Bedrock_v975.java`), none ported here - each keeps its v944 (or
-//! earlier) wire format in this crate until something actually negotiates
-//! v975: `AvailableCommandsPacket` (new `CommandParam` type map - 90+ entries,
-//! largely a superset/reorder of the existing map), `BiomeDefinitionListPacket`,
-//! `ClientboundAttributeLayerSyncPacket`, `DebugDrawerPacket` (new debug-shape
-//! rendering data: arrow/box/circle/line/sphere/text variants),
-//! `DimensionDataPacket`, `DisconnectPacket`, `EntityEventPacket`,
-//! `InventorySlotPacket`, `LevelEventPacket`, `LevelEventGenericPacket`,
-//! `LevelSoundEventPacket`, `LocatorBarPacket`, `MobEquipmentPacket`,
-//! `MoveEntityAbsolutePacket`, `MovementPredictionSyncPacket`,
-//! `PartyChangedPacket`, `PlaySoundPacket`, `PlayerEnchantOptionsPacket`,
-//! `ServerboundDiagnosticsPacket`, `UpdateClientOptionsPacket`.
+//! The v975 forms used by Geyser's standalone translation paths are ported:
+//! command parameter IDs, dimension data, entity events, inventory slot and
+//! equipment item descriptors, level sounds, locator bar and party packets,
+//! absolute movement, play sound, and enchant options. The two new packet
+//! registrations and `BedrockCodecHelper_v975` network item descriptor are
+//! also implemented.
 //!
-//! 2 brand-new packet types registered at v975, neither exists in this crate
-//! yet: `ServerStoreInfoPacket` (346), `ServerPresenceInfoPacket` (347).
-//!
-//! `BedrockCodecHelper_v975` overrides `readNetworkItemStackDescriptor` (item
-//! stack wire format tweak) - not ported, only takes effect once a v975 codec
-//! is actually built and used.
-//!
-//! ## Update 2026-08-20 (Geyser 26.2 diamond merge, `ee8e3d5c0..fac896ef3`)
-//!
-//! That range's `GameProtocol.java` diff (commit `95ef427cb`, "Indicate recent
-//! Minecraft version support in Geyser (#6433)") extends the alias list this
-//! codec is registered under from `register(Bedrock_v975.CODEC, "26.20");` to
-//! `register(Bedrock_v975.CODEC, "26.20", "26.21", "26.22", "26.23");`.
-//! Checked whether this crate has an equivalent alias list to extend: it does
-//! not. `BedrockCodec` (`codec/bedrock_codec.rs`) carries a single
-//! `minecraft_version: String` field per codec, not a list of accepted
-//! version strings - there is no per-codec alias collection anywhere in this
-//! crate to update. Geyser's multi-version-string registration is a
-//! `GameProtocol.register()`-level (Geyser-side) concept; this port's
-//! equivalent is `SUPPORTED_PROTOCOLS` in
-//! `geyserite-core/src/network/protocol.rs`, which is out of scope for this
-//! crate and, per the task this note originates from, deliberately not
-//! touched here. No code change made in `bedrock-protocol-rs`.
+//! Remaining codec-wide coverage gaps are the non-null biome chunk-generation
+//! payload, attribute-layer sync, debug drawer shapes, the v975 particle event
+//! type maps, movement prediction sync, server diagnostics, and client options.
+//! Those packet models are not used by the current standalone send/receive
+//! paths, but they remain required before the protocol crate can claim generic
+//! Cloudburst v975 parity.
 //!
 //! Ported from: org/cloudburstmc/protocol/bedrock/codec/v975/Bedrock_v975.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/v975/Bedrock_v975.java

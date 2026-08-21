@@ -179,6 +179,7 @@ impl PacketTranslator<ClientboundLevelEventPacket> for JavaLevelEventTranslator 
                     baby_sound: false,
                     relative_volume_disabled: false,
                     entity_unique_id: 0,
+                    fire_at_position: None,
                 };
                 session.send_packet(&sound_packet);
                 return;
@@ -390,6 +391,7 @@ fn play_sound_event(session: &GeyserSession, sound: u32, pos: Vector3f) {
         baby_sound: false,
         relative_volume_disabled: false,
         entity_unique_id: 0,
+        fire_at_position: None,
     };
     session.send_packet(&sound_packet);
 }

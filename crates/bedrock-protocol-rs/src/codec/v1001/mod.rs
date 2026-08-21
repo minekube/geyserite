@@ -3,32 +3,25 @@
 //! This version inherits the unchanged packet registrations from v975 and
 //! selects v1001 packet bodies through each packet's versioned serializer.
 //!
-//! ## Known gaps - NOT yet ported from Bedrock_v1001.java
+//! ## Coverage
 //!
 //! `raknetProtocolVersion` is not overridden by `Bedrock_v1001.java` and
-//! therefore remains 11. `BossEventPacket` and `StartGamePacket` have their
-//! v1001 bodies implemented in their versioned packet serializers.
-//!
-//! The remaining packets that Cloudburst updates at v1001 still use their
-//! inherited wire implementations: `BiomeDefinitionListPacket`,
-//! `ClientboundAttributeLayerSyncPacket`,
-//! `ClientCacheBlobStatusPacket`, `DebugDrawerPacket`,
-//! `GraphicsParameterOverridePacket`, `InventoryContentPacket`,
-//! `InventoryTransactionPacket`, `LevelSoundEventPacket` (wired to an updated
-//! `SOUND_EVENTS` type map - see below), `MobArmorEquipmentPacket`,
-//! `ServerboundDiagnosticsPacket`, `SubChunkRequestPacket`.
+//! therefore remains 11. The v1001 bodies for boss events, StartGame,
+//! graphics overrides, inventory content and transactions, named level sound
+//! events, armor equipment, and sub-chunk requests are implemented.
 //!
 //! Three new packet types registered at v1001 are implemented here:
 //! `ClientboundUpdateSoundDataPacket` (348), `SendPartyDestinationCookiePacket`
 //! (349), `PartyDestinationCookieResponsePacket` (350).
 //!
-//! `SOUND_EVENTS` type map gains 10 new/replaced entries at IDs 601-611
-//! (slime landing, absorb/eject block, geyser eruption start/active/continuous,
-//! bucket fill/empty for land animals) - not reflected in this crate's sound
-//! event table until a v1001 codec actually negotiates.
+//! The v1001 sound serializer's numeric-ID-to-serialize-name map is generated
+//! from Cloudburst's inherited `TypeMap` chain and bundled as a protocol
+//! resource, including the new/replaced IDs 599 through 611.
 //!
-//! `BedrockCodecHelper_v1001` behavior required by StartGame is represented in
-//! `StartGamePacket`'s versioned serializer.
+//! Remaining codec-wide gaps are the non-null biome chunk-generation payload,
+//! attribute-layer sync, client cache blob status, debug drawer shapes, and
+//! server diagnostics. They are not currently reached by standalone Geyserite,
+//! but still prevent a generic Cloudburst v1001 parity claim.
 //!
 //! Ported from: org/cloudburstmc/protocol/bedrock/codec/v1001/Bedrock_v1001.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/v1001/Bedrock_v1001.java

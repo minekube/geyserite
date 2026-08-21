@@ -163,11 +163,17 @@ fn build_parameter_chain(
     if node.node_type == CommandType::Argument {
         if let Some(ref name) = node.name {
             let param_type = java_parser_to_bedrock_param_type(node.parser);
+            let enum_data = (node.parser == Some(CommandParser::Bool)).then(|| {
+                bedrock_protocol_rs::packet::CommandEnumData::hard_enum(
+                    format!("{name}_boolean"),
+                    vec!["true".to_string(), "false".to_string()],
+                )
+            });
 
             current_params.push(CommandParamData {
                 name: name.clone(),
                 optional: !node.executable && node.child_indices.is_empty(),
-                enum_data: None,
+                enum_data,
                 param_type,
                 postfix: None,
                 options: 0,
@@ -179,7 +185,7 @@ fn build_parameter_chain(
             current_params.push(CommandParamData {
                 name: name.clone(),
                 // Literal type in Bedrock (string type)
-                param_type: 0x10, // STRING
+                param_type: 56, // STRING in the v662+ and v975 TypeMaps
                 optional: false,
                 enum_data: None,
                 postfix: None,
@@ -218,24 +224,25 @@ fn build_parameter_chain(
 /// the param_type to the wire. We only store the base type ID here.
 fn java_parser_to_bedrock_param_type(parser: Option<CommandParser>) -> i32 {
     match parser {
-        Some(CommandParser::Bool) => 0x00,        // BOOL
-        Some(CommandParser::Integer) => 0x01,     // INT
-        Some(CommandParser::Float) => 0x02,       // FLOAT
-        Some(CommandParser::Double) => 0x02,      // FLOAT (Bedrock doesn't distinguish)
-        Some(CommandParser::String) => 0x10,      // STRING
-        Some(CommandParser::Entity) => 0x06,      // TARGET
-        Some(CommandParser::GameProfile) => 0x06, // TARGET
-        Some(CommandParser::BlockPos) => 0x08,    // BLOCK_POSITION (INT_POSITION)
-        Some(CommandParser::Vec3) => 0x07,        // POSITION (FLOAT_POSITION)
-        Some(CommandParser::Message) => 0x0D,     // MESSAGE
-        Some(CommandParser::NbtCompoundTag) => 0x1B, // JSON (rough equivalent)
-        Some(CommandParser::BlockState) => 0x25,  // BLOCK_STATE
-        Some(CommandParser::ItemStack) => 0x10,   // STRING (item names)
-        Some(CommandParser::ResourceLocation) => 0x10, // STRING
-        Some(CommandParser::Operation) => 0x25,   // OPERATOR
-        Some(CommandParser::Component) => 0x1B,   // JSON
-        Some(CommandParser::Long) => 0x01,        // INT (Bedrock doesn't have long)
-        _ => 0x10,                                // Default to STRING
+        // Boolean arguments use a hard enum in `build_parameter_chain`; this value is ignored.
+        Some(CommandParser::Bool) => 0,
+        Some(CommandParser::Integer) => 1,       // INT
+        Some(CommandParser::Float) => 3,         // FLOAT
+        Some(CommandParser::Double) => 3,        // FLOAT (Bedrock doesn't distinguish)
+        Some(CommandParser::String) => 56,       // STRING
+        Some(CommandParser::Entity) => 8,        // TARGET
+        Some(CommandParser::GameProfile) => 8,   // TARGET
+        Some(CommandParser::BlockPos) => 64,     // BLOCK_POSITION
+        Some(CommandParser::Vec3) => 65,         // POSITION
+        Some(CommandParser::Message) => 67,      // MESSAGE
+        Some(CommandParser::NbtCompoundTag) => 74, // JSON
+        Some(CommandParser::BlockState) => 80,   // BLOCK_STATE
+        Some(CommandParser::ItemStack) => 56,    // STRING (item names)
+        Some(CommandParser::ResourceLocation) => 56, // STRING
+        Some(CommandParser::Operation) => 6,     // OPERATOR
+        Some(CommandParser::Component) => 74,    // JSON
+        Some(CommandParser::Long) => 1,          // INT (Bedrock doesn't have long)
+        _ => 56,                                 // STRING
     }
 }
 
@@ -315,9 +322,35 @@ mod tests {
     #[test]
     fn test_parser_to_bedrock() {
         assert_eq!(java_parser_to_bedrock_param_type(Some(CommandParser::Bool)), 0x00);
-        assert_eq!(java_parser_to_bedrock_param_type(Some(CommandParser::Integer)), 0x01);
-        assert_eq!(java_parser_to_bedrock_param_type(Some(CommandParser::String)), 0x10);
-        assert_eq!(java_parser_to_bedrock_param_type(None), 0x10);
+        assert_eq!(java_parser_to_bedrock_param_type(Some(CommandParser::Integer)), 1);
+        assert_eq!(java_parser_to_bedrock_param_type(Some(CommandParser::Float)), 3);
+        assert_eq!(java_parser_to_bedrock_param_type(Some(CommandParser::String)), 56);
+        assert_eq!(java_parser_to_bedrock_param_type(Some(CommandParser::Entity)), 8);
+        assert_eq!(java_parser_to_bedrock_param_type(Some(CommandParser::BlockPos)), 64);
+        assert_eq!(java_parser_to_bedrock_param_type(Some(CommandParser::Vec3)), 65);
+        assert_eq!(java_parser_to_bedrock_param_type(Some(CommandParser::Message)), 67);
+        assert_eq!(java_parser_to_bedrock_param_type(Some(CommandParser::Operation)), 6);
+        assert_eq!(java_parser_to_bedrock_param_type(None), 56);
+    }
+
+    #[test]
+    fn boolean_argument_becomes_hard_enum() {
+        let mut argument = CommandNode::argument("value", CommandParser::Bool);
+        argument.executable = true;
+        let nodes = vec![argument.clone()];
+        let mut parameters = Vec::new();
+        let mut overloads = Vec::new();
+
+        build_parameter_chain(&argument, &nodes, &mut parameters, &mut overloads);
+
+        let parameter = &overloads[0].parameters[0];
+        assert_eq!(parameter.param_type, 0);
+        let enum_data = parameter.enum_data.as_ref().expect("boolean enum");
+        assert_eq!(enum_data.name, "value_boolean");
+        assert_eq!(enum_data.values.len(), 2);
+        assert!(enum_data.values.contains_key("true"));
+        assert!(enum_data.values.contains_key("false"));
+        assert!(!enum_data.is_soft);
     }
 
     #[test]

@@ -387,6 +387,7 @@ fn check_place_sound(session: &GeyserSession, pos: &BlockPosition, java_block_st
         baby_sound: false,
         relative_volume_disabled: false,
         entity_unique_id: 0,
+        fire_at_position: None,
     };
 
     session.send_packet(&sound_packet);

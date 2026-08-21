@@ -70,6 +70,7 @@ impl PacketTranslator<ClientboundExplodePacket> for JavaExplodeTranslator {
             baby_sound: false,
             relative_volume_disabled: false,
             entity_unique_id: 0,
+            fire_at_position: None,
         };
         // Note: Bedrock doesn't support custom pitch per sound - the sound plays at normal pitch
         // The pitch calculation is kept for potential future use with a more advanced sound system

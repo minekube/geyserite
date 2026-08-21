@@ -545,6 +545,7 @@ pub fn apply_sulfur_cube_body(
         baby_sound: false,
         relative_volume_disabled: false,
         entity_unique_id: entity.geyser_id() as i64,
+        fire_at_position: None,
     };
     session.send_packet(&sound_packet);
 

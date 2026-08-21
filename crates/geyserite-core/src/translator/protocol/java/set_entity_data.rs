@@ -764,6 +764,7 @@ fn handle_session_dependent_metadata(
                         baby_sound: false,
                         relative_volume_disabled: false,
                         entity_unique_id: entity.geyser_id() as i64,
+                        fire_at_position: None,
                     };
                     session.send_packet(&packet);
                     tracing::trace!(

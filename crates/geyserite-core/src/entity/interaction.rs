@@ -102,6 +102,7 @@ pub fn interact<E: Entity + ?Sized>(
             baby_sound: false,
             relative_volume_disabled: false,
             entity_unique_id: 0,
+            fire_at_position: None,
         });
         return InteractionResult::Success;
     }

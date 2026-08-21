@@ -9,6 +9,7 @@
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use std::any::Any;
+use std::sync::OnceLock;
 
 use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
 use crate::types::Vector3f;
@@ -22,6 +23,7 @@ use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 /// ## Version History
 /// - v332: Base format (sound, position, extraData, identifier, babySound, relativeVolumeDisabled)
 /// - v786: Added entityUniqueId field
+/// - v975: Added optional fireAtPosition
 ///
 /// Note: LevelSoundEvent1Packet (ID: 24) and LevelSoundEvent2Packet (ID: 120)
 /// are older versions used in earlier protocol versions.
@@ -49,6 +51,9 @@ pub struct LevelSoundEventPacket {
 
     /// Entity unique ID (v786+)
     pub entity_unique_id: i64,
+
+    /// Optional fire origin appended by v975+.
+    pub fire_at_position: Option<Vector3f>,
 }
 
 impl BedrockPacket for LevelSoundEventPacket {
@@ -73,7 +78,11 @@ impl VersionedPacket for LevelSoundEventPacket {
     }
 
     fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
-        buf.write_unsigned_var_int(self.sound);
+        if version >= 1001 {
+            buf.write_string(sound_name_v1001(self.sound)?);
+        } else {
+            buf.write_unsigned_var_int(self.sound);
+        }
         buf.write_float_le(self.position.x);
         buf.write_float_le(self.position.y);
         buf.write_float_le(self.position.z);
@@ -87,11 +96,24 @@ impl VersionedPacket for LevelSoundEventPacket {
             buf.put_i64_le(self.entity_unique_id);
         }
 
+        if version >= 975 {
+            buf.write_bool(self.fire_at_position.is_some());
+            if let Some(position) = self.fire_at_position {
+                buf.write_float_le(position.x);
+                buf.write_float_le(position.y);
+                buf.write_float_le(position.z);
+            }
+        }
+
         Ok(())
     }
 
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
-        let sound = buf.read_unsigned_var_int()?;
+        let sound = if version >= 1001 {
+            sound_id_v1001(&buf.read_string()?)?
+        } else {
+            buf.read_unsigned_var_int()?
+        };
         let x = buf.read_float_le()?;
         let y = buf.read_float_le()?;
         let z = buf.read_float_le()?;
@@ -115,6 +137,16 @@ impl VersionedPacket for LevelSoundEventPacket {
             0
         };
 
+        let fire_at_position = if version >= 975 && buf.read_bool()? {
+            Some(Vector3f {
+                x: buf.read_float_le()?,
+                y: buf.read_float_le()?,
+                z: buf.read_float_le()?,
+            })
+        } else {
+            None
+        };
+
         Ok(Self {
             sound,
             position,
@@ -123,8 +155,49 @@ impl VersionedPacket for LevelSoundEventPacket {
             baby_sound,
             relative_volume_disabled,
             entity_unique_id,
+            fire_at_position,
         })
     }
+}
+
+static SOUND_NAMES_V1001: OnceLock<Vec<Option<String>>> = OnceLock::new();
+
+fn sound_names_v1001() -> &'static [Option<String>] {
+    SOUND_NAMES_V1001
+        .get_or_init(|| {
+            serde_json::from_str(include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../resources/bedrock/sound_events.26_30.json"
+            )))
+            .expect("generated v1001 sound event table must be valid JSON")
+        })
+        .as_slice()
+}
+
+fn sound_name_v1001(id: u32) -> Result<&'static str, ProtocolError> {
+    sound_names_v1001()
+        .get(id as usize)
+        .and_then(Option::as_deref)
+        .ok_or_else(|| {
+            ProtocolError::SerializeError(format!(
+                "sound event ID {id} is not registered in Bedrock v1001"
+            ))
+        })
+}
+
+fn sound_id_v1001(name: &str) -> Result<u32, ProtocolError> {
+    sound_names_v1001()
+        .iter()
+        // SoundEvent.fromName builds its map in enum order and later duplicate
+        // serialize names replace earlier ones. In v1001 all duplicates are
+        // deprecated placeholders named "undefined", followed by UNDEFINED.
+        .rposition(|candidate| candidate.as_deref() == Some(name))
+        .map(|id| id as u32)
+        .ok_or_else(|| {
+            ProtocolError::DeserializeError(format!(
+                "sound event name {name:?} is not registered in Bedrock v1001"
+            ))
+        })
 }
 
 impl LevelSoundEventPacket {
@@ -152,6 +225,59 @@ impl LevelSoundEventPacket {
     pub fn with_identifier(mut self, identifier: impl Into<String>) -> Self {
         self.identifier = identifier.into();
         self
+    }
+}
+
+#[cfg(test)]
+mod version_tests {
+    use super::*;
+
+    #[test]
+    fn v975_appends_optional_fire_position() {
+        let packet = LevelSoundEventPacket {
+            fire_at_position: Some(Vector3f::new(1.25, -2.5, 3.75)),
+            ..LevelSoundEventPacket::new(sound_events::FIRE, Vector3f::new(4.0, 5.0, 6.0))
+        };
+
+        let mut v944 = BytesMut::new();
+        packet.serialize(&mut v944, 944).unwrap();
+        let mut v975 = BytesMut::new();
+        packet.serialize(&mut v975, 975).unwrap();
+        assert_eq!(v975.len(), v944.len() + 13);
+
+        let decoded = LevelSoundEventPacket::deserialize(&mut v975.freeze(), 975).unwrap();
+        assert_eq!(decoded.fire_at_position, packet.fire_at_position);
+    }
+
+    #[test]
+    fn v1001_writes_the_sound_serialize_name() {
+        let packet = LevelSoundEventPacket::new(
+            sound_events::ABSORB_BLOCK,
+            Vector3f::new(1.0, 2.0, 3.0),
+        );
+        let mut bytes = BytesMut::new();
+        packet.serialize(&mut bytes, 1001).unwrap();
+        assert_eq!(bytes[0], "absorb_block".len() as u8);
+        assert_eq!(&bytes[1..13], b"absorb_block");
+
+        let decoded = LevelSoundEventPacket::deserialize(&mut bytes.freeze(), 1001).unwrap();
+        assert_eq!(decoded.sound, sound_events::ABSORB_BLOCK);
+    }
+
+    #[test]
+    fn v1001_undefined_name_resolves_to_the_current_type_map_entry() {
+        let mut bytes = BytesMut::new();
+        bytes.write_string("undefined");
+        bytes.extend_from_slice(&[0; 12]); // position
+        bytes.write_var_int(0); // extra data
+        bytes.write_string(""); // identifier
+        bytes.put_u8(0); // baby sound
+        bytes.put_u8(0); // relative volume disabled
+        bytes.put_i64_le(0); // entity unique ID
+        bytes.put_u8(0); // no fire position
+
+        let decoded = LevelSoundEventPacket::deserialize(&mut bytes.freeze(), 1001).unwrap();
+        assert_eq!(decoded.sound, sound_events::UNDEFINED_V1001);
     }
 }
 
@@ -622,25 +748,30 @@ pub mod sound_events {
     pub const DIAMOND_SPEAR_USE: u32 = 595;
     /// @since v924
     pub const NETHERITE_SPEAR_USE: u32 = 596;
+    /// @since v975
+    pub const PUSHED_BY_PLAYER: u32 = 599;
+    /// @since v975
+    pub const BOUNCE: u32 = 600;
+    /// @since v1001
+    pub const SLIME_LANDING: u32 = 601;
     /// Sulfur Cube absorbing an item into its "body" slot (26.2 "Chaos Cubed" diamond).
     ///
     /// Verified directly against `upstream/CloudburstMC/Protocol`'s
     /// `codec/v1001/Bedrock_v1001.java` (`.insert(602, SoundEvent.ABSORB_BLOCK)`) - `SoundEvent`
-    /// TypeMap ids are per-version registration order, NOT the Java enum's declaration-order
-    /// ordinal (unlike most of this module's other constants, which so far happen to match
-    /// declaration order for the base v291 registration - do not assume that holds for values
-    /// added in later versions without checking the actual `Bedrock_vNNN.java` insert calls, as
-    /// this one did not). `ABSORB_BLOCK`/`EJECT_BLOCK` are not registered at all before v1001 -
-    /// this port's `DEFAULT_BEDROCK_PROTOCOL` (924) predates them, so a v924 client receiving
-    /// this id has no mapping for it and will not play a sound (silent no-op, not a crash) -
-    /// an accepted, documented gap of the single-protocol-version limitation, not fixed here.
+    /// TypeMap IDs are per-version registration order, not Java enum declaration order. v1001
+    /// serializes the corresponding `"absorb_block"` name on the wire.
     pub const ABSORB_BLOCK: u32 = 602;
     /// Sulfur Cube ejecting/spitting the item back out. See `ABSORB_BLOCK` docs above - same
     /// v1001-only caveat applies.
     pub const EJECT_BLOCK: u32 = 603;
-    /// Undefined/unknown sound event
-    /// @since v898 (578 in v898, 597 in v924+ TypeMap)
+    /// Undefined/unknown sound event in the v924/v944 TypeMap.
     pub const UNDEFINED: u32 = 597;
+
+    /// Undefined/unknown sound event in the v975 TypeMap.
+    pub const UNDEFINED_V975: u32 = 601;
+
+    /// Undefined/unknown sound event in the v1001 TypeMap.
+    pub const UNDEFINED_V1001: u32 = 611;
 
     // Legacy UNDEFINED ID for v898 (before v924 shifted it)
     pub const UNDEFINED_V898: u32 = 578;

@@ -144,7 +144,7 @@ impl InventoryTranslator for EnchantingInventoryTranslator {
                 if xp_cost > 0 && enchant_type >= 0 {
                     // Create enchant data for the primary enchantment
                     let enchant = EnchantData::new(
-                        enchant_type as u8,
+                        enchant_type as u32,
                         enchant_level as u8,
                     );
 

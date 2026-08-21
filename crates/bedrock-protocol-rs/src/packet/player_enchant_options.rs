@@ -17,30 +17,43 @@ use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EnchantData {
     /// Enchantment type ID
-    pub enchant_type: u8,
+    pub enchant_type: u32,
     /// Enchantment level
     pub level: u8,
 }
 
 impl EnchantData {
     /// Create new enchant data
-    pub fn new(enchant_type: u8, level: u8) -> Self {
+    pub fn new(enchant_type: u32, level: u8) -> Self {
         Self { enchant_type, level }
     }
 
     /// Serialize enchant data
-    pub fn serialize(&self, buf: &mut BytesMut) {
-        buf.put_u8(self.enchant_type);
+    pub fn serialize(&self, buf: &mut BytesMut, version: i32) {
+        if version >= 975 {
+            buf.write_unsigned_var_int(self.enchant_type);
+        } else {
+            // Matches ByteBuf.writeByte(int) in PlayerEnchantOptionsSerializer_v407.
+            buf.put_u8(self.enchant_type as u8);
+        }
         buf.put_u8(self.level);
     }
 
     /// Deserialize enchant data
-    pub fn deserialize(buf: &mut Bytes) -> Result<Self, ProtocolError> {
-        if buf.remaining() < 2 {
+    pub fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
+        let enchant_type = if version >= 975 {
+            buf.read_unsigned_var_int()?
+        } else {
+            if !buf.has_remaining() {
+                return Err(ProtocolError::BufferUnderflow);
+            }
+            buf.get_u8() as u32
+        };
+        if !buf.has_remaining() {
             return Err(ProtocolError::BufferUnderflow);
         }
         Ok(Self {
-            enchant_type: buf.get_u8(),
+            enchant_type,
             level: buf.get_u8(),
         })
     }
@@ -90,35 +103,49 @@ impl EnchantOptionData {
     }
 
     /// Serialize enchant option data
-    pub fn serialize(&self, buf: &mut BytesMut) {
-        buf.write_unsigned_var_int(self.cost);
+    pub fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
+        if version >= 975 {
+            buf.put_u8(u8::try_from(self.cost).map_err(|_| {
+                ProtocolError::SerializeError("v975 enchantment cost exceeds u8".into())
+            })?);
+        } else {
+            buf.write_unsigned_var_int(self.cost);
+        }
         buf.put_i32_le(self.primary_slot);
 
         // Write enchants0
         buf.write_unsigned_var_int(self.enchants0.len() as u32);
         for enchant in &self.enchants0 {
-            enchant.serialize(buf);
+            enchant.serialize(buf, version);
         }
 
         // Write enchants1
         buf.write_unsigned_var_int(self.enchants1.len() as u32);
         for enchant in &self.enchants1 {
-            enchant.serialize(buf);
+            enchant.serialize(buf, version);
         }
 
         // Write enchants2
         buf.write_unsigned_var_int(self.enchants2.len() as u32);
         for enchant in &self.enchants2 {
-            enchant.serialize(buf);
+            enchant.serialize(buf, version);
         }
 
         buf.write_string(&self.enchant_name);
         buf.write_unsigned_var_int(self.enchant_net_id);
+        Ok(())
     }
 
     /// Deserialize enchant option data
-    pub fn deserialize(buf: &mut Bytes) -> Result<Self, ProtocolError> {
-        let cost = buf.read_unsigned_var_int()?;
+    pub fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
+        let cost = if version >= 975 {
+            if !buf.has_remaining() {
+                return Err(ProtocolError::BufferUnderflow);
+            }
+            buf.get_u8() as u32
+        } else {
+            buf.read_unsigned_var_int()?
+        };
         if buf.remaining() < 4 {
             return Err(ProtocolError::BufferUnderflow);
         }
@@ -128,21 +155,21 @@ impl EnchantOptionData {
         let enchants0_len = buf.read_unsigned_var_int()? as usize;
         let mut enchants0 = Vec::with_capacity(enchants0_len);
         for _ in 0..enchants0_len {
-            enchants0.push(EnchantData::deserialize(buf)?);
+            enchants0.push(EnchantData::deserialize(buf, version)?);
         }
 
         // Read enchants1
         let enchants1_len = buf.read_unsigned_var_int()? as usize;
         let mut enchants1 = Vec::with_capacity(enchants1_len);
         for _ in 0..enchants1_len {
-            enchants1.push(EnchantData::deserialize(buf)?);
+            enchants1.push(EnchantData::deserialize(buf, version)?);
         }
 
         // Read enchants2
         let enchants2_len = buf.read_unsigned_var_int()? as usize;
         let mut enchants2 = Vec::with_capacity(enchants2_len);
         for _ in 0..enchants2_len {
-            enchants2.push(EnchantData::deserialize(buf)?);
+            enchants2.push(EnchantData::deserialize(buf, version)?);
         }
 
         let enchant_name = buf.read_string()?;
@@ -204,22 +231,20 @@ impl VersionedPacket for PlayerEnchantOptionsPacket {
         146
     }
 
-    // Version parameter unused: packet format is consistent across all protocol versions
-    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
+    fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
         // Write options array
         buf.write_unsigned_var_int(self.options.len() as u32);
         for option in &self.options {
-            option.serialize(buf);
+            option.serialize(buf, version)?;
         }
         Ok(())
     }
 
-    // Version parameter unused: packet format is consistent across all protocol versions
-    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
+    fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         let options_len = buf.read_unsigned_var_int()? as usize;
         let mut options = Vec::with_capacity(options_len);
         for _ in 0..options_len {
-            options.push(EnchantOptionData::deserialize(buf)?);
+            options.push(EnchantOptionData::deserialize(buf, version)?);
         }
         Ok(Self { options })
     }
@@ -233,10 +258,10 @@ mod tests {
     fn test_enchant_data_roundtrip() {
         let data = EnchantData::new(1, 3);
         let mut buf = BytesMut::new();
-        data.serialize(&mut buf);
+        data.serialize(&mut buf, 944);
 
         let mut bytes = buf.freeze();
-        let parsed = EnchantData::deserialize(&mut bytes).unwrap();
+        let parsed = EnchantData::deserialize(&mut bytes, 944).unwrap();
         assert_eq!(data, parsed);
     }
 
@@ -275,5 +300,28 @@ mod tests {
         assert_eq!(parsed.options[0].enchants0.len(), 1);
         assert_eq!(parsed.options[0].enchants0[0].enchant_type, 16);
         assert_eq!(parsed.options[0].enchant_name, "Sharpness");
+    }
+
+    #[test]
+    fn v975_uses_byte_cost_and_varint_enchantment_type() {
+        let packet = PlayerEnchantOptionsPacket::with_options(vec![EnchantOptionData::new(
+            42,
+            1,
+            vec![EnchantData::new(300, 3)],
+            vec![],
+            vec![],
+            "test".into(),
+            7,
+        )]);
+
+        let mut v944 = BytesMut::new();
+        packet.serialize(&mut v944, 944).unwrap();
+        let mut v975 = BytesMut::new();
+        packet.serialize(&mut v975, 975).unwrap();
+        assert_ne!(v944, v975);
+
+        let decoded = PlayerEnchantOptionsPacket::deserialize(&mut v975.freeze(), 975).unwrap();
+        assert_eq!(decoded.options[0].cost, 42);
+        assert_eq!(decoded.options[0].enchants0[0].enchant_type, 300);
     }
 }
