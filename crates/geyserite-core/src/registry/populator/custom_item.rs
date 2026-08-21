@@ -11,7 +11,7 @@ use geyserite_api::{
 };
 use geyserite_api::item::custom::v2::component::{geyser, java};
 use parking_lot::RwLock;
-use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
+use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, DataComponents};
 
 use crate::{
     event::GeyserEventBus,
@@ -119,6 +119,7 @@ impl CustomItemRegistry {
         root.insert("id", registered.runtime_id);
         let definition = &registered.definition;
         let components = definition.components();
+        let vanilla_components = effective_vanilla_components(registered);
         let mut properties = valence_nbt::Compound::new();
         let mut bedrock_components = valence_nbt::Compound::new();
 
@@ -180,21 +181,24 @@ impl CustomItemRegistry {
             properties.insert("damage", *value);
             bedrock_components.insert("minecraft:damage", valence_nbt::Value::Compound(valence_nbt::Compound::from_iter([("value".to_string(), valence_nbt::Value::Byte(*value as i8))])));
         }
-        if let Some(value) = components.get(&java::enchantable()).filter(|value| **value > 0) {
+        let enchantable = components.get(&java::enchantable()).copied().or_else(|| vanilla_components.and_then(|values| values.get_int(DataComponentType::Enchantable)));
+        if let Some(value) = enchantable.filter(|value| *value > 0) {
             properties.insert("enchantable_slot", "all");
-            properties.insert("enchantable_value", *value);
-            bedrock_components.insert("minecraft:enchantable", valence_nbt::Value::Compound(valence_nbt::Compound::from_iter([("slot".to_string(), valence_nbt::Value::String("all".to_string())), ("value".to_string(), valence_nbt::Value::Byte(*value as i8))])));
+            properties.insert("enchantable_value", value);
+            bedrock_components.insert("minecraft:enchantable", valence_nbt::Value::Compound(valence_nbt::Compound::from_iter([("slot".to_string(), valence_nbt::Value::String("all".to_string())), ("value".to_string(), valence_nbt::Value::Byte(value as i8))])));
         }
-        if let Some(value) = components.get(&java::enchantment_glint_override()) {
-            properties.insert("foil", *value as i8);
-            bedrock_components.insert("minecraft:glint", valence_nbt::Value::Compound(valence_nbt::Compound::from_iter([("value".to_string(), valence_nbt::Value::Byte(*value as i8))])));
+        let glint = components.get(&java::enchantment_glint_override()).copied().or_else(|| vanilla_components.and_then(|values| match values.get(DataComponentType::EnchantmentGlintOverride) { Some(DataComponentValue::Bool(value)) => Some(*value), _ => None }));
+        if let Some(value) = glint {
+            properties.insert("foil", value as i8);
+            bedrock_components.insert("minecraft:glint", valence_nbt::Value::Compound(valence_nbt::Compound::from_iter([("value".to_string(), valence_nbt::Value::Byte(value as i8))])));
         }
         if let Some(tool) = components.get(&java::tool()) {
             properties.insert("can_destroy_in_creative", tool.can_destroy_blocks_in_creative as i8);
             bedrock_components.insert("minecraft:can_destroy_in_creative", bool_component(tool.can_destroy_blocks_in_creative));
         } else {
-            properties.insert("can_destroy_in_creative", 1i8);
-            bedrock_components.insert("minecraft:can_destroy_in_creative", bool_component(true));
+            let can_destroy = vanilla_components.and_then(|values| match values.get(DataComponentType::Tool) { Some(DataComponentValue::Tool(tool)) => Some(tool.can_destroy_blocks_in_creative), _ => None }).unwrap_or(true);
+            properties.insert("can_destroy_in_creative", can_destroy as i8);
+            bedrock_components.insert("minecraft:can_destroy_in_creative", bool_component(can_destroy));
         }
         if let Some(repairable) = components.get(&java::repairable()) {
             if let java::Holders::Entries(identifiers) = &repairable.items {
@@ -222,16 +226,18 @@ impl CustomItemRegistry {
                 consume_seconds: 1000.0,
                 animation: java::ConsumeAnimation::Spear,
             });
-        let consumable = components.get(&java::consumable()).or(vanilla_consumable.as_ref());
+        let default_consumable = vanilla_components.and_then(|values| match values.get(DataComponentType::Consumable) { Some(DataComponentValue::Consumable(value)) => java_consumable_from_protocol(value), _ => None });
+        let consumable = components.get(&java::consumable()).or(default_consumable.as_ref()).or(vanilla_consumable.as_ref());
         if let Some(consumable) = consumable {
             let (animation_name, animation_id) = consume_animation(consumable.animation);
             properties.insert("use_animation", animation_id);
             bedrock_components.insert("minecraft:use_animation", compound([("value", valence_nbt::Value::String(animation_name.to_string()))]));
+            let default_food = vanilla_components.and_then(|values| match values.get(DataComponentType::Food) { Some(DataComponentValue::Food(value)) => Some(value), _ => None });
             let food = components.get(&java::food());
             let mut food_component = valence_nbt::Compound::new();
-            food_component.insert("can_always_eat", food.map_or(true, |food| food.can_always_eat) as i8);
-            food_component.insert("nutrition", food.map_or(0, |food| food.nutrition));
-            food_component.insert("saturation_modifier", food.map_or(0.0, |food| food.saturation));
+            food_component.insert("can_always_eat", food.map_or_else(|| default_food.map_or(true, |food| food.can_always_eat), |food| food.can_always_eat) as i8);
+            food_component.insert("nutrition", food.map_or_else(|| default_food.map_or(0, |food| food.nutrition), |food| food.nutrition));
+            food_component.insert("saturation_modifier", food.map_or_else(|| default_food.map_or(0.0, |food| food.saturation), |food| food.saturation));
             food_component.insert("using_converts_to", valence_nbt::Value::Compound(valence_nbt::Compound::new()));
             bedrock_components.insert("minecraft:food", valence_nbt::Value::Compound(food_component));
         }
@@ -372,6 +378,30 @@ fn effective_int_component(
             .and_then(|components| components.get_int(protocol_component))
         })
         .unwrap_or(fallback)
+}
+
+fn effective_vanilla_components(registered: &RegisteredCustomItem) -> Option<&'static DataComponents> {
+    crate::registry::populator::data_component_registry_populator::default_components_for_item(
+        &registered.java_identifier.to_string(),
+    )
+}
+
+fn java_consumable_from_protocol(value: &geyserite_protocol_java::data::Consumable) -> Option<java::JavaConsumable> {
+    let animation = match value.animation {
+        0 => java::ConsumeAnimation::None,
+        1 => java::ConsumeAnimation::Eat,
+        2 => java::ConsumeAnimation::Drink,
+        3 => java::ConsumeAnimation::Block,
+        4 => java::ConsumeAnimation::Bow,
+        6 => java::ConsumeAnimation::Crossbow,
+        7 => java::ConsumeAnimation::Spyglass,
+        9 => java::ConsumeAnimation::Brush,
+        11 => java::ConsumeAnimation::Spear,
+        // Java's TRIDENT/TOOT_HORN/BUNDLE animations are not API v2 values. They don't produce
+        // a Bedrock use-animation entry, matching the Java converter's map lookup.
+        _ => return None,
+    };
+    java::JavaConsumable::new(value.consume_seconds, animation).ok()
 }
 
 fn effective_equippable_slot(registered: &RegisteredCustomItem) -> Option<java::EquipmentSlot> {

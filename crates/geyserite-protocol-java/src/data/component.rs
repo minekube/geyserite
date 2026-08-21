@@ -298,6 +298,14 @@ pub enum DataComponentValue {
     ItemStackList(Vec<ItemStackTemplate>),
     /// Cooldown duration and optional shared cooldown group.
     UseCooldown(UseCooldown),
+    UseEffects(UseEffects),
+    Food(FoodProperties),
+    Consumable(Consumable),
+    Tool(ToolData),
+    AttackRange(AttackRange),
+    KineticWeapon(KineticWeapon),
+    SwingAnimation(SwingAnimation),
+    Repairable(HolderSet),
     /// Enchantments list
     Enchantments(ItemEnchantments),
     /// Per-stack Java attribute modifiers. These remain distinct from gathered base components:
@@ -366,6 +374,24 @@ pub struct UseCooldown {
     pub seconds: f32,
     pub cooldown_group: Option<String>,
 }
+
+/// Default-item component values used by the custom-item-v2 registration path.
+#[derive(Debug, Clone)]
+pub struct UseEffects { pub can_sprint: bool, pub interact_vibrations: bool, pub speed_multiplier: f32 }
+#[derive(Debug, Clone)]
+pub struct FoodProperties { pub nutrition: i32, pub saturation: f32, pub can_always_eat: bool }
+#[derive(Debug, Clone)]
+pub struct Consumable { pub consume_seconds: f32, pub animation: i32 }
+#[derive(Debug, Clone)]
+pub struct ToolData { pub can_destroy_blocks_in_creative: bool }
+#[derive(Debug, Clone)]
+pub struct AttackRange { pub min_reach: f32, pub max_reach: f32, pub min_creative_reach: f32, pub max_creative_reach: f32, pub hitbox_margin: f32 }
+#[derive(Debug, Clone)]
+pub struct KineticWeaponCondition { pub max_duration_ticks: i32, pub min_speed: f32, pub min_relative_speed: f32 }
+#[derive(Debug, Clone)]
+pub struct KineticWeapon { pub delay_ticks: i32, pub dismount_conditions: Option<KineticWeaponCondition> }
+#[derive(Debug, Clone)]
+pub struct SwingAnimation { pub duration: i32 }
 
 /// Enchantments on an item
 #[derive(Debug, Clone, Default)]
@@ -1583,6 +1609,15 @@ pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, Comp
     for _ in 0..non_null_count {
         let component_id = read_varint(buf)?;
         match component_id {
+            // UseEffects: two flags and a speed multiplier.
+            5 => {
+                if buf.remaining() < 6 { return Err(ComponentReadError::BufferTooShort); }
+                components.put(DataComponentType::UseEffects, DataComponentValue::UseEffects(UseEffects {
+                    can_sprint: buf.get_u8() != 0,
+                    interact_vibrations: buf.get_u8() != 0,
+                    speed_multiplier: buf.get_f32(),
+                }));
+            }
             // MaxStackSize
             1 => {
                 let value = read_varint(buf)?;
@@ -1624,6 +1659,57 @@ pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, Comp
                     }),
                 );
             }
+            // Boolean component used by the component-NBT converter.
+            21 => {
+                if !buf.has_remaining() { return Err(ComponentReadError::BufferTooShort); }
+                components.put(DataComponentType::EnchantmentGlintOverride, DataComponentValue::Bool(buf.get_u8() != 0));
+            }
+            // Food properties are fully consumed by the Bedrock food component.
+            23 => {
+                let nutrition = read_varint(buf)?;
+                if buf.remaining() < 5 { return Err(ComponentReadError::BufferTooShort); }
+                components.put(DataComponentType::Food, DataComponentValue::Food(FoodProperties {
+                    nutrition,
+                    saturation: buf.get_f32(),
+                    can_always_eat: buf.get_u8() != 0,
+                }));
+            }
+            // Consumable: retain the duration/animation and walk the sound/effect tail exactly.
+            24 => {
+                if buf.remaining() < 4 { return Err(ComponentReadError::BufferTooShort); }
+                let consume_seconds = buf.get_f32();
+                let animation = read_varint(buf)?;
+                skip_sound(buf)?;
+                if !buf.has_remaining() { return Err(ComponentReadError::BufferTooShort); }
+                let _ = buf.get_u8();
+                let effect_count = read_varint(buf)? as usize;
+                for _ in 0..effect_count { skip_consume_effect(buf)?; }
+                components.put(DataComponentType::Consumable, DataComponentValue::Consumable(Consumable { consume_seconds, animation }));
+            }
+            // Tool rules are Java-side break-speed logic; only this boolean is sent in custom NBT.
+            28 => {
+                let rule_count = read_varint(buf)? as usize;
+                for _ in 0..rule_count {
+                    skip_holder_set(buf)?;
+                    if !buf.has_remaining() { return Err(ComponentReadError::BufferTooShort); }
+                    if buf.get_u8() != 0 { if buf.remaining() < 4 { return Err(ComponentReadError::BufferTooShort); } buf.advance(4); }
+                    if !buf.has_remaining() { return Err(ComponentReadError::BufferTooShort); }
+                    if buf.get_u8() != 0 { if !buf.has_remaining() { return Err(ComponentReadError::BufferTooShort); } buf.advance(1); }
+                }
+                if buf.remaining() < 4 { return Err(ComponentReadError::BufferTooShort); }
+                buf.advance(4);
+                let _ = read_varint(buf)?;
+                if !buf.has_remaining() { return Err(ComponentReadError::BufferTooShort); }
+                components.put(DataComponentType::Tool, DataComponentValue::Tool(ToolData { can_destroy_blocks_in_creative: buf.get_u8() != 0 }));
+            }
+            // AttackRange is six Java floats; only the first five are used by Geyser's Bedrock NBT.
+            30 => {
+                if buf.remaining() < 24 { return Err(ComponentReadError::BufferTooShort); }
+                let range = AttackRange { min_reach: buf.get_f32(), max_reach: buf.get_f32(), min_creative_reach: buf.get_f32(), max_creative_reach: buf.get_f32(), hitbox_margin: buf.get_f32() };
+                let _mob_factor = buf.get_f32();
+                components.put(DataComponentType::AttackRange, DataComponentValue::AttackRange(range));
+            }
+            31 => components.put(DataComponentType::Enchantable, DataComponentValue::Int(read_varint(buf)?)),
             // CustomName - NBT text component, converted to JSON the same way advancement
             // titles/descriptions are (see packets/clientbound.rs).
             6 => {
