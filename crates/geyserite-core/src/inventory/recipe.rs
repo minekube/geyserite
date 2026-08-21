@@ -471,6 +471,19 @@ impl RecipeData {
             RecipeData::Smithing(r) => &r.output,
         }
     }
+
+    /// Convert the cached recipe back into the Bedrock recipe entries that were originally
+    /// registered. Used when a clean recipe packet must rebuild the client's complete cache.
+    pub fn as_recipe_data(
+        &self,
+        session: &GeyserSession,
+    ) -> Vec<bedrock_protocol_rs::packet::RecipeData> {
+        match self {
+            RecipeData::Shaped(recipe) => recipe.as_recipe_data(session),
+            RecipeData::Shapeless(recipe) => recipe.as_recipe_data(session),
+            RecipeData::Smithing(recipe) => recipe.as_recipe_data(session),
+        }
+    }
 }
 
 /// Recipe cache for a session
@@ -503,6 +516,11 @@ pub struct RecipeCache {
     /// upstream TODO) from "recipes were received and are just empty". `stonecutter_recipes`
     /// being empty doesn't carry that distinction for us, hence this explicit flag.
     has_received_recipes: AtomicBool,
+
+    /// Whether the next Java update-recipes packet must first rebuild the Bedrock client's base
+    /// recipe set. This starts true, is cleared by finish-configuration's base packet, and is
+    /// set true after every update because its dynamic recipe contents may differ.
+    clean_recipes_required: AtomicBool,
 }
 
 impl RecipeCache {
@@ -515,6 +533,7 @@ impl RecipeCache {
             smithing_recipes: RwLock::new(Vec::new()),
             next_recipe_net_id: AtomicI32::new(1),
             has_received_recipes: AtomicBool::new(false),
+            clean_recipes_required: AtomicBool::new(true),
         }
     }
 
@@ -634,6 +653,14 @@ impl RecipeCache {
         self.has_received_recipes.load(Ordering::Acquire)
     }
 
+    pub fn clean_recipes_required(&self) -> bool {
+        self.clean_recipes_required.load(Ordering::Acquire)
+    }
+
+    pub fn set_clean_recipes_required(&self, required: bool) {
+        self.clean_recipes_required.store(required, Ordering::Release);
+    }
+
     /// Clear only the crafting/stonecutter/smithing/recipe-id caches, matching
     /// `JavaFinishConfigurationTranslator`'s reconfigure branch (`getCraftingRecipes().clear();
     /// getJavaToBedrockRecipeIds().clear(); getSmithingRecipes().clear();
@@ -673,6 +700,16 @@ impl Default for RecipeCache {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clean_recipe_state_matches_java_session_lifecycle() {
+        let cache = RecipeCache::new();
+        assert!(cache.clean_recipes_required());
+        cache.set_clean_recipes_required(false);
+        assert!(!cache.clean_recipes_required());
+        cache.set_clean_recipes_required(true);
+        assert!(cache.clean_recipes_required());
+    }
 
     #[test]
     fn test_new_slot_display_variants_are_not_empty_and_have_no_simple_item_id() {

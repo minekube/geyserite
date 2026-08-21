@@ -17,6 +17,7 @@ use bedrock_protocol_rs::packet::{
 use geyserite_protocol_java::data::ResourceKey;
 
 use crate::inventory::recipe::{GeyserStonecutterData, ItemStackData};
+use crate::inventory::recipe_util::CARTOGRAPHY_RECIPES;
 use crate::session::cache::tag_registry;
 use crate::session::GeyserSession;
 use crate::translator::item::ItemTranslator;
@@ -119,6 +120,36 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
 
         let mut net_id = session.last_recipe_net_id();
         let mut crafting_data_packet = CraftingDataPacket::new();
+
+        // Finish-configuration already sends this heavy base set immediately before the first
+        // update. On subsequent updates the prior dynamic contents must be reset, so rebuild the
+        // base recipes, cached crafting/smithing recipes, and versioned potion mixes first.
+        if session.clean_recipes_required() {
+            crafting_data_packet.clean_recipes = true;
+            crafting_data_packet
+                .crafting_data
+                .extend(CARTOGRAPHY_RECIPES.iter().cloned());
+            crafting_data_packet.potion_mix_data.extend(
+                crate::registry::loader::PotionMixRegistryLoader::load_for_protocol(
+                    session.protocol_version(),
+                ),
+            );
+
+            for recipe in session.recipe_cache().crafting_recipes() {
+                crafting_data_packet
+                    .crafting_data
+                    .extend(recipe.as_recipe_data(session));
+            }
+            for recipe in session.recipe_cache().smithing_recipes() {
+                crafting_data_packet
+                    .crafting_data
+                    .extend(recipe.as_recipe_data(session));
+            }
+        }
+
+        // This update adds a dynamic set that can differ next time; the next packet must reset
+        // the client's known recipes before replacing it.
+        session.set_clean_recipes_required(true);
 
         // Check if using old smithing table (pre-1.20 style).
         let smithing_base = packet.item_sets.get("minecraft:smithing_base");

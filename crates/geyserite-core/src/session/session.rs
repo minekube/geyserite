@@ -7202,6 +7202,15 @@ impl GeyserSession {
         self.last_recipe_net_id.store(net_id, Ordering::Release);
     }
 
+    /// Whether the next update-recipes packet must reset and rebuild Bedrock's base recipes.
+    pub fn clean_recipes_required(&self) -> bool {
+        self.recipe_cache.clean_recipes_required()
+    }
+
+    pub fn set_clean_recipes_required(&self, required: bool) {
+        self.recipe_cache.set_clean_recipes_required(required);
+    }
+
     /// Atomically increment and return the next recipe network ID.
     ///
     /// Based on Java's `session.getLastRecipeNetId().incrementAndGet()`, used by

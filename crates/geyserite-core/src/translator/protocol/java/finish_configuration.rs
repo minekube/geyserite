@@ -6,43 +6,9 @@
 //! Handles the transition from configuration phase to play phase.
 //! This involves clearing player lists, sending crafting data, and resetting scoreboards.
 
+use crate::inventory::recipe_util::CARTOGRAPHY_RECIPES;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
-
-/// Recipes required to use the Bedrock cartography table (map extending/cloning/upgrading/
-/// locking). Bedrock has no server-driven cartography recipe system of its own, so these four
-/// `MultiRecipeData` entries - referencing fixed UUIDs from Bedrock's vanilla recipe list that
-/// the client already ships with - must always be present in every `CraftingDataPacket` for the
-/// cartography table UI to accept those actions at all.
-///
-/// Ported from: org/geysermc/geyser/inventory/recipe/RecipeUtil.java (`CARTOGRAPHY_RECIPES`
-/// constant). Java computes these net IDs once, at class-load time, via
-/// `MultiRecipeData.of(uuid, ++LAST_RECIPE_NET_ID)` starting from `LAST_RECIPE_NET_ID == 0`,
-/// which deterministically yields net IDs 1-4 in list order (map extending, map cloning, map
-/// upgrading, map locking) - hardcoded here to match that fixed, always-reproduced outcome
-/// rather than threading a shared global counter through for a value that never changes.
-static CARTOGRAPHY_RECIPES: once_cell::sync::Lazy<Vec<bedrock_protocol_rs::packet::RecipeData>> =
-    once_cell::sync::Lazy::new(|| {
-        use bedrock_protocol_rs::packet::RecipeData;
-        use uuid::Uuid;
-
-        [
-            // Map extending
-            ("8b36268c-1829-483c-a0f1-993b7156a8f2", 1u32),
-            // Map cloning
-            ("442d85ed-8272-4543-a6f1-418f90ded05d", 2),
-            // Map upgrading
-            ("98c84b38-1085-46bd-b1ce-dd38c159e6cc", 3),
-            // Map locking
-            ("602234e4-cac1-4353-8bb7-b1ebff70024b", 4),
-        ]
-        .into_iter()
-        .map(|(uuid, net_id)| RecipeData {
-            net_id,
-            ..RecipeData::multi(Uuid::parse_str(uuid).expect("hardcoded cartography recipe UUID"))
-        })
-        .collect()
-    });
 
 /// Java finish configuration packet
 ///
@@ -140,21 +106,13 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
         // Java also adds `Registries.POTION_MIXES.forVersion(...)` to this packet so the
         // Bedrock client accepts placing brewing ingredients into the brewing stand.
         //
-        // Ported from: `PotionMixRegistryLoader` (`registry/loader/potion_mix_registry_loader.rs`).
-        // That loader was previously blocked on `registry/types.rs::ItemMapping` (the type
-        // `Registries::items()`/`session.item_mappings()` returns) having no Bedrock aux/data
-        // value field (Java's `ItemMapping.getBedrockData()`) - that field has since been added
-        // (populated from `items.json`'s `bedrock_data`, matching Java's
-        // `GeyserMappingItem.getBedrockData()` source), so the loader is unblocked. This port
-        // only ever populates a single global `ItemMappings` rather than one per Bedrock
-        // protocol version (see the loader's doc comment), so unlike Java's
-        // `Int2ObjectMap<Set<PotionMixData>>` keyed by codec version, `load()` just returns one
-        // `Vec<PotionMixData>` computed once at first use.
-        static POTION_MIXES: once_cell::sync::Lazy<Vec<bedrock_protocol_rs::packet::PotionMixData>> =
-            once_cell::sync::Lazy::new(crate::registry::loader::PotionMixRegistryLoader::load);
         let mut crafting_packet = CraftingDataPacket::with_clean(true);
         crafting_packet.crafting_data.extend(CARTOGRAPHY_RECIPES.iter().cloned());
-        crafting_packet.potion_mix_data.extend(POTION_MIXES.iter().cloned());
+        crafting_packet.potion_mix_data.extend(
+            crate::registry::loader::PotionMixRegistryLoader::load_for_protocol(
+                session.protocol_version(),
+            ),
+        );
         session.queue_post_start_game_packet(&crafting_packet);
 
         // Ported from: JavaFinishConfigurationTranslator (upstream commit
@@ -167,15 +125,17 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
         // treated as already-registered by the `has_java_recipe` dedup check and skipped,
         // silently losing recipes instead of duplicating them.
         //
-        // Matches Java's `if (session.getStonecutterRecipes() != null)` guard: only clear if
-        // recipes were actually received before (see `has_received_recipes` doc comment).
-        if session.sent_spawn_packet() && session.recipe_cache().has_received_recipes() {
+        if session.sent_spawn_packet() {
             // Java resets to `InventoryUtils.LAST_RECIPE_NET_ID + 1` = 5, reserving IDs 1-4 for
             // the always-sent `CARTOGRAPHY_RECIPES` above. Matches the session's initial value
             // (see `session.rs`'s `last_recipe_net_id` field init).
             session.set_last_recipe_net_id(5);
             session.recipe_cache().clear_registered_recipes();
         }
+
+        // The base recipes and potion mixes above were just sent, so the immediately-following
+        // update packet can contain only its dynamic recipes. Later updates set this back true.
+        session.set_clean_recipes_required(false);
 
         // Reset the scoreboard since configuration phase removes it
         session.scoreboard().reset();

@@ -21,20 +21,26 @@ use crate::translator::item::ItemMappings;
 pub struct PotionMixRegistryLoader;
 
 impl PotionMixRegistryLoader {
-    /// Loads potion mix data from the globally-populated item mappings.
+    /// Build potion-mix placement data for one negotiated Bedrock protocol palette.
+    pub fn load_for_protocol(protocol_version: i32) -> Vec<PotionMixData> {
+        match ItemRegistries::get_mappings(protocol_version) {
+            Some(mappings) => Self::build(&mappings),
+            None => {
+                tracing::warn!(
+                    "PotionMixRegistryLoader::load_for_protocol({protocol_version}) called before \
+                     that item palette was populated; brewing stand potion mixing will not work \
+                     for this Bedrock session."
+                );
+                Vec::new()
+            }
+        }
+    }
+
+    /// Loads potion mix data from the default populated item mappings.
     ///
-    /// Java keys this by Bedrock protocol version (`Int2ObjectMap<Set<PotionMixData>>`,
-    /// one entry per entry in `Registries.ITEMS.get()`), because Java tracks a distinct
-    /// `ItemMappings` per supported Bedrock codec. This port only ever populates a single,
-    /// global `ItemMappings` (see the "Two `ItemMappings` types" doc comment on
-    /// `translator::item::item_translator::ItemMappings`) rather than one per protocol
-    /// version, so there is only ever one potion-mix set to compute - the per-version `Map`
-    /// wrapper Java uses would be dead weight here.
-    ///
-    /// Returns an empty `Vec` (with a warning logged) if item mappings have not been
-    /// populated yet - this should not happen in practice since `ItemRegistries::load()`
-    /// runs during startup, well before any session reaches the finish-configuration phase
-    /// that consumes this data.
+    /// Kept for non-session callers and focused loader tests. Live session translation uses
+    /// [`Self::load_for_protocol`] so every supported codec receives identifiers from its own
+    /// versioned item palette.
     pub fn load() -> Vec<PotionMixData> {
         match ItemRegistries::get_populated_mappings() {
             Some(mappings) => Self::build(mappings),

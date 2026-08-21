@@ -58,7 +58,9 @@
 //! hit these branches either, and leaving them unhandled would silently diverge from Java the
 //! moment a caller does start producing them.
 
-use bedrock_protocol_rs::packet::{ItemDescriptor, ItemDescriptorWithCount};
+use bedrock_protocol_rs::packet::{ItemDescriptor, ItemDescriptorWithCount, RecipeData};
+use once_cell::sync::Lazy;
+use uuid::Uuid;
 
 use crate::inventory::item_stack::GeyserItemStack;
 use crate::inventory::potion::Potion;
@@ -68,6 +70,23 @@ use crate::session::GeyserSession;
 use crate::session::cache::tag_cache::registry as tag_registry;
 use crate::translator::item::{BedrockItemData, ItemTranslator};
 use geyserite_protocol_java::data::ResourceKey;
+
+/// Fixed Bedrock cartography-table recipes. Java allocates their network IDs first, producing
+/// the stable range 1-4 and leaving dynamic per-session recipes to begin at 5.
+pub static CARTOGRAPHY_RECIPES: Lazy<Vec<RecipeData>> = Lazy::new(|| {
+    [
+        ("8b36268c-1829-483c-a0f1-993b7156a8f2", 1u32),
+        ("442d85ed-8272-4543-a6f1-418f90ded05d", 2),
+        ("98c84b38-1085-46bd-b1ce-dd38c159e6cc", 3),
+        ("602234e4-cac1-4353-8bb7-b1ebff70024b", 4),
+    ]
+    .into_iter()
+    .map(|(uuid, net_id)| RecipeData {
+        net_id,
+        ..RecipeData::multi(Uuid::parse_str(uuid).expect("hardcoded cartography recipe UUID"))
+    })
+    .collect()
+});
 
 /// Port of `RecipeUtil.translateToInput`.
 ///
