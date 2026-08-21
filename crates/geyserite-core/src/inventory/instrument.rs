@@ -198,20 +198,14 @@ impl GeyserInstrument {
         let description = convert_message_for_tooltip(&instrument.description, locale);
 
         // Wrapper.bedrockInstrument(): only resolvable if the inline instrument's own sound
-        // event is itself a `BuiltinSound` (a registered game sound, not a fully custom one) -
-        // see doc comment below for why this can't be fully ported yet.
+        // event is itself a `BuiltinSound` (a registered game sound, not a fully custom one).
+        // `builtin_name` resolves MCProtocolLib's ordinal through the exact pinned table before
+        // comparing the resulting Java key, precisely as Java calls `getName()`.
         let bedrock_instrument = match &instrument.sound_event {
-            geyserite_protocol_java::data::Sound::Builtin(_id) => {
-                // TODO: Blocked on a builtin-sound-id -> Java registry-key-string table
-                // (MCProtocolLib's `BuiltinSound` enum, ~1000 entries in registration order).
-                // `Sound::Builtin(id).name()` in `geyserite-protocol-java` is itself a
-                // documented placeholder ("For builtin sounds, we'd need a registry lookup") -
-                // this is that same pre-existing, already-flagged gap, not a new one. Once that
-                // table exists, this should call `BedrockInstrument::from_java_identifier` on
-                // the resolved sound name, matching
-                // `BedrockInstrument.getByJavaIdentifier(MinecraftKey.key(instrument.soundEvent().getName()))`.
-                None
-            }
+            geyserite_protocol_java::data::Sound::Builtin(_) => instrument
+                .sound_event
+                .builtin_name()
+                .and_then(BedrockInstrument::from_java_identifier),
             geyserite_protocol_java::data::Sound::Custom { .. } => {
                 // "Probably custom" (Java comment) - matches exactly: a fully custom sound name
                 // never matches a vanilla goat horn's Bedrock instrument.
@@ -251,6 +245,9 @@ impl GeyserInstrument {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use geyserite_api::util::Identifier;
+    use geyserite_protocol_java::packets::clientbound::RegistryEntry;
+    use std::collections::HashMap;
 
     #[test]
     fn test_bedrock_instrument() {
@@ -280,6 +277,43 @@ mod tests {
             Some(BedrockInstrument::Ponder),
         );
         assert_eq!(instrument.bedrock_id(), 0);
+    }
+
+    /// Exercises the live `minecraft:instrument` registry reader, then the
+    /// holder-ID translation path used by the goat-horn item translator.
+    #[test]
+    fn test_registry_instrument_read_and_holder_translation() {
+        let mut fields = HashMap::new();
+        fields.insert(
+            "sound_event".to_string(),
+            nbtx::Value::String("item.goat_horn.sound.0".to_string()),
+        );
+        fields.insert("range".to_string(), nbtx::Value::Float(256.0));
+        let entry = RegistryEntry {
+            id: "minecraft:ponder_goat_horn".to_string(),
+            data: Some(nbtx::Value::Compound(fields)),
+        };
+        let key_ids: HashMap<Identifier, i32> = HashMap::new();
+        let context = RegistryEntryContext::new(&entry, &key_ids, None);
+        let parsed = GeyserInstrument::read(&context);
+
+        assert_eq!(parsed.sound_event, "item.goat_horn.sound.0");
+        assert_eq!(parsed.range, 256.0);
+        assert_eq!(parsed.bedrock_instrument, Some(BedrockInstrument::Ponder));
+
+        let mut registries = RegistryCache::new();
+        registries.load_instruments(vec![(
+            entry.id,
+            0,
+            parsed,
+        )]);
+        let translated = GeyserInstrument::resolve_component(
+            &registries,
+            "en_US",
+            &InstrumentHolder::RegistryId(0),
+        );
+        assert_eq!(translated.bedrock_id(), BedrockInstrument::Ponder.bedrock_id());
+        assert_eq!(translated.sound_event, "item.goat_horn.sound.0");
     }
 
     fn registries_with_two_instruments() -> RegistryCache {
@@ -336,15 +370,15 @@ mod tests {
 
     /// `Holder.isCustom()` with a `BuiltinSound` soundEvent: matches
     /// `GeyserInstrument.Wrapper.soundEvent()`/`range()`/`description()`. `bedrockInstrument()`
-    /// is documented `None` (blocked on the builtin-sound-name table - see the TODO in
-    /// [`GeyserInstrument::from_custom`]).
+    /// is `None`: MCProtocolLib's resolved built-in key is a goat-horn sound
+    /// (`item.goat_horn.sound.0`), not one of the instrument registry keys.
     #[test]
     fn test_resolve_component_custom() {
         use geyserite_protocol_java::data::Instrument as ProtoInstrument;
 
         let registries = RegistryCache::new();
         let proto = ProtoInstrument {
-            sound_event: geyserite_protocol_java::data::Sound::Builtin(4),
+            sound_event: geyserite_protocol_java::data::Sound::Builtin(841),
             use_duration: 0.0,
             range: 32.0,
             description: r#"{"text":"Custom Horn"}"#.to_string(),
@@ -356,6 +390,7 @@ mod tests {
         );
         assert_eq!(instrument.range, 32.0);
         assert_eq!(instrument.bedrock_instrument, None);
+        assert_eq!(instrument.sound_event, "item.goat_horn.sound.0");
         // convert_message_for_tooltip: leading reset + gray + converted text.
         assert!(instrument.description.starts_with("\u{00A7}r\u{00A7}7"));
         assert!(instrument.description.contains("Custom Horn"));

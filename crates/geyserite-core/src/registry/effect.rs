@@ -1,6 +1,8 @@
 //! Effect registries - manages level event/sound effect mappings between Java and Bedrock
 //!
-//! Ported from: org/geysermc/geyser/registry/Registries.java (SOUND_LEVEL_EVENTS)
+//! Ported from:
+//! - org/geysermc/geyser/registry/Registries.java (SOUND_LEVEL_EVENTS)
+//! - org/geysermc/geyser/registry/loader/SoundEventsRegistryLoader.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/Registries.java
 //!
 //! This module contains:

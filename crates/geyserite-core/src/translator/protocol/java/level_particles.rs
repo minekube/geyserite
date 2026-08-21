@@ -196,8 +196,24 @@ impl PacketTranslator<ClientboundLevelParticlesPacket> for JavaLevelParticlesTra
             ParticleType::DragonBreath => (bedrock_particles::SMOKE, 0),
             // Default for unhandled particles
             _ => {
-                tracing::debug!("Unhandled particle type: {:?}", packet.particle.particle_type);
-                return;
+                let java_particle = java_particle_key(packet.particle.particle_type);
+                let mapping = crate::registry::ParticleRegistries::particles().get(&java_particle);
+                let Some(mapping) = mapping else {
+                    tracing::debug!(particle = java_particle, "Unhandled particle type");
+                    return;
+                };
+
+                if let Some(event_type) = mapping.event_type
+                    .and_then(|event_type| event_type.id_for_protocol(session.protocol_version()))
+                {
+                    (event_type, 0)
+                } else if let Some(identifier) = mapping.bedrock_identifier.as_deref() {
+                    send_mapped_particle_effect(session, &packet, identifier);
+                    return;
+                } else {
+                    tracing::debug!(particle = java_particle, "Particle mapping has no Bedrock target");
+                    return;
+                }
             }
         };
 
@@ -226,6 +242,57 @@ impl PacketTranslator<ClientboundLevelParticlesPacket> for JavaLevelParticlesTra
                 session.send_packet(&level_event);
             }
         }
+    }
+}
+
+/// Converts the protocol enum debug name into the upper-snake Java registry
+/// key used by `particles.json` (for example `ElderGuardian` ->
+/// `ELDER_GUARDIAN`).
+fn java_particle_key(particle_type: ParticleType) -> String {
+    let name = format!("{particle_type:?}");
+    let mut key = String::with_capacity(name.len() + 4);
+    for (index, character) in name.char_indices() {
+        if character.is_ascii_uppercase() && index != 0 {
+            key.push('_');
+        }
+        key.push(character.to_ascii_uppercase());
+    }
+    key
+}
+
+/// Emits a custom Bedrock particle identifier for a mapping without an event
+/// type. This is the `SpawnParticleEffectPacket` branch in Java's default
+/// particle mapping path.
+fn send_mapped_particle_effect(
+    session: &GeyserSession,
+    packet: &ClientboundLevelParticlesPacket,
+    identifier: &str,
+) {
+    use bedrock_protocol_rs::packet::SpawnParticleEffectPacket;
+    use bedrock_protocol_rs::types::Vector3f;
+
+    let amount = packet.amount.min(MAX_PARTICLES);
+    if amount == 0 {
+        session.send_packet(&SpawnParticleEffectPacket::attached_to_entity(
+            session.bedrock_dimension() as u8,
+            -1,
+            Vector3f::new(packet.x as f32, packet.y as f32, packet.z as f32),
+            identifier,
+        ));
+        return;
+    }
+
+    let mut rng = rand::thread_rng();
+    for _ in 0..amount {
+        let x = packet.x + (rng.gen::<f64>() * 2.0 - 1.0) * packet.offset_x as f64;
+        let y = packet.y + (rng.gen::<f64>() * 2.0 - 1.0) * packet.offset_y as f64;
+        let z = packet.z + (rng.gen::<f64>() * 2.0 - 1.0) * packet.offset_z as f64;
+        session.send_packet(&SpawnParticleEffectPacket::attached_to_entity(
+            session.bedrock_dimension() as u8,
+            -1,
+            Vector3f::new(x as f32, y as f32, z as f32),
+            identifier,
+        ));
     }
 }
 
@@ -370,6 +437,12 @@ mod tests {
 
         assert_eq!(packet.amount, 10);
         assert_eq!(packet.particle.particle_type, ParticleType::Flame);
+    }
+
+    #[test]
+    fn java_particle_key_matches_particles_json_keys() {
+        assert_eq!(java_particle_key(ParticleType::ElderGuardian), "ELDER_GUARDIAN");
+        assert_eq!(java_particle_key(ParticleType::CampfireSignalSmoke), "CAMPFIRE_SIGNAL_SMOKE");
     }
 
     #[test]

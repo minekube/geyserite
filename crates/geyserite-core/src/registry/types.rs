@@ -92,31 +92,57 @@ impl SoundMapping {
     }
 }
 
-/// Particle mapping between Java and Bedrock
+/// A Bedrock event selected by `particles.json`.
 ///
-/// Based on Java's ParticleMapping record
-/// Maps Java particle types to Bedrock level event types and/or identifiers
+/// Java's `ParticleTypesRegistryLoader` resolves `eventType` first as a
+/// Cloudburst `ParticleType`, then as a `LevelEvent`. Particle IDs are
+/// protocol-versioned, so retaining the semantic value here is necessary to
+/// encode the right raw level-event ID for every session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParticleEventType {
+    Particle(bedrock_protocol_rs::types::ParticleType),
+    LevelEvent(bedrock_protocol_rs::types::LevelEvent),
+}
+
+impl ParticleEventType {
+    /// Resolves the semantic event to the packet ID for this Bedrock protocol.
+    pub fn id_for_protocol(self, protocol_version: i32) -> Option<i32> {
+        match self {
+            Self::Particle(particle_type) => particle_type.id(protocol_version).map(|id| {
+                // Cloudburst's `LEVEL_EVENT_PARTICLE_TYPE` offset. The
+                // protocol crate applies the same value in
+                // `LevelEventPacket::particle_type`.
+                0x4000 + id
+            }),
+            Self::LevelEvent(level_event) => Some(level_event.id()),
+        }
+    }
+}
+
+/// Particle mapping between Java and Bedrock.
+///
+/// Based on Java's `ParticleMapping` record. It preserves the resolved event
+/// object instead of reducing it to a JSON name, as the Java loader does.
 #[derive(Debug, Clone)]
 pub struct ParticleMapping {
-    /// Bedrock level event type (can be a ParticleType or LevelEvent)
-    /// This is the eventType from the JSON
-    pub level_event_type: Option<String>,
+    /// Bedrock particle or level event selected by the mapping.
+    pub event_type: Option<ParticleEventType>,
     /// Bedrock particle identifier (the bedrockId from JSON)
     pub bedrock_identifier: Option<String>,
 }
 
 impl ParticleMapping {
     /// Create a new particle mapping
-    pub fn new(level_event_type: Option<String>, bedrock_identifier: Option<String>) -> Self {
+    pub fn new(event_type: Option<ParticleEventType>, bedrock_identifier: Option<String>) -> Self {
         Self {
-            level_event_type: level_event_type.filter(|s| !s.is_empty()),
+            event_type,
             bedrock_identifier: bedrock_identifier.filter(|s| !s.is_empty()),
         }
     }
 
     /// Check if this mapping has any Bedrock equivalent
     pub fn has_bedrock_mapping(&self) -> bool {
-        self.level_event_type.is_some() || self.bedrock_identifier.is_some()
+        self.event_type.is_some() || self.bedrock_identifier.is_some()
     }
 }
 

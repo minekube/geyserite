@@ -1,6 +1,8 @@
 //! Sound registries - manages sound mappings between Java and Bedrock
 //!
-//! Ported from: org/geysermc/geyser/registry/Registries.java (sound-related)
+//! Ported from:
+//! - org/geysermc/geyser/registry/Registries.java (sound-related)
+//! - org/geysermc/geyser/registry/loader/SoundRegistryLoader.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/Registries.java
 //!
 //! This module contains:

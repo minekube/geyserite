@@ -4,6 +4,7 @@
 //! Link: https://github.com/GeyserMC/MCProtocolLib/tree/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/data
 
 mod attribute;
+mod builtin_sound;
 pub mod chunk;
 pub mod command;
 pub mod component;
@@ -17,6 +18,7 @@ pub mod scoreboard;
 mod sound;
 
 pub use attribute::AttributeType;
+pub use builtin_sound::{builtin_sound_count, builtin_sound_name};
 pub use chunk::{BitStorage, ChunkSection, DataPalette, PaletteType};
 pub use command::{
     CommandNode, CommandParser, CommandProperties, CommandType, StringParserType, SuggestionType,

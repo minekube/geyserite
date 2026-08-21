@@ -6,6 +6,7 @@
 use bytes::{Buf, Bytes, BytesMut, BufMut};
 
 use crate::error::Result;
+use crate::data::builtin_sound_name;
 use crate::packet::{read_string, read_varint, write_string, write_varint};
 
 /// Sound category for volume control
@@ -75,11 +76,12 @@ impl Sound {
     /// Get the sound name/identifier
     pub fn name(&self) -> String {
         match self {
-            Sound::Builtin(id) => {
-                // For builtin sounds, we'd need a registry lookup
-                // Return a formatted identifier - the translator will handle this
-                format!("builtin:{id}")
-            }
+            Sound::Builtin(id) => builtin_sound_name(*id)
+                .map(str::to_owned)
+                // Invalid ids cannot be constructed by MCProtocolLib's enum,
+                // but retain a diagnosable name if a malformed server packet
+                // reaches this safer Rust representation.
+                .unwrap_or_else(|| format!("builtin:{id}")),
             Sound::Custom { name, .. } => name.clone(),
         }
     }
@@ -87,6 +89,15 @@ impl Sound {
     /// Check if this is a builtin sound
     pub fn is_builtin(&self) -> bool {
         matches!(self, Sound::Builtin(_))
+    }
+
+    /// Returns the actual MCProtocolLib registry key for a built-in sound.
+    /// Custom sounds and invalid built-in IDs have no registered key.
+    pub fn builtin_name(&self) -> Option<&'static str> {
+        match self {
+            Self::Builtin(id) => builtin_sound_name(*id),
+            Self::Custom { .. } => None,
+        }
     }
 
     /// Read a sound from the buffer
@@ -133,5 +144,27 @@ impl Sound {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builtin_sound_name_uses_the_pinned_registry_ordinal() {
+        assert_eq!(Sound::Builtin(0).name(), "entity.allay.ambient_with_item");
+        assert_eq!(Sound::Builtin(699).builtin_name(), Some("entity.generic.explode"));
+        assert_eq!(Sound::Builtin(1968).builtin_name(), None);
+    }
+
+    #[test]
+    fn custom_sounds_preserve_their_server_provided_key() {
+        let sound = Sound::Custom {
+            name: "example:custom_horn".to_string(),
+            range: Some(48.0),
+        };
+        assert_eq!(sound.name(), "example:custom_horn");
+        assert_eq!(sound.builtin_name(), None);
     }
 }

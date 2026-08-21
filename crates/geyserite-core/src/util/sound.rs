@@ -143,14 +143,7 @@ pub fn play_sound(
     volume: f32,
     pitch: f32,
 ) {
-    let sound_name = match java_sound {
-        Sound::Builtin(id) => {
-            // For builtin sounds, use the ID to construct a name.
-            // The sound registry maps these to actual Bedrock sound names.
-            format!("builtin.{}", id)
-        }
-        Sound::Custom { name, .. } => name.clone(),
-    };
+    let sound_name = java_sound.name();
 
     let sound_identifier = remove_minecraft_namespace(&sound_name);
 
