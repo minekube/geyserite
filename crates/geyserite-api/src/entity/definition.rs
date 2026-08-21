@@ -5,26 +5,63 @@
 //! - org/geysermc/geyser/api/entity/definition/JavaEntityType.java
 //! Link: https://github.com/GeyserMC/Geyser/tree/8f6a9d20b/api/src/main/java/org/geysermc/geyser/api/entity/definition
 
-use crate::util::Identifier;
+use std::sync::Arc;
+
+use once_cell::sync::Lazy;
+use parking_lot::RwLock;
+
+use crate::{
+    entity::{
+        custom::{CustomEntityDefinition, CustomEntityDefinitionError},
+        property::EntityPropertyDescriptor,
+    },
+    util::Identifier,
+};
 
 /// A Bedrock entity definition known to the connection's entity registry.
 pub trait GeyserEntityDefinition: Send + Sync {
     /// The Bedrock resource-pack entity identifier.
     fn identifier(&self) -> &Identifier;
 
-    /// The registered property identifiers for this entity definition.
+    /// Complete registered property definitions for this entity.
     ///
-    /// Rust's generic `GeyserEntityProperty<T>` cannot be held in one native
-    /// homogeneous collection without erasing its value type. Definitions
-    /// therefore expose the same stable identity that Java uses for property
-    /// lookup; values remain typed at the `GeyserEntityProperty<T>` call site.
-    fn property_identifiers(&self) -> &[Identifier];
+    /// Java keeps heterogeneous `GeyserEntityProperty<?>` objects in one list.
+    /// [`EntityPropertyDescriptor`] is the object-safe Rust equivalent and
+    /// retains each property's default, range, and enum domain.
+    fn properties(&self) -> Vec<EntityPropertyDescriptor>;
 
     /// Whether this is a built-in Bedrock entity type.
     fn vanilla(&self) -> bool;
 
     /// Whether the definition was registered before the registry freeze.
     fn registered(&self) -> bool;
+}
+
+/// Provider behind Java's `GeyserEntityDefinition.of` and
+/// `CustomEntityDefinition.of` create-or-retrieve operations.
+pub trait EntityDefinitionProvider: Send + Sync {
+    fn definition(&self, identifier: &Identifier) -> Arc<dyn GeyserEntityDefinition>;
+    fn custom_definition(
+        &self,
+        identifier: &Identifier,
+    ) -> Result<Arc<CustomEntityDefinition>, CustomEntityDefinitionError>;
+}
+
+pub(crate) static ENTITY_DEFINITION_PROVIDER: Lazy<
+    RwLock<Option<Arc<dyn EntityDefinitionProvider>>>,
+> = Lazy::new(|| RwLock::new(None));
+
+/// Installs the standalone core's definition provider before extensions begin
+/// registering entity definitions.
+pub fn install_entity_definition_provider(provider: Arc<dyn EntityDefinitionProvider>) {
+    *ENTITY_DEFINITION_PROVIDER.write() = Some(provider);
+}
+
+pub fn entity_definition_of(identifier: &Identifier) -> Option<Arc<dyn GeyserEntityDefinition>> {
+    ENTITY_DEFINITION_PROVIDER
+        .read()
+        .as_ref()
+        .map(|provider| provider.definition(identifier))
 }
 
 /// A Java Edition entity type and its default Bedrock presentation.

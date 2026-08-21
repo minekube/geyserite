@@ -8,10 +8,10 @@
 //! In Rust, this pattern is implemented by having the registrar hold a reference
 //! to the event bus and delegating subscription calls to it.
 
+use super::GeyserEventBus;
+use geyserite_api::event::{Event, EventRegistrar};
 use std::fmt;
 use std::sync::Arc;
-use geyserite_api::event::{Event, EventRegistrar};
-use super::GeyserEventBus;
 
 /// Event registrar for Geyser
 ///
@@ -30,7 +30,10 @@ pub struct GeyserEventRegistrar {
 
 impl GeyserEventRegistrar {
     /// Create a new event registrar with the given owner and event bus
-    pub fn new<T: std::any::Any + Send + Sync + 'static>(owner: T, event_bus: Arc<GeyserEventBus>) -> Self {
+    pub fn new<T: std::any::Any + Send + Sync + 'static>(
+        owner: T,
+        event_bus: Arc<GeyserEventBus>,
+    ) -> Self {
         Self {
             owner: Arc::new(owner),
             event_bus,
@@ -51,7 +54,7 @@ impl GeyserEventRegistrar {
 impl EventRegistrar for GeyserEventRegistrar {
     fn subscribe<E: Event, F>(&self, handler: F)
     where
-        F: Fn(&E) + Send + Sync + 'static,
+        F: Fn(&mut E) + Send + Sync + 'static,
     {
         // Delegate to the event bus for actual subscription
         self.event_bus.subscribe(handler);

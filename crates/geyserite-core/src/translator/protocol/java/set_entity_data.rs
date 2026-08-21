@@ -7,6 +7,7 @@
 //! them to Bedrock format. Entity metadata includes things like entity flags (on fire,
 //! invisible, etc.), health, custom names, and entity-specific data.
 
+use crate::entity::Entity;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -637,6 +638,14 @@ fn translate_metadata_for_player(
                 }
             }
         }
+        // Player metadata follows Entity(0-7), LivingEntity(8-14),
+        // AvatarEntity(15-16), then PlayerEntity absorption/score (17-18).
+        // The two optional unsigned ints at 19/20 are Java's shoulder parrots.
+        19 | 20 => {
+            if let MetadataType::OptionalUnsignedInt(variant) = metadata.metadata_type {
+                update_shoulder_parrot(session, player, variant.map(|value| value as i32), metadata.id == 20);
+            }
+        }
         _ => {
             // Player-specific metadata could be handled here
             tracing::trace!(
@@ -645,6 +654,76 @@ fn translate_metadata_for_player(
             );
         }
     }
+}
+
+/// Spawns or removes the separate Bedrock parrot entity represented by Java
+/// player shoulder metadata. Java stores only a variant integer; Bedrock needs
+/// an actual linked entity.
+fn update_shoulder_parrot(
+    session: &GeyserSession,
+    player: &crate::entity::SessionPlayerEntity,
+    variant: Option<i32>,
+    right: bool,
+) {
+    use std::sync::Arc;
+
+    use bedrock_protocol_rs::{
+        packet::{AddEntityPacket, EntityLinkData, EntityLinkType, EntityProperties, RemoveEntityPacket, SetEntityLinkPacket},
+        types::EntityDataValue,
+    };
+    use geyserite_api::{EventBus, Identifier, ServerAttachParrotsEvent};
+
+    if let Some(existing) = player.shoulder_parrot(right) {
+        if variant.is_some() { return; }
+        session.send_packet(&RemoveEntityPacket::new(existing as i64));
+        player.set_shoulder_parrot(right, None);
+        return;
+    }
+    let Some(variant) = variant else { return; };
+    let definition = crate::geyser::Geyser::instance()
+        .entity_definitions()
+        .get(&Identifier::parse("minecraft:parrot").expect("valid parrot identifier"))
+        .expect("vanilla parrot definition registered at startup");
+    let mut event = ServerAttachParrotsEvent::new(
+        player.entity_id(), player.geyser_id(), variant, right, definition,
+    );
+    crate::geyser::Geyser::instance().event_bus().fire(&mut event);
+    if event.is_cancelled() { return; }
+    let definition = event.definition().expect("non-cancelled parrot has definition").clone();
+    let geyser_id = session.entity_cache().read().next_entity_id();
+    let position = player.position();
+    let parrot = Arc::new(crate::translator::protocol::java::add_entity::CachedEntityWithType::with_offset(
+        -1, geyser_id, uuid::Uuid::new_v4(), definition.identifier().to_string(), position,
+        crate::entity::Vec3f::zero(), player.base().yaw(), player.base().pitch(), player.base().head_yaw(),
+        true, 0.0,
+    ));
+    parrot.set_bedrock_definition(definition.clone());
+    parrot.base().register_entity_properties(definition.properties());
+    parrot.base().set_entity_data(2, EntityDataValue::Int(variant));
+    parrot.base().set_valid(true);
+    event.invoke_pre_spawn_consumers(parrot.as_ref());
+    let (int_properties, float_properties) = parrot.base().drain_registered_entity_properties();
+    let packet = AddEntityPacket {
+        unique_entity_id: geyser_id as i64,
+        runtime_entity_id: geyser_id,
+        identifier: definition.identifier().to_string(),
+        entity_type: 0,
+        position: (position.x, position.y, position.z),
+        motion: (0.0, 0.0, 0.0),
+        rotation: (player.base().pitch(), player.base().yaw()),
+        head_rotation: player.base().head_yaw(),
+        body_rotation: player.base().yaw(),
+        attributes: Vec::new(),
+        metadata: parrot.base().build_entity_data(),
+        properties: EntityProperties { int_properties, float_properties },
+        entity_links: Vec::new(),
+    };
+    session.send_packet(&packet);
+    let link_type = if right { EntityLinkType::Passenger } else { EntityLinkType::Rider };
+    session.send_packet(&SetEntityLinkPacket::new(EntityLinkData::new(
+        player.geyser_id() as i64, geyser_id as i64, link_type,
+    )));
+    player.set_shoulder_parrot(right, Some(geyser_id));
 }
 
 /// Handle session-dependent metadata for session player

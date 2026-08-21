@@ -34,10 +34,10 @@ use std::any::{Any, TypeId};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use parking_lot::RwLock;
 use geyserite_api::{Event, EventBus, EventRegistrar};
+use parking_lot::RwLock;
 
-type HandlerFn = Arc<dyn Fn(&dyn Any) + Send + Sync>;
+type HandlerFn = Arc<dyn Fn(&mut dyn Any) + Send + Sync>;
 
 /// Geyser's event bus implementation
 pub struct GeyserEventBus {
@@ -61,10 +61,10 @@ impl Default for GeyserEventBus {
 impl EventRegistrar for GeyserEventBus {
     fn subscribe<E: Event, F>(&self, handler: F)
     where
-        F: Fn(&E) + Send + Sync + 'static,
+        F: Fn(&mut E) + Send + Sync + 'static,
     {
-        let boxed: HandlerFn = Arc::new(move |event: &dyn Any| {
-            if let Some(e) = event.downcast_ref::<E>() {
+        let boxed: HandlerFn = Arc::new(move |event: &mut dyn Any| {
+            if let Some(e) = event.downcast_mut::<E>() {
                 handler(e);
             }
         });
@@ -78,12 +78,30 @@ impl EventRegistrar for GeyserEventBus {
 }
 
 impl EventBus for GeyserEventBus {
-    fn fire<E: Event>(&self, event: &E) {
+    fn fire<E: Event>(&self, event: &mut E) {
         let handlers = self.handlers.read();
         if let Some(event_handlers) = handlers.get(&TypeId::of::<E>()) {
             for handler in event_handlers {
                 handler(event);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use geyserite_api::{EventBus, EventRegistrar};
+
+    struct MutableEvent(u32);
+    impl Event for MutableEvent {}
+
+    #[test]
+    fn handlers_can_mutate_the_event_before_the_caller_reads_it() {
+        let bus = GeyserEventBus::new();
+        bus.subscribe(|event: &mut MutableEvent| event.0 += 1);
+        let mut event = MutableEvent(41);
+        bus.fire(&mut event);
+        assert_eq!(event.0, 42);
     }
 }

@@ -51,10 +51,12 @@
 //! left untouched rather than guessed at.
 
 pub mod base;
+pub mod api_view;
 pub mod bedrock_definition;
+pub mod data_manager;
 pub mod definitions;
-pub mod item_frame;
 pub mod interaction;
+pub mod item_frame;
 pub mod living;
 pub mod metadata;
 pub mod painting;
@@ -63,18 +65,22 @@ pub mod properties;
 pub mod skull;
 pub mod spectate;
 pub mod variant;
+pub mod vehicle;
 
 pub use base::{
-    apply_initial_team_nametag, degrees_to_bedrock_rotation, refresh_nametag_after_passengers_change,
-    send_dirty_entity_data, Entity, EntityBase, EntityFlag, NametagContext, OwnedNametagContext, Vec3f,
+    apply_initial_team_nametag, degrees_to_bedrock_rotation,
+    refresh_nametag_after_passengers_change, send_dirty_entity_data, Entity, EntityBase,
+    EntityFlag, NametagContext, OwnedNametagContext, Vec3f,
 };
-pub use bedrock_definition::{BedrockEntityDefinition, BedrockEntityDefinitionRegistry, DefinitionRegistrationError};
+pub use api_view::EntityApiView;
+pub use bedrock_definition::{
+    BedrockEntityDefinition, BedrockEntityDefinitionRegistry, DefinitionRegistrationError,
+};
+pub use data_manager::{EntityDataManagerError, GeyserEntityDataManager};
 pub use definitions::{EntityDefinition, EntityDefinitions, JavaEntityType, ENTITY_DEFINITIONS};
+pub use item_frame::{is_item_frame, BlockPos as ItemFrameBlockPos, HeldItem, ItemFrameEntity};
+pub use living::{BedrockAttribute, EquipmentSlot, GeyserAttributeType, LivingEntity};
 pub use metadata::{EntityMetadataRegistry, ENTITY_METADATA_REGISTRY};
-pub use living::{
-    BedrockAttribute, EquipmentSlot, GeyserAttributeType, LivingEntity,
-};
+pub use painting::{painting_types, HangingDirection, PaintingEntity, PaintingType};
 pub use player::{AttributeData, AttributeType, PlayerEntity, SessionPlayerEntity, PLAYER_OFFSET};
 pub use skull::{SkullPlacement, SkullPlayerEntity, WallDirection};
-pub use painting::{HangingDirection, PaintingEntity, PaintingType, painting_types};
-pub use item_frame::{BlockPos as ItemFrameBlockPos, HeldItem, ItemFrameEntity, is_item_frame};

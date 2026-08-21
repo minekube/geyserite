@@ -81,13 +81,7 @@ pub struct HeldItem {
 
 impl ItemFrameEntity {
     /// Create a new item frame entity
-    pub fn new(
-        geyser_id: u64,
-        entity_id: i32,
-        uuid: Uuid,
-        position: Vec3f,
-        is_glow: bool,
-    ) -> Self {
+    pub fn new(geyser_id: u64, entity_id: i32, uuid: Uuid, position: Vec3f, is_glow: bool) -> Self {
         let base = EntityBase::with_position(geyser_id, position);
         base.set_entity_id(entity_id);
         base.set_uuid(uuid);
@@ -251,8 +245,8 @@ impl ItemFrameEntity {
 
     /// Despawn the item frame (remove the block)
     pub fn despawn(&self, session: &GeyserSession) {
-        use std::collections::HashSet;
         use bedrock_protocol_rs::packet::{UpdateBlockFlag, UpdateBlockPacket};
+        use std::collections::HashSet;
 
         // Send air block to remove the frame
         let mut flags = HashSet::new();
@@ -275,10 +269,10 @@ impl ItemFrameEntity {
 
     /// Update the block (send block update + block entity data)
     pub fn update_block(&self, session: &GeyserSession, force: bool) {
-        use std::collections::HashSet;
         use bedrock_protocol_rs::packet::{
             BlockEntityDataPacket, BlockPosition, UpdateBlockFlag, UpdateBlockPacket,
         };
+        use std::collections::HashSet;
 
         if !force && !self.has_changes() {
             return;
@@ -466,7 +460,7 @@ impl Entity for ItemFrameEntity {
         &self.base
     }
 
-    fn bedrock_entity_type(&self) -> &'static str {
+    fn bedrock_entity_type(&self) -> &str {
         // Item frames are block entities, not actual entities on Bedrock
         if self.is_glow {
             "minecraft:glow_frame"
@@ -512,13 +506,7 @@ mod tests {
 
     #[test]
     fn test_item_frame_creation() {
-        let entity = ItemFrameEntity::new(
-            1,
-            100,
-            Uuid::nil(),
-            Vec3f::new(10.0, 64.0, 20.0),
-            false,
-        );
+        let entity = ItemFrameEntity::new(1, 100, Uuid::nil(), Vec3f::new(10.0, 64.0, 20.0), false);
         assert!(!entity.is_glow());
         assert_eq!(entity.block_identifier(), "minecraft:frame");
         assert_eq!(entity.block_entity_id(), "ItemFrame");
@@ -526,13 +514,7 @@ mod tests {
 
     #[test]
     fn test_glow_item_frame() {
-        let entity = ItemFrameEntity::new(
-            1,
-            100,
-            Uuid::nil(),
-            Vec3f::new(10.0, 64.0, 20.0),
-            true,
-        );
+        let entity = ItemFrameEntity::new(1, 100, Uuid::nil(), Vec3f::new(10.0, 64.0, 20.0), true);
         assert!(entity.is_glow());
         assert_eq!(entity.block_identifier(), "minecraft:glow_frame");
         assert_eq!(entity.block_entity_id(), "GlowItemFrame");
@@ -540,26 +522,14 @@ mod tests {
 
     #[test]
     fn test_item_rotation() {
-        let entity = ItemFrameEntity::new(
-            1,
-            100,
-            Uuid::nil(),
-            Vec3f::new(10.0, 64.0, 20.0),
-            false,
-        );
+        let entity = ItemFrameEntity::new(1, 100, Uuid::nil(), Vec3f::new(10.0, 64.0, 20.0), false);
         entity.set_item_rotation(2);
         assert_eq!(entity.item_rotation(), 90.0);
     }
 
     #[test]
     fn test_default_tag() {
-        let entity = ItemFrameEntity::new(
-            1,
-            100,
-            Uuid::nil(),
-            Vec3f::new(10.0, 64.0, 20.0),
-            false,
-        );
+        let entity = ItemFrameEntity::new(1, 100, Uuid::nil(), Vec3f::new(10.0, 64.0, 20.0), false);
         let tag = entity.default_tag();
         assert!(tag.contains_key("x"));
         assert!(tag.contains_key("y"));

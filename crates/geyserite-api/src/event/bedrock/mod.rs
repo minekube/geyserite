@@ -6,9 +6,11 @@
 pub mod session_accept_code_of_conduct_event;
 pub mod session_disconnect_event;
 pub mod session_load_resource_packs_event;
+pub mod session_spawn_entity_event;
 pub mod session_login_event;
 
 pub use session_accept_code_of_conduct_event::*;
 pub use session_disconnect_event::*;
 pub use session_load_resource_packs_event::*;
+pub use session_spawn_entity_event::*;
 pub use session_login_event::*;

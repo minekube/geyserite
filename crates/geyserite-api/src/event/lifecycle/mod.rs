@@ -4,7 +4,9 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/api/src/main/java/org/geysermc/geyser/api/event/lifecycle
 
 pub mod geyser_define_commands_event;
+pub mod geyser_define_custom_items_event;
 pub mod geyser_define_custom_skulls_event;
+pub mod geyser_define_entities_event;
 pub mod geyser_define_entity_properties_event;
 pub mod geyser_define_resource_packs_event;
 pub mod geyser_load_resource_packs_event;
@@ -17,7 +19,9 @@ pub mod geyser_register_permissions_event;
 pub mod geyser_shutdown_event;
 
 pub use geyser_define_commands_event::*;
+pub use geyser_define_custom_items_event::*;
 pub use geyser_define_custom_skulls_event::*;
+pub use geyser_define_entities_event::*;
 pub use geyser_define_entity_properties_event::*;
 pub use geyser_define_resource_packs_event::*;
 pub use geyser_load_resource_packs_event::*;

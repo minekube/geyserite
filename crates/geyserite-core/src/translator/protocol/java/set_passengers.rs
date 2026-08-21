@@ -8,9 +8,13 @@
 
 use bedrock_protocol_rs::packet::{EntityLinkData, EntityLinkType, SetEntityLinkPacket};
 
-use crate::entity::base::Vec3f;
+use std::sync::Arc;
+
+use crate::entity::{base::Vec3f, EntityApiView};
+use crate::entity::vehicle::VehicleKind;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
+use geyserite_api::{EventBus, ServerDismountEntityEvent, ServerMountEntityEvent};
 
 // Re-export protocol packet for java_handler
 pub use geyserite_protocol_java::packets::ClientboundSetPassengersPacket;
@@ -32,20 +36,12 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
             }
         };
         let vehicle_geyser_id = vehicle.geyser_id();
-        let vehicle_entity_type = match &vehicle {
-            crate::session::EntityRef::SessionPlayer(_) => "minecraft:player".to_string(),
-            crate::session::EntityRef::Cached(e) => e.bedrock_entity_type().to_string(),
-        };
         let previous_passengers = vehicle.base().passengers();
-
-        // Determine if this is a client-predicted vehicle type
-        let is_client_predicted_type = vehicle_entity_type.contains("boat")
-            || vehicle_entity_type.contains("horse")
-            || vehicle_entity_type.contains("donkey")
-            || vehicle_entity_type.contains("mule")
-            || vehicle_entity_type.contains("skeleton_horse")
-            || vehicle_entity_type.contains("zombie_horse")
-            || vehicle_entity_type.contains("nautilus");
+        // Java dispatches through `instanceof ClientVehicle`, not Bedrock
+        // identifier text. The generic Rust spawn path retains the canonical
+        // Java type, which covers every boat wood variant and custom Bedrock
+        // definition without a brittle string snapshot.
+        let vehicle_kind = vehicle.java_entity_type().and_then(VehicleKind::from_java_type);
 
         let player_geyser_id = session.player_entity().geyser_id();
 
@@ -89,6 +85,19 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
             // Stop simulating entity movement when it becomes a passenger
             passenger.base().set_motion(Vec3f::zero());
 
+            // The Java event fires after the relationship and motion are
+            // established, so listeners see the same live passenger state.
+            if let (Some(vehicle_view), Some(passenger_view)) = (
+                EntityApiView::from_entity_ref(&vehicle),
+                EntityApiView::from_entity_ref(&passenger),
+            ) {
+                let mut event = ServerMountEntityEvent::new(
+                    Arc::new(vehicle_view),
+                    Arc::new(passenger_view),
+                );
+                crate::geyser::Geyser::instance().event_bus().fire(&mut event);
+            }
+
             if is_player {
                 tracing::debug!(
                     "Player mounted vehicle {} (entity {})",
@@ -97,7 +106,17 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
                 );
                 // Set player vehicle reference
                 session.player_entity().set_vehicle(Some(vehicle_geyser_id));
-                session.set_in_client_predicted_vehicle(is_client_predicted_type);
+                session.set_in_client_predicted_vehicle(false);
+                if let Some(kind) = vehicle_kind {
+                    let base = vehicle.base();
+                    session.mount_client_vehicle(
+                        kind,
+                        vehicle_geyser_id,
+                        base.position(),
+                        base.bounding_box_width(),
+                        base.bounding_box_height(),
+                    );
+                }
                 session
                     .entity_cache()
                     .read()
@@ -106,6 +125,7 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
         }
 
         // Handle passengers that were removed - send EntityLinkType::Remove
+        let mut dismount_events = Vec::new();
         {
             let entity_cache = session.entity_cache().read();
             for old_passenger_geyser_id in &previous_passengers {
@@ -123,6 +143,14 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
                         entity_cache.get_entity_by_geyser_id(*old_passenger_geyser_id)
                     {
                         passenger.base().set_vehicle(None);
+                        if let (Some(vehicle_view), Some(passenger_view)) = (
+                            EntityApiView::from_entity_ref(&vehicle),
+                            EntityApiView::from_entity_ref(&crate::session::EntityRef::Cached(
+                                passenger.clone(),
+                            )),
+                        ) {
+                            dismount_events.push((vehicle_view, passenger_view));
+                        }
                     }
 
                     // Check if this was the player
@@ -130,15 +158,33 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
                         session.player_entity().set_vehicle(None);
                         session.entity_cache().read().set_player_vehicle(None);
                         session.set_in_client_predicted_vehicle(false);
+                        session.dismount_client_vehicle(vehicle_geyser_id);
+                        session.set_steering_left(false);
+                        session.set_steering_right(false);
                         session.cancel_dismount_check();
                         tracing::debug!(
                             "Player dismounted from vehicle {} (entity {})",
                             vehicle_geyser_id,
                             packet.entity_id
                         );
+                        if let (Some(vehicle_view), Some(passenger_view)) = (
+                            EntityApiView::from_entity_ref(&vehicle),
+                            EntityApiView::from_entity_ref(&crate::session::EntityRef::SessionPlayer(
+                                session.player_entity(),
+                            )),
+                        ) {
+                            dismount_events.push((vehicle_view, passenger_view));
+                        }
                     }
                 }
             }
+        }
+
+        // Extensions may consult the entity cache, so never fire while its
+        // read lock is held.
+        for (vehicle, passenger) in dismount_events {
+            let mut event = ServerDismountEntityEvent::new(Arc::new(vehicle), Arc::new(passenger));
+            crate::geyser::Geyser::instance().event_bus().fire(&mut event);
         }
 
         // Update vehicle's passenger list. Mirrors Java's `LivingEntity.setPassengers`

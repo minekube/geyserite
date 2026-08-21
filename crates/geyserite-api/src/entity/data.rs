@@ -28,7 +28,10 @@ pub struct GeyserEntityDataType<T> {
 impl<T> GeyserEntityDataType<T> {
     /// Constructs a built-in entity data key.
     pub fn new(identifier: Identifier) -> Self {
-        Self { identifier, marker: PhantomData }
+        Self {
+            identifier,
+            marker: PhantomData,
+        }
     }
 
     /// The key's namespaced identifier.
@@ -56,7 +59,9 @@ pub struct GeyserListEntityDataType<T> {
 impl<T> GeyserListEntityDataType<T> {
     /// Constructs a built-in list metadata key.
     pub fn new(identifier: Identifier) -> Self {
-        Self { inner: GeyserEntityDataType::new(identifier) }
+        Self {
+            inner: GeyserEntityDataType::new(identifier),
+        }
     }
 
     /// The key's namespaced identifier.
@@ -81,7 +86,9 @@ impl<T> fmt::Debug for GeyserListEntityDataType<T> {
 }
 
 fn key<T>(namespace: &str, path: &str) -> GeyserEntityDataType<T> {
-    GeyserEntityDataType::new(Identifier::new(namespace, path).expect("built-in entity data key is valid"))
+    GeyserEntityDataType::new(
+        Identifier::new(namespace, path).expect("built-in entity data key is valid"),
+    )
 }
 
 /// The built-in entity metadata keys accepted by Geyser.
@@ -93,16 +100,24 @@ pub mod geyser_entity_data_types {
     pub static VARIANT: Lazy<GeyserEntityDataType<i32>> = Lazy::new(|| key("minecraft", "variant"));
     pub static WIDTH: Lazy<GeyserEntityDataType<f32>> = Lazy::new(|| key("geysermc", "width"));
     pub static HEIGHT: Lazy<GeyserEntityDataType<f32>> = Lazy::new(|| key("geysermc", "height"));
-    pub static VERTICAL_OFFSET: Lazy<GeyserEntityDataType<f32>> = Lazy::new(|| key("geysermc", "vertical_offset"));
+    pub static VERTICAL_OFFSET: Lazy<GeyserEntityDataType<f32>> =
+        Lazy::new(|| key("geysermc", "vertical_offset"));
     pub static SCALE: Lazy<GeyserEntityDataType<f32>> = Lazy::new(|| key("minecraft", "scale"));
     pub static HITBOXES: Lazy<GeyserListEntityDataType<Hitbox>> = Lazy::new(|| {
-        GeyserListEntityDataType::new(Identifier::new("minecraft", "custom_hit_test").expect("valid key"))
+        GeyserListEntityDataType::new(
+            Identifier::new("minecraft", "custom_hit_test").expect("valid key"),
+        )
     });
-    pub static SEAT_OFFSET: Lazy<GeyserEntityDataType<Vector3f>> = Lazy::new(|| key("geysermc", "seat_offset"));
-    pub static ROTATION_LOCKED_TO_VEHICLE: Lazy<GeyserEntityDataType<bool>> = Lazy::new(|| key("minecraft", "rotation_locked_to_vehicle"));
-    pub static SEAT_LOCK_RIDER_ROTATION_DEGREES: Lazy<GeyserEntityDataType<f32>> = Lazy::new(|| key("minecraft", "seat_lock_rider_rotation_degrees"));
-    pub static SEAT_HAS_ROTATION: Lazy<GeyserEntityDataType<bool>> = Lazy::new(|| key("geysermc", "seat_has_rotation"));
-    pub static ROTATE_RIDER_DEGREES: Lazy<GeyserEntityDataType<f32>> = Lazy::new(|| key("minecraft", "rotate_rider_by"));
+    pub static SEAT_OFFSET: Lazy<GeyserEntityDataType<Vector3f>> =
+        Lazy::new(|| key("geysermc", "seat_offset"));
+    pub static ROTATION_LOCKED_TO_VEHICLE: Lazy<GeyserEntityDataType<bool>> =
+        Lazy::new(|| key("minecraft", "rotation_locked_to_vehicle"));
+    pub static SEAT_LOCK_RIDER_ROTATION_DEGREES: Lazy<GeyserEntityDataType<f32>> =
+        Lazy::new(|| key("minecraft", "seat_lock_rider_rotation_degrees"));
+    pub static SEAT_HAS_ROTATION: Lazy<GeyserEntityDataType<bool>> =
+        Lazy::new(|| key("geysermc", "seat_has_rotation"));
+    pub static ROTATE_RIDER_DEGREES: Lazy<GeyserEntityDataType<f32>> =
+        Lazy::new(|| key("minecraft", "rotate_rider_by"));
 }
 
 #[cfg(test)]
@@ -118,7 +133,13 @@ mod tests {
 
     #[test]
     fn built_in_namespaces_match_geyser() {
-        assert_eq!(geyser_entity_data_types::WIDTH.identifier().as_string(), "geysermc:width");
-        assert_eq!(geyser_entity_data_types::COLOR.identifier().as_string(), "minecraft:color");
+        assert_eq!(
+            geyser_entity_data_types::WIDTH.identifier().as_string(),
+            "geysermc:width"
+        );
+        assert_eq!(
+            geyser_entity_data_types::COLOR.identifier().as_string(),
+            "minecraft:color"
+        );
     }
 }

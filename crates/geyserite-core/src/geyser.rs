@@ -6,19 +6,26 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use crate::config::GeyserConfig;
+use crate::entity::{BedrockEntityDefinition, BedrockEntityDefinitionRegistry, ENTITY_DEFINITIONS};
+use crate::event::GeyserEventBus;
+use crate::extension::GeyserExtensionManager;
+use crate::item::GeyserCustomItemDefinitionProvider;
+use crate::network::{ConnectionHandler, GeyserServer};
+use crate::registry::Registries;
+use crate::session::{PendingMicrosoftAuthentication, SessionManager};
+use crate::skin::SkinManager;
+use crate::translator::inventory::{init_registry, InventoryTranslatorRegistry};
+use geyserite_api::{
+    install_custom_item_definition_provider, install_entity_definition_provider, EventBus, GeyserDefineEntitiesEvent,
+    GeyserDefineEntityPropertiesEvent,
+    GeyserPostInitializeEvent, GeyserShutdownEvent, Identifier,
+};
 use once_cell::sync::OnceCell;
 use parking_lot::RwLock;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tracing::{info, warn};
-use geyserite_api::{EventBus, GeyserPostInitializeEvent, GeyserShutdownEvent};
-use crate::config::GeyserConfig;
-use crate::event::GeyserEventBus;
-use crate::network::{ConnectionHandler, GeyserServer};
-use crate::registry::Registries;
-use crate::session::{PendingMicrosoftAuthentication, SessionManager};
-use crate::skin::SkinManager;
-use crate::translator::inventory::{InventoryTranslatorRegistry, init_registry};
 
 /// Global Geyser instance
 static GEYSER: OnceCell<Geyser> = OnceCell::new();
@@ -27,6 +34,12 @@ static GEYSER: OnceCell<Geyser> = OnceCell::new();
 pub struct Geyser {
     /// Event bus for inter-component communication
     event_bus: Arc<GeyserEventBus>,
+    /// Standalone extension manager. It is initialized before lifecycle events
+    /// are fired, matching `GeyserImpl`'s extension/event ordering.
+    extension_manager: Arc<RwLock<GeyserExtensionManager>>,
+    /// Bedrock definitions announced during startup and used by entity-spawn
+    /// listeners to select a custom representation.
+    entity_definitions: Arc<BedrockEntityDefinitionRegistry>,
     /// Session manager for all connected players
     session_manager: Arc<SessionManager>,
     /// Inventory translator registry (shared across all sessions)
@@ -69,8 +82,26 @@ impl Geyser {
             let auth_timeout = config.pending_authentication_timeout;
             let pending_auth = PendingMicrosoftAuthentication::new(auth_timeout);
 
+            let extension_manager =
+                Arc::new(RwLock::new(GeyserExtensionManager::with_default_directory()));
+            extension_manager.write().init();
+            let entity_definitions = Arc::new(BedrockEntityDefinitionRegistry::new());
+            for definition in ENTITY_DEFINITIONS.values() {
+                let identifier = Identifier::parse(definition.identifier)
+                    .expect("static vanilla entity identifier is valid");
+                // Several Java entity types intentionally share one Bedrock
+                // identifier (boat variants, display fallbacks). A definition
+                // is registered once per Bedrock identifier, as in Java.
+                let _ = entity_definitions
+                    .register_vanilla(BedrockEntityDefinition::new(identifier, Vec::new()));
+            }
+            install_entity_definition_provider(entity_definitions.clone());
+            install_custom_item_definition_provider(Arc::new(GeyserCustomItemDefinitionProvider));
+
             Self {
                 event_bus: Arc::new(GeyserEventBus::new()),
+                extension_manager,
+                entity_definitions,
                 session_manager: Arc::new(SessionManager::new()),
                 inventory_translator_registry: Arc::new(init_registry()),
                 skin_manager: Arc::new(RwLock::new(skin_manager)),
@@ -89,7 +120,9 @@ impl Geyser {
     /// # Panics
     /// Panics if Geyser has not been initialized
     pub fn instance() -> &'static Self {
-        GEYSER.get().expect("Geyser not initialized - call Geyser::init() first")
+        GEYSER
+            .get()
+            .expect("Geyser not initialized - call Geyser::init() first")
     }
 
     /// Try to get the global Geyser instance
@@ -112,6 +145,26 @@ impl Geyser {
         }
 
         info!("Starting Geyserite...");
+
+        // Java initializes extensions before its pre-initialize lifecycle
+        // event, allowing extensions and standalone embedding callers to
+        // define resources before registries are frozen.
+        let extension_manager_any: Arc<dyn std::any::Any + Send + Sync> =
+            self.extension_manager.clone();
+        let event_bus_any: Arc<dyn std::any::Any + Send + Sync> = self.event_bus.clone();
+        let mut pre_initialize =
+            crate::event::GeyserPreInitializeEvent::new(extension_manager_any, event_bus_any);
+        self.event_bus.fire(&mut pre_initialize);
+
+        let registrar: Arc<dyn geyserite_api::EntityDefinitionRegistrar> =
+            self.entity_definitions.clone();
+        let mut define_entities = GeyserDefineEntitiesEvent::new(registrar);
+        self.event_bus.fire(&mut define_entities);
+        let property_registrar: Arc<dyn geyserite_api::EntityPropertyRegistrar> =
+            self.entity_definitions.clone();
+        let mut define_properties = GeyserDefineEntityPropertiesEvent::new(property_registrar);
+        self.event_bus.fire(&mut define_properties);
+        self.entity_definitions.freeze();
 
         // Initialize registries (block mappings, item mappings, etc.)
         info!("Loading registries...");
@@ -153,7 +206,8 @@ impl Geyser {
         *self.started.write() = true;
 
         // Fire GeyserPostInitializeEvent
-        self.event_bus.fire(&GeyserPostInitializeEvent);
+        let mut event = GeyserPostInitializeEvent;
+        self.event_bus.fire(&mut event);
 
         info!("Geyserite started successfully on {}!", address);
         Ok(())
@@ -171,7 +225,9 @@ impl Geyser {
         info!("Shutting down Geyserite...");
 
         // Disconnect all sessions
-        self.session_manager.disconnect_all("Server shutting down").await;
+        self.session_manager
+            .disconnect_all("Server shutting down")
+            .await;
 
         // Close the skin uploader
         self.skin_manager.read().close_uploader();
@@ -187,7 +243,9 @@ impl Geyser {
         }
 
         // Fire GeyserShutdownEvent
-        self.event_bus.fire(&GeyserShutdownEvent);
+        let mut event = GeyserShutdownEvent;
+        self.event_bus.fire(&mut event);
+        self.extension_manager.write().disable_extensions();
 
         *self.started.write() = false;
         info!("Geyserite shutdown complete");
@@ -197,6 +255,16 @@ impl Geyser {
     /// Get the event bus
     pub fn event_bus(&self) -> &Arc<GeyserEventBus> {
         &self.event_bus
+    }
+
+    /// The standalone extension manager initialized with this Geyser runtime.
+    pub fn extension_manager(&self) -> &Arc<RwLock<GeyserExtensionManager>> {
+        &self.extension_manager
+    }
+
+    /// Entity definitions frozen before the first Bedrock session is accepted.
+    pub fn entity_definitions(&self) -> &Arc<BedrockEntityDefinitionRegistry> {
+        &self.entity_definitions
     }
 
     /// Get the session manager
@@ -248,9 +316,14 @@ impl Geyser {
     pub fn save_auth_chain(&self, bedrock_username: &str, auth_chain_json: String) {
         // Only save for users in the config
         let config = self.config.read();
-        if config.saved_user_logins.contains(&bedrock_username.to_string()) {
+        if config
+            .saved_user_logins
+            .contains(&bedrock_username.to_string())
+        {
             drop(config); // Release read lock before acquiring write
-            self.saved_auth_chains.write().insert(bedrock_username.to_string(), auth_chain_json);
+            self.saved_auth_chains
+                .write()
+                .insert(bedrock_username.to_string(), auth_chain_json);
             tracing::debug!("Saved auth chain for {}", bedrock_username);
         }
     }
@@ -259,7 +332,12 @@ impl Geyser {
     ///
     /// Called when the saved auth chain becomes invalid (e.g., on refresh token failure).
     pub fn remove_auth_chain(&self, bedrock_username: &str) {
-        if self.saved_auth_chains.write().remove(bedrock_username).is_some() {
+        if self
+            .saved_auth_chains
+            .write()
+            .remove(bedrock_username)
+            .is_some()
+        {
             tracing::debug!("Removed saved auth chain for {}", bedrock_username);
         }
     }
@@ -288,13 +366,15 @@ impl Geyser {
     pub fn reload_geyser(&self) {
         info!("Reloading Geyser configuration...");
 
-        // Fire pre-reload event
-        // Note: We use a dummy extension manager since we don't store it in Geyser.
-        // A full implementation would have an ExtensionManager field.
-        let dummy_ext_mgr: Arc<dyn std::any::Any + Send + Sync> = Arc::new("extension_manager");
+        // Fire pre-reload event with the real standalone extension manager.
+        let extension_manager_any: Arc<dyn std::any::Any + Send + Sync> =
+            self.extension_manager.clone();
         let event_bus_any: Arc<dyn std::any::Any + Send + Sync> = self.event_bus.clone();
-        let pre_event = crate::event::GeyserPreReloadEvent::new(dummy_ext_mgr.clone(), event_bus_any.clone());
-        self.event_bus.fire(&pre_event);
+        let mut pre_event = crate::event::GeyserPreReloadEvent::new(
+            extension_manager_any.clone(),
+            event_bus_any.clone(),
+        );
+        self.event_bus.fire(&mut pre_event);
 
         // Reload registries (block mappings, item mappings, etc.)
         info!("Reloading registries...");
@@ -302,8 +382,9 @@ impl Geyser {
 
         // Fire post-reload event (Java does this implicitly via bootstrap.onGeyserEnable())
         // but we fire it explicitly here
-        let post_event = crate::event::GeyserPostReloadEvent::new(dummy_ext_mgr, event_bus_any);
-        self.event_bus.fire(&post_event);
+        let mut post_event =
+            crate::event::GeyserPostReloadEvent::new(extension_manager_any, event_bus_any);
+        self.event_bus.fire(&mut post_event);
 
         info!("Geyser configuration reloaded");
     }

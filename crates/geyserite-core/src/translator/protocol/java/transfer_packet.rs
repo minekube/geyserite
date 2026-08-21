@@ -29,11 +29,11 @@ impl PacketTranslator<ClientboundTransferPacket> for JavaTransferPacketTranslato
 
         // Fire ServerTransferEvent to allow extensions to modify the transfer destination
         // Extensions can set a Bedrock destination to redirect the player
-        let event = ServerTransferEvent::new_simple(packet.host.clone(), packet.port);
+        let mut event = ServerTransferEvent::new_simple(packet.host.clone(), packet.port);
 
         // Fire the event through the event bus
         if let Some(geyser) = Geyser::try_instance() {
-            geyser.event_bus().fire(&event);
+            geyser.event_bus().fire(&mut event);
         }
 
         // Check if extensions set a Bedrock destination
@@ -58,9 +58,7 @@ impl PacketTranslator<ClientboundTransferPacket> for JavaTransferPacketTranslato
         // No extension set a Bedrock destination - disconnect the player
         // This matches Java Geyser's behavior: if bedrockHost/Port are not set,
         // the player is disconnected with a transfer message
-        tracing::info!(
-            "No Bedrock transfer destination set by extensions, disconnecting player"
-        );
+        tracing::info!("No Bedrock transfer destination set by extensions, disconnecting player");
 
         let disconnect = DisconnectPacket {
             reason: DisconnectFailReason::Unknown,

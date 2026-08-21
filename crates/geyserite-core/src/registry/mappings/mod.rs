@@ -6,6 +6,7 @@
 pub mod custom_block_mapping;
 pub mod custom_block_state;
 pub mod custom_block_state_builder;
+pub mod item_definition_reader;
 pub mod mappings_config_reader;
 pub mod mappings_reader;
 pub mod mappings_type;

@@ -12,7 +12,11 @@ pub struct Vector3f {
 }
 
 impl Vector3f {
-    pub const ZERO: Self = Self { x: 0.0, y: 0.0, z: 0.0 };
+    pub const ZERO: Self = Self {
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+    };
 
     pub const fn new(x: f32, y: f32, z: f32) -> Self {
         Self { x, y, z }
@@ -32,10 +36,18 @@ impl Hitbox {
         Self { min, max, pivot }
     }
 
-    pub const fn min(&self) -> Vector3f { self.min }
-    pub const fn max(&self) -> Vector3f { self.max }
-    pub const fn pivot(&self) -> Vector3f { self.pivot }
-    pub fn builder() -> HitboxBuilder { HitboxBuilder::default() }
+    pub const fn min(&self) -> Vector3f {
+        self.min
+    }
+    pub const fn max(&self) -> Vector3f {
+        self.max
+    }
+    pub const fn pivot(&self) -> Vector3f {
+        self.pivot
+    }
+    pub fn builder() -> HitboxBuilder {
+        HitboxBuilder::default()
+    }
 }
 
 /// Builder matching `Hitbox.Builder`; omitted vectors default to zero.
@@ -47,11 +59,24 @@ pub struct HitboxBuilder {
 }
 
 impl HitboxBuilder {
-    pub fn min(mut self, min: Vector3f) -> Self { self.min = Some(min); self }
-    pub fn max(mut self, max: Vector3f) -> Self { self.max = Some(max); self }
-    pub fn pivot(mut self, pivot: Vector3f) -> Self { self.pivot = Some(pivot); self }
+    pub fn min(mut self, min: Vector3f) -> Self {
+        self.min = Some(min);
+        self
+    }
+    pub fn max(mut self, max: Vector3f) -> Self {
+        self.max = Some(max);
+        self
+    }
+    pub fn pivot(mut self, pivot: Vector3f) -> Self {
+        self.pivot = Some(pivot);
+        self
+    }
     pub fn build(self) -> Hitbox {
-        Hitbox::new(self.min.unwrap_or(Vector3f::ZERO), self.max.unwrap_or(Vector3f::ZERO), self.pivot.unwrap_or(Vector3f::ZERO))
+        Hitbox::new(
+            self.min.unwrap_or(Vector3f::ZERO),
+            self.max.unwrap_or(Vector3f::ZERO),
+            self.pivot.unwrap_or(Vector3f::ZERO),
+        )
     }
 }
 

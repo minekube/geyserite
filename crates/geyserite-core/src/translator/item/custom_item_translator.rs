@@ -3,29 +3,8 @@
 //! Ported from: org/geysermc/geyser/translator/item/CustomItemTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/item/CustomItemTranslator.java
 //!
-//! KNOWN GAP: This only implements the legacy (v1) `CustomModelData`-threshold matching
-//! scheme. Current upstream (post commit-range including 946235f0b, 76dc374da, ac5aa5465,
-//! 0aa7f22b3) has moved to a v2 scheme: custom items are looked up by the Java
-//! `DataComponentTypes.ITEM_MODEL` key against a `Key -> GeyserCustomMappingData` multimap
-//! (`ItemMapping.customItemDefinitions`), then filtered through a list of `MinecraftPredicate`s
-//! (AND/OR `PredicateStrategy`) rather than the flat `CustomItemOptions` struct used here.
-//! The v1/v2 interop fix in 946235f0b (`ItemMapping.containsV1Mappings`, falling back to the
-//! vanilla `ITEM_MODEL` lookup when v1 mappings are loaded) and the double-vs-int predicate
-//! fix in 76dc374da both sit on top of that v2 scheme and the `ProviderRegistryLoader`
-//! range-dispatch-predicate extension API, neither of which exist in this port yet
-//! (`registry/loader/provider_registry_loader.rs`'s custom-item predicate builders are all
-//! stubs). Porting any of these commits individually would require building the v2
-//! predicate/multimap infrastructure first - out of scope for a small file-diff batch.
-//! Not currently reachable from any wired-up extension/config path, so left undone rather
-//! than force-ported.
-//!
-//! Also unported for the same reason: commit 855f97ca3 ("Fix: Registration of multiple
-//! legacy definitions with same custom model data threshold (#6285)"), which fixes
-//! `ItemRegistryPopulator.CustomItemDefinitionComparator` - the sort comparator used when
-//! registering v2 `CustomItemDefinition`s (predicate-count tie-break and integer-truncation
-//! bug in the range-dispatch threshold comparison). That comparator and the
-//! `GeyserRangeDispatchPredicate` type it operates on do not exist in this port.
-
+use std::sync::Arc;
+use geyserite_api::{CustomItemDefinition, ItemPredicateContext, PredicateStrategy};
 use geyserite_api::util::TriState;
 use geyserite_protocol_java::data::component::{DataComponentType, DataComponents};
 
@@ -36,6 +15,32 @@ use geyserite_protocol_java::data::component::{DataComponentType, DataComponents
 pub struct CustomItemTranslator;
 
 impl CustomItemTranslator {
+    /// Selects a v2 definition using Java's priority and predicate strategy.
+    /// Definitions with equal priority are tried from the most specific
+    /// predicate list to the least specific, matching the registration order
+    /// used by `CustomItemRegistryPopulator`.
+    pub fn get_custom_item_v2(
+        definitions: &[Arc<dyn CustomItemDefinition>],
+        context: &dyn ItemPredicateContext,
+    ) -> Option<Arc<dyn CustomItemDefinition>> {
+        let mut definitions = definitions.to_vec();
+        definitions.sort_by(|left, right| {
+            right.priority().cmp(&left.priority()).then_with(|| {
+                right.predicates().len().cmp(&left.predicates().len())
+            })
+        });
+        definitions.into_iter().find(|definition| match definition.predicate_strategy() {
+            PredicateStrategy::And => definition
+                .predicates()
+                .iter()
+                .all(|predicate| predicate.test(context)),
+            PredicateStrategy::Or => definition
+                .predicates()
+                .iter()
+                .any(|predicate| predicate.test(context)),
+        })
+    }
+
     /// Gets the custom item definition for the given data components and item mapping
     ///
     /// This function implements Minecraft's predicate system which works exclusively on

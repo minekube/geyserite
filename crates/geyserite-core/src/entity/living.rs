@@ -523,7 +523,7 @@ impl Entity for LivingEntity {
         &self.base
     }
 
-    fn bedrock_entity_type(&self) -> &'static str {
+    fn bedrock_entity_type(&self) -> &str {
         self.entity_type
     }
 
@@ -922,10 +922,17 @@ mod tests {
             15.0,
             "health must be stored via the trait object, not silently dropped"
         );
-        assert_eq!(entity.health(), 15.0, "inherent accessor sees the same value");
+        assert_eq!(
+            entity.health(),
+            15.0,
+            "inherent accessor sees the same value"
+        );
 
         let changed_again = as_dyn.set_health(15.0);
-        assert!(!changed_again, "setting the same value again should report unchanged");
+        assert!(
+            !changed_again,
+            "setting the same value again should report unchanged"
+        );
     }
 
     #[test]

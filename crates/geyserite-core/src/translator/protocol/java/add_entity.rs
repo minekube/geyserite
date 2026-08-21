@@ -23,6 +23,7 @@ use crate::entity::{
 };
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
+use geyserite_api::{EventBus, GeyserEntityDefinition, ServerSpawnEntityEvent};
 
 /// Translates Java AddEntity packets to Bedrock AddActor/AddItemActor packets
 pub struct JavaAddEntityTranslator;
@@ -68,20 +69,55 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
             return;
         }
 
+        let default_definition = crate::geyser::Geyser::instance()
+            .entity_definitions()
+            .get(
+                &geyserite_api::Identifier::parse(definition.identifier)
+                    .expect("static entity identifier is valid"),
+            )
+            .expect("all vanilla spawn definitions are registered before sessions start");
+        let mut spawn_event = ServerSpawnEntityEvent::new(
+            packet.entity_id,
+            packet.uuid,
+            packet.entity_type,
+            default_definition,
+        );
+        crate::geyser::Geyser::instance()
+            .event_bus()
+            .fire(&mut spawn_event);
+        if spawn_event.is_cancelled() {
+            tracing::debug!(
+                java_entity_id = packet.entity_id,
+                "Entity spawn cancelled by ServerSpawnEntityEvent"
+            );
+            return;
+        }
+        let selected_definition = spawn_event
+            .definition()
+            .expect("non-cancelled spawn event has a definition");
+        if !selected_definition.registered() {
+            panic!(
+                "ServerSpawnEntityEvent selected unregistered Bedrock definition: {}",
+                selected_definition.identifier()
+            );
+        }
+        let selected_identifier = selected_definition.identifier().as_string();
+        let uses_default_definition = selected_identifier == definition.identifier;
+
         // Handle Experience Orbs - use SpawnExperienceOrbPacket
-        if entity_type == JavaEntityType::ExperienceOrb {
+        if uses_default_definition && entity_type == JavaEntityType::ExperienceOrb {
             Self::spawn_experience_orb(session, &packet);
             return;
         }
 
         // Handle Items - use AddItemEntityPacket
-        if entity_type == JavaEntityType::Item {
+        if uses_default_definition && entity_type == JavaEntityType::Item {
             Self::spawn_item(session, &packet);
             return;
         }
 
         // Handle FishingBobber - needs owner player linking
-        if entity_type == JavaEntityType::FishingBobber {
+        if uses_default_definition && entity_type == JavaEntityType::FishingBobber {
             if !Self::spawn_fishing_bobber(session, &packet, definition, position, motion) {
                 return;
             }
@@ -89,7 +125,9 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
         }
 
         // Handle Item Frames - they're entities in Java but block entities in Bedrock
-        if entity_type == JavaEntityType::ItemFrame || entity_type == JavaEntityType::GlowItemFrame
+        if uses_default_definition
+            && (entity_type == JavaEntityType::ItemFrame
+                || entity_type == JavaEntityType::GlowItemFrame)
         {
             Self::spawn_item_frame(
                 session,
@@ -107,7 +145,7 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
             packet.entity_id,
             geyser_id,
             packet.uuid,
-            definition.identifier,
+            selected_identifier,
             position,
             motion,
             packet.yaw,
@@ -117,6 +155,11 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
             definition.offset,
         ));
         entity.set_java_entity_type(entity_type);
+        entity.set_bedrock_definition(selected_definition.clone());
+        entity
+            .base
+            .register_entity_properties(selected_definition.properties());
+        spawn_event.invoke_pre_spawn_consumers(entity.as_ref());
 
         // Seed this entity's Bedrock entity-property manager (e.g. the `climate_variant`
         // property for pigs/cows/chickens, `variant` for zombie nautiluses) with its default
@@ -194,6 +237,8 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
         // draining the just-constructed `propertyManager`'s defaults into the AddEntityPacket.
         let (initial_int_props, initial_float_props) =
             crate::entity::variant::take_initial_properties(entity.as_ref());
+        let (registered_int_props, registered_float_props) =
+            entity.base.drain_registered_entity_properties();
         let properties = EntityProperties {
             int_properties: initial_int_props
                 .into_iter()
@@ -201,6 +246,7 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
                     index: p.index as u32,
                     value: p.value,
                 })
+                .chain(registered_int_props)
                 .collect(),
             float_properties: initial_float_props
                 .into_iter()
@@ -208,6 +254,7 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
                     index: p.index as u32,
                     value: p.value,
                 })
+                .chain(registered_float_props)
                 .collect(),
         };
 
@@ -215,7 +262,7 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
         let bedrock_packet = AddEntityPacket {
             unique_entity_id: geyser_id as i64,
             runtime_entity_id: geyser_id,
-            identifier: definition.identifier.to_string(),
+            identifier: selected_definition.identifier().to_string(),
             entity_type: 0, // Not used in v313+
             position: (
                 packet.x as f32,
@@ -250,7 +297,10 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
 pub struct CachedEntityWithType {
     base: EntityBase,
     /// The Bedrock entity type identifier (e.g. "minecraft:zombie")
-    entity_type: &'static str,
+    entity_type: String,
+    /// The selected registered Bedrock definition, including custom definitions
+    /// chosen by `ServerSpawnEntityEvent`.
+    bedrock_definition: parking_lot::RwLock<Option<Arc<dyn GeyserEntityDefinition>>>,
     /// Whether this is a living entity (mob, animal, player, etc.)
     is_living: bool,
     /// Vertical (Y) offset applied when translating the stored Java-space
@@ -312,7 +362,7 @@ impl CachedEntityWithType {
         java_id: i32,
         geyser_id: u64,
         uuid: uuid::Uuid,
-        entity_type: &'static str,
+        entity_type: impl Into<String>,
         position: Vec3f,
         motion: Vec3f,
         yaw: f32,
@@ -337,7 +387,7 @@ impl CachedEntityWithType {
         java_id: i32,
         geyser_id: u64,
         uuid: uuid::Uuid,
-        entity_type: &'static str,
+        entity_type: impl Into<String>,
         position: Vec3f,
         motion: Vec3f,
         yaw: f32,
@@ -369,7 +419,7 @@ impl CachedEntityWithType {
         java_id: i32,
         geyser_id: u64,
         uuid: uuid::Uuid,
-        entity_type: &'static str,
+        entity_type: impl Into<String>,
         position: Vec3f,
         motion: Vec3f,
         yaw: f32,
@@ -387,7 +437,8 @@ impl CachedEntityWithType {
         let pos = base.position();
         Self {
             base,
-            entity_type,
+            entity_type: entity_type.into(),
+            bedrock_definition: parking_lot::RwLock::new(None),
             is_living,
             offset,
             hanging_direction: parking_lot::RwLock::new(None),
@@ -412,8 +463,12 @@ impl CachedEntityWithType {
         self.offset
     }
 
-    pub fn entity_type_name(&self) -> &'static str {
-        self.entity_type
+    pub fn entity_type_name(&self) -> &str {
+        &self.entity_type
+    }
+
+    pub fn set_bedrock_definition(&self, definition: Arc<dyn GeyserEntityDefinition>) {
+        *self.bedrock_definition.write() = Some(definition);
     }
 
     /// Set the hanging direction for item frames and paintings
@@ -649,8 +704,14 @@ impl Entity for CachedEntityWithType {
         &self.base
     }
 
-    fn bedrock_entity_type(&self) -> &'static str {
-        self.entity_type
+    fn bedrock_entity_type(&self) -> &str {
+        &self.entity_type
+    }
+
+    fn selected_bedrock_definition(
+        &self,
+    ) -> Option<Arc<dyn geyserite_api::GeyserEntityDefinition>> {
+        self.bedrock_definition.read().clone()
     }
 
     fn bedrock_position(&self) -> Vec3f {
@@ -728,9 +789,9 @@ impl Entity for CachedEntityWithType {
             self.base.geyser_id(),
             item_to_item_data_with_session(session, &item),
         )
-            .with_inventory_slot(0)
-            .with_hotbar_slot(0)
-            .with_container_id(0);
+        .with_inventory_slot(0)
+        .with_hotbar_slot(0)
+        .with_container_id(0);
         session.send_packet(&packet);
     }
 
@@ -750,9 +811,9 @@ impl Entity for CachedEntityWithType {
             self.base.geyser_id(),
             item_to_item_data_with_session(session, &item),
         )
-            .with_inventory_slot(0)
-            .with_hotbar_slot(0)
-            .with_container_id(119);
+        .with_inventory_slot(0)
+        .with_hotbar_slot(0)
+        .with_container_id(119);
         session.send_packet(&packet);
     }
 
@@ -1207,6 +1268,42 @@ impl Entity for CachedEntityWithType {
         self.base.set_position(position);
         self.base.set_rotation(yaw, pitch, head_yaw);
         self.base.set_on_ground(on_ground);
+    }
+}
+
+impl geyserite_api::GeyserEntity for CachedEntityWithType {
+    fn java_id(&self) -> i32 {
+        self.base.entity_id()
+    }
+
+    fn geyser_id(&self) -> u64 {
+        self.base.geyser_id()
+    }
+
+    fn uuid(&self) -> uuid::Uuid {
+        self.base.uuid()
+    }
+
+    fn definition(&self) -> Arc<dyn GeyserEntityDefinition> {
+        self.bedrock_definition
+            .read()
+            .clone()
+            .expect("GeyserEntity is exposed only after its definition is selected")
+    }
+
+    fn position(&self) -> geyserite_api::Vector3f {
+        let position = self.base.position();
+        geyserite_api::Vector3f::new(position.x, position.y, position.z)
+    }
+
+    fn update_property(
+        &self,
+        identifier: &geyserite_api::Identifier,
+        value: Option<geyserite_api::EntityPropertyValue>,
+    ) -> Result<(), String> {
+        self.base
+            .update_entity_property(identifier, value)
+            .map_err(|error| error.to_string())
     }
 }
 

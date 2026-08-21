@@ -12,9 +12,9 @@ use parking_lot::RwLock;
 use tokio::sync::mpsc;
 use tracing::{debug, error, info, warn};
 
-use crate::config::GeyserConfig;
-use crate::util::cidr::{CIDRMatcher, parse_cidr_list};
 use super::protocol::{DEFAULT_BEDROCK_PROTOCOL, DEFAULT_BEDROCK_VERSION};
+use crate::config::GeyserConfig;
+use crate::util::cidr::{parse_cidr_list, CIDRMatcher};
 
 /// Server name used in ping responses
 pub const SERVER_NAME: &str = "Geyserite";
@@ -100,7 +100,8 @@ impl GeyserServer {
             0, // Initial player count
             self.address,
             false, // nintendo_limited
-        ).await?;
+        )
+        .await?;
 
         self.listener = Some(listener);
 
@@ -112,7 +113,9 @@ impl GeyserServer {
     /// This spawns a task that accepts connections and creates sessions.
     /// Based on the accept loop in GeyserServerInitializer.initSession()
     pub async fn start(&mut self, connection_tx: mpsc::Sender<Connection>) -> anyhow::Result<()> {
-        let listener = self.listener.as_mut()
+        let listener = self
+            .listener
+            .as_mut()
             .ok_or_else(|| anyhow::anyhow!("Server not bound"))?;
 
         listener.start().await?;
@@ -204,9 +207,9 @@ impl GeyserServer {
             self.config.bedrock.motd1,
             DEFAULT_BEDROCK_PROTOCOL,
             DEFAULT_BEDROCK_VERSION,
-            0,                              // Online players (not tracked here)
+            0, // Online players (not tracked here)
             self.config.motd.max_players,
-            1,                              // Server unique ID
+            1, // Server unique ID
             self.config.bedrock.motd2
         )
     }
@@ -218,10 +221,10 @@ impl GeyserServer {
     /// - Fires ConnectionRequestEvent
     /// - Logs connection attempt
     pub fn on_connection_request(&self, address: &SocketAddr) -> bool {
-        use geyserite_api::EventBus;
         use crate::event::ConnectionRequestEvent;
         use crate::geyser::Geyser;
         use crate::util::cidr::matches_any;
+        use geyserite_api::EventBus;
 
         // Check HAProxy whitelist if proxy protocol is enabled
         // Java: if config.useHaproxyProtocol() && !allowedProxyIPs.isEmpty()
@@ -238,11 +241,14 @@ impl GeyserServer {
         }
 
         // Fire ConnectionRequestEvent
-        let event = ConnectionRequestEvent::new(*address, None); // No proxy support yet
-        Geyser::instance().event_bus().fire(&event);
+        let mut event = ConnectionRequestEvent::new(*address, None); // No proxy support yet
+        Geyser::instance().event_bus().fire(&mut event);
 
         if event.is_cancelled() {
-            debug!("Connection request from {} was cancelled by event handler", address);
+            debug!(
+                "Connection request from {} was cancelled by event handler",
+                address
+            );
             return false;
         }
 

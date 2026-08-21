@@ -13,6 +13,79 @@
 
 use crate::util::Identifier;
 
+/// Object-safe, complete description of a registered entity property.
+///
+/// Java can retain heterogeneous `GeyserEntityProperty<?>` instances in one
+/// list. This enum is the Rust equivalent: it keeps default values, numeric
+/// bounds, and enum domains instead of reducing a definition to identifiers.
+#[derive(Debug, Clone, PartialEq)]
+pub enum EntityPropertyDescriptor {
+    Boolean {
+        identifier: Identifier,
+        default: bool,
+    },
+    Int {
+        identifier: Identifier,
+        default: i32,
+        min: i32,
+        max: i32,
+    },
+    Float {
+        identifier: Identifier,
+        default: f32,
+        min: f32,
+        max: f32,
+    },
+    Enum {
+        identifier: Identifier,
+        default: String,
+        values: Vec<String>,
+    },
+}
+
+impl EntityPropertyDescriptor {
+    pub fn identifier(&self) -> &Identifier {
+        match self {
+            Self::Boolean { identifier, .. }
+            | Self::Int { identifier, .. }
+            | Self::Float { identifier, .. }
+            | Self::Enum { identifier, .. } => identifier,
+        }
+    }
+
+    /// Validates a value exactly against the definition's value domain.
+    pub fn accepts(&self, value: &EntityPropertyValue) -> bool {
+        match (self, value) {
+            (Self::Boolean { .. }, EntityPropertyValue::Boolean(_)) => true,
+            (Self::Int { min, max, .. }, EntityPropertyValue::Int(value)) => {
+                (*min..=*max).contains(value)
+            }
+            (Self::Float { min, max, .. }, EntityPropertyValue::Float(value)) => {
+                value >= min && value <= max
+            }
+            (Self::Enum { values, .. }, EntityPropertyValue::Enum(value)) => values.contains(value),
+            _ => false,
+        }
+    }
+
+    pub fn default_value(&self) -> EntityPropertyValue {
+        match self {
+            Self::Boolean { default, .. } => EntityPropertyValue::Boolean(*default),
+            Self::Int { default, .. } => EntityPropertyValue::Int(*default),
+            Self::Float { default, .. } => EntityPropertyValue::Float(*default),
+            Self::Enum { default, .. } => EntityPropertyValue::Enum(default.clone()),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum EntityPropertyValue {
+    Boolean(bool),
+    Int(i32),
+    Float(f32),
+    Enum(String),
+}
+
 /// Represents a property that can be attached to an entity.
 ///
 /// Entity properties are used to describe metadata about an entity, such as

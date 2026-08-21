@@ -64,7 +64,11 @@ pub struct PaintingType {
 
 impl PaintingType {
     const fn new(bedrock_name: &'static str, width: i32, height: i32) -> Self {
-        Self { bedrock_name, width, height }
+        Self {
+            bedrock_name,
+            width,
+            height,
+        }
     }
 }
 
@@ -128,14 +132,57 @@ pub mod painting_types {
 
     /// All painting types in order (by registry ID)
     pub static ALL: &[PaintingType] = &[
-        KEBAB, AZTEC, ALBAN, AZTEC2, BOMB, PLANT, WASTELAND,
-        WANDERER, GRAHAM, POOL, COURBET, SUNSET, SEA, CREEBET,
-        MATCH, BUST, STAGE, VOID, SKULL_AND_ROSES, WITHER, FIGHTERS,
-        SKELETON, DONKEY_KONG, POINTER, PIGSCENE, BURNING_SKULL,
-        EARTH, WIND, WATER, FIRE, MEDITATIVE, PRAIRIE_RIDE,
-        BAROQUE, HUMBLE, UNPACKED, BACKYARD, BOUQUET, CAVEBIRD,
-        CHANGING, COTAN, ENDBOSS, FERN, FINDING, LOWMIST, ORB,
-        OWLEMONS, PASSAGE, POND, SUNFLOWERS, TIDES, DENNIS,
+        KEBAB,
+        AZTEC,
+        ALBAN,
+        AZTEC2,
+        BOMB,
+        PLANT,
+        WASTELAND,
+        WANDERER,
+        GRAHAM,
+        POOL,
+        COURBET,
+        SUNSET,
+        SEA,
+        CREEBET,
+        MATCH,
+        BUST,
+        STAGE,
+        VOID,
+        SKULL_AND_ROSES,
+        WITHER,
+        FIGHTERS,
+        SKELETON,
+        DONKEY_KONG,
+        POINTER,
+        PIGSCENE,
+        BURNING_SKULL,
+        EARTH,
+        WIND,
+        WATER,
+        FIRE,
+        MEDITATIVE,
+        PRAIRIE_RIDE,
+        BAROQUE,
+        HUMBLE,
+        UNPACKED,
+        BACKYARD,
+        BOUQUET,
+        CAVEBIRD,
+        CHANGING,
+        COTAN,
+        ENDBOSS,
+        FERN,
+        FINDING,
+        LOWMIST,
+        ORB,
+        OWLEMONS,
+        PASSAGE,
+        POND,
+        SUNFLOWERS,
+        TIDES,
+        DENNIS,
     ];
 
     /// Get painting type by registry ID
@@ -346,11 +393,7 @@ impl PaintingEntity {
 
         // ViaVersion already adds the offset for us on older versions
         if self.emulate_post_1_18_logic {
-            position = Vec3f::new(
-                position.x + 0.5,
-                position.y + 0.5,
-                position.z + 0.5,
-            );
+            position = Vec3f::new(position.x + 0.5, position.y + 0.5, position.z + 0.5);
         }
 
         let width_offset = if painting_type.width > 1 && painting_type.width != 3 {
@@ -398,11 +441,7 @@ impl PaintingEntity {
         Some(AddPaintingPacket::new(
             self.base.geyser_id() as i64,
             self.base.geyser_id(),
-            bedrock_protocol_rs::types::Vector3f::new(
-                position.x,
-                position.y,
-                position.z,
-            ),
+            bedrock_protocol_rs::types::Vector3f::new(position.x, position.y, position.z),
             direction.to_bedrock(),
             painting_type.bedrock_name,
         ))
@@ -415,7 +454,9 @@ impl PaintingEntity {
             self.base.set_valid(true);
             tracing::debug!(
                 "Spawned painting {} at {:?}",
-                self.painting_type().map(|p| p.bedrock_name).unwrap_or("unknown"),
+                self.painting_type()
+                    .map(|p| p.bedrock_name)
+                    .unwrap_or("unknown"),
                 self.base.position()
             );
         }
@@ -427,7 +468,7 @@ impl Entity for PaintingEntity {
         &self.base
     }
 
-    fn bedrock_entity_type(&self) -> &'static str {
+    fn bedrock_entity_type(&self) -> &str {
         "minecraft:painting"
     }
 }
@@ -467,13 +508,7 @@ mod tests {
 
     #[test]
     fn test_painting_entity_creation() {
-        let entity = PaintingEntity::new(
-            1,
-            100,
-            Uuid::nil(),
-            Vec3f::new(10.0, 64.0, 20.0),
-            true,
-        );
+        let entity = PaintingEntity::new(1, 100, Uuid::nil(), Vec3f::new(10.0, 64.0, 20.0), true);
         assert_eq!(entity.base.geyser_id(), 1);
         assert_eq!(entity.base.entity_id(), 100);
         assert!(entity.painting_type().is_none());
@@ -481,26 +516,14 @@ mod tests {
 
     #[test]
     fn test_set_painting_type() {
-        let entity = PaintingEntity::new(
-            1,
-            100,
-            Uuid::nil(),
-            Vec3f::new(10.0, 64.0, 20.0),
-            true,
-        );
+        let entity = PaintingEntity::new(1, 100, Uuid::nil(), Vec3f::new(10.0, 64.0, 20.0), true);
         entity.set_painting_type_raw(0);
         assert_eq!(entity.painting_type().unwrap().bedrock_name, "Kebab");
     }
 
     #[test]
     fn test_create_spawn_packet() {
-        let entity = PaintingEntity::new(
-            42,
-            100,
-            Uuid::nil(),
-            Vec3f::new(10.0, 64.0, 20.0),
-            true,
-        );
+        let entity = PaintingEntity::new(42, 100, Uuid::nil(), Vec3f::new(10.0, 64.0, 20.0), true);
         // No painting type set yet - should return None
         assert!(entity.create_spawn_packet().is_none());
 

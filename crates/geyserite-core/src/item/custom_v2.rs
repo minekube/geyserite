@@ -79,7 +79,6 @@ impl GeyserCustomItemDefinitionBuilder {
     }
     fn build_definition(self) -> Result<GeyserCustomItemDefinition, CustomItemDefinitionError> {
         if self.bedrock_identifier.is_vanilla() { return Err(CustomItemDefinitionError::VanillaBedrockIdentifier(self.bedrock_identifier)); }
-        if self.model.is_vanilla() && self.predicates.is_empty() { return Err(CustomItemDefinitionError::MissingPredicatesForVanillaModel(self.model)); }
         let icon = self.bedrock_options.icon().map(ToOwned::to_owned).unwrap_or_else(|| self.bedrock_identifier.to_string().replace(':', ".").replace('/', "_"));
         Ok(GeyserCustomItemDefinition { bedrock_identifier: self.bedrock_identifier, display_name: self.display_name, model: self.model, icon, predicates: self.predicates, predicate_strategy: self.predicate_strategy, priority: self.priority, bedrock_options: self.bedrock_options, components: self.components, removed_components: self.removed_components })
     }

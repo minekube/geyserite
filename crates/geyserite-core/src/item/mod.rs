@@ -13,6 +13,7 @@ pub mod components;
 pub mod custom;
 pub mod custom_mapping_data;
 pub mod custom_v2;
+pub mod custom_v2_predicates;
 pub mod enchantment;
 pub mod enchantment_component;
 pub mod exception;
@@ -34,6 +35,7 @@ pub use custom::{
 };
 pub use custom_mapping_data::GeyserCustomMappingData;
 pub use custom_v2::{GeyserCustomItemDefinition, GeyserCustomItemDefinitionProvider};
+pub use custom_v2_predicates::*;
 pub use enchantment::Enchantment;
 pub use enchantment_component::EnchantmentComponent;
 pub use exception::InvalidCustomMappingsFileException;

@@ -39,7 +39,7 @@ pub trait EventRegistrar {
     /// - `handler`: Function called when the event is fired
     fn subscribe<E: Event, F>(&self, handler: F)
     where
-        F: Fn(&E) + Send + Sync + 'static;
+        F: Fn(&mut E) + Send + Sync + 'static;
 }
 
 /// Event bus for firing events to registered subscribers
@@ -54,5 +54,5 @@ pub trait EventBus {
     ///
     /// # Parameters
     /// - `event`: The event instance to fire
-    fn fire<E: Event>(&self, event: &E);
+    fn fire<E: Event>(&self, event: &mut E);
 }

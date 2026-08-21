@@ -4,6 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/mappings/MappingsType.java
 
 use crate::registry::mappings::versions::block::BlockMappingsReaderV1;
+use crate::registry::mappings::versions::item::{ItemMappingsReaderV1, ItemMappingsReaderV2};
 use crate::registry::mappings::versions::waypoint::WaypointStyleMappingsReaderV1;
 use crate::registry::mappings::{CustomBlockMapping, MappingsReader};
 use geyserite_api::{CustomWaypointStyle, Identifier};
@@ -57,5 +58,12 @@ impl MappingsType<Identifier, Arc<dyn CustomWaypointStyle>> {
     }
 }
 
-// `ITEMS` in Java is backed by `api.item.custom.v2.CustomItemDefinition`, which does not
-// exist in this port.
+impl MappingsType<Identifier, Arc<dyn geyserite_api::CustomItemDefinition>> {
+    /// The legacy and current custom-item mapping schemas.
+    pub fn items() -> Self {
+        let mut readers: HashMap<i32, Box<dyn MappingsReader<Identifier, Arc<dyn geyserite_api::CustomItemDefinition>>>> = HashMap::new();
+        readers.insert(1, Box::new(ItemMappingsReaderV1));
+        readers.insert(2, Box::new(ItemMappingsReaderV2));
+        Self::new("items", readers)
+    }
+}

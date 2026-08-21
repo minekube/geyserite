@@ -289,8 +289,7 @@ pub struct EntityBase {
 
     /// Extra entity data for entity-specific metadata (COLOR, VARIANT, etc.)
     /// This is used for metadata that isn't tracked as a regular field.
-    extra_entity_data:
-        RwLock<std::collections::HashMap<u32, bedrock_protocol_rs::types::EntityDataValue>>,
+    extra_entity_data: crate::entity::GeyserEntityDataManager,
 
     /// Vehicle this entity is riding (Geyser entity ID)
     /// Set when entity mounts another entity.
@@ -373,12 +372,16 @@ impl EntityBase {
             scale: RwLock::new(1.0),
             bounding_box_width: RwLock::new(0.6), // Default player width
             bounding_box_height: RwLock::new(1.8), // Default player height
-            air_supply: RwLock::new(300), // Default max air (15 seconds)
+            air_supply: RwLock::new(300),         // Default max air (15 seconds)
             air_supply_max: RwLock::new(300),
             nametag_always_show: AtomicBool::new(false),
             freezing_effect_strength: RwLock::new(0.0),
             metadata_dirty: AtomicBool::new(false),
-            extra_entity_data: RwLock::new(std::collections::HashMap::new()),
+            // These are the metadata values exposed by the custom-entity API.
+            // Other entity-specific values still pass through unchanged.
+            extra_entity_data: crate::entity::GeyserEntityDataManager::new([
+                2, 3, 38, 53, 54, 57, 58, 117,
+            ]),
             vehicle: RwLock::new(None),
             leash_holder_bedrock_id: AtomicI64::new(-1),
             passengers: RwLock::new(Vec::new()),
@@ -563,6 +566,10 @@ impl EntityBase {
     /// Set entity scale
     pub fn set_scale(&self, scale: f32) {
         *self.scale.write() = scale;
+        self.extra_entity_data.put(
+            38,
+            bedrock_protocol_rs::types::EntityDataValue::Float(scale),
+        );
         self.metadata_dirty.store(true, Ordering::Release);
     }
 
@@ -574,6 +581,10 @@ impl EntityBase {
     /// Set bounding box width
     pub fn set_bounding_box_width(&self, width: f32) {
         *self.bounding_box_width.write() = width;
+        self.extra_entity_data.put(
+            53,
+            bedrock_protocol_rs::types::EntityDataValue::Float(width),
+        );
         self.metadata_dirty.store(true, Ordering::Release);
     }
 
@@ -585,6 +596,10 @@ impl EntityBase {
     /// Set bounding box height
     pub fn set_bounding_box_height(&self, height: f32) {
         *self.bounding_box_height.write() = height;
+        self.extra_entity_data.put(
+            54,
+            bedrock_protocol_rs::types::EntityDataValue::Float(height),
+        );
         self.metadata_dirty.store(true, Ordering::Release);
     }
 
@@ -654,13 +669,86 @@ impl EntityBase {
     /// This is used for entity-specific metadata that isn't tracked as a regular field.
     /// Common IDs: VARIANT (2), COLOR (3), MARK_VARIANT (43), etc.
     pub fn set_entity_data(&self, id: u32, value: bedrock_protocol_rs::types::EntityDataValue) {
-        self.extra_entity_data.write().insert(id, value);
+        self.extra_entity_data.put(id, value);
         self.mark_metadata_dirty();
     }
 
     /// Get an entity data value
     pub fn get_entity_data(&self, id: u32) -> Option<bedrock_protocol_rs::types::EntityDataValue> {
-        self.extra_entity_data.read().get(&id).cloned()
+        self.extra_entity_data.get(id)
+    }
+
+    /// Applies or clears an API metadata override for one of the supported
+    /// custom-entity data fields. Server updates continue to be tracked while
+    /// an override is active, so clearing it restores the newest server value.
+    pub fn update_entity_data_override(
+        &self,
+        id: u32,
+        value: Option<bedrock_protocol_rs::types::EntityDataValue>,
+    ) -> Result<(), crate::entity::EntityDataManagerError> {
+        self.extra_entity_data.update_override(id, value)?;
+        self.mark_metadata_dirty();
+        Ok(())
+    }
+
+    pub fn entity_data_value(
+        &self,
+        id: u32,
+    ) -> Result<
+        Option<bedrock_protocol_rs::types::EntityDataValue>,
+        crate::entity::EntityDataManagerError,
+    > {
+        self.extra_entity_data.value(id)
+    }
+
+    pub fn entity_data_override(
+        &self,
+        id: u32,
+    ) -> Result<
+        Option<bedrock_protocol_rs::types::EntityDataValue>,
+        crate::entity::EntityDataManagerError,
+    > {
+        self.extra_entity_data.override_value(id)
+    }
+
+    /// Installs the complete property definitions selected for this entity's
+    /// Bedrock representation. The data manager keeps their defaults and
+    /// validates subsequent updates against the registered value domains.
+    pub fn register_entity_properties(
+        &self,
+        properties: impl IntoIterator<Item = geyserite_api::EntityPropertyDescriptor>,
+    ) {
+        self.extra_entity_data.register_properties(properties);
+    }
+
+    /// Updates one property selected during the entity-property lifecycle.
+    /// Passing `None` restores the definition's exact default value.
+    pub fn update_entity_property(
+        &self,
+        identifier: &geyserite_api::Identifier,
+        value: Option<geyserite_api::EntityPropertyValue>,
+    ) -> Result<(), crate::entity::EntityDataManagerError> {
+        self.extra_entity_data.update_property(identifier, value)?;
+        self.mark_metadata_dirty();
+        Ok(())
+    }
+
+    pub fn entity_property_value(
+        &self,
+        identifier: &geyserite_api::Identifier,
+    ) -> Option<geyserite_api::EntityPropertyValue> {
+        self.extra_entity_data.property_value(identifier)
+    }
+
+    /// Drains the registered API property values that need to accompany the
+    /// next Bedrock entity packet.
+    pub fn drain_registered_entity_properties(
+        &self,
+    ) -> (
+        Vec<bedrock_protocol_rs::packet::EntityIntProperty>,
+        Vec<bedrock_protocol_rs::packet::EntityFloatProperty>,
+    ) {
+        self.extra_entity_data.drain_dirty_properties()
     }
 
     // ==================== Bedrock Entity Properties ====================
@@ -1005,9 +1093,7 @@ impl EntityBase {
         }
 
         // Include extra entity data (COLOR, VARIANT, etc.)
-        for (id, value) in self.extra_entity_data.read().iter() {
-            data.entries.insert(*id, value.clone());
-        }
+        self.extra_entity_data.apply_to(&mut data);
 
         // Extended flags (flags 64+) are combined with the main flags in EntityDataMap
 
@@ -1080,6 +1166,16 @@ impl OwnedNametagContext {
 pub trait Entity: Send + Sync {
     /// Get the base entity data
     fn base(&self) -> &EntityBase;
+
+    /// Returns the definition selected by a spawn event, when this entity has
+    /// one. Other live entities resolve their canonical vanilla definition
+    /// from the startup registry by identifier.
+    fn selected_bedrock_definition(
+        &self,
+    ) -> Option<std::sync::Arc<dyn geyserite_api::GeyserEntityDefinition>> {
+        let identifier = geyserite_api::Identifier::parse(self.bedrock_entity_type()).ok()?;
+        crate::geyser::Geyser::instance().entity_definitions().get(&identifier)
+    }
 
     /// Get Java entity ID
     fn entity_id(&self) -> i32 {
@@ -1196,7 +1292,7 @@ pub trait Entity: Send + Sync {
     }
 
     /// Get entity type identifier for Bedrock
-    fn bedrock_entity_type(&self) -> &'static str {
+    fn bedrock_entity_type(&self) -> &str {
         "minecraft:entity"
     }
 
@@ -1588,7 +1684,10 @@ pub trait Entity: Send + Sync {
 
     /// Returns the item currently cached in a living entity equipment slot.
     /// Generic entities without equipment return the canonical empty stack.
-    fn equipment_item(&self, _slot: crate::entity::EquipmentSlot) -> crate::inventory::GeyserItemStack {
+    fn equipment_item(
+        &self,
+        _slot: crate::entity::EquipmentSlot,
+    ) -> crate::inventory::GeyserItemStack {
         crate::inventory::GeyserItemStack::EMPTY
     }
 
@@ -1935,12 +2034,17 @@ pub fn send_dirty_entity_data(session: &crate::session::GeyserSession, entity: &
     use bedrock_protocol_rs::packet::{EntityProperties, SetEntityDataPacket};
 
     let metadata = entity.base().build_dirty_entity_data();
-    if !metadata.entries.is_empty() || metadata.flags != 0 {
+    let (int_properties, float_properties) = entity.base().drain_registered_entity_properties();
+    if !metadata.entries.is_empty()
+        || metadata.flags != 0
+        || !int_properties.is_empty()
+        || !float_properties.is_empty()
+    {
         let packet = SetEntityDataPacket {
             runtime_entity_id: entity.geyser_id(),
             metadata,
             tick: 0,
-            properties: EntityProperties::default(),
+            properties: EntityProperties { int_properties, float_properties },
         };
         session.send_packet(&packet);
     }

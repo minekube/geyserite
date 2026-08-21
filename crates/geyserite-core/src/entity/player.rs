@@ -148,6 +148,8 @@ pub struct SessionPlayerEntity {
     ///
     /// Ported from: SessionPlayerEntity.lastTickEndVelocity
     last_tick_end_velocity: RwLock<Vec3f>,
+    left_shoulder_parrot: RwLock<Option<u64>>,
+    right_shoulder_parrot: RwLock<Option<u64>>,
 }
 
 impl SessionPlayerEntity {
@@ -210,6 +212,8 @@ impl SessionPlayerEntity {
             removed_player_vehicle_id: RwLock::new(None),
             colliding_vertically: AtomicBool::new(false),
             last_tick_end_velocity: RwLock::new(Vec3f::zero()),
+            left_shoulder_parrot: RwLock::new(None),
+            right_shoulder_parrot: RwLock::new(None),
         }
     }
 
@@ -236,6 +240,15 @@ impl SessionPlayerEntity {
     /// Get the Java entity ID (convenience method)
     pub fn entity_id(&self) -> i32 {
         self.base.entity_id()
+    }
+
+    pub fn shoulder_parrot(&self, right: bool) -> Option<u64> {
+        if right { *self.right_shoulder_parrot.read() } else { *self.left_shoulder_parrot.read() }
+    }
+
+    pub fn set_shoulder_parrot(&self, right: bool, entity_id: Option<u64>) {
+        if right { *self.right_shoulder_parrot.write() = entity_id; }
+        else { *self.left_shoulder_parrot.write() = entity_id; }
     }
 
     // Health methods
@@ -637,7 +650,7 @@ impl Entity for SessionPlayerEntity {
         &self.base
     }
 
-    fn bedrock_entity_type(&self) -> &'static str {
+    fn bedrock_entity_type(&self) -> &str {
         "minecraft:player"
     }
 
@@ -906,7 +919,8 @@ impl PlayerEntity {
         let changed = *self.cached_score.read() != text;
         *self.cached_score.write() = text.clone();
         if *self.score_visible.read() && changed {
-            self.base.set_entity_data(SCORE_ENTITY_DATA_ID, EntityDataValue::String(text));
+            self.base
+                .set_entity_data(SCORE_ENTITY_DATA_ID, EntityDataValue::String(text));
         }
     }
 
@@ -949,7 +963,8 @@ impl PlayerEntity {
             return;
         }
         let value = if show { cached } else { String::new() };
-        self.base.set_entity_data(SCORE_ENTITY_DATA_ID, EntityDataValue::String(value));
+        self.base
+            .set_entity_data(SCORE_ENTITY_DATA_ID, EntityDataValue::String(value));
     }
 
     /// Update the Bedrock client with the current entity metadata
@@ -1006,7 +1021,7 @@ impl Entity for PlayerEntity {
         &self.base
     }
 
-    fn bedrock_entity_type(&self) -> &'static str {
+    fn bedrock_entity_type(&self) -> &str {
         "minecraft:player"
     }
 
@@ -1169,7 +1184,15 @@ impl Entity for PlayerEntity {
 
         // Relative moves are never teleports (matches Java's `moveRelativeRaw`, which
         // always uses `MovePlayerPacket.Mode.NORMAL` for `PlayerEntity`).
-        let packet = build_move_player_packet(self.geyser_id(), new_pos, pitch, yaw, head_yaw, on_ground, false);
+        let packet = build_move_player_packet(
+            self.geyser_id(),
+            new_pos,
+            pitch,
+            yaw,
+            head_yaw,
+            on_ground,
+            false,
+        );
         session.send_packet(&packet);
     }
 }
@@ -1199,7 +1222,11 @@ fn build_move_player_packet(
         runtime_entity_id: geyser_id,
         position: Vector3f::new(position.x, position.y, position.z),
         rotation: Vector3f::new(pitch, yaw, head_yaw),
-        mode: if teleported { MoveMode::Teleport } else { MoveMode::Normal },
+        mode: if teleported {
+            MoveMode::Teleport
+        } else {
+            MoveMode::Normal
+        },
         on_ground,
         riding_runtime_entity_id: 0,
         teleportation_cause: if teleported {
@@ -1299,7 +1326,15 @@ mod player_movement_tests {
     /// `SessionPlayerEntity`).
     #[test]
     fn test_move_player_packet_absolute_teleport() {
-        let packet = build_move_player_packet(42, Vec3f::new(1.0, 65.0, -2.0), 10.0, 90.0, 90.0, true, true);
+        let packet = build_move_player_packet(
+            42,
+            Vec3f::new(1.0, 65.0, -2.0),
+            10.0,
+            90.0,
+            90.0,
+            true,
+            true,
+        );
         assert_eq!(packet.runtime_entity_id, 42);
         assert_eq!(packet.position.x, 1.0);
         assert_eq!(packet.position.y, 65.0);
@@ -1318,7 +1353,8 @@ mod player_movement_tests {
     /// the move is actually a teleport).
     #[test]
     fn test_move_player_packet_absolute_normal() {
-        let packet = build_move_player_packet(42, Vec3f::new(0.0, 64.0, 0.0), 0.0, 0.0, 0.0, false, false);
+        let packet =
+            build_move_player_packet(42, Vec3f::new(0.0, 64.0, 0.0), 0.0, 0.0, 0.0, false, false);
         assert_eq!(packet.mode, MoveMode::Normal);
         assert_eq!(packet.teleportation_cause, TeleportationCause::Unknown);
         assert!(!packet.on_ground);
@@ -1329,7 +1365,15 @@ mod player_movement_tests {
     /// SessionPlayerEntity` is always false here).
     #[test]
     fn test_move_player_packet_relative_is_never_teleport() {
-        let packet = build_move_player_packet(7, Vec3f::new(5.0, 70.0, 5.0), 0.0, 180.0, 180.0, true, false);
+        let packet = build_move_player_packet(
+            7,
+            Vec3f::new(5.0, 70.0, 5.0),
+            0.0,
+            180.0,
+            180.0,
+            true,
+            false,
+        );
         assert_eq!(packet.mode, MoveMode::Normal);
         assert_eq!(packet.teleportation_cause, TeleportationCause::Unknown);
     }
@@ -1416,7 +1460,10 @@ mod player_nametag_tests {
         let as_dyn: &dyn Entity = &player;
 
         assert_eq!(as_dyn.display_name(true, "en_US"), Some("Alex".to_string()));
-        assert_eq!(as_dyn.display_name(false, "en_US"), Some("Alex".to_string()));
+        assert_eq!(
+            as_dyn.display_name(false, "en_US"),
+            Some("Alex".to_string())
+        );
     }
 
     #[test]
@@ -1456,7 +1503,12 @@ mod player_nametag_tests {
         player.set_below_name_text(Some("10"));
         assert_eq!(player.cached_score(), "10");
         assert_eq!(
-            player.base().build_dirty_entity_data().entries.get(&SCORE_ID).cloned(),
+            player
+                .base()
+                .build_dirty_entity_data()
+                .entries
+                .get(&SCORE_ID)
+                .cloned(),
             Some(EntityDataValue::String("10".to_string()))
         );
 
@@ -1464,16 +1516,30 @@ mod player_nametag_tests {
         // client is cleared (matches Java's AvatarEntity.scoreVisibility: "hide = set to \"\"").
         let as_dyn: &dyn Entity = &player;
         as_dyn.score_visibility(false);
-        assert_eq!(player.cached_score(), "10", "cached score is preserved while hidden");
         assert_eq!(
-            player.base().build_dirty_entity_data().entries.get(&SCORE_ID).cloned(),
+            player.cached_score(),
+            "10",
+            "cached score is preserved while hidden"
+        );
+        assert_eq!(
+            player
+                .base()
+                .build_dirty_entity_data()
+                .entries
+                .get(&SCORE_ID)
+                .cloned(),
             Some(EntityDataValue::String(String::new()))
         );
 
         // Showing it again restores the cached text.
         as_dyn.score_visibility(true);
         assert_eq!(
-            player.base().build_dirty_entity_data().entries.get(&SCORE_ID).cloned(),
+            player
+                .base()
+                .build_dirty_entity_data()
+                .entries
+                .get(&SCORE_ID)
+                .cloned(),
             Some(EntityDataValue::String("10".to_string()))
         );
     }
