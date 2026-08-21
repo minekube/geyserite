@@ -646,8 +646,9 @@ impl GeyserItemStack {
         // works for items with matching IDs. Full implementation requires loading and
         // applying ItemMappings.getMapping(javaId).getBedrockId() for proper translation.
         // See: ItemMappings in registry/item.rs for the mapping structure.
-        let mut data = ItemData::new(self.java_id, self.amount as u8, self.damage());
+        let mut data = ItemData::new(self.java_id, self.amount as u16, self.damage());
         data.net_id = self.net_id;
+        data.using_net_id = self.net_id != 0;
 
         data
     }

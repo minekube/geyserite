@@ -185,10 +185,11 @@ impl BedrockItemData {
 
         let mut item = bedrock_protocol_rs::packet::ItemData::new(
             self.runtime_id,
-            self.count as u8,
+            self.count,
             self.damage as i32,
         );
         item.net_id = self.net_id;
+        item.using_net_id = self.net_id != 0;
         item.block_runtime_id = self.block_runtime_id;
         if let Some(ref nbt) = self.nbt {
             item.nbt_data = nbt.clone();
@@ -422,7 +423,7 @@ fn build_bedrock_nbt(
 
     // Serialize to bytes using nbtx
     let root = nbtx::Value::Compound(tag);
-    match nbtx::to_net_bytes(&root) {
+    match nbtx::to_le_bytes(&root) {
         Ok(bytes) => bytes,
         Err(e) => {
             tracing::warn!("Failed to serialize item NBT: {}", e);
@@ -449,7 +450,7 @@ fn translate_nbt_to_components(nbt_bytes: &[u8]) -> Option<ItemComponents> {
     use crate::inventory::Enchantment;
 
     // Parse NBT from bytes
-    let value: nbtx::Value = match nbtx::from_net_bytes(&mut nbt_bytes.as_ref()) {
+    let value: nbtx::Value = match nbtx::from_le_bytes(&mut nbt_bytes.as_ref()) {
         Ok(v) => v,
         Err(e) => {
             tracing::debug!("Failed to parse item NBT: {}", e);

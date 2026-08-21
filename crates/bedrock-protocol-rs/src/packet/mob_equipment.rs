@@ -5,7 +5,7 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/MobEquipmentPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/MobEquipmentPacket.java
 //!
-//! Serializers: v291
+//! Serializers: v291, v975
 //!
 //! Packet ID: 31
 
@@ -23,6 +23,7 @@ use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 ///
 /// ## Version History
 /// - v291: Initial version
+/// - v975: item uses NetworkItemStackDescriptor
 ///
 /// Ported from: org/cloudburstmc/protocol/bedrock/packet/MobEquipmentPacket.java
 #[derive(Debug, Clone, Default)]
@@ -90,13 +91,15 @@ impl VersionedPacket for MobEquipmentPacket {
         Self::PACKET_ID
     }
 
-    // Version parameter unused: packet format is consistent across all protocol versions
-    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
+    fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
         // Runtime entity ID as unsigned VarLong
         buf.write_unsigned_var_long(self.runtime_entity_id);
 
-        // Item data (using v291 format as base)
-        self.item.serialize_v291(buf);
+        if version >= 975 {
+            self.item.serialize_network_item_stack_descriptor_v975(buf)?;
+        } else {
+            self.item.serialize_v291(buf);
+        }
 
         // Slots and container
         buf.put_u8(self.inventory_slot);
@@ -106,10 +109,13 @@ impl VersionedPacket for MobEquipmentPacket {
         Ok(())
     }
 
-    // Version parameter unused: packet format is consistent across all protocol versions
-    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
+    fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         let runtime_entity_id = buf.read_unsigned_var_long()?;
-        let item = ItemData::deserialize_v291(buf)?;
+        let item = if version >= 975 {
+            ItemData::deserialize_network_item_stack_descriptor_v975(buf)?
+        } else {
+            ItemData::deserialize_v291(buf)?
+        };
 
         if buf.remaining() < 3 {
             return Err(ProtocolError::BufferUnderflow);
@@ -168,6 +174,28 @@ mod tests {
         assert_eq!(decoded.runtime_entity_id, 999);
         assert_eq!(decoded.item.runtime_id, 1);
         assert_eq!(decoded.item.count, 64);
+        assert_eq!(decoded.inventory_slot, 36);
+    }
+
+    #[test]
+    fn test_v975_network_item_descriptor_boundary() {
+        let packet = MobEquipmentPacket::new(999, ItemData::new(0x123, 300, 0))
+            .with_inventory_slot(36)
+            .with_hotbar_slot(0)
+            .with_container_id(0);
+
+        let mut v944 = BytesMut::new();
+        packet.serialize(&mut v944, 944).unwrap();
+        let mut v975 = BytesMut::new();
+        packet.serialize(&mut v975, 975).unwrap();
+        assert_ne!(v944, v975);
+
+        let mut input = v975.freeze();
+        let decoded = MobEquipmentPacket::deserialize(&mut input, 975).unwrap();
+        assert!(input.is_empty());
+        assert_eq!(decoded.runtime_entity_id, 999);
+        assert_eq!(decoded.item.runtime_id, 0x123);
+        assert_eq!(decoded.item.count, 300);
         assert_eq!(decoded.inventory_slot, 36);
     }
 

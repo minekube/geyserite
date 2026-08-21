@@ -369,7 +369,7 @@ impl ItemMappingsBuilder {
             let item_data = BedrockItemData {
                 runtime_id: bedrock_runtime_id,
                 damage: item_json.damage,
-                count,
+                count: count.into(),
                 net_id: net_id as i32,
                 nbt_data,
                 block_runtime_id,

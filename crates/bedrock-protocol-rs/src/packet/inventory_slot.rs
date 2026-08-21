@@ -9,6 +9,7 @@
 //! - v712: org/cloudburstmc/protocol/bedrock/codec/v712/serializer/InventorySlotSerializer_v712.java
 //! - v729: org/cloudburstmc/protocol/bedrock/codec/v729/serializer/InventorySlotSerializer_v729.java
 //! - v748: org/cloudburstmc/protocol/bedrock/codec/v748/serializer/InventorySlotSerializer_v748.java
+//! - v975: org/cloudburstmc/protocol/bedrock/codec/v975/serializer/InventorySlotSerializer_v975.java
 //!
 //! Packet ID: 50
 //!
@@ -18,6 +19,7 @@
 //! - v712: adds dynamicId after slot
 //! - v729: adds full containerNameData + dynamicContainerSize
 //! - v748: replaces dynamicContainerSize with storageItem
+//! - v975: storage item and item use NetworkItemStackDescriptor
 
 use bytes::{Bytes, BytesMut};
 
@@ -128,7 +130,13 @@ impl VersionedPacket for InventorySlotPacket {
                 FullContainerName::default().serialize(buf);
             }
 
-            if version >= 748 {
+            if version >= 975 {
+                if let Some(ref storage) = self.storage_item {
+                    storage.serialize_network_item_stack_descriptor_v975(buf)?;
+                } else {
+                    ItemData::air().serialize_network_item_stack_descriptor_v975(buf)?;
+                }
+            } else if version >= 748 {
                 // v748+: Storage item (before main item)
                 if let Some(ref storage) = self.storage_item {
                     storage.serialize_net_item(buf);
@@ -142,7 +150,9 @@ impl VersionedPacket for InventorySlotPacket {
         }
 
         // Item (always last)
-        if version >= 431 {
+        if version >= 975 {
+            self.item.serialize_network_item_stack_descriptor_v975(buf)?;
+        } else if version >= 431 {
             self.item.serialize_v431(buf);
         } else if version >= 407 {
             self.item.serialize_net_item_v407(buf);
@@ -177,7 +187,11 @@ impl VersionedPacket for InventorySlotPacket {
         if version >= 729 {
             container_name_data = Some(FullContainerName::deserialize(buf)?);
 
-            if version >= 748 {
+            if version >= 975 {
+                storage_item = Some(
+                    ItemData::deserialize_network_item_stack_descriptor_v975(buf)?,
+                );
+            } else if version >= 748 {
                 // v748+: Storage item
                 storage_item = Some(ItemData::deserialize_net_item(buf)?);
             } else {
@@ -187,7 +201,9 @@ impl VersionedPacket for InventorySlotPacket {
         }
 
         // Item (always last)
-        let item = if version >= 431 {
+        let item = if version >= 975 {
+            ItemData::deserialize_network_item_stack_descriptor_v975(buf)?
+        } else if version >= 431 {
             ItemData::deserialize_v431(buf)?
         } else if version >= 407 {
             ItemData::deserialize_net_item_v407(buf)?
@@ -305,6 +321,26 @@ mod tests {
         assert!(decoded.storage_item.is_some());
         let storage = decoded.storage_item.unwrap();
         assert_eq!(storage.runtime_id, 200);
+    }
+
+    #[test]
+    fn test_v975_uses_network_item_descriptors_for_storage_and_slot() {
+        let mut packet = InventorySlotPacket::new(7, 3, ItemData::new(0x123, 300, 0));
+        packet.container_name_data = Some(FullContainerName::new(ContainerSlotType::Inventory));
+        packet.storage_item = Some(ItemData::new(0x124, 1, 0));
+
+        let mut v944 = BytesMut::new();
+        packet.serialize(&mut v944, 944).unwrap();
+        let mut v975 = BytesMut::new();
+        packet.serialize(&mut v975, 975).unwrap();
+        assert_ne!(v944, v975, "v975 replaces both legacy item encodings");
+
+        let mut input = v975.freeze();
+        let decoded = InventorySlotPacket::deserialize(&mut input, 975).unwrap();
+        assert!(input.is_empty());
+        assert_eq!(decoded.item.runtime_id, 0x123);
+        assert_eq!(decoded.item.count, 300);
+        assert_eq!(decoded.storage_item.unwrap().runtime_id, 0x124);
     }
 
     #[test]

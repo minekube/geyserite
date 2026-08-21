@@ -5,7 +5,7 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/MobArmorEquipmentPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/MobArmorEquipmentPacket.java
 //!
-//! Serializers: v291, v712 (added body slot)
+//! Serializers: v291, v712 (added body slot), v1001
 //!
 //! Packet ID: 32
 
@@ -24,6 +24,7 @@ use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 /// ## Version History
 /// - v291: Initial version (helmet, chestplate, leggings, boots)
 /// - v712: Added body slot
+/// - v1001: every item uses NetworkItemStackDescriptor
 ///
 /// Ported from: org/cloudburstmc/protocol/bedrock/packet/MobArmorEquipmentPacket.java
 #[derive(Debug, Clone, Default)]
@@ -108,14 +109,22 @@ impl VersionedPacket for MobArmorEquipmentPacket {
         // Runtime entity ID as unsigned VarLong
         buf.write_unsigned_var_long(self.runtime_entity_id);
 
-        // Armor items (using v291 format as base)
-        self.helmet.serialize_v291(buf);
-        self.chestplate.serialize_v291(buf);
-        self.leggings.serialize_v291(buf);
-        self.boots.serialize_v291(buf);
+        if version >= 1001 {
+            self.helmet.serialize_network_item_stack_descriptor_v975(buf)?;
+            self.chestplate.serialize_network_item_stack_descriptor_v975(buf)?;
+            self.leggings.serialize_network_item_stack_descriptor_v975(buf)?;
+            self.boots.serialize_network_item_stack_descriptor_v975(buf)?;
+        } else {
+            self.helmet.serialize_v291(buf);
+            self.chestplate.serialize_v291(buf);
+            self.leggings.serialize_v291(buf);
+            self.boots.serialize_v291(buf);
+        }
 
         // v712+: Body slot
-        if version >= 712 {
+        if version >= 1001 {
+            self.body.serialize_network_item_stack_descriptor_v975(buf)?;
+        } else if version >= 712 {
             self.body.serialize_v291(buf);
         }
 
@@ -125,13 +134,31 @@ impl VersionedPacket for MobArmorEquipmentPacket {
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         let runtime_entity_id = buf.read_unsigned_var_long()?;
 
-        let helmet = ItemData::deserialize_v291(buf)?;
-        let chestplate = ItemData::deserialize_v291(buf)?;
-        let leggings = ItemData::deserialize_v291(buf)?;
-        let boots = ItemData::deserialize_v291(buf)?;
+        let helmet = if version >= 1001 {
+            ItemData::deserialize_network_item_stack_descriptor_v975(buf)?
+        } else {
+            ItemData::deserialize_v291(buf)?
+        };
+        let chestplate = if version >= 1001 {
+            ItemData::deserialize_network_item_stack_descriptor_v975(buf)?
+        } else {
+            ItemData::deserialize_v291(buf)?
+        };
+        let leggings = if version >= 1001 {
+            ItemData::deserialize_network_item_stack_descriptor_v975(buf)?
+        } else {
+            ItemData::deserialize_v291(buf)?
+        };
+        let boots = if version >= 1001 {
+            ItemData::deserialize_network_item_stack_descriptor_v975(buf)?
+        } else {
+            ItemData::deserialize_v291(buf)?
+        };
 
         // v712+: Body slot
-        let body = if version >= 712 {
+        let body = if version >= 1001 {
+            ItemData::deserialize_network_item_stack_descriptor_v975(buf)?
+        } else if version >= 712 {
             ItemData::deserialize_v291(buf)?
         } else {
             ItemData::air()
@@ -205,6 +232,28 @@ mod tests {
         assert_eq!(decoded.runtime_entity_id, 777);
         assert_eq!(decoded.helmet.runtime_id, 310);
         assert_eq!(decoded.body.runtime_id, 417);
+    }
+
+    #[test]
+    fn test_v1001_network_item_descriptor_boundary() {
+        let packet = MobArmorEquipmentPacket::new(777)
+            .with_helmet(ItemData::new(0x123, 300, 0))
+            .with_chestplate(ItemData::new(0x124, 1, 0))
+            .with_body(ItemData::new(0x125, 2, 0));
+
+        let mut v975 = BytesMut::new();
+        packet.serialize(&mut v975, 975).unwrap();
+        let mut v1001 = BytesMut::new();
+        packet.serialize(&mut v1001, 1001).unwrap();
+        assert_ne!(v975, v1001, "v1001 switches all armor slots to descriptors");
+
+        let mut input = v1001.freeze();
+        let decoded = MobArmorEquipmentPacket::deserialize(&mut input, 1001).unwrap();
+        assert!(input.is_empty());
+        assert_eq!(decoded.helmet.runtime_id, 0x123);
+        assert_eq!(decoded.helmet.count, 300);
+        assert_eq!(decoded.chestplate.runtime_id, 0x124);
+        assert_eq!(decoded.body.runtime_id, 0x125);
     }
 
     #[test]

@@ -814,7 +814,7 @@ fn item_to_item_data(item: &GeyserItemStack) -> bedrock_protocol_rs::packet::Ite
     // Create basic item data
     // Note: For full translation with NBT, use ItemTranslator::translate_to_bedrock
     // which requires session context for item mappings and locale
-    ItemData::new(item.java_id(), item.amount() as u8, damage as i32)
+    ItemData::new(item.java_id(), item.amount() as u16, damage as i32)
 }
 
 /// Convert a GeyserItemStack to ItemData with session context for full translation
@@ -837,7 +837,7 @@ pub fn item_to_item_data_with_session(
     // Convert BedrockItemData to the protocol's ItemData
     let mut item_data = ItemData::new(
         bedrock_data.runtime_id,
-        bedrock_data.count as u8,
+        bedrock_data.count,
         bedrock_data.damage as i32,
     );
 
@@ -846,12 +846,10 @@ pub fn item_to_item_data_with_session(
         item_data.block_runtime_id = bedrock_data.block_runtime_id;
     }
 
-    // Set NBT if present (serialize to bytes)
+    // Item translator already produces the little-endian NBT root tag used by
+    // Cloudburst's item user-data format.
     if let Some(ref nbt) = bedrock_data.nbt {
-        // Serialize NBT to bytes for the protocol
-        if let Ok(bytes) = nbtx::to_net_bytes(nbt) {
-            item_data.nbt_data = bytes;
-        }
+        item_data.nbt_data = nbt.clone();
     }
 
     item_data

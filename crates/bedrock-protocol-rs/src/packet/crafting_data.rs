@@ -1127,7 +1127,7 @@ fn read_uuid(buf: &mut Bytes) -> Result<Uuid, ProtocolError> {
 fn legacy_item_data(item: &ItemDescriptorWithCount) -> ItemData {
     match &item.descriptor {
         ItemDescriptor::Default { item_id, aux_value } if *item_id != 0 => {
-            ItemData::new(*item_id, item.count.clamp(0, u8::MAX as i32) as u8, *aux_value)
+            ItemData::new(*item_id, item.count.clamp(0, u16::MAX as i32) as u16, *aux_value)
         }
         _ => ItemData::air(),
     }

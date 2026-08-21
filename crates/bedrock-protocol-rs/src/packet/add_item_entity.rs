@@ -166,11 +166,13 @@ mod tests {
             damage: 0,
             count: 64,
             net_id: 0,
+            using_net_id: false,
             nbt_data: vec![],
             can_place: vec![],
             can_break: vec![],
             block_runtime_id: 0,
             blocking_ticks: 0,
+            has_blocking_ticks: false,
         };
 
         let packet = AddItemEntityPacket::new(12345, 67890, item)

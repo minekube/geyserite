@@ -9,6 +9,7 @@
 //! - v712: org/cloudburstmc/protocol/bedrock/codec/v712/serializer/InventoryContentSerializer_v712.java
 //! - v729: org/cloudburstmc/protocol/bedrock/codec/v729/serializer/InventoryContentSerializer_v729.java
 //! - v748: org/cloudburstmc/protocol/bedrock/codec/v748/serializer/InventoryContentSerializer_v748.java
+//! - v1001: org/cloudburstmc/protocol/bedrock/codec/v1001/serializer/InventoryContentSerializer_v1001.java
 //!
 //! Packet ID: 49
 //!
@@ -18,6 +19,7 @@
 //! - v712: adds dynamicId to end (partial containerNameData)
 //! - v729: adds full containerNameData + dynamicContainerSize
 //! - v748: replaces dynamicContainerSize with storageItem
+//! - v1001: contents and storage item use NetworkItemStackDescriptor
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
@@ -228,10 +230,11 @@ impl FullContainerName {
     }
 }
 
-/// Simplified item data for network serialization
+/// Item data shared by the Bedrock inventory packet family.
 ///
-/// This is a simplified version that can serialize basic items.
-/// Full NBT support requires additional implementation.
+/// `nbt_data` is a complete, little-endian NBT root tag (including its type
+/// and empty root-name). This is the representation consumed by Cloudburst's
+/// `NBTInputStream`/`NBTOutputStream` in item user-data blobs.
 ///
 /// Ported from: org/cloudburstmc/protocol/bedrock/data/inventory/ItemData.java
 #[derive(Debug, Clone, Default)]
@@ -241,10 +244,12 @@ pub struct ItemData {
     /// Item damage/metadata value (-1 = wildcard)
     pub damage: i32,
     /// Stack count
-    pub count: u8,
+    pub count: u16,
     /// Network ID for tracking (v407+)
     pub net_id: i32,
-    /// NBT data as raw bytes (for preservation during roundtrip)
+    /// Whether the network descriptor includes its one-of net-id value.
+    pub using_net_id: bool,
+    /// Complete little-endian NBT root tag, if the item has one.
     pub nbt_data: Vec<u8>,
     /// Blocks this item can be placed on
     pub can_place: Vec<String>,
@@ -254,6 +259,12 @@ pub struct ItemData {
     pub block_runtime_id: i32,
     /// Blocking ticks (shield)
     pub blocking_ticks: i64,
+    /// Whether `blocking_ticks` is present in the user-data blob.
+    ///
+    /// Cloudburst derives this from the item's `minecraft:shield` definition.
+    /// The protocol item model carries the resolved descriptor rather than a
+    /// definition registry, so retain that wire-level distinction explicitly.
+    pub has_blocking_ticks: bool,
 }
 
 impl ItemData {
@@ -263,11 +274,13 @@ impl ItemData {
         damage: 0,
         count: 0,
         net_id: 0,
+        using_net_id: false,
         nbt_data: Vec::new(),
         can_place: Vec::new(),
         can_break: Vec::new(),
         block_runtime_id: 0,
         blocking_ticks: 0,
+        has_blocking_ticks: false,
     };
 
     pub fn air() -> Self {
@@ -280,13 +293,272 @@ impl ItemData {
     }
 
     /// Create an item with basic properties
-    pub fn new(runtime_id: i32, count: u8, damage: i32) -> Self {
+    pub fn new(runtime_id: i32, count: u16, damage: i32) -> Self {
         Self {
             runtime_id,
             damage,
             count,
             ..Default::default()
         }
+    }
+
+    /// Serialize Cloudburst's v975 `NetworkItemStackDescriptor`.
+    ///
+    /// Ported from:
+    /// `BedrockCodecHelper_v975#writeNetworkItemStackDescriptor`.
+    pub fn serialize_network_item_stack_descriptor_v975(
+        &self,
+        buf: &mut BytesMut,
+    ) -> Result<(), ProtocolError> {
+        if !(0..=u16::MAX as i32).contains(&self.runtime_id) {
+            return Err(ProtocolError::SerializeError(format!(
+                "v975 network item runtime ID {} does not fit in an unsigned short",
+                self.runtime_id
+            )));
+        }
+
+        let air = self.is_air();
+        buf.put_u16_le(if air { 0 } else { self.runtime_id as u16 });
+        buf.put_u16_le(self.count);
+        buf.write_unsigned_var_int(self.damage as u32);
+
+        buf.put_u8(self.using_net_id as u8);
+        if self.using_net_id {
+            // Cloudburst currently writes the ItemStackNetId member of this
+            // one-of. The other accepted members have the same integer wire
+            // representation, but are distinct tags on the wire.
+            buf.write_unsigned_var_int(0);
+            buf.write_var_int(self.net_id);
+        }
+
+        buf.write_unsigned_var_int(if air {
+            0
+        } else {
+            self.block_runtime_id as u32
+        });
+
+        if air {
+            buf.write_unsigned_var_int(0);
+            return Ok(());
+        }
+
+        let user_data = self.v975_item_user_data()?;
+        buf.write_unsigned_var_int(user_data.len() as u32);
+        buf.extend_from_slice(&user_data);
+        Ok(())
+    }
+
+    /// Deserialize Cloudburst's v975 `NetworkItemStackDescriptor`.
+    ///
+    /// Ported from:
+    /// `BedrockCodecHelper_v975#readNetworkItemStackDescriptor`.
+    pub fn deserialize_network_item_stack_descriptor_v975(
+        buf: &mut Bytes,
+    ) -> Result<Self, ProtocolError> {
+        if buf.remaining() < 4 {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+
+        let runtime_id = buf.get_u16_le() as i32;
+        let count = buf.get_u16_le();
+        let damage = buf.read_unsigned_var_int()? as i32;
+
+        if !buf.has_remaining() {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        let using_net_id = buf.get_u8() != 0;
+        let net_id = if using_net_id {
+            match buf.read_unsigned_var_int()? {
+                0 | 1 | 2 => buf.read_var_int()?,
+                tag => {
+                    return Err(ProtocolError::DeserializeError(format!(
+                        "unknown v975 item net-id one-of tag {tag}"
+                    )));
+                }
+            }
+        } else {
+            0
+        };
+
+        let block_runtime_id = buf.read_unsigned_var_int()? as i32;
+        let user_data_len = buf.read_unsigned_var_int()? as usize;
+        if buf.remaining() < user_data_len {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        let mut user_data = buf.split_to(user_data_len);
+
+        if user_data.is_empty() {
+            return Ok(Self {
+                runtime_id,
+                count,
+                damage,
+                net_id,
+                using_net_id,
+                block_runtime_id,
+                ..Default::default()
+            });
+        }
+
+        let (nbt_data, can_place, can_break, blocking_ticks, has_blocking_ticks) =
+            Self::read_v975_item_user_data(&mut user_data)?;
+
+        Ok(Self {
+            runtime_id,
+            count,
+            damage,
+            net_id,
+            using_net_id,
+            nbt_data,
+            can_place,
+            can_break,
+            block_runtime_id,
+            blocking_ticks,
+            has_blocking_ticks,
+        })
+    }
+
+    fn v975_item_user_data(&self) -> Result<BytesMut, ProtocolError> {
+        let mut user_data = BytesMut::new();
+
+        if self.nbt_data.is_empty() {
+            user_data.put_i16_le(0);
+        } else {
+            Self::validate_little_endian_nbt(&self.nbt_data)?;
+            user_data.put_i16_le(-1);
+            user_data.put_u8(1);
+            user_data.extend_from_slice(&self.nbt_data);
+        }
+
+        Self::write_item_user_data_strings(&mut user_data, &self.can_place)?;
+        Self::write_item_user_data_strings(&mut user_data, &self.can_break)?;
+
+        if self.has_blocking_ticks {
+            user_data.put_i64_le(self.blocking_ticks);
+        }
+
+        Ok(user_data)
+    }
+
+    fn read_v975_item_user_data(
+        user_data: &mut Bytes,
+    ) -> Result<(Vec<u8>, Vec<String>, Vec<String>, i64, bool), ProtocolError> {
+        if user_data.remaining() < 2 {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        let nbt_marker = user_data.get_i16_le();
+        let nbt_data = match nbt_marker {
+            0 => Vec::new(),
+            -1 => {
+                if !user_data.has_remaining() {
+                    return Err(ProtocolError::BufferUnderflow);
+                }
+                if user_data.get_u8() != 1 {
+                    return Err(ProtocolError::DeserializeError(
+                        "v975 item NBT tag count must be one".to_owned(),
+                    ));
+                }
+                Self::take_little_endian_nbt(user_data)?
+            }
+            _ if nbt_marker > 0 => Self::take_little_endian_nbt(user_data)?,
+            marker => {
+                return Err(ProtocolError::DeserializeError(format!(
+                    "invalid v975 item NBT marker {marker}"
+                )));
+            }
+        };
+
+        let can_place = Self::read_item_user_data_strings(user_data)?;
+        let can_break = Self::read_item_user_data_strings(user_data)?;
+
+        match user_data.remaining() {
+            0 => Ok((nbt_data, can_place, can_break, 0, false)),
+            8 => Ok((
+                nbt_data,
+                can_place,
+                can_break,
+                user_data.get_i64_le(),
+                true,
+            )),
+            remaining => Err(ProtocolError::DeserializeError(format!(
+                "v975 item user-data has {remaining} trailing bytes"
+            ))),
+        }
+    }
+
+    fn validate_little_endian_nbt(nbt_data: &[u8]) -> Result<(), ProtocolError> {
+        let mut input = nbt_data;
+        let _: nbtx::Value = nbtx::from_le_bytes(&mut input)
+            .map_err(|error| ProtocolError::NbtError(error.to_string()))?;
+        if !input.is_empty() {
+            return Err(ProtocolError::NbtError(
+                "item NBT contains bytes after its root tag".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn take_little_endian_nbt(user_data: &mut Bytes) -> Result<Vec<u8>, ProtocolError> {
+        let original = user_data.as_ref();
+        let mut input = original;
+        let _: nbtx::Value = nbtx::from_le_bytes(&mut input)
+            .map_err(|error| ProtocolError::NbtError(error.to_string()))?;
+        let consumed = original.len() - input.len();
+        if consumed == 0 {
+            return Err(ProtocolError::NbtError(
+                "item NBT root tag consumed no bytes".to_owned(),
+            ));
+        }
+        let nbt_data = original[..consumed].to_vec();
+        user_data.advance(consumed);
+        Ok(nbt_data)
+    }
+
+    fn write_item_user_data_strings(
+        user_data: &mut BytesMut,
+        values: &[String],
+    ) -> Result<(), ProtocolError> {
+        let count = i32::try_from(values.len()).map_err(|_| {
+            ProtocolError::SerializeError("too many item user-data strings".to_owned())
+        })?;
+        user_data.put_i32_le(count);
+        for value in values {
+            let bytes = value.as_bytes();
+            let len = u16::try_from(bytes.len()).map_err(|_| {
+                ProtocolError::SerializeError(
+                    "item user-data string exceeds unsigned-short length".to_owned(),
+                )
+            })?;
+            user_data.put_u16_le(len);
+            user_data.extend_from_slice(bytes);
+        }
+        Ok(())
+    }
+
+    fn read_item_user_data_strings(user_data: &mut Bytes) -> Result<Vec<String>, ProtocolError> {
+        if user_data.remaining() < 4 {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        let count = user_data.get_i32_le();
+        if count < 0 {
+            return Err(ProtocolError::DeserializeError(
+                "negative item user-data string count".to_owned(),
+            ));
+        }
+        let mut values = Vec::with_capacity(count as usize);
+        for _ in 0..count {
+            if user_data.remaining() < 2 {
+                return Err(ProtocolError::BufferUnderflow);
+            }
+            let len = user_data.get_u16_le() as usize;
+            if user_data.remaining() < len {
+                return Err(ProtocolError::BufferUnderflow);
+            }
+            let bytes = user_data.split_to(len);
+            values.push(String::from_utf8(bytes.to_vec()).map_err(|error| {
+                ProtocolError::DeserializeError(error.to_string())
+            })?);
+        }
+        Ok(values)
     }
 
     /// Write item in v291 format (writeItem)
@@ -332,7 +604,7 @@ impl ItemData {
         let aux = buf.read_var_int()?;
         let damage = aux >> 8;
         let damage = if damage == i16::MAX as i32 { -1 } else { damage };
-        let count = (aux & 0xff) as u8;
+        let count = (aux & 0xff) as u16;
 
         // NBT size
         if buf.remaining() < 2 {
@@ -401,7 +673,7 @@ impl ItemData {
         buf.write_var_int(self.runtime_id);
 
         // Count as unsigned short LE
-        buf.put_u16_le(self.count as u16);
+        buf.put_u16_le(self.count);
 
         // Damage as unsigned VarInt
         let damage = if self.damage == -1 { 0 } else { self.damage as u32 };
@@ -464,7 +736,7 @@ impl ItemData {
         if buf.remaining() < 2 {
             return Err(ProtocolError::BufferUnderflow);
         }
-        let count = buf.get_u16_le() as u8;
+        let count = buf.get_u16_le();
         let damage = buf.read_unsigned_var_int()? as i32;
 
         let has_net_id = if buf.remaining() > 0 { buf.get_u8() != 0 } else { false };
@@ -546,11 +818,13 @@ impl ItemData {
             damage,
             count,
             net_id,
+            using_net_id: has_net_id,
             nbt_data,
             can_place,
             can_break,
             block_runtime_id,
             blocking_ticks: 0,
+            has_blocking_ticks: false,
         })
     }
 
@@ -585,7 +859,7 @@ impl ItemData {
         buf.write_var_int(self.runtime_id);
 
         // Count as unsigned short LE, damage as unsigned VarInt (same as serialize_v431)
-        buf.put_u16_le(self.count as u16);
+        buf.put_u16_le(self.count);
         let damage = if self.damage == -1 { 0 } else { self.damage as u32 };
         buf.write_unsigned_var_int(damage);
 
@@ -615,7 +889,7 @@ impl ItemData {
         if buf.remaining() < 2 {
             return Err(ProtocolError::BufferUnderflow);
         }
-        let count = buf.get_u16_le() as u8;
+        let count = buf.get_u16_le();
         let damage = buf.read_unsigned_var_int()? as i32;
 
         // No hasNetId/netId fields here - readItemInstance never reads them.
@@ -634,11 +908,13 @@ impl ItemData {
             damage,
             count,
             net_id: 0,
+            using_net_id: false,
             nbt_data,
             can_place,
             can_break,
             block_runtime_id,
             blocking_ticks: 0,
+            has_blocking_ticks: false,
         })
     }
 
@@ -653,7 +929,7 @@ impl ItemData {
         let air = self.is_air();
 
         buf.write_var_int(if air { 0 } else { self.runtime_id });
-        buf.put_u16_le(self.count as u16);
+        buf.put_u16_le(self.count);
         let damage = if self.damage == -1 { 0 } else { self.damage as u32 };
         buf.write_unsigned_var_int(damage);
         buf.write_var_int(if air { 0 } else { self.block_runtime_id });
@@ -680,7 +956,7 @@ impl ItemData {
         if buf.remaining() < 2 {
             return Err(ProtocolError::BufferUnderflow);
         }
-        let count = buf.get_u16_le() as u8;
+        let count = buf.get_u16_le();
         let damage = buf.read_unsigned_var_int()? as i32;
         let block_runtime_id = buf.read_var_int()?;
 
@@ -709,11 +985,13 @@ impl ItemData {
             damage,
             count,
             net_id: 0,
+            using_net_id: false,
             nbt_data,
             can_place,
             can_break,
             block_runtime_id,
             blocking_ticks: 0,
+            has_blocking_ticks: false,
         })
     }
 
@@ -929,7 +1207,9 @@ impl VersionedPacket for InventoryContentPacket {
         // Contents array
         buf.write_unsigned_var_int(self.contents.len() as u32);
         for item in &self.contents {
-            if version >= 431 {
+            if version >= 1001 {
+                item.serialize_network_item_stack_descriptor_v975(buf)?;
+            } else if version >= 431 {
                 item.serialize_v431(buf);
             } else if version >= 407 {
                 item.serialize_net_item_v407(buf);
@@ -956,7 +1236,13 @@ impl VersionedPacket for InventoryContentPacket {
                 FullContainerName::default().serialize(buf);
             }
 
-            if version >= 748 {
+            if version >= 1001 {
+                if let Some(ref storage) = self.storage_item {
+                    storage.serialize_network_item_stack_descriptor_v975(buf)?;
+                } else {
+                    ItemData::air().serialize_network_item_stack_descriptor_v975(buf)?;
+                }
+            } else if version >= 748 {
                 // v748+: Storage item
                 if let Some(ref storage) = self.storage_item {
                     storage.serialize_net_item(buf);
@@ -980,7 +1266,9 @@ impl VersionedPacket for InventoryContentPacket {
         let count = buf.read_unsigned_var_int()? as usize;
         let mut contents = Vec::with_capacity(count);
         for _ in 0..count {
-            let item = if version >= 431 {
+            let item = if version >= 1001 {
+                ItemData::deserialize_network_item_stack_descriptor_v975(buf)?
+            } else if version >= 431 {
                 ItemData::deserialize_v431(buf)?
             } else if version >= 407 {
                 ItemData::deserialize_net_item_v407(buf)?
@@ -1007,7 +1295,9 @@ impl VersionedPacket for InventoryContentPacket {
         if version >= 729 {
             container_name_data = Some(FullContainerName::deserialize(buf)?);
 
-            if version >= 748 {
+            if version >= 1001 {
+                storage_item = Some(ItemData::deserialize_network_item_stack_descriptor_v975(buf)?);
+            } else if version >= 748 {
                 // v748+: Storage item
                 storage_item = Some(ItemData::deserialize_net_item(buf)?);
             } else {
@@ -1029,12 +1319,81 @@ impl VersionedPacket for InventoryContentPacket {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashMap;
 
     #[test]
     fn test_item_data_air() {
         let item = ItemData::air();
         assert!(item.is_air());
         assert_eq!(item.runtime_id, 0);
+    }
+
+    #[test]
+    fn test_v975_network_item_descriptor_wire_and_roundtrip() {
+        let mut item = ItemData::new(0x123, 300, 5);
+        item.using_net_id = true;
+        item.net_id = 17;
+        item.block_runtime_id = 9;
+        item.can_place = vec!["minecraft:stone".to_owned()];
+        item.can_break = vec!["minecraft:dirt".to_owned()];
+        item.has_blocking_ticks = true;
+        item.blocking_ticks = 123_456;
+        item.nbt_data = nbtx::to_le_bytes(&nbtx::Value::Compound(HashMap::from([(
+            "Damage".to_owned(),
+            nbtx::Value::Int(5),
+        )])))
+        .unwrap();
+
+        let mut encoded = BytesMut::new();
+        item.serialize_network_item_stack_descriptor_v975(&mut encoded)
+            .unwrap();
+
+        // runtime ID and count are fixed little-endian unsigned shorts; the
+        // net-id one-of is explicitly tagged with variant zero.
+        assert_eq!(
+            &encoded[..9],
+            &[0x23, 0x01, 0x2c, 0x01, 0x05, 0x01, 0x00, 0x22, 0x09]
+        );
+
+        let mut input = encoded.freeze();
+        let decoded = ItemData::deserialize_network_item_stack_descriptor_v975(&mut input)
+            .unwrap();
+        assert!(input.is_empty());
+        assert_eq!(decoded.runtime_id, item.runtime_id);
+        assert_eq!(decoded.count, 300);
+        assert_eq!(decoded.damage, item.damage);
+        assert!(decoded.using_net_id);
+        assert_eq!(decoded.net_id, 17);
+        assert_eq!(decoded.block_runtime_id, 9);
+        assert_eq!(decoded.nbt_data, item.nbt_data);
+        assert_eq!(decoded.can_place, item.can_place);
+        assert_eq!(decoded.can_break, item.can_break);
+        assert!(decoded.has_blocking_ticks);
+        assert_eq!(decoded.blocking_ticks, 123_456);
+    }
+
+    #[test]
+    fn test_v1001_inventory_content_uses_network_item_descriptors() {
+        let mut packet =
+            InventoryContentPacket::with_contents(7, vec![ItemData::new(0x123, 300, 0)]);
+        packet.container_name_data = Some(FullContainerName::new(ContainerSlotType::Inventory));
+        packet.storage_item = Some(ItemData::new(0x124, 1, 0));
+
+        let mut v975 = BytesMut::new();
+        packet.serialize(&mut v975, 975).unwrap();
+        let mut v1001 = BytesMut::new();
+        packet.serialize(&mut v1001, 1001).unwrap();
+        assert_ne!(
+            v975, v1001,
+            "v1001 must replace legacy items with descriptors"
+        );
+
+        let mut input = v1001.freeze();
+        let decoded = InventoryContentPacket::deserialize(&mut input, 1001).unwrap();
+        assert!(input.is_empty());
+        assert_eq!(decoded.contents[0].runtime_id, 0x123);
+        assert_eq!(decoded.contents[0].count, 300);
+        assert_eq!(decoded.storage_item.unwrap().runtime_id, 0x124);
     }
 
     #[test]
