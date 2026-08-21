@@ -3619,9 +3619,12 @@ impl GeyserSession {
         // Ported from: GeyserSession.connect() - sends dimension definitions to client
         // The client needs to know world bounds (minY, maxY) before loading
         let dimension_data = DimensionDataPacket {
-            definitions: vec![
-                DimensionDefinition::new("minecraft:overworld", 320, -64, 5), // 5 = Void
-            ],
+            definitions: vec![DimensionDefinition {
+                // 5 = Void generator; 3 = Overworld dimension type. The latter is serialized
+                // from v975 and prevents 26.20 clients crashing on extended-height worlds.
+                dimension_type: 3,
+                ..DimensionDefinition::new("minecraft:overworld", 320, -64, 5)
+            }],
         };
         self.send_packet(&dimension_data);
         tracing::info!("Sent DimensionDataPacket with overworld definition (minY=-64, maxY=320)");
