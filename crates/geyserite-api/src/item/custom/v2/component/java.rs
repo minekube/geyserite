@@ -4,6 +4,8 @@
 
 use crate::{item::custom::v2::component::ItemDataComponent, util::Identifier};
 
+pub use crate::util::Holders;
+
 #[derive(Debug, Clone, PartialEq)] pub struct JavaConsumable { pub consume_seconds: f32, pub animation: ConsumeAnimation }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)] pub enum ConsumeAnimation { None, Eat, Drink, Block, Bow, Spear, Crossbow, Spyglass, Brush }
 #[derive(Debug, Clone, PartialEq, Eq)] pub struct JavaEquippable { pub slot: EquipmentSlot }
@@ -17,8 +19,6 @@ use crate::{item::custom::v2::component::ItemDataComponent, util::Identifier};
 #[derive(Debug, Clone, PartialEq)] pub struct JavaKineticWeaponCondition { pub max_duration_ticks: i32, pub min_speed: f32, pub min_relative_speed: f32 }
 #[derive(Debug, Clone, PartialEq, Eq)] pub struct JavaPiercingWeapon;
 
-/// Java's `Holders` union: either explicit registry entries or one registry tag.
-#[derive(Debug, Clone, PartialEq, Eq)] pub enum Holders { Entries(Vec<Identifier>), Tag(Identifier) }
 #[derive(Debug, Clone, PartialEq, Eq)] pub struct JavaRepairable { pub items: Holders }
 #[derive(Debug, Clone, PartialEq)] pub struct JavaTool { pub rules: Vec<JavaToolRule>, pub default_mining_speed: f32, pub can_destroy_blocks_in_creative: bool }
 #[derive(Debug, Clone, PartialEq)] pub struct JavaToolRule { pub blocks: Holders, pub speed: f32 }
