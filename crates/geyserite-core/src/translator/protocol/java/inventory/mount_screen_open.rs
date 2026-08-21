@@ -128,7 +128,7 @@ fn build_mount_equip_slots(entity_type: JavaEntityType) -> Vec<nbtx::Value> {
     match entity_type {
         JavaEntityType::Llama | JavaEntityType::TraderLlama => vec![build_carpet_slot()],
         JavaEntityType::Donkey | JavaEntityType::Mule | JavaEntityType::Camel => vec![build_saddle_slot()],
-        JavaEntityType::SkeletonHorse | JavaEntityType::ZombieHorse => vec![build_saddle_slot()],
+        JavaEntityType::SkeletonHorse => vec![build_saddle_slot()],
         // Nautilus mounts (snapshot/future feature) have different armor slots - not yet a
         // `JavaEntityType` variant in this codebase.
         // See org/geysermc/geyser/entity/type/living/animal/nautilus/
@@ -444,13 +444,12 @@ mod tests {
     }
 
     #[test]
-    fn donkey_mule_camel_and_undead_horses_get_one_equip_slot_saddle_only() {
+    fn donkey_mule_camel_and_skeleton_horses_get_one_equip_slot_saddle_only() {
         for entity_type in [
             JavaEntityType::Donkey,
             JavaEntityType::Mule,
             JavaEntityType::Camel,
             JavaEntityType::SkeletonHorse,
-            JavaEntityType::ZombieHorse,
         ] {
             assert_eq!(build_mount_equip_slots(entity_type).len(), 1, "{entity_type:?}");
         }
@@ -459,5 +458,6 @@ mod tests {
     #[test]
     fn regular_horse_gets_two_equip_slots_saddle_and_armor() {
         assert_eq!(build_mount_equip_slots(JavaEntityType::Horse).len(), 2);
+        assert_eq!(build_mount_equip_slots(JavaEntityType::ZombieHorse).len(), 2);
     }
 }
