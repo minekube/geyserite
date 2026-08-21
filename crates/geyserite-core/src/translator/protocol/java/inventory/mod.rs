@@ -39,7 +39,7 @@ pub use set_cursor_item::{
     ClientboundSetCursorItemPacket, CursorItemStack, JavaSetCursorItemTranslator,
 };
 pub use set_player_inventory::{
-    ClientboundSetPlayerInventoryPacket, InventoryItemStack, JavaSetPlayerInventoryTranslator,
+    ClientboundSetPlayerInventoryPacket, JavaSetPlayerInventoryTranslator,
 };
 pub use mount_screen_open::{
     ClientboundMountScreenOpenPacket, JavaMountScreenOpenTranslator, HORSE_ARMORS, NAUTILUS_ARMORS,

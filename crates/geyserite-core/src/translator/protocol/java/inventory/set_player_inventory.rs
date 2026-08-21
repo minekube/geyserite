@@ -6,34 +6,14 @@
 //! Handles setting individual slots in the player's inventory.
 //! Added in 1.21.3 for item pickup in survival mode.
 
-use std::collections::HashMap;
-
 use bedrock_protocol_rs::packet::InventorySlotPacket;
+
+pub use geyserite_protocol_java::packets::clientbound::ClientboundSetPlayerInventoryPacket;
 
 use crate::inventory::item_stack::GeyserItemStack;
 use crate::session::GeyserSession;
 use crate::translator::item::ItemTranslator;
 use crate::translator::PacketTranslator;
-
-/// Item stack for inventory slot
-#[derive(Debug, Clone)]
-pub struct InventoryItemStack {
-    /// Item ID
-    pub item_id: i32,
-    /// Item count
-    pub count: i32,
-    /// Item components/NBT
-    pub components: HashMap<String, String>,
-}
-
-/// Java set player inventory packet
-#[derive(Debug, Clone)]
-pub struct ClientboundSetPlayerInventoryPacket {
-    /// Slot index to set
-    pub slot: i32,
-    /// Item to place in slot (None = empty)
-    pub contents: Option<InventoryItemStack>,
-}
 
 /// Translator for Java set player inventory packets
 pub struct JavaSetPlayerInventoryTranslator;
@@ -76,15 +56,13 @@ impl PacketTranslator<ClientboundSetPlayerInventoryPacket> for JavaSetPlayerInve
             return;
         }
 
-        // Create GeyserItemStack from packet contents
-        let mut new_item = match &packet.contents {
-            Some(item) => GeyserItemStack::new(item.item_id, item.count),
-            None => GeyserItemStack::EMPTY,
-        };
+        // Preserve the full decoded data-component patch. Charged crossbows depend on the
+        // `charged_projectiles` component being present when PlayerInventory stores this item.
+        let mut new_item = convert_item_stack(&packet.item);
 
         // Initialize bundle cache if the item is a bundle
-        if let Some(ref item) = packet.contents {
-            let is_bundle = session.tag_cache().is_bundle(item.item_id);
+        if !packet.item.is_empty() {
+            let is_bundle = session.tag_cache().is_bundle(packet.item.item_id);
             session
                 .bundle_cache()
                 .write()
@@ -92,10 +70,7 @@ impl PacketTranslator<ClientboundSetPlayerInventoryPacket> for JavaSetPlayerInve
         }
 
         // Set the item in the player inventory
-        session
-            .player_inventory()
-            .write()
-            .set_item(slot, new_item.clone());
+        session.set_player_inventory_item(slot, new_item.clone());
 
         // Translate item to Bedrock format and send InventorySlotPacket
         let bedrock_item = ItemTranslator::translate_to_bedrock(session, &new_item);
@@ -105,16 +80,32 @@ impl PacketTranslator<ClientboundSetPlayerInventoryPacket> for JavaSetPlayerInve
         let slot_packet = InventorySlotPacket::new(0, slot as u32, item_data);
         session.send_packet(&slot_packet);
 
-        if let Some(ref item) = packet.contents {
+        if !packet.item.is_empty() {
             tracing::debug!(
                 "Set player inventory slot {} to {} x{}",
                 slot,
-                item.item_id,
-                item.count
+                packet.item.item_id,
+                packet.item.count
             );
         } else {
             tracing::debug!("Cleared player inventory slot {}", slot);
         }
+    }
+}
+
+fn convert_item_stack(
+    item: &geyserite_protocol_java::packets::clientbound::ItemStackJava,
+) -> GeyserItemStack {
+    if item.is_empty() {
+        GeyserItemStack::EMPTY
+    } else if item.data_components.is_empty() {
+        GeyserItemStack::from_item_stack(item.item_id, item.count)
+    } else {
+        GeyserItemStack::with_data_components(
+            item.item_id,
+            item.count,
+            item.data_components.clone(),
+        )
     }
 }
 
@@ -138,11 +129,11 @@ mod tests {
     fn test_hotbar_slot() {
         let packet = ClientboundSetPlayerInventoryPacket {
             slot: 0, // First hotbar slot
-            contents: Some(InventoryItemStack {
+            item: geyserite_protocol_java::packets::clientbound::ItemStackJava {
                 item_id: 1,
                 count: 1,
-                components: HashMap::new(),
-            }),
+                data_components: geyserite_protocol_java::data::DataComponents::new(),
+            },
         };
         assert_eq!(packet.slot, 0);
     }
@@ -151,8 +142,37 @@ mod tests {
     fn test_inventory_slot() {
         let packet = ClientboundSetPlayerInventoryPacket {
             slot: 9, // First non-hotbar slot
-            contents: None,
+            item: geyserite_protocol_java::packets::clientbound::ItemStackJava::empty(),
         };
         assert_eq!(packet.slot, 9);
+    }
+
+    #[test]
+    fn charged_projectiles_component_is_preserved() {
+        use geyserite_protocol_java::data::{
+            DataComponentType, DataComponentValue, DataComponents,
+        };
+        use geyserite_protocol_java::packets::clientbound::ItemStackJava;
+
+        let mut components = DataComponents::new();
+        components.put(
+            DataComponentType::ChargedProjectiles,
+            DataComponentValue::ItemStackListCount(1),
+        );
+        let item = ItemStackJava {
+            item_id: 7,
+            count: 1,
+            data_components: components,
+        };
+
+        let converted = convert_item_stack(&item);
+        assert!(matches!(
+            converted.get_component(
+                "minecraft:crossbow",
+                &crate::session::cache::ComponentCache::new(),
+                DataComponentType::ChargedProjectiles,
+            ),
+            Some(DataComponentValue::ItemStackListCount(1))
+        ));
     }
 }

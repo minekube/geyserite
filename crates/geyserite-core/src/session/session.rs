@@ -28,7 +28,7 @@ use super::cache::{
     Scoreboard, SkullCache, StructureBlockCache, TagCache, WaypointCache, WorldBorder, WorldCache,
 };
 use crate::entity::spectate::SpectateMode;
-use crate::entity::{Entity, SessionPlayerEntity};
+use crate::entity::{Entity, EntityFlag, SessionPlayerEntity};
 use crate::inventory::{Inventory, InventoryHolder, PlayerInventory, RecipeCache};
 use crate::network::{DownstreamSession, UpstreamSession};
 use crate::translator::inventory::{InventoryTranslator, InventoryTranslatorRegistry};
@@ -487,9 +487,19 @@ impl<'a> InventoryHolderRef<'a> {
     }
 
     /// Set an item in the inventory
-    pub fn set_item(&mut self, slot: usize, item: crate::inventory::GeyserItemStack) {
+    pub fn set_item(
+        &mut self,
+        session: &GeyserSession,
+        slot: usize,
+        item: crate::inventory::GeyserItemStack,
+    ) {
         match self {
             InventoryHolderRef::Player(inv) => {
+                session.handle_player_inventory_item_update(
+                    slot,
+                    inv.held_item_slot(),
+                    &item,
+                );
                 inv.set_item(slot, item);
             }
             InventoryHolderRef::Container(guard) => {
@@ -934,6 +944,10 @@ pub struct GeyserSession {
     /// Timestamp when the player last hit something (for cooldown tracking)
     /// Based on Java's `private long lastHitTime`
     last_hit_time: AtomicI64,
+    /// Last time a projectile finished charging in the held crossbow.
+    ///
+    /// Ported from Geyser's `lastChargedProjectilesTime` at `fac896ef3`.
+    last_charged_projectiles_time: AtomicI64,
 
     // Block interaction state
     /// Sequence number for block break actions (ServerboundPlayerActionPacket)
@@ -1282,6 +1296,7 @@ impl GeyserSession {
             arm_animation_ticks: AtomicU32::new(1), // Start at 1 to allow initial swing
             attack_speed: RwLock::new(4.0),         // Default attack speed
             last_hit_time: AtomicI64::new(0),
+            last_charged_projectiles_time: AtomicI64::new(0),
             block_break_sequence: AtomicI32::new(0),
             held_item_slot: AtomicI32::new(0),
             open_container_id: AtomicI32::new(-1),
@@ -2406,6 +2421,66 @@ impl GeyserSession {
         self.player_inventory
             .write()
             .set_held_item_slot(slot as usize);
+    }
+
+    /// Store an item in the player inventory while applying player-specific item transition
+    /// behavior.
+    pub fn set_player_inventory_item(
+        &self,
+        slot: usize,
+        item: crate::inventory::GeyserItemStack,
+    ) {
+        let mut inventory = self.player_inventory.write();
+        self.handle_player_inventory_item_update(slot, inventory.held_item_slot(), &item);
+        inventory.set_item(slot, item);
+    }
+
+    /// Apply the charged-crossbow transition performed by Java's `PlayerInventory.setItem`.
+    fn handle_player_inventory_item_update(
+        &self,
+        slot: usize,
+        held_item_slot: usize,
+        new_item: &crate::inventory::GeyserItemStack,
+    ) {
+        use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
+
+        if slot != PlayerInventory::HOTBAR_START + held_item_slot
+            || !self.player_entity.base().get_flag(EntityFlag::UsingItem)
+        {
+            return;
+        }
+
+        let Some(identifier) = self
+            .item_mappings()
+            .get_mapping(new_item.java_id())
+            .map(|mapping| mapping.java_identifier.as_str())
+        else {
+            return;
+        };
+        if identifier != "minecraft:crossbow" {
+            return;
+        }
+
+        let charged = new_item
+            .get_component(
+                identifier,
+                &self.component_cache.read(),
+                DataComponentType::ChargedProjectiles,
+            )
+            .is_some_and(|component| {
+                matches!(component, DataComponentValue::ItemStackListCount(count) if count != 0)
+            });
+        if !charged {
+            return;
+        }
+
+        self.player_entity
+            .base()
+            .set_flag(EntityFlag::UsingItem, false);
+        self.player_entity.update_bedrock_metadata(self);
+        self.release_item();
+        self.last_charged_projectiles_time
+            .store(Self::current_time_millis(), Ordering::Release);
     }
 
     /// Switch the player's selected hotbar slot and synchronize Java-side state.
@@ -6011,6 +6086,28 @@ impl GeyserSession {
     /// Based on Java's GeyserSession.useItem() method.
     /// Sends ServerboundUseItemPacket for using items in air (eat food, throw ender pearl, etc.)
     pub fn use_item(&self, hand: geyserite_protocol_java::packets::serverbound::Hand) {
+        use geyserite_protocol_java::packets::serverbound::Hand;
+
+        if self.player_entity.base().get_flag(EntityFlag::UsingItem) {
+            return;
+        }
+
+        // Using a different item stops shield blocking on Java.
+        self.disable_blocking();
+
+        let last_charged = self.last_charged_projectiles_time.load(Ordering::Acquire);
+        if hand == Hand::MainHand
+            && Self::current_time_millis().saturating_sub(last_charged) < 450
+        {
+            self.last_charged_projectiles_time
+                .store(0, Ordering::Release);
+            let held_slot = self.player_inventory.read().held_item_slot();
+            if let Some(holder) = self.get_inventory(0) {
+                holder.update_slot(self, PlayerInventory::HOTBAR_START + held_slot);
+            }
+            return;
+        }
+
         // Get player's rotation for the packet
         let player = self.player_entity();
         let yaw = player.base().yaw();
@@ -6080,6 +6177,27 @@ impl GeyserSession {
         } else {
             tracing::warn!("Cannot send release item - not connected to Java server");
         }
+    }
+
+    /// Stop shield blocking and notify the Java server.
+    ///
+    /// Returns whether blocking was active, matching Geyser's `disableBlocking()`.
+    fn disable_blocking(&self) -> bool {
+        if !self.player_entity.base().get_flag(EntityFlag::Blocking) {
+            return false;
+        }
+
+        self.release_item();
+        self.player_entity
+            .base()
+            .set_flag(EntityFlag::Blocking, false);
+        true
+    }
+
+    fn current_time_millis() -> i64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |duration| duration.as_millis() as i64)
     }
 
     /// Use an item on a block (place block, interact with block)

@@ -1389,22 +1389,7 @@ impl JavaPacketHandler {
     fn handle_set_player_inventory(&self, data: &mut Bytes) {
         match ClientboundSetPlayerInventoryPacket::deserialize(data) {
             Ok(pkt) => {
-                // Convert protocol packet to translator's expected format
-                // The protocol packet has ItemStackJava, translator expects Option<InventoryItemStack>
-                let contents = if pkt.item.item_id == 0 && pkt.item.count == 0 {
-                    None // Empty item
-                } else {
-                    Some(crate::translator::protocol::java::inventory::InventoryItemStack {
-                        item_id: pkt.item.item_id,
-                        count: pkt.item.count,
-                        components: std::collections::HashMap::new(), // Component data not parsed yet
-                    })
-                };
-                let translator_pkt = crate::translator::protocol::java::inventory::ClientboundSetPlayerInventoryPacket {
-                    slot: pkt.slot,
-                    contents,
-                };
-                JavaSetPlayerInventoryTranslator.translate(&self.session, translator_pkt);
+                JavaSetPlayerInventoryTranslator.translate(&self.session, pkt);
             }
             Err(e) => warn!("Failed to decode SetPlayerInventory packet: {}", e),
         }

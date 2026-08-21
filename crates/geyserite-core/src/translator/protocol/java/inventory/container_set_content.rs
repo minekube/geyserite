@@ -45,7 +45,7 @@ impl PacketTranslator<ClientboundContainerSetContentPacket> for JavaContainerSet
             let is_bundle = session.tag_cache().is_bundle(java_item.item_id);
             session.bundle_cache().write().initialize(&mut item, is_bundle);
 
-            holder.set_item(i, item);
+            holder.set_item(session, i, item);
         }
 
         // Update the inventory display

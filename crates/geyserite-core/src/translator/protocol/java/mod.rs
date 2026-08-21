@@ -306,7 +306,7 @@ pub use inventory::{
     ClientboundContainerSetDataPacket, ClientboundContainerSetSlotPacket,
     ClientboundMerchantOffersPacket, ClientboundMountScreenOpenPacket, ClientboundOpenBookPacket,
     ClientboundOpenScreenPacket, ClientboundSetCursorItemPacket,
-    ClientboundSetPlayerInventoryPacket, CursorItemStack, Hand, InventoryItemStack,
+    ClientboundSetPlayerInventoryPacket, CursorItemStack, Hand,
     JavaContainerCloseTranslator, JavaContainerSetContentTranslator, JavaContainerSetDataTranslator,
     JavaContainerSetSlotTranslator, JavaMerchantOffersTranslator,
     JavaMountScreenOpenTranslator, JavaOpenBookTranslator, JavaOpenScreenTranslator,

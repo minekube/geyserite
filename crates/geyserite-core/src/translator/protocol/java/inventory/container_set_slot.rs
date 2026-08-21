@@ -89,7 +89,7 @@ impl PacketTranslator<ClientboundContainerSetSlotPacket> for JavaContainerSetSlo
         let is_bundle = session.tag_cache().is_bundle(packet.item.item_id);
         session.bundle_cache().write().initialize(&mut item, is_bundle);
 
-        holder.set_item(slot, item);
+        holder.set_item(session, slot, item);
 
         // Update the slot display
         holder.update_slot(session, slot);
